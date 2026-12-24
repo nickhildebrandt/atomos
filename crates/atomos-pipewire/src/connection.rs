@@ -1,0 +1,1100 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A synchronous connection to PipeWire's daemon, on the caller's thread,
+//! with no executor and no thread of its own: connected to a socket of the
+//! daemon's, greeted (`Core::Hello`), its client's properties set, its
+//! registry bound and read whole before [`Connection::open`] returns, and
+//! from then on the events the daemon sends, read as they come.
+//!
+//! **Every wait is bounded.** Each call takes how long it may wait, and
+//! the socket, which does not block, is waited on with `poll(2)` for what
+//! remains of it -- made again with what is left where a signal
+//! interrupts it -- so no socket timeout is set and none is restarted
+//! wrongly. A call that needs the daemon's answer -- the registry read, a
+//! permission set, permissions read back -- ends it with a `Core::Sync`
+//! and waits for its `Done`: everything before it is done then, and
+//! whatever the daemon refused of it has been said.
+//!
+//! **Nothing that arrives is lost unsaid.** What the daemon sends while a
+//! call waits -- a global added or removed, an object's information -- is
+//! taken into the registry's view and kept, in order, for
+//! [`Connection::receive`], which hands it on before it reads more. The
+//! daemon's `Ping` is answered at once, wherever it is read.
+//!
+//! **A reused id is refused.** The daemon may give a global's id to
+//! another once it is gone. The connection tells the daemon the registry's
+//! generation it has read up to (the message footer's) -- the registry's
+//! as [`Connection::registry`] holds it, which may be ahead of what
+//! [`Connection::receive`] has handed on -- so that a permission set on an
+//! id the daemon gave another global since is refused by the daemon
+//! rather than set on the wrong object. A proxy's id is reused likewise,
+//! once the daemon gave it back: each proxy the connection binds is told
+//! from every other it bound by a serial its handle carries, and a call
+//! through a handle whose proxy is gone ends as [`Error::Gone`], sending
+//! nothing.
+//!
+//! **The daemon is trusted to keep its protocol.** A message that breaks
+//! its framing ends the connection, and so does an event of the core, the
+//! registry or a client not of its shape: the daemon writes those itself,
+//! and one that does not keep the protocol is not one to trust with the
+//! next. A node's, a link's or a port's events carry what other clients
+//! chose -- a link's format, a parameter, any POD SPA's own reader takes
+//! -- so one of those this does not read is handed on as
+//! [`Event::Unreadable`], and the connection goes on: another client
+//! cannot end it. What clients chose as text -- a property's bytes, which
+//! need be no UTF-8 -- is carried as it came.
+
+use std::collections::{BTreeMap, BTreeSet, VecDeque};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+use std::time::{Duration, Instant};
+
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::fs::OFlags;
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::net::{AddressFamily, RecvFlags, SendFlags, SocketAddrUnix, SocketType};
+use atomos_syscall::time::Timespec;
+use atomos_syscall_process::Errno;
+
+use crate::message::{self, Footer, Header, Message};
+use crate::permissions::{Held, Permission};
+use crate::properties::Properties;
+use crate::protocol::{
+    self, ClientInfo, ClientMethod, CoreInfo, CoreMethod, Event, Interface, Refusal,
+};
+use crate::registry::Registry;
+
+/// The name of the daemon's socket for its clients, in its runtime
+/// directory (`PIPEWIRE_RUNTIME_DIR`).
+pub const SOCKET: &str = "pipewire-0";
+
+/// How much is read from the socket at once: the daemon's own buffer's
+/// size (`MAX_BUFFER_SIZE`, `connection.c`).
+const CHUNK: usize = 32 * 1024;
+
+/// The most descriptors that may wait for the message that takes them.
+/// The daemon sends a descriptor only with memory it maps for a client's
+/// own nodes (`Core::AddMem`), which this client makes none of, and at
+/// most 28 beside one write (`MAX_FDS_MSG`, `connection.c`); more than
+/// this waiting is a daemon that lost count, and is not let fill the
+/// process's table of descriptors.
+pub const MOST_DESCRIPTORS: usize = 64;
+
+/// How many entries of a client's permissions one `GetPermissions` asks
+/// for: the daemon's client library reads at most 4,096 from one event
+/// (`MAX_PERMISSIONS`), and the reply is asked for again from the next
+/// index until one comes back short.
+const PERMISSIONS_AT_ONCE: u32 = 1024;
+
+/// The furthest a wait is waited, where it is given longer than a clock
+/// counts.
+const CENTURY: Duration = Duration::from_hours(100 * 365 * 24);
+
+/// The id of the registry's proxy: the first after the core's and the
+/// client's own.
+const REGISTRY: u32 = 2;
+
+/// The longest the connection waits between two attempts to connect to a
+/// socket whose queue of connections is full.
+const LONGEST_BACKOFF: Duration = Duration::from_millis(100);
+
+/// Why the connection could not be opened, or failed.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// A socket's name that is no one name in its directory, or longer
+    /// than an address holds.
+    #[error("{0:?} is no name of a socket in a directory")]
+    Name(String),
+    /// The socket could not be connected to.
+    #[error("the daemon's socket could not be connected to")]
+    Connect(#[source] Errno),
+    /// The socket failed.
+    #[error("the daemon's socket failed")]
+    Socket(#[from] Errno),
+    /// A message that breaks the protocol's layout, received or to be
+    /// sent.
+    #[error("a message broke the protocol's layout")]
+    Message(#[from] message::Error),
+    /// An event not of its interface's shape.
+    #[error("the daemon sent an event that breaks the protocol")]
+    Event(#[from] protocol::Error),
+    /// Descriptors the daemon's messages said and did not send, or more
+    /// sent than any message took.
+    #[error("the daemon's messages and the descriptors sent with them do not agree")]
+    Descriptors,
+    /// The daemon closed the connection: its end of file read, or the
+    /// reset or the broken pipe a peer that went away leaves.
+    #[error("the daemon closed the connection")]
+    Closed,
+    /// What was waited for did not come in time.
+    #[error("the daemon did not answer within {0:?}")]
+    TimedOut(Duration),
+    /// The daemon refused a message.
+    #[error("the daemon refused it: {refusal}")]
+    Refused {
+        /// What it said.
+        refusal: Refusal,
+    },
+    /// No global of this id is seen by the client.
+    #[error("the client sees no global {0}")]
+    Unseen(u32),
+    /// A global of another interface than the one asked for.
+    #[error("global {global} is no {interface}")]
+    Interface {
+        /// The global.
+        global: u32,
+        /// The interface asked for, its word.
+        interface: &'static str,
+    },
+    /// The stream lost its framing before -- half a message written, a
+    /// frame that could not be read -- and the connection is used no more.
+    #[error("the connection lost the framing of its stream before, and is used no more")]
+    Broken,
+    /// The proxy the call was made through is gone: let go of, or its
+    /// object gone and its id given back by the daemon -- and perhaps
+    /// given out again since, to another proxy, which the call is not
+    /// made on.
+    #[error("the proxy of global {global} is gone")]
+    Gone {
+        /// The global the proxy was bound to.
+        global: u32,
+    },
+}
+
+/// A proxy of a client object this connection bound: what its permissions
+/// are set and read through.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct ClientProxy {
+    /// The proxy's id.
+    id: u32,
+    /// The client's global.
+    global: u32,
+    /// Which of the proxies the connection bound it is.
+    serial: u64,
+}
+
+impl ClientProxy {
+    /// The client's global.
+    #[must_use]
+    pub const fn global(&self) -> u32 {
+        self.global
+    }
+}
+
+/// A proxy this connection bound of a node, a link or a port, whose
+/// information events then come.
+#[derive(Debug, PartialEq, Eq, Hash)]
+pub struct Proxy {
+    /// The proxy's id.
+    id: u32,
+    /// The object's global.
+    global: u32,
+    /// Which of the proxies the connection bound it is.
+    serial: u64,
+}
+
+impl Proxy {
+    /// The object's global.
+    #[must_use]
+    pub const fn global(&self) -> u32 {
+        self.global
+    }
+}
+
+/// A connection to the daemon.
+#[derive(Debug)]
+pub struct Connection {
+    /// The socket, not blocking.
+    socket: OwnedFd,
+    /// What came on it and is no whole message yet.
+    incoming: Vec<u8>,
+    /// The descriptors that came and no message has taken yet.
+    descriptors: VecDeque<OwnedFd>,
+    /// What a read is made into, made once.
+    chunk: Vec<u8>,
+    /// Whether the stream lost its framing.
+    broken: bool,
+    /// The sequence number of the next message sent.
+    sequence: u32,
+    /// The sequence of the next `Sync`.
+    syncs: i32,
+    /// Each bound proxy's interface, global and serial.
+    proxies: BTreeMap<u32, (Interface, u32, u64)>,
+    /// How many proxies were bound: the serial of the last.
+    bound: u64,
+    /// The proxies let go of, whose ids the daemon has not given back.
+    released: BTreeSet<u32>,
+    /// The registry's view.
+    registry: Registry,
+    /// What the daemon said of itself.
+    core: Option<CoreInfo>,
+    /// The global of this connection's own client.
+    client: Option<u32>,
+    /// The registry's generation read up to.
+    generation: u64,
+    /// The generation the daemon was last told.
+    told: u64,
+    /// What came and was not yet handed on.
+    pending: VecDeque<Event>,
+}
+
+impl Connection {
+    /// A connection to the daemon's socket `name` in the directory
+    /// `directory` holds open -- reached through it (`/proc/self/fd/N`),
+    /// so that the directory's path is never too long for an address --
+    /// greeted, its client given `properties`, and its registry read whole,
+    /// within `within`.
+    ///
+    /// A daemon that leaves its client on this socket without permissions
+    /// until another grants it answers none of that until it is granted,
+    /// and the wait is as long as `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed first.
+    pub fn open(
+        directory: BorrowedFd<'_>,
+        name: &str,
+        properties: &Properties,
+        within: Duration,
+    ) -> Result<Self, Error> {
+        let deadline = Deadline::after(within);
+        if name.is_empty() || name.contains('/') || name == "." || name == ".." {
+            return Err(Error::Name(name.to_owned()));
+        }
+        let address =
+            SocketAddrUnix::new(format!("/proc/self/fd/{}/{name}", directory.as_raw_fd()))
+                .map_err(|_| Error::Name(name.to_owned()))?;
+        let socket = connected(&address, deadline).map_err(Error::Connect)?;
+        let mut connection = Self::of(socket);
+        connection.send_core(&CoreMethod::Hello, deadline)?;
+        connection.send_client(
+            protocol::CLIENT,
+            &ClientMethod::UpdateProperties(properties.clone()),
+            deadline,
+        )?;
+        connection.send_core(&CoreMethod::GetRegistry { new_id: REGISTRY }, deadline)?;
+        connection.synchronised(deadline, None)?;
+        Ok(connection)
+    }
+
+    /// A connection on `socket`, connected and not blocking, before
+    /// anything was sent or came on it.
+    fn of(socket: OwnedFd) -> Self {
+        Self {
+            socket,
+            incoming: Vec::new(),
+            descriptors: VecDeque::new(),
+            chunk: vec![0; CHUNK],
+            broken: false,
+            sequence: 0,
+            syncs: 0,
+            proxies: BTreeMap::from([
+                (protocol::CORE, (Interface::Core, protocol::CORE, 0)),
+                (protocol::CLIENT, (Interface::Client, 0, 0)),
+                (REGISTRY, (Interface::Registry, 0, 0)),
+            ]),
+            bound: 0,
+            released: BTreeSet::new(),
+            registry: Registry::default(),
+            core: None,
+            client: None,
+            generation: 0,
+            told: 0,
+            pending: VecDeque::new(),
+        }
+    }
+
+    /// What the daemon said of itself, once it did.
+    #[must_use]
+    pub const fn core(&self) -> Option<&CoreInfo> {
+        self.core.as_ref()
+    }
+
+    /// The global of this connection's own client, once the daemon said it.
+    #[must_use]
+    pub const fn client(&self) -> Option<u32> {
+        self.client
+    }
+
+    /// The globals this connection's client sees, as the daemon has told
+    /// it so far.
+    #[must_use]
+    pub const fn registry(&self) -> &Registry {
+        &self.registry
+    }
+
+    /// Whether what came is waiting to be handed on, so that a program
+    /// waiting on the connection's descriptor asks [`Connection::receive`]
+    /// before it waits again. What a call took in is kept until it is
+    /// received: a program that never receives keeps all of it.
+    #[must_use]
+    pub fn pending(&self) -> bool {
+        !self.pending.is_empty()
+    }
+
+    /// Everything sent before done by the daemon, within `within`: what it
+    /// sent before taken in and kept.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed first.
+    pub fn roundtrip(&mut self, within: Duration) -> Result<(), Error> {
+        self.synchronised(Deadline::after(within), None)
+    }
+
+    /// The next event the daemon sent that the connection does not answer
+    /// itself -- a global added or removed, an object's information, a
+    /// refusal no call waited for -- within `within`, or none where none
+    /// came in that time.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] for what failed.
+    pub fn receive(&mut self, within: Duration) -> Result<Option<Event>, Error> {
+        let deadline = Deadline::after(within);
+        loop {
+            if let Some(event) = self.pending.pop_front() {
+                return Ok(Some(event));
+            }
+            match self.next(deadline)? {
+                Some((_, event)) => self.keep(event),
+                None => return Ok(None),
+            }
+        }
+    }
+
+    /// The client of the global `global` bound, so that its permissions can
+    /// be set and read, within `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unseen`] for a global the client does not see,
+    /// [`Error::Interface`] for one that is no client, [`Error::Refused`]
+    /// where the daemon refused it -- the global gone meanwhile --, and
+    /// [`Error::Gone`] where the proxy went before the bind was done.
+    pub fn bind_client(&mut self, global: u32, within: Duration) -> Result<ClientProxy, Error> {
+        let (id, serial) = self.bind(global, Interface::Client, Deadline::after(within))?;
+        Ok(ClientProxy { id, global, serial })
+    }
+
+    /// The node, link or port of the global `global` bound, so that its
+    /// information comes, within `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unseen`] for a global the client does not see,
+    /// [`Error::Interface`] for one of no such interface, [`Error::Refused`]
+    /// where the daemon refused it, and [`Error::Gone`] where the proxy
+    /// went before the bind was done.
+    pub fn bind_object(&mut self, global: u32, within: Duration) -> Result<Proxy, Error> {
+        let interface = self
+            .registry
+            .get(global)
+            .ok_or(Error::Unseen(global))?
+            .interface()
+            .filter(|interface| {
+                matches!(
+                    interface,
+                    Interface::Node | Interface::Link | Interface::Port
+                )
+            })
+            .ok_or(Error::Interface {
+                global,
+                interface: "node, link or port",
+            })?;
+        let (id, serial) = self.bind(global, interface, Deadline::after(within))?;
+        Ok(Proxy { id, global, serial })
+    }
+
+    /// The client of `client` given `permissions`, each replacing what it
+    /// held for its target, within `within`.
+    ///
+    /// The daemon passes over a permission for a global it no longer has,
+    /// or that was made after the generation this connection has read up
+    /// to, without a word; read the permissions back
+    /// ([`Connection::permissions`]) to know what it holds.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the daemon refused it -- this connection's
+    /// client has no `W` on that client, or the proxy went before the
+    /// daemon read the call --, [`Error::Gone`] where the proxy is gone,
+    /// and what failed otherwise.
+    pub fn update_permissions(
+        &mut self,
+        client: &ClientProxy,
+        permissions: &[Permission],
+        within: Duration,
+    ) -> Result<(), Error> {
+        let deadline = Deadline::after(within);
+        self.current(client)?;
+        let sent = self.send_client(
+            client.id,
+            &ClientMethod::UpdatePermissions(permissions.to_vec()),
+            deadline,
+        )?;
+        self.synchronised(deadline, Some((client.id, sent)))
+    }
+
+    /// The permissions the daemon holds for the client of `client`, read
+    /// whole, within `within`.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Refused`] where the daemon refused to tell them,
+    /// [`Error::Gone`] where the proxy is gone, and what failed otherwise.
+    pub fn permissions(&mut self, client: &ClientProxy, within: Duration) -> Result<Held, Error> {
+        let deadline = Deadline::after(within);
+        self.current(client)?;
+        let mut held = Held::default();
+        let mut index = 0;
+        loop {
+            let sent = self.send_client(
+                client.id,
+                &ClientMethod::GetPermissions {
+                    index,
+                    count: PERMISSIONS_AT_ONCE,
+                },
+                deadline,
+            )?;
+            let entries = loop {
+                match self.next(deadline)? {
+                    Some((
+                        proxy,
+                        Event::Permissions {
+                            index: from,
+                            entries,
+                        },
+                    )) if proxy == client.id && from == index => break entries,
+                    Some((_, Event::Error(refusal))) if refuses(&refusal, client.id, sent) => {
+                        return Err(Error::Refused { refusal });
+                    }
+                    Some((_, event)) => self.kept(event, deadline)?,
+                    None => return Err(Error::TimedOut(deadline.within)),
+                }
+            };
+            held.take(&entries);
+            let count = u32::try_from(entries.len()).unwrap_or(u32::MAX);
+            match index.checked_add(count) {
+                Some(next) if count >= PERMISSIONS_AT_ONCE => index = next,
+                _ => return Ok(held),
+            }
+        }
+    }
+
+    /// The proxy let go of: the daemon told to destroy it, its id given
+    /// out again once the daemon has given it back. A proxy already gone
+    /// is let go of as it is, and nothing is sent.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`] where the message could not be sent within `within`.
+    pub fn release(&mut self, proxy: impl Into<Released>, within: Duration) -> Result<(), Error> {
+        let Released { id, serial } = proxy.into();
+        if !self.forget(id, serial) {
+            return Ok(());
+        }
+        self.send_core(&CoreMethod::Destroy { id }, Deadline::after(within))?;
+        Ok(())
+    }
+
+    /// Whether the proxy `client` is a handle of is still the one bound.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Gone`] where it is not.
+    fn current(&self, client: &ClientProxy) -> Result<(), Error> {
+        match self.proxies.get(&client.id) {
+            Some(&(Interface::Client, global, serial))
+                if global == client.global && serial == client.serial =>
+            {
+                Ok(())
+            }
+            _ => Err(Error::Gone {
+                global: client.global,
+            }),
+        }
+    }
+
+    /// The proxy `id` of the serial `serial` let go of, its events passed
+    /// over until the daemon gives its id back: whether it was still bound.
+    fn forget(&mut self, id: u32, serial: u64) -> bool {
+        if self
+            .proxies
+            .get(&id)
+            .is_none_or(|&(_, _, bound)| bound != serial)
+        {
+            return false;
+        }
+        self.proxies.remove(&id);
+        self.released.insert(id);
+        true
+    }
+
+    /// `global` bound as a proxy of `interface`, and the bind done, before
+    /// `deadline`: the proxy's id and serial.
+    fn bind(
+        &mut self,
+        global: u32,
+        interface: Interface,
+        deadline: Deadline,
+    ) -> Result<(u32, u64), Error> {
+        let seen = self.registry.get(global).ok_or(Error::Unseen(global))?;
+        if seen.interface() != Some(interface) {
+            return Err(Error::Interface {
+                global,
+                interface: interface.word(),
+            });
+        }
+        let id = (REGISTRY + 1..=u32::MAX)
+            .find(|id| !self.proxies.contains_key(id) && !self.released.contains(id))
+            .unwrap_or(u32::MAX);
+        self.bound += 1;
+        let serial = self.bound;
+        self.proxies.insert(id, (interface, global, serial));
+        let sequence = self.next_sequence();
+        let bind = protocol::bind(REGISTRY, sequence, global, interface, id);
+        if let Err(error) = self.send(bind, deadline) {
+            // Not written whole: the daemon has no proxy of the id and will
+            // give none back, so it is free at once. (Half of it written
+            // leaves the stream broken, and no id is given out again.)
+            self.proxies.remove(&id);
+            return Err(error);
+        }
+        if let Err(error) = self.synchronised(deadline, Some((id, sequence))) {
+            // No handle of it is given out: its events passed over until
+            // the daemon gives its id back, where it has not already.
+            self.forget(id, serial);
+            return Err(error);
+        }
+        if self
+            .proxies
+            .get(&id)
+            .is_some_and(|&(_, _, bound)| bound == serial)
+        {
+            return Ok((id, serial));
+        }
+        Err(Error::Gone { global })
+    }
+
+    /// A `Sync` sent and its `Done` waited for, before `deadline`: what
+    /// came before it kept, and a refusal of `call` -- a proxy and the
+    /// sequence of the message sent to it -- the call's error
+    /// ([`refuses`]).
+    fn synchronised(&mut self, deadline: Deadline, call: Option<(u32, u32)>) -> Result<(), Error> {
+        let sequence = self.syncs;
+        self.syncs = self.syncs.wrapping_add(1);
+        self.send_core(&CoreMethod::Sync { sequence }, deadline)?;
+        let mut refused = None;
+        loop {
+            match self.next(deadline)? {
+                Some((
+                    _,
+                    Event::Done {
+                        id: protocol::CORE,
+                        sequence: done,
+                    },
+                )) if done == sequence => break,
+                Some((_, Event::Error(refusal)))
+                    if call.is_some_and(|(id, sent)| refuses(&refusal, id, sent)) =>
+                {
+                    refused = Some(refusal);
+                }
+                Some((_, event)) => self.kept(event, deadline)?,
+                None => return Err(Error::TimedOut(deadline.within)),
+            }
+        }
+        match refused {
+            Some(refusal) => Err(Error::Refused { refusal }),
+            None => Ok(()),
+        }
+    }
+
+    /// `event` kept, within a call that waits for another until
+    /// `deadline`: a daemon that never stops sending ends the wait at it.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TimedOut`] where the deadline has come.
+    fn kept(&mut self, event: Event, deadline: Deadline) -> Result<(), Error> {
+        self.keep(event);
+        if deadline.passed() {
+            return Err(Error::TimedOut(deadline.within));
+        }
+        Ok(())
+    }
+
+    /// `event` kept for [`Connection::receive`], where it is for the
+    /// caller: what only the connection's own calls wait for -- a sync's
+    /// end, an answer no call asked for -- let go.
+    fn keep(&mut self, event: Event) {
+        if !matches!(event, Event::Done { .. } | Event::Permissions { .. }) {
+            self.pending.push_back(event);
+        }
+    }
+
+    /// The next event of the daemon's, before `deadline`, with the proxy it
+    /// was for -- taken into the connection's state first -- or none where
+    /// none came in time. What the connection answers itself -- a ping,
+    /// an id given back, memory -- is answered and not handed on.
+    fn next(&mut self, deadline: Deadline) -> Result<Option<(u32, Event)>, Error> {
+        loop {
+            if let Some(event) = self.next_once(deadline)? {
+                return Ok(Some(event));
+            }
+            if deadline.passed() {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// One message of the daemon's read, before `deadline`: the event it
+    /// is with its proxy, where it is one to hand on; none where it was
+    /// answered or passed over -- or where nothing came in time.
+    fn next_once(&mut self, deadline: Deadline) -> Result<Option<(u32, Event)>, Error> {
+        let Some((frame, _descriptors)) = self.framed(deadline)? else {
+            return Ok(None);
+        };
+        let message = match frame {
+            Frame::Read(message) => message,
+            Frame::Unreadable {
+                id,
+                opcode,
+                error,
+                footer,
+            } => {
+                // Its footer is read all the same: the daemon tells each
+                // generation once.
+                self.read_footer(footer);
+                return match self.proxies.get(&id) {
+                    // An event for a proxy let go of, sent before the
+                    // daemon read that it was: passed over, its
+                    // descriptors closed.
+                    None => Ok(None),
+                    Some(&(interface, global, _)) if carries_chosen(interface) => Ok(Some((
+                        id,
+                        Event::Unreadable {
+                            object: global,
+                            interface,
+                            opcode,
+                        },
+                    ))),
+                    Some(_) => {
+                        self.broken = true;
+                        Err(Error::Message(error))
+                    }
+                };
+            }
+        };
+        self.read_footer(message.footer);
+        let Some(&(interface, global, _)) = self.proxies.get(&message.id) else {
+            // As above: an event for a proxy let go of.
+            return Ok(None);
+        };
+        let event = match Event::of(interface, global, &message) {
+            Ok(event) => event,
+            Err(_) if carries_chosen(interface) => {
+                return Ok(Some((
+                    message.id,
+                    Event::Unreadable {
+                        object: global,
+                        interface,
+                        opcode: message.opcode,
+                    },
+                )));
+            }
+            Err(error) => {
+                self.broken = true;
+                return Err(Error::Event(error));
+            }
+        };
+        match event {
+            Event::Ping { id, sequence } => {
+                self.send_core(&CoreMethod::Pong { id, sequence }, deadline)?;
+            }
+            Event::RemoveId(id) => {
+                self.released.remove(&id);
+                self.proxies.remove(&id);
+            }
+            Event::AddMemory { .. } | Event::RemoveMemory(_) | Event::Bound { .. } => {}
+            Event::CoreInfo(info) => {
+                self.core = Some(info.clone());
+                return Ok(Some((message.id, Event::CoreInfo(info))));
+            }
+            Event::ClientInfo(ClientInfo { id, .. }) if message.id == protocol::CLIENT => {
+                self.client = Some(id);
+            }
+            Event::Global(global) => {
+                self.registry.add(global.clone());
+                return Ok(Some((message.id, Event::Global(global))));
+            }
+            Event::GlobalRemove(id) => {
+                self.registry.remove(id);
+                return Ok(Some((message.id, Event::GlobalRemove(id))));
+            }
+            event => return Ok(Some((message.id, event))),
+        }
+        Ok(None)
+    }
+
+    /// The next whole message and the descriptors it carries, before
+    /// `deadline`, or none where none came whole in time.
+    fn framed(&mut self, deadline: Deadline) -> Result<Option<(Frame, Vec<OwnedFd>)>, Error> {
+        self.whole()?;
+        loop {
+            if let Some(header) = Header::of(&self.incoming)
+                && self.incoming.len() >= header.length()
+            {
+                return self.take(header).map(Some);
+            }
+            if !self.fill(deadline)? {
+                return Ok(None);
+            }
+        }
+    }
+
+    /// The message `header` begins, whose bytes have all come, taken with
+    /// its descriptors: read, or -- its frame whole -- its payload not.
+    fn take(&mut self, header: Header) -> Result<(Frame, Vec<OwnedFd>), Error> {
+        let wanted = usize::try_from(header.descriptors).unwrap_or(usize::MAX);
+        if wanted > self.descriptors.len() {
+            self.broken = true;
+            return Err(Error::Descriptors);
+        }
+        let bytes: Vec<u8> = self.incoming.drain(..header.length()).collect();
+        let descriptors = self.descriptors.drain(..wanted).collect();
+        // The frame is whole -- its header read and its bytes all there --
+        // so what can break is its payload.
+        let frame = match message::read(&bytes) {
+            Ok(message) => Frame::Read(message),
+            Err(error) => Frame::Unreadable {
+                id: header.id,
+                opcode: header.opcode,
+                error,
+                footer: message::footer_beside_payload(&bytes),
+            },
+        };
+        Ok((frame, descriptors))
+    }
+
+    /// The registry's generation `footer` says, taken where it is the
+    /// highest read.
+    fn read_footer(&mut self, footer: Footer) {
+        if let Some(generation) = footer.generation {
+            self.generation = self.generation.max(generation);
+        }
+    }
+
+    /// Whether the stream still has its framing.
+    const fn whole(&self) -> Result<(), Error> {
+        if self.broken {
+            return Err(Error::Broken);
+        }
+        Ok(())
+    }
+
+    /// One read of what the socket has, before `deadline`: whether
+    /// anything came.
+    fn fill(&mut self, deadline: Deadline) -> Result<bool, Error> {
+        loop {
+            let (socket, chunk) = (&self.socket, &mut self.chunk);
+            let received = match retry_on_intr(|| {
+                atomos_syscall::net::recvmsg(socket, chunk, RecvFlags::DONTWAIT)
+            }) {
+                Ok(received) => received,
+                Err(Errno::AGAIN) => {
+                    if ready(&self.socket, PollFlags::IN, deadline)? {
+                        continue;
+                    }
+                    return Ok(false);
+                }
+                Err(error) if peer_closed(error) => return Err(Error::Closed),
+                Err(error) => return Err(Error::Socket(error)),
+            };
+            if received.length == 0 {
+                return Err(Error::Closed);
+            }
+            self.descriptors.extend(received.descriptors);
+            if received.descriptors_cut || self.descriptors.len() > MOST_DESCRIPTORS {
+                self.broken = true;
+                return Err(Error::Descriptors);
+            }
+            self.incoming
+                .extend_from_slice(&self.chunk[..received.length]);
+            return Ok(true);
+        }
+    }
+
+    /// The next message's sequence number.
+    const fn next_sequence(&mut self) -> u32 {
+        let sequence = self.sequence;
+        self.sequence = self.sequence.wrapping_add(1);
+        sequence
+    }
+
+    /// `method` sent to the core before `deadline`.
+    fn send_core(&mut self, method: &CoreMethod, deadline: Deadline) -> Result<u32, Error> {
+        let sequence = self.next_sequence();
+        self.send(method.message(sequence), deadline)?;
+        Ok(sequence)
+    }
+
+    /// `method` sent to the client object `id` before `deadline`: its
+    /// sequence number.
+    fn send_client(
+        &mut self,
+        id: u32,
+        method: &ClientMethod,
+        deadline: Deadline,
+    ) -> Result<u32, Error> {
+        let sequence = self.next_sequence();
+        self.send(method.message(id, sequence), deadline)?;
+        Ok(sequence)
+    }
+
+    /// `message` written whole before `deadline`, with the registry's
+    /// generation in its footer where the daemon was not told it yet.
+    fn send(&mut self, mut message: Message, deadline: Deadline) -> Result<(), Error> {
+        self.whole()?;
+        if self.generation != self.told {
+            message.footer = Footer {
+                generation: Some(self.generation),
+            };
+        }
+        let bytes = message.encode()?;
+        let mut sent = 0;
+        while sent < bytes.len() {
+            match retry_on_intr(|| {
+                atomos_syscall::net::sendmsg(
+                    &self.socket,
+                    &bytes[sent..],
+                    &[],
+                    SendFlags::DONTWAIT | SendFlags::NOSIGNAL,
+                )
+            }) {
+                Ok(count) => sent += count,
+                Err(Errno::AGAIN) => {
+                    if !ready(&self.socket, PollFlags::OUT, deadline)? {
+                        self.broken = sent > 0;
+                        return Err(Error::TimedOut(deadline.within));
+                    }
+                }
+                Err(error) => {
+                    self.broken = sent > 0;
+                    if peer_closed(error) {
+                        return Err(Error::Closed);
+                    }
+                    return Err(Error::Socket(error));
+                }
+            }
+        }
+        self.told = self.generation;
+        Ok(())
+    }
+}
+
+/// A proxy, to let go of ([`Connection::release`]).
+#[derive(Debug)]
+pub struct Released {
+    /// Its id.
+    id: u32,
+    /// Which of the proxies the connection bound it is.
+    serial: u64,
+}
+
+impl From<ClientProxy> for Released {
+    fn from(proxy: ClientProxy) -> Self {
+        Self {
+            id: proxy.id,
+            serial: proxy.serial,
+        }
+    }
+}
+
+impl From<Proxy> for Released {
+    fn from(proxy: Proxy) -> Self {
+        Self {
+            id: proxy.id,
+            serial: proxy.serial,
+        }
+    }
+}
+
+/// A message whose frame came whole.
+#[derive(Debug)]
+enum Frame {
+    /// Read.
+    Read(Message),
+    /// Its payload not read: for the proxy `id`, the event `opcode`.
+    Unreadable {
+        /// The proxy's id.
+        id: u32,
+        /// The event's opcode.
+        opcode: u8,
+        /// Why it was not read.
+        error: message::Error,
+        /// Its footer, read past the length its payload's header says.
+        footer: Footer,
+    },
+}
+
+/// Whether `interface`'s events carry what other clients of the daemon
+/// chose: a node's, a link's and a port's information and parameters,
+/// whose PODs the daemon hands on as a client gave them (a link's format
+/// is what the two sides' formats negotiated, every property either side
+/// added copied through, `spa/pod/filter.h`).
+const fn carries_chosen(interface: Interface) -> bool {
+    matches!(
+        interface,
+        Interface::Node | Interface::Link | Interface::Port
+    )
+}
+
+/// Whether `refusal` is the daemon's of the message of the sequence `sent`
+/// to the proxy `id`: said of that proxy, or -- the proxy gone before the
+/// daemon read the message -- of the core, as the daemon says "unknown
+/// resource" (`module-protocol-native.c`); either with the sequence of
+/// the message it was reading.
+fn refuses(refusal: &Refusal, id: u32, sent: u32) -> bool {
+    refusal.sequence == sent.cast_signed() && (refusal.id == id || refusal.id == protocol::CORE)
+}
+
+impl AsFd for Connection {
+    /// The socket: readable when the daemon sent something.
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.socket.as_fd()
+    }
+}
+
+/// Whether `error` says the peer closed the connection: a reset, where
+/// it closed with bytes unread, or a broken pipe, where it is written to
+/// after.
+fn peer_closed(error: Errno) -> bool {
+    matches!(
+        error.kind(),
+        std::io::ErrorKind::ConnectionReset | std::io::ErrorKind::BrokenPipe
+    )
+}
+
+/// The moment a wait ends, and how long it was given.
+#[derive(Debug, Clone, Copy)]
+struct Deadline {
+    /// The moment.
+    at: Instant,
+    /// How long it was given.
+    within: Duration,
+}
+
+impl Deadline {
+    /// The moment `within` from now, or a century from now where that
+    /// is further than a clock counts.
+    fn after(within: Duration) -> Self {
+        let now = Instant::now();
+        Self {
+            at: now.checked_add(within).unwrap_or_else(|| now + CENTURY),
+            within,
+        }
+    }
+
+    /// What is left of it.
+    fn left(self) -> Duration {
+        self.at.saturating_duration_since(Instant::now())
+    }
+
+    /// Whether it has come.
+    fn passed(self) -> bool {
+        self.left().is_zero()
+    }
+}
+
+/// Whether `socket` became ready for `flags` before `deadline`; waited
+/// for again with what is left where a signal interrupts the wait.
+fn ready(socket: &OwnedFd, flags: PollFlags, deadline: Deadline) -> Result<bool, Error> {
+    let wait = || {
+        let timeout = Timespec::from(deadline.left());
+        atomos_syscall::event::poll(&mut [PollFd::new(socket, flags)], Some(&timeout))
+    };
+    Ok(retry_on_intr(wait)? > 0)
+}
+
+/// A socket connected to `address`, not blocking, before `deadline`:
+/// tried again, after a growing pause, while the daemon's queue of
+/// connections is full -- a Unix socket's connect either succeeds at once
+/// or says so (`EAGAIN`), and no `poll(2)` waits for room in the queue.
+fn connected(address: &SocketAddrUnix, deadline: Deadline) -> Result<OwnedFd, Errno> {
+    let socket = atomos_syscall::net::socket(AddressFamily::UNIX, SocketType::STREAM, None)?;
+    atomos_syscall::fs::fcntl_setfl(&socket, OFlags::NONBLOCK)?;
+    let mut pause = Duration::from_millis(1);
+    loop {
+        match retry_on_intr(|| atomos_syscall::net::connect(&socket, address)) {
+            Err(Errno::AGAIN) if deadline.left() > Duration::ZERO => {
+                #[expect(
+                    clippy::disallowed_methods,
+                    reason = "a backoff no event can end: no poll(2) says when the daemon's queue of connections has room"
+                )]
+                std::thread::sleep(pause.min(deadline.left()));
+                pause = (pause * 2).min(LONGEST_BACKOFF);
+            }
+            connected => return connected.map(|()| socket),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::fd::OwnedFd;
+    use std::time::Duration;
+
+    use atomos_syscall_process::Errno;
+
+    use super::{CENTURY, Connection, Deadline, Error, peer_closed};
+    use crate::protocol::CoreMethod;
+
+    /// A connection on a descriptor that is no socket: a file, on which
+    /// every receive and send fails as the kernel says.
+    fn on_a_file() -> Connection {
+        let file = std::fs::File::open("/dev/null").expect("a file every Linux has");
+        Connection::of(OwnedFd::from(file))
+    }
+
+    /// Verifies: REQ-PIPEWIRE-8. Technique: fault-injection. Oracle: observation.
+    #[test]
+    fn a_receive_the_kernel_refuses_fails_as_the_socket_s_error() {
+        let mut connection = on_a_file();
+        let failed = connection.fill(Deadline::after(Duration::ZERO));
+        assert!(
+            matches!(failed, Err(Error::Socket(Errno::NOTSOCK))),
+            "{failed:?}"
+        );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-8. Technique: fault-injection. Oracle: observation.
+    #[test]
+    fn a_send_the_kernel_refuses_fails_as_the_socket_s_error() {
+        let mut connection = on_a_file();
+        let failed = connection.send_core(&CoreMethod::Hello, Deadline::after(Duration::ZERO));
+        assert!(
+            matches!(failed, Err(Error::Socket(Errno::NOTSOCK))),
+            "{failed:?}"
+        );
+    }
+
+    /// Verifies: REQ-PIPEWIRE-8. Technique: partition. Oracle: specification.
+    #[test]
+    fn only_a_reset_and_a_broken_pipe_are_the_peer_s_close() {
+        // ECONNRESET, Linux's 104 (`asm-generic/errno.h`).
+        assert!(peer_closed(Errno::from_raw_os_error(104)));
+        assert!(peer_closed(Errno::PIPE));
+        assert!(!peer_closed(Errno::NOTSOCK));
+        assert!(!peer_closed(Errno::AGAIN));
+    }
+
+    /// Verifies: REQ-PIPEWIRE-8. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_wait_longer_than_a_clock_counts_ends_a_century_from_now() {
+        let deadline = Deadline::after(Duration::MAX);
+        assert_eq!(deadline.within, Duration::MAX);
+        assert!(deadline.left() > CENTURY / 2);
+        assert!(deadline.left() <= CENTURY);
+    }
+}
