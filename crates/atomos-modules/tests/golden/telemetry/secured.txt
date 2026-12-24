@@ -1,7 +1,7 @@
 == /etc/atomos/credentials.d/telemetry  file, 0600, 0:0
 # Written by atomos: atomos-node is given the machine's certificate for
 # the telemetry receivers, its chain and its key, the machine's own entry
-# of the project's vault (roadmap M7.5, M7.55).
+# of the project's vault (roadmap M7.5, M7.55, M7.2).
 give	atomos-node-journal.service	telemetry-client	telemetry_gw
 give	atomos-node-security.service	telemetry-client	telemetry_gw
 == /etc/atomos/telemetry  file, 0644, 0:0
@@ -212,6 +212,9 @@ enable atomos-keyring.service
 enable NetworkManager-dispatcher.service
 enable NetworkManager-wait-online.service
 enable NetworkManager.service
+
+# The units the nss module runs:
+enable systemd-userdbd.socket
 
 # The units the systemd-unit module runs:
 enable getty@.service tty1

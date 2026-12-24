@@ -20,9 +20,6 @@ role = "service"
 kind = "own"
 
 [dependencies]
-# The persons' lines of passwd(5), read by the one reader of them
-# (decision 0290).
-atomos-accounts = { workspace = true }
 # Every read and write of a connection bounded by its silence and made
 # again where a signal interrupts it (§5d rule 38).
 atomos-cryptography = { workspace = true }
@@ -56,6 +53,9 @@ atomos-syscall-process = { workspace = true }
 # systemd asked to start a person's session, through the one client of its
 # manager.
 atomos-systemd-client = { workspace = true }
+# The persons and the greeter's account, asked of systemd's user database
+# (decision 0317).
+atomos-user-database = { workspace = true }
 # Varlink (decision 0136): the messages read and written, and
 # `org.varlink.service` answered.
 atomos-varlink = { workspace = true }
@@ -69,6 +69,8 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # The categories a test waits by (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database the daemon's tests ask, answering from their accounts.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # A parser's properties (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).

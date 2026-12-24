@@ -723,10 +723,6 @@ const WRITE_NOTHING: &[(&str, &str)] = &[
     ),
     ("manuals", "it installs the manual's reader"),
     ("bus", "it installs the system bus"),
-    (
-        "nss",
-        "it installs systemd's module of the name service switch",
-    ),
     ("packages", "it installs what the configuration lists"),
     (
         "zfs",

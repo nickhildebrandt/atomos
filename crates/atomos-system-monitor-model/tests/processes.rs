@@ -13,6 +13,8 @@ use atomos_system_monitor_model::proc::uptime::Uptime;
 use atomos_system_monitor_model::processes::table;
 use atomos_system_monitor_model::sample::{Found, ProcessSample, Sample};
 use atomos_system_monitor_model::signal::Target;
+use atomos_user_database::multiplexer::{Multiplexer, Records, user};
+use atomos_user_database::{Database, WITHIN};
 use proptest::prelude::{prop_assert, proptest};
 
 /// A process `pid` that has used `ticks` of the processor and read and
@@ -71,7 +73,21 @@ fn sample(centiseconds: u64, ticks: u64, processes: Vec<ProcessSample>) -> Sampl
 
 #[test]
 fn a_row_s_share_and_rates_come_from_the_sample_before() {
-    let accounts = accounts::read(b"ada:x:1000:1000::/home/ada:/bin/sh\n");
+    let directory =
+        atomos_testkit::shallow::directory("system-monitor-processes").expect("a directory");
+    let multiplexer = Multiplexer::serving(
+        &directory.path().join("io.systemd.Multiplexer"),
+        Records {
+            users: vec![user("ada", 1000)],
+            ..Records::default()
+        },
+    )
+    .expect("the multiplexer serving");
+    let mut accounts = accounts::Accounts::default();
+    accounts.ask(
+        &[1000].into_iter().collect(),
+        &Database::at(multiplexer.socket().to_path_buf(), WITHIN),
+    );
     let before = sample(1000, 400, vec![process(7, 1, 100, Some(1000))]);
     let now = sample(1200, 800, vec![process(7, 1, 200, Some(3000))]);
     let rows = table(Some(&before), &now, &accounts, true);

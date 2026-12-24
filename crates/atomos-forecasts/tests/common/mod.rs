@@ -20,6 +20,7 @@ use atomos_forecasts::fetch::{Fetcher, configuration};
 use atomos_forecasts::journal::Journal;
 use atomos_forecasts::service::{Clock, Service};
 use atomos_testkit::published::{Document, Published};
+use atomos_user_database::user;
 
 /// Where MET publishes its complete forecasts, on the publisher.
 pub(crate) const PATH: &str = "/weatherapi/locationforecast/2.0/complete";
@@ -30,10 +31,13 @@ pub(crate) const NOW: i64 = 1_797_816_664;
 /// The accounts of the tests' machine: a person for every number from
 /// 1000 to 2999, named after it (`person1000`).
 pub(crate) fn accounts() -> Accounts {
-    let lines: Vec<String> = (1_000..3_000)
-        .map(|uid| format!("person{uid}:x:{uid}:{uid}::/home/person{uid}:/bin/bash\n"))
+    let users: Vec<user::Record> = (1_000..3_000)
+        .map(|uid| {
+            user::read(format!(r#"{{"userName":"person{uid}","uid":{uid}}}"#).as_bytes())
+                .expect("a record")
+        })
         .collect();
-    Accounts::read(&lines.concat())
+    Accounts::of(&users)
 }
 
 /// The cache in `directory`, of [`accounts`].

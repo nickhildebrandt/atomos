@@ -25,6 +25,8 @@ use atomos_printd::service::{Caller, Places, Service};
 use atomos_printd::serving;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
+use atomos_user_database::multiplexer::{self, Multiplexer, Records};
+use atomos_user_database::{Database, WITHIN};
 
 /// A page of PDF, as small as one is.
 pub(crate) const PAGE: &[u8] = b"%PDF-1.4\n1 0 obj<</Type/Catalog/Pages 2 0 R>>endobj\n\
@@ -334,27 +336,41 @@ fn first_answer(ours: Uninterrupted<UnixStream>) -> (u16, Vec<u8>) {
     }
 }
 
+/// The records of a user database that names the test's user `alice`.
+pub(crate) fn alice_named() -> Records {
+    let uid = atomos_syscall::process::getuid().as_raw();
+    Records {
+        users: vec![multiplexer::user("alice", uid)],
+        ..Records::default()
+    }
+}
+
+/// A service of `served` on its socket, and the user database it asks.
+pub(crate) struct OnASocket {
+    /// The socket's path.
+    pub(crate) socket: PathBuf,
+    /// The user database each caller's account is asked of, answering as
+    /// the test has it answer: bound by the test for as long as it asks,
+    /// as a field left to `..` goes at once.
+    pub(crate) accounts: Multiplexer,
+    /// The serving's end, which its thread sends as it ends.
+    pub(crate) serving: Receiver<Result<serving::Ended, Errno>>,
+}
+
 /// The service of `served` on a socket of its own in `directory`, served
 /// by `serving::serve` until it is `idle` for so long with no job left,
-/// each caller's account read from `passwd` there where it is given --
-/// the test's user named `alice` -- and from no file where it is not: the
-/// socket's path, and the serving's end, which its thread sends as it
-/// ends.
+/// each caller's account asked of a user database there answering from
+/// `records` -- [`alice_named`] the test's user named `alice`, the default
+/// nobody named.
 pub(crate) fn on_a_socket(
     served: &Served,
     directory: &Path,
-    passwd: bool,
+    records: Records,
     idle: Duration,
-) -> (PathBuf, Receiver<Result<serving::Ended, Errno>>) {
-    let accounts = directory.join("passwd");
-    if passwd {
-        let uid = atomos_syscall::process::getuid().as_raw();
-        std::fs::write(
-            &accounts,
-            format!("alice:x:{uid}:{uid}::/home/alice:/bin/sh\n"),
-        )
-        .expect("a passwd");
-    }
+) -> OnASocket {
+    let accounts = Multiplexer::serving(&directory.join("userdb").join("multiplexer"), records)
+        .expect("a user database");
+    let database = Database::at(accounts.socket().to_path_buf(), WITHIN);
     let socket = directory.join("ipp");
     let listener = UnixListener::bind(&socket).expect("a socket");
     let service = Arc::clone(&served.service);
@@ -362,9 +378,13 @@ pub(crate) fn on_a_socket(
     let (end, serving) = mpsc::channel();
     std::thread::spawn(move || {
         // A test that no longer waits for the end has let it go.
-        let _sent = end.send(serving::serve(&listener, &path, &service, &accounts, idle));
+        let _sent = end.send(serving::serve(&listener, &path, &service, &database, idle));
     });
-    (socket, serving)
+    OnASocket {
+        socket,
+        accounts,
+        serving,
+    }
 }
 
 /// A caller of the account `account`, user `uid`.
