@@ -72,7 +72,8 @@ impl Role {
             | ShellRole::Lock
             | ShellRole::Greeter
             | ShellRole::Launcher
-            | ShellRole::InputMethod => None,
+            | ShellRole::InputMethod
+            | ShellRole::Prompt => None,
         }
     }
 
