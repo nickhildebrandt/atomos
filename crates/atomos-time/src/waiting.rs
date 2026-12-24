@@ -220,6 +220,7 @@ mod tests {
 
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
+    use atomos_testkit::timeout::Timeout;
 
     use super::{MARKER, UNSETTABLE, Watched, Woken as _};
 
@@ -282,18 +283,28 @@ mod tests {
     fn the_clock_set_or_the_timer_run_out_wakes_the_waiter_and_arms_it_again() {
         // A timer that ran out already stands for the clock set: both are
         // read and armed again alike. Armed again for a moment past, it
-        // wakes again.
+        // wakes again. The directory and its parent are the test's own, so
+        // that the timer alone wakes the waiter -- no other test's file in
+        // the shared temporary directory -- and the kernel's expiry, due
+        // at once but run on its own interrupt, is waited for within a
+        // bound, not taken by chance.
         let root = tempfile::tempdir().expect("a directory");
+        let directory = root.path().join("atomos-time");
+        std::fs::create_dir(&directory).expect("made");
         let mut watched = Watched::expiring(
-            root.path(),
+            &directory,
             Timespec {
                 tv_sec: 1,
                 tv_nsec: 0,
             },
         )
         .expect("watched");
-        assert!(watched.woken(Duration::ZERO).expect("woken"));
-        assert!(watched.woken(Duration::ZERO).expect("woken again"));
+        assert!(watched.woken(Timeout::Answer.duration()).expect("woken"));
+        assert!(
+            watched
+                .woken(Timeout::Answer.duration())
+                .expect("woken again")
+        );
     }
 
     #[test]
