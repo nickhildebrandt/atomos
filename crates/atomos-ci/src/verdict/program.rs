@@ -11,11 +11,15 @@
 //! deadline the repetitions may take ([`super::JUDGING_SHARE`]).
 //!
 //! What the run needs of it -- whether the stage's log found something,
-//! and the tests in quarantine it said ([`Judgement`]) -- is written
-//! beside the job's log, `<job>.verdict.json`, for the run to read, and
-//! what it judged said in a line of the job's log; it keeps no record of
-//! each test (archreview-r48 R48-6: the record of a test run is
-//! 02-testrecord's). It ends 0
+//! and the tests in quarantine it said -- and what a reader of the run
+//! needs of it -- the tests whose failure fails the job, by their names
+//! ([`Judgement`]) -- is written beside the job's log, `<job>.verdict.json`,
+//! for the run to read and for whoever reads a red run's evidence after it
+//! (archreview-r55 R55-3: a red's tests read as data, never from printed
+//! text), and what it judged said in a line of the job's log; it keeps no
+//! record of each test (archreview-r48 R48-6: the record of a test run is
+//! 02-testrecord's), and so the file names each failed test and nothing
+//! more of it. It ends 0
 //! where it judged, 128 and the signal's number where a signal ended it
 //! -- its repetitions then ended early, and it writes no verdict --, 1
 //! where it could not write its verdict, and 3 where its command line
@@ -43,7 +47,8 @@ pub const VERDICT: &str = "verdict.json";
 
 /// What the run reads of a judging: whether the stage's log found
 /// something, and the tests in quarantine the judging said, each a line
-/// ([`super::outcome`]).
+/// ([`super::outcome`]); and the tests whose failure fails the job, each
+/// by its names ([`super::Verdict::failed`]).
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Judgement {
     /// Whether the stage's log found something.
@@ -51,6 +56,26 @@ pub struct Judgement {
     /// The tests in quarantine that failed, where the job comes out
     /// quarantined by them.
     pub quarantined: Option<Vec<String>>,
+    /// The tests whose failure fails the job, in the order they were
+    /// judged: every test its program lists that failed in the stage's own
+    /// run, but one judged quarantined, and every program that failed
+    /// naming no test.
+    pub failed: Vec<Failed>,
+}
+
+/// A test whose failure fails its job, by its names alone: what a reader
+/// of a red run names it by -- the record of the test's run, its class,
+/// signature and runs, is 02-testrecord's (archreview-r48 R48-6).
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Failed {
+    /// Its package, where the log says it.
+    #[serde(rename = "crate")]
+    pub krate: Option<String>,
+    /// Its program's name, its hash taken off.
+    pub program: String,
+    /// Its name, as libtest says it (`---- <test> stdout ----`); none for
+    /// a program that failed naming no test.
+    pub test: Option<String>,
 }
 
 /// What the judging was asked.
@@ -197,6 +222,7 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
     serde_json::to_vec(&Judgement {
         found: verdict.found,
         quarantined: verdict.quarantined.clone(),
+        failed: verdict.failed(),
     })
     .map_err(std::io::Error::other)
     .and_then(|bytes| std::fs::write(path, bytes))
@@ -255,7 +281,7 @@ mod tests {
     use atomos_testkit::run::Run;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Asked, Judgement, Misused, VERDICT, read};
+    use super::{Asked, Failed, Judgement, Misused, VERDICT, read};
     use crate::verdict::{Class, Verdict};
 
     /// A test program of the test's own: it lists `closes` as libtest
@@ -487,8 +513,65 @@ echo 'test closes ... ok'
             written,
             Some(Judgement {
                 found: true,
-                quarantined: None
+                quarantined: None,
+                failed: vec![Failed {
+                    krate: Some("atomos-files".to_owned()),
+                    program: "window".to_owned(),
+                    test: Some("closes".to_owned()),
+                }],
             })
+        );
+    }
+
+    /// A test program of the test's own that lists `opens`, `closes` and
+    /// `waits`, ignored, as libtest does, and fails `closes` on every run.
+    const BROKEN: &str = r#"#!/bin/bash
+if [ "$1" = --list ]; then printf '%s\n' 'opens: test' 'closes: test' 'waits: test'; exit 0; fi
+printf '%s\n' "test closes ... FAILED" "---- closes stdout ----" \
+    "thread 'closes' (9) panicked at crates/atomos-files/tests/window.rs:61:9:" \
+    "assertion failed: 3 windows"
+exit 101
+"#;
+
+    /// Verifies: REQ-CI-653. Technique: scenario through the task -- a
+    /// stage's log of one test that passed, one ignored, one that failed,
+    /// and a failure printed by a test's own child beside them, of a name
+    /// the program does not list. Oracle: the test harness's own list --
+    /// the verdict file names the one failed test the program lists, by
+    /// its crate, program and name, and nothing of its record (its class,
+    /// signature or runs; archreview-r48 R48-6).
+    #[test]
+    fn the_verdict_file_names_the_failed_tests_the_program_lists_and_no_other() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        std::fs::create_dir_all(&root).expect("made");
+        let program = directory.path().join("window-0123456789abcdef");
+        atomos_testkit::executable::write(&program, BROKEN, 0o755);
+        let run = failed_run(directory.path(), &program, "");
+        std::fs::write(
+            run.join("affected-legacy.log"),
+            format!(
+                "     Running {program}\ntest opens ... ok\ntest waits ... ignored\ntest closes ... FAILED\ntest stand_in::refuses ... FAILED\n---- closes stdout ----\nthread 'closes' (7) panicked at crates/atomos-files/tests/window.rs:61:9:\nassertion failed: 3 windows\nerror: test failed: {program} of atomos-files ended with status 101\n  FAIL  affected failed\n  1 finding(s) in stage affected\n",
+                program = program.display()
+            ),
+        )
+        .expect("written");
+        let (status, written) = task(&root, &run);
+        assert_eq!(status, format!("{:?}", ExitCode::SUCCESS));
+        let written = written.expect("written");
+        assert_eq!(
+            written.failed,
+            [Failed {
+                krate: Some("atomos-files".to_owned()),
+                program: "window".to_owned(),
+                test: Some("closes".to_owned()),
+            }]
+        );
+        let text = std::fs::read_to_string(run.join(format!("affected-legacy.{VERDICT}")))
+            .expect("written");
+        assert_eq!(
+            text,
+            r#"{"found":true,"quarantined":null,"failed":[{"crate":"atomos-files","program":"window","test":"closes"}]}"#
         );
     }
 
