@@ -28,7 +28,7 @@ use gtk::subclass::prelude::TextViewImpl;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, descendants, fresh_settings, page, said, scratch, settled, text_of, until, window,
+    activate, descendants, drained, fresh_settings, page, said, scratch, text_of, until, window,
 };
 
 /// The tests of this part.
@@ -165,7 +165,7 @@ fn line_height() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!((view.property::<f64>("line-height") - 1.0).abs() < f64::EPSILON);
     until("the single line height drawn", || height() > 0);
-    settled();
+    drained();
     let single = height();
     settings
         .set_double(setting::LINE_HEIGHT, 2.0)
@@ -546,7 +546,7 @@ fn padding() {
     view.jump_to_insert();
     until("line 200 in sight", || vertical.value() > 100.0);
     view.emit_move_cursor(gtk::MovementStep::VisualPositions, 1, false);
-    settled();
+    drained();
     assert!(
         vertical.value() > 100.0,
         "a move within the text stays there"
@@ -592,7 +592,7 @@ fn jumps() {
         gone.upgrade().is_none(),
         "the view went with its scroll pending"
     );
-    settled();
+    drained();
 }
 
 /// A view taken out of its window and put in again -- as the window's
@@ -609,16 +609,16 @@ fn kept_in_place() {
     holder.set_default_size(300, 200);
     holder.set_child(Some(&scroller));
     picture::presented(&holder).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let Some(vertical) = view.vadjustment() else {
         panic!("the view has no vertical adjustment");
     };
     vertical.set_value(1000.0);
-    settled();
+    drained();
     holder.set_child(None::<&gtk::Widget>);
     holder.set_child(Some(&scroller));
     picture::presented(&holder).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(
         (vertical.value() - 1000.0).abs() < 1.0,
         "the view was scrolled to {}, not left where the reader was",
@@ -637,7 +637,7 @@ fn menu_placed() {
     let view = page.view();
     placed(&document, "alpha beta\ngamma delta\n", 0);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     // The middle of the character at `offset`, in the view's coordinates.
     let middle = |offset: i32| {
         let area = view.iter_location(&document.iter_at_offset(offset));

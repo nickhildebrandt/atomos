@@ -8,9 +8,9 @@
 //! A gate machine runs its tests at two to four times its processors, and
 //! fourteen apps' copies of a wait that looked at the clock between looks
 //! ended there while the app was still kept from a processor (2026-12-23).
-//! A window test waits for its event by `atomos_desktop_testkit::main_loop`
+//! A window test waits for its event by `atomos_desktop_testkit::wait`
 //! -- the main loop blocked until the dispatch that tells of it -- lets
-//! time pass as its subject by `main_loop::ran_for`, waits off the main
+//! time pass as its subject by `wait::ran_for`, waits off the main
 //! loop on the kernel's event where there is one -- a pidfd readable, a
 //! file moved in -- and bounds any other wait off the main loop -- a fake
 //! service's thread -- by `atomos_testkit::own_time::Within`. That is the
@@ -46,7 +46,7 @@ const PLACES: &[&str] = &["crates/"];
 /// What a finding says.
 const FOUND: &str = "a deadline on the clock in a window test, which a loaded machine's run \
                      queue spends before the app has run; wait by \
-                     atomos_desktop_testkit::main_loop, or bound a wait off the main loop by \
+                     atomos_desktop_testkit::wait, or bound a wait off the main loop by \
                      atomos_testkit::own_time::Within";
 
 /// What names a target the desktop's harness runs.
@@ -238,8 +238,8 @@ pub(crate) const RULE: Rule = Rule {
                 "crates/atomos-alpha/tests/window.rs",
                 "use atomos_desktop_testkit::harness::Harness;\n\
                  fn f(window: &Window) {\n    \
-                 main_loop::until(\"shown\", || window.is_visible());\n    \
-                 main_loop::ran_for(PAUSE);\n    \
+                 wait::until(\"shown\", || window.is_visible());\n    \
+                 wait::ran_for(PAUSE);\n    \
                  let within = Within::new(Timeout::Answer.duration());\n    \
                  while !within.passed() {}\n    \
                  let began = Instant::now();\n    \
@@ -291,7 +291,7 @@ mod tests {
             [
                 "crates/atomos-alpha/tests/window.rs:3:20: a deadline on the clock in a window \
                  test, which a loaded machine's run queue spends before the app has run; wait by \
-                 atomos_desktop_testkit::main_loop, or bound a wait off the main loop by \
+                 atomos_desktop_testkit::wait, or bound a wait off the main loop by \
                  atomos_testkit::own_time::Within (C-WAITS-1, \u{a7}5d rule 44 deadlines)"
             ]
         );

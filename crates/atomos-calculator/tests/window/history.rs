@@ -20,7 +20,7 @@ use gtk::gdk::{Key, ModifierType};
 
 use super::converter::clipboard_text;
 use super::{
-    descendants, golden, key_pressed, on, part, registered, said, settled, solved, window,
+    descendants, drained, golden, key_pressed, on, part, registered, said, solved, window,
 };
 
 /// A width at which the pane sits beside the keys.
@@ -95,14 +95,14 @@ fn shown_page(window: &Window) -> String {
 /// does.
 pub(crate) fn activated(window: &Window, position: u32) {
     list(window).emit_by_name::<()>("activate", &[&position]);
-    settled();
+    drained();
 }
 
 /// Gives a row the focus, as Tab or a click does.
 fn focus_row(entry: &HistoryEntry) {
     let row = entry.parent().unwrap_or_else(|| panic!("a row in no list"));
     assert!(row.grab_focus(), "the row takes the focus");
-    settled();
+    drained();
 }
 
 /// The context menu a row shows, where it shows one: the kit's, which the
@@ -115,7 +115,7 @@ fn open_menu(entry: &HistoryEntry) -> Option<gtk::PopoverMenu> {
 fn close_menu(entry: &HistoryEntry) {
     let menu = open_menu(entry).unwrap_or_else(|| panic!("no menu open"));
     menu.popdown();
-    settled();
+    drained();
 }
 
 /// A solve adds its row at the top of the pane: the answer the title, in
@@ -202,7 +202,7 @@ pub(crate) fn copied() {
         .unwrap_or_else(|| panic!("no secondary click"));
     assert_eq!(secondary.button(), gtk::gdk::BUTTON_SECONDARY);
     secondary.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &4.0_f64]);
-    settled();
+    drained();
     let menu = open_menu(&row).unwrap_or_else(|| panic!("no menu on a secondary click"));
     let model = menu.menu_model().unwrap_or_else(|| panic!("no menu model"));
     assert_eq!(model.n_items(), 1, "one group");
@@ -239,7 +239,7 @@ pub(crate) fn copied() {
         .find_map(|gesture| gesture.downcast_ref::<gtk::GestureLongPress>())
         .unwrap_or_else(|| panic!("no long press"));
     long.emit_by_name::<()>("pressed", &[&4.0_f64, &4.0_f64]);
-    settled();
+    drained();
     assert!(open_menu(&row).is_some(), "no menu on a long press");
     close_menu(&row);
     let alone = HistoryEntry::default();
@@ -292,7 +292,7 @@ pub(crate) fn searched() {
     );
     assert!(!bar.is_search_mode(), "three rows are no screenful");
     entry.set_text("SQRT");
-    settled();
+    drained();
     assert_eq!(on(&window).history().query(), "SQRT");
     let shown: Vec<String> = shown_rows(&window)
         .iter()
@@ -300,15 +300,15 @@ pub(crate) fn searched() {
         .collect();
     assert_eq!(shown, ["4"]);
     entry.set_text("4");
-    settled();
+    drained();
     assert_eq!(shown_rows(&window).len(), 2, "42 and 4");
     entry.set_text("zzz");
-    settled();
+    drained();
     assert_eq!(shown_page(&window), history::NO_RESULTS);
     on(&window).history().rewrite(&on(&window).equation());
     assert_eq!(shown_page(&window), history::NO_RESULTS);
     entry.set_text("");
-    settled();
+    drained();
     assert_eq!(shown_page(&window), history::LIST);
     for n in 0..SCREENFUL {
         on(&window).history().add(&HistoryItem::saved(
@@ -316,7 +316,7 @@ pub(crate) fn searched() {
             &(n * 2).to_string(),
         ));
     }
-    settled();
+    drained();
     assert!(on(&window).history().searchable());
     assert!(bar.is_search_mode(), "beyond a screenful the search shows");
     window.destroy();
@@ -353,18 +353,18 @@ pub(crate) fn toggled() {
     assert_eq!(registered().accels_for_action("win.show-history"), ["F9"]);
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(!split.shows_sidebar());
     assert!(!toggle.is_active());
     assert!(!settings.boolean(setting::SHOW_HISTORY), "hidden is kept");
     toggle.emit_clicked();
-    settled();
+    drained();
     assert!(split.shows_sidebar());
     assert!(settings.boolean(setting::SHOW_HISTORY), "shown is kept");
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.close();
-    settled();
+    drained();
     let next = Window::new(&registered(), &settings, &Session::detached());
     resized(&next, WIDE);
     assert!(
@@ -392,7 +392,7 @@ pub(crate) fn narrow() {
     );
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(split.shows_sidebar(), "F9 shows it over the keys");
     settings
         .set_boolean(setting::SHOW_HISTORY, false)
@@ -401,7 +401,7 @@ pub(crate) fn narrow() {
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(split.shows_sidebar());
     assert!(
         !settings.boolean(setting::SHOW_HISTORY),
@@ -461,7 +461,7 @@ pub(crate) fn restored_and_cleared() {
     assert_eq!(saved[0], Calculation::new(&tape[6].0, &tape[6].1));
     WidgetExt::activate_action(&window, "win.clear", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(on(&window).history().is_empty());
     assert_eq!(shown_page(&window), history::EMPTY);
     assert_eq!(on(&window).worksheet().calculations.len(), 0);
@@ -561,7 +561,7 @@ fn screenful(window: &Window) {
             .history()
             .add(&HistoryItem::saved(&format!("{n}+0"), &n.to_string()));
     }
-    settled();
+    drained();
 }
 
 /// The search bar showing by itself leaves the focus where it was: after
@@ -572,7 +572,7 @@ pub(crate) fn focus_kept() {
     let window = sized(View::Basic, WIDE);
     screenful(&window);
     on(&window).focus_display();
-    settled();
+    drained();
     assert!(
         !search_bar(&window).is_search_mode(),
         "a screenful is not searched"
@@ -613,11 +613,11 @@ pub(crate) fn escaped() {
     let bar = search_bar(&window);
     let entry = search_entry(&window);
     bar.set_search_mode(true);
-    settled();
+    drained();
     entry.set_text("2");
-    settled();
+    drained();
     entry.emit_by_name::<()>("stop-search", &[]);
-    settled();
+    drained();
     assert!(
         !bar.is_search_mode(),
         "a short history's search goes with Escape"
@@ -627,10 +627,10 @@ pub(crate) fn escaped() {
     assert!(bar.is_search_mode());
     entry.grab_focus();
     entry.set_text("4");
-    settled();
+    drained();
     assert_eq!(on(&window).history().query(), "4");
     entry.emit_by_name::<()>("stop-search", &[]);
-    settled();
+    drained();
     assert!(bar.is_search_mode(), "beyond a screenful the search stays");
     assert_eq!(on(&window).history().query(), "", "Escape clears the query");
     assert_eq!(shown_rows(&window).len(), SCREENFUL + 1);
@@ -638,7 +638,7 @@ pub(crate) fn escaped() {
     assert!(focus.is_ancestor(&entry), "the focus stays in the search");
     WidgetExt::activate_action(&window, "win.clear", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(!bar.is_search_mode(), "an empty history is not searched");
     window.destroy();
 }
@@ -663,7 +663,7 @@ pub(crate) fn hidden_while_converting() {
     assert!(!window.is_action_enabled("show-history"));
     let _ = WidgetExt::activate_action(&window, "win.show-history", None);
     let _ = WidgetExt::activate_action(&window, "win.insert-answer", Some(&"42".to_variant()));
-    settled();
+    drained();
     assert!(!split.shows_sidebar(), "F9 shows no pane");
     assert_eq!(on(&window).equation().display(), "", "nothing inserted");
     assert!(!on(&window).equation().can_undo(), "no step to undo");
@@ -690,7 +690,7 @@ pub(crate) fn search_edited() {
     equation.set_text("12");
     equation.set_text("123");
     equation.undo();
-    settled();
+    drained();
     assert!(
         equation.can_undo() && equation.can_redo(),
         "the display's Undo and Redo are enabled, and so take the keys"
@@ -699,7 +699,7 @@ pub(crate) fn search_edited() {
     assert!(entry.grab_focus());
     entry.set_text("3+0");
     entry.select_region(0, -1);
-    settled();
+    drained();
     WidgetExt::activate_action(&window, "win.copy", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(
@@ -709,7 +709,7 @@ pub(crate) fn search_edited() {
     );
     window.clipboard().set_text("7");
     entry.set_text("");
-    settled();
+    drained();
     WidgetExt::activate_action(&window, "win.paste", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     super::until("the search's paste", || entry.text() == "7");
@@ -720,12 +720,12 @@ pub(crate) fn search_edited() {
     );
     WidgetExt::activate_action(&window, "win.undo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(entry.text(), "", "Ctrl+Z undoes the paste");
     assert_eq!(on(&window).equation().display(), "12");
     WidgetExt::activate_action(&window, "win.redo", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(entry.text(), "7", "Ctrl+Shift+Z redoes it");
     assert_eq!(on(&window).equation().display(), "12");
     window.destroy();
@@ -739,7 +739,7 @@ pub(crate) fn hidden_kept() {
     let split = split_view(&window);
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(!split.shows_sidebar());
     resized(&window, NARROW);
     assert!(split.is_collapsed());
@@ -780,7 +780,7 @@ pub(crate) fn keyboard_reached() {
             GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = gtk::prelude::GtkWindowExt::focus(&window) else {
             continue;
         };

@@ -39,7 +39,7 @@ use atomos_shell_model::provided::{Action, Button, Item, Kind, Meta, Time};
 
 use crate::launching::bus;
 use crate::panel::{opened, panel};
-use crate::{descendants, looks, registered, said, settled, state, test, texts, until};
+use crate::{descendants, drained, looks, registered, said, state, test, texts, until_undrained};
 
 pub(crate) fn providers_tests() -> Vec<Test> {
     vec![
@@ -283,7 +283,7 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     // as their name is found owned.
     provided.follow(&bus(), declared());
     let (panel, _, _) = panel(&state);
-    until("the live items shown", || {
+    until_undrained("the live items shown", || {
         provided.live_items().n_items() == 3
     });
     assert!(provided.has_live_items());
@@ -314,30 +314,30 @@ fn a_running_provider_s_live_items_show_in_the_top_bar() {
     };
     live.set(vec![paused])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the paused timer shown", || {
+    until_undrained("the paused timer shown", || {
         item_texts(&provided.live_items()) == [("Eggs".to_owned(), "1:15".to_owned())]
     });
     // Its button runs the Clocks' own action, with the timer's identifier.
     panel
         .activate_action(RUN_LIVE_ACTION, Some(&(0_u32, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the action run", || {
+    until_undrained("the action run", || {
         clocks.actions() == [("start-timer".to_owned(), Some("t1".to_owned()))]
     });
     // A position or a button no longer there runs nothing.
     panel::run_live_action(&provided, 7, 0);
     panel::run_live_action(&provided, 0, 7);
-    settled();
+    drained();
     assert_eq!(clocks.actions().len(), 1);
     // A refusal is said to the journal, and changes nothing shown.
     clocks.refuse(true);
     panel::run_live_action(&provided, 0, 0);
-    until("the refused action asked", || clocks.actions().len() == 2);
+    until_undrained("the refused action asked", || clocks.actions().len() == 2);
     assert_eq!(provided.live_items().n_items(), 1);
     // The Clocks leave the bus: their items go with them.
     drop(live);
     drop(clocks);
-    until("the live items gone", || {
+    until_undrained("the live items gone", || {
         provided.live_items().n_items() == 0
     });
     assert!(!provided.has_live_items());
@@ -407,7 +407,7 @@ fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
             ..timer()
         }])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-        until("the coloured timer shown", || {
+        until_undrained("the coloured timer shown", || {
             provided
                 .live_items()
                 .item(0)
@@ -451,7 +451,7 @@ fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
     }
     live.set(vec![timer()])
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the colour taken away", || {
+    until_undrained("the colour taken away", || {
         provided
             .live_items()
             .item(0)
@@ -462,7 +462,7 @@ fn a_live_item_s_colour_is_its_swatch_in_the_top_bar_on_every_fill() {
     panel.destroy();
     drop(live);
     drop(clocks);
-    until("the live items gone", || {
+    until_undrained("the live items gone", || {
         provided.live_items().n_items() == 0
     });
 }
@@ -475,7 +475,7 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
     let menu_items = serving(&clocks, CLOCKS_PATH, Interface::DateMenu, Vec::new());
     provided.follow(&bus(), declared());
     let (panel, clock, _) = panel(&state);
-    settled();
+    drained();
     assert_eq!(
         provided.date_entries().n_items(),
         0,
@@ -485,7 +485,7 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
         .set(entries())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let menu = opened(&panel);
-    until("the entries shown", || {
+    until_undrained("the entries shown", || {
         provided.date_entries().n_items() == 3
     });
     assert!(provided.has_date_entries());
@@ -525,18 +525,18 @@ fn the_date_menu_asks_its_providers_as_it_opens() {
     // The weather's row runs its own action; the clock's has none to run.
     menu.activate_action(OPEN_ENTRY, Some(&1_u32.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the place shown", || {
+    until_undrained("the place shown", || {
         clocks.actions() == [("show-place".to_owned(), Some("place:oslo".to_owned()))]
     });
     date_menu::open_entry(&provided, 0);
     date_menu::open_entry(&provided, 9);
-    settled();
+    drained();
     assert_eq!(clocks.actions().len(), 1);
     // The Clocks leave: what they said last is kept for the next opening.
     drop(menu_items);
     drop(clocks);
     provided.refresh_date_menu();
-    settled();
+    drained();
     assert_eq!(provided.date_entries().n_items(), 3);
     // Told an empty list, the menu holds no entry.
     provided.set_items(Kind::DateMenu, CLOCKS, Vec::new());
@@ -699,7 +699,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview.set_default_size(1024, 640);
     overview.present();
     state.search("no");
-    until("the Files' section", || provided.sections().n_items() == 1);
+    until_undrained("the Files' section", || provided.sections().n_items() == 1);
     assert_eq!(
         found(&provided),
         [(
@@ -717,7 +717,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     looks(&overview, "overview-providers");
     // A narrower query asks within the last results.
     state.search("not");
-    until("the narrower section", || {
+    until_undrained("the narrower section", || {
         found(&provided)
             .first()
             .is_some_and(|(_, names)| names.len() == 3)
@@ -740,7 +740,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview
         .activate_action(OPEN_RESULT, Some(&(0_u32, 1_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the result opened", || {
+    until_undrained("the result opened", || {
         calls
             .borrow()
             .last()
@@ -755,7 +755,7 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     overview
         .activate_action(LAUNCH_SEARCH, Some(&0_u32.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the search launched", || {
+    until_undrained("the search launched", || {
         calls
             .borrow()
             .last()
@@ -769,18 +769,18 @@ fn the_overview_shows_each_provider_s_results_under_the_apps() {
     let before = calls.borrow().len();
     overview.open_result(4, None);
     overview.open_result(0, Some(9));
-    settled();
+    drained();
     assert_eq!(calls.borrow().len(), before);
     // Nothing found anywhere: no section, and the search says so.
     state.search("zzz");
-    until("the search's answer", || calls.borrow().len() > before);
-    settled();
+    until_undrained("the search's answer", || calls.borrow().len() > before);
+    drained();
     assert_eq!(provided.sections().n_items(), 0);
     assert!(state.no_results());
     // An empty text asks nobody, and forgets the last query.
     let before = calls.borrow().len();
     state.search("");
-    settled();
+    drained();
     assert_eq!(calls.borrow().len(), before);
     assert_eq!(provided.sections().n_items(), 0);
     overview.close();
@@ -841,11 +841,11 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     overview.set_default_size(1024, 640);
     overview.present();
     state.search("north");
-    until("the Files' section", || provided.sections().n_items() == 1);
-    until("the Clocks asked", || !held.borrow().is_empty());
+    until_undrained("the Files' section", || provided.sections().n_items() == 1);
+    until_undrained("the Clocks asked", || !held.borrow().is_empty());
     let asked = held.borrow_mut().remove(0);
     asked.return_value(Some(&(vec!["North Pole"],).to_variant()));
-    until("both sections", || provided.sections().n_items() == 2);
+    until_undrained("both sections", || provided.sections().n_items() == 2);
     assert_eq!(
         found(&provided),
         [
@@ -853,7 +853,7 @@ fn a_section_answering_last_takes_its_provider_s_place() {
             ("Files".to_owned(), vec!["north.png".to_owned()]),
         ]
     );
-    settled();
+    drained();
     let rows: Vec<Shown> = descendants(overview.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<gtk::ListBoxRow>().ok())
@@ -875,7 +875,7 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     overview
         .activate_action(OPEN_RESULT, Some(&(1_u32, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the Files' result opened", || {
+    until_undrained("the Files' result opened", || {
         calls
             .borrow()
             .last()
@@ -886,11 +886,11 @@ fn a_section_answering_last_takes_its_provider_s_place() {
     overview
         .activate_action(OPEN_RESULT, Some(&(0_u32, 0_u32).to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    until("the Clocks asked to open", || !held.borrow().is_empty());
+    until_undrained("the Clocks asked to open", || !held.borrow().is_empty());
     let refused = held.borrow_mut().remove(0);
     assert_eq!(refused.method_name(), "ActivateResult");
     refused.return_dbus_error("org.freedesktop.DBus.Error.Failed", "not now");
-    settled();
+    drained();
     assert!(held.borrow().is_empty());
     overview.close();
     drop((files, clocks));
@@ -969,11 +969,11 @@ fn answered_through(app: &App) {
             kept.replace(Some(answer.map(drop).map_err(|error| said(&error))));
         },
     );
-    until("the provider's ping answered", || pinged.borrow().is_some());
+    until_undrained("the provider's ping answered", || pinged.borrow().is_some());
     if let Some(Err(why)) = pinged.take() {
         panic!("the provider's ping: {why}");
     }
-    settled();
+    drained();
 }
 
 fn a_late_or_unreadable_answer_is_passed_over() {
@@ -987,22 +987,22 @@ fn a_late_or_unreadable_answer_is_passed_over() {
     // identifiers: neither is taken.
     provided.follow(&bus(), declared());
     provided.refresh_date_menu();
-    settled();
+    drained();
     assert_eq!(provided.live_items().n_items(), 0);
     assert_eq!(provided.date_entries().n_items(), 0);
     // A query typed on before the first is answered: the first's answer
     // comes, and is passed over.
     state.search("nov");
     state.search("nowh");
-    until("both asked", || calls.borrow().len() >= 2);
-    until("the newer section", || {
+    until_undrained("both asked", || calls.borrow().len() >= 2);
+    until_undrained("the newer section", || {
         found(&provided) == [("Files".to_owned(), vec!["nowhere.txt".to_owned()])]
     });
-    settled();
+    drained();
     assert_eq!(provided.sections().n_items(), 1);
     // Descriptions without their identifiers show nothing.
     state.search("broken");
-    until("the descriptions asked", || {
+    until_undrained("the descriptions asked", || {
         calls
             .borrow()
             .iter()
@@ -1036,7 +1036,7 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     let provided = Provided::new();
     provided.search("anything");
     provided.refresh_date_menu();
-    settled();
+    drained();
     assert_eq!(provided.sections().n_items(), 0);
     assert_eq!(provided.date_entries().n_items(), 0);
     // An item of a provider not reached runs nothing, and one without an
@@ -1054,7 +1054,7 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
         }],
     );
     provided.open_result(&section, None);
-    settled();
+    drained();
     assert_eq!(section.terms(), ["no"]);
     assert_eq!(section.results().n_items(), 1);
     // A date menu made without a panel shows the entries it is handed.
@@ -1083,7 +1083,7 @@ fn without_a_bus_or_a_provider_nothing_is_asked() {
     counting.set_items(Kind::LiveItems, CLOCKS, vec![timer()]);
     assert_eq!(counting.live_items().n_items(), 1);
     drop(counting);
-    settled();
+    drained();
 }
 
 fn each_component_reaches_the_providers_its_own_way() {
@@ -1106,7 +1106,7 @@ fn each_component_reaches_the_providers_its_own_way() {
         &installed(),
         atomos_shell::handed::Handed::HERS,
     );
-    until("the overview's providers", || {
+    until_undrained("the overview's providers", || {
         started.provided().providers().len() == 2
     });
     let _ = wall_clock::format_of(None);

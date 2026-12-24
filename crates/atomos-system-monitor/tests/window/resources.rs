@@ -18,8 +18,8 @@ use atomos_system_monitor_model::sample::{Source, Wanted};
 
 use super::source::Scripted;
 use super::{
-    activated, descendants, fresh_settings, golden, labels, read, said, scripted,
-    scripted_half_minute, settled, window,
+    activated, descendants, drained, fresh_settings, golden, labels, read, said, scripted,
+    scripted_half_minute, window,
 };
 
 /// The tests of this module.
@@ -146,7 +146,7 @@ fn file_systems() {
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     atomos_desktop_testkit::picture::presented(&window)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     let texts = labels(&page);
     assert!(
         texts.iter().any(|text| text == "429.5\u{a0}GB"),
@@ -164,7 +164,7 @@ fn unmeasured() {
     let holder = gtk::Window::new();
     holder.set_child(Some(&page));
     holder.present();
-    settled();
+    drained();
     let texts = labels(&page);
     holder.destroy();
     assert_eq!(
@@ -219,7 +219,7 @@ fn units() {
             .set_boolean(key, true)
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    settled();
+    drained();
     let texts = labels(&window.resources_page());
     for expected in [
         "6.0\u{a0}GiB (37.5%) of 16.0\u{a0}GiB\nCache 4.5\u{a0}GiB",
@@ -248,7 +248,7 @@ fn logarithmic() {
     let linear: Vec<f64> = memory.lines()[0].values.clone();
     activated(&window, "win.logarithmic-scale", None);
     assert!(window.settings().boolean(keys::LOGARITHMIC_SCALE));
-    settled();
+    drained();
     let scaled = memory.lines()[0].values.clone();
     assert_eq!(scaled.len(), linear.len());
     for (scaled, linear) in scaled.iter().zip(&linear) {
@@ -301,12 +301,12 @@ fn one_reading_stacked() {
             values: values.to_vec(),
             colour: graph::colour("#e01b24"),
         }]);
-        settled();
+        drained();
         picture::rendered(&graph).unwrap_or_else(|error| panic!("{}", said(&error)))
     };
     let empty = {
         graph.set_lines(Vec::new());
-        settled();
+        drained();
         picture::rendered(&graph).unwrap_or_else(|error| panic!("{}", said(&error)))
     };
     let one = drawn(&[0.5]);
@@ -364,7 +364,7 @@ fn shown_resources(window: &atomos_system_monitor::window::Window, name: &str) {
     WidgetExt::activate_action(window, "win.show-page", Some(&"resources".to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("resources", &format!("{name}.png")))
         .unwrap_or_else(|error| panic!("{name}: {}", said(&error)));

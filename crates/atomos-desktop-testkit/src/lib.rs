@@ -5,8 +5,9 @@
 //! headless Wayland [`display`] and a private session bus, and runs the tests
 //! again in a child process that sees nothing of the machine's own session --
 //! its environment written whole, its settings in memory, its fonts pinned --
-//! on the one thread GTK was started on, whose [`main_loop`] a test turns
-//! until what it waits for holds, woken by the dispatch that brings it. In
+//! on the one thread GTK was started on, whose main loop a test turns
+//! until what it waits for has happened, woken by the dispatch that brings
+//! it -- the one event-driven [`wait`] of every window test. In
 //! it a widget's rendering is held to its reference [`picture`], its
 //! [`accessibility`] tree is read and asserted, a label [`colour`] measured
 //! as drawn against libadwaita's and by its contrast, an app's
@@ -44,7 +45,6 @@ pub mod harness;
 pub mod keys;
 pub mod layout;
 pub mod location;
-pub mod main_loop;
 pub mod manual;
 pub mod menu;
 pub mod motion;
@@ -55,6 +55,7 @@ pub mod session;
 pub mod sidebar;
 pub mod translations;
 pub mod typing;
+pub mod wait;
 pub mod warnings;
 
 mod widgets;

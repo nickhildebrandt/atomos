@@ -12,7 +12,7 @@ use atomos_system_monitor::window::Window;
 use atomos_system_monitor_model::signal::{self, Action};
 
 use super::source::{self, Scripted};
-use super::{said, settled, until, window};
+use super::{drained, said, until, window};
 
 /// The tests of this module.
 pub(crate) fn signals_tests() -> Vec<Test> {
@@ -53,7 +53,7 @@ fn end_button(window: &Window) -> gtk::Button {
 fn ask(window: &Window, word: &str) {
     WidgetExt::activate_action(window, "win.send-signal", Some(&word.to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The alert shown over `window`.
@@ -69,7 +69,7 @@ fn alert(window: &Window) -> adw::AlertDialog {
 fn answer(window: &Window, response: &str) {
     alert(window).emit_by_name::<()>("response", &[&response]);
     alert(window).close();
-    settled();
+    drained();
     until("the signals are sent", || !window.is_reading());
 }
 
@@ -114,7 +114,7 @@ fn several() {
     let page = window.processes_page();
     page.select(0, true);
     page.select(1, false);
-    settled();
+    drained();
     ask(&window, "end");
     assert_eq!(
         alert(&window).heading().as_deref(),
@@ -173,7 +173,7 @@ fn another_user() {
         Some(&"all".to_variant()),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let page = window.processes_page();
     let sshd = page
         .rows()
@@ -182,11 +182,11 @@ fn another_user() {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no sshd"));
     page.select(sshd, true);
-    settled();
+    drained();
     assert!(!page.signallable());
     assert!(!end_button(&window).is_sensitive());
     page.select(0, true);
-    settled();
+    drained();
     assert!(end_button(&window).is_sensitive());
     assert_eq!(source::sent(&signals), []);
     window.destroy();
@@ -208,7 +208,7 @@ fn refused() {
     );
     assert_eq!(dialog.response_label("close"), "_Close");
     dialog.close();
-    settled();
+    drained();
     source::refuse(
         &signals,
         Some(signal::Error::Failed {
@@ -222,7 +222,7 @@ fn refused() {
         "Kill failed on 1290: Invalid argument"
     );
     alert(&window).close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -272,10 +272,10 @@ fn copied() {
     window.processes_page().select(0, true);
     WidgetExt::activate_action(&window, "win.search", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let entry = window.processes_page().search_entry();
     entry.set_text("fire");
-    settled();
+    drained();
     entry.select_region(0, -1);
     assert!(entry.grab_focus());
     assert!(super::pressed(
@@ -305,7 +305,7 @@ fn resumed_by_key() {
         .unwrap_or_else(|| panic!("no process list"));
     WidgetExt::activate_action(&window, "win.show-page", Some(&"processes".to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(list.grab_focus());
     assert!(super::pressed(
         &window,
