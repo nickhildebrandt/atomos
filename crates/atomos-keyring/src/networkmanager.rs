@@ -8,8 +8,17 @@
 //! amending [0041](../../../docs/decisions/0041-libdbus.md)), synchronous,
 //! on this thread. One connection, one loop: a question is answered as it
 //! comes, NetworkManager coming and going is followed by the bus's own
-//! signal, and the keyring makes itself known to NetworkManager each time it
-//! is there.
+//! signal -- atomos-dbus's follower of a name's owner
+//! ([`atomos_dbus::owner::Followed`]), which also says whether a question
+//! comes from NetworkManager --, and the keyring makes itself known to
+//! NetworkManager each time it is there. **Its one reaction to
+//! NetworkManager's name changing hands**: where somebody new holds it, the
+//! keyring registers with it, and answers its questions alone from then on;
+//! while nobody does, nobody's. Where the bus does not say who holds the
+//! name -- at the start, or asked again after messages were let go --,
+//! [`answer`] ends with the bus's error, as where the bus failed otherwise: a
+//! bus that answers no `GetNameOwner` is no bus to answer NetworkManager
+//! on, and guessing nobody would leave NetworkManager unanswered unsaid.
 //!
 //! Each answer goes to the journal by network and setting, never with the
 //! secret: what a person reads to know which network got its password, and
@@ -20,9 +29,9 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use atomos_dbus::address::SYSTEM_BUS;
-use atomos_dbus::connection::{BUS, BUS_PATH, Connection, Error, REPLY_TIMEOUT};
-use atomos_dbus::matching::MatchRule;
+use atomos_dbus::connection::{Connection, Error, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
+use atomos_dbus::owner::{Followed, Heard};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_journal::Priority;
@@ -103,19 +112,24 @@ impl Refusal {
 }
 
 /// What answers: the open vault, the table of what it may answer, and who
-/// NetworkManager is on the bus now -- nobody, while it is not there.
+/// NetworkManager is on the bus now, followed.
 struct Agent {
     vault: Arc<Vault>,
     table: Table,
-    network_manager: Option<String>,
+    network_manager: Followed,
 }
 
 impl Agent {
     /// A question to the keyring, answered: `Ping` of every peer's
     /// interface from anybody, as every connection answers it; the secret
-    /// agent's methods from NetworkManager alone; anything else as no
-    /// method the keyring has.
-    fn answer(&self, question: &Message) -> Result<Message, message::Error> {
+    /// agent's methods from NetworkManager alone -- where the question is
+    /// `from_network_manager`, as the follower of its name heard it --;
+    /// anything else as no method the keyring has.
+    fn answer(
+        &self,
+        question: &Message,
+        from_network_manager: bool,
+    ) -> Result<Message, message::Error> {
         let ours = question.path().is_some_and(|path| *path == AGENT)
             && question
                 .interface()
@@ -127,9 +141,10 @@ impl Agent {
         let answered = match (pinged, ours) {
             (true, _) => Ok(Vec::new()),
             (false, false) => Err(Refusal::UnknownMethod),
-            (false, true) => self
-                .only_network_manager(question)
-                .and_then(|()| self.agent(question)),
+            (false, true) if from_network_manager => self.agent(question),
+            (false, true) => Err(Refusal::PermissionDenied(
+                "the vault answers NetworkManager alone".to_owned(),
+            )),
         };
         match answered {
             Ok(body) => Message::method_return(question)?.with_body(body),
@@ -228,29 +243,15 @@ impl Agent {
         Ok(vec![secrets.into()])
     }
 
-    /// Whether the question came from the name NetworkManager holds now.
-    fn only_network_manager(&self, question: &Message) -> Result<(), Refusal> {
-        match (question.sender(), self.network_manager.as_deref()) {
-            (Some(sender), Some(holder)) if *sender == holder => Ok(()),
-            _ => Err(Refusal::PermissionDenied(
-                "the vault answers NetworkManager alone".to_owned(),
-            )),
-        }
-    }
-
-    /// `message` handled: a question answered on `connection`, or
-    /// NetworkManager followed where it is the bus's word of it that
-    /// `changes` asked for -- whether it arrived.
-    fn handle(
-        &mut self,
-        connection: &mut Connection,
-        changes: &MatchRule,
-        message: &Message,
-    ) -> Result<bool, Error> {
-        match message.kind() {
-            Kind::Signal if changes.matches(message) => Ok(self.follow(message)),
-            Kind::MethodCall => {
-                connection.send(&self.answer(message)?, PATIENCE)?;
+    /// `message` handled: a question answered on `connection`, or the
+    /// bus's word of NetworkManager's name followed -- whether somebody new
+    /// holds it, to be registered with.
+    fn handle(&mut self, connection: &mut Connection, message: &Message) -> Result<bool, Error> {
+        match (self.network_manager.heard(message), message.kind()) {
+            (Heard::Owner(holder), _) => Ok(holder.is_some()),
+            (heard, Kind::MethodCall) => {
+                let answer = self.answer(message, heard == Heard::FromOwner)?;
+                connection.send(&answer, PATIENCE)?;
                 Ok(false)
             }
             _ => Ok(false),
@@ -259,35 +260,14 @@ impl Agent {
 
     /// Who holds NetworkManager's name now, asked of the bus on
     /// `connection` after `lost` messages were let go: whether somebody
-    /// new does. Nobody, where the bus does not say in time.
-    fn ask_again(&mut self, connection: &mut Connection, lost: u64) -> bool {
+    /// new does.
+    fn ask_again(&mut self, connection: &mut Connection, lost: u64) -> Result<bool, Error> {
         say!(
             Priority::Warning,
             "{lost} messages that came while the keyring waited were let go; who holds NetworkManager's name is asked again"
         );
-        let holder = connection
-            .name_owner(NETWORK_MANAGER, PATIENCE)
-            .ok()
-            .flatten()
-            .map(|holder| holder.to_string());
-        let new = holder.is_some() && holder != self.network_manager;
-        self.network_manager = holder;
-        new
-    }
-
-    /// Who holds NetworkManager's name now, as `change` -- the bus's
-    /// `NameOwnerChanged` of it, name, old and new holder -- says: whether
-    /// somebody does.
-    fn follow(&mut self, change: &Message) -> bool {
-        // A body that breaks the rules says nobody holds it.
-        let holder = change
-            .body()
-            .unwrap_or_default()
-            .get(2)
-            .and_then(Value::string)
-            .filter(|holder| !holder.is_empty());
-        self.network_manager = holder.map(str::to_owned);
-        self.network_manager.is_some()
+        let asked = self.network_manager.ask_again(connection, PATIENCE)?;
+        Ok(matches!(asked, Heard::Owner(Some(_))))
     }
 }
 
@@ -306,29 +286,12 @@ pub fn answer(
     known: &dyn Fn(),
 ) -> Result<Infallible, Error> {
     let mut connection = Connection::open(address.unwrap_or(SYSTEM_BUS), PATIENCE)?;
-    // Listened for before asking who holds the name now, so that nothing
-    // that happens in between is missed.
-    let changes = MatchRule::new()
-        .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
-        .member("NameOwnerChanged")?
-        .path(BUS_PATH)?
-        .argument(0, NETWORK_MANAGER)?;
-    connection.add_match(&changes, PATIENCE)?;
     let mut agent = Agent {
         vault,
         table,
-        // Nobody, where the bus does not say in time: NetworkManager's
-        // arrival is the bus's signal then.
-        network_manager: connection
-            .name_owner(NETWORK_MANAGER, PATIENCE)
-            .ok()
-            .flatten()
-            .as_deref()
-            .map(str::to_owned),
+        network_manager: Followed::follow(&mut connection, NETWORK_MANAGER, PATIENCE)?,
     };
-    let mut arrived = agent.network_manager.is_some();
+    let mut arrived = agent.network_manager.owner().is_some();
     let mut lost = 0;
     loop {
         if std::mem::take(&mut arrived) {
@@ -340,12 +303,12 @@ pub fn answer(
         // behind a full queue and lose more.
         lost += connection.let_go();
         if lost > 0 && !connection.pending() {
-            arrived = agent.ask_again(&mut connection, std::mem::take(&mut lost));
+            arrived = agent.ask_again(&mut connection, std::mem::take(&mut lost))?;
             continue;
         }
         // Nothing, where nothing came within IDLE: the loop looks again.
         let received = connection.receive(IDLE)?;
-        let handled = received.map(|message| agent.handle(&mut connection, &changes, &message));
+        let handled = received.map(|message| agent.handle(&mut connection, &message));
         arrived = handled.transpose()?.unwrap_or(false);
     }
 }

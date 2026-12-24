@@ -3,11 +3,17 @@
 //! The dock's ear on the session bus: every
 //! `com.canonical.Unity.LauncherEntry.Update` signal, from any sender, its
 //! `(s a{sv})` read into the engine's values and merged by the state as
-//! that sender's (rules R14.1: GDBus on the main loop); and the bus's
-//! `org.freedesktop.DBus.NameOwnerChanged`, by which a unique name that
-//! leaves the bus takes its entries off the dock. What an app sends is
-//! untrusted: the engine bounds and checks it, and a refused update is
-//! said to the journal and dropped.
+//! that sender's (rules R14.1: GDBus on the main loop); and each sender
+//! that holds an entry followed by GDBus's own follower of a name
+//! (`g_bus_watch_name_on_connection`, [`Listening::follow`]), by which a
+//! unique name that leaves the bus takes its entries off the dock -- GDBus
+//! takes that word from the bus alone, and asks for it before it asks
+//! whether the name is there still, so that a sender gone before it is
+//! followed is gone all the same. What an app sends is untrusted: the
+//! engine bounds and checks it, and a refused update is said to the
+//! journal and dropped.
+
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
@@ -21,35 +27,74 @@ pub const INTERFACE: &str = "com.canonical.Unity.LauncherEntry";
 /// The signal.
 pub const SIGNAL: &str = "Update";
 
-/// The message bus's own name, and its interface's, which says who leaves
-/// it.
-pub const BUS: &str = "org.freedesktop.DBus";
-
-/// The bus's object.
-pub const BUS_PATH: &str = "/org/freedesktop/DBus";
-
-/// The bus's signal that a name's owner changed: `(s name, s old_owner,
-/// s new_owner)`.
-pub const OWNER_CHANGED: &str = "NameOwnerChanged";
-
 /// The most properties one update's dictionary is read for: the API has
 /// five, and a launcher's extension a few more.
 pub const PROPERTIES: usize = 32;
 
-/// The two subscriptions the dock listens by; dropped, the listening ends.
+/// The dock's listening on one connection: the updates' subscription and a
+/// follower of each sender that holds an entry -- at most
+/// [`atomos_shell_model::launcher::ENTRIES`], one match rule of the bus's
+/// each --; dropped, the listening ends.
 #[derive(Debug)]
 pub struct Listening {
+    /// The connection listened on.
+    connection: gio::DBusConnection,
     /// The launcher entries' updates.
     _updates: gio::SignalSubscription,
-    /// The bus's names whose owner changed.
-    _owners: gio::SignalSubscription,
+    /// GDBus's follower of each sender that holds an entry, by its unique
+    /// name.
+    followed: BTreeMap<String, gio::WatcherId>,
+}
+
+impl Listening {
+    /// Follows each of `senders` -- those that hold an entry -- not
+    /// followed yet, its leaving the bus dropping its entries from `state`,
+    /// and no longer follows a sender that holds none.
+    pub fn follow(&mut self, senders: &BTreeSet<String>, state: &State) {
+        let (kept, done) = std::mem::take(&mut self.followed)
+            .into_iter()
+            .partition(|(sender, _)| senders.contains(sender));
+        self.followed = kept;
+        for (_, watch) in done {
+            gio::bus_unwatch_name(watch);
+        }
+        for sender in senders {
+            if self.followed.contains_key(sender) {
+                continue;
+            }
+            let watch = gio::bus_watch_name_on_connection(
+                &self.connection,
+                sender,
+                gio::BusNameWatcherFlags::NONE,
+                |_, _, _| {},
+                glib::clone!(
+                    #[weak]
+                    state,
+                    move |_, sender| state.launcher_vanished(sender)
+                ),
+            );
+            self.followed.insert(sender.clone(), watch);
+        }
+    }
+
+    /// The unique names followed: the senders that hold an entry.
+    #[must_use]
+    pub fn followed(&self) -> Vec<&str> {
+        self.followed.keys().map(String::as_str).collect()
+    }
+}
+
+impl Drop for Listening {
+    fn drop(&mut self) {
+        for (_, watch) in std::mem::take(&mut self.followed) {
+            gio::bus_unwatch_name(watch);
+        }
+    }
 }
 
 /// Listens on `connection` for updates, which go to `state` as their
-/// sender's, and for the senders that leave the bus, whose entries `state`
-/// drops; both on the one connection, which hands its messages on in the
-/// order the bus sent them, so that a name's leaving is not heard before
-/// an update it sent.
+/// sender's; their senders are followed as the state holds their entries
+/// ([`Listening::follow`]).
 #[must_use]
 pub fn listen(connection: &gio::DBusConnection, state: &State) -> Listening {
     let updates = connection.subscribe_to_signal(
@@ -65,41 +110,11 @@ pub fn listen(connection: &gio::DBusConnection, state: &State) -> Listening {
             move |signal| heard(&state, signal.sender_name, signal.parameters)
         ),
     );
-    let owners = connection.subscribe_to_signal(
-        Some(BUS),
-        Some(BUS),
-        Some(OWNER_CHANGED),
-        Some(BUS_PATH),
-        None,
-        gio::DBusSignalFlags::NONE,
-        glib::clone!(
-            #[weak]
-            state,
-            move |signal| owner_changed(&state, signal.parameters)
-        ),
-    );
     Listening {
+        connection: connection.clone(),
         _updates: updates,
-        _owners: owners,
+        followed: BTreeMap::new(),
     }
-}
-
-/// The bus's `NameOwnerChanged` `parameters`: where a unique name left the
-/// bus, `state` drops the entries it last updated.
-pub fn owner_changed(state: &State, parameters: &glib::Variant) {
-    if let Some(name) = left(parameters) {
-        state.launcher_vanished(&name);
-    }
-}
-
-/// The unique name (`:1.42`) that left the bus by `NameOwnerChanged`'s
-/// `(sss)`: a name that begins with `:` and has no new owner. None for a
-/// well-known name -- which only changes hands, its owner's unique name
-/// leaving on its own --, a name that gained an owner, or another type.
-#[must_use]
-pub fn left(parameters: &glib::Variant) -> Option<String> {
-    let (name, _, new_owner): (String, String, String) = parameters.get()?;
-    (name.starts_with(':') && new_owner.is_empty()).then_some(name)
 }
 
 /// One update's parameters, which the bus name `sender` sent, merged into
@@ -165,7 +180,7 @@ mod tests {
     use atomos_shell_model::launcher::Value;
     use glib::prelude::*;
 
-    use super::{PROPERTIES, left, read, value};
+    use super::{PROPERTIES, read, value};
 
     fn update(properties: &[(&str, glib::Variant)]) -> glib::Variant {
         let dictionary = glib::VariantDict::new(None);
@@ -214,18 +229,5 @@ mod tests {
             panic!("an update was not read");
         };
         assert_eq!(properties.len(), PROPERTIES);
-    }
-
-    #[test]
-    fn only_a_unique_name_without_a_new_owner_has_left() {
-        let changed = |name: &str, old: &str, new: &str| (name, old, new).to_variant();
-        assert_eq!(
-            left(&changed(":1.42", ":1.42", "")),
-            Some(":1.42".to_owned())
-        );
-        // A unique name that arrived, a well-known name released, another type.
-        assert_eq!(left(&changed(":1.42", "", ":1.42")), None);
-        assert_eq!(left(&changed("org.gnome.Nautilus", ":1.42", "")), None);
-        assert_eq!(left(&(":1.42", "").to_variant()), None);
     }
 }
