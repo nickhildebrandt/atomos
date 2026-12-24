@@ -15,7 +15,7 @@
 //! functions, a relocation of another kind -- each refused by what it is,
 //! so that nothing in an object is passed over that the kernel would then
 //! run without. The object the loader reads is the one the build pinned
-//! (`layout::OBJECT_SHA256`), and this reader holds it all the same to any
+//! (`layout::COMPILER`'s digest), and this reader holds it all the same to any
 //! input: [`read`] reads one, purely, and the afl target
 //! `fuzz/targets/read_xdp_object.rs` feeds it.
 
