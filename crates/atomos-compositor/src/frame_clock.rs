@@ -679,7 +679,7 @@ const fn divide_rounded(numerator: i64, denominator: i64) -> i64 {
 
 #[cfg(test)]
 mod tests {
-    use proptest::prelude::{ProptestConfig, prop_assert, prop_assert_eq, proptest};
+    use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
     use super::{
         FrameClock, Presentation, State, Target, divide_rounded, extrapolate_next_interval_boundary,
@@ -1213,7 +1213,7 @@ mod tests {
         // Each case runs a stream of up to sixty frames through the clock;
         // 64 streams reach every state and boundary the tier's count
         // would, at a fraction of its time.
-        #![proptest_config(ProptestConfig::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
         /// Over any stream of render times and flips on the grid, every
         /// targeted presentation lies on the vertical-blank grid, every

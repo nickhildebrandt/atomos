@@ -43,6 +43,7 @@ fn every_row_is_labelled_as_upstream_labels_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_set_reads_back_from_its_numbers(bits in 0_u8..128) {
         let days = Weekdays::from_iso_numbers(

@@ -2065,7 +2065,8 @@ passes it.
 **Enforcement:** the `contract` stage fails a `src/bin/`, a crate README, a
 source file without its `//!` (`check_module_docs`; a file another
 `include!`s, where rustc refuses an inner doc, says it in a plain comment), a
-non-Rust file under `src/`, a path that reaches into another crate's
+non-Rust file under `src/` but a property test's kept cases beside its own
+file (§5d rule 51), a path that reaches into another crate's
 `src/` or `tests/` (`check_data_places`, against `ci/data-places.tsv`, which
 only shrinks: four files that read another crate's source as source), and a
 `fn` or a `const` two build scripts both define (`check_shared_helpers`).
@@ -2300,9 +2301,12 @@ a linked module to whatever it points at.
     never the way (the documentation's transcripts, red by chance in nine
     lanes, 2026-12-23).
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
-    through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
-    256); a test sets its own only with `ProptestConfig::with_cases` and a
-    comment on the line above saying why.
+    through `ATOMOS_PROPTEST_CASES` (until a tier sets it, proptest's own
+    default, 256), which the testkit's configuration reads (rule 51) --
+    never through proptest's own `PROPTEST_CASES`, which proptest lays over
+    every block and so over a test's own count too; a test sets its own
+    only with `atomos_testkit::properties::with_cases` and a comment on the
+    line above saying why.
 35. **A timeout is a category**, one of the testkit's named durations, never
     a literal; a test without one gets the strictest (§7). A category's value
     is never shorter than a bound a test of it had: a test that passes is
@@ -2640,7 +2644,8 @@ an `ignore` reason of neither form that `ci/ignore-reasons.tsv` does not name,
 a `*_oracle.rs`, and a `cfg(feature` below the first item of a file in
 `tests/`; `check_data_places` a file of a crate's `tests/` that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
-proptest's own `*.proptest-regressions`; `check_shared_helpers` a key only a
+a property test's kept cases, `*.proptest-regressions`, which rule 51
+holds beside their tests; `check_shared_helpers` a key only a
 build's record has -- `outputs`, `hardware_warnings`, `initramfs`, `steps`,
 `tooling` -- written as a JSON key, in a literal or a `json!`, outside
 atomos-engine's manifest module (rule 32; a record of `requirements` alone
@@ -2829,6 +2834,39 @@ working tree to it alike, and its breakers and passers are its own test.
 Beyond the reading, and held by review: a motion computed by hand without
 a curve's name -- a value stepped on a timer, an opacity set on each tick
 (R20.12).
+
+51. **A property test keeps its failing cases beside it.** proptest keeps
+    the seed of every case it found failing, shrunk, in a file it reads
+    again before any new case, so that every later run tries that case
+    first; committed, the file pins the case for everyone. Every block of
+    `proptest!` opens with the testkit's one configuration --
+    `#![proptest_config(atomos_testkit::properties::configuration())]`, or
+    `atomos_testkit::properties::with_cases(n)` under rule 34's comment --
+    which keeps them as `<file>.proptest-regressions` beside the test's own
+    `<file>.rs`, under `src/` and `tests/` alike. proptest's own default
+    looks for a `lib.rs` or a `main.rs` above the test's file, finds none
+    above a crate's `tests/`, and says so at every failure before it keeps
+    the case beside the test after all (archreview-r27 R27-2). A case a red
+    run kept is committed with the change that mends what it found -- the
+    code, or the generator where the code is right and the generator said
+    something else (§7's rule on a found defect). The CI's driver names
+    every case a run's tests added, with its file, in the run's
+    `events.jsonl` -- which a gate's virtual machine sends home with every
+    run, red or green -- and says it in the run's output, so that a case
+    found there is in the record rather than returning, unexplained, in
+    another block's run.
+
+**Enforcement of rule 51:** the lint stage's repository rule
+(`atomos-conformance`, decision 0200), §5d rule 51. It reads every Rust
+file of the crates but the tests' fixtures and goldens as the compiler
+reads it, and fails each invocation of a macro named `proptest` whose first
+inner attribute is not `proptest_config` with a call of
+`atomos_testkit::properties::configuration()` or `with_cases(n)` by that
+path -- in the testkit's own code, `crate::properties` -- each
+`<file>.proptest-regressions` beside no `<file>.rs` of the index, or
+beside one that holds no block of `proptest!` -- the cases of a test
+gone or moved -- and a file it cannot read. The contract
+stage's `check_data_places` admits such files under `src/` and `tests/`.
 
 ### The glossary
 
@@ -4701,7 +4739,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9) and an index's id naming one row (§8): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order, import groups --, the one place that starts a program (§15.15) and, in those crates' tests, the testkit's one way to make a program's command (§7), no secret printed (§5d.48), the desktop's one motion (§5d.49), no conflict's marker (§9), an index's id naming one row (§8) and every property test's failing cases kept beside it (§5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment, and only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (§4, §5, §5d, §11's fence); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-conformance`'s scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

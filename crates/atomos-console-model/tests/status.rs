@@ -152,6 +152,7 @@ fn a_status_is_sent_as_upstream_s_bits() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the files hold, reading them ends, and arguments read are
     /// never longer than what was given.
     #[test]

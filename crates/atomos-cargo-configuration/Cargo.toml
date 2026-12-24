@@ -18,6 +18,9 @@ atomos-error = { workspace = true }
 # hold it to; never a dependency, as the CI's driver links this crate and
 # nothing of the product (decision 0200).
 atomos-hardware = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The reading held to any text: refused or read back as written (§7).
 proptest = { workspace = true }
 

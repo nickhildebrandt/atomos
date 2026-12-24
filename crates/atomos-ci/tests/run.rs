@@ -17,14 +17,17 @@ use atomos_ci::history::Row;
 use atomos_ci::machine::Machine;
 use atomos_ci::model::Stage;
 use atomos_ci::plan::{self, Asked, GIB, Job};
-use atomos_ci::run::{Done, Outcome, Setting, execute};
+use atomos_ci::run::{Done, Outcome, Ran, Setting, execute};
 use atomos_ci::snapshot::{Kind, NotCurrent, Snapshots};
 use atomos_output::Output;
 use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::{Pid, Signal, kill_process, kill_process_group};
 use atomos_testkit::timeout::Timeout;
 
-/// The stages, each one of `ci/legacy.sh`'s: told to hang, any starts a
+/// The stages, each one of `ci/legacy.sh`'s: told to keep a case, any
+/// adds one to a file of a property test's kept cases, as a failing
+/// property does, and fails; told to leave nothing readable, any puts a
+/// file where the crates were, and passes; told to hang, any starts a
 /// child deaf to SIGTERM, says its group, and sleeps; `contract` fails where
 /// asked, once `outstanding` has started, leaving the mark its environment
 /// names; `outstanding` waits for that mark, and then passes or, told to
@@ -34,6 +37,15 @@ use atomos_testkit::timeout::Timeout;
 const LEGACY: &str = r#"#!/bin/bash
 stage=$1
 echo "== $stage"
+if [ -n "$ATOMOS_FIXTURE_KEEP" ]; then
+    mkdir -p crates/a/tests
+    echo "$ATOMOS_FIXTURE_KEEP" >> crates/a/tests/search.proptest-regressions
+    exit 1
+fi
+if [ -n "$ATOMOS_FIXTURE_UNREAD" ]; then
+    rm -r crates && : > crates
+    exit 0
+fi
 if [ -n "$ATOMOS_FIXTURE_HANG" ]; then
     (trap '' TERM; exec sleep 600) &
     echo "$$" > "$ATOMOS_FIXTURE_HANG.part" && mv "$ATOMOS_FIXTURE_HANG.part" "$ATOMOS_FIXTURE_HANG"
@@ -79,7 +91,7 @@ fn ran(
     stages: &[Stage],
     environment: &[(String, String)],
     keep_going: bool,
-) -> std::io::Result<Vec<Done>> {
+) -> std::io::Result<Ran> {
     held(root, run, stages, environment, keep_going, &|job| {
         deadline::of_job(job.stage, "commit", &[], &deadline::Work::default())
     })
@@ -94,7 +106,7 @@ fn held(
     environment: &[(String, String)],
     keep_going: bool,
     deadline: &dyn Fn(&Job) -> Deadline,
-) -> std::io::Result<Vec<Done>> {
+) -> std::io::Result<Ran> {
     let plan = plan::plan(
         &Asked {
             stages: stages.to_vec(),
@@ -157,7 +169,8 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         &failing(directory.path(), true),
         false,
     )
-    .expect("ran");
+    .expect("ran")
+    .done;
     assert_eq!(outcomes(&done), ["failed", "cancelled"]);
     let (directory, root, run) = fixture();
     let done = ran(
@@ -167,11 +180,80 @@ fn a_failure_ends_the_others_unless_the_run_keeps_going() {
         &failing(directory.path(), false),
         true,
     )
-    .expect("ran");
+    .expect("ran")
+    .done;
     assert_eq!(outcomes(&done), ["failed", "passed"]);
     assert_eq!(
         done[0].outcome,
         Outcome::Failed("it ended with status 1".to_owned())
+    );
+}
+
+/// Verifies: REQ-CI-593 (§5d rule 51). Technique: state transition (a case
+/// kept before the run, one added by it). Oracle: specification -- the
+/// run's record names each case a property test added during it, with its
+/// file, and none it had before.
+#[test]
+fn a_case_a_failing_property_kept_is_named_in_the_run_s_record() {
+    let (_directory, root, run) = fixture();
+    let before = "cc 01 # shrinks to x = 1";
+    std::fs::create_dir_all(root.join("crates/a/tests")).expect("made");
+    std::fs::write(
+        root.join("crates/a/tests/search.proptest-regressions"),
+        format!("# Seeds\n{before}\n"),
+    )
+    .expect("written");
+    let added = "cc 0a # shrinks to text = \"\\u{85}\"";
+    let environment = [("ATOMOS_FIXTURE_KEEP".to_owned(), added.to_owned())];
+    let done = ran(&root, &run, &[Stage::Contract], &environment, false).expect("ran");
+    assert_eq!(outcomes(&done.done), ["failed"]);
+    assert_eq!(done.unread, [] as [String; 0]);
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+    let kept: Vec<serde_json::Value> = events
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+        .filter(|event: &serde_json::Value| event["event"] == "kept")
+        .collect();
+    assert_eq!(kept.len(), 1, "{events}");
+    assert_eq!(
+        kept[0]["file"], "crates/a/tests/search.proptest-regressions",
+        "{events}"
+    );
+    assert_eq!(kept[0]["cases"], serde_json::json!([added]), "{events}");
+    assert!(
+        kept[0]["at"].as_f64().is_some_and(|at| at > 0.0),
+        "{events}"
+    );
+}
+
+/// Verifies: REQ-CI-593 (§5d rule 51). Technique: error guessing (the
+/// crates unreadable as the run ends). Oracle: specification -- what the
+/// run could not read for its kept cases is named in its record and
+/// returned with why, beside every job's outcome, which it never takes
+/// away.
+#[test]
+fn a_place_the_run_cannot_read_for_kept_cases_is_named_beside_the_outcomes() {
+    let (_directory, root, run) = fixture();
+    std::fs::create_dir_all(root.join("crates/a/tests")).expect("made");
+    let environment = [("ATOMOS_FIXTURE_UNREAD".to_owned(), "1".to_owned())];
+    let ran = ran(&root, &run, &[Stage::Contract], &environment, false).expect("ran");
+    assert_eq!(outcomes(&ran.done), ["passed"]);
+    let answer = std::fs::read_dir(root.join("crates")).expect_err("no directory");
+    assert_eq!(
+        ran.unread,
+        [format!("crates: {}", atomos_error::said(&answer))]
+    );
+    let events = std::fs::read_to_string(run.join("events.jsonl")).expect("read");
+    let unread: Vec<serde_json::Value> = events
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a line of JSON"))
+        .filter(|event: &serde_json::Value| event["event"] == "unread")
+        .collect();
+    assert_eq!(unread.len(), 1, "{events}");
+    assert_eq!(
+        unread[0]["place"],
+        format!("crates: {}", atomos_error::said(&answer)).as_str(),
+        "{events}"
     );
 }
 
@@ -197,7 +279,9 @@ fn with_its_log(
     let environment = [("ATOMOS_FIXTURE_WAIT".to_owned(), wait.display().to_string())];
     let started = PathBuf::from(format!("{}.started", wait.display()));
     std::thread::scope(|scope| {
-        let running = scope.spawn(|| ran(&root, &run, &[Stage::Outstanding], &environment, false));
+        let running = scope.spawn(|| {
+            ran(&root, &run, &[Stage::Outstanding], &environment, false).map(|ran| ran.done)
+        });
         let deadline = Instant::now() + Timeout::Start.duration();
         while !started.exists() {
             assert!(
@@ -304,7 +388,8 @@ fn a_job_past_its_deadline_is_ended_with_its_group_and_named() {
         false,
         &rule,
     )
-    .expect("ran");
+    .expect("ran")
+    .done;
     // Ended at its deadline, not after its sleep of ten minutes.
     assert!(began.elapsed() < floor + Timeout::Answer.duration());
     let Outcome::Overran(overrun) = &done[0].outcome else {

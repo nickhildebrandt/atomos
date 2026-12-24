@@ -263,6 +263,7 @@ mod tests {
         use crate::quota::cut;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_cut_keeps_the_longest_whole_beginning_that_fits(
                 text in "\\PC{0,40}",

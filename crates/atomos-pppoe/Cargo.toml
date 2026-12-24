@@ -12,6 +12,9 @@ description = "PPPoE and PPP, the protocol both ends of a provider's line speak 
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

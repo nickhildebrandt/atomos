@@ -351,6 +351,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn bytes_are_an_edid_or_refused_and_its_texts_printable(
             bytes in prop::collection::vec(any::<u8>(), 0..300)

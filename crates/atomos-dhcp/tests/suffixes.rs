@@ -240,6 +240,7 @@ fn a_list_without_a_rule_is_refused() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_label_no_rule_ends_in_is_never_a_public_suffix(label in "[a-z][a-z0-9]{0,20}") {
         let name = listed_name(&label);

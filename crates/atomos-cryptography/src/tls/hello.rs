@@ -492,6 +492,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a server sends -- it is the one under test -- a group
         /// is read or the bytes refused, and nothing panics. Random bytes
         /// seldom pass a record's header: the fuzz target `read_server_hello`

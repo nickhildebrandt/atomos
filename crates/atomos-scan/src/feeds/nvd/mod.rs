@@ -258,6 +258,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_end_in_an_nvd_feed_or_its_error(bytes in any::<Vec<u8>>()) {
             let _ = read(bytes.as_slice());

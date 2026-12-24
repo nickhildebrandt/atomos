@@ -519,6 +519,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_name_read_is_its_text_and_never_a_panic(text in "\\PC{0,40}") {
             for read in [

@@ -43,6 +43,7 @@ fn closing_hands_over_every_pending_deletion() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_deletion_ends_once(operations in proptest::collection::vec((any::<bool>(), 0_u64..20), 0..60)) {
         let mut deletions = Deletions::new();

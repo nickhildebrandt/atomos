@@ -674,6 +674,7 @@ fn an_alarm_switched_off_and_on_and_removed_is_said_in_the_schedule() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_alarm_rings_on_its_days_at_its_time_in_any_zone(
         zone_at in 0..ZONES.len(),

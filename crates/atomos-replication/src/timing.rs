@@ -423,6 +423,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_slowed_span_never_reads_more_and_a_hastened_never_less(
             nanos in 0u64..=u64::MAX / 2,

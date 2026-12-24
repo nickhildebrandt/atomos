@@ -483,6 +483,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn the_work_area_only_shrinks_and_stays_on_the_output(
                 width in 0i32..5000,

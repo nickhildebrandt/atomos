@@ -141,6 +141,7 @@ fn the_logarithm_and_the_exponential_meet_on_the_branch_cut() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
 
     #[test]
     fn each_inverse_undoes_its_function_on_its_principal_range(real in -0.7..0.7f64, imaginary in -0.7..0.7f64) {

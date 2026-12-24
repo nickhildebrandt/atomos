@@ -4601,10 +4601,11 @@ oracle_registered() {
 
 check_property_cases() {
     # §5d rule 34: a property test runs the case count of its tier, which
-    # proptest reads from PROPTEST_CASES. A file sets its own only with
-    # ProptestConfig::with_cases and a comment on the line right above it
-    # saying why: the struct's own spelling, { cases: n, .. }, fails, and so
-    # does a with_cases without its comment.
+    # the testkit's configuration reads from ATOMOS_PROPTEST_CASES. A file
+    # sets its own only with atomos_testkit::properties::with_cases -- the
+    # one way rule 51 leaves a block -- and a comment on the line right above
+    # it saying why: the struct's own spelling, { cases: n, .. }, fails, and
+    # so does a properties::with_cases without its comment.
     have_python "the property tests' case counts" || return
     local sources=() found
     mapfile -t sources < <(tracked_files 'crates/*.rs')
@@ -4615,7 +4616,7 @@ root, paths = sys.argv[1], sys.argv[2:]
 token = re.compile(r"(//[^\n]*|/\*.*?\*/)|(r(#*)\".*?\"\3|b?\"(?:[^\"\\]|\\.)*\")"
                    r"|(b?\x27(?:[^\x27\\\n]|\\(?:u\{[0-9a-fA-F]+\}|x[0-9a-fA-F]{2}|.))\x27)", re.S)
 field = re.compile(r"\b(?:ProptestConfig|test_runner\s*::\s*Config)\s*\{[^{}]*\bcases\s*:")
-counted = re.compile(r"\bwith_cases\s*\(")
+counted = re.compile(r"\bproperties\s*::\s*with_cases\s*\(")
 
 def masked(text):
     out, last = [], 0
@@ -4632,7 +4633,7 @@ for path in paths:
     code, lines = masked(text), text.split("\n")
     for m in field.finditer(code):
         counts += 1
-        print(f"FAIL\t{where}:{code.count(chr(10), 0, m.start()) + 1} sets a case count as the struct\x27s field\tProptestConfig::with_cases(n), with a comment on the line above saying why")
+        print(f"FAIL\t{where}:{code.count(chr(10), 0, m.start()) + 1} sets a case count as the struct\x27s field\tatomos_testkit::properties::with_cases(n), with a comment on the line above saying why")
     for m in counted.finditer(code):
         counts += 1
         at = code.count("\n", 0, m.start())
@@ -5397,9 +5398,11 @@ check_data_places() {
     # in the data/ of the crate that owns it. So a file under a crate's src/
     # that is not a .rs fails; a file under its tests/ that is no .rs and is
     # in neither tests/fixtures/<topic>/ nor tests/golden/<id>/ fails, but
-    # for proptest's *.proptest-regressions, which proptest keeps beside the
-    # test; and a string literal in a crate's Rust -- an include_str!, an
-    # include_bytes!, a path joined -- that climbs (`..`) into
+    # for the failing cases of a property test, *.proptest-regressions,
+    # which proptest keeps beside the test's own file, under src/ or tests/
+    # (§5d rule 51, whose rule holds each beside its Rust); and a string
+    # literal in a crate's Rust -- an include_str!, an include_bytes!, a path
+    # joined -- that climbs (`..`) into
     # atomos-<other>/src or atomos-<other>/tests fails, unless its file is on
     # ci/data-places.tsv with its reason; an entry whose file names no such
     # path, or is gone, fails, so that the list only shrinks. Comments are not
@@ -5434,12 +5437,12 @@ for path in paths:
     if not m:
         continue
     crate, inside = m.group(1), m.group(2)
-    if inside.startswith("src/") and not inside.endswith(".rs"):
+    kept = where.endswith(".proptest-regressions")
+    if inside.startswith("src/") and not inside.endswith(".rs") and not kept:
         print(f"SRC\t{where}")
     if inside.startswith("tests/") and not inside.endswith(".rs"):
         placed = re.match(r"tests/(fixtures|golden)/[^/]+/.", inside)
-        regressions = re.match(r"tests/[^/]+\.proptest-regressions$", inside)
-        if not placed and not regressions:
+        if not placed and not kept:
             print(f"TESTS\t{where}")
     if not where.endswith(".rs"):
         continue
@@ -12413,12 +12416,14 @@ if [ $# -lt 1 ] || ! is_stage "$1"; then
     exit 3
 fi
 
-# §5d rule 34: a property test runs its tier's case count, which proptest
-# reads from PROPTEST_CASES. Every tier runs proptest's own 256 until the cost
-# of more in the release tier is measured; ATOMOS_PROPTEST_CASES overrides it
-# for a run by hand.
-PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}"
-export PROPTEST_CASES
+# §5d rule 34: a property test runs its tier's case count, which the
+# testkit's configuration reads from ATOMOS_PROPTEST_CASES (rule 51) -- never
+# proptest's own PROPTEST_CASES, which proptest lays over every block and so
+# over a test's own count too. Every tier runs proptest's own 256 until the
+# cost of more in the release tier is measured; set by hand, it overrides it
+# for a run.
+ATOMOS_PROPTEST_CASES="${ATOMOS_PROPTEST_CASES:-256}"
+export ATOMOS_PROPTEST_CASES
 
 stage="$1"; shift
 status=0

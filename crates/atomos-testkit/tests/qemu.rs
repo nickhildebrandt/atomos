@@ -2787,7 +2787,7 @@ fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
 proptest::proptest! {
     // Each case starts QEMU and swtpm: a few dozen are what a run of the
     // acceptance stage affords, against proptest's 256.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
     #[test]
     fn every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot(

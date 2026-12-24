@@ -918,6 +918,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn strings_framed_as_glib_frames_them_read_back_whole(
             texts in proptest::collection::vec("[^\\x00]{0,40}", 0..40)

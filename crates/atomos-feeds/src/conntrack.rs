@@ -569,6 +569,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_dump_of_any_bytes_is_read_or_refused_without_a_panic(
             bytes in proptest::collection::vec(any::<u8>(), 0..512),

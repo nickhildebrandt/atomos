@@ -42,6 +42,8 @@
 //! the kernel's clock, a failure naming its slowest stretch: [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
 //! world's resolvers stood in for on it: [`network_namespace`].
+//! And the configuration every property test runs by, its failing cases
+//! kept beside the test that finds them again: [`properties`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -69,6 +71,7 @@ pub mod pairwise;
 pub mod peers;
 pub mod prefaced;
 pub mod processes;
+pub mod properties;
 pub mod published;
 pub mod qemu;
 pub mod received;

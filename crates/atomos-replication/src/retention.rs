@@ -199,6 +199,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_is_kept_is_the_same_whatever_order_the_snapshots_come_in(
             offsets in proptest::collection::vec(0i64..20 * DAY, 1..60),

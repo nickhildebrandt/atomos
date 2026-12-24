@@ -706,6 +706,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_buffer_taken_lies_inside_its_dmabufs(
                 planes in prop::array::uniform4(plane()),
@@ -750,6 +751,7 @@ mod tests {
         use crate::quota;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_client_holds_its_planes_up_to_the_bound_and_no_count_outlives_them(
                 steps in prop::collection::vec((0usize..2, prop::bool::weighted(0.8)), 0..1000),

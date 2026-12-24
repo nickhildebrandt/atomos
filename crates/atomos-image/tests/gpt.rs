@@ -954,6 +954,7 @@ fn a_disk_without_one_usable_sector_is_refused_and_one_more_sector_is_enough() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_table_of_either_sector_size_is_read_back_as_it_was_written(
         large in proptest::bool::ANY,

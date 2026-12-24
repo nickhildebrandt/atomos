@@ -1401,6 +1401,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever the peer and the timer do, in whatever order, the
         /// layer goes up and down in turn -- never up twice, never down
         /// when it is not up, up exactly while it is Opened -- and never

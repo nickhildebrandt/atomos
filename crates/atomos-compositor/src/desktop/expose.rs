@@ -414,6 +414,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_slot_is_inside_the_area_no_two_overlap_and_none_is_grown(
             windows in proptest::collection::vec(

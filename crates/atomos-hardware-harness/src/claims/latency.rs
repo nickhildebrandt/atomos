@@ -954,6 +954,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_phase_lies_within_a_refresh(samples in 0_u32..64) {
             let (drawn, refused) = phases(samples, atomos_syscall::random::fill);

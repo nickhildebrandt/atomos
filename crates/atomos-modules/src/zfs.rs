@@ -1946,6 +1946,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_key_is_the_same_for_the_same_inputs_and_another_for_any_other(
             epoch in any::<u64>(),

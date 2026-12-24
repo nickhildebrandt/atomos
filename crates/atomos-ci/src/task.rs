@@ -681,7 +681,7 @@ fn pipeline(
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
-    let done = run::execute(
+    let ran = run::execute(
         &plan,
         &Setting {
             root: &root,
@@ -699,9 +699,15 @@ fn pipeline(
     drop(holder);
     let took = began.elapsed();
     let commit = short_commit(&root);
-    kept(&plan, &done, &history, &commit, took)?;
+    kept(&plan, &ran.done, &history, &commit, took)?;
     let signal = interrupted.load(Ordering::SeqCst);
-    Ok(summarised(&plan, &done, output, (took, signal), &directory))
+    Ok(summarised(
+        &plan,
+        (&ran.done, &ran.unread),
+        output,
+        (took, signal),
+        &directory,
+    ))
 }
 
 /// The error of `path`, which could not be made.
@@ -912,10 +918,12 @@ fn kept(
     Ok(())
 }
 
-/// The run's summary said, and its status.
+/// The run's summary said, and its status: of the jobs' outcomes `done`,
+/// and the places `unread` the run could not read for the cases property
+/// tests kept, each of which fails it (§5d rule 51).
 fn summarised(
     plan: &Plan,
-    done: &[Done],
+    (done, unread): (&[Done], &[String]),
     output: &Output,
     (took, signal): (Duration, i32),
     directory: &Path,
@@ -980,6 +988,14 @@ fn summarised(
             job.id(),
             directory.display(),
             job.stage
+        ));
+        return ExitCode::FAILURE;
+    }
+    if !unread.is_empty() {
+        output.error(&format!(
+            "the run could not read every case its property tests kept, said above with why; \
+             a case found there may be named nowhere (\u{a7}5d rule 51): {}",
+            unread.join("; ")
         ));
         return ExitCode::FAILURE;
     }
@@ -1316,7 +1332,7 @@ mod tests {
         let status = |plan: &plan::Plan, done: &[Done], took: Duration, signal: i32| {
             format!(
                 "{:?}",
-                summarised(plan, done, &output, (took, signal), directory)
+                summarised(plan, (done, &[]), &output, (took, signal), directory)
             )
         };
         let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
@@ -1344,6 +1360,36 @@ mod tests {
             ..Asked::default()
         });
         assert_eq!(status(&strict, &ended, Duration::ZERO, 0), code(1));
+    }
+
+    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: decision table (the
+    /// jobs passed or signalled, a place unread or none). Oracle:
+    /// specification -- a place the run could not read for its kept cases
+    /// fails a run whose jobs all passed (fail closed); a signal is still
+    /// the run's status.
+    #[test]
+    fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
+        let output = Output::new(false);
+        let directory = std::path::Path::new("/run/ci");
+        let whole = planned(&Asked::default());
+        let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        let unread = ["crates/a/tests: Permission denied (os error 13)".to_owned()];
+        let status = |unread: &[String], signal: i32| {
+            format!(
+                "{:?}",
+                summarised(
+                    &whole,
+                    (&passed, unread),
+                    &output,
+                    (Duration::ZERO, signal),
+                    directory
+                )
+            )
+        };
+        let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+        assert_eq!(status(&[], 0), code(0));
+        assert_eq!(status(&unread, 0), code(1));
+        assert_eq!(status(&unread, 15), code(143));
     }
 
     #[test]
@@ -1456,7 +1502,7 @@ mod tests {
                 "{:?}",
                 summarised(
                     &whole,
-                    &ended,
+                    (&ended, &[]),
                     &output,
                     (Duration::ZERO, 0),
                     directory.path()

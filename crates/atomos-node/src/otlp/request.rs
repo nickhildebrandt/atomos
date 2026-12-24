@@ -571,6 +571,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_request_written_reads_back_as_itself(
             resource in any_attributes(),

@@ -456,6 +456,7 @@ fn any_thumbnail() -> impl proptest::strategy::Strategy<Value = Thumbnail> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_answer_written_is_read_back_as_it_was(thumbnail in any_thumbnail()) {
         let answer = Answer::Made(thumbnail);

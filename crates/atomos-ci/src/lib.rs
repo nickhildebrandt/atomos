@@ -15,7 +15,8 @@
 //! program is started) and held to a deadline drawn from its stage's own
 //! runs ([`deadline`], the CI's one rule), what each said relayed in the
 //! order of the plan
-//! and written to the run's directory with its events ([`run`]); the
+//! and written to the run's directory with its events ([`run`]), the
+//! failing cases its property tests kept named among them ([`kept_cases`]); the
 //! process `cargo xtask ci` is reaps what the driver leaves, so that no job
 //! outlives the run however the driver ends ([`reaper`]). Every
 //! stage's time is kept outside the build directory and judged against the
@@ -68,6 +69,7 @@ pub mod hardware;
 pub mod history;
 pub mod json;
 pub mod judge;
+pub mod kept_cases;
 pub mod ledger;
 pub mod listing;
 pub mod machine;

@@ -518,6 +518,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Redundancy is required exactly where others depend on the
         /// machine or it holds its site's backups, and a backup exactly
         /// where it keeps data no hub pulls and holds no backups itself --

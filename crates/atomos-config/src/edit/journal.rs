@@ -1720,6 +1720,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_read_as_a_journal_or_refused_never_panic(
             bytes in prop::collection::vec(any::<u8>(), 0..300),

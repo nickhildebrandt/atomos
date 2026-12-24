@@ -1120,6 +1120,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_payload_panics(payload in proptest::collection::vec(any::<u8>(), 0..300)) {
             let _ = read(&payload);

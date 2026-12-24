@@ -230,6 +230,7 @@ mod tests {
                 "  FAIL  the rule of \u{a7}8 index ids read no file: none of docs/QUESTIONS.md, \
                  docs/decisions/README.md, docs/measurements/README.md, \
                  docs/planning/roadmap.md is in the index",
+                "  FAIL  the rule of \u{a7}5d rule 51 read no file: none of crates/ is in the index",
             ],
         );
         assert!(matches!(outcome, Outcome::Failed(_)));
@@ -258,7 +259,7 @@ mod tests {
         );
         let said = std::fs::read_to_string(&log).expect("written");
         assert!(
-            said.contains("7 rule(s) over 2 file(s) of the index: 0 finding(s)"),
+            said.contains("8 rule(s) over 2 file(s) of the index: 0 finding(s)"),
             "{said}"
         );
         assert!(said.contains("        \u{a7}5d rule 24 (P): "), "{said}");

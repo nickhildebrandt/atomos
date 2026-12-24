@@ -47,6 +47,9 @@
 //! - **§8 index ids**, an index's id names one row: no two rows of the questions,
 //!   the decisions' and the measurements' indices or the roadmap's
 //!   milestones begin with one id ([`ids`](self));
+//! - **§5d rule 51**, every property test keeps its failing cases beside
+//!   it: each block of `proptest!` opens with the testkit's one
+//!   configuration ([`properties`](self));
 //! - **§9**, no commit holds a conflict's marker: no line of any file is
 //!   one Git or a fold leaves where it could not resolve
 //!   ([`markers`](self));
@@ -92,6 +95,7 @@ mod markers;
 mod motion;
 pub mod order;
 mod programs;
+mod properties;
 pub mod secret_scan;
 mod secrets;
 pub mod syntax;
@@ -280,7 +284,8 @@ pub struct Rule {
 pub enum Set {
     /// The `lint` stage's: the order rules, the one place that starts a
     /// program, no secret printed, the desktop's one motion, no
-    /// conflict's marker and an index's id naming one row.
+    /// conflict's marker, an index's id naming one row and every property
+    /// test's failing cases kept beside it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -302,6 +307,7 @@ pub const RULES: &[Rule] = &[
     motion::RULE,
     markers::RULE,
     ids::RULE,
+    properties::RULE,
     unsafety::RULE,
     gtk::RULE,
     documents::LINKS,
@@ -405,7 +411,8 @@ mod tests {
                 "\u{a7}5d.48",
                 "\u{a7}5d.49",
                 "\u{a7}9",
-                "\u{a7}8 index ids"
+                "\u{a7}8 index ids",
+                "\u{a7}5d rule 51"
             ]
         );
         assert_eq!(paragraphs(Set::Unsafe), ["\u{a7}3", "R6.5"]);
@@ -599,6 +606,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_file_in_the_places_is_read_without_a_panic(
             text in ".{0,400}",

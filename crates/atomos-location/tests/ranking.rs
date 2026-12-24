@@ -51,6 +51,7 @@ fn points(count: u8) -> Vec<AccessPoint> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_ranking_keeps_the_grant_s_promises(
         precise in proptest::bool::ANY,

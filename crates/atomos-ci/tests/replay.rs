@@ -537,7 +537,8 @@ fn outcomes_of_a_run(fixture: &Fixture, stages: &[Stage]) -> Vec<&'static str> {
             },
         },
     )
-    .expect("run");
+    .expect("run")
+    .done;
     done.iter().map(|done| done.outcome.word()).collect()
 }
 
