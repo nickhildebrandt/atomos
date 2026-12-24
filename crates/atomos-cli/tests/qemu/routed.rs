@@ -54,14 +54,15 @@ fn a_router_serves_its_network_to_a_machine_on_it() {
         at.directory("world"),
     );
     // What its hypervisor hands the router to open its vault by.
-    let (router_file, own) = router_client_and_world_built(&router_at, &client_at, &world_at);
+    let (router_file, (vault, own)) =
+        router_client_and_world_built(&router_at, &client_at, &world_at);
 
     let world_described = the_world(&world_at, &router_file, (WAY_OUT, WORLD_CARD));
     // The router's effect test of the attacks (decision 0152): its start
     // asks their round. Its round deferred until the client stands: the
     // bond's agreement is the client's answer as much as the router's, and
     // asked before the client is up it could only fail.
-    let mut its_router = the_router(&router_at, &own, the_world_s_wire(&world_at), &[]);
+    let mut its_router = the_router(&router_at, (&vault, &own), the_world_s_wire(&world_at), &[]);
     its_router.credentials.extend([attacked(), deferred()]);
     let router_described = machine::Machine {
         // On the prober's wire: started in the test's workspace, which
