@@ -654,11 +654,8 @@ fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
         &shipped,
         &deliver::Daemon::alone(b"a daemon"),
         deliver::TestParts {
-            shadow: None,
-            breaking: false,
-            short: false,
             aired,
-            setup: false,
+            ..deliver::TestParts::default()
         },
     )
     .expect("a test image");
@@ -908,10 +905,7 @@ fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
             &deliver::Daemon::alone(b"a daemon"),
             deliver::TestParts {
                 shadow,
-                breaking: false,
-                short: false,
-                aired: &[],
-                setup: false,
+                ..deliver::TestParts::default()
             },
         )
         .expect("a test image");
@@ -1082,11 +1076,8 @@ fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
         &shipped,
         &deliver::Daemon::alone(b"a daemon"),
         deliver::TestParts {
-            shadow: None,
             breaking: true,
-            short: false,
-            aired: &[],
-            setup: false,
+            ..deliver::TestParts::default()
         },
     )
     .expect("a test image");
@@ -1469,7 +1460,9 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
 fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
     // Roadmap M3.151 by one example, beside the property below: a file one
     // test places, in the test's layer at its place below the daemon's own
-    // directory -- root's alone -- with its mode and its bytes.
+    // directory -- root's alone -- with its mode and its bytes. And a file a
+    // scenario lays over the image (decision 0078's checks, 2026-12-23), at
+    // its own place in the layer, `0644`.
     let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
     let daemon = deliver::Daemon {
         program: b"a daemon",
@@ -1479,10 +1472,16 @@ fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
             content: b"sensor,celsius\n",
         }],
     };
-    let tested =
-        deliver::tested(&shipped, &daemon, deliver::TestParts::default()).expect("a test image");
+    let laid_over = &[("/etc/nftables.conf", "no ruleset\n")];
+    let parts = deliver::TestParts {
+        laid_over,
+        ..deliver::TestParts::default()
+    };
+    let tested = deliver::tested(&shipped, &daemon, parts).expect("a test image");
     let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
     let laid = moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
+    let over = format!("{}/etc/nftables.conf", deliver::TEST_LAYER);
+    assert!(laid.contains(&(over, 0o100_644, b"no ruleset\n".to_vec())));
     let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
     assert!(
         laid.contains(&(directory.clone(), 0o040_700, Vec::new())),

@@ -42,7 +42,9 @@ What the build writes:
     program and its tables, and exits. Its stop, `atomos-ingress unload`,
     takes every pin away, and with the links' pins the program off every
     port. It wants every unit below but the assessment, and is a check of
-    the boot: a version on trial whose program does not load falls back.
+    the boot, judged on its first start and ordered after nothing more --
+    it reaches no interface: a version on trial whose program does not
+    load falls back.
   - `atomos-ingress@<interface>.service`, one for each network,
     `atomos-ingress attach <number>:<interface>[/<vlan>][+<socket>...]=<protection>,...[@<subnet>]`:
     a oneshot as well. It enters the network into the program's table at
@@ -79,7 +81,8 @@ What the build writes:
   - `atomos-ingress-assessment.service`,
     `atomos-ingress assess <attachment>...`: a oneshot as the account with
     no capability, once every network's unit and Kea had their start, and
-    a check of the boot. It wants each network's unit, so that it waits
+    a check of the boot, judged on its first start and ordered by its own
+    unit alone. It wants each network's unit, so that it waits
     for one udev has not started yet -- ordered after it alone, it judged
     networks before their units ran -- and, where a card is missing, for
     systemd's wait for the device (90 s) to end. It classes each network by what the kernel runs
@@ -91,6 +94,9 @@ What the build writes:
     program does not protect it; unserved -- protected, and its Kea holds
     no socket on it within a minute. The last three are faults of the
     version: the assessment fails, and a version on trial falls back.
+    That minute is a wait inside the check today -- Kea started is not
+    Kea serving -- which atomos's own DHCP server in place of Kea ends
+    (roadmap M21.41).
   - `atomos-ingress-clients.service`, where DHCP is limited,
     `atomos-ingress clients <attachment>...`: the one process of the
     program's that keeps running. It reads each network's Kea's lease file
