@@ -41,7 +41,8 @@
 //!   ([`ROOT`]). No OCI image is any part of an image (Q-400).
 //! - **Only what is asked for, and what it needs.** `Depends` and
 //!   `Pre-Depends`, never `Recommends` or `Suggests`: every package is attack
-//!   surface and, under the RAM overlay model, memory spent immediately (§12).
+//!   surface (§12), and room in each of the two slots its system is written
+//!   to (decision 0061).
 //! - **Nothing is interactive.** `DEBIAN_FRONTEND=noninteractive`, because a
 //!   build that stops on a question hangs in somebody's pipeline at three in
 //!   the morning.
@@ -243,9 +244,10 @@ const NOWHERE: &str = "/dev/null";
 ///
 /// So the directory is not shipped, which is where it always belonged: a
 /// persistent journal inside a read-only image is a contradiction, and one in
-/// a RAM overlay is a log that dies with the machine. On the target it is the
-/// journal's subvolume on the state pool, mounted there, or nothing at all and
-/// the journal in memory (`crate::journal`).
+/// the writable layer, which is in memory, is a log that dies with the
+/// machine. On the target it is the journal's dataset on the state pool,
+/// mounted there, or nothing at all and the journal in memory
+/// (`crate::journal`).
 const CREATED_ON_THE_TARGET: &[&str] = &["/var/log/journal"];
 
 /// What the root keeps running of what its own packages enable: the one

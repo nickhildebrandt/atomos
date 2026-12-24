@@ -1,14 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The last step: one file a machine can be started from.
+//! The last step: the Unified Kernel Image a machine starts, and the system
+//! it reads from its slot.
 //!
 //! The root filesystem is packed as a squashfs for a slot of its own, held
 //! by dm-verity (decision 0061); an initramfs holds the init and the drivers
 //! that find the slot and read it, and goes into a Unified Kernel Image beside
 //! the kernel, whose command line names the system by its root hash. What
-//! comes out is one `.efi` of a hundred megabytes or so, signed, and the
-//! system it starts beside it. Every machine boots so: there is no other
-//! kind, and no UKI carries its system (decision 0063).
+//! comes out is one `.efi` of some tens of megabytes, signed, and the system
+//! it starts beside it, which is written to a slot to be started. Every
+//! machine boots so: there is no other kind, and no UKI carries its system
+//! (decision 0063).
 //!
 //! ## Everything but one file comes out of the image
 //!
@@ -26,12 +28,19 @@
 //!
 //! ## The archive is not compressed, and that is the measured answer
 //!
-//! Most of an initramfs here is already compressed -- the kernel's modules,
-//! and where it carries one the squashfs, at zstd level 15. Compressing it
-//! again at level 19 took **twenty-eight seconds and saved 0.67 %**
-//! ([measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)),
-//! on every build, warm cache and all, and costs the machine the same work
-//! again at every boot. So the archive is written as it is ([`bootable`]).
+//! The initramfs holds `atomos-init` with what it needs to start, the
+//! kernel's modules that find the slot and read it -- compressed already, as
+//! the kernel's package ships them -- the rescue shell, and the processor
+//! microcode, which the kernel's early loader reads only out of an
+//! uncompressed archive. The system itself is in its slot, not here.
+//! Compressing the archive with zstd makes the UKI **3.3 MB smaller, costs
+//! 1.3 to 2.6 seconds of every build, and gains no boot time** that could be
+//! measured in booted machines
+//! ([measurement 0196](../../../docs/measurements/0196-the-system-read-from-its-slot.md),
+//! which measured again what
+//! [measurement 0007](../../../docs/measurements/0007-the-initramfs-compressor.md)
+//! had measured of an archive that still held the system). So the archive is
+//! written as it is ([`bootable`]).
 //!
 //! ## A test image is made from the image that ships
 //!
@@ -438,14 +447,25 @@ pub struct Booted<'a> {
     pub verity: &'a str,
 }
 
-/// Settings that must be built in, because there is no module for them and
-/// nothing works without them.
+/// Settings that must be built in, because no module carries them and
+/// nothing works without them: asked of the kernel's own configuration,
+/// where every module `atomos-init` loads -- dm-verity among them -- is
+/// asked of the kernel's module tree, which says whether it is a module or
+/// built in ([`DECLARED`]).
 ///
-/// One, so far: the image is compressed with zstd and a squashfs driver that
-/// cannot read zstd produces a machine that stops before it can say why. The
-/// initramfs around it is **not** compressed, so nothing is required for that
-/// — see [`uki`].
-const BUILT_IN: &[(&str, &str)] = &[("CONFIG_SQUASHFS_ZSTD", "read this image's compression")];
+/// - The build's own: `CONFIG_SQUASHFS_ZSTD`. The system is compressed with
+///   zstd, and a squashfs driver that cannot read zstd produces a machine
+///   that stops before it can say why. The initramfs is **not** compressed,
+///   so nothing is required for that
+///   ([measurement 0196](../../../docs/measurements/0196-the-system-read-from-its-slot.md)).
+/// - What the table `atomos-init` loads dm-verity with needs, as it
+///   declares it beside the table (`atomos_init::verity::SETTINGS`): the
+///   parity's forward error correction, a part of dm-verity rather than a
+///   module of its own (decision 0061).
+const BUILT_IN: [&[(&str, &str)]; 2] = [
+    &[("CONFIG_SQUASHFS_ZSTD", "read this image's compression")],
+    atomos_init::verity::SETTINGS,
+];
 
 /// What can go wrong turning an image into something bootable.
 #[derive(Debug, thiserror::Error)]
@@ -595,9 +615,8 @@ pub struct Kernel {
 ///
 /// **Out**, not a copy: on a machine that boots a UKI the kernel is in the
 /// `.linux` section, and the copy under `/boot` is twelve megabytes nothing
-/// reads — and twelve megabytes of memory for the life of the machine, since
-/// the whole root filesystem is unpacked into RAM
-/// ([Q-041](../../../docs/QUESTIONS.md)). What stays is the kernel's own
+/// reads, in every slot the system is written to (decision 0061): it is
+/// taken out because nothing reads it. What stays is the kernel's own
 /// configuration beside it, which is small and which tools do read.
 ///
 /// # Errors
@@ -727,7 +746,7 @@ pub fn ingredients(
     )?;
     let settings = configuration(settings);
 
-    for (setting, need) in BUILT_IN {
+    for (setting, need) in BUILT_IN.iter().flat_map(|settings| settings.iter()) {
         if settings.get(*setting).map(String::as_str) != Some("y") {
             return Err(Error::Kernelless {
                 need,
