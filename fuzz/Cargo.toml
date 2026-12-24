@@ -26,6 +26,9 @@ atomos-brake = { path = "../crates/atomos-brake" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
+# An upstream's version, read by the one upstream watch's intake
+# (`read_upstream_version`).
+atomos-intake = { path = "../crates/atomos-intake" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -829,6 +832,10 @@ path = "targets/read_cargo_configuration.rs"
 [[bin]]
 name = "read_toolchain_file"
 path = "targets/read_toolchain_file.rs"
+
+[[bin]]
+name = "read_upstream_version"
+path = "targets/read_upstream_version.rs"
 
 [[bin]]
 name = "hold_zfs_answers"

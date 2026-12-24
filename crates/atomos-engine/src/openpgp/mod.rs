@@ -57,7 +57,7 @@ fn seconds(now: std::time::SystemTime) -> Result<u32, Error> {
     now.duration_since(std::time::SystemTime::UNIX_EPOCH)
         .ok()
         .and_then(|since| u32::try_from(since.as_secs()).ok())
-        .ok_or_else(|| Error::Malformed("a clock outside what OpenPGP can say".to_owned()))
+        .ok_or_else(|| Error::bound("a clock outside what OpenPGP can say".to_owned()))
 }
 
 /// The signatures in a decoded signature block: one to [`MOST_SIGNATURES`],
@@ -71,7 +71,7 @@ fn signatures(block: &[u8]) -> Result<Vec<Signature>, Error> {
         .into_iter()
         .map(|packet| {
             if packet.tag != 2 {
-                return Err(Error::Malformed(format!(
+                return Err(Error::packet(format!(
                     "a packet of type {} where only signatures go",
                     packet.tag
                 )));
@@ -81,12 +81,12 @@ fn signatures(block: &[u8]) -> Result<Vec<Signature>, Error> {
         .filter(|read| !matches!(read, Err(Error::Unsupported(_))))
         .collect::<Result<_, _>>()?;
     if signatures.iter().any(|signature| !signature.digest_named()) {
-        return Err(Error::Malformed(
+        return Err(Error::packet(
             "a signature over a digest OpenPGP does not name".to_owned(),
         ));
     }
     if signatures.is_empty() || signatures.len() > MOST_SIGNATURES {
-        return Err(Error::Malformed(format!(
+        return Err(Error::bound(format!(
             "{} signatures, where one to {MOST_SIGNATURES} are read",
             signatures.len()
         )));
@@ -116,7 +116,7 @@ fn judged(
     let mut why = Vec::new();
     for signature in signatures {
         if signature.kind != kind {
-            return Err(Error::Malformed(format!(
+            return Err(Error::signature_type(format!(
                 "a signature on {what} that is not over what it is"
             )));
         }
@@ -176,9 +176,9 @@ pub(crate) const SKEW: u32 = 30 * 60;
 /// Why a message or a key file was not taken.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// It is not what it says it is.
+    /// It is not what it says it is, and where.
     #[error("not a well-formed OpenPGP file: {0}")]
-    Malformed(String),
+    Malformed(Malformed),
 
     /// A version or an algorithm this does not read -- inside a key file, a
     /// key that is left out rather than a reason to refuse the file.
@@ -226,10 +226,92 @@ fn held(found: &[String], unread: usize) -> String {
     }
 }
 
+impl Error {
+    fn armour(why: impl Into<String>) -> Self {
+        Self::Malformed(Malformed::Armour(why.into()))
+    }
+
+    fn header(why: impl Into<String>) -> Self {
+        Self::Malformed(Malformed::Header(why.into()))
+    }
+
+    fn packet(why: impl Into<String>) -> Self {
+        Self::Malformed(Malformed::Packet(why.into()))
+    }
+
+    /// A refusal of a packet's form, made one of its framing: the reads
+    /// that say where a packet ends.
+    fn framing_of(self) -> Self {
+        let Self::Malformed(cause) = self else {
+            return self;
+        };
+        Self::Malformed(Malformed::Framing(cause.to_string()))
+    }
+
+    fn signature_type(why: impl Into<String>) -> Self {
+        Self::Malformed(Malformed::SignatureType(why.into()))
+    }
+
+    fn bound(why: impl Into<String>) -> Self {
+        Self::Malformed(Malformed::Bound(why.into()))
+    }
+}
+
+/// Where a file departs from the form RFC 9580 gives it. The layer tells
+/// the strictnesses this verifier declares beyond `sqv` and `gpgv` -- a
+/// form they read and this refuses -- from the rest, and the `oracle` tests
+/// accept a refusal `sqv` does not share only for a declared one.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Malformed {
+    /// The text around the packets (RFC 9580, 6 and 7): the clear-signed
+    /// frame and where its parts start and end, dash-escaping, text that is
+    /// not UTF-8, the armour, its base64 alphabet and padding. A declared
+    /// strictness: armour that only nearly says where a part starts or
+    /// ends, or base64 not in its one form, is refused here and read by
+    /// both tools.
+    #[error("{0}")]
+    Armour(String),
+
+    /// A header on a clear-signed message other than a `Hash:` header that
+    /// lists the registry's names (RFC 9580, 6.2.2.3 and 7.1). Refused as
+    /// the RFC has a reader decline it; declared, as a tool may read such a
+    /// message all the same.
+    #[error("{0}")]
+    Header(String),
+
+    /// The packets the armour holds: their lengths, a key, a signature and
+    /// its fields (RFC 9580, 4 and 5), inside a packet framed whole. Held
+    /// to `gpgv`'s verdict: a signature beside a good one that this cannot
+    /// read refuses the file here and for `gpgv`, where `sqv` lets the good
+    /// one carry it -- the `oracle` tests accept nothing more lenient.
+    #[error("{0}")]
+    Packet(String),
+
+    /// Where a packet ends (RFC 9580, 4.2): a first octet that is no
+    /// packet's, the old format's indeterminate length, a packet in parts, a
+    /// length past the file. A declared strictness: `sqv` reads the
+    /// signatures before a packet it cannot frame and lets a good one among
+    /// them carry the file, and this refuses the file.
+    #[error("{0}")]
+    Framing(String),
+
+    /// A signature of a type other than the one for what it is on: a
+    /// binary document's on a clear-signed text, a text document's on a
+    /// file (RFC 9580, 5.2.1). A declared strictness: `sqv` checks either
+    /// over either, and this refuses the one that is not over what it is.
+    #[error("{0}")]
+    SignatureType(String),
+
+    /// Past a bound this reads to: a file's size, the number of signatures
+    /// on it, a clock OpenPGP cannot say.
+    #[error("{0}")]
+    Bound(String),
+}
+
 #[cfg(test)]
 mod tests {
     use super::signature::tests::{MADE, signature};
-    use super::{Error, Keyring, Kind, Signature, judged, seconds, signatures};
+    use super::{Error, Keyring, Kind, Malformed, Signature, judged, seconds, signatures};
 
     /// A packet of `tag`, in the new format, `body` short enough for one
     /// octet of length.
@@ -237,10 +319,6 @@ mod tests {
         let mut out = vec![0xc0 | tag, u8::try_from(body.len()).expect("short")];
         out.extend_from_slice(body);
         out
-    }
-
-    fn malformed(why: &str) -> Result<Vec<Signature>, Error> {
-        Err(Error::Malformed(why.to_owned()))
     }
 
     #[test]
@@ -254,11 +332,11 @@ mod tests {
         );
         assert_eq!(
             signatures(&one.repeat(17)),
-            malformed("17 signatures, where one to 16 are read")
+            Err(Error::bound("17 signatures, where one to 16 are read"))
         );
         assert_eq!(
             signatures(&[]),
-            malformed("0 signatures, where one to 16 are read")
+            Err(Error::bound("0 signatures, where one to 16 are read"))
         );
         // A version this does not read is left out -- and alone, is none.
         let mut v3 = signature(0x01, &MADE);
@@ -271,19 +349,51 @@ mod tests {
         );
         assert_eq!(
             signatures(&packet(2, &v3)),
-            malformed("0 signatures, where one to 16 are read")
+            Err(Error::bound("0 signatures, where one to 16 are read"))
         );
         // A key packet where only signatures go.
         assert_eq!(
             signatures(&[one.clone(), packet(6, &[4])].concat()),
-            malformed("a packet of type 6 where only signatures go")
+            Err(Error::packet("a packet of type 6 where only signatures go"))
         );
         // A digest nobody names: a signature somebody changed.
         let mut unnamed = signature(0x01, &MADE);
         unnamed[3] = 136;
         assert_eq!(
             signatures(&[one, packet(2, &unnamed)].concat()),
-            malformed("a signature over a digest OpenPGP does not name")
+            Err(Error::packet(
+                "a signature over a digest OpenPGP does not name"
+            ))
+        );
+    }
+
+    #[test]
+    fn only_a_malformed_file_s_refusal_becomes_one_of_framing() {
+        assert_eq!(
+            Error::packet("a length past the file").framing_of(),
+            Error::Malformed(Malformed::Framing("a length past the file".to_owned()))
+        );
+        let forged = Error::Forged("a key".to_owned());
+        assert_eq!(forged.clone().framing_of(), forged);
+    }
+
+    #[test]
+    fn a_signature_of_the_other_type_is_refused_as_not_over_what_it_is() {
+        let judge = |kind: u8, of: (Kind, &str)| {
+            let signature = Signature::read(&signature(kind, &MADE)).expect("a signature");
+            judged(&Keyring::default(), &[signature], of, b"", 10)
+        };
+        assert_eq!(
+            judge(0x00, (Kind::Text, "a clear-signed message")),
+            Err(Error::Malformed(Malformed::SignatureType(
+                "a signature on a clear-signed message that is not over what it is".to_owned()
+            )))
+        );
+        assert_eq!(
+            judge(0x01, (Kind::Binary, "a file")),
+            Err(Error::Malformed(Malformed::SignatureType(
+                "a signature on a file that is not over what it is".to_owned()
+            )))
         );
     }
 
@@ -322,7 +432,7 @@ mod tests {
         let at = |seconds: u64| std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds);
         assert_eq!(seconds(at(0)), Ok(0));
         assert_eq!(seconds(at(u64::from(u32::MAX))), Ok(u32::MAX));
-        let outside = Err(Error::Malformed(
+        let outside = Err(Error::bound(
             "a clock outside what OpenPGP can say".to_owned(),
         ));
         assert_eq!(seconds(at(1 << 32)), outside);

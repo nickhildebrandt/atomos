@@ -25,7 +25,7 @@ use std::fmt::Write as _;
 use std::path::PathBuf;
 
 use atomos_ci::machine::Machine;
-use atomos_ci::model::Stage;
+use atomos_ci::model::{Stage, Tier};
 use atomos_ci::plan::{self, Asked, GIB, Job, Work};
 
 /// The checks the driver's jobs run that the shell at f5c315f82 did not,
@@ -322,8 +322,11 @@ fn planned(stage: Stage) -> Vec<Job> {
         memory: 16 * GIB,
         key: "builder".to_owned(),
     };
+    // The release tier's plan of a stage holds every job of it: a job of
+    // one tier alone, the toolchain's currency, is the release tier's.
     let asked = Asked {
         stages: vec![stage],
+        tier: Some(Tier::Release),
         ..Asked::default()
     };
     plan::plan(&asked, &machine, atomos_ci::inputs::Inputs::default()).jobs

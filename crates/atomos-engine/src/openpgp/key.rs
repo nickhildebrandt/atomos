@@ -96,10 +96,10 @@ impl Key {
             }
         };
         if !reader.done() {
-            return Err(Error::Malformed("a key with bytes after it".to_owned()));
+            return Err(Error::packet("a key with bytes after it".to_owned()));
         }
         let length = u16::try_from(body.len())
-            .map_err(|_| Error::Malformed("a key longer than a key can be".to_owned()))?;
+            .map_err(|_| Error::packet("a key longer than a key can be".to_owned()))?;
         let mut framed = vec![0x99];
         framed.extend_from_slice(&length.to_be_bytes());
         framed.extend_from_slice(body);
@@ -285,7 +285,7 @@ impl Keyring {
 /// A key file's packets: the file itself, or what its armour holds.
 fn decoded(file: &[u8]) -> Result<Vec<u8>, Error> {
     if file.len() > super::LARGEST_KEYRING {
-        return Err(Error::Malformed(format!(
+        return Err(Error::bound(format!(
             "a key file of {} bytes, past the {} this reads",
             file.len(),
             super::LARGEST_KEYRING
@@ -295,11 +295,11 @@ fn decoded(file: &[u8]) -> Result<Vec<u8>, Error> {
         return Ok(file.to_vec());
     }
     let text = std::str::from_utf8(file)
-        .map_err(|_| Error::Malformed("an armoured key file that is not text".to_owned()))?;
+        .map_err(|_| Error::armour("an armoured key file that is not text".to_owned()))?;
     let lines: Vec<&str> = text.lines().collect();
     let (decoded, read) = super::armour::decoded(&lines[1..], "PUBLIC KEY BLOCK")?;
     if lines[1 + read..].iter().any(|line| !line.trim().is_empty()) {
-        return Err(Error::Malformed(
+        return Err(Error::armour(
             "an armoured key file with more after its end".to_owned(),
         ));
     }
@@ -393,7 +393,7 @@ fn certificates(bytes: &[u8]) -> Result<(Vec<Certificate>, usize), Error> {
             // nothing: neither is part of a certificate.
             10 | 12 => {}
             other => {
-                return Err(Error::Malformed(format!(
+                return Err(Error::packet(format!(
                     "a key file with a packet of type {other} in it, which no key file holds"
                 )));
             }
@@ -404,7 +404,7 @@ fn certificates(bytes: &[u8]) -> Result<(Vec<Certificate>, usize), Error> {
 }
 
 fn orphan() -> Error {
-    Error::Malformed("a key file whose first packet is not a primary key".to_owned())
+    Error::packet("a key file whose first packet is not a primary key".to_owned())
 }
 
 impl Certificate {
@@ -589,10 +589,6 @@ mod tests {
         body
     }
 
-    fn malformed(why: &str) -> Error {
-        Error::Malformed(why.to_owned())
-    }
-
     #[test]
     fn what_a_key_file_holds_that_this_does_not_read_is_left_out_with_what_hangs_off_it() {
         let certification = || packet(2, &signature(0x13, &MADE));
@@ -725,19 +721,21 @@ mod tests {
         let refused = |packets: &[Vec<u8>]| certificates(&packets.concat()).map(|_| ());
         assert_eq!(
             refused(&[packet(6, &[4, 0])]),
-            Err(malformed("4 bytes wanted where 1 are left"))
+            Err(Error::packet("4 bytes wanted where 1 are left"))
         );
         assert_eq!(
             refused(&[primary.clone(), packet(14, &[4, 0])]),
-            Err(malformed("4 bytes wanted where 1 are left"))
+            Err(Error::packet("4 bytes wanted where 1 are left"))
         );
         assert_eq!(
             refused(&[primary.clone(), packet(2, &signature(0x13, &[]))]),
-            Err(malformed("a signature that does not say when it was made"))
+            Err(Error::packet(
+                "a signature that does not say when it was made"
+            ))
         );
         assert_eq!(
             refused(&[packet(17, b"a photo")]),
-            Err(malformed(
+            Err(Error::packet(
                 "a key file whose first packet is not a primary key"
             ))
         );
@@ -745,7 +743,7 @@ mod tests {
         after.push(0);
         assert_eq!(
             refused(&[packet(6, &after)]),
-            Err(malformed("a key with bytes after it"))
+            Err(Error::packet("a key with bytes after it"))
         );
         // An algorithm this does not read, its key past what a signature
         // over it can say the length of.
@@ -753,18 +751,18 @@ mod tests {
         long.resize(70_000, 0);
         assert_eq!(
             refused(&[packet(6, &long)]),
-            Err(malformed("a key longer than a key can be"))
+            Err(Error::packet("a key longer than a key can be"))
         );
         let mut keyring = Keyring::default();
         assert_eq!(
             keyring.read(&vec![0; (4 << 20) + 1]),
-            Err(malformed(
+            Err(Error::bound(
                 "a key file of 4194305 bytes, past the 4194304 this reads"
             ))
         );
         assert_eq!(
             keyring.read(b"-----BEGIN PGP PUBLIC KEY BLOCK-----\n\xff\n"),
-            Err(malformed("an armoured key file that is not text"))
+            Err(Error::armour("an armoured key file that is not text"))
         );
     }
 

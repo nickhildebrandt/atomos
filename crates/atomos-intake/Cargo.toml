@@ -1,0 +1,27 @@
+[package]
+name = "atomos-intake"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The intake rule of the one upstream watch (roadmap M24.9): an upstream's version read and ordered, its cadence class, whether a release is taken now, held until a day, passed over or put to a person, and the dated work item it makes -- one pure function, for the CI's driver and the product alike"
+
+[dependencies]
+# The day a release came out and the day it is due, as civil dates: the
+# workspace's one library of time (decision 0200, Q3).
+jiff = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (§5d rule 51).
+atomos-testkit = { workspace = true }
+# The rule and the reading held over arbitrary inputs (§7).
+proptest = { workspace = true }
+
+[lints]
+workspace = true

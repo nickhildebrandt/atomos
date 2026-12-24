@@ -524,6 +524,22 @@ impl Vulnerability {
     }
 }
 
+/// A vulnerability as the one upstream watch's intake rule weighs a release
+/// that fixes it (roadmap M24.9): by its name, and severe exactly where
+/// [`Vulnerability::urgent`] says -- a KEV listing or a CVSS score of
+/// [`URGENT_SCORE`] or more that no distribution's word outweighs, or
+/// malicious code -- so that the rule holds no threshold of its own and a
+/// caller none of its.
+impl atomos_intake::rule::Finding for Vulnerability {
+    fn id(&self) -> &str {
+        &self.id
+    }
+
+    fn urgent(&self) -> bool {
+        Self::urgent(self)
+    }
+}
+
 /// An advisory of a crate that is no vulnerability: RustSec's informational
 /// advisory of it -- the crate unmaintained, or a notice -- with the records
 /// of other databases of the same, GitHub's mirrors of it among them. Said,
@@ -635,6 +651,56 @@ mod tests {
             .to_owned(),
             primary,
         }
+    }
+
+    /// Verifies: REQ-DEP-15. A release that fixes a vulnerability is taken
+    /// at once where the scan's own rule calls it urgent -- a KEV listing,
+    /// a CVSS score of 9.0 -- and held its week where it does not, at 8.9
+    /// (roadmap M24.9; archreview of onewatch, finding 6). Technique:
+    /// boundary values of the score, and the KEV partition. Oracle: the
+    /// intake's rules 1 and 2.
+    #[test]
+    fn the_intake_takes_a_fix_at_once_exactly_where_the_scan_calls_it_urgent() {
+        use atomos_intake::rule::{Cadence, Finding, Intake, Line, Profile, Release, due};
+        use atomos_intake::version::{Depth, read};
+        use jiff::civil::date;
+
+        let line = Line {
+            cadence: Cadence::Series,
+            pinned: read("9.2").expect("a version"),
+            depth: Depth::TWO,
+            odd_minors: false,
+            ceiling: None,
+        };
+        let release = Release {
+            version: read("9.3").expect("a version"),
+            published: date(2026, 12, 1),
+            series_opened: date(2026, 12, 1),
+        };
+        let today = date(2026, 12, 2);
+        let mut kev = vulnerability();
+        kev.exploited = Some(listed());
+        let mut critical = vulnerability();
+        critical.cvss = Cvss::of(&[assessment("3.1", URGENT_SCORE, true)]);
+        let mut high = vulnerability();
+        high.cvss = Cvss::of(&[assessment("3.1", URGENT_SCORE - 1, true)]);
+        for fixed in [&kev, &critical] {
+            assert_eq!(fixed.id(), "CVE-2024-6387");
+            assert_eq!(
+                due(&line, &release, &[fixed as &dyn Finding], today),
+                Intake::Take {
+                    profile: Profile::Emergency,
+                    due: date(2026, 12, 1),
+                },
+                "{fixed:?}"
+            );
+        }
+        assert_eq!(
+            due(&line, &release, &[&high as &dyn Finding], today),
+            Intake::Hold {
+                until: date(2026, 12, 8),
+            }
+        );
     }
 
     pub(crate) fn vulnerability() -> Vulnerability {

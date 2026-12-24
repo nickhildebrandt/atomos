@@ -31,13 +31,14 @@ mkdir -p "$place/advisory-db-0123/crates"
 exit 0
 "#;
 
-/// curl as the tests' own: the channel's manifest, or what the test asks.
+/// curl as the tests' own: the list of Rust's manifests, or what the test
+/// asks.
 const CURL: &str = r#"#!/bin/bash
 printf 'curl %s\n' "$*" >> "$FIXTURE_CALLS"
 case "$FIXTURE_CHANNEL" in
     down) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
     junk) echo "<html>moved</html>" ;;
-    *) printf '[pkg.rust]\nversion = "1.92.0 (ded5c06cf 2025-12-08)"\n' ;;
+    *) printf 'static.rust-lang.org/dist/2025-12-11/channel-rust-1.92.0.toml\nstatic.rust-lang.org/dist/2025-12-11/channel-rust-1.92.toml\nstatic.rust-lang.org/dist/2025-10-30/channel-rust-1.91.0.toml\nstatic.rust-lang.org/dist/2025-12-12/channel-rust-nightly.toml\n' ;;
 esac
 "#;
 
@@ -309,11 +310,12 @@ fn a_refresh_that_fails_or_leaves_two_copies_is_refused_and_stamps_nothing() {
 }
 
 /// Verifies: REQ-CI-15, REQ-CI-20. Technique: equivalence partitions over
-/// the channel's answer -- a manifest, none, one that is no TOML. Oracle:
-/// specification -- the version kept under `RUSTUP_HOME`, curl asked for the
-/// channel's manifest, what each failure says.
+/// the list's answer -- a list, none, one that lists no release. Oracle:
+/// specification -- every stable release kept under `RUSTUP_HOME` with its
+/// day, curl asked for the list of Rust's manifests, what each failure
+/// says.
 #[test]
-fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
+fn the_toolchain_s_stable_releases_are_kept_with_their_days_and_refused_unread() {
     let home = Home::new();
     let rustup = home.path("rustup");
     let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
@@ -330,11 +332,17 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
     );
     assert_eq!(
         std::fs::read_to_string(rustup.join("atomos-toolchain-snapshot/stable")).expect("kept"),
-        "1.92.0\n"
+        "1.91.0 2025-10-30\n1.92.0 2025-12-11\n"
+    );
+    assert!(
+        said.all
+            .contains("2 stable releases, the newest 1.92.0 2025-12-11"),
+        "{}",
+        said.all
     );
     assert!(
         home.calls()
-            .contains("https://static.rust-lang.org/dist/channel-rust-stable.toml"),
+            .contains("https://static.rust-lang.org/manifests.txt"),
         "{}",
         home.calls()
     );
@@ -347,9 +355,12 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
     for (channel, wanted) in [
         (
             "down",
-            "the stable channel's manifest could not be fetched: curl: (6) Could not resolve host",
+            "the list of Rust's manifests could not be fetched: curl: (6) Could not resolve host",
         ),
-        ("junk", "the channel's manifest is no TOML"),
+        (
+            "junk",
+            "the list of Rust's manifests names no stable release",
+        ),
     ] {
         let said = home.run(
             &["schedule", "run", "toolchain-snapshot"],
@@ -664,7 +675,7 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all
-            .contains("the stable channel's manifest could not be fetched: "),
+            .contains("the list of Rust's manifests could not be fetched: "),
         "{}",
         said.all
     );
