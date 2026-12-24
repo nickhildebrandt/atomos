@@ -54,6 +54,36 @@ pub(crate) fn vault_secret(project: &Path, entry: &str) -> String {
     String::from_utf8(out.stdout).expect("text")
 }
 
+/// The machine `machine`'s own vault, as the project's vault in `project`
+/// keeps it in the machine's compartment (Q-489) and its images carry it:
+/// what the test's stand-in for atomos Setup derives the machine's unlock
+/// key from ([`super::building::staged_unlock_key`]).
+pub(crate) fn machine_vault(project: &Path, machine: &str) -> String {
+    vault_secret(project, &format!("machines/{machine}/vault"))
+}
+
+/// The machine `machine`'s own vault ([`machine_vault`]) and the passphrase
+/// it opens with, both as the project's vault in `project` keeps them in
+/// the machine's compartment (Q-489).
+pub(crate) fn machine_own(project: &Path, machine: &str) -> (String, String) {
+    (
+        machine_vault(project, machine),
+        vault_secret(project, &format!("machines/{machine}/passphrase")),
+    )
+}
+
+/// The vault the machine `machine` of the project in `project` was built
+/// with -- the one its images carry, which its project's vault keeps in the
+/// machine's compartment (Q-489) -- written to a file of the test's own in
+/// `at`, for `atomos test` of an image to be named with `--vault`: its
+/// path.
+pub(crate) fn machine_vault_file(project: &Path, machine: &str, at: &Path) -> String {
+    let file = at.join(format!("{machine}.vault"));
+    let shown = machine_vault(project, machine);
+    std::fs::write(&file, format!("{}\n", shown.trim_end())).expect("the machine's vault");
+    file.display().to_string()
+}
+
 /// The claims a machine that keeps its host key answers, on every boot.
 pub(crate) const KEPT_CLAIMS: &[&str] = &[
     "vault:opened_by/hypervisor",
