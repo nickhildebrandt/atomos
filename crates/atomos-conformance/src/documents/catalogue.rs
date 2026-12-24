@@ -24,7 +24,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 
 use super::{missing, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}6a";
@@ -46,6 +46,7 @@ pub(crate) const RULE: Rule = Rule {
     // The catalogue matched to its pages and to the code.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &["crates/", PAGES],
     check,
     breakers: &[

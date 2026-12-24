@@ -10,7 +10,7 @@
 //! book or in CONTRIBUTING, whose tables the cells are read against, and
 //! never stop.
 
-use atomos_conformance::{RULES, Rule, Tree, check, specification};
+use atomos_conformance::{RULES, Rule, Scope, Tree, check, specification};
 
 /// The book's files the input's parts become, in order.
 const PATHS: [&str; 3] = [
@@ -35,7 +35,7 @@ fn exercise(data: &[u8]) {
         .filter(|rule| rule.paragraph.starts_with("\u{a7}7a."))
         .copied()
         .collect();
-    for finding in check(&book, &tree) {
+    for finding in check(&book, &tree, Scope::Whole) {
         assert!(
             finding.path.starts_with("docs/specification/") || finding.path == "CONTRIBUTING.md",
             "{finding}"
