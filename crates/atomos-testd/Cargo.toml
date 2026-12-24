@@ -31,6 +31,10 @@ atomos-confinement = { workspace = true }
 # program alone enables it, which the `deps` stage's rule C-CRYPTO-2
 # holds (decision 0074).
 atomos-cryptography = { features = ["audit"], workspace = true }
+# A desktop entry and a `mimeapps.list` read as GIO reads them, and an
+# entry's Exec read as atomos's launcher reads it, by the one reader of
+# the format (decision 0342): what a page opens in.
+atomos-desktop-entry = { workspace = true }
 # DHCP's messages, read and written by the one codec the machine's client
 # speaks (decision 0137): the server a breaker and the prober run, and the
 # flood's discoveries and the offers they are answered with.

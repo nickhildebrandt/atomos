@@ -328,6 +328,11 @@ pub enum Error {
     #[error("laying the atomos Desktop into the image: {0}")]
     DesktopLaid(Box<rootfs::Error>),
 
+    /// The index of the apps' types cannot be written: an entry's desktop
+    /// file ID holds a character no key file writes (decision 0342).
+    #[error("the index of the apps' types cannot be written")]
+    MimeCache(#[source] atomos_desktop_entry::keyfile::Unwritable),
+
     /// The configuration shows the atomos Desktop -- a desktop session, or
     /// a kiosk in its compositor -- and the build was handed no atomos
     /// Desktop for it, or the build was handed one for a configuration that

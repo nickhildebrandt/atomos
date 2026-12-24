@@ -42,8 +42,8 @@ use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use crate::units::SEARCHED;
 use files::{
     a_bus_configuration, a_file_of_keys, a_modprobe_file, a_pam_stack, an_exec_file,
-    an_sshd_configuration, an_sshrc, exec_lines, field_codes, forced_commands, key_commands,
-    key_file_value, keyed_commands, login_shells, modprobe_commands, pam_programs, service_helpers,
+    an_sshd_configuration, an_sshrc, entry_commands, exec_lines, forced_commands, key_commands,
+    keyed_commands, login_shells, modprobe_commands, pam_programs, service_helpers,
 };
 use udev::{a_udev_rule, udev_programs, udev_words};
 use unit::unit_lines;
@@ -301,18 +301,19 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
                 Searched::Absolute => Lookup::pathed(),
                 _ => Lookup::default(),
             };
-            for (line, command) in exec_lines(&text) {
-                let read = match searched {
-                    Searched::Path => {
-                        key_file_value(&command).and_then(|value| words(&field_codes(&value)))
-                    }
-                    _ => words(&command),
-                };
-                match read {
-                    Ok(command) => {
+            let commands = match searched {
+                Searched::Path => entry_commands(&text),
+                _ => exec_lines(&text)
+                    .into_iter()
+                    .map(|(line, command)| (line, words(&command).ok()))
+                    .collect(),
+            };
+            for (line, command) in commands {
+                match command {
+                    Some(command) => {
                         found.started(entries, (path, &line), &command, (searched, &lookup));
                     }
-                    Err(_) => found.add(path, Kind::Unreadable, line),
+                    None => found.add(path, Kind::Unreadable, line),
                 }
             }
         } else if a_modprobe_file(path) {
@@ -1048,12 +1049,12 @@ fn in_a_command_directory(path: &str) -> bool {
         .is_some_and(|(directory, _)| COMMANDS.contains(&directory))
 }
 
-/// The words of a D-Bus activation file's or a desktop entry's command, as
-/// GLib's `g_shell_parse_argv` splits them: at a space, a tab or a newline;
-/// a `#` that begins a word a comment to the line's end; a backslash keeping
-/// the character after it, a newline after it nothing; inside single quotes
-/// every character itself; inside double quotes a backslash only before
-/// `$`, `` ` ``, `"`, `\\` or a newline.
+/// The words of a D-Bus activation file's command, as the bus's
+/// `_dbus_shell_parse_argv`, GLib's `g_shell_parse_argv`, splits them: at
+/// a space, a tab or a newline; a `#` that begins a word a comment to the
+/// line's end; a backslash keeping the character after it, a newline after
+/// it nothing; inside single quotes every character itself; inside double
+/// quotes a backslash only before `$`, `` ` ``, `"`, `\\` or a newline.
 ///
 /// # Errors
 ///
@@ -1141,8 +1142,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
     use proptest::prelude::*;
 
-    use super::files::{field_codes, key_file_value};
-    use super::files::{kmod_lines, pam_lines, pam_words};
+    use super::files::{entry_commands, kmod_lines, pam_lines, pam_words};
     use super::udev::{udev_keys, udev_lines};
     use super::unit::{read_lines, unit_commands, unit_word};
     use super::{
@@ -1586,7 +1586,7 @@ mod tests {
     }
 
     #[test]
-    fn a_word_is_split_as_a_shell_quotes_for_bus_files_and_desktop_entries() {
+    fn a_word_is_split_as_a_shell_quotes_for_bus_files() {
         // Technique: equivalence partitioning over g_shell_parse_argv's
         // quoting; oracle: GLib's gshell.c.
         let split = |command: &str| words(command).map_err(|error| atomos_error::said(&error));
@@ -1616,18 +1616,59 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-SEC-21. Technique: partition. Oracle: specification.
     #[test]
-    fn a_desktop_entry_s_value_is_decoded_as_glib_decodes_it() {
-        assert_eq!(
-            key_file_value("a\\sb\\nc\\td\\re\\\\f"),
-            Ok("a b\nc\td\re\\f".to_owned())
-        );
-        assert!(key_file_value("a\\q").is_err());
-        assert!(key_file_value("a\\").is_err());
+    fn a_desktop_entry_s_commands_are_its_own_and_its_actions_read_by_the_specification() {
+        // Technique: equivalence partitioning over an entry's groups, its
+        // key file's escapes and the Exec key's quoting; oracle: the
+        // Desktop Entry Specification, which atomos-desktop-entry's own
+        // tests hold to GLib's launch (decision 0342).
+        let owned = |words: &[&str]| Some(words.iter().map(|word| (*word).to_owned()).collect());
         let unknown = UNKNOWN.to_string();
         assert_eq!(
-            field_codes("100%% %U %"),
-            format!("100% {unknown} {unknown}")
+            entry_commands(
+                "[Desktop Entry]\nExec=a\\s\"b c\" %U 100%%\nExec[de]=x\n\
+                 [Desktop Action n]\nExec=n\n[X-Other]\nExec=o\n"
+            ),
+            [
+                (
+                    "Exec=a\\s\"b c\" %U 100%%".to_owned(),
+                    owned(&["a", "b c", &unknown, "100%"])
+                ),
+                ("Exec=n".to_owned(), owned(&["n"])),
+            ]
+        );
+        assert_eq!(
+            entry_commands("[Desktop Entry]\nExec=a\\q\nExec=a |\n"),
+            [
+                ("Exec=a\\q".to_owned(), None),
+                ("Exec=a |".to_owned(), None)
+            ]
+        );
+        assert_eq!(
+            entry_commands("[Desktop Entry]\nExec=a\nnot a line\n"),
+            [("not a line".to_owned(), None)]
+        );
+        let long = "#".repeat(atomos_desktop_entry::keyfile::LONGEST + 1);
+        let refused = atomos_desktop_entry::keyfile::read(&long).expect_err("too long");
+        assert_eq!(entry_commands(&long), [(refused.to_string(), None)]);
+    }
+
+    /// Verifies: REQ-SEC-21. Technique: partition. Oracle: specification.
+    /// The entry the test daemon says no page opens in, its `Exec` none the
+    /// specification allows (`atomos-testd`'s
+    /// `an_entry_that_cannot_run_is_passed_over`, decision 0342): the audit
+    /// names it, so that the image says what the claim passes over.
+    #[test]
+    fn an_entry_whose_exec_the_specification_refuses_is_named_unreadable() {
+        let entry = "usr/share/applications/chromium.desktop";
+        assert_eq!(
+            kinds(&[(
+                entry,
+                0o644,
+                "[Desktop Entry]\nType=Application\nExec=/usr/bin/chromium '%U'\n"
+            )]),
+            one(entry, Kind::Unreadable)
         );
     }
 
@@ -2698,7 +2739,10 @@ mod tests {
             ("Exec=/usr/bin/env s%xh -c x", Some(Kind::Unreadable)),
             ("Exec=/usr/bin/true %U", None),
             // GLib's escapes of a key file's value.
-            ("Exec=/usr/bin/env\\tsh\\s-c\\nx", Some(Kind::Interpreted)),
+            ("Exec=/usr/bin/env\\ssh\\s-c\\sx", Some(Kind::Interpreted)),
+            // A tab outside a quote, which the specification reserves: what
+            // the command runs, nobody can say by it.
+            ("Exec=/usr/bin/env\\tsh\\s-c\\nx", Some(Kind::Unreadable)),
         ] {
             let found = kinds(&[(entry, 0o644, &format!("[Desktop Entry]\n{exec}\n"))]);
             assert_eq!(
@@ -2707,7 +2751,7 @@ mod tests {
                 "{exec}"
             );
         }
-        // GLib refuses a command whose quote is never closed.
+        // The specification refuses a single quote outside a double one.
         assert_eq!(
             kinds(&[(entry, 0o644, "[Desktop Entry]\nExec=/usr/bin/true 'sh\n")]),
             one(entry, Kind::Unreadable)

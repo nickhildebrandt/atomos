@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	6eb83943ad89fce4
+inputs	cc0b8d93d7c88377
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -59,6 +59,7 @@ workspace	atomos-cryptography 0.1.0	audit,tpm
 workspace	atomos-cyclonedx 0.1.0	-
 workspace	atomos-dbus 0.1.0	-
 workspace	atomos-debian 0.1.0	-
+workspace	atomos-desktop-entry 0.1.0	-
 workspace	atomos-desktop-kit 0.1.0	-
 workspace	atomos-desktop-testkit 0.1.0	-
 workspace	atomos-device-signer 0.1.0	-
@@ -558,6 +559,7 @@ workspace-tests	atomos-cryptography 0.1.0	audit,tpm
 workspace-tests	atomos-cyclonedx 0.1.0	-
 workspace-tests	atomos-dbus 0.1.0	-
 workspace-tests	atomos-debian 0.1.0	-
+workspace-tests	atomos-desktop-entry 0.1.0	-
 workspace-tests	atomos-desktop-kit 0.1.0	-
 workspace-tests	atomos-desktop-testkit 0.1.0	-
 workspace-tests	atomos-device-signer 0.1.0	-
@@ -1026,6 +1028,7 @@ atomos-cli	atomos-crc 0.1.0	-
 atomos-cli	atomos-cryptography 0.1.0	-
 atomos-cli	atomos-dbus 0.1.0	-
 atomos-cli	atomos-debian 0.1.0	-
+atomos-cli	atomos-desktop-entry 0.1.0	-
 atomos-cli	atomos-dns 0.1.0	-
 atomos-cli	atomos-engine 0.1.0	-
 atomos-cli	atomos-epoch 0.1.0	-
@@ -1202,6 +1205,7 @@ atomos-manual-build	atomos-crc 0.1.0	-
 atomos-manual-build	atomos-cryptography 0.1.0	-
 atomos-manual-build	atomos-dbus 0.1.0	-
 atomos-manual-build	atomos-debian 0.1.0	-
+atomos-manual-build	atomos-desktop-entry 0.1.0	-
 atomos-manual-build	atomos-dns 0.1.0	-
 atomos-manual-build	atomos-engine 0.1.0	-
 atomos-manual-build	atomos-epoch 0.1.0	-

@@ -82,6 +82,15 @@ pub(crate) enum Error {
         #[source]
         source: atomos_gettext::Error,
     },
+    /// An app's desktop entry whose translations could not be merged in.
+    #[error("merging the translations into {}", path.display())]
+    Entry {
+        /// The entry's template.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: entry::Error,
+    },
     /// A destination the build would empty that is not its own to empty.
     #[error("the desktop is not built into {}: {why}", path.display())]
     Destination {
@@ -178,11 +187,11 @@ fn tree_of(
             Vec::new()
         };
         if let Some(place) = laid.entry() {
-            let template = read_text(&data.join(format!("{identifier}.desktop.in")))?;
-            tree.insert(
-                relative(Path::new(&place)),
-                data_file(entry::merged(&template, &languages).into_bytes()),
-            );
+            let path = data.join(format!("{identifier}.desktop.in"));
+            let template = read_text(&path)?;
+            let merged = entry::merged(&template, &languages)
+                .map_err(|source| Error::Entry { path, source })?;
+            tree.insert(relative(Path::new(&place)), data_file(merged.into_bytes()));
         }
         tree.extend(languages.iter().filter_map(|(language, catalogue)| {
             laid.catalogue(language)
@@ -425,7 +434,10 @@ pub(crate) mod tests {
                 .expect("written");
             std::fs::write(
                 crate_dir.join(format!("data/{}.desktop.in", identifier(app))),
-                format!("[Desktop Entry]\nName={}\nExec={}\n", app.name, app.name),
+                format!(
+                    "[Desktop Entry]\nType=Application\nName={}\nExec={}\n",
+                    app.name, app.name
+                ),
             )
             .expect("written");
             std::fs::write(
@@ -553,7 +565,7 @@ pub(crate) mod tests {
             assert_eq!(
                 String::from_utf8_lossy(&entry.contents),
                 format!(
-                    "[Desktop Entry]\nName[de]=de {0}\nName={0}\nExec={0}\n",
+                    "[Desktop Entry]\nType=Application\nName[de]=de {0}\nName={0}\nExec={0}\n",
                     app.name
                 )
             );
@@ -765,6 +777,20 @@ pub(crate) mod tests {
             panic!("a catalogue that is no PO file is refused");
         };
         assert_eq!(path, po);
+        // A template that is no desktop entry, named.
+        let template = workspace
+            .path()
+            .join("crates/atomos-text-editor/data/de.ts13.atomos.TextEditor.desktop.in");
+        let kept = std::fs::read(&template).expect("read");
+        std::fs::write(&po, "").expect("written");
+        std::fs::write(&template, "[Desktop Entry]\nno key here\n").expect("written");
+        let Err(Error::Entry { path, .. }) =
+            tree(&workspace.path().join("crates"), programs.path())
+        else {
+            panic!("a template that is no desktop entry is refused");
+        };
+        assert_eq!(path, template);
+        std::fs::write(&template, kept).expect("written");
         std::fs::remove_file(&po).expect("removed");
         let Err(Error::File { doing, path, .. }) =
             tree(&workspace.path().join("crates"), programs.path())
@@ -949,7 +975,8 @@ pub(crate) mod tests {
                 entry::merged(
                     &std::fs::read_to_string(&template).expect("read"),
                     &languages
-                ),
+                )
+                .expect("merged"),
                 std::fs::read_to_string(&written).expect("written"),
                 "{}",
                 identifier(app)

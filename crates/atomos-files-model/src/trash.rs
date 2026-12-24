@@ -47,6 +47,7 @@ use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::AtomicBool;
 
+use atomos_desktop_entry::keyfile::{self, KeyFile, Value};
 use atomos_gettext::Message;
 use atomos_syscall::fs::{AtFlags, Mode, OFlags};
 use atomos_syscall_process::Errno;
@@ -95,15 +96,12 @@ pub enum Malformed {
         /// How long.
         length: usize,
     },
-    /// Its first group is not `[Trash Info]`, or a key stands before it.
+    /// It is no key file.
+    #[error("it is no key file")]
+    KeyFile(#[source] keyfile::Error),
+    /// Its first group is not `[Trash Info]`.
     #[error("it does not begin with the group [Trash Info]")]
     Header,
-    /// A line that is no group, key, comment or blank.
-    #[error("its line {number} is neither a group nor a key")]
-    Line {
-        /// The line, counted from one.
-        number: usize,
-    },
     /// A key it must have is missing.
     #[error("its key {key} is missing")]
     Missing {
@@ -116,11 +114,12 @@ pub enum Malformed {
         /// The key.
         key: &'static str,
     },
-    /// Its `Path` is empty, holds a nought, or a `%` not followed by two
-    /// hexadecimal digits.
+    /// Its `Path` is empty, holds a nought, an escape no key file has, or a
+    /// `%` not followed by two hexadecimal digits.
     #[error("its Path is no percent-encoded path")]
     Path,
-    /// Its `DeletionDate` is no date and time `YYYY-MM-DDThh:mm:ss`.
+    /// Its `DeletionDate` holds an escape no key file has, or is no date
+    /// and time `YYYY-MM-DDThh:mm:ss`.
     #[error("its DeletionDate is no date and time YYYY-MM-DDThh:mm:ss")]
     Date,
 }
@@ -130,11 +129,12 @@ impl Info {
     /// percent-encoded, and room for the rest.
     pub const LONGEST: usize = 16 * 1024;
 
-    /// The information file `text` (the specification's format, read as
-    /// GLib's key files are): blank lines and `#` comments passed over,
-    /// blanks before a line and around a key and before a value passed
-    /// over, keys of other groups than `[Trash Info]` and other keys of it
-    /// passed over; `Path` and `DeletionDate` each once.
+    /// The information file `text`, the specification's format: a key file
+    /// read as GLib reads it, by the one reader of the format
+    /// (`atomos_desktop_entry::keyfile`, decision 0342), whose first group
+    /// is `[Trash Info]` and holds `Path` and `DeletionDate` once each,
+    /// their escapes taken out; keys of other groups and other keys of it
+    /// passed over.
     ///
     /// # Errors
     ///
@@ -143,67 +143,55 @@ impl Info {
         if text.len() > Self::LONGEST {
             return Err(Malformed::TooLong { length: text.len() });
         }
-        let mut group: Option<&str> = None;
-        let (mut path, mut deleted) = (None, None);
-        for (index, line) in text.split('\n').enumerate() {
-            let line = line.trim_start_matches(|character: char| character.is_ascii_whitespace());
-            if line.is_empty() || line.starts_with('#') {
-                continue;
-            }
-            if let Some(name) = line.strip_prefix('[') {
-                let name = name
-                    .trim_end_matches(|character: char| character.is_ascii_whitespace())
-                    .strip_suffix(']')
-                    .ok_or(Malformed::Line { number: index + 1 })?;
-                if group.is_none() && name != GROUP {
-                    return Err(Malformed::Header);
-                }
-                group = Some(name);
-                continue;
-            }
-            let Some(current) = group else {
-                return Err(Malformed::Header);
-            };
-            let (key, value) = line
-                .split_once('=')
-                .ok_or(Malformed::Line { number: index + 1 })?;
-            let value = value.trim_start_matches(|character: char| character.is_ascii_whitespace());
-            match (current == GROUP, key.trim_ascii_end()) {
-                (true, "Path") => once(&mut path, value, "Path")?,
-                (true, "DeletionDate") => once(&mut deleted, value, "DeletionDate")?,
-                _ => {}
-            }
-        }
-        if group.is_none() {
+        let file = keyfile::read(text).map_err(Malformed::KeyFile)?;
+        if file.start_group() != Some(GROUP) {
             return Err(Malformed::Header);
         }
-        let path = path.ok_or(Malformed::Missing { key: "Path" })?;
-        let deleted = deleted.ok_or(Malformed::Missing {
+        let given = |key: &str| -> Vec<&Value> {
+            file.pairs()
+                .filter(|(group, pair)| {
+                    *group == GROUP && pair.key() == key && pair.locale().is_none()
+                })
+                .map(|(_, pair)| pair.value())
+                .collect()
+        };
+        let (paths, dates) = (given("Path"), given("DeletionDate"));
+        for (key, values) in [("Path", &paths), ("DeletionDate", &dates)] {
+            if values.len() > 1 {
+                return Err(Malformed::Repeated { key });
+            }
+        }
+        let path = paths.first().ok_or(Malformed::Missing { key: "Path" })?;
+        let deleted = dates.first().ok_or(Malformed::Missing {
             key: "DeletionDate",
         })?;
         Ok(Self {
-            path: decoded(path)?,
-            deleted: date(deleted)?,
+            path: decoded(&path.string().map_err(|_| Malformed::Path)?)?,
+            deleted: date(&deleted.string().map_err(|_| Malformed::Date)?)?,
         })
     }
 
     /// The information file of this information, as the specification
-    /// writes it: the path percent-encoded but for the letters, digits,
-    /// `-._~` and `/`, the date to the second.
-    #[must_use]
-    pub fn text(&self) -> String {
-        let mut text = format!("[{GROUP}]\nPath=");
+    /// writes it, written by the one writer of the format (decision 0342):
+    /// the path percent-encoded but for the letters, digits, `-._~` and
+    /// `/`, the date to the second.
+    ///
+    /// # Errors
+    ///
+    /// [`keyfile::Unwritable`] where the writer refuses a line, which a
+    /// path so encoded and a date never make it.
+    pub fn text(&self) -> Result<String, keyfile::Unwritable> {
+        let mut path = String::new();
         for byte in self.path.as_os_str().as_bytes() {
             if byte.is_ascii_alphanumeric() || b"-._~/".contains(byte) {
-                text.push(char::from(*byte));
+                path.push(char::from(*byte));
             } else {
-                let _ = write!(text, "%{byte:02X}");
+                let _ = write!(path, "%{byte:02X}");
             }
         }
         let deleted = self.deleted;
-        let _ = writeln!(
-            text,
-            "\nDeletionDate={:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
+        let date = format!(
+            "{:04}-{:02}-{:02}T{:02}:{:02}:{:02}",
             deleted.year(),
             deleted.month(),
             deleted.day(),
@@ -211,20 +199,10 @@ impl Info {
             deleted.minute(),
             deleted.second()
         );
-        text
+        let path = Value::from_string(&path)?;
+        let date = Value::from_string(&date)?;
+        Ok(KeyFile::of_group(GROUP, [("Path", path), ("DeletionDate", date)])?.to_string())
     }
-}
-
-/// Keeps `value` in `slot`, where nothing is there yet.
-fn once<'a>(
-    slot: &mut Option<&'a str>,
-    value: &'a str,
-    key: &'static str,
-) -> Result<(), Malformed> {
-    if slot.replace(value).is_some() {
-        return Err(Malformed::Repeated { key });
-    }
-    Ok(())
 }
 
 /// The path `value` percent-decodes to.
@@ -550,7 +528,9 @@ impl Trash {
             path: original.clone(),
             deleted,
         }
-        .text();
+        .text()
+        .map_err(io::Error::other)
+        .map_err(failed(Step::Put, &original))?;
         for id in 1..=TRIES {
             let trash_name = OsString::from_vec(trash_name(name.as_bytes(), id));
             let mut info_name = trash_name.clone();
