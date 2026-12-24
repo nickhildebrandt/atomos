@@ -84,9 +84,12 @@ Leads to Date & Time, Users and About.
   every clock of the desktop follows.
 - **Users** shows your name and picture, as accountsservice reports them.
   Your name is set by the system's configuration, or by your
-  organisation's identity service; Settings does not change it. Where no
-  picture is set, or it cannot be read, your initials stand in its place;
-  a picture changed while the page is open is shown at once.
+  organisation's identity service; Settings does not change it. Your
+  picture is decoded in a confined helper of its own, never by Settings
+  itself, so that a picture made to break a decoder cannot reach
+  Settings. Where no picture is set, or it cannot be read or decoded,
+  your initials stand in its place; a picture changed while the page is
+  open is shown at once.
 - **About** shows the name of the system and the version of the image it
   runs, as the system states them itself.
 

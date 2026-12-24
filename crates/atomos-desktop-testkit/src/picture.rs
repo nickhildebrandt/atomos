@@ -405,6 +405,10 @@ fn evidence() -> Option<PathBuf> {
 /// # Errors
 ///
 /// When the reference cannot be read or written, or the pictures differ.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "a reference picture of the repository's, which this kit wrote when it was blessed"
+)]
 pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
     compared(drawn, reference, evidence().as_deref())
 }

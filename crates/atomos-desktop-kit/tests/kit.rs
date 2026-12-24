@@ -3,13 +3,18 @@
 //! The kit on a headless display: an app made of a program, its actions and
 //! their keys, its primary menu, its help, its about and shortcuts dialogs,
 //! its windows' state, its stylesheet, its settings and its translations,
-//! each as a person and a screen reader meet them.
+//! each as a person and a screen reader meet them; and the proof of the
+//! workspace's ban of in-process picture decoders (`kit/decoders.rs`).
 
 mod common;
+#[path = "kit/decoders.rs"]
+mod decoders;
 #[path = "common/language.rs"]
 mod language;
 #[path = "common/pictures.rs"]
 mod pictures;
+#[path = "common/waiting.rs"]
+mod waiting;
 
 use std::path::Path;
 use std::process::ExitCode;
@@ -119,7 +124,7 @@ fn preferences(window: &gtk::Window) {
 }
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let mut tests = vec![
         Test::new(
             "the_application_has_the_common_actions_and_their_keys",
             common_actions,
@@ -201,6 +206,7 @@ fn main() -> ExitCode {
             compiled_schema,
         ),
     ];
+    tests.extend(decoders::decoders_tests());
     Harness::new(tests)
         .language(|directory| language::bound(PROGRAM.domain, directory))
         .schemas(fixture("settings"))
