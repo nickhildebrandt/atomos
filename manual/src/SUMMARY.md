@@ -59,6 +59,8 @@
   - [Write tests of your own](guides/testing/write-tests-of-your-own.md)
   - [Test your project](guides/testing/test-your-project.md)
   - [Work on a project as an agent](guides/testing/work-as-an-agent.md)
+- [Developing](guides/environments/index.md)
+  - [Run a program in a development environment](guides/environments/run-a-program-in-an-environment.md)
 
 # The atomos Desktop
 
@@ -156,6 +158,7 @@
   - [Expectations and claims](concepts/expectations-and-claims.md)
   - [The test record and its reports](concepts/the-test-record.md)
   - [Power profiles](concepts/power-profiles.md)
+  - [Development environments](concepts/development-environments.md)
 - [Trust, keys and updates](concepts/trust-keys-and-updates.md)
   - [Trust and keys](concepts/trust-and-keys.md)
   - [Administrators and their rights](concepts/administrators-and-rights.md)

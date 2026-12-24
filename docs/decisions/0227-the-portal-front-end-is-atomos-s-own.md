@@ -1,8 +1,11 @@
 # 0227 -- The portal front end is atomos's own: a caller told by its unit, Settings read from dconf, Trash by descriptor
 
-**Date:** 2026-12-21 · **Status:** accepted (roadmap M22.42, its first
-slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3, §4,
-§5, §7 · Q-592 · builds on [decision 0150](0150-atomos-dbus.md)
+**Date:** 2026-12-21 · **Status:** amended; accepted (roadmap M22.42, its
+first slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3,
+§4, §5, §7 · Q-592 · builds on [decision 0150](0150-atomos-dbus.md) ·
+**Amended by:** [0298](0298-development-environments.md) (2026-12-24: the
+caller kind "environment", handed a file's own path only where it sees the
+same file there)
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager
@@ -12,6 +15,29 @@ slice; the rest in M22.98, M22.99 and M22.107) · **Paragraphs:** §3, §4,
 > record builds or plans as a unit under `/usr/lib/systemd/user`, or as a
 > unit of a person's own manager, is interim until the blocks systemd263
 > and appunits move it.
+>
+> **Amended 2026-12-24** ([decision 0298](0298-development-environments.md)):
+> a process beneath a development environment's unit,
+> `atomos-environment-<uid>-<name>.service` in `user-<uid>-app.slice`, is a
+> caller kind of its own, "environment" -- the subject `environment:<name>`
+> of [decision 0274](0274-one-permission-model-one-store-two-ways-to-grant.md)
+> as amended -- and no longer the host (the block envidentity, roadmap
+> M22.248).
+>
+> **Amended again 2026-12-24** (the coordinator's ruling of 08:35 on the
+> review of block envrecord, finding 2; [decision
+> 0298](0298-development-environments.md) as amended): the portal hands an
+> environment a file's own path only where the environment sees the same
+> file at that path, and the document store's path otherwise. Same means
+> the same device and inode, read by resolving the path inside the
+> environment's own mount namespace and compared with the file the portal
+> holds -- never the path's spelling: an environment sees the person's home
+> and `/run/media` at their own paths, but its `/tmp` and the rest of its
+> tree are its own, so a file the person picks in the machine's `/tmp`, or
+> on a dataset the environment does not see, is another file or none under
+> the same path inside. The first draft of this amendment handed every file
+> as a plain path, reasoning from the home alone; that is withdrawn
+> ([`REQ-ENV-35`](../specification/environments.md)).
 
 ## Context
 
@@ -102,6 +128,17 @@ the process behind the pidfd is still there
   `atomos-peer` defines once and the host service names its units by. A
   program started from a terminal runs in the person's own session and may
   do all the person may (the owner's Q-575, roadmap M22.3).
+- *Amended by decision 0298 (2026-12-24):* a process anywhere beneath a
+  development environment's unit is the caller kind "environment", the
+  subject `environment:<name>`, never the host. *Amended again
+  2026-12-24:* what the portal hands it -- a chosen file, a link's target
+  -- is the file's own path only where the path, resolved inside the
+  environment's mount namespace, reaches a file of the same device and
+  inode as the one the portal holds (the person's home, `/run/media`);
+  otherwise it is the document store's path, bound into the environment
+  under `/run/user/<uid>/doc` -- a file in the machine's `/tmp` with a
+  namesake inside, or on a dataset the environment does not see
+  (`REQ-ENV-35`).
 - Every other process of the person is the host: unconfined, and able to
   do all the person may.
 - A bus that hands over no pidfd is refused. A process number alone may
