@@ -13,9 +13,11 @@ license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
+# A ZIP entry's kind, as atomos's own formats name it (`serve_archive`).
+atomos-archive = { path = "../crates/atomos-archive" }
 # tar and ZIP, read as everything of atomos's reads them (`read_tar`,
 # `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
-atomos-archive = { path = "../crates/atomos-archive" }
+atomos-archive-read = { path = "../crates/atomos-archive-read" }
 # BlueZ's objects followed as Settings follows them
 # (`follow_bluez_objects`, decision 0226).
 atomos-bluetooth = { path = "../crates/atomos-bluetooth" }

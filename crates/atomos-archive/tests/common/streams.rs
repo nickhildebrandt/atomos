@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Streams that fail: a reader that fails at once or after some bytes, one
+//! Streams that fail: a reader and a writer that fail at once, a reader
 //! interrupted before every read, a writer with no room, and one that
 //! cannot flush.
 
@@ -29,42 +29,6 @@ impl Write for Failing {
 impl Seek for Failing {
     fn seek(&mut self, _: SeekFrom) -> io::Result<u64> {
         Err(io::Error::other("the disk failed"))
-    }
-}
-
-/// A reader of some bytes that fails once it has handed `after` of them on.
-#[derive(Debug)]
-pub(crate) struct FailingAfter<'a> {
-    bytes: io::Cursor<&'a [u8]>,
-    after: u64,
-}
-
-impl<'a> FailingAfter<'a> {
-    /// `bytes`, failing after `after` of them.
-    pub(crate) fn new(bytes: &'a [u8], after: u64) -> Self {
-        Self {
-            bytes: io::Cursor::new(bytes),
-            after,
-        }
-    }
-}
-
-impl Read for FailingAfter<'_> {
-    fn read(&mut self, buffer: &mut [u8]) -> io::Result<usize> {
-        let left = self.after.saturating_sub(self.bytes.position());
-        if left == 0 {
-            return Err(io::Error::other("the disk failed"));
-        }
-        let room = buffer
-            .len()
-            .min(usize::try_from(left).unwrap_or(usize::MAX));
-        self.bytes.read(&mut buffer[..room])
-    }
-}
-
-impl Seek for FailingAfter<'_> {
-    fn seek(&mut self, to: SeekFrom) -> io::Result<u64> {
-        self.bytes.seek(to)
     }
 }
 

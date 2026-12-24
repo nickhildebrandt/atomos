@@ -6,25 +6,26 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries"
+description = "The archive formats atomos writes itself, tar as ustar with pax where it must and ZIP with ZIP64, byte for byte the same from the same entries; and what a reader and a writer of either share"
 
 [package.metadata.atomos]
 domain = "foundation"
 
 [dependencies]
-# Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
-# held to the size the directory names.
-atomos-archive-decoder = { workspace = true }
-# Deflate written, and the CRC-32 every ZIP entry is held to, through
-# Debian's zlib (decision 0039).
+# Deflate, ZIP's method 8, encoded, and the CRC-32 every ZIP entry is
+# written with, through Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The reader the writers' tests read back what they wrote with: a
+# development dependency only, in no build of this crate, so the writers
+# still link no reader (decision 0135, amended 2026-12-24).
+atomos-archive-read = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# GNU tar, bsdtar, Info-ZIP's zip and unzip and 7-Zip, pinned and laid over
-# the machine's in a namespace of the oracle test's own (decision 0077).
+# GNU tar, bsdtar, Info-ZIP's unzip and 7-Zip, pinned and laid over the
+# machine's in a namespace of the oracle test's own (decision 0077).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

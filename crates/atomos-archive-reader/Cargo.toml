@@ -30,7 +30,8 @@ harness = false
 name = "room"
 
 [dependencies]
-# tar and ZIP read by atomos's own readers (decision 0135).
+# A member's kind and an entry's method, as atomos's own formats name
+# them, and the writers the tests make archives with (decision 0135).
 atomos-archive = { workspace = true }
 # The compressions decoded by the one bounded decoder, Debian's libraries
 # each (decisions 0039 and 0114): bzip2 by libbz2, gzip by zlib, xz and
@@ -38,6 +39,8 @@ atomos-archive = { workspace = true }
 atomos-archive-decoder = { features = ["bzip2"], workspace = true }
 # The protocol the reader answers in, which the engine asks in.
 atomos-archive-manager-model = { workspace = true }
+# tar and ZIP read by atomos's own readers (decision 0135).
+atomos-archive-read = { workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and
 # its list of system calls (decision 0139).
 atomos-confinement = { workspace = true }

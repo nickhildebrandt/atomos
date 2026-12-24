@@ -32,7 +32,7 @@
 //! have, is struck (D-20261224-0010). The cross build rests on this check
 //! as a named departure (`docs/build/toolchain.md`).
 
-use atomos_archive::ar;
+use atomos_archive_read::ar;
 use atomos_image::elf;
 use atomos_recipe::Recipe;
 use atomos_recipe::outputs::Kind;

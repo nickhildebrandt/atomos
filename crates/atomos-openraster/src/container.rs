@@ -9,7 +9,8 @@ use std::borrow::Cow;
 use std::collections::{HashMap, HashSet};
 use std::io::Cursor;
 
-use atomos_archive::zip::{self, Entry, Header, Kind, Method, Writer};
+use atomos_archive::zip::{Header, Kind, Method, Writer};
+use atomos_archive_read::zip::{self, Entry};
 use atomos_cryptography::digest::sha256;
 
 use crate::limits::Limits;

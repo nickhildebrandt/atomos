@@ -12,9 +12,11 @@ description = "OpenRaster, the image editor's project file: the layer stack, the
 domain = "desktop/libraries"
 
 [dependencies]
-# The ZIP container, read and written by atomos's one ZIP reader and
-# writer (decision 0135), under its bounds.
+# The ZIP container, written by atomos's one ZIP writer (decision 0135).
 atomos-archive = { workspace = true }
+# The ZIP container, read by atomos's one ZIP reader (decision 0135), under
+# its bounds.
+atomos-archive-read = { workspace = true }
 # The SHA-256 of a layer's rendered pixels, which tells a layer another
 # program repainted from one atomos wrote (decision 0074).
 atomos-cryptography = { workspace = true }

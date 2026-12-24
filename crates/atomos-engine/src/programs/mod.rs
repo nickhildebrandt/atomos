@@ -742,7 +742,7 @@ pub enum Unheld {
 pub enum Unpacked {
     /// The tarball does not read as one.
     #[error("it does not read: {0}")]
-    Unreadable(Box<atomos_archive::tar::Error>),
+    Unreadable(Box<atomos_archive_read::tar::Error>),
     /// A member's name is not UTF-8.
     #[error("a name in it is not UTF-8")]
     NameNotText,
@@ -761,7 +761,7 @@ pub enum Unpacked {
         /// The member.
         name: String,
         /// What reading it said.
-        why: Box<atomos_archive::tar::Error>,
+        why: Box<atomos_archive_read::tar::Error>,
     },
     /// A member is past what the tarball may hold unpacked.
     #[error("{name} is past what it may hold unpacked")]
@@ -845,7 +845,7 @@ pub(crate) fn tarball(
     left: &mut u64,
 ) -> Result<Vec<(String, Entry)>, Unpacked> {
     use atomos_archive::tar::Kind;
-    let mut tar = atomos_archive::tar::Reader::new(archive);
+    let mut tar = atomos_archive_read::tar::Reader::new(archive);
     let mut members = Vec::new();
     while let Some(member) = tar
         .next_member()

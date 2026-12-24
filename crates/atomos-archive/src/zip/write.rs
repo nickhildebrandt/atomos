@@ -6,10 +6,11 @@
 use std::collections::HashSet;
 use std::io::{self, Read, Seek, SeekFrom, Write};
 
-use super::{
-    AES, CENTRAL, Civil, DESCRIBED, DESCRIPTOR, ENCRYPTED, END, END64, Encryption, Error, Kind,
-    LOCAL, LOCATOR64, MAXED, Method, System, TIMESTAMP, UTF8, ZIP64,
+use super::layout::{
+    AES, CENTRAL, DESCRIBED, DESCRIPTOR, ENCRYPTED, END, END64, LOCAL, LOCATOR64, MAXED, TIMESTAMP,
+    UTF8, ZIP64,
 };
+use super::{Civil, Encryption, Error, Kind, Method, System};
 
 /// The version of APPNOTE a writer says it follows: 6.3.
 const SPOKEN: u8 = 63;
@@ -29,7 +30,7 @@ const EPOCH_DOS: (u16, u16) = (0x21, 0);
 /// or decodes an entry's data -- so that a writer of archives that reads
 /// none, the Archive Manager's engine (decision 0114 as amended
 /// 2026-12-20), copies an entry by what its reader said of it.
-/// [`super::Entry::stored`] is an entry's own.
+/// `atomos_archive_read::zip::Entry::stored` is an entry's own.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct Stored {
     /// What it is.

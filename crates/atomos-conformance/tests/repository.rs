@@ -194,3 +194,97 @@ fn the_repository_s_lists_break_none_of_their_rules() {
         .collect();
     assert!(found.is_empty(), "{}", found.join("\n"));
 }
+
+/// The Archive Manager's engine.
+const MODEL: &str = "atomos-archive-manager-model";
+
+/// The manifest of the Archive Manager's engine, from the root.
+const ENGINE: &str = "crates/atomos-archive-manager-model/Cargo.toml";
+
+/// The workspace's manifest, which names its members.
+const WORKSPACE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../Cargo.toml");
+
+/// The table of section 5's direction.
+const DIRECTION: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../ci/dependency-direction.tsv"
+);
+
+/// The crates, each with its manifest.
+const CRATES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../crates");
+
+/// What the rule of section 5's direction reads of the working tree: the
+/// workspace's manifest, every crate's and the direction table.
+fn directed() -> Tree {
+    let mut tree = Tree::new();
+    for (place, path) in [
+        ("Cargo.toml", WORKSPACE),
+        ("ci/dependency-direction.tsv", DIRECTION),
+    ] {
+        tree.insert(place, std::fs::read(path).expect("read"));
+    }
+    // Every crate's, wherever it lies (`atomos_testkit::workspace`), at its
+    // path from the root.
+    let crates = Path::new(CRATES);
+    for directory in
+        atomos_testkit::workspace::crate_directories(crates).expect("the crates' directory")
+    {
+        let within = directory.strip_prefix(crates).expect("beneath crates/");
+        tree.insert(
+            format!("crates/{}/Cargo.toml", within.display()),
+            std::fs::read(directory.join("Cargo.toml")).expect("read"),
+        );
+    }
+    tree
+}
+
+/// Verifies: REQ-SEC-25, REQ-CI-38. Technique: fault-injection. Oracle:
+/// specification (decision 0114 as amended 2026-12-20 and decision 0135 as
+/// amended 2026-12-24: the engine writes by the formats' writers and parses
+/// no archive; `ci/dependency-direction.tsv`'s row of the engine).
+/// The Archive Manager's engine links the formats' writers and cannot link
+/// their readers: the table permits the one edge it has, and the edge to
+/// `atomos-archive-read`, added to its manifest, is the one finding of the
+/// deps stage's rule of section 5 that names the engine. Findings about
+/// other crates are `the_repository_breaks_none_of_its_rules`'s, not this
+/// test's.
+#[test]
+fn the_archive_manager_s_engine_cannot_link_a_reader_of_an_archive() {
+    // Security invariant, class S (decision 0114 as amended 2026-12-20,
+    // REQ-SEC-25): the absence of the edge is the property itself, the
+    // engine parsing no archive, held by the construction the table makes
+    // and shown by its breaker.
+    let rule = RULES
+        .iter()
+        .find(|rule| rule.paragraph == "\u{a7}5 direction")
+        .expect("the rule of section 5's direction");
+    let found = |tree: &Tree| -> Vec<String> {
+        (rule.check)(tree)
+            .iter()
+            .map(ToString::to_string)
+            .filter(|finding| finding.contains(MODEL))
+            .collect()
+    };
+    let mut tree = directed();
+    assert_eq!(found(&tree), Vec::<String>::new());
+    let manifest = String::from_utf8(tree.file(ENGINE).expect("the engine's manifest").to_vec())
+        .expect("UTF-8");
+    assert!(
+        manifest.contains("\natomos-archive = { workspace = true }\n"),
+        "the engine writes by the formats' writers"
+    );
+    let linked = manifest.replacen(
+        "[dependencies]\n",
+        "[dependencies]\natomos-archive-read = { workspace = true }\n",
+        1,
+    );
+    tree.insert(ENGINE, linked);
+    assert_eq!(
+        found(&tree),
+        [format!(
+            "{ENGINE}:0:0: atomos-archive-manager-model depends on atomos-archive-read, which \
+             \u{a7}5 does not permit (a normal dependency): invert the dependency, or move the \
+             shared type down into a crate both may see (C-CRATES-2, \u{a7}5 direction)"
+        )]
+    );
+}

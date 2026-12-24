@@ -450,7 +450,7 @@ fn an_archive_written_names_no_owner_whoever_writes_it() {
     let root = scratch();
     let path = project_archive(root.path(), ".tar.gz");
     let file = fs::File::open(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut archive = tar::Reader::new(flate2::read::GzDecoder::new(file));
+    let mut archive = atomos_archive_read::tar::Reader::new(flate2::read::GzDecoder::new(file));
     let mut seen = 0;
     while let Some(member) = archive
         .next_member()

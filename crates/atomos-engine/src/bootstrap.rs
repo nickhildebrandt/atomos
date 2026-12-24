@@ -25,7 +25,8 @@
 
 use std::collections::BTreeSet;
 
-use atomos_archive::tar::{self, Kind};
+use atomos_archive::tar::Kind;
+use atomos_archive_read::tar;
 use atomos_config::warnings::{self, Warning};
 use atomos_image::squashfs::{self, Attribute, Node};
 use atomos_modulekit::packages::Implied;

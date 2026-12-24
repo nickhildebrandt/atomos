@@ -15,13 +15,13 @@ description = "The vulnerability scan (round 16): the feeds it reads -- Debian's
 domain = "build"
 
 [dependencies]
-# OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
-# ZIP reader (decision 0135).
-atomos-archive = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: unpacked by the one bounded decoder (roadmap M4.80),
 # Debian's zlib, as every other reader of a compressed file in atomos.
 atomos-archive-decoder = { workspace = true }
+# OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
+# ZIP reader (decision 0135).
+atomos-archive-read = { workspace = true }
 # The feeds are kept between scans, under their digests, in the store every
 # build's results are kept in: bounded, a miss for anything it cannot serve.
 atomos-cache = { workspace = true }
@@ -69,6 +69,9 @@ thiserror = { workspace = true }
 ureq = { workspace = true }
 
 [dev-dependencies]
+# The archives the tests read, written by atomos's own ZIP writer (decision
+# 0135).
+atomos-archive = { workspace = true }
 # The publisher of the feeds the tests fetch from, on the loopback over TLS
 # 1.3: the harness's (§7).
 atomos-testkit = { workspace = true }

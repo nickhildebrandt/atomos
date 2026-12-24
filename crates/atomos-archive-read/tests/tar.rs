@@ -1,0 +1,1045 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The tar reader, held to implementations that are not it (§7): what GNU
+//! tar 1.35 and libarchive's bsdtar 3.7.4 write, in every format they
+//! write, read as the tree they were made from
+//! (`tests/fixtures/tar/make-fixtures.sh`), and what they write today (the
+//! oracle); any bytes read or refused; and every refusal of a hostile
+//! archive, by its name. The writer's own tests are `atomos-archive`'s.
+
+mod common;
+
+use std::collections::BTreeMap;
+use std::io::Read;
+
+use atomos_archive::tar::{Format, Header, Kind, Writer};
+use atomos_archive_read::limits::Limits;
+use atomos_archive_read::tar::{Error, Member, Reader};
+use proptest::prelude::*;
+
+/// When every file of the fixtures' tree was last modified.
+const MTIME: i64 = 1_797_724_800;
+
+/// Every member of `bytes` and its data, held to `limits`.
+fn read_with(bytes: &[u8], limits: Limits) -> Result<Vec<(Member, Vec<u8>)>, Error> {
+    let mut reader = Reader::bounded(bytes, limits);
+    let mut out = Vec::new();
+    while let Some(member) = reader.next_member()? {
+        let contents = reader.contents(u64::MAX)?;
+        out.push((member, contents));
+    }
+    Ok(out)
+}
+
+/// Every member of `bytes` and its data.
+fn read(bytes: &[u8]) -> Vec<(Member, Vec<u8>)> {
+    read_with(bytes, Limits::default()).expect("the archive reads")
+}
+
+/// What a member of the fixtures' tree is, as the test compares it: its
+/// kind, its mode, where it links and its data.
+type Shown = (Kind, u32, Vec<u8>, Vec<u8>);
+
+/// The fixtures' tree as an archive of every format holds it, the long
+/// name and the long link where `long` -- hard links aside, which writers
+/// make of whichever of two names they meet second.
+fn tree(long: bool) -> BTreeMap<Vec<u8>, Shown> {
+    let directory = |name: String| (name.into_bytes(), (Kind::Directory, 0o755, vec![], vec![]));
+    let file = |name: String, mode, data: &str| {
+        (
+            name.into_bytes(),
+            (Kind::Regular, mode, vec![], data.as_bytes().to_vec()),
+        )
+    };
+    let divided = "d".repeat(90);
+    let mut tree: BTreeMap<_, _> = [
+        directory("tree/".into()),
+        file("tree/caf\u{e9}.txt".into(), 0o644, "caf\n"),
+        directory(format!("tree/{divided}/")),
+        file(
+            format!("tree/{divided}/{}.txt", "n".repeat(90)),
+            0o644,
+            "divided\n",
+        ),
+        directory("tree/dir/".into()),
+        (
+            b"tree/dir/link".to_vec(),
+            (Kind::Symlink, 0o777, b"file.txt".to_vec(), vec![]),
+        ),
+        file("tree/dir/run.sh".into(), 0o755, "#!/bin/sh\nexit 0\n"),
+    ]
+    .into_iter()
+    .collect();
+    if long {
+        let long = "l".repeat(150);
+        tree.extend([
+            directory(format!("tree/{long}/")),
+            file(
+                format!("tree/{long}/{}.txt", "m".repeat(150)),
+                0o644,
+                "long\n",
+            ),
+            (
+                b"tree/dir/far".to_vec(),
+                (
+                    Kind::Symlink,
+                    0o777,
+                    format!("../{}", "t".repeat(120)).into_bytes(),
+                    vec![],
+                ),
+            ),
+        ]);
+    }
+    tree
+}
+
+/// The members of `bytes` as [`tree`] shows them, each owned by root and
+/// dated the tree's time, and the hard link checked and left out: one of
+/// `tree/dir/file.txt` and `tree/dir/hard` the file, the other a link to it.
+fn shown(bytes: &[u8]) -> BTreeMap<Vec<u8>, Shown> {
+    let mut out = BTreeMap::new();
+    for (member, contents) in read(bytes) {
+        let name = String::from_utf8_lossy(&member.name).into_owned();
+        assert_eq!(
+            (member.uid, member.gid, member.mtime),
+            (0, 0, MTIME),
+            "{name}"
+        );
+        assert!(!member.sparse, "{name}");
+        out.insert(
+            member.name,
+            (member.kind, member.mode, member.link, contents),
+        );
+    }
+    let file = out.remove(&b"tree/dir/file.txt"[..]).expect("file.txt");
+    let hard = out.remove(&b"tree/dir/hard"[..]).expect("hard");
+    let regular = || (Kind::Regular, 0o644, vec![], b"hello\n".to_vec());
+    let link = |to: &[u8]| (Kind::HardLink, 0o644, to.to_vec(), vec![]);
+    assert!(
+        (file == regular() && hard == link(b"tree/dir/file.txt"))
+            || (hard == regular() && file == link(b"tree/dir/hard")),
+        "{file:?} {hard:?}"
+    );
+    out
+}
+
+#[test]
+fn every_format_gnu_tar_writes_reads_as_the_tree_it_was_made_from() {
+    for (archive, long) in [
+        ("gnu.tar", true),
+        ("oldgnu.tar", true),
+        ("pax.tar", true),
+        ("ustar.tar", false),
+    ] {
+        assert_eq!(
+            shown(&common::fixture("tar", archive)),
+            tree(long),
+            "{archive}"
+        );
+    }
+}
+
+#[test]
+fn every_format_bsdtar_writes_reads_as_the_tree_it_was_made_from() {
+    for (archive, long) in [
+        ("bsdtar-pax.tar", true),
+        ("bsdtar-gnutar.tar", true),
+        ("bsdtar-ustar.tar", false),
+    ] {
+        assert_eq!(
+            shown(&common::fixture("tar", archive)),
+            tree(long),
+            "{archive}"
+        );
+    }
+}
+
+/// A member as a test lists it: its name, its kind, its link and its data.
+type Listed<'a> = (&'a [u8], Kind, &'a [u8], &'a [u8]);
+
+#[test]
+fn an_archive_older_than_ustar_reads_as_its_four_members() {
+    let read = read(&common::fixture("tar", "v7.tar"));
+    let listed: Vec<Listed<'_>> = read
+        .iter()
+        .map(|(member, contents)| {
+            (
+                &member.name[..],
+                member.kind,
+                &member.link[..],
+                &contents[..],
+            )
+        })
+        .collect();
+    assert_eq!(
+        listed,
+        [
+            (
+                &b"tree/dir/file.txt"[..],
+                Kind::Regular,
+                &b""[..],
+                &b"hello\n"[..]
+            ),
+            (
+                b"tree/dir/run.sh",
+                Kind::Regular,
+                b"",
+                b"#!/bin/sh\nexit 0\n"
+            ),
+            (b"tree/dir/link", Kind::Symlink, b"file.txt", b""),
+            (b"tree/dir/hard", Kind::HardLink, b"tree/dir/file.txt", b""),
+        ]
+    );
+    // No owner's name: v7 has no place for one.
+    assert!(read.iter().all(|(member, _)| member.user.is_empty()));
+}
+
+/// The sparse file of the fixtures: a mebibyte, `begin` at its start and
+/// `middle` at its middle, zeros elsewhere.
+fn sparse_file() -> Vec<u8> {
+    let mut file = vec![0u8; 1 << 20];
+    file[..5].copy_from_slice(b"begin");
+    file[524_288..524_294].copy_from_slice(b"middle");
+    file
+}
+
+#[test]
+fn a_sparse_file_in_each_of_its_forms_reads_as_the_file_it_was() {
+    for archive in [
+        "sparse-gnu.tar",
+        "sparse-pax-0.0.tar",
+        "sparse-pax-0.1.tar",
+        "sparse-pax-1.0.tar",
+        "bsdtar-sparse.tar",
+    ] {
+        let read = read(&common::fixture("tar", archive));
+        let [(member, contents)] = &read[..] else {
+            panic!("{archive}: one member, not {}", read.len());
+        };
+        assert_eq!(member.name, b"tree/sparse.img", "{archive}");
+        assert_eq!(
+            (member.kind, member.size),
+            (Kind::Regular, 1 << 20),
+            "{archive}"
+        );
+        assert!(member.sparse, "{archive}");
+        assert!(*contents == sparse_file(), "{archive}");
+    }
+}
+
+#[test]
+fn a_sparse_file_read_a_few_bytes_at_a_time_or_not_at_all_reads_the_same() {
+    for archive in ["sparse-gnu.tar", "sparse-pax-1.0.tar"] {
+        let bytes = common::fixture("tar", archive);
+        let mut reader = Reader::new(bytes.as_slice());
+        reader.next_member().expect("reads").expect("a member");
+        let mut read = Vec::new();
+        let mut piece = [0u8; 7];
+        loop {
+            let got = reader.data().read(&mut piece).expect("its data");
+            if got == 0 {
+                break;
+            }
+            read.extend_from_slice(&piece[..got]);
+        }
+        assert!(read == sparse_file(), "{archive}");
+        // An empty buffer reads nothing, and the data's end nothing more.
+        assert_eq!(reader.data().read(&mut []).expect("nothing"), 0);
+        assert!(reader.next_member().expect("the end").is_none());
+
+        // Unread, or half read: the next member is still the end.
+        let mut reader = Reader::new(bytes.as_slice());
+        reader.next_member().expect("reads").expect("a member");
+        assert_eq!(reader.contents(600_000).expect("half").len(), 600_000);
+        assert!(reader.next_member().expect("the end").is_none());
+        let mut reader = Reader::new(bytes.as_slice());
+        reader.next_member().expect("reads").expect("a member");
+        assert!(reader.next_member().expect("the end").is_none());
+        // And past its end, nothing.
+        assert!(reader.next_member().expect("still the end").is_none());
+    }
+}
+
+#[test]
+fn a_gnu_sparse_map_longer_than_its_header_goes_on_in_the_blocks_after_it() {
+    let bytes = common::fixture("tar", "sparse-gnu-many.tar");
+    let read = read(&bytes);
+    let [(member, contents)] = &read[..] else {
+        panic!("one member");
+    };
+    assert_eq!(
+        (member.name.as_slice(), member.size),
+        (&b"many.img"[..], 2 << 20)
+    );
+    let mut file = vec![0u8; 2 << 20];
+    for run in 0..30 {
+        let at = run * 65_536;
+        file[at..at + 6].copy_from_slice(format!("run {run:02}").as_bytes());
+    }
+    assert!(*contents == file);
+    // Its map's blocks held to the metadata bound, and cut short.
+    assert!(matches!(
+        refused(
+            &bytes,
+            Limits {
+                metadata_bytes: 512,
+                ..Limits::default()
+            }
+        ),
+        Error::Metadata {
+            what: "sparse map",
+            limit: 512
+        }
+    ));
+    assert!(matches!(
+        refused(&bytes[..1024], Limits::default()),
+        Error::Truncated("a sparse file's map")
+    ));
+}
+
+#[test]
+fn a_sparse_file_that_ends_in_a_hole_reads_its_zeros_to_its_size() {
+    let bytes = pax_member(
+        &[
+            "GNU.sparse.major=0",
+            "GNU.sparse.minor=1",
+            "GNU.sparse.size=9",
+            "GNU.sparse.map=0,5",
+        ],
+        b"s",
+        5,
+    );
+    let read = read(&bytes);
+    assert_eq!(read[0].0.size, 9);
+    assert_eq!(read[0].1, b"ddddd\0\0\0\0");
+}
+
+#[test]
+fn an_owner_and_a_time_past_what_octal_holds_read_in_gnu_s_form_and_pax_s() {
+    for archive in ["numbers-gnu.tar", "numbers-pax.tar"] {
+        let read = read(&common::fixture("tar", archive));
+        let [(member, contents)] = &read[..] else {
+            panic!("{archive}: one member");
+        };
+        assert_eq!(member.name, b"before.txt", "{archive}");
+        assert_eq!(
+            (member.uid, member.gid),
+            (3_000_000, 3_000_001),
+            "{archive}"
+        );
+        assert_eq!(member.mtime, -1000, "{archive}");
+        assert_eq!(contents, b"old\n", "{archive}");
+    }
+}
+
+#[test]
+fn a_pax_header_s_records_are_handed_over_with_its_member() {
+    let read = read(&common::fixture("tar", "pax.tar"));
+    let (cafe, _) = read
+        .iter()
+        .find(|(member, _)| member.name == "tree/caf\u{e9}.txt".as_bytes())
+        .expect("the cafe file");
+    // GNU tar says a name that is not ASCII in a record too.
+    assert_eq!(
+        cafe.records,
+        [("path".to_owned(), "tree/caf\u{e9}.txt".as_bytes().to_vec())]
+    );
+}
+
+proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+    #[test]
+    fn any_bytes_are_read_or_refused(bytes in prop::collection::vec(any::<u8>(), 0..3000)) {
+        let mut reader = Reader::new(bytes.as_slice());
+        while let Ok(Some(_)) = reader.next_member() {
+            let _ = reader.contents(1 << 20);
+        }
+    }
+
+    #[test]
+    fn a_fixture_cut_anywhere_or_changed_anywhere_is_read_or_refused(
+        archive in prop::sample::select(&[
+            "gnu.tar", "pax.tar", "sparse-gnu.tar", "sparse-pax-0.0.tar",
+            "sparse-pax-0.1.tar", "sparse-pax-1.0.tar", "numbers-gnu.tar",
+        ][..]),
+        at in any::<prop::sample::Index>(),
+        byte in any::<u8>(),
+        cut in any::<bool>(),
+    ) {
+        let mut bytes = common::fixture("tar", archive);
+        let at = at.index(bytes.len());
+        if cut {
+            bytes.truncate(at);
+        } else {
+            bytes[at] = byte;
+        }
+        let mut reader = Reader::bounded(bytes.as_slice(), Limits {
+            entry_bytes: 1 << 21,
+            ..Limits::default()
+        });
+        while let Ok(Some(_)) = reader.next_member() {
+            let _ = reader.contents(1 << 21);
+        }
+    }
+}
+
+/// `block`'s checksum written again for what it now holds.
+fn sealed(block: &mut [u8]) {
+    block[148..156].fill(b' ');
+    let sum: u32 = block[..512].iter().map(|byte| u32::from(*byte)).sum();
+    block[148..156].copy_from_slice(format!("{sum:06o}\0 ").as_bytes());
+}
+
+/// One block of a member named `name` with the type flag `flag` and `size`
+/// bytes of data, sealed.
+fn block(name: &[u8], flag: u8, size: u64) -> Vec<u8> {
+    let mut block = vec![0u8; 512];
+    block[..name.len()].copy_from_slice(name);
+    block[100..108].copy_from_slice(b"0000644\0");
+    block[124..136].copy_from_slice(format!("{size:011o}\0").as_bytes());
+    block[136..148].copy_from_slice(b"00000000000\0");
+    block[156] = flag;
+    block[257..265].copy_from_slice(b"ustar\x0000");
+    sealed(&mut block);
+    block
+}
+
+/// `data` padded to its last block.
+fn padded(data: &[u8]) -> Vec<u8> {
+    let mut out = data.to_vec();
+    out.resize(data.len().next_multiple_of(512), 0);
+    out
+}
+
+/// What reading `bytes` whole held to `limits` was refused with.
+fn refused(bytes: &[u8], limits: Limits) -> Error {
+    read_with(bytes, limits).expect_err("refused")
+}
+
+#[test]
+fn every_bound_of_the_reader_is_held_and_named() {
+    let gnu = common::fixture("tar", "gnu.tar");
+    assert!(matches!(
+        refused(
+            &gnu,
+            Limits {
+                entries: 3,
+                ..Limits::default()
+            }
+        ),
+        Error::Entries { limit: 3 }
+    ));
+    assert!(matches!(
+        refused(
+            &gnu,
+            Limits {
+                name_bytes: 120,
+                ..Limits::default()
+            }
+        ),
+        Error::Name {
+            what: "name",
+            limit: 120
+        }
+    ));
+    assert!(matches!(
+        refused(
+            &gnu,
+            Limits {
+                metadata_bytes: 200,
+                ..Limits::default()
+            }
+        ),
+        Error::Metadata {
+            what: "long name",
+            limit: 200
+        }
+    ));
+    assert!(matches!(
+        refused(
+            &common::fixture("tar", "pax.tar"),
+            Limits {
+                metadata_bytes: 20,
+                ..Limits::default()
+            }
+        ),
+        Error::Metadata {
+            what: "pax header",
+            limit: 20
+        }
+    ));
+    assert!(matches!(
+        refused(
+            &gnu,
+            Limits {
+                expanded_bytes: 20,
+                ..Limits::default()
+            }
+        ),
+        Error::Expanded { limit: 20 }
+    ));
+    assert!(matches!(
+        refused(
+            &common::fixture("tar", "sparse-gnu.tar"),
+            Limits {
+                entry_bytes: 1 << 19,
+                ..Limits::default()
+            }
+        ),
+        Error::Expanded { limit: 524_288 }
+    ));
+}
+
+#[test]
+fn a_link_s_target_and_a_sparse_map_are_held_to_the_reader_s_bounds() {
+    // A link's target is held to the same bound as a name.
+    let mut writer = Writer::new(Vec::new(), Format::Pax);
+    writer
+        .put(&Header::symlink(b"s", &[b't'; 150]), &mut std::io::empty())
+        .expect("written");
+    let link = writer.finish().expect("finished");
+    assert!(matches!(
+        refused(
+            &link,
+            Limits {
+                name_bytes: 120,
+                ..Limits::default()
+            }
+        ),
+        Error::Name {
+            what: "link's target",
+            limit: 120
+        }
+    ));
+    // A sparse map past the metadata bound, in GNU's blocks and in pax's
+    // data.
+    let records: String = [
+        "GNU.sparse.major=1",
+        "GNU.sparse.minor=0",
+        "GNU.sparse.realsize=9",
+    ]
+    .iter()
+    .map(|line| record(line))
+    .collect();
+    let map = [b"1000\n".to_vec(), b"0\n".repeat(1023)].concat();
+    let bytes = [
+        block(b"PaxHeaders/x", b'x', records.len() as u64),
+        padded(records.as_bytes()),
+        block(b"x", b'0', map.len() as u64),
+        map,
+    ]
+    .concat();
+    assert!(matches!(
+        refused(
+            &bytes,
+            Limits {
+                metadata_bytes: 600,
+                ..Limits::default()
+            }
+        ),
+        Error::Metadata {
+            what: "sparse map",
+            limit: 600
+        }
+    ));
+}
+
+#[test]
+fn a_pax_sparse_map_is_held_to_its_bound_by_the_numbers_it_holds_too() {
+    // Ninety segments of a byte each, every other byte, in 1.0's lines (a
+    // map of 488 bytes, one block, at the data's start) and in 0.1's record
+    // (484 bytes): each holds 180 numbers -- 2,880 bytes more.
+    let offsets: Vec<String> = (0..90).map(|segment| (segment * 2).to_string()).collect();
+    let mut lines = b"90\n".to_vec();
+    for offset in &offsets {
+        lines.extend(format!("{offset}\n1\n").bytes());
+    }
+    assert_eq!(lines.len(), 488);
+    let listed = offsets
+        .iter()
+        .map(|offset| format!("{offset},1"))
+        .collect::<Vec<_>>()
+        .join(",");
+    assert_eq!(listed.len(), 484);
+    let data_form = (
+        ["GNU.sparse.major=1", "GNU.sparse.minor=0"].map(String::from),
+        [padded(&lines), vec![b'x'; 90]].concat(),
+    );
+    let record_form = (
+        [
+            "GNU.sparse.size=180".to_owned(),
+            format!("GNU.sparse.map={listed}"),
+        ],
+        vec![b'x'; 90],
+    );
+    for (form, data) in [data_form, record_form] {
+        let records: String = form
+            .iter()
+            .map(String::as_str)
+            .chain(["GNU.sparse.realsize=180"])
+            .map(record)
+            .collect();
+        let bytes = [
+            block(b"PaxHeaders/x", b'x', records.len() as u64),
+            padded(records.as_bytes()),
+            block(b"x", b'0', data.len() as u64),
+            padded(&data),
+        ]
+        .concat();
+        let read = read_with(
+            &bytes,
+            Limits {
+                metadata_bytes: 4096,
+                ..Limits::default()
+            },
+        )
+        .expect("within the bound, numbers and all");
+        assert_eq!(read[0].1.len(), 180, "{form:?}");
+        assert!(
+            matches!(
+                refused(
+                    &bytes,
+                    Limits {
+                        metadata_bytes: 2048,
+                        ..Limits::default()
+                    }
+                ),
+                Error::Metadata {
+                    what: "sparse map",
+                    limit: 2048
+                }
+            ),
+            "{form:?}"
+        );
+    }
+}
+
+#[test]
+fn a_header_that_is_not_one_is_refused_by_what_is_wrong_with_it() {
+    let mut bytes = common::fixture("tar", "ustar.tar");
+    bytes[0] ^= 1;
+    assert!(matches!(
+        refused(&bytes, Limits::default()),
+        Error::Checksum
+    ));
+    let mut bytes = common::fixture("tar", "ustar.tar");
+    bytes[124..136].copy_from_slice(b"0000000000x\0");
+    sealed(&mut bytes);
+    assert!(matches!(
+        refused(&bytes, Limits::default()),
+        Error::Number(_)
+    ));
+    // A stream that ends inside a header, or inside a member's data.
+    let bytes = common::fixture("tar", "ustar.tar");
+    assert!(matches!(
+        refused(&bytes[..700], Limits::default()),
+        Error::Truncated(_)
+    ));
+    let data_at = bytes
+        .windows(6)
+        .position(|window| window == b"hello\n")
+        .expect("file.txt's data");
+    let mut reader = Reader::new(&bytes[..data_at + 3]);
+    while reader
+        .next_member()
+        .expect("headers")
+        .is_some_and(|member| member.name != b"tree/dir/file.txt")
+    {}
+    assert!(matches!(
+        reader.contents(u64::MAX),
+        Err(Error::Truncated("a member's data"))
+    ));
+    assert!(reader.next_member().expect("nothing after").is_none());
+    let mut reader = Reader::new(&bytes[..data_at + 3]);
+    let mut failed = None;
+    while reader.next_member().transpose().is_some() {
+        if let Err(error) = std::io::copy(&mut reader.data(), &mut std::io::sink()) {
+            failed = Some(error);
+            break;
+        }
+    }
+    assert_eq!(
+        failed.expect("refused").kind(),
+        std::io::ErrorKind::InvalidData
+    );
+}
+
+#[test]
+fn a_header_with_nothing_after_it_is_refused() {
+    // A pax header, a long name and a long link, each with no member.
+    let pax = [block(b"PaxHeaders/x", b'x', 12), padded(b"12 path=xyz\n")].concat();
+    let name = [block(b"././@LongLink", b'L', 4), padded(b"abc\0")].concat();
+    let link = [block(b"././@LongLink", b'K', 4), padded(b"abc\0")].concat();
+    for preamble in [pax, name, link] {
+        assert!(matches!(
+            refused(&preamble, Limits::default()),
+            Error::Dangling
+        ));
+        let ended = [preamble.clone(), vec![0; 1024]].concat();
+        assert!(matches!(
+            refused(&ended, Limits::default()),
+            Error::Dangling
+        ));
+        // Cut inside its own data.
+        assert!(matches!(
+            refused(&preamble[..520], Limits::default()),
+            Error::Truncated(_)
+        ));
+    }
+}
+
+#[test]
+fn a_size_no_stream_holds_is_refused_not_overflowed() {
+    // A pax record's, and a header's own in base-256.
+    let pax = pax_member(&["size=18446744073709551615"], b"x", 0);
+    assert!(read_with(&pax, Limits::default()).is_err());
+    let mut header = block(b"huge", b'0', 0);
+    header[124..136].copy_from_slice(&[
+        0x80, 0, 0, 0, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+    ]);
+    sealed(&mut header);
+    assert!(read_with(&header, Limits::default()).is_err());
+    let unbounded = Limits {
+        entry_bytes: u64::MAX,
+        expanded_bytes: u64::MAX,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        read_with(&header, unbounded),
+        Err(Error::Truncated(_))
+    ));
+}
+
+#[test]
+fn a_pax_1_0_map_is_read_once_however_long_and_its_count_is_held() {
+    let records = [
+        "GNU.sparse.major=1",
+        "GNU.sparse.minor=0",
+        "GNU.sparse.name=s",
+        "GNU.sparse.realsize=10",
+    ];
+    // A count no map holds.
+    let huge = b"18446744073709551615\n";
+    let bytes = [
+        pax_member(&records, b"x", 0)[..1024].to_vec(),
+        block(b"x", b'0', 512),
+        padded(huge),
+    ]
+    .concat();
+    assert!(matches!(
+        refused(&bytes, Limits::default()),
+        Error::Sparse("counts more segments than there can be")
+    ));
+    // A map that goes on past the data it begins.
+    let unfinished = [b"1000\n".to_vec(), b"0\n".repeat(253)].concat();
+    let bytes = [
+        pax_member(&records, b"x", 0)[..1024].to_vec(),
+        block(b"x", b'0', 512),
+        padded(&unfinished),
+    ]
+    .concat();
+    assert!(matches!(
+        refused(&bytes, Limits::default()),
+        Error::Sparse("is longer than the data it begins")
+    ));
+    // A map of four hundred thousand numbers, read in its blocks once.
+    let pairs = 200_000;
+    let map = [format!("{pairs}\n").into_bytes(), b"0\n".repeat(2 * pairs)].concat();
+    let stored = map.len().next_multiple_of(512) as u64;
+    let bytes = [
+        pax_member(&records, b"x", 0)[..1024].to_vec(),
+        block(b"x", b'0', stored),
+        padded(&map),
+    ]
+    .concat();
+    // Linear, it is a matter of milliseconds; read again from the start
+    // with every block, it took minutes. Counted in the reading thread's
+    // own time, which the reading fills and a loaded machine's run queue
+    // does not (§5d rule 45).
+    let ((), took) = atomos_testkit::own_time::own_time(|| {
+        let _ = read_with(&bytes, Limits::default());
+    });
+    assert!(
+        took < atomos_testkit::timeout::Timeout::Answer.duration(),
+        "{took:?}"
+    );
+}
+
+#[test]
+fn the_headers_before_a_member_are_held_to_the_metadata_bound_together() {
+    let header = |records: &str| {
+        [
+            block(b"PaxHeaders/x", b'x', records.len() as u64),
+            padded(records.as_bytes()),
+        ]
+        .concat()
+    };
+    let large = record(&format!("comment={}", "c".repeat(9_000)));
+    let chained = [
+        header(&large),
+        header(&large),
+        header(&large),
+        block(b"x", b'0', 0),
+    ]
+    .concat();
+    let limits = Limits {
+        metadata_bytes: 20_000,
+        ..Limits::default()
+    };
+    assert!(matches!(
+        refused(&chained, limits),
+        Error::Metadata {
+            what: "pax header",
+            limit: 20_000
+        }
+    ));
+    // Tiny records, each counted as what holding it costs.
+    let tiny: String = (0..1_000).map(|_| record("a=b")).collect();
+    let many = [header(&tiny), block(b"x", b'0', 0)].concat();
+    assert!(matches!(
+        refused(&many, limits),
+        Error::Metadata {
+            what: "pax header",
+            ..
+        }
+    ));
+    // The same within the bound reads.
+    let one = [header(&large), block(b"x", b'0', 0)].concat();
+    assert_eq!(read_with(&one, limits).expect("read")[0].0.records.len(), 1);
+}
+
+#[test]
+fn a_global_header_is_handed_over_unapplied() {
+    let global = record("uname=nobody0");
+    let bytes = [
+        block(b"pax_global_header", b'g', global.len() as u64),
+        padded(global.as_bytes()),
+        block(b"after", b'0', 0),
+    ]
+    .concat();
+    let read = read(&bytes);
+    assert_eq!(read[0].0.kind, Kind::GlobalHeader);
+    assert_eq!(
+        read[0].0.records,
+        [("uname".to_owned(), b"nobody0".to_vec())]
+    );
+    assert_eq!(read[0].0.size, 0);
+    assert_eq!(
+        (read[1].0.name.as_slice(), read[1].0.user.as_slice()),
+        (&b"after"[..], &b""[..])
+    );
+}
+
+#[test]
+fn every_kind_of_member_reads_as_its_flag_says() {
+    for (flag, kind) in [
+        (b'0', Kind::Regular),
+        (0, Kind::Regular),
+        (b'1', Kind::HardLink),
+        (b'2', Kind::Symlink),
+        (b'3', Kind::CharacterDevice),
+        (b'4', Kind::BlockDevice),
+        (b'5', Kind::Directory),
+        (b'6', Kind::Fifo),
+        (b'7', Kind::Contiguous),
+        (b'V', Kind::Other(b'V')),
+    ] {
+        let read = read(&block(b"member", flag, 0));
+        assert_eq!(read[0].0.kind, kind, "{flag}");
+    }
+    // An old archive's directory: no flag, a slash.
+    assert_eq!(read(&block(b"old/", 0, 0))[0].0.kind, Kind::Directory);
+}
+
+/// The pax record of `line`, `keyword=value`, its length in front.
+fn record(line: &str) -> String {
+    let body = format!(" {line}\n");
+    let mut length = body.len() + 1;
+    loop {
+        let record = format!("{length}{body}");
+        if record.len() == length {
+            return record;
+        }
+        length = record.len();
+    }
+}
+
+/// A pax header of `lines`, then a regular member named `name` of `stored`
+/// bytes of data.
+fn pax_member(lines: &[&str], name: &[u8], stored: u64) -> Vec<u8> {
+    let records: String = lines.iter().map(|line| record(line)).collect();
+    [
+        block(b"PaxHeaders/x", b'x', records.len() as u64),
+        padded(records.as_bytes()),
+        block(name, b'0', stored),
+        padded(&vec![b'd'; usize::try_from(stored).expect("small")]),
+    ]
+    .concat()
+}
+
+#[test]
+fn a_pax_record_that_is_no_number_where_one_should_be_is_refused() {
+    for line in ["size=1x2", "uid=-12", "mtime=1.2.3", "mtime=x"] {
+        assert!(
+            matches!(
+                refused(&pax_member(&[line], b"x", 0), Limits::default()),
+                Error::RecordNumber(_)
+            ),
+            "{line}"
+        );
+    }
+    assert_eq!(read(&pax_member(&["path=y"], b"x", 0))[0].0.name, b"y");
+    let bytes = [
+        block(b"PaxHeaders/x", b'x', 6),
+        padded(b"6 nox\n"),
+        block(b"x", b'0', 0),
+    ]
+    .concat();
+    assert!(matches!(refused(&bytes, Limits::default()), Error::Record));
+}
+
+#[test]
+fn a_sparse_map_that_is_not_one_is_refused() {
+    // Pax's version 0.1 with no size, a map past the size, and segments out
+    // of order or that do not add up to what is stored.
+    for (lines, stored) in [
+        (
+            &[
+                "GNU.sparse.major=0",
+                "GNU.sparse.minor=1",
+                "GNU.sparse.map=0,1",
+            ][..],
+            1,
+        ),
+        (&["GNU.sparse.size=4", "GNU.sparse.map=2,4"][..], 4),
+        (&["GNU.sparse.size=9", "GNU.sparse.map=4,1,0,1"][..], 2),
+        (&["GNU.sparse.size=9", "GNU.sparse.map=0,1"][..], 5),
+        (&["GNU.sparse.size=9", "GNU.sparse.map=0,x"][..], 1),
+        (&["GNU.sparse.size=9", "GNU.sparse.map=0"][..], 1),
+    ] {
+        let refused = refused(&pax_member(lines, b"s", stored), Limits::default());
+        assert!(
+            matches!(refused, Error::Sparse(_) | Error::RecordNumber(_)),
+            "{lines:?}: {refused:?}"
+        );
+    }
+    // Version 1.0: its map at the start of the data, longer than the data.
+    let bytes = pax_member(
+        &[
+            "GNU.sparse.major=1",
+            "GNU.sparse.minor=0",
+            "GNU.sparse.realsize=9",
+            "GNU.sparse.name=s",
+        ],
+        b"x",
+        3,
+    );
+    assert!(matches!(
+        refused(&bytes, Limits::default()),
+        Error::Sparse(_) | Error::Truncated(_)
+    ));
+}
+
+#[test]
+fn a_reader_that_fails_is_said_and_one_interrupted_reads_on() {
+    let bytes = common::fixture("tar", "ustar.tar");
+    let interrupted = read_with_reader(common::Interrupted::new(&bytes));
+    assert_eq!(
+        interrupted.expect("read through the interruptions").len(),
+        9
+    );
+    assert!(matches!(
+        read_with_reader(common::Failing),
+        Err(Error::Read(_))
+    ));
+    // Failing inside a member's data -- the cafe file.txt's, after two of its bytes
+    // -- and in the padding after it.
+    for after in [1024 + 2, 1024 + 10] {
+        let failed = read_with_reader(common::FailingAfter::new(&bytes, after));
+        assert!(matches!(failed, Err(Error::Read(_))), "{after}: {failed:?}");
+    }
+    let mut reader = Reader::new(common::FailingAfter::new(&bytes, 1024 + 2));
+    reader.next_member().expect("tree/").expect("a member");
+    reader
+        .next_member()
+        .expect("the cafe file.txt")
+        .expect("a member");
+    let mut piece = [0u8; 64];
+    assert_eq!(reader.data().read(&mut piece).expect("two bytes"), 2);
+    let failed = reader.data().read(&mut piece).expect_err("failed");
+    assert_eq!(failed.kind(), std::io::ErrorKind::Other);
+}
+
+/// Every member `bytes` reads as.
+fn read_with_reader(bytes: impl Read) -> Result<Vec<Member>, Error> {
+    let mut reader = Reader::new(bytes);
+    let mut out = Vec::new();
+    while let Some(member) = reader.next_member()? {
+        reader.contents(u64::MAX)?;
+        out.push(member);
+    }
+    Ok(out)
+}
+
+#[test]
+#[ignore = "an oracle: needs the pinned GNU tar and bsdtar, and unshare, and the mechanism stage runs it"]
+fn what_gnu_tar_and_bsdtar_write_now_reads_as_the_tree_it_was_made_from() {
+    // The fixtures, as the pinned programs write them today: a tree of
+    // every kind a user's archive holds, a long name and link, and a sparse
+    // file, in each format each writes.
+    let place = common::place("tar-made");
+    let tree = place.path().join("tree");
+    let deep = tree.join(format!("{}/{}", "d".repeat(120), "e".repeat(110)));
+    std::fs::create_dir_all(&deep).expect("made");
+    std::fs::write(deep.join("deep.txt"), "deep\n").expect("written");
+    atomos_testkit::executable::write(tree.join("run.sh"), "#!/bin/sh\n", 0o755);
+    std::os::unix::fs::symlink("t/".repeat(80), tree.join("far")).expect("a link");
+    std::fs::hard_link(tree.join("run.sh"), tree.join("to-run")).expect("a link");
+    let sparse = std::fs::File::create(tree.join("sparse.img")).expect("made");
+    sparse.set_len(1 << 20).expect("sized");
+    std::os::unix::fs::FileExt::write_at(&sparse, b"middle", 524_288).expect("written");
+    let mut file = vec![0u8; 1 << 20];
+    file[524_288..524_294].copy_from_slice(b"middle");
+    for (program, arguments) in [
+        (
+            &common::oracle::TAR,
+            &["--format=pax", "--sparse", "-cf", "made.tar", "tree"][..],
+        ),
+        (
+            &common::oracle::TAR,
+            &["--format=gnu", "--sparse", "-cf", "made.tar", "tree"][..],
+        ),
+        (
+            &common::oracle::BSDTAR,
+            &["--format=pax", "--read-sparse", "-cf", "made.tar", "tree"][..],
+        ),
+        (
+            &common::oracle::BSDTAR,
+            &["--format=gnutar", "-cf", "made.tar", "tree"][..],
+        ),
+    ] {
+        let _ = common::oracle::asked(program, arguments, place.path());
+        let bytes = std::fs::read(place.path().join("made.tar")).expect("made");
+        let read: BTreeMap<Vec<u8>, (Member, Vec<u8>)> = read(&bytes)
+            .into_iter()
+            .map(|(member, contents)| (member.name.clone(), (member, contents)))
+            .collect();
+        let said = format!("{} {arguments:?}", program.name);
+        let deep_name = format!("tree/{}/{}/deep.txt", "d".repeat(120), "e".repeat(110));
+        assert_eq!(read[deep_name.as_bytes()].1, b"deep\n", "{said}");
+        assert_eq!(
+            read[&b"tree/far"[..]].0.link,
+            "t/".repeat(80).as_bytes(),
+            "{said}"
+        );
+        assert_eq!(read[&b"tree/run.sh"[..]].0.mode, 0o755, "{said}");
+        let (run, to_run) = (&read[&b"tree/run.sh"[..]], &read[&b"tree/to-run"[..]]);
+        assert!(
+            (run.0.kind, to_run.0.kind) == (Kind::Regular, Kind::HardLink)
+                || (run.0.kind, to_run.0.kind) == (Kind::HardLink, Kind::Regular),
+            "{said}"
+        );
+        assert!(read[&b"tree/sparse.img"[..]].1 == file, "{said}");
+        std::fs::remove_file(place.path().join("made.tar")).expect("removed");
+    }
+}

@@ -8,8 +8,8 @@
 
 use std::io::Cursor;
 
-use atomos_archive::limits::Limits;
-use atomos_archive::zip;
+use atomos_archive_read::limits::Limits;
+use atomos_archive_read::zip;
 
 fn exercise(data: &[u8]) {
     // An entry's data bounded, so that a run stays a run: a bomb the ratio

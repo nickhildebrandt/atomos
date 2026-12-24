@@ -6,8 +6,9 @@
 //! and in pax records -- versions 0.0 and 0.1 -- or at the start of the
 //! member's data, version 1.0.
 
+use atomos_archive::tar::layout::BLOCK;
+
 use super::Error;
-use super::header::BLOCK;
 use super::pax::{self, Record};
 
 /// A part of a sparse file that holds data: where it starts, and how long

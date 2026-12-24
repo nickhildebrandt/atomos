@@ -1,6 +1,7 @@
 # 0135 -- tar and ZIP are atomos's own
 
-**Date:** 2026-12-20 · **Status:** amended; accepted (the owner, 2026-12-20:
+**Date:** 2026-12-20 · **Status:** amended 2026-12-24 (the bounded
+decoder; the readers a crate of their own); accepted (the owner, 2026-12-20:
 tar and
 ZIP written by atomos itself, replacing the `tar` and `zip` crates; deflate
 through Debian's zlib by `flate2`, as [decision 0039](0039-linked-against-debian.md)
@@ -10,7 +11,9 @@ crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
 [0124](../measurements/0124-the-archive-formats-against-tar-and-zip.md) ·
 **Question:** Q-537 (decided: the owner's Q6 of 2026-12-20) · **Amended
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: zlib and libbz2
-their Rust ports and libzstd atomos's build, not Debian's, in M24.18)
+their Rust ports and libzstd atomos's build, not Debian's, in M24.18), and
+the coordinator's ruling of 2026-12-22 22:22, built 2026-12-24: the readers
+a crate of their own (below; roadmap M12.90)
 
 > **Amended 2026-12-24** (roadmap M4.171, block boundeddecoder): the
 > compression around an archive, and a ZIP entry's deflate, bzip2 and
@@ -19,6 +22,44 @@ their Rust ports and libzstd atomos's build, not Debian's, in M24.18)
 > compressed stream within a bound of what it expands to and of its memory,
 > refused at the byte past it -- §4's `Entry::data` inflates through it,
 > held to the entry's size.
+
+> **Amended 2026-12-24** (the coordinator, 2026-12-22 22:22, on
+> archivereader's finding #2; roadmap M12.90, block archivesplit): **the
+> readers are `atomos-archive-read`, a crate of their own; `atomos-archive`
+> keeps the writers and what a reader and a writer share.** The one tar
+> and the one ZIP of atomos are now two crates, still one of each format:
+> - `atomos-archive-read`: tar's `Reader`, `Member` and `Data`, a header's
+>   fields read, pax's records and the sparse maps read; ZIP's `read`,
+>   `Archive` and `Entry` with its `data`, `raw`, `contents` and `bytes`,
+>   `Checked`, and the names decoded; `Limits`, the one set of bounds
+>   (item 6); each side's refusals its own error type.
+> - `atomos-archive`: the two writers; tar's `Kind` and the header's
+>   layout (`tar::layout`), ZIP's `Method`, `Encryption`, `System`, `Kind`,
+>   `Civil`, `Stored` and the format's numbers (`zip::layout`); a leaf, as
+>   before. The readers depend on it for these; no item of either crate is
+>   re-exported by the other (CONTRIBUTING §5d rule 11).
+>
+> Why: the Archive Manager's engine writes tar and ZIP and must parse no
+> archive ([decision 0114](0114-the-archive-manager-reads-archives-in-rust.md)
+> as amended 2026-12-20; its reader is a confined helper, decision 0139).
+> With one crate, the writers it needs brought the readers within its
+> reach: its code named none, but nothing made that so. A re-export of the
+> writers from a second crate breaks rule 11; a cargo feature that gates
+> the readers is unified away in every workspace build (clippy runs with
+> `--all-features`). Two crates are the construction left: the engine
+> depends on `atomos-archive` alone, and its row of
+> `ci/dependency-direction.tsv` does not name the readers' crate, so an
+> edge to it fails the deps stage (REQ-SEC-25). The code moved without a
+> change of behaviour; the readers' tests, fixtures, oracle and fuzz
+> targets moved with it, the corpora kept, and the writers' tests stayed
+> with the writers, reading back through the reader as a development
+> dependency, which is in no build. The bounded decoder's link (above)
+> moved with `Entry::data`: the readers' crate depends on
+> `atomos-archive-decoder`, and the writers' crate is a leaf again. Every
+> caller names the crate it uses: a reader both (a member's kind is
+> `atomos-archive`'s), a writer the writers' alone. The formats the Archive
+> Manager reads next -- ISO 9660, UDF, 7z, RAR, cpio and the rest (roadmap
+> M12.29, M12.30, M12.27) -- are readers of `atomos-archive-read` too.
 
 ## Context
 

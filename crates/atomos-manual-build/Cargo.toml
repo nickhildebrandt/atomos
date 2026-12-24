@@ -23,12 +23,14 @@ name = "atomos-manual-build"
 path = "src/main.rs"
 
 [dependencies]
-# A Wayland release's tarball, its XML read out of it (roadmap M22.74).
+# A member's kind, as atomos's own tar names it (decision 0135).
 atomos-archive = { workspace = true }
 # A Wayland release's tarball, xz- or gzip-compressed as freedesktop.org
 # publishes it, a page's PNG's pixels and a screen's reference picture,
 # decoded by the one bounded decoder (roadmap M4.80).
 atomos-archive-decoder = { workspace = true }
+# A Wayland release's tarball, its XML read out of it (roadmap M22.74).
+atomos-archive-read = { workspace = true }
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }

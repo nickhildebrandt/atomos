@@ -16,9 +16,10 @@
 
 use std::io::Read;
 
-use atomos_archive::ar;
-use atomos_archive::tar::{self, Kind, Reader};
+use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Plain, Xz};
+use atomos_archive_read::ar;
+use atomos_archive_read::tar::{self, Reader};
 use atomos_debian::deb::{self as layout, Compression};
 
 /// Why a package does not read.

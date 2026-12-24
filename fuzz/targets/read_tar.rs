@@ -9,7 +9,7 @@
 //! Every member and its contents, as far as they go: the reader answers or
 //! refuses, never panics, and stops.
 
-use atomos_archive::tar::Reader;
+use atomos_archive_read::tar::Reader;
 
 fn exercise(data: &[u8]) {
     let mut reader = Reader::new(data);

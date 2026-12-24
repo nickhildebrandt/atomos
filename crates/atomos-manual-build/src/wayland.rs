@@ -186,7 +186,7 @@ pub(crate) enum Error {
         archive: String,
         /// Why.
         #[source]
-        source: atomos_archive::tar::Error,
+        source: atomos_archive_read::tar::Error,
     },
     /// A release of a project the update knows no place of publication
     /// for.
@@ -569,7 +569,7 @@ fn member(
         Compression::Xz => Decoder::new(Xz, tarball, bounds),
         Compression::Gzip => Decoder::new(Gzip, tarball, bounds),
     };
-    let mut reader = atomos_archive::tar::Reader::new(decoded);
+    let mut reader = atomos_archive_read::tar::Reader::new(decoded);
     while let Some(found) = reader.next_member().map_err(unpacked)? {
         if found.name == name.as_bytes() && found.kind == atomos_archive::tar::Kind::Regular {
             let most = u64::try_from(atomos_wayland_scanner::MOST_BYTES).unwrap_or(u64::MAX);

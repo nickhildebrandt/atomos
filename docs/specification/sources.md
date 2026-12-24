@@ -132,7 +132,7 @@ entered by the block that adds it.
 | [0111](../decisions/0111-the-sound-recorder-records-through-gstreamer.md) | amended by [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | in force | owed: DESKTOP |
 | [0112](../decisions/0112-atomos-s-own-smithay-fork.md) | amended 2026-12-21 | in force in part; superseded in part by [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | REQ-DEP-5; owed: DESKTOP, DEP |
 | [0113](../decisions/0113-the-graphics-exception-crate.md) | amended 2026-12-22 | in force | REQ-CI-419, REQ-CI-523, REQ-CI-524, REQ-CI-525; owed: DESKTOP |
-| [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | owed: DESKTOP, FORMAT, SEC |
+| [0114](../decisions/0114-the-archive-manager-reads-archives-in-rust.md) | amended by [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | in force in part; superseded in part by [0125](../decisions/0125-atomos-syscall.md) | REQ-SEC-25; owed: DESKTOP, FORMAT, SEC |
 | [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md) | amended 2026-12-24 | in force | REQ-SIGN-127, REQ-SIGN-128, REQ-SIGN-129, REQ-SIGN-130, REQ-SIGN-160, REQ-SIGN-161, REQ-SIGN-162; owed: RELEASE |
 | [0116](../decisions/0116-the-compositor-s-input-through-logind-and-libinput.md) | amended 2026-12-21 | in force | REQ-PERM-100, REQ-PERM-101; owed: DESKTOP |
 | [0118](../decisions/0118-one-consent-for-everything-proprietary.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force | REQ-BOOT-20, REQ-BOOT-21, REQ-BOOT-22; owed: IMAGE, CONFIG, DEP |
@@ -147,11 +147,11 @@ entered by the block that adds it.
 | [0131](../decisions/0131-multiprecision-adopted-from-rug.md) | - | in force | REQ-NUM-1, REQ-NUM-2, REQ-NUM-3, REQ-NUM-4, REQ-NUM-5, REQ-NUM-6, REQ-NUM-7; owed: DESKTOP, DEP |
 | [0132](../decisions/0132-the-world-keeps-the-machine-s-clock.md) | - | in force | owed: TEST |
 | [0133](../decisions/0133-the-installer-lays-out-the-disk-s-own-sectors.md) | amended by [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | in force | REQ-SIGN-62, REQ-SIGN-63, REQ-SIGN-68, REQ-UPDATE-16; owed: INSTALL, IMAGE, CLI |
-| [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | - | in force | owed: FORMAT |
+| [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md) | - | in force | REQ-SEC-25; owed: FORMAT |
 | [0136](../decisions/0136-varlink-synchronous-for-the-network-manager-s-model.md) | - | in force | REQ-NAMESPACE-4, REQ-PERM-66; owed: NET, BUS |
 | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | - | in force | owed: NET |
 | [0138](../decisions/0138-alarms-ring-in-a-service-of-the-person-s-and-the-machine-wakes-by-a-broker.md) | - | in force | REQ-PERM-67, REQ-PERM-68, REQ-PERM-69; owed: DESKTOP |
-| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-SYSCALL-8, REQ-NET-10; owed: SEC, SYSCALL, DESKTOP |
+| [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | amended by [0247](../decisions/0247-the-decode-helper.md), [0254](../decisions/0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md), [0293](../decisions/0293-the-graphics-device-s-five-rules.md); amended 2026-12-24 | in force | REQ-PERM-122, REQ-PERM-123, REQ-PERM-124, REQ-PERM-125, REQ-PERM-126, REQ-PERM-186, REQ-SYSCALL-8, REQ-NET-10, REQ-SEC-25; owed: SEC, SYSCALL, DESKTOP |
 | [0140](../decisions/0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) | amended by [0209](../decisions/0209-work-that-writes-holds-the-session-off-and-asks-before-its-window-closes.md) | in force | owed: DESKTOP |
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |

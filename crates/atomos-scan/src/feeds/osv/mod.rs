@@ -9,7 +9,7 @@
 //! ecosystem is read for one ecosystem's records, as a record names it -- a
 //! Debian release, `crates.io` -- by [`archive`].
 
-use atomos_archive::limits::Limits;
+use atomos_archive_read::limits::Limits;
 
 /// The most an entry of OSV's archive may inflate to: the most OSV's
 /// reader reads of a record.
@@ -42,7 +42,8 @@ pub mod archive;
 mod tests {
     use std::io::{Cursor, Read as _};
 
-    use atomos_archive::zip::{self, Archive, Error, Header, Writer};
+    use atomos_archive::zip::{Header, Writer};
+    use atomos_archive_read::zip::{self, Archive, Error};
 
     use super::{ALL, DIRECTORY, LARGEST, bounds};
 

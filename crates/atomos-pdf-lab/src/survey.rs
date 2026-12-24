@@ -197,11 +197,11 @@ fn members(
         url: url.to_owned(),
         why,
     };
-    let limits = atomos_archive::limits::Limits::default();
+    let limits = atomos_archive_read::limits::Limits::default();
     let mut members = Vec::new();
     match packing {
         Packing::TarGz => {
-            let mut reader = atomos_archive::tar::Reader::bounded(
+            let mut reader = atomos_archive_read::tar::Reader::bounded(
                 Decoder::new(Gzip, Cursor::new(archive), unpacking(&limits)),
                 limits,
             );
@@ -224,7 +224,7 @@ fn members(
         }
         Packing::Zip => {
             let mut input = Cursor::new(archive);
-            let read = atomos_archive::zip::read(&mut input, &limits)
+            let read = atomos_archive_read::zip::read(&mut input, &limits)
                 .map_err(|error| unread(atomos_error::said(&error)))?;
             for entry in read.entries {
                 if entry.kind == atomos_archive::zip::Kind::File && wanted(&entry.name) {

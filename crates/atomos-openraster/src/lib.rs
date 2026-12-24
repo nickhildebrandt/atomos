@@ -166,7 +166,7 @@ pub enum Notice {
 pub enum Error {
     /// The ZIP archive.
     #[error("the project's archive is refused")]
-    Archive(#[from] atomos_archive::zip::Error),
+    Archive(#[from] atomos_archive_read::zip::Error),
     /// No `mimetype` first, stored, saying `image/openraster`.
     #[error("the project's first entry is no stored `mimetype` that says image/openraster")]
     Mimetype,

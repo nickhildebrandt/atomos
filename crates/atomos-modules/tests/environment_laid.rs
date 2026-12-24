@@ -184,7 +184,7 @@ fn installed(tree: &Rootfs) -> BTreeMap<String, String> {
 /// A tree holding the dpkg database of the tarball at `path`.
 fn status_in(path: &Path) -> Rootfs {
     let file = std::fs::File::open(path).expect("the tarball");
-    let mut tar = atomos_archive::tar::Reader::new(file);
+    let mut tar = atomos_archive_read::tar::Reader::new(file);
     while let Some(member) = tar.next_member().expect("a member") {
         let name = String::from_utf8_lossy(&member.name).into_owned();
         if name.trim_start_matches("./") == "var/lib/dpkg/status" {

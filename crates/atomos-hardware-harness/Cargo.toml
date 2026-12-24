@@ -73,6 +73,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A capture's archive read back as GNU tar would read it: atomos's own
+# reader (decision 0135).
+atomos-archive-read = { workspace = true }
 # The supplicant's name a test plays, named as wpa_supplicant's (decision
 # 0319).
 atomos-namespace = { workspace = true }

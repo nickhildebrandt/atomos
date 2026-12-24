@@ -31,8 +31,9 @@
 use std::collections::BTreeMap;
 use std::io::Read as _;
 
-use atomos_archive::tar::{self, Kind, Reader};
+use atomos_archive::tar::Kind;
 use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
+use atomos_archive_read::tar::{self, Reader};
 use atomos_cryptography::digest::{Framed, git_object_name, sha256};
 
 /// The domain of the canonical SHA-256.

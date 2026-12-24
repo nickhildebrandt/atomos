@@ -203,6 +203,9 @@ thiserror = { workspace = true }
 tracing = { workspace = true }
 
 [dev-dependencies]
+# A laid environment's tars read back by the one reader of them (decision
+# 0135).
+atomos-archive-read = { workspace = true }
 # The catalogue's kinds of what is known, a test's findings said as
 # (decision 0154).
 atomos-catalogue = { workspace = true }

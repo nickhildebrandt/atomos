@@ -20,10 +20,11 @@
 //! `atomos-archive-encoder` alone, an encoder of that crate's own, and on no
 //! compression's crate, so that no compression's decoder is a name it can
 //! reach; a ZIP entry it copies as it is stored by a record of the writer's
-//! with no read methods (`atomos_archive::zip::Stored`). Not yet held by
-//! construction: `atomos-archive`'s readers share the crate with the
-//! writers this engine needs, and this engine names none of them; their
-//! split into a crate of their own is the block `archivesplit`.
+//! with no read methods (`atomos_archive::zip::Stored`). The formats'
+//! readers are `atomos-archive-read`'s, a crate this engine does not depend
+//! on (`ci/dependency-direction.tsv`), so that no reader of an archive is a
+//! name it can reach either: it depends on `atomos-archive`, the writers
+//! and what a reader and a writer share, alone.
 //!
 //! Every operation is bounded and can be stopped: a [`control::Control`]
 //! carries the cancel flag the program pulls and the progress it shows, and

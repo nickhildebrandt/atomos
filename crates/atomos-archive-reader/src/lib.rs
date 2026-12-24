@@ -8,7 +8,7 @@
 //! The reader (decision 0114 as amended 2026-12-20, decision 0139) is
 //! handed an archive the Archive Manager must not trust, tells its format,
 //! lists it and decodes the entries asked for -- tar and ZIP by atomos's
-//! own readers (`atomos-archive`, decision 0135), every compression by
+//! own readers (`atomos-archive-read`, decision 0135), every compression by
 //! Debian's libraries (decision 0039) -- and answers in the protocol of
 //! `atomos_archive_manager_model::protocol`. Before it reads a byte of the
 //! archive it has taken its descriptors ([`given`]) and confined itself

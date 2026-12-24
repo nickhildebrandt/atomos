@@ -52,6 +52,21 @@ libbz2-rs, not Debian's, in M24.18)
 > code. Splitting the readers into a crate of their own is the block
 > `archivesplit` (the coordinator, 2026-12-22). §3's extraction stands as written; §4's
 > bounds are now the reader's and the engine's both.
+>
+> **Held by construction 2026-12-24** (roadmap M12.90, block
+> archivesplit; [decision 0135](0135-tar-and-zip-are-atomos-s-own.md)'s
+> amendment of that day): `atomos-archive`'s readers -- `tar::Reader`,
+> `zip::read`, a ZIP entry's `data` with its Deflate -- are
+> `atomos-archive-read`'s, a crate of their own, and the engine depends on
+> `atomos-archive`, the writers and what both share, alone. Its row of
+> `ci/dependency-direction.tsv` does not name the readers' crate, so an
+> edge to it fails the deps stage (REQ-SEC-25, with its breaker): no reader
+> of an archive is a name the engine can reach. Nor is a compression's
+> library, which holds its decoder beside its encoder: archivereader took
+> them out of the engine's manifest, and since this day the rows of
+> `ci/owners.tsv` for `bzip2`, `flate2`, `liblzma` and `zstd` name the only
+> crates that may link each directly, the engine none of them, held by
+> cargo-deny in the deps stage.
 
 > **Superseded in part 2026-12-20** by [decision 0125](0125-atomos-syscall.md)
 > (the owner's A-2 of 2026-12-18; marked by reconciliation R-51): the
