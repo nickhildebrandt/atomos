@@ -260,7 +260,7 @@ impl Holder {
             for write in &self.state.writes {
                 asked.push(PollFd::new(&write.to, PollFlags::OUT));
             }
-            atomos_syscall::io::retry_on_intr(|| poll(&mut asked, None)).map_err(Error::Poll)?;
+            poll(&mut asked, None).map_err(Error::Poll)?;
             let ready: Vec<PollFlags> = asked.iter().map(PollFd::revents).collect();
             let reader = usize::from(self.state.reader.is_some());
             (

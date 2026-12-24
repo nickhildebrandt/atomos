@@ -42,7 +42,6 @@ use std::time::{Duration, Instant};
 use atomos_journal::Priority;
 use atomos_search_feed_interface::client::{Feed, Granted};
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
 
@@ -382,17 +381,9 @@ fn waited<'a>(
                 .as_deref()
                 .map(|changes| PollFd::new(changes, PollFlags::IN)),
         );
-        let readable = retry_on_intr(|| {
-            let left = due.map(|due| {
-                let left = due.saturating_duration_since(Instant::now());
-                Timespec {
-                    tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                    tv_nsec: i64::from(left.subsec_nanos()),
-                }
-            });
-            atomos_syscall::event::poll(&mut ready, left.as_ref())
-        })
-        .map_err(Error::Waited)?;
+        let left = due.map(|due| Timespec::from(due.saturating_duration_since(Instant::now())));
+        let readable =
+            atomos_syscall::event::poll(&mut ready, left.as_ref()).map_err(Error::Waited)?;
         (readable > 0).then(|| (ready[0].revents().is_empty(), ready[1].revents().is_empty()))
     };
     Ok(match (readable, changes) {
