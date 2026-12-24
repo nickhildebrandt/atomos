@@ -106,6 +106,7 @@ use std::time::{Duration, SystemTime};
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::file::{At, OpenHow};
 
+use crate::base;
 use crate::deadline;
 use crate::history::{self, Places};
 use crate::inputs::{self, Inputs};
@@ -170,6 +171,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
     };
     match task.as_str() {
         "ci" => ci(rest),
+        base::TASK => base::main(rest),
         "judge" => judge(rest),
         "rerun" => crate::verdict::rerun::main(rest),
         crate::verdict::program::TASK => crate::verdict::program::main(rest),
@@ -228,6 +230,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 ci coverage --write-gaps\n\
     \x20                    the coverage stage, writing ci/coverage-gaps.tsv from what it\n\
     \x20                    measured, then holding the coverage to it: a person's command\n\
+    \x20 base [<root>]      the change's base a run compares with, of the repository at\n\
+    \x20                    <root> or here: the object, a tab, and what it is; or why\n\
+    \x20                    there is none and how to give one\n\
     \x20 judge <history> <tier> [<records> <phases>], judge --replay <history> <tier>\n\
     \x20                    a run's times judged against a machine's history, and with\n\
     \x20                    its QEMU tests' records the phase that grew named\n\
@@ -1130,10 +1135,9 @@ fn pipeline(
     }
     let opening = opened(root, plan, &mut environment)?;
     environment.extend(snapshots.environment());
-    // What the run leaves out by ci/obsolete.tsv (CONTRIBUTING §9).
-    let named = std::env::var(crate::repository::BASE).ok();
-    let left = crate::obsolete::for_run(root, plan, named.as_deref())?;
-    environment.extend(crate::obsolete::environment(&left));
+    // The change's base, said once and handed to the jobs that compare with
+    // it, and what the run leaves out by ci/obsolete.tsv against it.
+    let left = based(root, plan, output, &mut environment)?;
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let ran = run::execute(
@@ -1168,6 +1172,46 @@ fn pipeline(
         (&said, signal, took),
         (&directory, &left),
     ))
+}
+
+/// The change's base in the repository at `root`, resolved once where a
+/// job of `plan` compares with it -- the caller's `ATOMOS_AFFECTED_BASE`
+/// where it names one ([`base::resolved`]) -- said once, and its commit
+/// handed to the jobs in `environment`, so that each compares with the one
+/// said, however develop moves meanwhile; none where nothing is before, and
+/// none where there is no base, which each job that compares fails on,
+/// saying it again. With it, what the run leaves out by ci/obsolete.tsv
+/// (CONTRIBUTING §9), judged against the same base and handed in
+/// `environment` too.
+///
+/// # Errors
+///
+/// The list of what is on its way out could not be judged.
+fn based(
+    root: &Path,
+    plan: &Plan,
+    output: &Output,
+    environment: &mut Vec<(String, String)>,
+) -> Result<Vec<atomos_conformance::obsolete::Left>, Error> {
+    let named = std::env::var(base::VARIABLE).ok();
+    let handed = if plan.jobs.iter().any(|job| job.compares(plan.tier)) {
+        match base::resolved(root, named.as_deref()) {
+            Ok(base) => {
+                output.note(&format!("the change's base: {base}"));
+                base.commit().map(str::to_owned)
+            }
+            Err(baseless) => {
+                output.error(&baseless.reported());
+                None
+            }
+        }
+    } else {
+        None
+    };
+    let left = crate::obsolete::for_run(root, plan, handed.as_deref().or(named.as_deref()))?;
+    environment.extend(handed.map(|commit| (base::VARIABLE.to_owned(), commit)));
+    environment.extend(crate::obsolete::environment(&left));
+    Ok(left)
 }
 
 /// A file or directory of the repository at `path` that could not be
@@ -1578,8 +1622,9 @@ pub struct Within {
     /// The run's directory (`ATOMOS_CI_RUN`).
     pub run: PathBuf,
     /// The base the run was given to compare with, where it was given one
-    /// ([`crate::repository::BASE`]): the caller's, which every job
-    /// inherits; none for the repository's own ([`crate::repository::base`]).
+    /// ([`crate::base::VARIABLE`]): the commit the driver resolved and
+    /// handed, or where it handed none the caller's; none for the
+    /// repository's own ([`crate::base::resolved`]).
     pub base: Option<String>,
 }
 
@@ -1602,7 +1647,7 @@ impl Within {
                 .map_err(|_| Error::Unrun("ATOMOS_CI_TIER"))?,
             strict: set("ATOMOS_CI_STRICT")? == "1",
             run: PathBuf::from(set("ATOMOS_CI_RUN")?),
-            base: variable(crate::repository::BASE).map(|base| base.to_string_lossy().into_owned()),
+            base: variable(crate::base::VARIABLE).map(|base| base.to_string_lossy().into_owned()),
         })
     }
 }
@@ -1651,7 +1696,7 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             &snapshots().advisories,
         ),
         // The generator writes into a path of the run's own, removed after.
-        Work::Binding => crate::binding::run(root, &within.run.join("binding"), log),
+        Work::Binding => crate::binding::run(root, &within.run.join("binding"), log, base),
         Work::Cryptography => crate::cryptography::run(root, log, &unset()),
         // The pin against the snapshot found as the run finds it.
         Work::Toolchain => {

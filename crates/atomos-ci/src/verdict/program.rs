@@ -92,7 +92,7 @@ pub struct Asked {
     pub share: Duration,
     /// The base the run compares with, where it was named
     /// (`ATOMOS_AFFECTED_BASE`); none for the repository's own
-    /// ([`crate::repository::base`]).
+    /// ([`crate::base`]).
     pub base: Option<String>,
 }
 
@@ -147,7 +147,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
     let output = Output::new(false);
     // The environment read here alone: the judging is given its base, so
     // that no test of it depends on the environment its run was given.
-    let asked = match read(arguments, std::env::var(crate::repository::BASE).ok()) {
+    let asked = match read(arguments, std::env::var(crate::base::VARIABLE).ok()) {
         Ok(asked) => asked,
         Err(error) => {
             output.error(&error.to_string());
@@ -155,9 +155,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
         }
     };
     match judging(&asked) {
-        Ok((verdict, ended)) => {
-            output.note(&said(&verdict));
-            status(ended)
+        Ok(judged) => {
+            output.note(&said(&judged.verdict, judged.unhonoured.as_deref()));
+            status(judged.ended)
         }
         Err(error) => {
             output.error(&atomos_error::said(&error));
@@ -174,21 +174,34 @@ fn status(ended: Option<Signal>) -> ExitCode {
     })
 }
 
+/// What a judging came to.
+#[derive(Debug)]
+pub struct Judged {
+    /// The verdict.
+    pub verdict: Verdict,
+    /// Why the quarantine honoured no row, where a reason kept every row
+    /// from it ([`entries`]): each failure was then judged strictly.
+    pub unhonoured: Option<String>,
+    /// The signal that ended the judging, where one did: its repetitions
+    /// then ended early, and the verdict is not written.
+    pub ended: Option<Signal>,
+}
+
 /// The tests of the job `asked` names judged, and the verdict written
-/// beside its log: the verdict, and the signal that ended the judging,
-/// where one did -- its repetitions then ended early, and the verdict is
-/// not written.
+/// beside its log, where no signal ended the judging.
 ///
 /// # Errors
 ///
 /// [`Unjudged`]: the signals could not be noted, or the verdict could not
 /// be written.
-pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
+pub fn judging(asked: &Asked) -> Result<Judged, Unjudged> {
     // Noted, so that a wait for a repetition ends at once and ends that
     // repetition's group, which the run's signal to this program's group
     // does not reach (crate::process::Waited::Interrupted).
     note_signals(&crate::reaper::HANDED_ON).map_err(Unjudged::Unnoted)?;
     let log = crate::run::named(&asked.run, &asked.job, "log");
+    let honoured = entries(&asked.root, asked.base.as_deref());
+    let unhonoured = honoured.as_ref().err().map(Unhonoured::reported);
     let verdict = judged(&Judging {
         log: &log,
         run: &asked.run,
@@ -198,7 +211,7 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
         // flag: nothing sets one here.
         stop: Arc::new(AtomicBool::new(false)),
         until: Instant::now() + asked.share,
-        entries: entries(&asked.root, asked.base.as_deref()),
+        entries: honoured.unwrap_or_default(),
     });
     let ended = noted_signal();
     // Written only where no signal ended a repetition early.
@@ -211,7 +224,11 @@ pub fn judging(asked: &Asked) -> Result<(Verdict, Option<Signal>), Unjudged> {
             )
         })
         .transpose()?;
-    Ok((verdict, ended))
+    Ok(Judged {
+        verdict,
+        unhonoured,
+        ended,
+    })
 }
 
 /// What the run reads of `verdict` ([`Judgement`]) written to `path`.
@@ -233,35 +250,82 @@ fn written(path: &Path, verdict: &Verdict) -> Result<(), Unjudged> {
     })
 }
 
+/// Why the quarantine honours no row although rows may be held.
+#[derive(Debug, thiserror::Error)]
+pub enum Unhonoured {
+    /// The change has no base to compare with.
+    #[error(transparent)]
+    Baseless(#[from] crate::base::Baseless),
+    /// The list at the base could not be read.
+    #[error("{LIST} at the base {commit} could not be read")]
+    Unread {
+        /// The base's commit.
+        commit: String,
+        /// Why.
+        source: crate::repository::Error,
+    },
+}
+
+impl Unhonoured {
+    /// The reason and the remedy, as the job's line says them.
+    #[must_use]
+    pub fn reported(&self) -> String {
+        match self {
+            Self::Baseless(baseless) => baseless.reported(),
+            Self::Unread { .. } => format!(
+                "{}; make the repository readable (git status says why)",
+                atomos_error::said(self)
+            ),
+        }
+    }
+}
+
 /// The quarantine's rows the run at `root`, its base `named` or the
-/// repository's own ([`crate::repository::base`]), honours: the list as
-/// its base holds it alike ([`super::honoured`]); none where the base
-/// cannot be read.
-#[must_use]
-pub fn entries(root: &Path, named: Option<&str>) -> Vec<Entry> {
-    let base = crate::repository::base(root, named).ok().and_then(|base| {
-        crate::repository::commit(root, &base, &[LIST])
-            .ok()
-            .flatten()
-    });
+/// repository's own ([`crate::base`]), honours: the list as its base holds
+/// it alike ([`super::honoured`]); none where nothing is before the change,
+/// which holds no row.
+///
+/// # Errors
+///
+/// [`Unhonoured`]: why it honours none although rows may be held. Each
+/// failure is then judged strictly, as no row held it -- and the job's
+/// line says why.
+pub fn entries(root: &Path, named: Option<&str>) -> Result<Vec<Entry>, Unhonoured> {
+    let base = crate::base::resolved(root, named)?;
+    let before = base
+        .commit()
+        .map(|commit| {
+            crate::repository::committed(root, commit, &[LIST]).map_err(|source| {
+                Unhonoured::Unread {
+                    commit: commit.to_owned(),
+                    source,
+                }
+            })
+        })
+        .transpose()?;
     let text = |tree: &atomos_conformance::Tree| {
         tree.under(&[LIST])
             .find(|(path, _)| *path == LIST)
             .map(|(_, bytes)| String::from_utf8_lossy(bytes).into_owned())
     };
     let tree = std::fs::read_to_string(root.join(LIST)).ok();
-    honoured(tree.as_deref(), base.as_ref().and_then(text).as_deref())
+    Ok(honoured(
+        tree.as_deref(),
+        before.as_ref().and_then(text).as_deref(),
+    ))
 }
 
-/// The line the judging says of `verdict` in the job's log.
-fn said(verdict: &Verdict) -> String {
+/// The line the judging says of `verdict` in the job's log, and why the
+/// quarantine honoured no row, where a reason kept them all from it
+/// (`unhonoured`).
+fn said(verdict: &Verdict, unhonoured: Option<&str>) -> String {
     let again: Vec<_> = verdict.tests.iter().filter(|test| test.runs > 1).collect();
     // Summed from nought: an empty sum of floats is -0.0.
     let took = again
         .iter()
         .fold(0.0, |took, test| took + test.repeated_for);
     format!(
-        "the job's tests judged: {} named, {} run again in {took:.1} s (decision 0259 \u{a7}9){}",
+        "the job's tests judged: {} named, {} run again in {took:.1} s (decision 0259 \u{a7}9){}{}",
         verdict.tests.len(),
         again.len(),
         verdict
@@ -270,7 +334,10 @@ fn said(verdict: &Verdict) -> String {
             .map_or_else(String::new, |said| format!(
                 "; in quarantine: {}",
                 said.join("; ")
-            ))
+            )),
+        unhonoured.map_or_else(String::new, |why| format!(
+            "; the quarantine honoured no row, each failure judged strictly: {why}"
+        ))
     )
 }
 
@@ -316,8 +383,9 @@ echo 'test closes ... ok'
     /// The quarantine's header.
     const HEADER: &str = "# kind: exceptions\n# columns:\ttest\tsignature\t[failed:]\t[runs:]\t[condition:]\t[captured:]\t[owner:]\t[entered:]\twhy\n";
 
-    /// `git` asked in `root`, its own variables left out.
-    fn git(root: &Path, arguments: &[&str]) {
+    /// `git` asked in `root`, its own variables left out, which must
+    /// agree: what it said, trimmed.
+    fn git(root: &Path, arguments: &[&str]) -> String {
         let said = Run::new("git")
             .args(arguments)
             .current_dir(root)
@@ -331,12 +399,14 @@ echo 'test closes ... ok'
             "{}",
             String::from_utf8_lossy(&said.stderr)
         );
+        String::from_utf8_lossy(&said.stdout).trim().to_owned()
     }
 
     /// A repository at `root` whose quarantine holds `closes` of
     /// atomos-files' `window` from today for the cause the fixtures fail
-    /// of, committed, then a second commit beside it: the base a run
-    /// judges against (HEAD~1, on no branch called develop) holds the row.
+    /// of, committed on develop, then a second commit beside it: the base
+    /// a run judges against (HEAD's parent, no tracked file changed) holds the
+    /// row.
     fn held_in_quarantine(root: &Path) {
         let today = crate::verdict::today();
         let row = format!(
@@ -357,7 +427,7 @@ echo 'test closes ... ok'
             "-c",
             "commit.gpgsign=false",
         ];
-        git(root, &["init", "-q"]);
+        git(root, &["init", "-q", "-b", "develop"]);
         git(root, &["add", "-A"]);
         git(
             root,
@@ -430,7 +500,7 @@ echo 'test closes ... ok'
     /// The judging of the job `affected/legacy` of `run`, in the
     /// repository at `root`, asked as the task asks it: what it judged.
     fn judged(root: &Path, run: &Path) -> Verdict {
-        let (verdict, ended) = super::judging(&Asked {
+        let judged = super::judging(&Asked {
             job: "affected/legacy".to_owned(),
             root: root.to_owned(),
             run: run.to_owned(),
@@ -438,8 +508,9 @@ echo 'test closes ... ok'
             base: None,
         })
         .expect("judged");
-        assert_eq!(ended, None);
-        verdict
+        assert_eq!(judged.ended, None);
+        assert_eq!(judged.unhonoured, None);
+        judged.verdict
     }
 
     /// Verifies: REQ-CI-603, REQ-CI-602. Technique: scenario, end to end
@@ -481,11 +552,14 @@ echo 'test closes ... ok'
         );
         let took: f64 = verdict.tests.iter().map(|test| test.repeated_for).sum();
         assert_eq!(
-            super::said(&Verdict {
-                tests: verdict.tests.clone(),
-                quarantined: None,
-                found: true,
-            }),
+            super::said(
+                &Verdict {
+                    tests: verdict.tests.clone(),
+                    quarantined: None,
+                    found: true,
+                },
+                None
+            ),
             format!(
                 "the job's tests judged: 2 named, 1 run again in {took:.1} s (decision 0259 \u{a7}9)"
             )
@@ -493,18 +567,21 @@ echo 'test closes ... ok'
         // A log that names no test -- a stage that passed says none by
         // name -- judged nothing, in no time.
         assert_eq!(
-            super::said(&Verdict {
-                tests: Vec::new(),
-                quarantined: None,
-                found: false,
-            }),
+            super::said(
+                &Verdict {
+                    tests: Vec::new(),
+                    quarantined: None,
+                    found: false,
+                },
+                None
+            ),
             "the job's tests judged: 0 named, 0 run again in 0.0 s (decision 0259 \u{a7}9)"
         );
         // And the tests in quarantine it said, where it said any.
         assert!(
-            super::said(&verdict).ends_with(&format!("; in quarantine: {}", said.join("; "))),
+            super::said(&verdict, None).ends_with(&format!("; in quarantine: {}", said.join("; "))),
             "{}",
-            super::said(&verdict)
+            super::said(&verdict, None)
         );
         // The row taken away in the change, its base holding it still: the
         // same failure is flaky and held by nothing -- and so would a row
@@ -603,6 +680,73 @@ exit 101
         assert_eq!(
             (closes.class, closes.runs, closes.failures),
             (Some(Class::Broken), 5, 5)
+        );
+    }
+
+    /// Verifies: REQ-CI-654, REQ-CI-602. Technique: state transition of
+    /// the base -- held, develop's first commit, none, given, its list
+    /// unreadable -- and a scenario, end to end, of a flaky test in
+    /// quarantine judged without a base. Oracle: REQ-CI-654 -- without a
+    /// base no row is honoured, every failure is judged strictly, and the
+    /// job's line says why; at the history's start nothing is before, so
+    /// nothing is honoured, and nothing is wrong.
+    #[test]
+    fn without_a_base_the_quarantine_honours_no_row_and_says_why() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("repository");
+        held_in_quarantine(&root);
+        let rows = |named: Option<&str>| super::entries(&root, named);
+        assert_eq!(rows(None).expect("honoured").len(), 1);
+        // Develop's first commit: nothing before it, no row honoured.
+        git(&root, &["checkout", "-q", "--detach", "HEAD~1"]);
+        assert_eq!(rows(None).expect("no row, and no reason").len(), 0);
+        git(&root, &["checkout", "-q", "develop"]);
+        // No develop and no base given: none honoured, and why.
+        git(&root, &["branch", "-q", "-m", "develop", "elsewhere"]);
+        let why = rows(None).expect_err("no base").reported();
+        assert!(
+            why.starts_with("the change has no base to compare with: ")
+                && why.contains("git fetch <remote> develop:develop"),
+            "{why}"
+        );
+        let program = directory.path().join("window-0123456789abcdef");
+        atomos_testkit::executable::write(&program, FLAKY, 0o755);
+        let mark = directory.path().join("ran-once");
+        let run = failed_run(
+            directory.path(),
+            &program,
+            &format!("\"FIXTURE_FLAKY_MARK\":\"{}\"", mark.display()),
+        );
+        let judged = super::judging(&Asked {
+            job: "affected/legacy".to_owned(),
+            root: root.clone(),
+            run,
+            share: Timeout::Start.duration(),
+            base: None,
+        })
+        .expect("judged");
+        assert_eq!(judged.verdict.quarantined, None);
+        assert_eq!(judged.unhonoured.as_deref(), Some(why.as_str()));
+        assert!(
+            super::said(&judged.verdict, judged.unhonoured.as_deref()).ends_with(&format!(
+                "; the quarantine honoured no row, each failure judged strictly: {why}"
+            )),
+            "{}",
+            super::said(&judged.verdict, judged.unhonoured.as_deref())
+        );
+        // A base given: its rows honoured again.
+        assert_eq!(rows(Some("HEAD~1")).expect("honoured").len(), 1);
+        // The list at the base unreadable, its object gone: none, and why.
+        let blob = git(&root, &["rev-parse", "HEAD~1:ci/quarantine.tsv"]);
+        let (fan, rest) = blob.split_at(2);
+        std::fs::remove_file(root.join(".git/objects").join(fan).join(rest)).expect("removed");
+        let commit = git(&root, &["rev-parse", "HEAD~1"]);
+        let why = rows(Some("HEAD~1")).expect_err("unreadable").reported();
+        assert!(
+            why.starts_with(&format!(
+                "ci/quarantine.tsv at the base {commit} could not be read: "
+            )) && why.ends_with("; make the repository readable (git status says why)"),
+            "{why}"
         );
     }
 

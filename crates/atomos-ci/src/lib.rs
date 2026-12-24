@@ -43,9 +43,12 @@
 //! leaves out by it ([`obsolete`]), and in stage 3 the lists of compromised
 //! passwords built again from their pinned sources ([`password_lists`]),
 //! each the driver's own program started again for it, `cargo xtask job
-//! <stage>/<name>` ([`task`]), so that every job is a program. Every test
-//! target is run by the stages of its suite, which the stages of the script
-//! ask the driver for and the contract stage holds ([`suites`]). The `deps`
+//! <stage>/<name>` ([`task`]), so that every job is a program. Every job
+//! that compares the tree with the change's base has it from one resolver,
+//! a commit and what it is or the reason there is none, which the driver
+//! asks once, says, and hands to its jobs ([`base`]). Every test target is
+//! run by the stages of its suite, which the stages of the script ask the
+//! driver for and the contract stage holds ([`suites`]). The `deps`
 //! stage is the driver's own whole ([`deps`]), judged against the local
 //! snapshots of the advisories and of the toolchain ([`snapshot`]), which
 //! the CI's scheduled jobs refresh ([`schedule`]). A stage moves into Rust
@@ -101,6 +104,7 @@
 
 pub mod adopted;
 pub mod allotment;
+pub mod base;
 pub mod bench;
 pub mod binding;
 pub mod bless;

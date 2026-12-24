@@ -54,9 +54,12 @@ pub const INPUTS: &[Input] = &[
     },
     Input {
         name: "ATOMOS_AFFECTED_BASE",
-        reason: "a block judged for its own change, from the base its gate names",
-        effect: "the commit the commit and feature tiers compare with, which sets the crates \
-                 they take as affected (default: where the branch parted from develop)",
+        reason: "a block judged for its own change, from the base its gate names; a release, from \
+                 the develop commit it released last",
+        effect: "the change's base, a commit HEAD is built on, which every job that compares \
+                 with it is handed as the driver resolved it, and which sets the crates the \
+                 commit and feature tiers take as affected (default: where HEAD parts from \
+                 develop, or on develop its last commit's parent)",
     },
     Input {
         name: "ATOMOS_DISTRO_IMAGES",
@@ -386,10 +389,12 @@ mod tests {
         assert_eq!(
             sorted.said(),
             "\nthe caller's variables, as the jobs take them:\n\
-             \x20 ATOMOS_AFFECTED_BASE=develop  the commit the commit and feature tiers compare \
-             with, which sets the crates they take as affected (default: where the branch parted \
-             from develop)\n\
-             \x20     set for a block judged for its own change, from the base its gate names\n\
+             \x20 ATOMOS_AFFECTED_BASE=develop  the change's base, a commit HEAD is built on, \
+             which every job that compares with it is handed as the driver resolved it, and \
+             which sets the crates the commit and feature tiers take as affected (default: where \
+             HEAD parts from develop, or on develop its last commit's parent)\n\
+             \x20     set for a block judged for its own change, from the base its gate names; a \
+             release, from the develop commit it released last\n\
              \x20 ATOMOS_PROPTEST_CASES=16  how many cases each property test tries in a stage \
              of ci/legacy.sh (default: 256)\n\
              \x20     set for a machine given more time, or less, for the property tests\n\

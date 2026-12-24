@@ -293,9 +293,10 @@ impl Fixture {
         // looked at within 60 days of it (C-TECHNOLOGY-2).
         let today = String::from_utf8_lossy(said.stdout.get(..10).expect("a day"));
         fixture.write("docs/planning/performance.md", &register(&today));
-        // A repository first: the deps fixture writes its resolved features
-        // with the driver, which asks Git for the repository's root.
-        fixture.git(&["init", "-q"]);
+        // A repository first, on develop, which the change's base is read
+        // against: the deps fixture writes its resolved features with the
+        // driver, which asks Git for the repository's root.
+        fixture.git(&["init", "-q", "-b", "develop"]);
         deps_fixture::workspace(&fixture.root());
         fixture.git(&["add", "."]);
         fixture
@@ -1499,30 +1500,157 @@ fn the_commit_hook_s_message_is_the_commit_stage_s_and_no_revision_is_stated() {
     );
 }
 
-/// Verifies: REQ-CI-26. Technique: partition. Oracle: specification.
-/// The invalid class, a base that names no commit, given to the run reaches
-/// each of the driver's jobs that judge a block -- the commit messages, the
-/// secrets scan -- which compares with it and fails, rather than with a
-/// base of its own.
+/// Verifies: REQ-CI-26, REQ-CI-654. Technique: partition. Oracle:
+/// specification. The invalid class, a base that names no commit, given to
+/// the run reaches each of the driver's jobs that judge a block -- the
+/// commit messages, the secrets scan -- which fails on it, rather than
+/// compare with a base of its own; the run says so once as it starts.
 #[test]
 fn the_base_a_run_is_given_reaches_the_jobs_that_judge_a_block() {
     let fixture = Fixture::new(TOOLS);
     // Two commits, the history both jobs read.
     fixture.conformant();
-    let nowhere = [(atomos_ci::repository::BASE, "nowhere")];
+    let nowhere = [(atomos_ci::base::VARIABLE, "nowhere")];
+    let unknown = "ATOMOS_AFFECTED_BASE names nowhere, which is no commit of the repository";
     let said = fixture.xtask(&["ci", "commit"], &nowhere);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.all()
-            .contains("the commits of nowhere..HEAD could not be listed"),
+            .contains(&format!("the block has no base to compare with: {unknown}")),
+        "{said:?}"
+    );
+    assert!(
+        said.all().contains(&format!(
+            "error: the change has no base to compare with: {unknown}; "
+        )),
         "{said:?}"
     );
     let said = fixture.xtask(&["ci", "secrets"], &nowhere);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
-        said.all().contains("secrets: nowhere names no commit"),
+        said.all().contains(&format!(
+            "secrets: the change has no base to compare with: {unknown}"
+        )),
         "{said:?}"
     );
+}
+
+/// Verifies: REQ-CI-654, C-LISTS-2. Technique: state transition of the
+/// fixture's repository -- develop as committed, a block's commit on a
+/// branch that adds an exception, develop gone, the base given. Oracle:
+/// specification -- a run says its base once, in full and what it is, and
+/// its lint finds the block's row against that base; without develop and
+/// a base named the lint is red and says how to give one, never judging
+/// the last commit alone, which would find nothing new (three folds'
+/// "lint 0" of 2026-12-24).
+#[test]
+fn the_run_says_its_base_once_and_the_lint_is_red_without_one() {
+    let fixture = Fixture::new(TOOLS);
+    fixture.conformant();
+    let (start, develop) = (
+        common::commit_of(&fixture.root(), "HEAD~1"),
+        common::commit_of(&fixture.root(), "develop"),
+    );
+    let said = fixture.xtask(&["ci", "lint"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let all = said.all();
+    assert_eq!(all.matches("the change's base: ").count(), 1, "{all}");
+    // On develop, no tracked file changed -- the run's lock under target/,
+    // a file Git does not track, changes nothing: the last commit's change.
+    let last = format!(
+        "{start}, HEAD's parent: HEAD a commit of develop, no tracked file changed, the last \
+         commit's change"
+    );
+    assert!(all.contains(&format!("the change's base: {last}")), "{all}");
+    // What `cargo xtask base` says: the object, a tab, and the same base.
+    let said = fixture.xtask(&["base"], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(said.output, format!("{start}\t{last}\n"), "{said:?}");
+    // The repository named, as the script names its own: the same.
+    let named = fixture.xtask(&["base", &fixture.root().display().to_string()], &[]);
+    assert_eq!(named.code, Some(0), "{named:?}");
+    assert_eq!(named.output, said.output, "{named:?}");
+    // A block's two commits on a branch: an exception added, then
+    // something else, so that the last commit alone holds no new row.
+    fixture.git(&["checkout", "-q", "-b", "block"]);
+    fixture.write(
+        "ci/long-files.tsv",
+        "# The Rust sources longer than 3,000 lines.\n# kind: exceptions\n# columns:\tpath\twhy\n\
+         crates/atomos-xtask/src/lib.rs\tuntil: 2027-01-01\trow: M0.8\tlong\n",
+    );
+    fixture.git(&["add", "ci/long-files.tsv"]);
+    for message in ["feat: an exception", "feat: more"] {
+        fixture.git(&[
+            "-c",
+            "user.name=fixture",
+            "-c",
+            "user.email=",
+            "-c",
+            "commit.gpgsign=false",
+            "commit",
+            "-q",
+            "--allow-empty",
+            "--no-verify",
+            "-m",
+            message,
+        ]);
+    }
+    let breach = "ci/long-files.tsv:4:0: crates/atomos-xtask/src/lib.rs is a breach the list \
+                  before had not";
+    let said = fixture.xtask(&["ci", "lint"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains(&format!(
+            "the change's base: {develop}, where HEAD parts from develop"
+        )),
+        "{all}"
+    );
+    assert!(all.contains(breach), "{all}");
+    // The job compared with the commit the run handed it, not one of its
+    // own: its line names the base as the variable holds it, claiming
+    // nothing of who gave it.
+    assert!(
+        all.contains(&format!(
+            "; the base: {develop}, as ATOMOS_AFFECTED_BASE holds it"
+        )),
+        "{all}"
+    );
+    assert!(!all.contains("given in ATOMOS_AFFECTED_BASE"), "{all}");
+    // Develop gone and no base named: red, and how to give one.
+    fixture.git(&["branch", "-q", "-m", "develop", "elsewhere"]);
+    let said = fixture.xtask(&["ci", "lint"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(!all.contains("the change's base: "), "{all}");
+    let undeveloped = "the change has no base to compare with: ATOMOS_AFFECTED_BASE is not set, \
+                       and the repository has no branch develop to part from";
+    // Said once as the run starts, and by the job that compares.
+    assert_eq!(
+        all.matches(&format!("error: {undeveloped}; ")).count(),
+        1,
+        "{all}"
+    );
+    assert!(all.contains(&format!("FAIL  {undeveloped}")), "{all}");
+    assert!(all.contains("git fetch <remote> develop:develop"), "{all}");
+    let said = fixture.xtask(&["base"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(said.errors.contains(undeveloped), "{said:?}");
+    assert_eq!(said.output, "", "{said:?}");
+    // The base given: said, and the row found against it.
+    let said = fixture.xtask(
+        &["ci", "lint"],
+        &[(atomos_ci::base::VARIABLE, develop.as_str())],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    let all = said.all();
+    assert!(
+        all.contains(&format!(
+            "the change's base: {develop}, as ATOMOS_AFFECTED_BASE holds it"
+        )),
+        "{all}"
+    );
+    assert!(all.contains(breach), "{all}");
 }
 
 #[test]
@@ -1550,6 +1678,14 @@ fn a_misused_command_line_ends_in_three() {
             "{said:?}"
         );
     }
+    // A task's own misuse, said by the task.
+    let said = fixture.xtask(&["base", ".", "develop"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.errors
+            .contains("base takes the repository at most: cargo xtask base [<root>]"),
+        "{said:?}"
+    );
     let said = fixture.xtask(&["help"], &[]);
     assert_eq!(said.code, Some(0));
     assert!(
@@ -2155,7 +2291,7 @@ fn signalled(
     command
         .args(arguments)
         .current_dir(fixture.root())
-        .env_remove(atomos_ci::repository::BASE)
+        .env_remove(atomos_ci::base::VARIABLE)
         .envs(fixture.toolchain())
         .env("CARGO_TARGET_DIR", fixture.directory.path().join("target"))
         .process_group(0)
