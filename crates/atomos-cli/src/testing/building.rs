@@ -1167,6 +1167,38 @@ mod tests {
             said.starts_with(&format!("creating {}", file.join("blobs").display())),
             "{said}"
         );
+        // A share that is a directory of the prober's own is never taken for
+        // the test's: no link is made over it, and that is said by both ends.
+        let apart = temporary.path().join("apart");
+        std::fs::create_dir_all(apart.join("cache/blobs")).expect("made");
+        let said = format!(
+            "{:#}",
+            super::own_cache(&root, &apart).expect_err("a directory")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "linking {} to {}: ",
+                apart.join("cache/blobs").display(),
+                std::fs::canonicalize(root.join("blobs"))
+                    .expect("made")
+                    .display()
+            )),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_lock_where_no_directory_is_is_said_by_its_path() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-prober-lock-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let lock = temporary.path().join("absent/prober.lock");
+        let said = format!("{:#}", taken(&lock, || {}).expect_err("no directory"));
+        assert!(
+            said.starts_with(&format!("opening {}: ", lock.display())),
+            "{said}"
+        );
     }
 
     #[test]
