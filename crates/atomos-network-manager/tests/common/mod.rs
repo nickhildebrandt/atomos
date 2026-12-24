@@ -19,6 +19,7 @@
     reason = "each test target uses its own part of what is shared"
 )]
 
+pub(crate) mod persons;
 pub(crate) mod supplicant;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -32,14 +33,14 @@ use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelLink, KernelRoute, Observed, ObservedRule,
 };
 use atomos_network_manager::control::INTERFACE;
-use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
+use atomos_network_manager::intended::{Card, Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, UNICAST};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::netlink::Error;
 use atomos_network_manager::program::{Keeper, Waiting};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
-use atomos_network_manager::server::Server;
+use atomos_network_manager::server::{Asked, Asking, Server};
 use atomos_network_plan::{
     Address, Addressing, BondMode, Family, InterfaceName, Link, LinkKind, MacvlanMode, Network,
     OrderedPlan, Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
@@ -108,7 +109,8 @@ impl Fake {
             next: 1,
             ..Self::default()
         };
-        for name in ["lo"].iter().chain(cards) {
+        fake.add("lo", KernelKind::Loopback, None);
+        for name in cards {
             fake.add(name, KernelKind::Device, None);
         }
         fake
@@ -125,6 +127,7 @@ impl Fake {
             master: None,
             parent,
             up: false,
+            carrier: None,
             promote_secondaries: Some(false),
         });
         index
@@ -769,6 +772,7 @@ pub(crate) fn gateway() -> OrderedPlan {
 pub(crate) fn leased() -> Facts {
     Facts {
         contained: false,
+        cards: BTreeMap::new(),
         served: BTreeMap::new(),
         leases: [(
             name("uplink"),
@@ -786,7 +790,7 @@ pub(crate) fn leased() -> Facts {
 
 /// The gateway's intended state with its lease.
 pub(crate) fn wanted() -> Intended {
-    intended(&gateway(), &leased())
+    intended(&gateway(), &Layer::default(), &leased())
 }
 
 /// A kernel with the gateway's cards, and a reconciler that has made one
@@ -797,4 +801,32 @@ pub(crate) fn converged() -> (Fake, Reconciler) {
     let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
     assert!(pass.converged, "{pass:?}");
     (fake, reconciler)
+}
+
+/// A wired card the plan does not declare, with a carrier or not.
+pub(crate) fn wired_card(carrier: bool) -> Card {
+    Card {
+        wireless: false,
+        carrier,
+    }
+}
+
+/// A wireless card the plan does not declare, associated or not.
+pub(crate) fn wireless_card(carrier: bool) -> Card {
+    Card {
+        wireless: true,
+        carrier,
+    }
+}
+
+/// A call of connection `caller` asking `asking` -- a person's, uid 1000 --,
+/// answered when its transaction is made.
+pub(crate) fn asked(caller: u64, asking: Asking) -> Asked {
+    Asked {
+        caller,
+        who: "tester".to_owned(),
+        uid: 1000,
+        asking,
+        oneway: false,
+    }
 }

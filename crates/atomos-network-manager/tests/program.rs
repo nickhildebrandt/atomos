@@ -9,9 +9,11 @@
 //! is on it; each state said once, when it starts; an unreadable answer
 //! counted; a call answered with the generation that carried it, refused
 //! with why, or held until the firewall's writer acknowledges; the model
-//! kept for a restart where a kept layer changed; and a plan that cannot be
-//! read, a socket that cannot be bound, or announcements that cannot be
-//! waited for, the end of the service.
+//! kept for a restart where a kept layer changed; the persons' profiles'
+//! directory written as a transaction asks, before its calls are answered,
+//! a write that fails said; and a plan that cannot be read, a socket that
+//! cannot be bound, or announcements that cannot be waited for, the end of
+//! the service.
 
 mod common;
 
@@ -20,13 +22,18 @@ use std::time::Duration;
 
 use atomos_network_manager::control::REFUSED;
 use atomos_network_manager::model::Model;
+use atomos_network_manager::profile::layer::{Change, Layer};
+use atomos_network_manager::profile::store::Profiles;
+use atomos_network_manager::profile::{Kind, Profile, Wlan};
 use atomos_network_manager::program::{
     CARD_GRACE, Coldplug, Keeper, Places, Surroundings, UDEV_BOUND, Udev, run, serve,
 };
 use atomos_network_manager::scope::Scope;
-use atomos_network_manager::server::Server;
+use atomos_network_manager::server::{Asked, Asking, Server};
 use atomos_network_manager::snapshot::{self, Store, layers};
 use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
+use atomos_network_manager::wifi::security::Proven;
+use atomos_network_manager::wifi::station;
 use atomos_network_plan::Family;
 use atomos_syscall::net::RecvFlags;
 use atomos_testkit::timeout::Timeout;
@@ -34,6 +41,7 @@ use atomos_varlink::client::Client;
 use atomos_varlink::message::Call;
 use serde_json::{Value, json};
 
+use common::persons::wireless_home;
 use common::{CARDS, EVERYTHING, Fake, Heard, Keeping, Told, call, gateway, lineage, name, server};
 
 /// udev as a test makes it: whether coldplug is over at each question, the
@@ -59,6 +67,7 @@ struct Around {
     keeping: Keeping,
     model: Model,
     transactions: Transactions,
+    profiles: Option<Profiles>,
     _directory: tempfile::TempDir,
     socket: std::path::PathBuf,
 }
@@ -80,6 +89,7 @@ impl Around {
                 ..Model::default()
             },
             transactions: Transactions::new(gateway(), false, Layers::default()),
+            profiles: None,
             _directory: directory,
             socket,
         }
@@ -95,6 +105,7 @@ impl Around {
             coldplug: &mut self.named,
             server: &mut self.server,
             keeper: &mut self.keeping,
+            profiles: self.profiles.as_ref(),
         };
         assert_eq!(format!("{around:?}"), "Surroundings { .. }");
         let code = run(
@@ -768,6 +779,8 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         udev_queue: &directory.path().join("queue"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
+        devices: &directory.path().join("devices"),
+        profiles: None,
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping::default();
@@ -914,6 +927,8 @@ fn a_socket_that_cannot_be_bound_ends_the_service() {
         udev_queue: &directory.path().join("queue"),
         socket: &socket,
         passwd: &passwd,
+        devices: &directory.path().join("devices"),
+        profiles: None,
     };
     let mut journal = Vec::new();
     assert_eq!(
@@ -949,6 +964,8 @@ fn a_start_that_can_draw_no_lineage_does_not_serve() {
         udev_queue: &directory.path().join("queue"),
         socket: &directory.path().join("socket"),
         passwd: &directory.path().join("passwd"),
+        devices: &directory.path().join("devices"),
+        profiles: None,
     };
     let mut journal = Vec::new();
     let mut keeping = Keeping {
@@ -1135,5 +1152,131 @@ fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() 
             "READY=1\nSTATUS=the kernel holds the network plan but for 2 departures by \
              another's hand"
         )
+    );
+}
+
+/// The loop on a machine where persons sit, `wireless_home` kept in the profiles'
+/// directory `directory`.
+fn seated_loop(directory: &std::path::Path) -> Around {
+    let profiles = Profiles::new(directory);
+    profiles.save(&wireless_home()).expect("home kept");
+    Around {
+        transactions: Transactions::new(
+            gateway(),
+            false,
+            Layers {
+                profiles: Layer::new(true, [wireless_home()]),
+                ..Layers::default()
+            },
+        ),
+        profiles: Some(profiles),
+        ..Around::default()
+    }
+}
+
+#[test]
+fn what_a_profile_learnt_and_what_a_call_changed_are_written_to_the_directory() {
+    // The oracle is the directory itself, read back by its one reader.
+    let directory = tempfile::tempdir().expect("a directory");
+    let mut around = seated_loop(directory.path());
+    let mut fake = Fake::with_cards(&CARDS);
+    around.ran(&mut fake, 1);
+    let Kind::Wlan(wlan) = &wireless_home().kind else {
+        unreachable!("home is a wireless network");
+    };
+    let joined = station::Profile {
+        proven: Proven::Sae,
+        frequencies: vec![5180],
+        ..wlan.station(None)
+    };
+    assert!(around.transactions.learn(&wireless_home().key(), &joined));
+    let cafe = Profile {
+        name: "Cafe".to_owned(),
+        ..wireless_home()
+    };
+    around
+        .transactions
+        .admit(Asked {
+            caller: 7,
+            who: "1000".to_owned(),
+            uid: 1000,
+            asking: Asking::Profiles {
+                changes: vec![Change::Keep(cafe.clone())],
+                rollback: None,
+            },
+            oneway: true,
+        })
+        .expect("admitted");
+    let (code, journal) = around.ran(&mut fake, 1);
+    assert_eq!(code, 0);
+    assert!(!journal.contains("<4>"), "{journal}");
+    let kept: Vec<Profile> = around
+        .profiles
+        .as_ref()
+        .expect("a directory")
+        .list()
+        .expect("listed")
+        .into_iter()
+        .map(|file| file.profile.expect("a profile"))
+        .collect();
+    let learnt = Profile {
+        kind: Kind::Wlan(Wlan {
+            proven: Proven::Sae,
+            frequencies: vec![5180],
+            ..wlan.clone()
+        }),
+        ..wireless_home()
+    };
+    // In the order of their files' names: uid 1000's "Cafe", then "Home".
+    assert_eq!(kept, [cafe, learnt]);
+}
+
+#[test]
+fn a_write_the_directory_refuses_is_said_and_the_profile_held_all_the_same() {
+    let directory = tempfile::tempdir().expect("a directory");
+    let gone = directory.path().join("profiles");
+    std::fs::create_dir(&gone).expect("the directory");
+    let mut around = seated_loop(&gone);
+    std::fs::remove_dir_all(&gone).expect("the directory taken away");
+    let mut fake = Fake::with_cards(&CARDS);
+    let cafe = Profile {
+        name: "Cafe".to_owned(),
+        ..wireless_home()
+    };
+    around
+        .transactions
+        .admit(Asked {
+            caller: 7,
+            who: "1000".to_owned(),
+            uid: 1000,
+            asking: Asking::Profiles {
+                changes: vec![
+                    Change::Keep(cafe.clone()),
+                    Change::Forget(wireless_home().key()),
+                ],
+                rollback: None,
+            },
+            oneway: true,
+        })
+        .expect("admitted");
+    let (code, journal) = around.ran(&mut fake, 1);
+    assert_eq!(code, 0);
+    assert!(
+        journal.contains(&format!(
+            "<4>atomos-network-manager: the profile \"Cafe\" of uid 1000 is held, but cannot be \
+             kept in its directory past the service's end: the profiles' directory {}",
+            gone.display()
+        )),
+        "{journal}"
+    );
+    // A profile forgotten whose file is not there is forgotten: no failure.
+    assert!(!journal.contains("\"Home\""), "{journal}");
+    assert!(
+        around
+            .transactions
+            .admitted()
+            .profiles
+            .profiles()
+            .contains_key(&cafe.key())
     );
 }

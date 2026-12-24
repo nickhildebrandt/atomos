@@ -5,27 +5,40 @@
 //! only while it holds a lease and in a table of the link's own -- never
 //! `main` (`TunnelVision`, decision 0137) --, its default only where it is
 //! a way out, each route's metric as the kernel holds it, and which links
-//! carry a network the machine serves.
+//! carry a network the machine serves; and layer U (roadmap M21.31) --
+//! property tests over the plan, the persons' profiles and the facts, with
+//! research section 4.9's layer rules as the oracle: the plan's part of the
+//! intended state is the same whatever the profiles, a machine nobody sits
+//! at takes nothing of them, and one where persons sit brings up exactly
+//! the cards the plan does not declare, each of the kind the kernel says.
 
 mod common;
 
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr};
 
 use atomos_network_manager::intended::{
-    Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT, intended,
+    Card, Facts, IntendedRoute, IntendedRule, LEARNT_TABLES, Lease, LeaseRoute, RULE_LEARNT,
+    intended,
 };
 use atomos_network_manager::kernel::MAIN;
+use atomos_network_manager::profile::layer::{Change, Key, Layer};
+use atomos_network_manager::profile::{Kind, Owner, Profile, Wired, Wlan};
+use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{
-    Addressing, Family, Link, LinkKind, OrderedPlan, Place, Plan, Prefix, Route, Rule, WayOut,
+    Addressing, Family, InterfaceName, Link, LinkKind, OrderedPlan, Place, Plan, Prefix, Route,
+    Rule, WayOut,
 };
+use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
+use proptest::strategy::Strategy;
 
-use common::{gateway, leased, name, prefix};
+use common::persons::laptop;
+use common::{gateway, leased, name, prefix, wired_card, wireless_card};
 
 #[test]
 fn every_link_of_a_plan_in_its_order_comes_after_the_links_it_is_on_or_in() {
     // The program reads a plan in the order its links are made in, and
     // intends them in that order.
-    let wanted = intended(&gateway(), &Facts::default());
+    let wanted = intended(&gateway(), &Layer::default(), &Facts::default());
     let at = |link: &str| {
         wanted
             .links
@@ -51,7 +64,7 @@ fn every_link_of_a_plan_in_its_order_comes_after_the_links_it_is_on_or_in() {
 
 #[test]
 fn a_link_carries_a_served_network_where_one_is_on_it_or_above_it() {
-    let wanted = intended(&gateway(), &Facts::default());
+    let wanted = intended(&gateway(), &Layer::default(), &Facts::default());
     let mut served: Vec<&str> = wanted
         .links
         .iter()
@@ -69,6 +82,7 @@ fn a_link_carries_a_served_network_where_one_is_on_it_or_above_it() {
     assert!(!wanted.contained);
     let contained = intended(
         &gateway(),
+        &Layer::default(),
         &Facts {
             contained: true,
             ..Facts::default()
@@ -106,7 +120,7 @@ fn links_in_a_cycle_are_no_plan_to_intend() {
 
 #[test]
 fn a_learnt_network_s_lease_gives_its_address_and_its_way_out() {
-    let wanted = intended(&gateway(), &leased());
+    let wanted = intended(&gateway(), &Layer::default(), &leased());
     assert!(wanted.addresses.iter().any(|address| {
         address.link == name("uplink") && address.local == prefix("203.0.113.10/24")
     }));
@@ -118,7 +132,7 @@ fn a_learnt_network_s_lease_gives_its_address_and_its_way_out() {
         metric: 100,
     }));
     // No lease: neither.
-    let without = intended(&gateway(), &Facts::default());
+    let without = intended(&gateway(), &Layer::default(), &Facts::default());
     assert_eq!(without.addresses.len() + 1, wanted.addresses.len());
     assert_eq!(without.routes.len() + 1, wanted.routes.len());
 }
@@ -143,7 +157,7 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
         },
     );
     let plan = plan.ordered().expect("an order");
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     assert!(wanted.routes.contains(&IntendedRoute {
         destination: Prefix::every(Family::Ipv6),
         gateway: Some(IpAddr::V6(Ipv6Addr::new(0x2001, 0xdb8, 1, 0, 0, 0, 0, 1))),
@@ -183,7 +197,7 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
             routes: Vec::new(),
         },
     );
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     assert!(
         !wanted
             .routes
@@ -225,7 +239,7 @@ fn a_lease_s_classless_routes_stay_in_its_way_out_s_table() {
             ],
         },
     );
-    let wanted = intended(&gateway(), &facts);
+    let wanted = intended(&gateway(), &Layer::default(), &facts);
     let learnt: Vec<&IntendedRoute> = wanted
         .routes
         .iter()
@@ -260,7 +274,7 @@ fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
         .for_each(|network| network.way_out = None);
     let mut facts = leased();
     let plan = plan.ordered().expect("an order");
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     // A router and no route of the lease's: the address alone.
     assert!(
         !wanted
@@ -280,7 +294,7 @@ fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
             }],
         },
     );
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     let learnt: Vec<&IntendedRoute> = wanted
         .routes
         .iter()
@@ -316,7 +330,7 @@ fn a_router_off_the_lease_s_network_is_reached_by_a_route_to_it_first() {
             routes: Vec::new(),
         },
     );
-    let wanted = intended(&gateway(), &facts);
+    let wanted = intended(&gateway(), &Layer::default(), &facts);
     let learnt: Vec<&IntendedRoute> = wanted
         .routes
         .iter()
@@ -349,6 +363,7 @@ fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
     };
     let facts = Facts {
         contained: false,
+        cards: std::collections::BTreeMap::new(),
         served: std::collections::BTreeMap::new(),
         leases: [
             (
@@ -373,7 +388,7 @@ fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
         ..Facts::default()
     };
     let plan = plan.ordered().expect("an order");
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     // The uplink third among the plan's networks, the lab fourth: the
     // first and the second learnt network.
     for (link, index) in [("uplink", 0), ("lab", 1)] {
@@ -420,7 +435,7 @@ fn one_route_to_a_destination_stands_the_first() {
             ],
         },
     );
-    let wanted = intended(&gateway(), &facts);
+    let wanted = intended(&gateway(), &Layer::default(), &facts);
     let learnt: Vec<(Prefix, Option<IpAddr>)> = wanted
         .routes
         .iter()
@@ -531,7 +546,11 @@ fn a_hostile_option_121_never_outranks_a_split_tunnel_s_subnet() {
         "10.30.0.0/16",
         "192.168.88.0/24",
     ];
-    let wanted = intended(&split_tunnel(33_002), &hostile_lease(&named));
+    let wanted = intended(
+        &split_tunnel(33_002),
+        &Layer::default(),
+        &hostile_lease(&named),
+    );
     assert_eq!(
         routed_by(&wanted, "lab"),
         [prefix("10.30.0.0/16"), prefix("192.168.88.0/24")]
@@ -545,7 +564,11 @@ fn a_hostile_option_121_never_outranks_a_split_tunnel_s_subnet() {
         suppress_prefix_length: None,
     }));
     // A lease that names nothing else has no table to ask, and no rule.
-    let wanted = intended(&split_tunnel(33_002), &hostile_lease(&["10.20.30.0/24"]));
+    let wanted = intended(
+        &split_tunnel(33_002),
+        &Layer::default(),
+        &hostile_lease(&["10.20.30.0/24"]),
+    );
     assert_eq!(routed_by(&wanted, "lab"), [] as [Prefix; 0]);
     assert!(
         !wanted
@@ -561,7 +584,11 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
     // whatever the lab's server names, and the lease's routes stand -- as a
     // route over `main`'s `10.10.0.0/16` does, `main` asked before both.
     let named = ["10.0.0.0/8", "10.20.30.0/24"];
-    let wanted = intended(&split_tunnel(32_000), &hostile_lease(&named));
+    let wanted = intended(
+        &split_tunnel(32_000),
+        &Layer::default(),
+        &hostile_lease(&named),
+    );
     assert_eq!(
         routed_by(&wanted, "lab"),
         [prefix("10.0.0.0/8"), prefix("10.20.30.0/24")]
@@ -583,7 +610,7 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
         },
     );
     let plan = plan.ordered().expect("an order");
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     assert_eq!(routed_by(&wanted, "lab"), [prefix("10.40.0.0/16")]);
     assert!(routed_by(&wanted, "uplink").contains(&prefix("10.20.0.0/16")));
 }
@@ -610,6 +637,7 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
     };
     let facts = Facts {
         contained: false,
+        cards: std::collections::BTreeMap::new(),
         served: std::collections::BTreeMap::new(),
         leases: [
             (name("uplink"), lease("203.0.113.10/24", "10.5.0.0/16")),
@@ -620,7 +648,204 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
         ..Facts::default()
     };
     let plan = plan.ordered().expect("an order");
-    let wanted = intended(&plan, &facts);
+    let wanted = intended(&plan, &Layer::default(), &facts);
     assert_eq!(routed_by(&wanted, "uplink"), [] as [Prefix; 0]);
     assert_eq!(routed_by(&wanted, "lab"), [prefix("10.5.1.0/24")]);
+}
+
+/// The names a card of the property tests has: two the gateway declares,
+/// two the laptop declares, three neither does.
+const NAMES: [&str; 7] = ["lan_a", "uplink", "eth0", "wlan0", "enx0", "enx1", "wlp2s0"];
+
+/// A profile of the property tests: a wireless network, or a wired one on
+/// the card `NAMES[card]`.
+fn drawn_profile(number: usize, wireless: bool, card: usize) -> Profile {
+    Profile {
+        name: format!("Network {number}"),
+        owner: Owner::User(1000),
+        autoconnect: true,
+        kind: if wireless {
+            Kind::Wlan(Wlan {
+                ssid: "686f6d65".to_owned(),
+                hidden: false,
+                proven: Proven::Secret,
+                frequencies: Vec::new(),
+                passphrase: None,
+            })
+        } else {
+            Kind::Wired(Wired {
+                card: name(NAMES[card % NAMES.len()]),
+            })
+        },
+    }
+}
+
+/// A layer the property tests draw: whether persons sit, its profiles, and
+/// the links they are joined on -- made without T0, so that what the
+/// intended state does with a layer nobody held to the plan is tested too.
+fn layer() -> impl Strategy<Value = Layer> {
+    (
+        proptest::bool::ANY,
+        proptest::collection::vec((proptest::bool::ANY, 0..NAMES.len()), 0..4),
+        proptest::collection::vec((0..4usize, 0..NAMES.len()), 0..4),
+    )
+        .prop_map(|(seated, profiles, joins)| {
+            let profiles: Vec<Profile> = profiles
+                .into_iter()
+                .enumerate()
+                .map(|(number, (wireless, card))| drawn_profile(number, wireless, card))
+                .collect();
+            let keys: Vec<Key> = profiles.iter().map(Profile::key).collect();
+            let mut layer = Layer::new(seated, profiles);
+            for (profile, link) in joins {
+                if let Some(key) = keys.get(profile) {
+                    layer.apply(Change::Join {
+                        key: key.clone(),
+                        link: name(NAMES[link]),
+                    });
+                }
+            }
+            layer
+        })
+}
+
+/// The plan and the facts the property tests draw: the gateway's plan with
+/// its lease or none, a laptop's plan (persons' machine, a wireless network
+/// declared), or a plan of no link; and cards of `NAMES` -- declared ones
+/// among them, which no reader of the kernel's would say, so that the
+/// intended state is tested without it --, each with a carrier or not.
+fn planned() -> impl Strategy<Value = (Plan, Facts)> {
+    (
+        0..4usize,
+        proptest::collection::btree_map(
+            0..NAMES.len(),
+            (proptest::bool::ANY, proptest::bool::ANY),
+            0..NAMES.len(),
+        ),
+    )
+        .prop_map(|(which, cards)| {
+            let (plan, facts) = match which {
+                0 => (gateway(), Facts::default()),
+                1 => (gateway(), leased()),
+                2 => (laptop(), Facts::default()),
+                _ => (
+                    Plan {
+                        machine: "bare".to_owned(),
+                        ..Plan::default()
+                    },
+                    Facts::default(),
+                ),
+            };
+            let cards = cards
+                .into_iter()
+                .map(|(card, (wireless, carrier))| (name(NAMES[card]), Card { wireless, carrier }))
+                .collect();
+            (plan, Facts { cards, ..facts })
+        })
+}
+
+proptest! {
+    #[test]
+    fn the_plan_s_part_of_the_intended_state_is_the_same_whatever_the_profiles(
+        layer in layer(),
+        (plan, facts) in planned(),
+    ) {
+        let without = intended(&plan, &Layer::default(), &facts);
+        let with = intended(&plan, &layer, &facts);
+        let declared = |link: &InterfaceName| plan.links.iter().any(|known| known.name == *link);
+        let planned: Vec<_> = with.links.iter().filter(|link| declared(&link.name)).collect();
+        prop_assert_eq!(planned, without.links.iter().collect::<Vec<_>>());
+        prop_assert_eq!(&with.addresses, &without.addresses);
+        prop_assert_eq!(&with.routes, &without.routes);
+        prop_assert_eq!(&with.rules, &without.rules);
+        prop_assert_eq!(with.contained, without.contained);
+        if !layer.seated() {
+            prop_assert_eq!(&with, &without);
+        }
+    }
+
+    #[test]
+    fn where_persons_sit_exactly_the_undeclared_cards_are_brought_up(
+        layer in layer(),
+        (plan, facts) in planned(),
+    ) {
+        let with = intended(&plan, &layer, &facts);
+        let declared = |link: &InterfaceName| plan.links.iter().any(|known| known.name == *link);
+        let added: Vec<_> = with.links.iter().filter(|link| !declared(&link.name)).collect();
+        let cards: Vec<&InterfaceName> = if layer.seated() {
+            facts.cards.keys().filter(|card| !declared(card)).collect()
+        } else {
+            Vec::new()
+        };
+        prop_assert_eq!(added.iter().map(|link| &link.name).collect::<Vec<_>>(), cards);
+        // Research section 4.8's rule, as the kernel says each card: a
+        // radio is a wireless link, every other card a wired one, whatever
+        // is joined on it.
+        for link in added {
+            prop_assert_eq!(link.up, Some(true));
+            prop_assert!(link.master.is_none() && !link.served);
+            let radio = facts.cards[&link.name].wireless;
+            prop_assert_eq!(&link.kind, if radio { &LinkKind::Wireless } else { &LinkKind::Ethernet });
+        }
+    }
+}
+
+#[test]
+fn the_properties_see_a_card_of_the_plan_s_taken_by_a_profile() {
+    // The properties' own check: the layer joins a wireless profile on the
+    // plan's card `uplink` without T0, and the fact names the card; the
+    // intended state keeps the plan's kind and adds no second link.
+    let mut layer = Layer::new(true, [drawn_profile(0, true, 0)]);
+    layer.apply(Change::Join {
+        key: drawn_profile(0, true, 0).key(),
+        link: name("uplink"),
+    });
+    let facts = Facts {
+        cards: [
+            (name("uplink"), wired_card(true)),
+            (name("enx0"), wired_card(false)),
+        ]
+        .into(),
+        ..Facts::default()
+    };
+    let wanted = intended(&gateway(), &layer, &facts);
+    let uplinks: Vec<_> = wanted
+        .links
+        .iter()
+        .filter(|link| link.name == name("uplink"))
+        .collect();
+    assert_eq!(uplinks.len(), 1);
+    assert_eq!(uplinks[0].kind, LinkKind::Ethernet);
+    assert!(wanted.links.iter().any(|link| link.name == name("enx0")));
+}
+
+#[test]
+fn a_card_is_intended_of_the_kind_the_kernel_says_whatever_is_joined_on_it() {
+    // Partition of the cards the plan does not declare, where persons sit:
+    // a radio with nothing joined, and a wired card a wireless profile is
+    // joined on (made without T0); the oracle is research section 4.8's
+    // rule -- the kind is the card's, as the kernel says it.
+    let mut layer = Layer::new(true, [drawn_profile(0, true, 0)]);
+    layer.apply(Change::Join {
+        key: drawn_profile(0, true, 0).key(),
+        link: name("enx0"),
+    });
+    let facts = Facts {
+        cards: [
+            (name("wlp2s0"), wireless_card(false)),
+            (name("enx0"), wired_card(true)),
+        ]
+        .into(),
+        ..Facts::default()
+    };
+    let wanted = intended(&laptop(), &layer, &facts);
+    let kind_of = |card: &str| {
+        wanted
+            .links
+            .iter()
+            .find(|link| link.name == name(card))
+            .map(|link| link.kind.clone())
+    };
+    assert_eq!(kind_of("wlp2s0"), Some(LinkKind::Wireless));
+    assert_eq!(kind_of("enx0"), Some(LinkKind::Ethernet));
 }

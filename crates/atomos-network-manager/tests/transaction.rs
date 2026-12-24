@@ -7,7 +7,11 @@
 //! storm coalesced to its last value; a way out's lease held down after its
 //! loss; what expires taken away; and invariant S -- no flow permitted that
 //! both the old and the new intended states forbid -- at every write the
-//! kernel takes, a restart from the kept model at any of them.
+//! kernel takes, a restart from the kept model at any of them; with the
+//! persons' profiles changed, checkpoints taken, confirmed, rolled back and
+//! expiring, and a card's carrier coming and going among the steps, and the
+//! profiles' directory held at every step to what is confirmed (research
+//! section 4.10: nothing under an open checkpoint is written).
 
 mod common;
 
@@ -15,22 +19,26 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
-use atomos_netlink::route::Observed;
+use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Facts, Hardware, Lease, Served, awaited};
 use atomos_network_manager::kernel::{Action, Kernel};
 use atomos_network_manager::model::{CauseKind, Delta, Kind, Model, enforcement_key};
 use atomos_network_manager::netlink::Error;
+use atomos_network_manager::profile::Profile;
+use atomos_network_manager::profile::layer::{Change, Key, Layer, Retained};
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{self, Kept, layers};
 use atomos_network_manager::transaction::{
-    Advanced, BARRIER, ELEMENTS, HOLD_DOWN, LAST_BARRIER, Layers, Refusal, SERVED, Transactions,
+    Advanced, BARRIER, ELEMENTS, HOLD_DOWN, LAST_BARRIER, LAST_ROLLBACK, Layers, Refusal, SERVED,
+    Transactions,
 };
 use atomos_network_plan::Prefix;
 use proptest::prelude::{prop_assert, prop_oneof, proptest};
 use proptest::strategy::{Just, Strategy};
 
-use common::{CARDS, Fake, WALL, gateway, lineage, name, prefix};
+use common::persons::{directory_written, wireless_cafe, wireless_home};
+use common::{CARDS, Fake, WALL, asked, gateway, lineage, name, prefix};
 
 /// The set the tests' elements are of.
 const SET: &str = "respond.quarantined";
@@ -79,18 +87,8 @@ fn served(address: Ipv4Addr, expires: u64) -> Fact {
     }
 }
 
-/// A call of connection `caller` asking `asking`.
-fn asked(caller: u64, asking: Asking) -> Asked {
-    Asked {
-        caller,
-        who: "tester".to_owned(),
-        asking,
-        oneway: false,
-    }
-}
-
 /// `admitted`'s refusal in words.
-fn worded(admitted: Result<(), Refusal>) -> Result<(), String> {
+fn worded(admitted: Result<Option<u64>, Refusal>) -> Result<Option<u64>, String> {
     admitted.map_err(|refusal| atomos_error::said(&refusal))
 }
 
@@ -214,7 +212,7 @@ fn a_lease_of_an_address_another_link_holds_is_refused() {
         bench
             .transactions
             .admit(asked(1, Asking::Facts(vec![elsewhere]))),
-        Ok(())
+        Ok(None)
     );
 }
 
@@ -241,7 +239,7 @@ fn a_served_lease_out_of_its_network_or_past_the_most_is_refused() {
         bench
             .transactions
             .admit(asked(1, Asking::Facts(vec![elsewhere]))),
-        Ok(())
+        Ok(None)
     );
     // The most a network holds: the next one refused, counted within one
     // call too, and one held already never.
@@ -256,7 +254,7 @@ fn a_served_lease_out_of_its_network_or_past_the_most_is_refused() {
     let many = (1..=u32::try_from(SERVED).expect("small"))
         .map(|index| served(Ipv4Addr::from(0x0a00_0000 + index), WALL + 600))
         .collect::<Vec<_>>();
-    assert_eq!(transactions.admit(asked(1, Asking::Facts(many))), Ok(()));
+    assert_eq!(transactions.admit(asked(1, Asking::Facts(many))), Ok(None));
     let next = u32::try_from(SERVED).expect("small") + 1;
     assert_eq!(
         worded(transactions.admit(asked(
@@ -275,7 +273,7 @@ fn a_served_lease_out_of_its_network_or_past_the_most_is_refused() {
             3,
             Asking::Facts(vec![served(Ipv4Addr::from(0x0a00_0001), WALL + 900)])
         )),
-        Ok(())
+        Ok(None)
     );
 }
 
@@ -294,7 +292,7 @@ fn a_set_past_the_most_elements_is_refused_and_a_removal_never_is() {
         .collect::<Vec<_>>();
     assert_eq!(
         bench.transactions.admit(asked(1, Asking::Elements(many))),
-        Ok(())
+        Ok(None)
     );
     assert_eq!(
         worded(
@@ -310,7 +308,7 @@ fn a_set_past_the_most_elements_is_refused_and_a_removal_never_is() {
         bench
             .transactions
             .admit(asked(2, Asking::Elements(vec![element(1, true, None)]))),
-        Ok(())
+        Ok(None)
     );
     // Counted within one call: the most, and one more.
     let mut bench = Bench::new();
@@ -410,6 +408,58 @@ fn tightening_is_published_and_waited_for_before_anything_comes_up() {
         advanced.answered.contains(&(3, barrier)),
         "the enforcement call by the generation that carried it"
     );
+}
+
+#[test]
+fn a_rollback_while_a_transaction_waits_for_its_barrier_drops_the_changes_it_carries() {
+    // State transition: a change of the profiles under an open checkpoint
+    // rides a transaction that waits for a tightening's barrier; the
+    // checkpoint rolled back meanwhile, the transaction finishes without
+    // it. The oracle is the layer rolled back to, the directory's.
+    let directory = BTreeMap::from([(wireless_home().key(), wireless_home())]);
+    let mut bench = Bench::new();
+    bench.transactions = Transactions::new(gateway(), false, seated_layers(&directory));
+    bench.advance(None, Some(CauseKind::Start));
+    let number = bench
+        .transactions
+        .admit(asked(
+            1,
+            Asking::Profiles {
+                changes: vec![Change::Keep(wireless_cafe())],
+                rollback: Some(LAST_ROLLBACK),
+            },
+        ))
+        .expect("admitted")
+        .expect("a checkpoint");
+    bench.advance(None, None);
+    bench
+        .transactions
+        .admit(asked(2, Asking::Elements(vec![element(0, false, None)])))
+        .expect("admitted");
+    bench
+        .transactions
+        .admit(asked(
+            3,
+            Asking::Profiles {
+                changes: vec![Change::Forget(wireless_home().key())],
+                rollback: None,
+            },
+        ))
+        .expect("admitted");
+    bench.advance(None, None);
+    let barrier = bench.model.generation;
+    assert!(
+        bench.transactions.busy(),
+        "the transaction waits for its barrier"
+    );
+    bench
+        .transactions
+        .admit(asked(4, Asking::RollBack(number)))
+        .expect("admitted");
+    bench.advance(Some(barrier), None);
+    bench.advance(Some(bench.model.generation), None);
+    assert_eq!(kept_profiles(&bench.transactions), directory);
+    assert_eq!(bench.transactions.checkpoint(), None);
 }
 
 #[test]
@@ -859,7 +909,7 @@ fn a_restart_brings_nothing_up_before_the_firewall_s_writer_holds_what_it_took_u
         .admit(asked(1, Asking::Elements(vec![element(0, false, None)])))
         .expect("admitted");
     bench.advance(None, None);
-    let kept = snapshot::read(&Kept::of(&bench.model).json()).expect("kept");
+    let kept = snapshot::read(&Kept::of(&bench.model, &Retained::default()).json()).expect("kept");
     let taken = layers(&kept.model).expect("its layers");
     assert_eq!(taken.enforcement.elements.len(), 1);
     // Taken up: the same element asked again tightens nothing, and the
@@ -1051,6 +1101,16 @@ enum Step {
     /// The service stops after this many more writes, and starts again
     /// from the model it kept.
     Crash(u8),
+    /// A change of the persons' profiles -- `cafe` kept or forgotten,
+    /// `home` joined on the card `enx0` or what is joined there left --,
+    /// under a checkpoint of so many seconds where it names one.
+    Profiles(u8, Option<u8>),
+    /// The open checkpoint confirmed.
+    Confirm,
+    /// The open checkpoint rolled back.
+    RollBack,
+    /// The card `enx0`'s carrier comes or goes.
+    Carrier(bool),
 }
 
 fn step() -> impl Strategy<Value = Step> {
@@ -1065,7 +1125,44 @@ fn step() -> impl Strategy<Value = Step> {
         Just(Step::Blind),
         (1..20u8).prop_map(Step::Wait),
         (0..12u8).prop_map(Step::Crash),
+        (0..4u8, proptest::option::of(5..40u8))
+            .prop_map(|(which, rollback)| Step::Profiles(which, rollback)),
+        Just(Step::Confirm),
+        Just(Step::RollBack),
+        proptest::bool::ANY.prop_map(Step::Carrier),
     ]
+}
+
+/// The change `which` of the runs' profiles.
+fn change(which: u8) -> Change {
+    match which {
+        0 => Change::Keep(wireless_cafe()),
+        1 => Change::Forget(wireless_cafe().key()),
+        2 => Change::Join {
+            key: wireless_home().key(),
+            link: name("enx0"),
+        },
+        _ => Change::Leave(name("enx0")),
+    }
+}
+
+/// The profiles `transactions` admitted keep, by key.
+fn kept_profiles(transactions: &Transactions) -> BTreeMap<Key, Profile> {
+    transactions
+        .admitted()
+        .profiles
+        .kept()
+        .map(|profile| (profile.key(), profile.clone()))
+        .collect()
+}
+
+/// The layers a run starts from, or starts again from with `directory`:
+/// persons sit at the machine.
+fn seated_layers(directory: &BTreeMap<Key, Profile>) -> Layers {
+    Layers {
+        profiles: Layer::new(true, directory.values().cloned()),
+        ..Layers::default()
+    }
 }
 
 /// An intended state as the test sees it: the uplink's lease, and the
@@ -1260,13 +1357,18 @@ fn published(model: &Model) -> BTreeSet<u8> {
 )]
 fn run(steps: &[Step]) -> Vec<String> {
     let mut fake = Fake::with_cards(&CARDS);
+    fake.add("enx0", KernelKind::Device, None);
     let mut watch = Watch::default();
     let mut target = Target {
         lease: None,
         elements: BTreeSet::new(),
     };
     watch.window.push(target.clone());
-    let mut transactions = Transactions::new(gateway(), false, Layers::default());
+    // The profiles' directory, and what it held as the open checkpoint was
+    // taken.
+    let mut directory = BTreeMap::from([(wireless_home().key(), wireless_home())]);
+    let mut held: Option<(u64, BTreeMap<Key, Profile>)> = None;
+    let mut transactions = Transactions::new(gateway(), false, seated_layers(&directory));
     let mut model = Model {
         lineage: lineage(1),
         ..Model::default()
@@ -1280,19 +1382,26 @@ fn run(steps: &[Step]) -> Vec<String> {
     let started = Instant::now();
     let mut passed = Duration::ZERO;
     let mut callers = 0;
+    // A call, and the checkpoint its changes are made under, where they
+    // are.
     let mut call = |transactions: &mut Transactions, asking: Asking| {
         callers += 1;
-        // Refused calls change nothing; the steps make none.
-        let _ = transactions.admit(Asked {
-            caller: callers,
-            who: "tester".to_owned(),
-            asking,
-            oneway: false,
-        });
+        // Refused calls change nothing; the steps make none but of the
+        // profiles, whose T0 refuses a change the layer cannot make.
+        transactions
+            .admit(Asked {
+                caller: callers,
+                who: "tester".to_owned(),
+                uid: 1000,
+                asking,
+                oneway: false,
+            })
+            .ok()
+            .flatten()
     };
     let advance = |transactions: &mut Transactions,
                    model: &mut Model,
-                   kept: &mut Option<Vec<u8>>,
+                   (kept, directory): (&mut Option<Vec<u8>>, &mut BTreeMap<Key, Profile>),
                    fake: &mut Fake,
                    watch: &mut Watch,
                    (acknowledged, passed): (Option<u64>, Duration),
@@ -1326,12 +1435,17 @@ fn run(steps: &[Step]) -> Vec<String> {
         watch.since.push(new);
         // What it committed is kept as the loop keeps it, stopped by the
         // kernel or not; a crash keeps nothing of its advance.
-        let deltas = match &advanced {
-            Ok(advanced) => &advanced.deltas,
-            Err(stopped) => &stopped.advanced.deltas,
+        let done = match &advanced {
+            Ok(advanced) => advanced,
+            Err(stopped) => &*stopped.advanced,
         };
-        if writes_left.is_none() && kept_changes(deltas) {
-            *kept = Some(Kept::of(model).json());
+        // A crash writes nothing of its advance either; the program writes
+        // the directory before it keeps the model.
+        if writes_left.is_none() {
+            directory_written(directory, &done.stored);
+            if done.retained || kept_changes(&done.deltas) {
+                *kept = Some(Kept::of(model, &transactions.retained()).json());
+            }
         }
     };
     for step in steps {
@@ -1397,7 +1511,7 @@ fn run(steps: &[Step]) -> Vec<String> {
                 advance(
                     &mut transactions,
                     &mut model,
-                    &mut kept,
+                    (&mut kept, &mut directory),
                     &mut fake,
                     &mut watch,
                     (acknowledged, passed),
@@ -1409,7 +1523,7 @@ fn run(steps: &[Step]) -> Vec<String> {
                 advance(
                     &mut transactions,
                     &mut model,
-                    &mut kept,
+                    (&mut kept, &mut directory),
                     &mut fake,
                     &mut watch,
                     (acknowledged, passed),
@@ -1435,7 +1549,7 @@ fn run(steps: &[Step]) -> Vec<String> {
                 advance(
                     &mut transactions,
                     &mut model,
-                    &mut kept,
+                    (&mut kept, &mut directory),
                     &mut fake,
                     &mut watch,
                     (acknowledged, passed),
@@ -1444,23 +1558,29 @@ fn run(steps: &[Step]) -> Vec<String> {
                 // The restart: the kept model taken up, the kernel and the
                 // firewall's writer as they are, the acknowledgement gone
                 // with the connection, and every caller asking again.
-                let (taken_model, taken_layers) = kept.as_ref().map_or_else(
+                let (taken_model, mut taken_layers, retained) = kept.as_ref().map_or_else(
                     || {
                         fresh += 1;
                         let fresh = Model {
                             lineage: lineage(fresh),
                             ..Model::default()
                         };
-                        (fresh, Layers::default())
+                        (fresh, Layers::default(), Retained::default())
                     },
                     |kept| {
                         let kept = snapshot::read(kept).expect("the kept model");
                         let layers = layers(&kept.model).expect("its layers");
-                        (kept.model, layers)
+                        (kept.model, layers, kept.profiles)
                     },
                 );
+                // The profiles from their directory, joined as the model
+                // kept them, an open checkpoint rolled back.
+                taken_layers.profiles = seated_layers(&directory).profiles;
+                taken_layers.profiles.take_up(&retained, &gateway());
+                held = None;
                 model = taken_model;
                 transactions = Transactions::new(gateway(), false, taken_layers);
+                transactions.number_checkpoints_from(retained.checkpoints);
                 acknowledged = None;
                 call(
                     &mut transactions,
@@ -1476,6 +1596,77 @@ fn run(steps: &[Step]) -> Vec<String> {
                     })
                     .collect();
                 call(&mut transactions, Asking::Elements(elements));
+            }
+            Step::Profiles(which, rollback) => {
+                changed = false;
+                let asking = Asking::Profiles {
+                    changes: vec![change(*which)],
+                    rollback: rollback.map(|seconds| Duration::from_secs(u64::from(seconds))),
+                };
+                // What the checkpoint rolls back to: what the layer had made
+                // as it was taken, which the directory holds once the writes
+                // asked before it are made.
+                // A call without a time of its own is told the checkpoint
+                // open, which it is made under.
+                let open = transactions.checkpoint().map(|(number, _)| number);
+                let told = call(&mut transactions, asking);
+                if rollback.is_some()
+                    && let Some(number) = told
+                {
+                    held = Some((number, kept_profiles(&transactions)));
+                } else if rollback.is_none() && told.is_some() && told != open {
+                    watch.violations.push(format!(
+                        "a change without a checkpoint was told {told:?}, not {open:?}"
+                    ));
+                }
+            }
+            Step::Confirm | Step::RollBack => {
+                changed = false;
+                if let Some((number, _)) = transactions.checkpoint() {
+                    let asking = if matches!(step, Step::Confirm) {
+                        Asking::Confirm(number)
+                    } else {
+                        Asking::RollBack(number)
+                    };
+                    call(&mut transactions, asking);
+                }
+            }
+            Step::Carrier(carrier) => {
+                changed = false;
+                for link in fake
+                    .held
+                    .links
+                    .iter_mut()
+                    .filter(|link| link.name == "enx0")
+                {
+                    link.carrier = Some(*carrier);
+                }
+            }
+        }
+        // The directory holds what is confirmed, once nothing waits: while a
+        // checkpoint is open, what the layer had made as it was taken; with
+        // none open, what the layer keeps.
+        match (transactions.checkpoint(), &held) {
+            _ if transactions.busy() => {}
+            (Some((number, _)), Some((taken, before))) if number == *taken => {
+                if directory != *before {
+                    watch.violations.push(format!(
+                        "under checkpoint {number}, the directory {directory:?} is no longer \
+                         {before:?}"
+                    ));
+                }
+            }
+            (Some((number, _)), _) => watch
+                .violations
+                .push(format!("checkpoint {number} is open, and was never taken")),
+            (None, _) => {
+                if directory != kept_profiles(&transactions) {
+                    watch.violations.push(format!(
+                        "nothing is open or waits, and the directory {directory:?} is not what \
+                         the layer keeps, {:?}",
+                        kept_profiles(&transactions)
+                    ));
+                }
             }
         }
         if changed && watch.window.last() != Some(&target) {

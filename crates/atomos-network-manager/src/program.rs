@@ -45,7 +45,14 @@
 //! subscribers, the calls it carried answered with it. Where a generation
 //! changes the leases, the served leases or the enforcement, the model is
 //! kept for a restart ([`Keeper`], systemd's file-descriptor store); a
-//! restart takes it up where it reads. The loop waits on the
+//! restart takes it up where it reads.
+//!
+//! **A person's profiles** (layer U, [`crate::profile::layer`]). On a
+//! machine where persons sit, the profiles are read from their directory
+//! at the start, a file that cannot be read said; a restart joins them
+//! again where the model it took up says they were joined -- and rolls back
+//! a checkpoint that was open --; and what a transaction asks of the
+//! directory is written as it commits, before its calls are answered. The loop waits on the
 //! kernel's announcements and the socket's connections together, never on
 //! one connection: a subscriber that falls behind is cut off, never waited
 //! for.
@@ -68,7 +75,10 @@ use crate::control::REFUSED;
 use crate::intended::awaited;
 use crate::kernel::Kernel;
 use crate::model::{CauseKind, Delta, Kind, Model, lineage_after};
-use crate::netlink::{Error, GROUPS, Rtnetlink, Socket};
+use crate::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket};
+use crate::profile;
+use crate::profile::layer::{Layer, Retained, Stored};
+use crate::profile::store::Profiles;
 use crate::reconciler::{Missing, Pass};
 use crate::scope::{ACCOUNTS, Scopes};
 use crate::server::Server;
@@ -407,6 +417,8 @@ pub struct Surroundings<'a> {
     pub server: &'a mut Server,
     /// Where the model is kept.
     pub keeper: &'a mut dyn Keeper,
+    /// The persons' profiles' directory, on a machine where persons sit.
+    pub profiles: Option<&'a Profiles>,
 }
 
 impl std::fmt::Debug for Surroundings<'_> {
@@ -427,6 +439,28 @@ fn kept_changes(delta: &Delta) -> bool {
             Kind::Lease | Kind::ServedLease | Kind::Enforcement
         )
     })
+}
+
+/// `writes` made to the profiles' directory `profiles`, each that fails
+/// said: the profile then lives in memory alone, until the service stops.
+fn stored(profiles: &Profiles, writes: &[Stored], journal: &mut dyn atomos_journal::Journal) {
+    for write in writes {
+        let (done, what) = match write {
+            Stored::Keep(profile) => (profiles.save(profile), profile.key()),
+            Stored::Forget(key) => (profiles.remove(key.owner, &key.name), key.clone()),
+        };
+        if let Err(error) = done {
+            say(
+                journal,
+                Priority::Warning,
+                format!(
+                    "{what} is held, but cannot be kept in its directory past the service's \
+                     end: {}",
+                    said(&error)
+                ),
+            );
+        }
+    }
 }
 
 /// The calls that asked for a transaction, admitted or refused at once.
@@ -467,18 +501,19 @@ struct Looping {
 impl Looping {
     /// What one advance did, published and said, and systemd told; where
     /// the kernel stopped it, what it had done all the same, and the retry.
+    /// `retained` is what a restart keeps of the profiles after it.
     fn advanced(
         &mut self,
         advanced: Result<Advanced, Stopped>,
-        model: &mut Model,
+        (model, retained): (&mut Model, &Retained),
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) {
         let now = around.waiting.now();
         let pass = match advanced {
-            Ok(advanced) => Self::told(advanced, model, around, journal),
+            Ok(advanced) => Self::told(advanced, (model, retained), around, journal),
             Err(Stopped { error, advanced }) => {
-                Self::told(*advanced, model, around, journal);
+                Self::told(*advanced, (model, retained), around, journal);
                 // An answer that could not be read refuses the look whole
                 // (decision 0121), each one counted.
                 let count = if matches!(error, Error::Undecodable) {
@@ -511,17 +546,25 @@ impl Looping {
     /// had to say said; its pass, where it made one.
     fn told(
         advanced: Advanced,
-        model: &mut Model,
+        (model, retained): (&mut Model, &Retained),
         around: &mut Surroundings<'_>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Option<Pass> {
         for words in &advanced.said {
             say(journal, Priority::Warning, words);
         }
+        for words in &advanced.told {
+            say(journal, Priority::Notice, words);
+        }
+        // Written before a call is answered: what a person was told is
+        // kept is what the directory holds.
+        if let Some(profiles) = around.profiles {
+            stored(profiles, &advanced.stored, journal);
+        }
         // Kept before it is told: what a subscriber saw is what a restart
         // takes up, or the lineage it follows ends.
-        if advanced.deltas.iter().any(kept_changes)
-            && let Err(error) = around.keeper.keep(&Kept::of(model).json())
+        if (advanced.retained || advanced.deltas.iter().any(kept_changes))
+            && let Err(error) = around.keeper.keep(&Kept::of(model, retained).json())
         {
             say(
                 journal,
@@ -685,7 +728,8 @@ pub fn run(
                 (now, around.waiting.wall()),
                 looping.look,
             );
-            looping.advanced(advanced, model, around, journal);
+            let retained = transactions.retained();
+            looping.advanced(advanced, (model, &retained), around, journal);
         }
         around.server.flush();
         for (priority, words) in around.server.notes() {
@@ -723,11 +767,21 @@ pub struct Places<'a> {
     pub socket: &'a Path,
     /// The accounts, for the scope table.
     pub passwd: &'a Path,
+    /// The kernel's directory of network devices, which tells a wireless
+    /// card from a wired one.
+    pub devices: &'a Path,
+    /// The persons' profiles' directory, on a machine where persons sit --
+    /// one with a desktop session (Q-465) --; none on every other, where
+    /// the plan is the whole of the network and layer U is empty.
+    pub profiles: Option<&'a Path>,
 }
 
 impl Places<'static> {
     /// The machine's own: [`PLAN`], [`CONTAINER`], [`UDEV_QUEUE`],
-    /// [`SOCKET`] and [`PASSWD`].
+    /// [`SOCKET`], [`PASSWD`] and [`DEVICES`]; and no profiles' directory, as the plan
+    /// does not say yet whether persons sit at the machine (roadmap
+    /// M21.31: the plan's word for a desktop session comes with the
+    /// desktop's interface).
     #[must_use]
     pub fn machine() -> Self {
         Self {
@@ -736,6 +790,8 @@ impl Places<'static> {
             udev_queue: Path::new(UDEV_QUEUE),
             socket: Path::new(SOCKET),
             passwd: Path::new(PASSWD),
+            devices: Path::new(DEVICES),
+            profiles: None,
         }
     }
 }
@@ -789,14 +845,15 @@ fn next_lineage(
     })
 }
 
-/// The model to start from, and its layers: the one a restart kept, of
-/// `inherited`, where it reads -- `keeper` told which it was --, or an empty
-/// one of a new lineage; none where no lineage can be drawn.
+/// The model to start from, its layers and what it retains of the
+/// persons' profiles: the one a restart kept, of `inherited`, where it
+/// reads -- `keeper` told which it was --, or an empty one of a new
+/// lineage; none where no lineage can be drawn.
 fn started(
     inherited: Vec<(String, OwnedFd)>,
     keeper: &mut dyn Keeper,
     journal: &mut dyn atomos_journal::Journal,
-) -> Option<(Model, Layers)> {
+) -> Option<(Model, Layers, Retained)> {
     let taken = match snapshot::taken_up(inherited) {
         Ok(Some(taken)) => {
             say(
@@ -823,7 +880,7 @@ fn started(
                     ),
                 );
             }
-            Some((model, taken.layers))
+            Some((model, taken.layers, taken.profiles))
         }
         Ok(None) => None,
         Err(error) => {
@@ -848,6 +905,7 @@ fn started(
                 ..Model::default()
             },
             Layers::default(),
+            Retained::default(),
         )),
         Err(error) => {
             say(
@@ -876,7 +934,7 @@ pub fn serve(
     rounds: Option<u64>,
 ) -> u8 {
     let sockets = Socket::announcements(GROUPS)
-        .and_then(|announcements| Ok((announcements, Rtnetlink::new()?)));
+        .and_then(|announcements| Ok((announcements, Rtnetlink::new(places.devices)?)));
     let (mut announcements, mut kernel) = match sockets {
         Ok(sockets) => sockets,
         Err(error) => {
@@ -919,7 +977,7 @@ pub fn serve(
             return 1;
         }
     };
-    let Some((mut model, mut layers)) = started(inherited, keeper, journal) else {
+    let Some((mut model, mut layers, retained)) = started(inherited, keeper, journal) else {
         return 1;
     };
     // What the kernel holds of a learnt network's last lease stays until
@@ -927,7 +985,10 @@ pub fn serve(
     // -- holds none (roadmap M21.6): a restart during the wait keeps
     // waiting.
     layers.facts.awaited = awaited(&plan, &layers.facts);
+    let store = places.profiles.map(Profiles::new);
+    layers.profiles = profiles_at(store.as_ref(), &retained, &plan, journal);
     let mut transactions = Transactions::new(plan, places.container.exists(), layers);
+    transactions.number_checkpoints_from(retained.checkpoints);
     run(
         &mut transactions,
         &mut model,
@@ -938,8 +999,75 @@ pub fn serve(
             coldplug: &mut Udev::new(places.udev_queue, CARD_GRACE, UDEV_BOUND),
             server: &mut server,
             keeper,
+            profiles: store.as_ref(),
         },
         journal,
         rounds,
     )
+}
+
+/// Layer U as the service starts with it: on a machine where persons sit
+/// -- one with a profiles' directory, `store` --, the profiles it keeps,
+/// each file it cannot read said, joined again as `retained` says, a
+/// checkpoint that was open rolled back and said; empty elsewhere.
+fn profiles_at(
+    store: Option<&Profiles>,
+    retained: &Retained,
+    plan: &Plan,
+    journal: &mut dyn atomos_journal::Journal,
+) -> Layer {
+    let Some(store) = store else {
+        return Layer::default();
+    };
+    let kept = match store.list() {
+        Ok(kept) => kept,
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format!(
+                    "the persons' profiles cannot be read, and none is taken: {}",
+                    said(&error)
+                ),
+            );
+            Vec::new()
+        }
+    };
+    let mut profiles = Vec::new();
+    for file in kept {
+        match file.profile {
+            // T0 for what the directory kept: a plan changed since may
+            // declare the profile's network or card.
+            Ok(profile) => match profile::admit(&profile, plan) {
+                Ok(()) => profiles.push(profile),
+                Err(refusal) => say(
+                    journal,
+                    Priority::Warning,
+                    format!("{} is not taken: {}", profile.key(), said(&refusal)),
+                ),
+            },
+            Err(error) => say(
+                journal,
+                Priority::Warning,
+                format!(
+                    "the profile's file {} is not taken: {}",
+                    file.file,
+                    said(&error)
+                ),
+            ),
+        }
+    }
+    let mut layer = Layer::new(true, profiles);
+    if let Some(number) = layer.take_up(retained, plan) {
+        say(
+            journal,
+            Priority::Notice,
+            format!(
+                "the checkpoint {number} was open as the service stopped, and is rolled back: \
+                 the links are joined as before it, the profiles are as their directory keeps \
+                 them"
+            ),
+        );
+    }
+    layer
 }

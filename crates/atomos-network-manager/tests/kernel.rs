@@ -17,22 +17,28 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::OwnedFd;
 use std::time::{Duration, Instant};
 
-use atomos_netlink::route::{KernelKind, KernelRoute};
+use atomos_netlink::route::{KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::control::Fact;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
 use atomos_network_manager::model::Model;
-use atomos_network_manager::netlink::{Error, GROUPS, Rtnetlink, Socket};
+use atomos_network_manager::netlink::{DEVICES, Error, GROUPS, Rtnetlink, Socket, radios};
+use atomos_network_manager::profile::layer::Layer;
+use atomos_network_manager::profile::layer::{Layer, Retained, RetainedCheckpoint, RetainedJoin};
+use atomos_network_manager::profile::store::Profiles;
+use atomos_network_manager::profile::{Kind, Owner, Profile, Wlan};
 use atomos_network_manager::program::{Places, serve};
 use atomos_network_manager::reconciler::Reconciler;
 use atomos_network_manager::server::{Asked, Asking};
 use atomos_network_manager::snapshot::{Kept, sealed};
 use atomos_network_manager::transaction::{Layers, Transactions};
 use atomos_network_manager::wifi::card::{self, Card as _};
+use atomos_network_manager::wifi::security::Proven;
 use atomos_network_plan::{BondMode, Family};
 use atomos_testkit::timeout::Timeout;
 use serde_json::Value;
 
+use common::persons::wired_dock;
 use common::{CARDS, Fake, KERNEL, Keeping, Told, gateway, ip, leased, lineage, name, prefix};
 
 /// Set where a test runs inside its namespace.
@@ -44,6 +50,7 @@ const INSIDE: &str = "ATOMOS_NETWORK_MANAGER_KERNEL_INSIDE";
 fn contained() -> Intended {
     intended(
         &gateway(),
+        &Layer::default(),
         &Facts {
             contained: true,
             ..leased()
@@ -307,7 +314,7 @@ fn a_card_is_given_an_address_down_and_up_again_and_left_down_where_it_was() {
 fn the_gateway_s_plan_is_made_as_ip_reads_it() {
     namespaced("the_gateway_s_plan_is_made_as_ip_reads_it", || {
         cabled();
-        let mut kernel = Rtnetlink::new().expect("route netlink");
+        let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
         let wanted = contained();
         let mut reconciler = Reconciler::new();
         let pass = reconciler.pass(&mut kernel, &wanted).expect("a pass");
@@ -435,7 +442,10 @@ fn a_change_by_hand_is_said_never_written_back_and_a_start_writes_the_plan_again
                 lease.local = prefix("203.0.113.11/24");
             }
             let pass = restarted
-                .pass(&mut kernel, &intended(&gateway(), &facts))
+                .pass(
+                    &mut kernel,
+                    &intended(&gateway(), &Layer::default(), &facts),
+                )
                 .expect("a pass");
             assert!(pass.converged, "{pass:?}");
             assert_eq!(pass.departures, Vec::new());
@@ -509,7 +519,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
         "what_the_kernel_holds_follows_the_plan_and_the_facts",
         || {
             cabled();
-            let mut kernel = Rtnetlink::new().expect("route netlink");
+            let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
             let mut reconciler = Reconciler::new();
             assert!(
                 reconciler
@@ -540,7 +550,10 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
                 lease.router = Some("203.0.113.2".parse().expect("an address"));
             }
             let pass = reconciler
-                .pass(&mut kernel, &intended(&gateway(), &facts))
+                .pass(
+                    &mut kernel,
+                    &intended(&gateway(), &Layer::default(), &facts),
+                )
                 .expect("a pass");
             assert!(pass.converged, "{pass:?}");
             assert!(
@@ -562,7 +575,10 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
                 "167",
             ]);
             let pass = reconciler
-                .pass(&mut kernel, &intended(&gateway(), &facts))
+                .pass(
+                    &mut kernel,
+                    &intended(&gateway(), &Layer::default(), &facts),
+                )
                 .expect("a pass");
             assert!(pass.converged, "{pass:?}");
             assert_eq!(
@@ -577,7 +593,7 @@ fn what_the_kernel_holds_follows_the_plan_and_the_facts() {
                 .retain(|address| address.link.word() != "lan");
             let plan = plan.ordered().expect("an order");
             let pass = reconciler
-                .pass(&mut kernel, &intended(&plan, &facts))
+                .pass(&mut kernel, &intended(&plan, &Layer::default(), &facts))
                 .expect("a pass");
             assert!(pass.converged, "{pass:?}");
             let lan: Vec<Value> = addressed("lan")
@@ -635,7 +651,7 @@ fn carded() -> (Rtnetlink, Subject) {
         "name",
         "card_peer",
     ]);
-    let mut kernel = Rtnetlink::new().expect("route netlink");
+    let mut kernel = Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink");
     let observed = kernel.observe().expect("the kernel read");
     let card = observed.link("card").expect("the card");
     assert_eq!(card.kind, KernelKind::Veth);
@@ -854,7 +870,7 @@ fn announcements_are_heard_and_an_overrun_is_one() {
                 .expect("an overrun is heard")
         );
         assert!(!heard.wait(&[], Some(Duration::ZERO)).expect("waited"));
-        let observed = Rtnetlink::new()
+        let observed = Rtnetlink::new(std::path::Path::new(DEVICES))
             .expect("route netlink")
             .observe()
             .expect("the kernel read");
@@ -882,6 +898,8 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     udev_queue: nowhere,
                     socket: nowhere,
                     passwd: nowhere,
+                    devices: nowhere,
+                    profiles: None,
                 },
                 (
                     &mut Told::watched(Duration::from_millis(20)),
@@ -919,6 +937,8 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             udev_queue: &directory.path().join("queue"),
             socket: &directory.path().join("socket"),
             passwd: &directory.path().join("passwd"),
+            devices: &directory.path().join("devices"),
+            profiles: None,
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
@@ -951,7 +971,10 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         assert!(!ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
         // Facts given, the lease's address comes.
         let pass = Reconciler::new()
-            .pass(&mut Rtnetlink::new().expect("route netlink"), &contained())
+            .pass(
+                &mut Rtnetlink::new(std::path::Path::new(DEVICES)).expect("route netlink"),
+                &contained(),
+            )
             .expect("a pass");
         assert!(pass.converged);
         assert!(ip(&["address", "show", "dev", "uplink"]).contains("203.0.113.10"));
@@ -965,6 +988,7 @@ fn kept_with_a_lease() -> Model {
         .admit(Asked {
             caller: 1,
             who: "tester".to_owned(),
+            uid: 1000,
             asking: Asking::Facts(vec![Fact::Lease {
                 network: name("uplink"),
                 lease: Lease {
@@ -1034,6 +1058,8 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
                 passwd: &directory.path().join("passwd"),
+                devices: &directory.path().join("devices"),
+                profiles: None,
             };
             let model = kept_with_a_lease();
             let generation = model.generation;
@@ -1055,7 +1081,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             // One that reads: taken up, and its lease on the uplink at once.
             let handed = vec![(
                 "model-a".to_owned(),
-                sealed(&Kept::of(&model).json()).expect("a memfd"),
+                sealed(&Kept::of(&model, &Retained::default()).json()).expect("a memfd"),
             )];
             let (journal, keeping) = served_at(places, &mut told, handed, 2);
             assert!(
@@ -1076,7 +1102,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             let handed = vec![
                 (
                     "model-a".to_owned(),
-                    sealed(&Kept::of(&model).json()).expect("a memfd"),
+                    sealed(&Kept::of(&model, &Retained::default()).json()).expect("a memfd"),
                 ),
                 ("model-b".to_owned(), sealed(b"{").expect("a memfd")),
             ];
@@ -1090,6 +1116,243 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 "{journal}"
             );
             assert_eq!(keeping.drawn, 1);
+        },
+    );
+}
+
+/// Every file of `directory`, by name: what it holds.
+fn files(directory: &std::path::Path) -> BTreeMap<String, Vec<u8>> {
+    std::fs::read_dir(directory)
+        .expect("the directory")
+        .map(|entry| {
+            let entry = entry.expect("an entry");
+            (
+                entry.file_name().to_string_lossy().into_owned(),
+                std::fs::read(entry.path()).expect("a file"),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn a_radio_is_told_by_its_device_type_and_nothing_else() {
+    // Partition of the devices route netlink says no kind of: one whose
+    // uevent says `DEVTYPE=wlan` (cfg80211's type), one whose uevent says
+    // none, one whose uevent is not there (gone between the dump and the
+    // reading); and a link of a kind of its own whose uevent says `wlan`.
+    // The oracle is the kernel's uevent format, `KEY=value` lines.
+    let devices = tempfile::tempdir().expect("a directory");
+    let uevent = |name: &str, text: &str| {
+        std::fs::create_dir(devices.path().join(name)).expect("the device");
+        std::fs::write(devices.path().join(name).join("uevent"), text).expect("its uevent");
+    };
+    uevent("wlp2s0", "DEVTYPE=wlan\nINTERFACE=wlp2s0\nIFINDEX=3\n");
+    uevent("enx0", "INTERFACE=enx0\nIFINDEX=4\n");
+    uevent("dummy0", "DEVTYPE=wlan\nINTERFACE=dummy0\n");
+    uevent("wlan_ish", "DEVTYPE=wlan0\nINTERFACE=wlan_ish\n");
+    let link = |index: u32, name: &str, kind: KernelKind| KernelLink {
+        index,
+        name: name.to_owned(),
+        kind,
+        master: None,
+        parent: None,
+        up: false,
+        carrier: None,
+        promote_secondaries: None,
+    };
+    let observed = Observed {
+        links: vec![
+            link(3, "wlp2s0", KernelKind::Device),
+            link(4, "enx0", KernelKind::Device),
+            link(5, "gone0", KernelKind::Device),
+            link(6, "dummy0", KernelKind::Dummy),
+            link(7, "wlan_ish", KernelKind::Device),
+        ],
+        ..Observed::default()
+    };
+    let kinds: Vec<(String, KernelKind)> = radios(observed, devices.path())
+        .links
+        .into_iter()
+        .map(|link| (link.name, link.kind))
+        .collect();
+    assert_eq!(
+        kinds,
+        [
+            ("wlp2s0".to_owned(), KernelKind::Wireless),
+            ("enx0".to_owned(), KernelKind::Device),
+            ("gone0".to_owned(), KernelKind::Device),
+            ("dummy0".to_owned(), KernelKind::Dummy),
+            ("wlan_ish".to_owned(), KernelKind::Device),
+        ]
+    );
+}
+
+#[test]
+fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
+    // Requirement: what a profile learnt outlives a restart, and a restart
+    // changes nothing (research section 4.12) -- in the kernel and in the
+    // profiles' directory. State transition: started, restarted from what
+    // the first kept; the oracle is the directory's bytes and the kernel's
+    // writes, said in the journal at `info`.
+    namespaced(
+        "a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing",
+        || {
+            cabled();
+            // Shallow (§5d rule 31): the service binds its socket by its path.
+            let directory =
+                atomos_testkit::shallow::directory("network-manager").expect("a directory");
+            let path = directory.path().join("network-plan.json");
+            std::fs::write(&path, gateway().json()).expect("the plan");
+            let container = directory.path().join("container");
+            std::fs::write(&container, "containerd\n").expect("systemd's word");
+            let profiles = directory.path().join("profiles");
+            std::fs::create_dir(&profiles).expect("the profiles' directory");
+            let learnt = Profile {
+                name: "Home".to_owned(),
+                owner: Owner::User(1000),
+                autoconnect: true,
+                kind: Kind::Wlan(Wlan {
+                    ssid: "686f6d65".to_owned(),
+                    hidden: false,
+                    proven: Proven::Sae,
+                    frequencies: vec![5180, 2412],
+                    passphrase: None,
+                }),
+            };
+            let store = Profiles::new(&profiles);
+            store.save(&learnt).expect("kept");
+            // A file that is no profile's, and a profile of a card the plan
+            // has declared since it was kept (T0): each said, and passed
+            // over.
+            std::fs::write(profiles.join("1000-00.json"), b"{").expect("a broken file");
+            store.save(&wired_dock("uplink")).expect("kept");
+            let places = Places {
+                plan: &path,
+                container: &container,
+                udev_queue: &directory.path().join("queue"),
+                socket: &directory.path().join("socket"),
+                passwd: &directory.path().join("passwd"),
+                devices: &directory.path().join("devices"),
+                profiles: Some(&profiles),
+            };
+            let before = files(&profiles);
+            let mut told = Told::watched(Duration::from_millis(20));
+            let (journal, keeping) = served_at(places, &mut told, Vec::new(), 2);
+            assert!(
+                journal.contains(
+                    "<4>atomos-network-manager: the profile's file 1000-00.json is not taken: the \
+                     profile is not one: it is no JSON of a profile's form, from line 1, column 1"
+                ),
+                "{journal}"
+            );
+            assert!(
+                journal.contains(
+                    "<4>atomos-network-manager: the profile \"Dock\" of uid 1000 is not taken: \
+                     the plan declares the link uplink: what is on it is the plan's\n"
+                ),
+                "{journal}"
+            );
+            assert_eq!(files(&profiles), before, "a start writes no profile");
+            // The restart, from what the first start kept.
+            let kept = keeping.kept.last().expect("the first start kept its model");
+            let handed = vec![("model-a".to_owned(), sealed(kept).expect("a memfd"))];
+            let (journal, _) = served_at(places, &mut told, handed, 2);
+            let written: Vec<&str> = journal
+                .lines()
+                .filter(|line| line.starts_with("<6>") && !line.contains("is taken up at"))
+                .collect();
+            assert!(written.is_empty(), "the restart wrote {written:?}");
+            assert_eq!(files(&profiles), before, "a restart writes no profile");
+            let read: Vec<Profile> = store
+                .list()
+                .expect("listed")
+                .into_iter()
+                .filter_map(|file| file.profile.ok())
+                .filter(|profile| profile.key() == learnt.key())
+                .collect();
+            assert_eq!(read, std::slice::from_ref(&learnt));
+            let Kind::Wlan(wlan) = &read[0].kind else {
+                unreachable!("home is a wireless network");
+            };
+            let station = wlan.station(None);
+            assert_eq!(station.frequencies, [5180, 2412], "scanned first");
+            assert_eq!(station.proven, Proven::Sae, "SAE alone");
+        },
+    );
+}
+
+#[test]
+fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
+    // RFC 6241 section 8.4: a restart within a confirmation's time
+    // restores what was confirmed. The model handed in retains a checkpoint
+    // open over a join; the restarted service joins what it rolls back to,
+    // and says the rollback once.
+    namespaced(
+        "a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so",
+        || {
+            cabled();
+            let directory =
+                atomos_testkit::shallow::directory("network-manager").expect("a directory");
+            let path = directory.path().join("network-plan.json");
+            std::fs::write(&path, gateway().json()).expect("the plan");
+            let container = directory.path().join("container");
+            std::fs::write(&container, "containerd\n").expect("systemd's word");
+            // A profiles' directory that is not there: said, and no
+            // profile taken -- the rollback stands all the same.
+            let profiles = directory.path().join("profiles");
+            let places = Places {
+                plan: &path,
+                container: &container,
+                udev_queue: &directory.path().join("queue"),
+                socket: &directory.path().join("socket"),
+                passwd: &directory.path().join("passwd"),
+                devices: &directory.path().join("devices"),
+                profiles: Some(&profiles),
+            };
+            let model = kept_with_a_lease();
+            let retained = Retained {
+                joined: Vec::new(),
+                checkpoint: Some(RetainedCheckpoint {
+                    number: 3,
+                    joined: vec![RetainedJoin {
+                        link: name("enx9"),
+                        profile: Profile {
+                            name: "Gone".to_owned(),
+                            owner: Owner::Everyone,
+                            autoconnect: true,
+                            kind: Kind::Wired(atomos_network_manager::profile::Wired {
+                                card: name("enx9"),
+                            }),
+                        }
+                        .key(),
+                    }],
+                }),
+                checkpoints: 3,
+            };
+            let handed = vec![(
+                "model-a".to_owned(),
+                sealed(&Kept::of(&model, &retained).json()).expect("a memfd"),
+            )];
+            let mut told = Told::watched(Duration::from_millis(20));
+            let (journal, keeping) = served_at(places, &mut told, handed, 1);
+            assert!(
+                journal.contains(
+                    "<5>atomos-network-manager: the checkpoint 3 was open as the service \
+                     stopped, and is rolled back: the links are joined as before it, the \
+                     profiles are as their directory keeps them\n"
+                ),
+                "{journal}"
+            );
+            assert!(
+                journal.contains(&format!(
+                    "<3>atomos-network-manager: the persons' profiles cannot be read, and none \
+                     is taken: the profiles' directory {} failed: No such file or directory (os \
+                     error 2)\n",
+                    profiles.display()
+                )),
+                "{journal}"
+            );
+            assert_eq!(keeping.took.as_deref(), Some("model-a"));
         },
     );
 }

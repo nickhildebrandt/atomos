@@ -216,8 +216,10 @@ fn same_kind(
     match (&intended.kind, &found.kind) {
         // A wired card is a driver's device -- or, in a container, the end
         // of the virtual wire pair its host made for one. Outside one a
-        // `veth` is no card: a container's own wire under a card's name.
-        (LinkKind::Ethernet | LinkKind::Wireless, KernelKind::Device)
+        // `veth` is no card: a container's own wire under a card's name. A
+        // wireless card is a wireless driver's.
+        (LinkKind::Ethernet, KernelKind::Device)
+        | (LinkKind::Wireless, KernelKind::Wireless)
         | (LinkKind::Dummy, KernelKind::Dummy)
         | (LinkKind::Wireguard { .. }, KernelKind::Wireguard) => true,
         (LinkKind::Bond { mode }, KernelKind::Bond { mode: found }) => {
