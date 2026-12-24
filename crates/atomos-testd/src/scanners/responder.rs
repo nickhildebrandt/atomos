@@ -44,7 +44,6 @@ use atomos_dns::name::Name;
 use atomos_json::{Value, json};
 use atomos_mdns::browse::{MULTICAST, PORT};
 use atomos_syscall::event::{self, PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 
 use super::{host, model, uuid};
 
@@ -309,8 +308,7 @@ pub(crate) fn next(
         PollFd::new(socket, PollFlags::IN),
         PollFd::new(woken, PollFlags::IN),
     ];
-    retry_on_intr(|| event::poll(&mut waited, None))
-        .map_err(super::failed("the wait for a query"))?;
+    event::poll(&mut waited, None).map_err(super::failed("the wait for a query"))?;
     // Told to end wins over a query heard at the same moment.
     if waited[1]
         .revents()

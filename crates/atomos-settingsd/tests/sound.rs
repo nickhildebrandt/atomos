@@ -1414,8 +1414,7 @@ fn hung_up(connection: &Connection) -> bool {
         tv_sec: 0,
         tv_nsec: 0,
     };
-    atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut waited, Some(&zero)))
-        .expect("the look");
+    atomos_syscall::event::poll(&mut waited, Some(&zero)).expect("the look");
     waited[0].revents().contains(PollFlags::HUP)
 }
 

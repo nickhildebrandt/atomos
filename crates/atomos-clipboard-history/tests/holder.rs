@@ -133,7 +133,7 @@ fn serve(program: UnixStream, history: UnixStream, commands: &Receiver<Command>,
                 PollFd::new(&clients, PollFlags::IN),
                 PollFd::new(wake, PollFlags::IN),
             ];
-            atomos_syscall::io::retry_on_intr(|| poll(&mut asked, None)).expect("a wait");
+            poll(&mut asked, None).expect("a wait");
             if asked[1].revents().is_empty() {
                 continue;
             }

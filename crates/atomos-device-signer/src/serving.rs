@@ -15,7 +15,7 @@
 use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
@@ -139,12 +139,8 @@ impl Signer {
     /// What the kernel said where the socket could not be waited on, or
     /// that it was shut down.
     fn called_within(&self, idle: Duration) -> Result<bool, std::io::Error> {
-        let deadline = Instant::now() + idle;
         let mut watched = [PollFd::new(&self.listener, PollFlags::IN)];
-        let count = atomos_syscall::io::retry_on_intr(|| {
-            let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
-            atomos_syscall::event::poll(&mut watched, Some(&left))
-        })?;
+        let count = atomos_syscall::event::poll(&mut watched, Some(&Timespec::from(idle)))?;
         if watched[0]
             .revents()
             .intersects(PollFlags::HUP | PollFlags::ERROR | PollFlags::NVAL)

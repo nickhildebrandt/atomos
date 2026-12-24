@@ -58,18 +58,12 @@ pub(crate) fn served_until_it(
         let wait = connection
             .longest(Instant::now())
             .unwrap_or(Timeout::Answer.duration());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(wait.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(wait.subsec_nanos()),
-        };
+        let timeout = Timespec::from(wait);
         let watched = connection.watched();
         let mut waited: Vec<PollFd<'_>> = watched
             .iter()
             .map(|(descriptor, flags)| PollFd::new(descriptor, *flags))
             .collect();
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut waited, Some(&timeout))
-        })
-        .expect("the wait");
+        atomos_syscall::event::poll(&mut waited, Some(&timeout)).expect("the wait");
     }
 }

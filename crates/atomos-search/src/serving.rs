@@ -35,7 +35,6 @@ use atomos_dbus::specified::{
     INVALID_ARGS, LIMITS_EXCEEDED, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT,
 };
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall_process::Errno;
 
 use crate::follower::CatchingUp;
@@ -189,8 +188,7 @@ impl Served<'_> {
                 PollFd::new(self.catching_up, PollFlags::IN),
             ];
             ready.extend(stops.iter().map(|stop| PollFd::new(stop, PollFlags::IN)));
-            retry_on_intr(|| atomos_syscall::event::poll(&mut ready, None))
-                .map_err(Error::Kernel)?;
+            atomos_syscall::event::poll(&mut ready, None).map_err(Error::Kernel)?;
             if ready[3..].iter().any(|stop| !stop.revents().is_empty()) {
                 return Ok(());
             }

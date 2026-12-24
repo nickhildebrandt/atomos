@@ -59,7 +59,6 @@ use std::time::Duration;
 
 use atomos_cryptography::tls::{self, Fingerprint, Server, Uninterrupted};
 use atomos_syscall::event::{self, PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 
 /// How long a connection waits for its client's next bytes, an answer held
 /// in flight for its device's word or its client's going, and an answer
@@ -785,7 +784,7 @@ fn accepting<S: Send + 'static>(
                     PollFd::new(&*listener, PollFlags::IN),
                     PollFd::new(&woken, PollFlags::IN),
                 ];
-                let polled = retry_on_intr(|| event::poll(&mut waited, None));
+                let polled = event::poll(&mut waited, None);
                 if polled.is_err() || stop.load(Ordering::SeqCst) {
                     break;
                 }
