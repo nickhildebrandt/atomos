@@ -35,6 +35,10 @@ pub struct Draft {
     /// (`g_file_query_info (NULL, ...)`, src/editor-sidebar-model.c:464),
     /// so every new document's draft sank to the end of the list.
     pub stashed: i64,
+    /// Whether the draft holds only the part a read in part took in of a
+    /// file that is gone since: restored, the document says so again
+    /// (new in the port; upstream had no such state).
+    pub remnant: bool,
 }
 
 /// The drafts' list is full: a new draft is not listed.

@@ -23,6 +23,7 @@ use std::time::Duration;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::main_loop::until_unsettled;
 use atomos_desktop_testkit::picture;
 use atomos_text_editor::application::Windows;
 use atomos_text_editor::document::Document;
@@ -39,8 +40,8 @@ use atomos_text_editor_model::session::{
 use sourceview5::prelude::*;
 
 use super::{
-    fresh_settings, half_read, of_type, read_begun, registered, said, scratch, settled, text_of,
-    until,
+    activate, fresh_settings, half_read, of_type, read_begun, registered, respond,
+    revealed_banners, said, scratch, settled, text_of, until,
 };
 
 /// The tests of this part.
@@ -161,6 +162,18 @@ fn reading_tests() -> Vec<Test> {
         Test::new(
             "text_typed_during_a_read_is_drafted_once_the_read_ends",
             typed_while_reading,
+        ),
+        Test::new(
+            "text_typed_while_a_read_finds_nothing_is_modified_and_drafted",
+            typed_into_nothing,
+        ),
+        Test::new(
+            "the_part_read_of_a_file_gone_since_is_kept_drafted_and_said",
+            remnant_kept,
+        ),
+        Test::new(
+            "a_remnant_s_draft_read_back_is_said_to_be_one_again",
+            remnant_restored,
         ),
         Test::new(
             "a_read_begun_as_a_draft_is_written_is_not_drafted",
@@ -330,6 +343,14 @@ fn of_draft(windows: &Windows, draft_id: &str) -> Option<Document> {
         .find(|document| document.draft_id() == draft_id)
 }
 
+/// Runs the main context through the read of `document` its page began:
+/// a page's read starts as the context runs after the page is made, so
+/// that a document not busy yet may not have begun it.
+fn read_through(document: &Document) {
+    until_unsettled("the read begun", || document.loading());
+    until("the read ended", || !document.busy());
+}
+
 /// The page of `windows` that shows `path`.
 fn page_of_file(windows: &Windows, path: &Path) -> Option<Page> {
     let file = gio::File::for_path(path);
@@ -483,6 +504,7 @@ fn restorable(scratch: &Path, kept: &Path) -> (PathBuf, PathBuf) {
             title: Some(title),
             uri: None,
             stashed: 100,
+            remnant: false,
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     write_state(kept, &state);
@@ -969,6 +991,7 @@ fn write_remembered(kept: &Path, first: &Path, second: &Path) {
             title: None,
             uri: Some(uri(second)),
             stashed: 50,
+            remnant: false,
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     write_state(kept, &state);
@@ -1039,10 +1062,8 @@ fn opened_from_command_line() {
         })
     };
     windows.open(&window, &odd, None);
-    until("the odd file's page", || {
-        odd_page().is_some_and(|page| !page.document().busy())
-    });
     let odd_shown = odd_page().unwrap_or_else(|| panic!("no page"));
+    read_through(&odd_shown.document());
     odd_shown.document().set_modified(false);
     close(&window, &odd_shown);
     // The first's page leaves the session's windows still modified, without
@@ -1145,6 +1166,7 @@ fn recent_opened() {
             title: Title::from_str("Remembered").ok(),
             uri: None,
             stashed: 200,
+            remnant: false,
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     write_state(&kept, &state);
@@ -1186,10 +1208,8 @@ fn recent_opened() {
     quick_drafts();
     let odd = Recent::draft("not-a-draft", "Odd");
     windows.open_recent(&window, &odd);
-    until("the odd draft's page", || {
-        of_draft(&windows, "not-a-draft").is_some_and(|document| !document.busy())
-    });
     let document = of_draft(&windows, "not-a-draft").unwrap_or_else(|| panic!("no page"));
+    read_through(&document);
     document.insert_at_cursor("odd");
     until("its draft written", || drafts.join("not-a-draft").exists());
     document.set_text("");
@@ -1809,6 +1829,7 @@ fn full_draft_list() {
                 title: None,
                 uri: None,
                 stashed: 100,
+                remnant: false,
             })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
@@ -1879,6 +1900,7 @@ fn listed_once_room() {
                 title: None,
                 uri: None,
                 stashed: 100,
+                remnant: false,
             })
             .unwrap_or_else(|error| panic!("{}", said(&error)));
     }
@@ -2110,6 +2132,215 @@ fn typed_while_reading() {
     until("the draft with the text typed", || {
         std::fs::read_to_string(&draft).is_ok_and(|text| text.contains("typed "))
     });
+    session_ended(&windows);
+    fresh_settings();
+}
+
+/// Requirement: R22.13, text a person types is kept as a draft a moment
+/// after the edit -- also when typed while the page is read, where the
+/// read finds nothing to put in: a draft the open popover lists that is
+/// gone, a file named that is not there yet. Then the text is held nowhere
+/// else. Technique: the order forced -- the edit made once the read has
+/// begun and before the main context runs again, which the read's answers
+/// from GIO's pool need (the window tests' flake of 2026-12-24: a wait that
+/// held before the read began let the edit fall within it, 7 runs of 120
+/// under load, and the text was never drafted). Oracle: the document
+/// modified once its read ended, and its draft read back with the text,
+/// with no edit after the read.
+fn typed_into_nothing() {
+    quick_drafts();
+    let scratch = scratch();
+    let kept = scratch.path().join("kept");
+    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let missing = scratch.path().join("not-yet.txt");
+    let windows = own(&kept, true, false);
+    windows.activate();
+    until("the session started", || windows.list().len() == 1);
+    let window = newest(&windows);
+    let typed_within_its_read = |document: &Document| {
+        until_unsettled("the read begun", || document.loading());
+        document.insert_at_cursor("typed");
+        assert!(document.loading(), "the edit fell after the read");
+        until("the read ended", || !document.busy());
+        assert!(document.is_modified(), "the text typed is not modified");
+        let draft = drafts.join(document.draft_id());
+        until("the draft with the text typed", || {
+            std::fs::read_to_string(&draft).is_ok_and(|text| text == "typed\n")
+        });
+    };
+    windows.open_recent(&window, &Recent::draft(NOTHING_DRAFT, "Gone"));
+    typed_within_its_read(&of_draft(&windows, NOTHING_DRAFT).unwrap_or_else(|| panic!("no page")));
+    windows.open(&window, &gio::File::for_path(&missing), None);
+    typed_within_its_read(
+        &page_of_file(&windows, &missing)
+            .unwrap_or_else(|| panic!("no page"))
+            .document(),
+    );
+    assert!(!missing.exists(), "the file was written");
+    session_ended(&windows);
+    fresh_settings();
+}
+
+/// What the banner over a remnant of `gone.txt` says.
+const REMNANT_SAID: &str = "\u{201c}gone.txt\u{201d} could be read only in part and is gone: this is the part that was read";
+
+/// Requirement: R22.13 beside #862, the part a read in part took in of a
+/// file that is gone when the person presses Retry is the only remnant of
+/// it: kept, modified and drafted, its draft listed as a remnant's, not
+/// saved by itself, and the person told that the file could be read only
+/// in part and is gone -- in a banner over the text and in the question at
+/// closing -- until it is saved. Technique: fault injection -- a folder in the file's place fails
+/// the read, the part read put in as the loader leaves it, the folder then
+/// removed -- and state-based testing through the page's own Retry, its
+/// closing and its Save. Oracle: the document modified and no longer read
+/// in part; its draft, the session file's entry of it, the banner's title
+/// and the question's row read back; after the save, the file's bytes and
+/// no banner.
+fn remnant_kept() {
+    quick_drafts();
+    gio::Settings::new(SCHEMA)
+        .set_boolean(keys::AUTOSAVE, true)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let scratch = scratch();
+    let kept = scratch.path().join("kept");
+    let drafts = kept.join(model::DRAFTS_DIRECTORY);
+    let path = scratch.path().join("gone.txt");
+    std::fs::create_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let windows = own(&kept, true, false);
+    windows.activate();
+    until("the session started", || windows.list().len() == 1);
+    let window = newest(&windows);
+    windows.open(&window, &gio::File::for_path(&path), None);
+    let page = page_of_file(&windows, &path).unwrap_or_else(|| panic!("no page"));
+    let document = page.document();
+    read_through(&document);
+    assert!(document.is_partial(), "a folder was read as a document");
+    document.set_text("the part read");
+    std::fs::remove_dir(&path).unwrap_or_else(|error| panic!("{}", said(&error)));
+    activate(&page, "page.retry");
+    until("the read again", || {
+        !document.is_partial() && !document.busy()
+    });
+    assert!(document.remnant(), "the part read is no remnant");
+    assert!(document.is_modified(), "the part read is not modified");
+    let file = drafts.join(document.draft_id());
+    until("the draft with the part read", || {
+        std::fs::read_to_string(&file).is_ok_and(|text| text == "the part read\n")
+    });
+    let id = draft(&document.draft_id());
+    until("the draft listed as a remnant's", || {
+        read_state(&kept)
+            .is_some_and(|state| state.drafts.get(&id).is_some_and(|listed| listed.remnant))
+    });
+    assert_eq!(revealed_banners(&page), [REMNANT_SAID]);
+    // Saving by itself is on, and a remnant is not saved by itself: an
+    // edit is drafted, and the file stays gone.
+    document.insert_at_cursor("!");
+    until("the draft with the edit", || {
+        std::fs::read_to_string(&file).is_ok_and(|text| text.contains('!'))
+    });
+    waited(WRITE_PAUSE * 2);
+    assert!(!path.exists(), "the remnant was saved by itself");
+    close(&window, &page);
+    until("the question at closing", || {
+        window.visible_dialog().is_some()
+    });
+    let question = window
+        .visible_dialog()
+        .and_downcast::<adw::AlertDialog>()
+        .unwrap_or_else(|| panic!("no alert"));
+    let rows: Vec<String> = of_type::<adw::ActionRow>(&question)
+        .iter()
+        .map(|row| row.subtitle().map_or_default(|text| text.to_string()))
+        .collect();
+    let [row] = rows.as_slice() else {
+        panic!("{} rows are listed", rows.len());
+    };
+    assert!(
+        row.ends_with(
+            "\nCould be read only in part and is gone: only the part that was read is saved"
+        ),
+        "{row}"
+    );
+    respond(&question, "_Cancel");
+    until("the question answered", || {
+        window.visible_dialog().is_none()
+    });
+    activate(&page, "page.save");
+    until("the save", || !document.is_modified() && !document.busy());
+    assert!(
+        std::fs::read_to_string(&path).is_ok_and(|text| text.contains("the part read")),
+        "the part read was not saved"
+    );
+    assert!(!document.remnant(), "a saved text is a remnant");
+    assert_eq!(revealed_banners(&page), Vec::<String>::new());
+    session_ended(&windows);
+    fresh_settings();
+}
+
+/// Requirement: R22.13 beside #862, a remnant's draft read back at the
+/// next start, or opened again by its file's name, is a remnant again: the
+/// banner over its text says that the file could be read only in part and
+/// is gone. Technique: state-based testing from a session file as a
+/// remnant's page leaves it -- its draft listed as a remnant's, its file
+/// gone -- restored with its page, and opened again. Oracle: the text read
+/// back, the document a remnant, and the banner's title read back.
+fn remnant_restored() {
+    let scratch = scratch();
+    let kept = scratch.path().join("kept");
+    let gone = scratch.path().join("gone.txt");
+    written_file(
+        &kept.join(model::DRAFTS_DIRECTORY).join(PAGE_DRAFT),
+        b"the part read\n",
+    );
+    let mut state = State {
+        shutdown: true,
+        windows: vec![kept_window(
+            None,
+            true,
+            vec![kept_page(Some(&gone), PAGE_DRAFT, position_at(0, 0), true)],
+        )],
+        ..State::default()
+    };
+    state
+        .drafts
+        .stash(Draft {
+            id: draft(PAGE_DRAFT),
+            title: Title::from_str("gone.txt").ok(),
+            uri: Some(uri(&gone)),
+            stashed: 100,
+            remnant: true,
+        })
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    write_state(&kept, &state);
+    let windows = own(&kept, true, true);
+    windows.activate();
+    until("the remnant restored", || {
+        of_draft(&windows, PAGE_DRAFT)
+            .is_some_and(|document| !document.busy() && text_of(&document) == "the part read")
+    });
+    let document = of_draft(&windows, PAGE_DRAFT).unwrap_or_else(|| panic!("no page"));
+    assert!(document.remnant(), "the remnant's draft is no remnant");
+    let page = page_of_file(&windows, &gone).unwrap_or_else(|| panic!("no page"));
+    assert_eq!(revealed_banners(&page), [REMNANT_SAID]);
+    session_ended(&windows);
+    // Opened again by its file's name, the remnant's draft is read back as
+    // one too.
+    write_state(&kept, &state);
+    let windows = own(&kept, true, false);
+    windows.activate();
+    until("the session started", || windows.list().len() == 1);
+    windows.open(&newest(&windows), &gio::File::for_path(&gone), None);
+    until("the remnant opened", || {
+        of_draft(&windows, PAGE_DRAFT)
+            .is_some_and(|document| !document.busy() && text_of(&document) == "the part read")
+    });
+    let page = page_of_file(&windows, &gone).unwrap_or_else(|| panic!("no page"));
+    assert!(
+        page.document().remnant(),
+        "the remnant opened is no remnant"
+    );
+    assert_eq!(revealed_banners(&page), [REMNANT_SAID]);
     session_ended(&windows);
     fresh_settings();
 }
@@ -2480,6 +2711,7 @@ fn history_forgotten() {
             title: Title::from_str("Forgotten").ok(),
             uri: None,
             stashed: 300,
+            remnant: false,
         })
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     write_state(&kept, &state);

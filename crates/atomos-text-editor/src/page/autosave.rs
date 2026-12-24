@@ -12,7 +12,9 @@
 //! person sees over what they opened, and no decision of theirs is open:
 //! it has a file, reached without the administrator, whose save by hand
 //! asks a password; its text was read whole, and from the file -- a draft
-//! restored over it waits for the person's choice in the info bar; no read
+//! restored over it waits for the person's choice in the info bar, and a
+//! remnant, the part a read in part took in of a file gone since
+//! (`Document::remnant`), is the person's to save or not; no read
 //! runs; its file system is not read-only; no question about its changes
 //! is open -- the window's or the tab's "Save changes?", Discard Changes's
 //! -- whose Discard would find the changes written ([`Page::hold_autosave`]);
@@ -85,6 +87,7 @@ impl Page {
             && !document.loading()
             && !document.read_only()
             && !document.externally_modified()
+            && !document.remnant()
     }
 
     /// Makes the save that is due at once, where one is: the window lost

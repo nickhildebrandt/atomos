@@ -23,8 +23,8 @@ use atomos_text_editor_model::settings::Source;
 use sourceview5::prelude::*;
 
 use super::{
-    activate, descendants, fresh_settings, opened, page, pages, respond, said, scratch, settled,
-    text_of, until, window,
+    activate, fresh_settings, opened, page, pages, respond, revealed_banners, said, scratch,
+    settled, text_of, until, window,
 };
 
 /// The tests of this part.
@@ -786,16 +786,6 @@ fn not_autosaved() {
     assert!(document.is_modified());
     document.set_modified(false);
     window.destroy();
-}
-
-/// The banners over `page`'s text that are revealed, by their titles.
-fn revealed_banners(page: &Page) -> Vec<String> {
-    descendants(page.upcast_ref())
-        .into_iter()
-        .filter_map(|widget| widget.downcast::<adw::Banner>().ok())
-        .filter(adw::Banner::is_revealed)
-        .map(|banner| banner.title().to_string())
-        .collect()
 }
 
 /// Requirement: M12.22, a save by itself that fails is said once in a

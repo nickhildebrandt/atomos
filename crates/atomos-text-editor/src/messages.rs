@@ -155,6 +155,17 @@ pub const TRIM_TRAILING_WHITESPACE: Message = Message::new("_Trim Trailing White
 pub const AUTOSAVE_FAILED: Message = Message::new(
     "\u{201c}%s\u{201d} could not be saved automatically, and is saved automatically again once it is saved by hand: %s",
 );
+/// A text that is only the part an earlier read in part took in, its
+/// draft and its file gone since, said in a banner over the page until it
+/// is saved or read from its file (new in the port): `%s` the document's
+/// title.
+pub const REMNANT: Message = Message::new(
+    "\u{201c}%s\u{201d} could be read only in part and is gone: this is the part that was read",
+);
+/// The same said of a document in the question at closing, below the
+/// folder it is saved in (new in the port).
+pub const REMNANT_UNSAVED: Message =
+    Message::new("Could be read only in part and is gone: only the part that was read is saved");
 /// The title of the dialog that chooses the folder a window opens (new in
 /// the port).
 pub const OPEN_FOLDER: Message = Message::new("Open Folder");
@@ -484,6 +495,8 @@ pub fn all() -> Vec<Message> {
         OPEN_FAILED,
         TRIM_TRAILING_WHITESPACE,
         AUTOSAVE_FAILED,
+        REMNANT,
+        REMNANT_UNSAVED,
         OPEN_FOLDER,
         FOLDER_NOT_SHOWN,
         LARGE_DOCUMENT,
@@ -564,6 +577,9 @@ pub fn note(message: Message) -> Option<&'static str> {
         ),
         AUTOSAVE_FAILED => Some(
             "translators: the first %s is replaced with the document title, the second %s with why it could not be saved",
+        ),
+        REMNANT => Some(
+            "translators: a banner over a text that is only what an earlier read could take in of a document gone since, its file or its draft; %s is replaced with the document title",
         ),
         FILE_TOO_LARGE => Some(
             "translators: the first %s is replaced with the file's size, the second %s with the largest size opened, both as GLib writes sizes, such as \u{201c}1.1 GB\u{201d}",

@@ -75,6 +75,7 @@ fn draft(number: u64, name: Option<&str>, stashed: i64) -> Draft {
         title: Some(word("A title")),
         uri: name.map(uri),
         stashed,
+        remnant: false,
     }
 }
 
@@ -94,6 +95,7 @@ fn full_session() -> State {
             title: Some(word("Shopping \"list\"\n\u{1}")),
             uri: None,
             stashed: 150,
+            remnant: true,
         })
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drafts
@@ -456,6 +458,12 @@ mod reading_and_writing {
         assert_eq!(value["windows"][0]["size"], Value::Null);
         assert_eq!(value["windows"][0]["maximised"], json!(true));
         assert_eq!(
+            keys(&value["drafts"][0]),
+            ["id", "remnant", "stashed", "title", "uri"]
+        );
+        assert_eq!(value["drafts"][0]["remnant"], json!(true));
+        assert_eq!(value["drafts"][1]["remnant"], json!(false));
+        assert_eq!(
             value["drafts"][1]["uri"],
             json!("file:///home/ann/notes.md")
         );
@@ -534,6 +542,7 @@ mod reading_and_writing {
             ("", "shutdown"),
             ("/windows/0", "pages"),
             ("/drafts/0", "stashed"),
+            ("/drafts/0", "remnant"),
         ] {
             let mut value = base.clone();
             value
@@ -1355,6 +1364,7 @@ mod drafts {
             title: Some(word("Renamed")),
             uri: Some(uri("a")),
             stashed: 30,
+            remnant: true,
         };
         drafts
             .stash(updated.clone())
@@ -1509,6 +1519,7 @@ fn any_state() -> impl Strategy<Value = State> {
             proptest::option::of("\\PC{1,12}"),
             proptest::option::of(any_uri()),
             any::<i64>(),
+            any::<bool>(),
         ),
         0..5,
     );
@@ -1559,13 +1570,14 @@ fn any_state() -> impl Strategy<Value = State> {
                     }
                     state.windows.push(opened);
                 }
-                for (title, uri, stashed) in drafts {
+                for (title, uri, stashed, remnant) in drafts {
                     number += 1;
                     let listed = Draft {
                         id: draft_id(number),
                         title: title.map(|text| word(&text)),
                         uri,
                         stashed,
+                        remnant,
                     };
                     state
                         .drafts
