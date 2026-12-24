@@ -38,7 +38,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
 | `.claims`, `.nets`, `.world` | Derived from the configuration, in the formats [the test daemon's specification](../boot/testd.md) gives: the same claims a test image carries for its daemon, on every image, because an image is tested where it is, not only where it was built |
-| `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../cli.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, started in its first profile, then signed, and the image laid out again with it -- `.pcrsig` in the first profile's own sections |
+| `.pcrpkey`, `.pcrsig` | The machine's `pcr-policy.key` in its directory of the project's keys ([the CLI](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot)); the policy worked out from the image laid out without `.pcrsig`, started in its first profile, then signed, and the image laid out again with it -- `.pcrsig` in the first profile's own sections |
 | `.profile` and the profiles' own sections | Written here: the system's profile, `ID=system`, carrying `.pcrsig`; atomos Setup's, `ID=setup` and `TITLE=atomos Setup`, carrying a `.cmdline` of its own, the image's line and `systemd.unit=atomos-setup.target` after it, and an `.osrel`, the image's without `IMAGE_ID=` and `ID=` |
 
 **Everything but the init comes out of the image.** The kernel, the modules
@@ -56,7 +56,7 @@ a disk can move to another machine ([Q-041](../QUESTIONS.md)).
 
 `atomos-init` is the exception, because it is this project's own program and
 cannot come out of a Debian archive. It is handed in by whoever runs the build
-([the CLI](../cli.md) looks for it beside itself) and checked before it is
+([what a build delivers](../../manual/src/concepts/what-a-build-delivers.md#programs-of-atomoss-own) says where the CLI looks for it) and checked before it is
 used: an initramfs has no loader in it, so a dynamically linked init is refused
 where somebody can still read the message.
 
@@ -102,7 +102,7 @@ and never holds their sources or a byte of one (Q-146): the build never reads
 them. A test image made with them is the run's own and never kept in the
 cache, as one carrying the copy of a vault is not: a file a test places may
 be a project's secret. Without them, made again from the same image, it is
-the same bytes; [`atomos test`](../cli.md#atomos-test-file) keeps it in the
+the same bytes; [`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md) keeps it in the
 cache by the shipped image's digest.
 
 **The root it boots is the one that ships, byte for byte.** The test's parts
@@ -153,7 +153,7 @@ and the certificate table's entry, each section in file order and what
 follows — the root filesystem with it — and a PKCS #7 signature appended as
 its certificate table, the headers pointing at it and the checksum made right
 again ([decision 0037](../decisions/0037-authenticode.md),
-[the build](../cli.md#signed-for-secure-boot)). An image signed already is
+[the build](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot)). An image signed already is
 refused rather than signed twice. `sbverify` and OVMF enforcing Secure Boot
 are what it is held to; one changed byte of the root filesystem is an image the
 firmware refuses.

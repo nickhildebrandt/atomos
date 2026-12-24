@@ -535,7 +535,8 @@ impl std::fmt::Display for Cause {
                  AppArmor profile atomos ships, which allows it the user namespace for its \
                  sandbox alone: install it as /etc/apparmor.d/atomos, with atomos at {}, where \
                  root alone writes it, and load it with `apparmor_parser -r \
-                 /etc/apparmor.d/atomos` as root (docs/cli.md, \"Ubuntu\")",
+                 /etc/apparmor.d/atomos` as root (the atomos Manual, \"Requirements\", \
+                 \"Ubuntu's restriction of user namespaces\")",
                 super::security_modules::APPARMOR_RESTRICTS,
                 super::security_modules::INSTALLED
             ),
