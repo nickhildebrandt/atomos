@@ -1,9 +1,13 @@
 # The Unified Kernel Image
 
-The last thing a build produces, and the only file a machine needs: kernel,
-initramfs, command line and OS metadata in one `.efi` that UEFI loads
-directly. No bootloader, no boot partition layout to get wrong, one file to
-copy and one file to replace.
+The file a machine starts: kernel, initramfs, command line and OS metadata in
+one `.efi`, which systemd-boot starts from the ESP. The system it boots is not
+in it: it lies in a slot of its own, read through dm-verity, and the UKI names
+it by the root hash on its signed command line
+([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)).
+A build writes the UKI beside the system image, its verity partition and the
+boot loader; the installer lays them out on a disk, and an update writes the
+next UKI and its system into the other slot.
 
 ## What it is made of
 
@@ -14,7 +18,7 @@ sections by name, sets up the command line and hands control to the kernel.
 | Section | Contents |
 | --- | --- |
 | `.linux` | The kernel image |
-| `.initrd` | [The initramfs](initramfs.md): the init and the drivers that find the system's slot and read it through dm-verity ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)); for a machine booted over the network, the whole root filesystem as squashfs (Q-404) |
+| `.initrd` | [The initramfs](initramfs.md): the init and the drivers that find the system's slot and read it through dm-verity ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). Never the system itself: no machine boots without a slot ([decision 0063](../decisions/0063-one-machine-type.md), Q-404) |
 | `.cmdline` | The kernel command line, as text: among it the system's root hash and how it is read through dm-verity, so that Secure Boot covers every block of the system ([below](#the-root-hash-on-the-command-line)). A section a boot entry's load options replace where Secure Boot is off, so the initramfs carries it again ([below](#the-command-line-carried-twice)) |
 | `.osrel` | `os-release` contents, so a boot menu can name the entry |
 | `.uname` | The kernel version string, as `uname -r` would print it |
@@ -33,7 +37,7 @@ what the firmware would merely ignore ([CONTRIBUTING §11b](../../CONTRIBUTING.m
 | Section | Where it comes from |
 | --- | --- |
 | `.linux` | `/boot/vmlinuz-<version>`, **taken out of** the image being built |
-| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline`, the rescue shell and the drivers that find and mount the root -- and, booted over the network, the squashfs |
+| `.initrd` | Built here: first the processor microcode, where the kernel's early loader looks for it, then `atomos-init`, the command line again at `atomos/cmdline`, the rescue shell and the drivers that find the slot, read it through dm-verity and mount the root |
 | `.cmdline` | `atomos.upper_size=50%`, and the words that harden the kernel — `lockdown=integrity module.sig_enforce=1` and what the Kernel Self-Protection Project recommends that an atomos machine can afford ([hardening](../modules/hardening.md#the-kernels-command-line)); `pstore.backend=efi_pstore`, the firmware's variable store as the one place a kernel that panics writes its record ([decision 0250](../decisions/0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)); `sysctl.kernel.pid_max=4194304`, the most process IDs set by the kernel before its first program, so that systemd works every share of tasks out against one figure ([layers](../modules/layers.md)); for a virtual machine the console on `tty0` and `ttyS0`; and a serial console when the build was told this one is for a test |
 | `.osrel` | `/usr/lib/os-release` in the image, which the [`identity` module](../modules/identity.md) wrote and the build, after every module, stamped with the version, `IMAGE_VERSION=` -- the moment of the build's locked inputs (Q-325) -- and, for a machine that takes updates, `ATOMOS_DECLARATION_SHA256=`, the SHA-256 of the project's declaration lines: the administrators, the recovery key and the velocity brake's limits ([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)) |
 | `.uname` | The kernel version, taken from the name of the kernel that was installed |
@@ -48,16 +52,20 @@ image does not depend on which distribution the operator happens to run, and
 the kernel, its modules and the stub are one set that was installed together.
 
 The kernel is **taken out** rather than copied: on a machine that boots a UKI
-nothing reads `/boot/vmlinuz`, and the whole root filesystem is unpacked into
-memory at boot, so a second copy is twelve megabytes of RAM for the life of the
-machine. Its configuration stays beside where it was, because that is small and
-tools do read it. The modules stay too, and deliberately: hardware changes and
-a disk can move to another machine ([Q-041](../QUESTIONS.md)).
+nothing reads `/boot/vmlinuz`, so a second copy would be twelve megabytes of
+every slot the system is written to, read by nothing. Its configuration stays
+beside where it was, because that is small and tools do read it. The modules
+stay too, and deliberately: hardware changes and a disk can move to another
+machine ([Q-041](../QUESTIONS.md)).
 
 `atomos-init` is the exception, because it is this project's own program and
 cannot come out of a Debian archive. It is handed in by whoever runs the build
 ([what a build delivers](../../manual/src/concepts/what-a-build-delivers.md#programs-of-atomoss-own) says where the CLI looks for it) and checked before it is
-used: an initramfs has no loader in it, so a dynamically linked init is refused
+used. It is linked dynamically against Debian's C library, as every program
+atomos ships is ([decision 0039](../decisions/0039-linked-against-debian.md)),
+so the initramfs carries the loader and every library it names, out of the
+image, at the paths the image holds them at; an init that is no program this
+machine runs, or one that needs a library the image does not have, is refused
 where somebody can still read the message.
 
 ## What is asked before anything is assembled
@@ -65,12 +73,17 @@ where somebody can still read the message.
 A kernel that cannot mount the root filesystem produces a machine that stops
 with a message somebody has to interpret at four in the morning, with no shell
 and no journal. The kernel says what it can do — its own configuration is in
-the image, beside it — so it is asked:
+the image, beside it, and so is the tree of its modules `depmod` wrote:
 
-| Asked | Because |
-| --- | --- |
-| `CONFIG_SQUASHFS_ZSTD=y` | The root filesystem is compressed with zstd. A driver that cannot read it fails before it can say why |
-| `CONFIG_BLK_DEV_LOOP`, `CONFIG_SQUASHFS`, `CONFIG_OVERLAY_FS` | Each is either built in — nothing to carry — or a module, and then the module has to be in the image. Neither is the third case, and the third case is the one that produces a machine nobody can start |
+| Asked | Of | Because |
+| --- | --- | --- |
+| `CONFIG_SQUASHFS_ZSTD=y` | the configuration | The root filesystem is compressed with zstd. A driver that cannot read it fails before it can say why |
+| `CONFIG_DM_VERITY_FEC=y` | the configuration | The slot is read through dm-verity with its parity, which corrects what the disk got wrong ([decision 0061](../decisions/0061-the-system-on-partitions-of-its-own.md)). It is a part of dm-verity, no module of its own, and a dm-verity without it refuses the table that names the parity: the machine stops before its system is mounted. `atomos-init` declares it beside the table it writes (`atomos_init::verity::SETTINGS`), as it declares the modules it loads |
+| every module `atomos-init` loads: squashfs and the overlay, dm-verity with the device mapper, `dm-bufio` and `reed_solomon`, the kernel's hash for programs, and the EFI variables | `modules.dep` and `modules.builtin` | Each is either built in -- nothing to carry -- or a module, and then the initramfs carries it with what it needs. Neither is the third case, and the third case is the one that produces a machine nobody can start: the build is refused, naming the module and the kernel |
+
+Each refusal names the setting or the module and the kernel the image
+installed. The kernel is Debian's until atomos builds its own (roadmap
+M24.13), and Debian's has dm-verity as a module, with its parity built in.
 
 ## A test image is made from the image that ships
 
@@ -149,14 +162,16 @@ meets the one implementation that checks.
 Where the keys directory holds the operator's db key, the finished UKI is
 signed for Secure Boot as the last thing done to it (Q-137): zero-padded to
 eight bytes, its Authenticode hash taken over the headers but their checksum
-and the certificate table's entry, each section in file order and what
-follows — the root filesystem with it — and a PKCS #7 signature appended as
+and the certificate table's entry, each section in file order, the
+initramfs among them, and what follows, and a PKCS #7 signature appended as
 its certificate table, the headers pointing at it and the checksum made right
 again ([decision 0037](../decisions/0037-authenticode.md),
 [the build](../../manual/src/concepts/the-keys-of-a-build.md#signed-for-secure-boot)). An image signed already is
 refused rather than signed twice. `sbverify` and OVMF enforcing Secure Boot
-are what it is held to; one changed byte of the root filesystem is an image the
-firmware refuses.
+are what it is held to; one changed byte of the initramfs is an image the
+firmware refuses. The system in its slot is outside the signature and held
+by it all the same: dm-verity reads it against the root hash on the signed
+command line ([below](#the-root-hash-on-the-command-line)).
 
 ## The signed PCR policy
 
