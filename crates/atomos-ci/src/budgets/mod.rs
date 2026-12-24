@@ -12,9 +12,12 @@
 //! other cores' work slows even those (measurement 0427).
 //! This stage is where it is judged strictly: the last of stage 3, run
 //! alone on the release machine -- no job of its run beside it
-//! ([`crate::plan::Need::alone`]) -- it runs each test of
-//! `ci/absolute-budgets.tsv` ([`LIST`]), one program at a time, telling it
-//! that the machine is reserved for it (`ATOMOS_RESERVED_MACHINE=1`), under
+//! ([`crate::plan::Need::alone`]) -- it runs the test of each absolute
+//! budget of the one table of budgets, `ci/budgets.tsv` ([`LIST`]) -- each
+//! row the judgement measures
+//! ([`atomos_conformance::budgets::ABSOLUTE`]), its scope the test,
+//! `test:<crate>/<target>/<test>` -- one program at a time, telling it that
+//! the machine is reserved for it (`ATOMOS_RESERVED_MACHINE=1`), under
 //! which too few runs alone fail the budget. It begins only once the
 //! machine is quiet ([`quiet`]), and waits for that again before each
 //! program; where the machine does not become quiet within
@@ -32,13 +35,16 @@ use std::io::Write as _;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
+use atomos_conformance::budgets::{self as table, Tested};
+
 use crate::flakes::rounds::Unit;
 use crate::flakes::{self, Scope};
 use crate::process::Program;
 use crate::run::Outcome;
 
-/// The list of the absolute budgets, from the repository's root.
-pub const LIST: &str = "ci/absolute-budgets.tsv";
+/// The table of budgets, whose absolute budgets the stage judges, from the
+/// repository's root.
+pub const LIST: &str = table::LIST;
 
 /// The variable that tells a test the machine is reserved for it: the one
 /// `atomos_testkit::budget::RESERVED_MACHINE` reads.
@@ -55,15 +61,31 @@ pub const QUIET_WITHIN: Duration = Duration::from_mins(10);
 /// Why the stage could not judge the budgets.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The list could not be read.
+    /// The table could not be read.
     #[error("{LIST} could not be read")]
     Unread(#[source] std::io::Error),
-    /// A row is not of its form, by its line.
-    #[error("{LIST}:{0}: a row is <crate>, <target>, <test> and why, a tab between each")]
-    Unformed(usize),
-    /// A row's column is empty, by its line.
-    #[error("{LIST}:{0}: a column is empty")]
-    Empty(usize),
+    /// A row is out of the table's form, by its line: no budget, of which
+    /// the stage cannot tell whether it is an absolute one.
+    #[error("{LIST}:{line}: {why}")]
+    Unformed {
+        /// Its line, from one; nought for the table as a whole.
+        line: usize,
+        /// What is wrong with it, said whole.
+        why: String,
+    },
+    /// An absolute budget's scope names no test, by its line.
+    #[error(
+        "{LIST}:{line}: {id}: an absolute budget whose scope {scope} names no test: write \
+         test:<crate>/<target>/<test>, the target as cargo names it"
+    )]
+    Untested {
+        /// Its line, from one.
+        line: usize,
+        /// Its id.
+        id: String,
+        /// Its scope, as written.
+        scope: String,
+    },
     /// The machine was not quiet, or its time could not be measured.
     #[error(transparent)]
     Quiet(#[from] quiet::Error),
@@ -78,45 +100,32 @@ pub enum Error {
     Unbuilt(i32),
 }
 
-/// A row of the list: a test, by its crate, its target as cargo names it,
-/// and its name as its program lists it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Row {
-    /// Its crate.
-    pub krate: String,
-    /// Its target, `test/<name>` or `lib/<name>`.
-    pub target: String,
-    /// The test.
-    pub test: String,
-}
-
-/// The list's `text` read: its rows, in their order.
+/// The tests of the absolute budgets of the table `text`, in their order:
+/// each row's the judgement measures, by its crate, its target as cargo
+/// names it and its name as its program lists it, as its scope writes them.
 ///
 /// # Errors
 ///
-/// The first row out of its form, by its line: fewer than four columns, or
-/// an empty one.
-pub fn read(text: &str) -> Result<Vec<Row>, Error> {
+/// The first row out of the table's form, or the first absolute budget
+/// whose scope names no test, by its line.
+pub fn read(text: &str) -> Result<Vec<Tested>, Error> {
     let mut rows = Vec::new();
-    for (index, line) in text.lines().enumerate() {
-        if line.starts_with('#') || line.trim().is_empty() {
+    for row in table::read(text) {
+        let budget = row.map_err(|wrong| Error::Unformed {
+            line: wrong.line,
+            why: wrong.why,
+        })?;
+        if !budget.is_absolute() {
             continue;
         }
-        let columns: Vec<&str> = line.splitn(4, '\t').collect();
-        let [krate, target, named, why] = columns[..] else {
-            return Err(Error::Unformed(index + 1));
+        let Some(tested) = Tested::written(&budget.scope) else {
+            return Err(Error::Untested {
+                line: budget.line,
+                id: budget.id,
+                scope: budget.scope,
+            });
         };
-        if [krate, target, named, why]
-            .iter()
-            .any(|column| column.trim().is_empty())
-        {
-            return Err(Error::Empty(index + 1));
-        }
-        rows.push(Row {
-            krate: krate.to_owned(),
-            target: target.to_owned(),
-            test: named.to_owned(),
-        });
+        rows.push(tested);
     }
     Ok(rows)
 }
@@ -124,7 +133,7 @@ pub fn read(text: &str) -> Result<Vec<Row>, Error> {
 /// How a program's run of one test came out, by what it said: `None` where
 /// it passed the test, having run it; otherwise why it failed.
 #[must_use]
-pub fn judged(row: &Row, exit: crate::process::Exit, output: &str) -> Option<String> {
+pub fn judged(row: &Tested, exit: crate::process::Exit, output: &str) -> Option<String> {
     let summary = output
         .lines()
         .find(|line| line.starts_with("test result: "))
@@ -337,47 +346,90 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::quiet::{self, Window};
-    use super::{Error, LIST, RESERVED_MACHINE, Row, judged, ran, read};
+    use super::{Error, LIST, RESERVED_MACHINE, Tested, judged, ran, read};
     use crate::flakes::rounds::Unit;
     use crate::process::{Exit, Program};
     use crate::run::Outcome;
 
-    fn row() -> Row {
-        Row {
+    fn row() -> Tested {
+        Tested {
             krate: "atomos-a".to_owned(),
             target: "test/speed".to_owned(),
             test: "the_work_keeps_its_budget".to_owned(),
         }
     }
 
-    /// Verifies: REQ-CI-6086. Technique: partition (rows, comments and
-    /// blank lines, a row short of a column, a column blank). Oracle:
-    /// specification -- the list's header.
+    /// The table of budgets, its head and `rows`.
+    fn table(rows: &str) -> String {
+        format!(
+            "# The budgets.\n# kind: data\n# columns:\t{}\n{rows}",
+            atomos_conformance::budgets::COLUMNS.join("\t")
+        )
+    }
+
+    /// A row of the table: `id`, a cpu gate of the instrument `instrument`
+    /// over the scope `scope`.
+    fn budget(id: &str, scope: &str, instrument: &str) -> String {
+        format!(
+            "{id}\tthe work's processor time\tprocessor-seconds\t{scope}\tcpu-gate\t<= 0.01\t\
+             the runs alone on their core\t{instrument}\t0427\tSTD-PERF-03\t\
+             crates/atomos-testkit/src/budget/mod.rs::fails\tten ms\n"
+        )
+    }
+
+    /// An absolute budget's row, `id`, of the test `test`,
+    /// `<crate>/<target>/<test>`.
+    fn absolute(id: &str, test: &str) -> String {
+        budget(
+            id,
+            &format!("test:{test}"),
+            atomos_conformance::budgets::ABSOLUTE,
+        )
+    }
+
+    /// Verifies: REQ-CI-6086. Technique: partition (an absolute budget's
+    /// row, a row of another instrument, a row out of the table's form, an
+    /// absolute budget whose scope names no test). Oracle: specification --
+    /// the table's form, an absolute budget a row the judgement measures,
+    /// scoped to its test.
     #[test]
-    fn the_list_is_read_row_by_row_each_naming_its_test() {
+    fn the_absolute_budgets_are_read_from_the_table_each_naming_its_test() {
         let read = |text: &str| read(text).map_err(|error| atomos_error::said(&error));
-        assert_eq!(
-            read("# kind: data\n\natomos-a\ttest/speed\tthe_work_keeps_its_budget\tten ms\n"),
-            Ok(vec![row()])
+        let other = budget(
+            "stage-one",
+            "stage:commit",
+            "crates/atomos-ci/src/times.rs::said",
         );
         assert_eq!(
-            read("#\natomos-a\ttest/speed\tthe_work\n"),
+            read(&table(&format!(
+                "{other}{}",
+                absolute("work", "atomos-a/test/speed/the_work_keeps_its_budget")
+            ))),
+            Ok(vec![row()])
+        );
+        assert_eq!(read(&table(&other)), Ok(Vec::new()));
+        let unformed = read(&table(
+            &absolute("work", "atomos-a/test/speed/the_work").replace("cpu-gate", "gate"),
+        ));
+        assert!(
+            unformed
+                .as_ref()
+                .is_err_and(|why| why.starts_with("ci/budgets.tsv:4: work: `gate` is no class")),
+            "{unformed:?}"
+        );
+        assert_eq!(
+            read(&table(&absolute("work", "atomos-a/test/speed"))),
             Err(
-                "ci/absolute-budgets.tsv:2: a row is <crate>, <target>, <test> and why, a tab \
-                 between each"
+                "ci/budgets.tsv:4: work: an absolute budget whose scope test:atomos-a/test/speed \
+                 names no test: write test:<crate>/<target>/<test>, the target as cargo names it"
                     .to_owned()
             )
         );
-        assert_eq!(
-            read("atomos-a\t\tthe_work\twhy\n"),
-            Err("ci/absolute-budgets.tsv:1: a column is empty".to_owned())
-        );
-        // The repository's own list is in its form.
-        let text = std::fs::read_to_string(concat!(
-            env!("CARGO_MANIFEST_DIR"),
-            "/../../ci/absolute-budgets.tsv"
-        ))
-        .expect("the list read");
+        // The repository's own table is in its form, and holds absolute
+        // budgets.
+        let text =
+            std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/budgets.tsv"))
+                .expect("the table read");
         assert!(read(&text).is_ok_and(|rows| !rows.is_empty()));
     }
 
@@ -446,14 +498,14 @@ mod tests {
         Err(Error::Unbuilt(7))
     }
 
-    /// The list at `root`, its rows `rows`.
+    /// The table at `root`, its rows `rows`.
     fn listed(root: &Path, rows: &str) {
         std::fs::create_dir_all(root.join("ci")).expect("made");
-        std::fs::write(root.join(LIST), format!("# kind: data\n{rows}")).expect("written");
+        std::fs::write(root.join(LIST), table(rows)).expect("written");
     }
 
-    /// Verifies: REQ-CI-6086. Technique: partition (a list that cannot be
-    /// read, one of no budget, a machine that never becomes quiet, one
+    /// Verifies: REQ-CI-6086. Technique: partition (a table that cannot be
+    /// read, one of no absolute budget, a machine that never becomes quiet, one
     /// whose time cannot be read). Oracle: specification -- the stage
     /// begins only on a quiet machine and is red, naming what ran, where
     /// none comes.
@@ -463,10 +515,17 @@ mod tests {
         let far = Instant::now() + Timeout::Answer.duration();
         let unread = super::run(root.path(), tempfile::tempfile().expect("a log"));
         assert!(
-            matches!(&unread, Outcome::Failed(why) if why.starts_with("budgets: ci/absolute-budgets.tsv could not be read")),
+            matches!(&unread, Outcome::Failed(why) if why.starts_with("budgets: ci/budgets.tsv could not be read")),
             "{unread:?}"
         );
-        listed(root.path(), "");
+        listed(
+            root.path(),
+            &budget(
+                "stage-one",
+                "stage:commit",
+                "crates/atomos-ci/src/times.rs::said",
+            ),
+        );
         assert_eq!(
             ran(
                 root.path(),
@@ -478,7 +537,10 @@ mod tests {
             ),
             Outcome::Passed
         );
-        listed(root.path(), "atomos-a\ttest/speed\tthe_work\twhy\n");
+        listed(
+            root.path(),
+            &absolute("work", "atomos-a/test/speed/the_work"),
+        );
         let mut said = Vec::new();
         let busy_machine = ran(
             root.path(),
@@ -524,10 +586,10 @@ mod tests {
                 "budgets: the budgets' test programs did not build (exit 7)".to_owned()
             )
         );
-        listed(root.path(), "atomos-a\ttest/speed\n");
+        listed(root.path(), &absolute("work", "atomos-a/test/speed"));
         assert!(matches!(
             ran(root.path(), &Program::cargo(), far, &mut |_| {}, &mut |_, _| Ok(quiet()), &mut unbuilt),
-            Outcome::Failed(why) if why.contains("a row is <crate>")
+            Outcome::Failed(why) if why.contains("an absolute budget whose scope")
         ));
     }
 
@@ -566,7 +628,7 @@ mod tests {
         let stand_in = "budgets::tests::a_budget_the_stage_runs_is_told_the_machine_is_reserved";
         listed(
             root.path(),
-            &format!("atomos-ci\tlib/atomos_ci\t{stand_in}\twhy\n"),
+            &absolute("stand-in", &format!("atomos-ci/lib/atomos_ci/{stand_in}")),
         );
         let mut said = Vec::new();
         let mut windows = 0;
@@ -597,10 +659,13 @@ mod tests {
         );
         listed(
             root.path(),
-            "atomos-ci\ttest/false\tthe_work\twhy\n\
-             atomos-ci\ttest/gone\tthe_work\twhy\n\
-             atomos-ci\ttest/none\tthe_work\twhy\n\
-             atomos-ci\tlib/atomos_ci\tno_such_test\twhy\n",
+            &[
+                absolute("false", "atomos-ci/test/false/the_work"),
+                absolute("gone", "atomos-ci/test/gone/the_work"),
+                absolute("none", "atomos-ci/test/none/the_work"),
+                absolute("unlisted", "atomos-ci/lib/atomos_ci/no_such_test"),
+            ]
+            .concat(),
         );
         let mut said = Vec::new();
         let failed = ran(
@@ -624,8 +689,7 @@ mod tests {
         assert!(failures[1].contains("could not be started"), "{why}");
         assert_eq!(
             failures[2],
-            "atomos-ci test/none is no test program cargo built: ci/absolute-budgets.tsv names \
-             the_work"
+            "atomos-ci test/none is no test program cargo built: ci/budgets.tsv names the_work"
         );
         assert!(failures[3].starts_with(
             "atomos-ci lib/atomos_ci no_such_test was not judged: its program ran no such test"
@@ -645,7 +709,10 @@ mod tests {
             krate: "atomos-ci".to_owned(),
             target: "test/false".to_owned(),
         }];
-        listed(root.path(), "atomos-ci\ttest/false\tthe_work\twhy\n");
+        listed(
+            root.path(),
+            &absolute("false", "atomos-ci/test/false/the_work"),
+        );
         let mut windows = 0;
         let busy_later = ran(
             root.path(),
