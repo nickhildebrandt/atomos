@@ -846,6 +846,6 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     );
     says(&supplicant, "without-the-deny: s \"info\"");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }

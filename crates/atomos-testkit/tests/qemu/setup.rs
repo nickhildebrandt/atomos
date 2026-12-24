@@ -117,7 +117,7 @@ fn probed_the_tpm(at: &Path, disk: &Path, chosen: Option<&str>) -> String {
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     assert!(
         said.contains("PROBE done"),
         "the guest did not reach the end of its probe:\n{said}"

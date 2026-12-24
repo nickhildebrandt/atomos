@@ -6,9 +6,13 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests"
+description = "The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the one launch that starts a described machine and its TPM, for `atomos test` and the acceptance tests"
 
 [dependencies]
+# A program's end heard on a descriptor of its process, and the descriptor
+# polled until it is or the patience is spent (`launch`).
+atomos-syscall = { workspace = true }
+atomos-syscall-process = { workspace = true }
 # A card's hardware address said as its six octets in hexadecimal: the one
 # encoder of the workspace's (decision 0053).
 hex = { workspace = true }
@@ -18,6 +22,9 @@ thiserror = { workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# A process to stand for QEMU, started as a test starts a program, and the
+# categories of a program's own time a machine's launch is given.
+atomos-testkit = { workspace = true }
 # Stores of any variables, read back as they were laid out.
 proptest = { workspace = true }
 # A directory of a test's own, for a TPM's state and socket.

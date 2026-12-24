@@ -3,26 +3,34 @@
 //! The hypervisor a machine under test runs on: where Debian installs QEMU
 //! and its firmware, the [`machine`] described once and told to QEMU, the
 //! [`variables`] its firmware starts with, the [`tpm`] every machine has,
-//! the [`monitor`] it is asked over, QMP, and the [`directory`] it is
-//! started in, which its sockets are named in.
+//! the [`monitor`] it is asked over, QMP, the [`directory`] it is started
+//! in, which its sockets are named in, and its [`launch`]: the machine
+//! started, with its TPM.
 //!
 //! ## Why it is a crate of its own
 //!
-//! Two sides start a machine on it and they do not know each other:
-//! `atomos test`, under the ninth granted exception (§15.9), and the
-//! acceptance tests' harness, `atomos-testkit`. The product may not link the
-//! harness (§5d rule 3), so what both need is the product's, here, and the
-//! harness uses it. It depends on nothing of this project.
+//! Two sides start a machine and they do not know each other: `atomos
+//! test`, under the ninth granted exception (§15.9), and the acceptance
+//! tests' harness, `atomos-testkit`. The product may not link the harness
+//! (§5d rule 3), so what both need is the product's, here, and the harness
+//! uses it.
 //!
-//! It starts nothing: the one file that starts QEMU and its TPM for `atomos
-//! test` is `atomos-cli`'s, and the harness's driver is the harness's. Both
-//! start them by the absolute paths here and never along `PATH`, and both
-//! tell QEMU what a machine is by [`machine::Machine::arguments`] alone --
-//! the one place in the project QEMU's options are written.
+//! ## What it starts, and why here
+//!
+//! [`launch`] is the one file of the product that starts QEMU, `swtpm` and
+//! `swtpm_setup` (§15.9), by the absolute paths here and never along
+//! `PATH`, telling QEMU what a machine is by [`machine::Machine::arguments`]
+//! alone -- the one place in the project QEMU's options are written. Both
+//! sides start their machines through it, so that a machine is started one
+//! way: its TPM as fresh as its disk, what QEMU says in the machine's own
+//! log, every wait by the caller's measure. What a side does with a machine
+//! once it runs -- `atomos test`'s rounds, the harness's screens and keys --
+//! is that side's.
 
 #![forbid(unsafe_code)]
 
 pub mod directory;
+pub mod launch;
 pub mod machine;
 pub mod monitor;
 pub mod tpm;

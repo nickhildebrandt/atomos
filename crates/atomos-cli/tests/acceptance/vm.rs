@@ -287,7 +287,7 @@ pub(crate) fn broken_again(
     );
     // As its holding boot is held: every claim, every unit.
     broke_as_it_should_on(
-        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
+        &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario)),
         untrue,
         unbreakable,
     );
@@ -491,13 +491,13 @@ pub(crate) fn written_raw_and_booted(at: &Path, sector: atomos_image::sector::Si
     );
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     it_handed_over(&said);
     created_on_its_member(&said, "data", &disk, "/dev/vda");
     every_claim_it_makes_about_itself(&said, &[], 30);
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{}: {why}", disk.display()));
 }
 

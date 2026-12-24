@@ -284,14 +284,12 @@ pub(crate) fn timed_by_fences(said: &str) {
 /// that hangs, at its liveness bound, `Timeout::Boot`, saying the guest's
 /// whole journal as its console carried it.
 pub(crate) fn served(machine: &Machine) -> Duration {
-    atomos_testkit::timed::reached(|| machine.said(), SERVING, Timeout::Boot).unwrap_or_else(
-        |unreached| {
-            panic!(
-                "the compositor never served on the screen: {}",
-                atomos_error::said(&*unreached)
-            )
-        },
-    )
+    atomos_testkit::timed::reached(machine, SERVING, Timeout::Boot).unwrap_or_else(|unreached| {
+        panic!(
+            "the compositor never served on the screen: {}",
+            atomos_error::said(&*unreached)
+        )
+    })
 }
 
 /// What a measurement's `times` say, each by the nearest rank: how many,
@@ -1005,7 +1003,7 @@ pub(crate) fn a_stopped_session_leaves_its_handover_frame(
         "kill -TERM \"$(systemctl show -p MainPID --value atomos-desktop.service)\"",
         "the compositor asked to stop",
     );
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
+    let said = plain(&machine.waiting_for(Timeout::Boot, |said| {
         let said = plain(said);
         said.contains(LEFT) || said.contains(NOT_LEFT)
     }));
@@ -1874,7 +1872,7 @@ fn until_answered(machine: &Machine, (name, since): (&str, usize), lines: &[&str
             .find(|line| line.contains(&tag) && lines.iter().any(|wanted| line.contains(wanted)))
             .map(str::to_owned)
     };
-    let said = machine.waiting_for(Timeout::Start.duration(), |said| answered(said).is_some());
+    let said = machine.waiting_for(Timeout::Start, |said| answered(said).is_some());
     let line = answered(&said)
         .unwrap_or_else(|| panic!("{name} said none of {lines:?}:\n{}", tail(&plain(&said))));
     println!("{line}");

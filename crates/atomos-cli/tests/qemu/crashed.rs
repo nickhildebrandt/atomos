@@ -134,9 +134,7 @@ fn panicked(machine: &Machine, port: u16, root: &Path, boots: usize) -> String {
              </dev/null >/dev/null 2>&1 &"
         ),
     );
-    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
-        said.matches(ROUND).count() >= boots
-    });
+    let said = machine.waiting_for(Timeout::Boot, |said| said.matches(ROUND).count() >= boots);
     // A panic for each start after the first: the machine started again
     // because it panicked, not for another reason.
     assert!(

@@ -178,7 +178,7 @@ fn root_probing_the_count(parts: &Parts) -> Vec<u8> {
 /// one way to choose it there: `LoaderEntryOneShot` names the system's.
 fn started(at: &Path, disk: &Path, act: &str, setup: bool) -> String {
     let mut machine = starting(at, disk, act, setup);
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     // The evidence, whole, in the run's log as well as in a failure's.
     eprintln!("{said}");
     assert!(
@@ -378,7 +378,7 @@ fn setup_started_while_a_version_is_on_trial_gives_back_its_try_and_the_version_
     // rather than start again.
     let at = at.join("setup-stopped");
     let machine = starting(&at, &disk, "none", true);
-    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot.duration()));
+    let said = plain(&machine.until_any(&["reboot: System halted"], Timeout::Boot));
     eprintln!("{said}");
     assert!(
         said.contains("atomos-init: cannot start this system."),

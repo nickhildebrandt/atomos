@@ -481,13 +481,9 @@ pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
     // The compositor's lines of the refusal said since the chord, watched
     // for on the console -- where the test image's journal is forwarded --
     // until there is one.
-    let said = plain(
-        &kiosk
-            .machine
-            .waiting_for(Timeout::Answer.duration(), |said| {
-                plain(said).matches(NO_SWITCH).count() > refused_before
-            }),
-    );
+    let said = plain(&kiosk.machine.waiting_for(Timeout::Answer, |said| {
+        plain(said).matches(NO_SWITCH).count() > refused_before
+    }));
     let refused = said
         .lines()
         .filter(|line| line.contains(NO_SWITCH))
@@ -774,11 +770,7 @@ pub(crate) fn the_screen_blanks_and_wakes(kiosk: &OneProgram, before: &Running) 
 /// machine makes about itself held -- the kiosk's among them, what the
 /// compositor is handed of its screen too.
 pub(crate) fn it_came_up(kiosk: &OneProgram) {
-    let said = plain(
-        &kiosk
-            .machine
-            .until(&["TESTD summary"], Timeout::Boot.duration()),
-    );
+    let said = plain(&kiosk.machine.until(&["TESTD summary"], Timeout::Boot));
     it_handed_over(&said);
     let failures: Vec<&str> = said
         .lines()

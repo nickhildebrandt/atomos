@@ -1445,6 +1445,8 @@ dependencies = [
 name = "atomos-qemu"
 version = "0.1.0"
 dependencies = [
+ "atomos-syscall",
+ "atomos-syscall-process",
  "hex",
  "thiserror",
 ]

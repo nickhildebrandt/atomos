@@ -39,7 +39,7 @@
 //!
 //! The harness is the one crate of the atomos Desktop that starts programs,
 //! the compositor at the path Debian installs it, with an argument list and
-//! an environment written whole -- as `atomos-testkit` starts QEMU (§3). It
+//! an environment written whole -- as `atomos-qemu`'s launch starts QEMU (§3). It
 //! is started under util-linux's `setpriv --pdeathsig KILL`, so that a
 //! harness killed past its deadline leaves no compositor running behind it,
 //! and is killed when the harness lets go of it in any other way.

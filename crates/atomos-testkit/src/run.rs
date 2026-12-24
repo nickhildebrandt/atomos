@@ -890,10 +890,29 @@ impl Bound {
     }
 }
 
+/// A machine's launch given a category of its waited program's own time
+/// ([`atomos_qemu::launch`]): `swtpm_setup` manufacturing a TPM, QEMU
+/// opening a line, a machine's end or what it says, each bounded by its
+/// [`Bound`] -- the launch says how each is heard.
+impl atomos_qemu::launch::Patience for Timeout {
+    fn begun(&self, process: u32) -> Box<dyn atomos_qemu::launch::Waiting> {
+        Box::new(Bound::new(process, *self))
+    }
+}
+
+/// A [`Bound`] as a machine's launch asks it: the rest of its wait, or how
+/// the program overran it.
+impl atomos_qemu::launch::Waiting for Bound {
+    fn rest(&self) -> Result<Duration, atomos_qemu::launch::Spent> {
+        Self::rest(self).map_err(|overrun| atomos_qemu::launch::Spent(Box::new(overrun)))
+    }
+}
+
 /// How the time went of a program that overran its bound: what it took by
 /// the clock, how much of that it waited for a processor, and what else it
 /// waited for as the kernel accounts it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, thiserror::Error)]
+#[error("{wall:?} by the clock, {queued:?} of it waiting for a processor, {accounting}")]
 pub struct Overrun {
     /// How long it was waited for by the clock.
     pub wall: Duration,
@@ -901,16 +920,6 @@ pub struct Overrun {
     pub queued: Duration,
     /// What else it waited for.
     pub accounting: Accounting,
-}
-
-impl std::fmt::Display for Overrun {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{:?} by the clock, {:?} of it waiting for a processor, {}",
-            self.wall, self.queued, self.accounting
-        )
-    }
 }
 
 /// What a program waited for besides a processor, as the kernel accounts it
@@ -1483,6 +1492,26 @@ mod tests {
         );
         let started = std::fs::read_to_string(&written).expect("written before it waited");
         assert_ended(started.trim_end());
+    }
+
+    #[test]
+    fn a_program_past_its_bound_that_leads_no_group_is_killed_alone() {
+        // Requirement: a program past its bound is killed, and a process
+        // group it does not lead -- the test's own -- is none of its, so
+        // none is signalled. Technique: partition -- a program leading no
+        // group, beside the one above leading its own. Oracle: its status,
+        // and this test still running to see it.
+        let mut child = crate::run::command("sleep")
+            .arg("60")
+            .spawn()
+            .expect("sleep runs");
+        let overran = ended_within(&child, Duration::ZERO).expect("waited for");
+        assert!(overran.is_err(), "ended within no time at all");
+        let status = child.wait().expect("its status");
+        assert_eq!(
+            std::os::unix::process::ExitStatusExt::signal(&status),
+            Some(9)
+        );
     }
 
     #[test]

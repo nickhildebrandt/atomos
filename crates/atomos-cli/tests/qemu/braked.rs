@@ -22,7 +22,7 @@ use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 /// `update.after`, and once its boot after was reported.
 fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
     let started = format!("atomos-init: the version is {}", update.after);
-    let said = machine.waiting_for(Timeout::Scenario.duration(), |said| {
+    let said = machine.waiting_for(Timeout::Scenario, |said| {
         after_the_last(&plain(said), &started).contains("TESTD summary")
     });
     let said = plain(&said);
@@ -44,10 +44,7 @@ fn pushed_and_blocked(update: &Updated, (machine, port): (&Machine, u16), versio
             && publication.contains("the velocity brake holds it"),
         "{publication}"
     );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
+    let blocked = plain(&machine.until(&["the velocity brake holds its acts"], Timeout::Answer));
     assert!(
         blocked.contains(&format!("{version}, signed by tester, is not written")),
         "{}",
@@ -76,7 +73,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    let said = until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    let said = until_said(&machine, "TESTD summary", Timeout::Boot);
     held_with_the_updater(&said, &["updates:slot"]);
     let (published, publication) = update.publishing(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
@@ -100,7 +97,7 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     );
     let mut machine = machine;
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     // The signer's approval alone: shown its acts, and short of four eyes.
     let first = update.approved(&at, ADMINISTRATOR_KEY.as_ref());
@@ -109,14 +106,14 @@ fn a_burst_of_administrators_is_blocked_until_four_eyes_release_it() {
     // it: four eyes are a second administrator's, and waiting is no
     // release.
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    until_said(&machine, "TESTD summary", Timeout::Boot);
     let again = pushed_and_blocked(&update, (&machine, port), &update.after);
     assert!(
         again.contains("stays blocked until approved"),
         "{}",
         tail(&again)
     );
-    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer.duration()));
+    let unreleased = plain(&machine.until(&["does not release it"], Timeout::Answer));
     assert!(
         unreleased.contains(&format!(
             "the approval offered for {} does not release it",
@@ -157,7 +154,7 @@ fn a_plan_approved_by_four_eyes_before_lets_a_burst_pass() {
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    until_said(&machine, "TESTD summary", Timeout::Boot);
     let (published, publication) = update.publishing_planned(port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
@@ -220,7 +217,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     };
     let update = updated_braked(&at, &braking);
     let Started { machine, port } = update.started(&at);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    until_said(&machine, "TESTD summary", Timeout::Boot);
     let publishing = update.publishing(port);
     let said = started_into_the_update(&machine, &update);
     assert!(
@@ -235,7 +232,7 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     assert!(published, "{publication}");
     let mut machine = machine;
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|unstopped| panic!("{unstopped:?}"));
     let (newest, image) = update.published_again();
     let ahead = std::time::SystemTime::now() + std::time::Duration::from_hours(48);
@@ -252,17 +249,14 @@ fn a_restart_with_the_wall_clock_set_forward_neither_resets_nor_shortens_the_cou
     .parse::<atomos_qemu::machine::Moment>()
     .expect("a moment of the clock's");
     let Started { machine, port } = update.started_clocked(&at, &base);
-    until_said(&machine, "TESTD summary", Timeout::Boot.duration());
+    until_said(&machine, "TESTD summary", Timeout::Boot);
     let (published, publication) = update.publishing_of(&image, port).ended(Timeout::Scenario);
     assert!(!published, "{publication}");
     assert!(
         publication.contains(&format!("flipped refused {newest}: ")),
         "{publication}"
     );
-    let blocked = plain(&machine.until(
-        &["the velocity brake holds its acts"],
-        Timeout::Answer.duration(),
-    ));
+    let blocked = plain(&machine.until(&["the velocity brake holds its acts"], Timeout::Answer));
     assert!(
         blocked.contains(&format!("{newest}, signed by tester, is not written")),
         "{}",

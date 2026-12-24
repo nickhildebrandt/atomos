@@ -16,11 +16,12 @@
 //! item invokes is read as part of it, wherever it is defined. A lift over a
 //! module whose code is another file's -- `mod shell;` under a lift, or in
 //! a file that lifts the lint for all it holds -- is found: that file is
-//! read with no lift, so the lift is to stand in it. And the tester's
-//! machine, `atomos-cli`'s `testing/qemu.rs`, starts the three programs
-//! §15.9 grants it and no other: each `Command::new` there is called with
-//! one of the constants `atomos-qemu` names them by, `QEMU`, `SWTPM` and
-//! `SWTPM_SETUP`, imported from it.
+//! read with no lift, so the lift is to stand in it. And the machine's
+//! launch, `atomos-qemu`'s `launch.rs`, starts the three programs §15.9
+//! grants it and no other: each `Command::new` there is called with one of
+//! the constants `atomos-qemu` names them by, `QEMU`, `SWTPM` and
+//! `SWTPM_SETUP`, each by its module (`crate::machine::QEMU`) -- a constant
+//! of another module by the same name is none of them.
 //!
 //! A path is read as the file's `use` declarations, `extern crate` renames
 //! and type aliases bring it in -- under another name, in a group, by a
@@ -78,15 +79,19 @@ const FOLLOWED: usize = 3;
 /// The most paths a name is read as through imports of imports.
 const READINGS: usize = 8;
 
-/// The tester's machine, the file §15.9 grants the start of its programs.
-const MACHINE: &str = "crates/atomos-cli/src/testing/qemu.rs";
+/// The machine's launch, the file §15.9 grants the start of its programs.
+const MACHINE: &str = "crates/atomos-qemu/src/launch.rs";
 
 /// The crate that names the machine's programs.
 const MACHINE_CRATE: &str = "atomos_qemu";
 
-/// The constants of the three programs it starts, as `atomos-qemu` names
-/// them: QEMU, the TPM's emulator and its manufacturer.
-const MACHINE_PROGRAMS: [&str; 3] = ["QEMU", "SWTPM", "SWTPM_SETUP"];
+/// The constants of the three programs it starts, each by its module of
+/// `atomos-qemu`'s: QEMU, the TPM's emulator and its manufacturer.
+const MACHINE_PROGRAMS: [[&str; 2]; 3] = [
+    ["machine", "QEMU"],
+    ["tpm", "SWTPM"],
+    ["tpm", "SWTPM_SETUP"],
+];
 
 /// The function the machine starts them through.
 const START: &str = "std::process::Command::new";
@@ -99,7 +104,7 @@ type Words = Vec<String>;
 pub(super) struct Covered {
     /// Every place where a lift names a function of the table whose row
     /// does not grant the file, or covers a module of another file -- or,
-    /// in the tester's machine, starts a program that is none of its three.
+    /// in the machine's launch, starts a program that is none of its three.
     pub(super) findings: Vec<Finding>,
     /// The lines of the table's rows whose function a lift of the file
     /// names, granted or not.
@@ -187,7 +192,7 @@ pub(super) fn covered(path: &str, bytes: &[u8], table: &Table) -> Covered {
                         "starts a program by {START} that is none of {}, the three \u{a7}15.9 \
                          grants this file: start one of them by the constant {MACHINE_CRATE} \
                          names it by",
-                        MACHINE_PROGRAMS.join(", ")
+                        MACHINE_PROGRAMS.map(|[_, program]| program).join(", ")
                     ),
                 );
             }
@@ -509,17 +514,21 @@ impl Paths {
     }
 
     /// The places of the machine's starts of one of its three programs:
-    /// each call whose argument is one of their constants, as
-    /// [`MACHINE_CRATE`] names it.
+    /// each call whose argument is one of their constants, by its module of
+    /// [`MACHINE_CRATE`]'s -- named from the crate's root, as the crate's
+    /// own files name it (`crate::machine::QEMU`) or another crate does
+    /// (`atomos_qemu::machine::QEMU`); a constant of another module by the
+    /// same name is none of them.
     fn started(&self, imports: &Imports) -> BTreeSet<(usize, usize)> {
         self.calls
             .iter()
             .filter(|(_, argument)| {
                 imports.read_as(argument).iter().any(|reading| {
-                    reading.first().map(String::as_str) == Some(MACHINE_CRATE)
-                        && reading
-                            .last()
-                            .is_some_and(|last| MACHINE_PROGRAMS.contains(&last.as_str()))
+                    let words: Vec<&str> = reading.iter().map(String::as_str).collect();
+                    words.split_first().is_some_and(|(root, path)| {
+                        [MACHINE_CRATE, "crate"].contains(root)
+                            && MACHINE_PROGRAMS.iter().any(|program| path == program)
+                    })
                 })
             })
             .map(|(place, _)| *place)

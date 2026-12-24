@@ -172,7 +172,7 @@ fn started(
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     let start = Start {
@@ -238,11 +238,11 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
 
     let mut back = started(machine, &members, "back", &[]);
     recorded.push(("zpool-status-x-healthy.txt", healed(&back)));
-    let healthy = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let healthy = plain(&back.machine.ask_again(Timeout::Scenario));
     back.kept("every claim asked again once it was resilvered", &healthy);
     every_claim_it_makes_about_itself(&healthy, &[], 20);
     filled_by_hand(&back);
-    let filled = back.machine.filled(Timeout::Scenario.duration());
+    let filled = back.machine.filled(Timeout::Scenario);
     back.kept("the places filled", &filled);
     back.evidence("filled and emptied");
     for place in ["upper", &format!("pool {POOL} at /srv")] {
@@ -254,7 +254,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         );
     }
     filled_through_its_own(&mut back);
-    let again = plain(&back.machine.ask_again(Timeout::Scenario.duration()));
+    let again = plain(&back.machine.ask_again(Timeout::Scenario));
     back.kept("every claim asked again after it was emptied", &again);
     every_claim_it_makes_about_itself(&again, &[], 20);
     off(&mut back);
@@ -273,7 +273,7 @@ fn filled_through_its_own(start: &mut Start) {
         "umount /srv && echo UNMOUNTED",
     );
     assert!(unmounted.contains("UNMOUNTED"), "{unmounted}");
-    let filled = start.machine.filled(Timeout::Scenario.duration());
+    let filled = start.machine.filled(Timeout::Scenario);
     start.kept("the pool filled through the daemon's own dataset", &filled);
     let made = format!("TESTD full pool {POOL} through {POOL}/atomos-full ");
     assert!(
@@ -338,7 +338,7 @@ fn filled_by_hand(start: &Start) {
 fn off(start: &mut Start) {
     start
         .machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
 }
 

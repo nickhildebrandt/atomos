@@ -37,6 +37,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use atomos_qemu::launch::Wall;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, described, plain, user_network, workspace};
 use atomos_testkit::run::Run;
@@ -466,7 +467,7 @@ fn boot_once(told: &Told, at: &Path, pristine: &Path, round: u32) {
     );
     let said = plain(&machine.until(
         &[END],
-        Timeout::Boot.duration() + Timeout::Scenario.duration(),
+        Wall(Timeout::Boot.duration() + Timeout::Scenario.duration()),
     ));
     let seen = began.elapsed();
     drop(machine);

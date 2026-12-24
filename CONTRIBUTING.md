@@ -1152,8 +1152,8 @@ can test.
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
 | `atomos-pppoe` | PPPoE and PPP, the protocol both ends of a provider's line speak (decision 0145): the codec of every layer and RFC 1661's option negotiation automaton with its timers, pure, written once for both |
 | `atomos-network-pppoe` | The atomos Network Manager's PPPoE client (M21.9, decision 0145): discovery, LCP, the method the owner's policy admits (A-7), IPCP for IPv4 alone, the line watched, renewed and dialled again -- a pure automaton on `atomos-pppoe` |
-| `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- test code, never shipped |
-| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, and QMP, the protocol it is asked over, for `atomos test` and the acceptance tests |
+| `atomos-provider-simulator` | The provider a machine under test dials, simulated: a PPPoE access concentrator and the world beyond it, on `atomos-pppoe`, run on the host by `atomos test` and the acceptance tests (Q-157) -- product code: `atomos test` ships it in `atomos`, and it is held to the product's rules |
+| `atomos-qemu` | The hypervisor a machine under test runs on: QEMU, its firmware and swtpm, where Debian installs them, the virtual PC described once and told to QEMU by one function, every machine's TPM, manufactured as a PC's, the firmware's variables with a project's Secure Boot certificate enrolled, QMP, the protocol it is asked over, and the one launch that starts a described machine and its TPM, for `atomos test` and the acceptance tests |
 | `atomos-journal` | An entry for the journal: its priority, its catalogue's message, its fields and its place, said by journald's native protocol and limited by its line; and the journal's files, read by one reader of their format, as systemd lays it out |
 | `atomos-error` | An error said whole, as one line, each cause under it once (§5d rule 39): the leaf every program's last word and the CI's driver share, which each names here |
 | `atomos-mounts` | The kernel's mount table, `/proc/self/mountinfo`, read by one pure parser for both sides of the workspace: each mount's identifier, device, the part of its file system it shows, place, options, type and source |
@@ -1778,8 +1778,12 @@ inherited from the workspace, each by the crate it is:
   description of a machine, by which it says what a card is plugged into
   to reach it. It is the world outside an image, simulated (§7): a test
   stands it in front of a network the image dials, and nothing it does
-  reaches into what it tests; no crate of the product depends on it.
-- `atomos-qemu` depends on nothing of this project. It is the machine
+  reaches into what it tests. `atomos test` stands it in front of an image
+  (Q-157), so `atomos` links it: it is product code, held to the product's
+  rules, though no image carries it.
+- `atomos-qemu` depends on `atomos-syscall` and `atomos-syscall-process`,
+  by which its launch hears a program's end on a descriptor of its
+  process, and on nothing else of this project. It is the machine
   a test starts an image on -- QEMU and its firmware, at the paths Debian
   installs them, the machine described once (`machine`: its processors,
   memory, disks -- each in the logical block it answers in, in bytes, as
@@ -1787,8 +1791,9 @@ inherited from the workspace, each by the crate it is:
   cards, slots and identity) and told to QEMU by one
   function, the variables that firmware starts with, a project's db
   certificate enrolled in them (roadmap M0.47), and QMP, which a machine's
-  buttons and cables are worked over -- and two sides start one: `atomos
-  test` (§15.9) and the harness. Neither writes a word of QEMU's command
+  buttons and cables are worked over -- and its launch (`launch`), the one
+  place that starts a machine and its TPM (§15.9), by which two sides start
+  one: `atomos test` and the harness. Neither writes a word of QEMU's command
   line of its own, and nothing else in the project does: a switch or a
   provider a card is plugged into hands what the card is plugged into, as
   the description says it, and the description tells QEMU. The `contract`
@@ -2154,7 +2159,8 @@ inherited from the workspace, each by the crate it is:
   0263](docs/decisions/0263-the-hardware-test-harness.md)). No image carries
   it.
 - `atomos-testkit` is the exception that proves it: **it
-  holds the harness** — the QEMU driver and the pieces it boots — so it may
+  holds the harness** — the acceptance tests' driver of a machine, which
+  `atomos-qemu`'s launch starts, and the pieces it boots — so it may
   depend on the crates it boots, `atomos-image` to build one and `atomos-init`
   to put inside it, on `atomos-qemu`, which it boots them on, and on
   `atomos-journal`, as whose accepting loop the directory it serves a guest
@@ -4414,7 +4420,10 @@ the real world through one are roadmap M0.118's to move.
 The things outside the image are simulated by **our own software, written in
 Rust**: PPPoE, a DNS provider, external DHCP, and the traffic that
 exercises the firewall. Simulators are test code, never shipped, and §3's rule
-about external commands does not reach them.
+about external commands does not reach them -- but the provider `atomos test`
+stands in front of an image, `atomos-provider-simulator`, which ships in
+`atomos` with the command and is held to the product's rules, §3's among
+them.
 
 Two rules govern them, and the second is the one that gets forgotten:
 
@@ -5234,8 +5243,8 @@ requirements' ISO/IEC/IEEE 29148's and EARS's, the quality model ISO/IEC
     whose file lifts nothing -- a ledger's at the ledger's row --, and a path inside an item that lifts
     `disallowed_methods` that names a row's function the row does not grant
     the file (Clippy lifts a lint for all an attribute stands on, not for
-    one path: the path is read through the file's imports, and the tester's
-    machine is held to the three programs §15.9 names), and the ways around
+    one path: the path is read through the file's imports, and the
+    machine's launch is held to the three programs §15.9 names), and the ways around
     the refusals: a lift or
     lowering of the group that holds them (`clippy::style`, `clippy::all`,
     `warnings`), a lint named by a macro's variable, a Clippy configuration
@@ -9049,16 +9058,25 @@ when apt left:
 
    It does not widen: two commands, one hypervisor with its firmware and
    its TPM emulator with what manufactures it, one file --
-   `crates/atomos-cli/src/testing/qemu.rs`, which starts `QEMU`, `SWTPM` and
+   `crates/atomos-qemu/src/launch.rs`, which starts `QEMU`, `SWTPM` and
    `SWTPM_SETUP` and nothing else, as the `lint` stage's rule of §7a rule 17
    holds it: each `Command::new` the file's lifts name is called with one of
    the three constants -- whose
    paths, what QEMU is told of a machine and what `swtpm` and
    `swtpm_setup` are told of a TPM are named once, in `atomos-qemu`
-   (`machine::Machine::arguments`, `tpm`), by which the acceptance tests'
-   harness starts its machines too; and the command says what is
+   (`machine::Machine::arguments`, `tpm`); and the command says what is
    missing, and that KVM is, before it builds anything. No build starts
-   QEMU: an image is built without it.
+   QEMU: an image is built without it. The file is `atomos-qemu`'s, not
+   the command's, so that a machine is started one way (the
+   coordinator's 13.2 (a), 2026-12-22, D-20261222-2056-12, within the
+   owner's grant, no wider): the acceptance tests' harness starts its
+   machines by the same `launch`, and nothing else starts QEMU. Its TPM lives as long as the disk it starts from, one rule
+   read from the description (`launch::Life`): a machine of `atomos test`,
+   whose disk is thrown away, gets the fresh TPM this exception asks for;
+   the harness, which is development alone, may keep a machine's disk and
+   with it its TPM. Every program it starts is started with nothing of the
+   caller's environment but what it names, and what QEMU says goes to the
+   machine's own log.
 
 10. **Withdrawn** with the apps module (F12, 2026-12-08). An app's build
     command ran through a shell in the sandbox (Q-252); atomos builds no app
@@ -9283,8 +9301,7 @@ grants it. Until then, the rule applies.
 (§7a rule 17), whose grants the `lint` stage holds, carry exactly these
 entries and no others -- the sixteenth's is one file,
 `atomos-compositor/src/shell/supervisor.rs` -- and more that are test
-environment, never on a build path: `atomos-testkit/src/qemu/mod.rs` starts QEMU for the
-acceptance tests, `atomos-testkit/src/run.rs` runs a program a test runs
+environment, never on a build path: `atomos-testkit/src/run.rs` runs a program a test runs
 to its end -- `atomos` as a reader of the manual runs it -- and ends its
 process group at its deadline, `atomos-desktop-testkit/src/display.rs` starts, each
 under `setpriv --pdeathsig KILL` and by that one program, the headless

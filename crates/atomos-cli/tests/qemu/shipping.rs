@@ -102,7 +102,7 @@ fn a_machine_ships_its_journal_and_loses_no_line_while_its_receiver_is_away() {
 
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     let booted_after = booting.elapsed();
     it_handed_over(&said);

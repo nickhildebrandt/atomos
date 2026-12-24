@@ -78,7 +78,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
     )]
     std::thread::sleep(Duration::from_secs(1));
     machine.type_line(&own);
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     assert!(
         reported(&said)
             .iter()

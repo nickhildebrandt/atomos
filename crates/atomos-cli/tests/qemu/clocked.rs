@@ -929,7 +929,7 @@ fn saved_started(
             },
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
     let root = at.join("keys/ssh-root");
     root_logs_in(&machine, port, &root);
     (machine, port, root, said)
@@ -1048,7 +1048,7 @@ fn started_as_the_world(prober_at: &Path, configuration: &Path, ahead: Duration)
             ..described(prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1138,7 +1138,7 @@ fn saved_and_moved(
          {epoch} ns: the world was dated too early"
     );
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     (moved_to, moved, epoch)
 }
@@ -1435,7 +1435,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
             ..described(&prober_at)
         },
     );
-    let standing = prober.until(&["TESTD probing"], Timeout::Boot.duration());
+    let standing = prober.until(&["TESTD probing"], Timeout::Boot);
     assert!(
         standing.contains("TESTD probing"),
         "the prober did not stand on its wire:\n{}",
@@ -1466,7 +1466,7 @@ fn kept_by_the_world(servers: &str, off: Off) -> (String, SystemTime, (SystemTim
         },
     );
     let latest = SystemTime::now();
-    let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario.duration()));
+    let said = plain(&skewed.until(&["TESTD summary"], Timeout::Scenario));
     drop(skewed);
     // The world's time servers are atomos-time serve itself, its sockets
     // bound in the world's namespace -- at addresses only that namespace

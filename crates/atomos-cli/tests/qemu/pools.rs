@@ -79,7 +79,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                 },
             )
         });
-        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
+        let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot));
         it_handed_over(&said);
         let answers = reported(&said);
         for claim in [
@@ -114,7 +114,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         );
         assert!(read, "{sealed}");
         machine
-            .power_off(Timeout::Boot.duration())
+            .power_off(Timeout::Boot)
             .unwrap_or_else(|why| panic!("{why}"));
         (said, sealed.trim().to_owned())
     };

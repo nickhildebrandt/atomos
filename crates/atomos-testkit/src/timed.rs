@@ -20,15 +20,10 @@
 //! [measurement 0208]: ../../../docs/measurements/0208-the-desktop-s-time-to-serve.md
 
 use std::fmt;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use crate::contention::Contention;
 use crate::timeout::Timeout;
-
-/// How often a wait for a point of a boot reads what the machine said. The
-/// time it answers is the line's stamp, so how often it looks changes
-/// nothing of it, only how soon the test goes on.
-const LOOKED_EVERY: Duration = Duration::from_millis(500);
 
 /// The kernel's time a console line is stamped with, `[    7.075637] ...`.
 #[must_use]
@@ -138,58 +133,46 @@ fn slowest_said(said: &str) -> String {
     )
 }
 
-/// When a machine reached a point of its boot, by the kernel's clock: the
-/// stamp of the first stamped line holding `marker` in what `said` answers
-/// -- the machine's console, read again until the line is there, escape
-/// sequences taken out -- waited for at the most as long as the category
-/// `patience` says. A category and never a duration: the wait is a
-/// liveness bound, which ends a boot that hangs (§5d rule 35), never a
-/// bound on how long the boot took, which is a measurement (rule 45).
+/// When `machine` reached a point of its boot, by the kernel's clock: the
+/// stamp of the first stamped line holding `marker` in its console's whole
+/// lines, escape sequences taken out -- watched as every wait of the
+/// harness is ([`crate::qemu::Machine::waiting_for`]): until the line is
+/// there, its QEMU ended, it halted, or the category `patience` is over. A
+/// category and never a duration: the wait is a liveness bound, which ends
+/// a boot that hangs (§5d rule 35), never a bound on how long the boot
+/// took, which is a measurement (rule 45).
 ///
 /// # Errors
 ///
-/// [`Unreached`] where no such line is said within `patience`, holding all
-/// that was said and the load met then: boxed, as it carries a whole
-/// console.
+/// [`Unreached`] where no such line was said by then, holding all that was
+/// said and the load met then: boxed, as it carries a whole console.
 pub fn reached(
-    said: impl FnMut() -> String,
+    machine: &crate::qemu::Machine,
     marker: &str,
     patience: Timeout,
 ) -> Result<Duration, Box<Unreached>> {
-    reached_within(said, marker, patience.duration())
+    let mut at = None;
+    let said = machine.watch(&patience, |said| {
+        at = point(atomos_qemu::launch::whole_lines(said), marker);
+        at.is_some()
+    });
+    at.ok_or_else(|| {
+        Box::new(Unreached {
+            marker: marker.to_owned(),
+            patience: patience.duration(),
+            said: crate::qemu::plain(&said),
+            contention: Contention::now(),
+        })
+    })
 }
 
-/// [`reached`], waited for `patience`: a category's duration, or none at
-/// all in the tests of what a boot that hangs says.
-fn reached_within(
-    mut said: impl FnMut() -> String,
-    marker: &str,
-    patience: Duration,
-) -> Result<Duration, Box<Unreached>> {
-    let deadline = Instant::now() + patience;
-    loop {
-        let plain = crate::qemu::plain(&said());
-        if let Some(at) = plain
-            .lines()
-            .filter(|line| line.contains(marker))
-            .find_map(kernel_time)
-        {
-            return Ok(at);
-        }
-        if Instant::now() >= deadline {
-            return Err(Box::new(Unreached {
-                marker: marker.to_owned(),
-                patience,
-                said: plain,
-                contention: Contention::now(),
-            }));
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a poll of what the serial line said until its marker is in it; the event is the reader thread's word on a channel as it appends a line"
-        )]
-        std::thread::sleep(LOOKED_EVERY);
-    }
+/// The stamp of the first stamped line of `said` holding `marker`, escape
+/// sequences taken out.
+fn point(said: &str, marker: &str) -> Option<Duration> {
+    crate::qemu::plain(said)
+        .lines()
+        .filter(|line| line.contains(marker))
+        .find_map(kernel_time)
 }
 
 /// What a machine told `line` on its daemon's line -- `ask`, a round, or
@@ -208,7 +191,8 @@ pub fn unanswered(line: &str, patience: Duration, said: &str) -> String {
 mod tests {
     use std::time::Duration;
 
-    use super::{Stretch, kernel_time, reached, reached_within, slowest, unanswered};
+    use super::{Stretch, Unreached, kernel_time, point, slowest, unanswered};
+    use crate::contention::Contention;
     use crate::timeout::Timeout;
 
     /// The desktop's milestones in QA's first effect run of 2026-12-22, as
@@ -313,75 +297,55 @@ mod tests {
     }
 
     #[test]
-    fn a_point_is_reached_at_its_line_s_stamp_however_late_the_line_is_looked_for() {
-        // State transition: not yet said at the first look, said at the
-        // second. The time is the kernel's stamp of the line, whatever the
-        // host's clock said when it was read.
-        let mut looks = 0;
-        let reached_at = reached(
-            || {
-                looks += 1;
-                if looks == 1 { hung() } else { said() }
-            },
-            SERVING,
-            Timeout::Boot,
-        );
-        assert_eq!(reached_at, Ok(at(SERVED)));
-        assert_eq!(looks, 2);
-        // Already said at the first look: answered at once.
+    fn a_point_is_its_first_stamped_line_s_stamp_in_whole_lines() {
+        // Requirement: a point of a boot is the kernel's stamp of the first
+        // stamped line holding its marker, whenever it is looked for.
+        // Technique: partition -- not yet said, said, said on an unstamped
+        // line alone and with a stamped one after it. Oracle: the stamps of
+        // the console above.
+        assert_eq!(point(&hung(), SERVING), None);
+        assert_eq!(point(&said(), SERVING), Some(at(SERVED)));
         assert_eq!(
-            reached_within(said, "graphical.target - Graphical", Duration::ZERO),
-            Ok(at(GRAPHICAL))
+            point(&said(), "graphical.target - Graphical"),
+            Some(at(GRAPHICAL))
         );
-    }
-
-    #[test]
-    fn a_line_without_a_stamp_reaches_no_point_and_a_stamped_one_after_it_does() {
-        // Partition: the marker on an unstamped line alone, and with a
-        // stamped line after it.
         let unstamped = "env[611]: serving wayland-1 on DISPLAY-1\n";
-        let unreached = reached_within(|| unstamped.to_owned(), SERVING, Duration::ZERO)
-            .expect_err("no stamped line holds it");
-        assert_eq!(unreached.said, unstamped);
-        let then = format!("{unstamped}{SERVED}\n");
+        assert_eq!(point(unstamped, SERVING), None);
         assert_eq!(
-            reached_within(|| then.clone(), SERVING, Duration::ZERO),
-            Ok(at(SERVED))
+            point(&format!("{unstamped}{SERVED}\n"), SERVING),
+            Some(at(SERVED))
         );
     }
 
     #[test]
     fn a_boot_that_never_reaches_its_point_is_one_that_hangs_said_with_its_whole_console() {
-        // The breaker of the liveness bound: a compositor that never
-        // serves. What fails says the marker and the patience, where the
-        // boot was silent longest, the load, and every line the machine
-        // said, from the firmware's first.
-        let patience = Duration::ZERO;
-        let unreached = reached_within(hung, SERVING, patience).expect_err("it never serves");
-        assert_eq!(unreached.marker, SERVING);
-        assert_eq!(unreached.patience, patience);
-        assert_eq!(unreached.said, super::super::qemu::plain(&hung()));
-        assert!(unreached.said.starts_with("BdsDxe: starting Boot0001\n"));
-        assert!(unreached.said.ends_with(&format!("{GRAPHICAL}\n")));
+        // Requirement: the breaker of the liveness bound, a compositor that
+        // never serves, says the marker and the patience, where the boot
+        // was silent longest, the load, and every line the machine said,
+        // from the firmware's first. Technique: specification check of the
+        // failure, with and without two stamped lines. Oracle: its text.
+        let unreached = |said: &str| Unreached {
+            marker: SERVING.to_owned(),
+            patience: Timeout::Boot.duration(),
+            said: crate::qemu::plain(said),
+            contention: Contention::now(),
+        };
+        let hanging = unreached(&hung());
+        assert!(hanging.said.starts_with("BdsDxe: starting Boot0001\n"));
+        assert!(hanging.said.ends_with(&format!("{GRAPHICAL}\n")));
         assert_eq!(
-            atomos_error::said(&*unreached),
+            atomos_error::said(&hanging),
             format!(
-                "no line holding {SERVING:?} within 0ns of waiting for it: a boot that hangs, \
+                "no line holding {SERVING:?} within 300s of waiting for it: a boot that hangs, \
                  past its liveness bound\n\
                  its slowest stretch: 16.08 s, from {MACHINE_ID:?}\n  to {GRAPHICAL:?}\n\
                  the load it met: {}\n\
                  what it said, the journal on its console:\n{}",
-                unreached.contention, unreached.said
+                hanging.contention, hanging.said
             )
         );
         // A console with fewer than two stamped lines has no stretch to name.
-        let silent = reached_within(
-            || "BdsDxe: starting Boot0001\n".to_owned(),
-            SERVING,
-            patience,
-        )
-        .expect_err("it never serves");
-        let told = atomos_error::said(&*silent);
+        let told = atomos_error::said(&unreached("BdsDxe: starting Boot0001\n"));
         assert!(
             told.contains("\nits slowest stretch: no two lines of its console stamped\n"),
             "{told}"

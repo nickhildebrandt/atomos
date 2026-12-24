@@ -250,7 +250,7 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
     });
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
-        Timeout::Boot.duration(),
+        Timeout::Boot,
     ));
     it_handed_over(&said);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
@@ -275,7 +275,7 @@ fn started_and_asked(at: &Path, name: &str, tpm: &Path, known: &Path) -> (String
         .output()
         .expect("ssh runs; the effect stage checks that it is installed");
     machine
-        .power_off(Timeout::Boot.duration())
+        .power_off(Timeout::Boot)
         .unwrap_or_else(|why| panic!("{why}"));
     assert_eq!(keys.len(), 1, "one Ed25519 host key on {name}: {keys:?}");
     let client = String::from_utf8_lossy(&connected.stderr).into_owned();

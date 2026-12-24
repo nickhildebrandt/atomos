@@ -16,6 +16,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::expectations::OPERATORS_TEST;
+use atomos_qemu::launch::whole_lines;
 use atomos_test_world::answer::{Answer as Line, Speaker, Verdict};
 
 /// How a claim came out.
@@ -129,12 +130,11 @@ fn reason(said: Option<&Line>) -> String {
 }
 
 /// Whether a daemon has said its last line -- the image's summary, or the
-/// prober's -- and ended it. A log is read while it is written, and a line
-/// reaches it in more than one write: `TESTD summary 72` is a summary not yet
-/// said.
+/// prober's -- and ended it: in its whole lines
+/// ([`atomos_qemu::launch::whole_lines`]), as `TESTD summary 72` is a summary
+/// not yet said.
 pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().any(|line| {
+    whole_lines(said).lines().any(|line| {
         line.find(prefix)
             .is_some_and(|at| line[at + prefix.len()..].starts_with("summary "))
     })
@@ -144,8 +144,7 @@ pub(crate) fn summed_up(said: &str, prefix: &str) -> bool {
 /// for a claims file it could not open, `TESTD probed nothing` for wires the
 /// prober could not stand on. A last line as much as a summary is.
 pub(crate) fn could_not(said: &str, prefix: &str) -> Option<String> {
-    let whole = &said[..said.rfind('\n').map_or(0, |end| end + 1)];
-    whole.lines().find_map(|line| {
+    whole_lines(said).lines().find_map(|line| {
         let at = line.find(prefix)?;
         // A space after the word for the daemon's own claims, a tab for the
         // prober's: what follows is the reason either way.

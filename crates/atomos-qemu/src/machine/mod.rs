@@ -3,8 +3,8 @@
 //! The virtual PC a machine runs on outside its hardware, described once
 //! ([`Machine`]) and told to QEMU by one function ([`Machine::arguments`]):
 //! for `atomos test` and for the acceptance tests' harness alike, which
-//! each start QEMU themselves and neither says a word of its command line
-//! of its own. Nothing else in the project does: the `contract` stage
+//! each start a machine through [`crate::launch`] and neither says a word
+//! of its command line of its own. Nothing else in the project does: the `contract` stage
 //! refuses QEMU's options anywhere but in this module (CONTRIBUTING §5).
 //! The record and its values are here; where each device goes is
 //! `slots.rs`'s, what QEMU is told of it `arguments.rs`'s.
@@ -95,9 +95,10 @@
 //! need hold: an absolute one, as each side's is, or else one QEMU reads
 //! from the directory it is started in.
 //!
-//! It starts nothing and writes nothing: the side that starts QEMU writes
-//! the variable store, the bench's firmware table ([`bench_table`]) and the
-//! TPM's state where the record says they are, first.
+//! It starts nothing and writes nothing: [`crate::launch`] writes the
+//! bench's firmware table ([`bench_table`]) and the TPM's state where the
+//! record says they are, first, and the side that launches a machine its
+//! variable store.
 
 mod arguments;
 mod slots;
