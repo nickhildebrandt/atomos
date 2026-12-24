@@ -489,12 +489,14 @@ crates/atomos-settingsd/src/idle.rs	Duration::from_secs(150)	a phase's delay the
 crates/atomos-settingsd/src/idle.rs	Duration::from_mins(5)	a phase's delay the policy is expected to give: the lock at GNOME's idle delay
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(330)	a phase's delay the policy is expected to give: the blank thirty seconds after the lock
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(450)	a phase's delay the policy is expected to give: the warning at half the suspend's
-crates/atomos-settingsd/src/idle.rs	Duration::from_mins(15)	a phase's delay the policy is expected to give: GNOME's suspend after fifteen minutes
+crates/atomos-settingsd/src/idle.rs	Duration::from_mins(15)	a phase's delay the policy is expected to give: GNOME's suspend after fifteen minutes, and the lock delay's longest (decision 0340)
 crates/atomos-settingsd/src/idle.rs	Duration::from_mins(10)	an idle or suspend delay handed to the policy, and the delay it is expected to give
-crates/atomos-settingsd/src/idle.rs	Duration::from_secs(18)	an idle delay handed to the policy, whose half falls under the shortest dim
-crates/atomos-settingsd/src/idle.rs	Duration::from_secs(50)	an idle and suspend delay handed to the policy, the dim and the warning meeting
-crates/atomos-settingsd/src/idle.rs	Duration::from_secs(24)	an idle and suspend delay handed to the policy, the separation reaching back past the start
+crates/atomos-settingsd/src/idle.rs	Duration::from_secs(18)	a suspend delay handed to the policy, whose warning at half of it falls under the shortest warning
 crates/atomos-settingsd/src/idle.rs	Duration::from_secs(1)	the earliest warning the policy gives, which the property holds it to
+crates/atomos-settingsd/src/idle.rs	Duration::from_mins(1)	the lock delay's shortest, as the bound of decision 0340 makes a wanted delay of a minute or less, and a suspend at the same minute
+crates/atomos-settingsd/src/idle.rs	Duration::from_secs(61)	a wanted lock delay just above the bound's shortest, kept as it is
+crates/atomos-settingsd/src/idle.rs	Duration::from_mins(8)	a wanted lock delay within the bound, one of GNOME's choices, kept as it is
+crates/atomos-settingsd/src/idle.rs	Duration::from_secs(899)	a wanted lock delay just below the bound's longest, kept as it is
 crates/atomos-settingsd/tests/idling.rs	Duration::from_secs(30)	the blank's delay the compositor is expected to be asked for, thirty seconds after the lock
 crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(200)	the daemon's showing, handed to it shorter than the machine's fifteen seconds
 crates/atomos-settingsd/tests/common/machine.rs	Duration::from_millis(50)	the daemon's first wait before it asks the power service again, handed to it shorter than a minute

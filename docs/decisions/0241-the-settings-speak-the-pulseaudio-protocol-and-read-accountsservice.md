@@ -1,10 +1,12 @@
 # 0241 -- The Settings speak the PulseAudio protocol themselves, and read a person from accountsservice
 
-**Date:** 2026-12-21 · **Status:** accepted (decided in the block of
+**Date:** 2026-12-21 · **Status:** amended; accepted (decided in the block of
 roadmap M22.75, M22.78, M22.128 and M22.129 and reported; the
 accountsservice package on the desktop image is a question to the owner,
-below) · **Amends:** [0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
-· [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
+below; amended 2026-12-24 by decision 0340: the avatar chooser held back,
+pending the owner's ruling) ·
+**Amends:** [0217](0217-atomos-system-settings-and-its-page-to-service-map.md)
+· **Amended by:** [0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md) · [measurement 0172](../measurements/0172-the-settings-sound-client.md) ·
 Q-593, Q-483, Q-043 · roadmap M22.75, M22.78, M22.128, M22.129
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155):** "chrony today" and "chrony now" below are history: the time service keeps the clock on every machine, and its steerer alone clears the kernel's `STA_UNSYNC`, the signal this page reads.
@@ -199,4 +201,9 @@ lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   test or alert sounds in this slice: the port record lists them as
   departures and the roadmap as M22.137.
 - The Users page writes nothing; a picture chosen by the person waits for
-  the avatar chooser, roadmap M22.138.
+  the avatar chooser, roadmap M22.138. *(Amended 2026-12-24 by
+  [decision 0340](0340-the-settings-hold-what-a-person-changes-at-run-time.md):
+  users are shown and never changed in the Settings, so the chooser is
+  held back, its row dropped only when the owner rules so, and the page shows the picture accountsservice keeps, or
+  the initials; whether a person may still choose their own picture is
+  asked of the owner in the block's report.)*

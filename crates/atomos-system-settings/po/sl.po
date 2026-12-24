@@ -93,8 +93,8 @@ msgstr "Shortcut;Workspace;Window;Resize;Zoom;Contrast;Input;Source;Lock;Volume;
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr "Jezik, nastavitve časa in podrobnosti sistema"
+msgid "View information about your system"
+msgstr "Pregled podrobnosti sistema"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "naprava;sistem;podrobnosti;gostitelj;ime;pomnilnik;procesor;različica;privzeto;program;programje;operacijski;sistem;jezik;območje;področje;država;oblike;števila;eote;ura;časovni;pas;datum;lokacija;oddaljeno;namizje;rdp;vnc;ssh;"
@@ -102,8 +102,8 @@ msgstr "naprava;sistem;podrobnosti;gostitelj;ime;pomnilnik;procesor;različica;p
 msgid "Date & Time"
 msgstr "Datum in čas"
 
-msgid "Change the date and time, including time zone"
-msgstr "Spreminjanje sistemskega časa, datuma in časovnega območja"
+msgid "Time zone and clock settings"
+msgstr "Časovni pas in nastavitev ure"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Ura;Časovni pas;Mesto;"
@@ -111,8 +111,8 @@ msgstr "Ura;Časovni pas;Mesto;"
 msgid "Users"
 msgstr "Uporabniki"
 
-msgid "Add or remove users and change your password"
-msgstr "Upravljanje uporabnikov in spreminjanje gesel"
+msgid "Your Account"
+msgstr "Račun"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;prijava;ime;prstni odtis;podoba;Avatar;logo;logotip;obraz;geslo;starševski nadzor;zaslonski čas;omejitev;zaklepanje programov;uporaba;omejitev uporabe;otroci;otrok;mladostniki;mladostnik;"
@@ -120,8 +120,8 @@ msgstr "Login;prijava;ime;prstni odtis;podoba;Avatar;logo;logotip;obraz;geslo;st
 msgid "About"
 msgstr "O programu"
 
-msgid "View information about your system"
-msgstr "Pregled podrobnosti sistema"
+msgid "Hardware details and software versions"
+msgstr "Podrobnosti strojne opreme in različice programskega okolja"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "naprava;sistem;podrobnosti;podatki;ime gostitelja;gostitelj;pomnilnik;procesor;različica;privzeto;program:prednostno;cd;dvd;usb;zvok;slika;video;disk;odstrani;predstavnost;samodejni zagon;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
@@ -225,20 +225,11 @@ msgstr "Povezovanje je spodletelo"
 msgid "_Date &amp; Time"
 msgstr "_Datum in čas"
 
-msgid "Time zone and clock settings"
-msgstr "Časovni pas in nastavitev ure"
-
 msgid "_Users"
 msgstr "_Uporabniki"
 
-msgid "Add and remove accounts, change password"
-msgstr "Upravljanje računov uporabnikov in spreminjanje gesel"
-
 msgid "_About"
 msgstr "_O programu"
-
-msgid "Hardware details and software versions"
-msgstr "Podrobnosti strojne opreme in različice programskega okolja"
 
 msgid "Software Information"
 msgstr "Podrobnosti programske opreme"
