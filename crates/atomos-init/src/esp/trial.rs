@@ -388,6 +388,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_state_is_the_same_in_any_case_and_any_order_the_names_are_listed_in(
             row in 0..TABLE.len(),

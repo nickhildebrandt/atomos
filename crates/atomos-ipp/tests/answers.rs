@@ -317,6 +317,7 @@ fn an_attribute_said_to_have_no_value_is_read_as_absent_by_every_reader() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn an_answer_with_any_byte_changed_is_read_with_what_it_requires_or_refused(at in any::<prop::sample::Index>(), byte in any::<u8>()) {
         let mut described = answer(0, Tag::Printer, least(), &[]);

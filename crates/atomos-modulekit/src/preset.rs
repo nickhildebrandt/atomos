@@ -1480,6 +1480,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_linear_matcher_agrees_with_fnmatch_s_definition(
             pattern in "[\\[\\]!^ab?*-]{0,6}",

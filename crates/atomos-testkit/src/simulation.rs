@@ -758,6 +758,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(crate::properties::configuration())]
         /// Verifies: REQ-SIMULATION-1. Technique: property. Oracle: relation.
         #[test]
         fn a_seed_draws_the_same_schedule_every_time(seed in any::<u64>()) {

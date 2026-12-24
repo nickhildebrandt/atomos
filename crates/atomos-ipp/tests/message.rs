@@ -822,6 +822,7 @@ fn messages() -> impl Strategy<Value = Message> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_message_written_is_read_back_as_itself(message in messages()) {
         let bytes = message.bytes().expect("a message of the writer's own");

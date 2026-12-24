@@ -420,6 +420,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             /// Verifies: REQ-UNBOUND-1. Technique: property. Oracle: relation.
             #[test]
             fn any_name_is_one_argument_that_reads_back_as_itself(labels in labels()) {
