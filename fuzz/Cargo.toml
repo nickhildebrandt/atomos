@@ -425,8 +425,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # What an SSH server offers as the SSH auditor reads it (`read_ssh_offer`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # a desktop session's manual pages as its claims read them
-# (`read_manual_page`): the test daemon's library, which holds those
-# alone.
+# (`read_manual_page`), and libwayland's log of a client's messages as
+# `read-cost` reads it (`follow_wayland_log`): the test daemon's library,
+# which holds those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`), and a leak search and a list of open
@@ -1074,6 +1075,10 @@ path = "targets/open_quic_packet.rs"
 [[bin]]
 name = "read_sealed_object"
 path = "targets/read_sealed_object.rs"
+
+[[bin]]
+name = "follow_wayland_log"
+path = "targets/follow_wayland_log.rs"
 
 [[bin]]
 name = "read_vault"
