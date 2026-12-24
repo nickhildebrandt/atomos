@@ -67,8 +67,10 @@ When the build ends, its summary says what it built and how:
   how many connections at most, as
   [How a build fetches](how-a-build-fetches.md) explains.
 - Two sizes, because there are two things: the **root filesystem**, packed
-  as a squashfs compressed with zstd, and the **boot image**. Each size is
-  given as a person reads it and, in brackets, to the byte.
+  as a squashfs compressed with zstd for a slot of its own, and the **boot
+  image** that starts it. The boot image alone starts no machine: it reads
+  its system from a slot, which the installer writes. Each size is given as
+  a person reads it and, in brackets, to the byte.
 - The key the boot image is signed with, and how long the build took.
 - The **decisions** atomos took for the machine, each with its reason: the
   host name from the project, the time zone from the site, the clock's

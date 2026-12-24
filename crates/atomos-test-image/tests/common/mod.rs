@@ -13,6 +13,8 @@ use atomos_modulekit::rootfs::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
 pub(crate) const CAPABLE: &str = "CONFIG_SQUASHFS_ZSTD=y\n\
+                                  CONFIG_DM_VERITY=m\n\
+                                  CONFIG_DM_VERITY_FEC=y\n\
                                   # CONFIG_SOMETHING_ELSE is not set\n";
 
 /// The kernel's modules every image's initramfs carries, by their places
