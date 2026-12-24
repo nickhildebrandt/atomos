@@ -576,6 +576,37 @@ fn a_disk_of_a_machine_that_takes_updates_carries_the_manifest_beside_its_uki() 
         .expect("its ESP read back")
     };
     let esp = esp_of(system);
+    // Read as `atomos test` reads the disk it starts: the manifest the
+    // machine holds its hardware to (decision 0099), and none without it.
+    let proven = |system: disk::System<'_>| {
+        let layout = Layout {
+            sector: Size::Bytes512,
+            guid: guid(0),
+            esp: guid(1),
+            uki: &uki,
+            beside: &[],
+            system: Some(system),
+            data: Vec::new(),
+            whole: None,
+        };
+        let mut written = Vec::new();
+        disk::write(&layout, &mut written).expect("written");
+        atomos_image::read::from_reader(
+            std::io::Cursor::new(&written),
+            written.len() as u64,
+            std::path::Path::new("disk.qcow2"),
+        )
+        .expect("read back")
+        .proof
+    };
+    assert_eq!(proven(system).as_deref(), Some(proof.as_slice()));
+    assert_eq!(
+        proven(disk::System {
+            proof: None,
+            ..system
+        }),
+        None
+    );
     let file = |esp: &atomos_image::read::Esp, path: &str| {
         esp.files
             .iter()

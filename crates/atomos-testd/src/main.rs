@@ -58,6 +58,7 @@ mod hardware;
 mod horizon;
 mod ingress;
 mod journal;
+mod memory;
 mod nts;
 mod page;
 mod probe;
@@ -102,6 +103,10 @@ const REBOOTING: std::time::Duration = std::time::Duration::from_secs(30);
 
 /// Where the kernel says how full its connection table is, and how large.
 const TRACKED: &str = "/proc/sys/net/netfilter";
+
+/// Where this machine is read out: its connection table, and what each of
+/// its parts held at most.
+const READ_FROM: (&str, &memory::Machine<'static>) = (TRACKED, &memory::MACHINE);
 
 #[expect(
     clippy::print_stdout,
@@ -203,9 +208,10 @@ fn main() -> ExitCode {
         asked::Command::Full => full::fill_each(),
         // Which way out the world is reached by now (Q-272).
         asked::Command::Way(address) => way::tell(address),
-        // How full the connection table is, around a flood (measurement
-        // 0097).
-        asked::Command::Tracked => println!("{}", tracked::said(tracked::read(TRACKED))),
+        // What the machine holds: how full its connection table is, around
+        // a flood (measurement 0097), and what each part held at most, once
+        // a test asked everything of it (decision 0099).
+        asked::Command::ReadOut(readout) => println!("{}", read_out(readout, READ_FROM)),
         // One claim asked once, as the round asks it: what a link carries
         // while a way out is gone (Q-274).
         asked::Command::Ask(id) => asked_once(&claims, &id),
@@ -496,6 +502,16 @@ fn round(
     );
     evidence::said("the round");
     (held, failed)
+}
+
+/// What `readout` asks the machine for, said: how full the connection table
+/// under `netfilter` is, or what each part of `machine` held at most -- a
+/// line each.
+fn read_out(readout: asked::ReadOut, (netfilter, machine): (&str, &memory::Machine<'_>)) -> String {
+    match readout {
+        asked::ReadOut::Tracked => tracked::said(tracked::read(netfilter)),
+        asked::ReadOut::Memory => memory::told(machine).join("\n"),
+    }
 }
 
 /// The claim `id` asked once and said, or said to be none of the machine's.
@@ -985,5 +1001,49 @@ mod tests {
         }
         assert!(!super::told_failing("", "dns:validates"));
         assert!(!super::told_failing(" \n", "dns:validates"));
+    }
+
+    #[test]
+    fn a_readout_on_the_line_says_the_table_or_each_part_s_memory() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        std::fs::write(directory.path().join("nf_conntrack_count"), "3\n").expect("written");
+        std::fs::write(directory.path().join("nf_conntrack_max"), "131072\n").expect("written");
+        std::fs::write(directory.path().join("meminfo"), "MemTotal: 2 kB\n").expect("written");
+        std::fs::write(
+            directory.path().join("slabinfo"),
+            "slabinfo - version: 2.1\n# name\n",
+        )
+        .expect("written");
+        let at = |name: &str| directory.path().join(name).to_string_lossy().into_owned();
+        let (netfilter, meminfo, absent) = (at(""), at("meminfo"), at("no-zfs"));
+        let slabinfo = at("slabinfo");
+        let machine = crate::memory::Machine {
+            showing: &["printf", "Id=atomos-time.service\nMemoryPeak=4\n"],
+            arcstats: &absent,
+            meminfo: &meminfo,
+            slabinfo: &slabinfo,
+            root: &absent,
+            groups: &absent,
+        };
+        let read_out = |readout| super::read_out(readout, (&netfilter, &machine));
+        assert_eq!(
+            read_out(crate::asked::ReadOut::Tracked),
+            "TESTD tracked 3 131072"
+        );
+        // A root that says no memory blocks: said, and the rest read.
+        let memory = read_out(crate::asked::ReadOut::Memory);
+        assert!(
+            memory.starts_with(&format!(
+                "TESTD memory failed\t{absent}/sys/devices/system/memory"
+            )),
+            "{memory}"
+        );
+        assert!(
+            memory.ends_with(
+                "\nTESTD memory unit atomos-time.service 4\nTESTD memory meminfo MemTotal 2048\n\
+                 TESTD memory done"
+            ),
+            "{memory}"
+        );
     }
 }

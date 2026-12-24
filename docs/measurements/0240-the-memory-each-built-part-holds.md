@@ -1,0 +1,274 @@
+# 0240 -- The memory each built part of a machine holds
+
+**Date:** 2026-12-24
+**Question:** Until 2026-12-23 four parts atomos builds and ships counted
+nothing in an image's hardware requirements, each waiting for "a
+measurement" (decision 0099): the services of the networks a machine
+serves, the packet filter, ZFS, and the journal, the vault and the
+updater. The owner decided on 2026-12-23 that every makeshift in what
+atomos ships goes (makeshift C1-08). Beside them a machine ran in a
+gibibyte (Q-289), measured before any part counted its own, which held
+the parts a second time; the coordinator ruled on 2026-12-23 at 23:10
+that the rest of the machine is derived from the runs' own readouts
+instead, and the parts added to it by the phases they peak in. What does
+each part hold at most on a machine that runs it, and what does the rest
+of the machine hold beside them, so that the requirements count each by
+a measured number, and every acceptance run holds it to that number?
+**Answer:** **Measured in the gateway's, the pooled, the vaulted and the
+pushed acceptance runs: each part's units' peaks, and the rest of the
+machine as the memory given less what is available and what the parts
+hold -- each with a quarter to spare in whole mebibytes -- are what the
+requirements now count, and every one of those runs holds each part it
+shows, and the rest, to them.** The rest of the machine is the largest
+number: 620.3 MiB on the gateway, 776 MiB counted, in place of the
+gibibyte. Of the parts the keyring holds the most, 130.7 MiB, of it the
+128 MiB its key derivation asks for (Argon2id, `m=128 MiB`, every vault
+atomos makes), at a machine's start; the writer of a pushed version,
+which now settles what it writes and drops it from the kernel's cache
+every 8 MiB, holds 12.4 MiB beside the UKI it holds whole -- 35.2 MiB
+with a test's UKI, where it held 223.8 MiB before -- after it. Everything
+else is small: the XDP ingress program 22.7 MiB and 2.4 MiB for each
+network it is attached to, Unbound 21.3 MiB, Kea 8.4 MiB for each network
+it hands addresses out on, the updater 11.9 MiB, journald 11.4 MiB, the
+threat feeds 8.5 MiB, nftables 6.0 MiB, a push 5.3 MiB, ZFS's event
+daemon 4.3 MiB and each pool's creation and import 12.2 MiB, beside the
+ARC's floor, which OpenZFS keeps of the whole: a 32nd, read back as
+`c_min` exactly what the requirements derive.
+
+---
+
+## Input and hardware
+
+- **Machines:** the acceptance tests' own, booted by `cargo test -p
+  atomos-cli --features qemu --test qemu` through
+  `~/tcc/atomos-coordination/vm-qemu.sh`, each under QEMU's `pc` with KVM,
+  2048 MiB (2,147,483,648 bytes given, `MemTotal` 2,027,962,368), one
+  processor, OVMF with Secure Boot enforced and swtpm: the gateway of
+  `data/machines/gateway` with the prober on its four wires
+  (`a_prober_asks_a_gateway_what_only_its_networks_can_answer`), the pooled
+  machine of `data/machines/pooled`
+  (`pools::a_machine_with_a_pool_loads_the_openzfs_its_build_signed`), the
+  vaulted machine of `data/machines/vaulted` behind its provider
+  (`vault_opened::a_virtual_machine_opens_its_vault_from_its_hypervisor`),
+  and the machine `acceptance::slots` pushes a generation of versions to
+  (`pushed::a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first`).
+- **Hosts:** Azure build VMs `atomos-build3`, `-build10` and `-build13`,
+  shared with other lanes' gates; three passes of the four runs on
+  2026-12-24 -- the first from 00:22 to 01:01, the second from 01:05 to
+  02:00, and the third with the numbers set. The first pass's pooled run
+  did not build (the test changed under it as it started), and its pushed
+  run was before the writer settled the UKI it stages: neither counts.
+- **Image:** develop at `d338ac3132` (`refs/lanes/logoutrace-kn`) with
+  this change, Debian trixie's kernel 6.12 and systemd 257.13, OpenZFS
+  2.4.5.
+
+## Method
+
+Once a machine answered every claim -- the gateway once the prober asked
+everything of its networks, handing addresses out and resolving names
+through it -- the test tells its daemon `memory` on its line
+(docs/boot/testd.md), and the daemon says:
+
+- each unit systemd has loaded with its `MemoryPeak`, the most its control
+  group held since the unit started -- a oneshot's too, which systemd keeps
+  while the unit stays loaded -- and its `MemoryCurrent` (`systemctl show
+  --all --property=Id,MemoryPeak,MemoryCurrent,ControlGroup -- '*.service'
+  '*.slice' '*.scope'`; without `--all` a pattern lists the active units
+  alone);
+- for each unit whose control group holds anything, what of it the kernel
+  cannot take back, read from the group's `memory.stat`: `anon`, `shmem`
+  and `kernel` less `slab_reclaimable` -- its processes' memory, its
+  shared memory and the kernel's objects for it, not its cache;
+- each counter of OpenZFS's ARC (`/proc/spl/kstat/zfs/arcstats`);
+- the kernel's `/proc/meminfo`, and what each cache of its slab allocator
+  holds (`/proc/slabinfo`);
+- the memory the machine was given: its online memory blocks under
+  `/sys/devices/system/memory`, as the hardware is judged by them.
+
+A unit of a machine rebooted before it could be asked -- the writer of a
+pushed version, which the machine reboots after -- is read from the line
+systemd writes as the unit stops, which a test image's journal forwards
+to its console: `<unit>: Consumed 1.2s CPU time, 35.2M memory peak, ...`.
+systemd cuts that number to a tenth, so the test reads it as the most it
+stands for (35.2M as 35.3 MiB, rounded up to a byte). systemd writes the
+line at its default level only where a unit used a second of processor
+time, held 64 MiB, or read or wrote a mebibyte of a disk it counts; the
+writer's units count theirs (`IOAccounting=yes`), so each push says its
+line. Where a readout and a console both name a unit, the larger number
+stands for it, and a template's instances stand for the slice systemd
+keeps them in.
+
+**A part** counts what the kernel charges to its units' control groups:
+its processes' memory, the page cache of what they read and write, and
+the kernel objects they made -- nftables' sets and the ingress program's
+BPF maps, which the kernel charges to the process that made them. What a
+part held is, for each of its units, the largest peak any run of passes
+1 and 2 read of it, summed over its units, as if all held it at once; for
+the writer, which runs for one slot and then the other's at the next
+push, the larger of the two; for a part counted for each network or
+pool, the run whose units held the most for each, divided by as many as
+it had. So the number of a part is no one run's: a run's own sum is at
+most it.
+
+**The writer** holds the UKI it stages whole, to read the command line of
+the very bytes it verified: what it holds of that follows from the image,
+not from a measurement. Its number is its peak less the UKI of the run
+that measured it, 23,877,992 bytes, and the requirements count the
+image's own UKI beside its share (`Measured::share_with`).
+
+**The rest of the machine** is read once, at the readout: the memory
+given, less `MemAvailable`, less what every part that peaks while the
+machine runs holds then that is not available -- its units' groups'
+`anon`, `shmem` and `kernel` less `slab_reclaimable` -- and less as much
+of the test's own daemon (`atomos.slice`), which no machine atomos ships
+runs. A part that peaks in a phase of its own -- the keyring at the
+start, a push after it -- stays in the rest with what it holds then. Its
+number is the largest any machine showed.
+
+**The margin.** Each part's share, and the rest's, is its number with a
+quarter to spare, in whole mebibytes -- measurement 0193's margin over a
+measured peak, without its rounding to a power of two -- the keyring's
+key derivation and the writer's UKI exact, without one. A quarter because
+the numbers move between runs of one machine and between machines of one
+configuration: the rest of the gateway by 0.5 % between two passes (647.2
+and 650.4 MB), a unit's peak by a few hundred kilobytes; and the shares
+are summed and then asked for in quarters of a gibibyte (decision 0099),
+which adds up to 256 MiB more to a machine's minimum, never less. A
+smaller machine than these runs' holds less of the rest -- the kernel's
+page tables of its memory (`struct page`, 1.6 % of it) and the reserves
+it keeps for its watermarks grow with the memory -- so the rest measured
+on 2 GiB stands for every smaller machine as well.
+
+**Phases.** The parts add up where it is not known whether their peaks
+meet. The keyring, whose key derivation ends before the network's
+services start, and a push with its writer, which the machine runs only
+after the start, never meet: the requirements count the more of the two
+phases, not both (`Peaks`, `Phase`).
+
+Every line is printed under `READ shares <machine>:`, and each part judged
+under `READ shares <machine>: part`, with what it held and its share; the
+rest with what it was read from. Each run names the parts its machine
+runs, and fails where one of them showed no unit with a peak, or where a
+part or the rest held more than its share.
+
+## What each part held
+
+In bytes; what the requirements count each part by is it with a quarter
+to spare, in whole mebibytes.
+
+| Part | Units | Held, in bytes | Share, in MiB | Counted | Machine |
+| --- | --- | --- | --- | --- | --- |
+| the rest of the machine | every unit no part names, and the kernel | 650,407,576 | 776 | on every machine | gateway |
+| Unbound | `unbound.service` | 22,360,064 | 27 | where the machine forwards or serves names | gateway |
+| Kea | `system-atomos\x2dkea.slice` | 17,543,168 | 11 for each | for each of 2 networks it hands addresses out on | gateway |
+| the leases' names | `atomos-lease-names.service` | 5,779,456 | 7 | where it hands addresses out | gateway |
+| nftables | `nftables.service` | 6,316,032 | 8 | on every machine | gateway |
+| the ingress program | `atomos-ingress.service`, `atomos-ingress-assessment.service` | 23,810,048 | 29 | on a machine with a network it is attached to | vaulted |
+| the ingress program's attachments | `system-atomos\x2dingress.slice` | 2,465,792 | 3 for each | for each of 1 network it is attached to | vaulted |
+| the ingress program's clients | `atomos-ingress-clients.service` | 2,572,288 | 4 | where it limits DHCP | gateway |
+| the threat feeds | `atomos-feeds.service`, `atomos-feeds-load.service`, `atomos-feeds-sets.service` | 8,904,704 | 11 | where a feed is fetched | gateway |
+| ZFS's event daemon | `zfs-zed.service` | 4,558,848 | 6 | on a machine with a pool | pooled |
+| a pool's creation and import | `atomos-pool-create-data.service`, `atomos-pool-import-data.service` | 12,763,136 | 16 for each | for each of 1 pool | pooled |
+| the journal | `systemd-journald.service` | 11,972,608 | 15 | on every machine | pooled |
+| the keyring | `atomos-keyring.service` | 137,048,884 | 132 | where a vault opens, at the start; 134,217,728 of it exact; never beside a push, which waits for the start to end: the larger of the two phases counts, not both | pushed, from its console |
+| the updater | `atomos-update-floor.service`, `atomos-update-hardware.service`, `atomos-update-raise.service` | 12,478,055 | 15 | where a project publishes versions | vaulted, pooled, gateway |
+| a push | `system-atomos\x2dupdate\x2dreceive.slice`, `system-atomos\x2dupdate\x2dreboot.slice` | 5,557,453 | 7 | where administrators push versions, after the start, never beside the keyring's derivation: with the slot written, the larger of the two phases counts | pushed, pooled |
+| a slot written | `system-atomos\x2dupdate\x2dpush\x2da.slice`, `-b.slice` | 13,031,884 | 16 and the image's UKI | where administrators push versions, one slot at a time, after the start, never beside the keyring's derivation: with a push, the larger of the two phases counts | pushed, from its console |
+
+Each unit's peak, and the machine that showed it, where a part has more
+than one: the ingress program 21,352,448 and 2,457,600 (vaulted); the
+threat feeds' fetcher 3,534,848, loader 2,867,200 and sets 2,502,656
+(gateway); a pool's creation 4,464,640 and import 8,298,496 (pooled);
+the updater's floor 6,447,104 (vaulted), hardware 2,465,792 (pooled) and
+raise 3,565,159 (gateway); a push's receiver 3,460,301 (pushed) and
+reboot 2,097,152 (pooled). The writer of slot A and of slot B each held
+36,909,876 with a UKI of 23,877,992 bytes.
+
+The ARC, read on the pooled machine: `c_min` a 32nd of
+`memory_all_bytes`, which the run holds to the floor the requirements
+derive (`ARC_FLOOR`).
+
+## The rest of the machine
+
+| Machine | Pass | Given | Available | The parts while it runs | The test's own | The rest |
+| --- | --- | --- | --- | --- | --- | --- |
+| gateway | 1 | 2,147,483,648 | 1,458,507,776 | 31,532,576 | 10,218,248 | 647,225,048 |
+| gateway | 2 | 2,147,483,648 | 1,455,288,320 | 31,416,312 | 10,371,440 | 650,407,576 |
+| vaulted | 1 | 2,147,483,648 | 1,530,363,904 | 23,916,192 | 10,366,496 | 582,837,056 |
+| vaulted | 2 | 2,147,483,648 | 1,528,143,872 | 23,953,648 | 10,349,888 | 585,036,240 |
+| pooled | 2 | 2,147,483,648 | 1,644,167,168 | 3,724,768 | 10,161,920 | 489,429,792 |
+
+What it is, by the kernel's account of the gateway (pass 2): 119.5 MB of
+the 2 GiB given never reaches `MemTotal` -- the firmware's, the kernel's
+image and its page tables of the memory; of `MemTotal`, `MemAvailable`
+leaves out the reserves the kernel keeps free for its watermarks and the
+part of its reclaimable caches it does not count; and the kernel holds
+291.4 MiB as slab, 244.2 MiB of it it will not give back (`SUnreclaim`),
+42.8 MiB of `vmalloc` and 23.4 MiB of shared memory. Of the 291.4 MiB
+only 83.2 MiB is in a cache of the slab allocator (`/proc/slabinfo`: the
+overlay's and squashfs's inodes, 11.6 MiB each, `kmalloc-4k` 9.9 MiB,
+the radix tree's nodes 8.9 MiB and the dentries 8.7 MiB the largest);
+the other 208.2 MiB are allocations too large for a cache, which the
+kernel counts as unreclaimable slab and no readout here names. The
+vaulted machine holds 163.9 MiB of them, the pooled, which serves no
+network and runs no resolver, 28.7 MiB.
+
+## What each run judged
+
+Pass 3, from 02:27 to 03:17, with the code and the numbers as they stand.
+A run counted for each of what it is counted by says how many after its
+share. The vaulted run's one failure is no part's: the claim
+`traffic:encrypted` of its `atomos test` part -- names of `example.com`
+sent to 198.19.0.1 on tcp/53 in the clear -- which this change does not
+touch; every part of it, and the rest, held within its share before it.
+
+| Run | Exit | Parts judged, held of their share (bytes) |
+| --- | --- | --- |
+| gateway | 0 | the rest of the machine 651,860,632 of 813,694,976; Unbound 22,413,312 of 28,311,552; Kea 17,534,976 of 23,068,672 (2); the leases' names 5,738,496 of 7,340,032; nftables 6,328,320 of 8,388,608; the ingress program 23,793,664 of 30,408,704; the ingress program's attachments 6,037,504 of 12,582,912 (4); the ingress program's clients 2,576,384 of 4,194,304; the threat feeds 8,802,304 of 11,534,336; the journal 11,268,096 of 15,728,640; the keyring 137,027,584 of 138,412,032; the updater 12,457,575 of 15,728,640; a push 4,780,032 of 7,340,032; a slot written 2,617,344 of 37,746,536 |
+| pooled | 0 | the rest of the machine 490,144,968 of 813,694,976; nftables 5,021,696 of 8,388,608; the ingress program 23,805,952 of 30,408,704; the ingress program's attachments 2,473,984 of 3,145,728; ZFS's event daemon 4,993,024 of 6,291,456; a pool's creation and import 13,037,568 of 16,777,216; the journal 11,931,648 of 15,728,640; the keyring 137,023,488 of 138,412,032; the updater 12,090,573 of 15,728,640; a push 4,784,128 of 7,340,032; a slot written 2,613,248 of 37,668,200 |
+| vaulted | 101 | the rest of the machine 582,720,280 of 813,694,976; Unbound 22,200,320 of 28,311,552; nftables 5,844,992 of 8,388,608; the ingress program 23,818,240 of 30,408,704; the ingress program's attachments 2,490,368 of 3,145,728; the threat feeds 2,506,752 of 11,534,336; the journal 11,137,024 of 15,728,640; the keyring 137,027,584 of 138,412,032; the updater 12,465,767 of 15,728,640; a push 4,775,936 of 7,340,032; a slot written 2,625,536 of 37,702,504 |
+| pushed | 0 | the keyring 137,048,884 of 138,412,032; the updater 3,460,301 of 15,728,640; a push 3,460,301 of 7,340,032; a slot written 37,014,733 of 40,655,208 |
+
+## What it does not measure
+
+- **A larger configuration.** Each part was measured with what these
+  machines carry: two networks handed addresses, the two threat feeds of
+  the test world (`feodo`, `drop`) in nftables' sets, a pool of 2 GiB with
+  next to nothing in it. A machine with a hundred thousand entries in its
+  feeds holds more in nftables' sets; the acceptance runs that carry such a
+  configuration hold it to its share as soon as one is written.
+- **What the kernel holds outside its caches.** The gateway's kernel held
+  208.2 MiB, the vaulted's 163.9 MiB and the pooled's 28.7 MiB in
+  allocations too large for a cache of its slab allocator, which it will
+  not give back; it counts in the rest as it was read. Which of the gateway's parts makes the kernel hold it -- the
+  networks it serves, the resolver, the threat feeds' sets -- these
+  readouts cannot say, nor whether it grows with the time a machine runs:
+  each run reads it once, after its claims.
+- **Units no run has read.** The fallback for a boot that hangs never ran;
+  the clocks a push reads and the report of a push ran on the pushed
+  machine alone, below the console's mention, and were gone before a
+  readout. Each counts in its part's share from the first run that reads
+  it.
+- **Parts built after these runs, still open.** atomos's own clock keeper,
+  in chrony's place -- `atomos-time.service`, its steerer and its waiter on
+  every machine, `atomos-time-retain-journal.service` and its timer, which
+  keep the journal's records past a clock set forward, and
+  `atomos-time-serve.service` where a machine serves the time -- and
+  atomos's own metrics -- `atomos-node-metrics.service` and
+  the brake's and the threat feeds' instances -- landed after the runs of
+  2026-12-23. Until a run reads them they hold nothing of their own here:
+  each counts in the rest as it was read, with chrony in it, which every
+  acceptance run holds to its share; the next pass reads each as a part of
+  its own.
+
+## Conclusion
+
+Every part atomos builds counts in the requirements by what it was
+measured to hold, the rest of the machine beside them as it was measured
+-- nothing counted twice, nothing waits for a measurement
+(`atomos_config::requirements::MEASURED`) -- and every one of these
+acceptance runs reads it again and fails where a part or the rest held
+more than its share, or a part its machine runs showed no unit. The one
+wait left in the requirements is a part not built yet, on an open row of
+the roadmap a test holds open. The raw readouts of every pass are kept
+with the block's report (`requirementshares-captures`).
