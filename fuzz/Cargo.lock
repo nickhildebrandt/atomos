@@ -1756,6 +1756,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-graph",
  "atomos-json",
+ "hex",
  "serde",
  "thiserror",
 ]

@@ -23,6 +23,7 @@ use atomos_json::Value;
 use atomos_netlink::OperationalState;
 use atomos_netlink::route::{Congestion, KernelKind, KernelLink, KernelRoute, Observed};
 use atomos_network_manager::control::Fact;
+use atomos_network_manager::enumeration::{Controller, Enumeration};
 use atomos_network_manager::hosting::Engines;
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, Kernel, MAIN, Made, PROTOCOL, Subject, UNICAST};
@@ -47,8 +48,8 @@ use atomos_testkit::timeout::Timeout;
 
 use common::persons::wired_dock;
 use common::{
-    CARDS, EVERYTHING, Fake, Hosting, KERNEL, Keeping, Told, gateway, guarded_kernel, ip, leased,
-    lineage, name, namespaced, policy_table, prefix, server, shown, table,
+    CARDS, EVERYTHING, Enumerated, Fake, Hosting, KERNEL, Keeping, Told, gateway, guarded_kernel,
+    ip, leased, lineage, name, namespaced, policy_table, prefix, server, shown, table,
 };
 
 /// The gateway's intended state with its lease, on a machine in a
@@ -1114,6 +1115,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     devices: nowhere,
                     profiles: None,
                     engines: nowhere,
+                    sys: nowhere,
                 },
                 (
                     &mut Told::watched(Duration::from_millis(20)),
@@ -1163,6 +1165,7 @@ fn served_once() -> (u8, String) {
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
+            sys: &directory.path().join("sys"),
         },
         (
             &mut Told::watched(Duration::from_millis(20)),
@@ -1284,6 +1287,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             devices: &directory.path().join("devices"),
             profiles: None,
             engines: &directory.path().join("engines"),
+            sys: &directory.path().join("sys"),
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
@@ -1488,6 +1492,18 @@ fn a_card_plugged_in_after_the_service_is_ready_is_made_on_udev_s_event() {
                     keeper: &mut Keeping::default(),
                     profiles: None,
                     engines: &mut Engines::new(Box::new(Hosting::default()), []),
+                    // The card's controller on its bus, its driver's link
+                    // not made yet: a card coming.
+                    hardware: &mut Enumerated {
+                        enumeration: Enumeration {
+                            controllers: vec![Controller {
+                                slot: "0000:00:09.0".to_owned(),
+                                linked: false,
+                                driver: None,
+                            }],
+                        },
+                        asked: 0,
+                    },
                 },
                 &mut journal,
                 Some(2),
@@ -1603,6 +1619,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 devices: &directory.path().join("devices"),
                 profiles: None,
                 engines: &directory.path().join("engines"),
+                sys: &directory.path().join("sys"),
             };
             let model = kept_with_a_lease();
             let generation = model.generation;
@@ -1705,6 +1722,7 @@ fn a_radio_is_told_by_its_device_type_and_nothing_else() {
         multicast: true,
         promote_secondaries: None,
         port: None,
+        permanent: None,
     };
     let observed = Observed {
         links: vec![
@@ -1784,6 +1802,7 @@ fn a_restarted_service_keeps_what_a_profile_learnt_and_writes_nothing() {
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
+                sys: &directory.path().join("sys"),
             };
             let before = files(&profiles);
             let mut told = Told::watched(Duration::from_millis(20));
@@ -1862,6 +1881,7 @@ fn a_restart_rolls_back_the_checkpoint_it_finds_open_and_says_so() {
                 devices: &directory.path().join("devices"),
                 profiles: Some(&profiles),
                 engines: &directory.path().join("engines"),
+                sys: &directory.path().join("sys"),
             };
             let model = kept_with_a_lease();
             let retained = Retained {
