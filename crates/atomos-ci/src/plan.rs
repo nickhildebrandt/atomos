@@ -27,6 +27,7 @@ use atomos_conformance::Set;
 use crate::deps;
 use crate::machine::Machine;
 use crate::model::{Stage, Tier, kept_under, kept_word};
+use crate::partition::Part;
 
 /// A gibibyte, in bytes.
 pub const GIB: u64 = 1 << 30;
@@ -51,6 +52,9 @@ pub struct Asked {
     pub stages: Vec<Stage>,
     /// The arguments the one stage named was given: `commit <file>`.
     pub arguments: Vec<String>,
+    /// `--part <index>/<count>`: the effect stage, named alone, run as one
+    /// part of it ([`crate::partition`]).
+    pub part: Option<Part>,
 }
 
 /// What a job does.
@@ -272,6 +276,8 @@ pub struct Plan {
     /// The stages a whole run of the tier does not run, each with the
     /// tiers that do.
     pub left_out: Vec<Stage>,
+    /// The part of the effect stage it runs, where it runs one.
+    pub part: Option<Part>,
 }
 
 /// What a stage of the shell script needs of the machine in `tier`.
@@ -553,10 +559,23 @@ pub fn plan(asked: &Asked, machine: &Machine) -> Plan {
         machine: machine.clone(),
         jobs,
         left_out,
+        part: asked.part,
     }
 }
 
 impl Plan {
+    /// The name `stage`'s times are kept and judged under in this run's
+    /// history: its word, and a part's after it where the run is a part of
+    /// the stage (`effect 1/2`), whose time is the part's and never the
+    /// whole stage's.
+    #[must_use]
+    pub fn timed_as(&self, stage: Stage) -> String {
+        match self.part {
+            Some(part) => format!("{} {part}", stage.word()),
+            None => stage.word().to_owned(),
+        }
+    }
+
     /// The plan as `--plan` says it: the machine, each job with what it
     /// does, needs and why it runs, and what is left out -- the same text
     /// for the same plan, whatever the order anything was found in.
@@ -571,6 +590,15 @@ impl Plan {
             if self.strict { ", strict" } else { "" },
             kept_word(self.kept),
         );
+        if let Some(part) = self.part {
+            let _ = writeln!(
+                said,
+                "part {} of {} of the effect stage's tests, divided by {}",
+                part.index(),
+                part.count(),
+                crate::partition::TIMES
+            );
+        }
         let _ = writeln!(
             said,
             "on {} cores and {} of memory, {} kept for the machine",
@@ -797,6 +825,7 @@ mod tests {
             tier: None,
             stages: vec![Stage::Commit, Stage::Deps],
             arguments: vec!["message".to_owned()],
+            part: None,
         };
         let planned = plan(&asked, &machine(8, 16));
         assert_eq!(
@@ -1109,6 +1138,49 @@ mod tests {
         );
     }
 
+    // Requirement: M0.306, a part's plan says which part it runs and what
+    // divides it, and a plan of no part says none. Technique: partition,
+    // a part and none. Oracle: the plan's text.
+    #[test]
+    fn a_part_s_plan_says_its_part_and_what_divides_it() {
+        let machine = machine(48, 256);
+        let part = crate::partition::Part::new(2, 3).expect("a part");
+        let planned = plan(
+            &Asked {
+                stages: vec![Stage::Effect],
+                part: Some(part),
+                ..Asked::default()
+            },
+            &machine,
+        );
+        assert_eq!(planned.part, Some(part));
+        assert!(
+            planned.said().contains(
+                "\npart 2 of 3 of the effect stage's tests, divided by ci/effect-times.tsv\n"
+            ),
+            "{}",
+            planned.said()
+        );
+        let whole = plan(
+            &Asked {
+                stages: vec![Stage::Effect],
+                ..Asked::default()
+            },
+            &machine,
+        );
+        assert_eq!(whole.part, None);
+        // The machine's line follows the run's own at once.
+        assert!(
+            whole
+                .said()
+                .lines()
+                .nth(1)
+                .is_some_and(|line| line.starts_with("on 48 cores")),
+            "{}",
+            whole.said()
+        );
+    }
+
     #[test]
     fn sizes_are_said_in_gibibytes() {
         assert_eq!(gibibytes(16 * GIB), "16 GiB");
@@ -1148,7 +1220,7 @@ mod tests {
             cores in 1usize..128,
             memory in 1u64..512,
         ) {
-            let asked = Asked { strict, tier, stages: stages.clone(), arguments: Vec::new() };
+            let asked = Asked { strict, tier, stages: stages.clone(), arguments: Vec::new(), part: None };
             let first = plan(&asked, &machine(cores, memory));
             let second = plan(&asked, &machine(cores, memory));
             prop_assert_eq!(first.said(), second.said());

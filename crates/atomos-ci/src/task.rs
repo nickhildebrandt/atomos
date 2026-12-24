@@ -7,7 +7,11 @@
 //!   [--list] [stage ...]` -- the pipeline, as `ci/run-all.sh` always took
 //!   it, with the same stages, tiers and exit codes: 0 everything ran and
 //!   passed, 2 every job passed but something was skipped, 1 a job failed,
-//!   3 a usage error;
+//!   3 a usage error; `ci --part <index>/<count> effect`, one part of the
+//!   effect stage ([`crate::partition`]);
+//! - `cargo xtask parts select|verdict|times ...` -- a part's tests of a
+//!   target, the one verdict over the parts' runs, and the tests' times
+//!   written from a machine's history ([`crate::partition`]);
 //! - `cargo xtask judge <history> <tier>` and `judge --replay <history>
 //!   <tier>` -- the judge of times ([`crate::judge`]), on the clock;
 //! - `cargo xtask job <stage>/<name> [<argument>...]` -- the driver's own
@@ -157,6 +161,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "features" => crate::features::main(rest),
         "bench" => crate::bench::main(rest),
         "generate" => crate::generate::task(rest),
+        "parts" => crate::partition::main(rest),
         "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
@@ -176,6 +181,13 @@ fn usage() -> String {
          tasks:\n\
          \x20 ci [--strict] [--tier commit|feature|release] [--plan] [--list] [stage ...]\n\
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
+         \x20 ci --part <index>/<count> effect\n\
+         \x20                    one part of the effect stage, its tests divided by ci/effect-times.tsv\n\
+         \x20 parts select <index>/<count> <crate>/<target> <times>, parts verdict <run>...,\n\
+         \x20 parts times <history> <tier> <crate>/<target>...\n\
+         \x20                    a part's tests of a target, read from standard input; the one\n\
+         \x20                    verdict over the parts' runs (0, 2 with skips, 1); the times'\n\
+         \x20                    file written from a machine's history of the effect stage\n\
          \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
          \x20                    working tree, then cargo fmt\n\
          \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
@@ -397,6 +409,15 @@ pub enum Misused {
     /// `--tier` with nothing after it.
     #[error("--tier names no tier (expected commit, feature or release)")]
     NoTier,
+    /// `--part` with nothing after it.
+    #[error("--part names no part (expected <index>/<count>, as 1/2)")]
+    NoPart,
+    /// A part that is none.
+    #[error(transparent)]
+    Part(#[from] crate::partition::Unparted),
+    /// `--part` beside another stage than the effect stage, or none.
+    #[error("--part runs a part of the effect stage, named alone: ci --part 1/2 effect")]
+    Parted,
     /// An option that is none.
     #[error("unknown option: {0}")]
     Option(String),
@@ -448,6 +469,10 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
                 words.next();
                 asked.tier = Some(words.peek().ok_or(Misused::NoTier)?.parse::<Tier>()?);
             }
+            "--part" => {
+                words.next();
+                asked.part = Some(words.peek().ok_or(Misused::NoPart)?.parse()?);
+            }
             "--list" | "-l" | "--help" | "-h" => return Ok(Command::List),
             option if option.starts_with("--") => return Err(Misused::Option(option.to_owned())),
             _ => break,
@@ -460,6 +485,9 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
         // range: a typo in a second stage's name is a usage error, never an
         // argument that runs a shorter pipeline.
         if first.as_str() == Stage::Commit.word() && second.parse::<Stage>().is_err() {
+            if asked.part.is_some() {
+                return Err(Misused::Parted);
+            }
             asked.stages = vec![Stage::Commit];
             asked.arguments = rest[1..].iter().map(|word| (*word).clone()).collect();
             return Ok(if planned {
@@ -471,6 +499,10 @@ pub fn read_command(arguments: &[String]) -> Result<Command, Misused> {
     }
     for word in rest {
         asked.stages.push(word.parse::<Stage>()?);
+    }
+    // A part is the effect stage's alone: its tests are what is divided.
+    if asked.part.is_some() && asked.stages != [Stage::Effect] {
+        return Err(Misused::Parted);
     }
     Ok(if planned {
         Command::Plan(asked)
@@ -886,6 +918,7 @@ fn pipeline(
     if !hook {
         environment.extend(revision(&root)?);
     }
+    let opening = opened(&root, &plan, &mut environment)?;
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
@@ -901,6 +934,7 @@ fn pipeline(
             interrupted,
             keep_going: false,
             deadline: &deadline_of,
+            opening: opening.as_ref(),
         },
     )
     .map_err(Error::Run)?;
@@ -981,6 +1015,43 @@ fn held(root: &Path) -> Result<atomos_syscall_process::locked::Locked, Error> {
         crate::sweep::Unheld::Interrupted(signal) => Error::Interrupted(signal),
         other => Error::Unheld(other),
     })
+}
+
+/// What the run of `plan` at `root` opens its events with where it runs a
+/// part, which the verdict over the parts reads: the part, the revision
+/// `environment` states, the index Git names and whether the working tree
+/// is it, the tier and the jobs; the part told the jobs in `environment`.
+/// None where it runs no part.
+fn opened(
+    root: &Path,
+    plan: &Plan,
+    environment: &mut Vec<(String, String)>,
+) -> Result<Option<crate::partition::Opening>, Error> {
+    // Set in every run, empty where it runs no part, so that a variable
+    // left in the caller's environment never runs a whole stage as a part.
+    let Some(part) = plan.part else {
+        environment.push(("ATOMOS_CI_PART".to_owned(), String::new()));
+        return Ok(None);
+    };
+    environment.push(("ATOMOS_CI_PART".to_owned(), part.to_string()));
+    let (index, staged) = crate::partition::index_of(root)?;
+    Ok(Some(crate::partition::Opening {
+        part: part.index(),
+        of: part.count(),
+        revision: environment
+            .iter()
+            .find(|(name, _)| name == "ATOMOS_COMMIT")
+            .map(|(_, value)| value.clone())
+            .ok_or_else(|| Error::Unstated {
+                why: "ci/revision.py stated no ATOMOS_COMMIT, which a part's evidence names"
+                    .to_owned(),
+            })?,
+        index,
+        staged,
+        tier: plan.tier.word().to_owned(),
+        strict: plan.strict,
+        jobs: plan.jobs.iter().map(plan::Job::id).collect(),
+    }))
 }
 
 /// The revision the run builds (decision 0068): `ci/revision.py` computes
@@ -1997,6 +2068,50 @@ mod tests {
                 arguments: vec![".git/COMMIT_EDITMSG".to_owned()],
                 ..Asked::default()
             }))
+        );
+    }
+
+    // Requirement: M0.306, a part is one part of the effect stage, named
+    // alone. Technique: partition over where `--part` stands and what it
+    // names, its boundaries. Oracle: the brief's grammar, `ci --part i/n
+    // effect`.
+    #[test]
+    fn a_part_is_asked_of_the_effect_stage_alone() {
+        let part = |index, count| crate::partition::Part::new(index, count).expect("a part");
+        assert_eq!(
+            read(&["--part", "2/2", "effect"]),
+            Ok(Command::Run(Asked {
+                stages: vec![Stage::Effect],
+                part: Some(part(2, 2)),
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(
+            read(&["--plan", "--part", "1/16", "effect"]),
+            Ok(Command::Plan(Asked {
+                stages: vec![Stage::Effect],
+                part: Some(part(1, 16)),
+                ..Asked::default()
+            }))
+        );
+        assert_eq!(read(&["--part"]), Err(Misused::NoPart));
+        assert_eq!(
+            read(&["--part", "3/2", "effect"]),
+            Err(Misused::Part(crate::partition::Unparted("3/2".to_owned())))
+        );
+        // The whole tier, another stage, the effect stage beside another,
+        // and the commit stage with its arguments are no part.
+        for words in [
+            &["--part", "1/2"][..],
+            &["--part", "1/2", "coverage"],
+            &["--part", "1/2", "effect", "package"],
+            &["--part", "1/2", "commit", "HEAD~1..HEAD"],
+        ] {
+            assert_eq!(read(words), Err(Misused::Parted), "{words:?}");
+        }
+        assert_eq!(
+            atomos_error::said(&Misused::Parted),
+            "--part runs a part of the effect stage, named alone: ci --part 1/2 effect"
         );
     }
 

@@ -130,6 +130,7 @@ fn held(
             interrupted: &Arc::new(AtomicI32::new(0)),
             keep_going,
             deadline,
+            opening: None,
         },
     )
 }
