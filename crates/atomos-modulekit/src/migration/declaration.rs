@@ -1464,6 +1464,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-MIGRATIONS-2. Technique: property. Oracle: invariant.
         #[test]
         fn every_migration_that_constructs_keeps_rules_1_3_and_4(

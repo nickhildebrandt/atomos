@@ -370,6 +370,7 @@ fn bodies() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-10. Technique: property-based (idempotence).
     /// Oracle: metamorphic relation: the repair's choices written as a
     /// cross-reference table read as the same objects without repair, and

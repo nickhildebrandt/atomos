@@ -120,6 +120,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// A word is a colour's exactly where that colour's word is it.
         #[test]
         fn a_word_is_a_colour_s_exactly_where_it_is_that_colour_s_word(word in words()) {

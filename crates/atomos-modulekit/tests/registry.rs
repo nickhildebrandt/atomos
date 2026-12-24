@@ -1010,6 +1010,7 @@ fn distance(modules: &[Declared], roots: &[&'static str], to: &str) -> Option<us
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Requirement: a machine's modules are the least set containing what
     /// its configuration selects and closed under the needs on one machine
     /// (Q-464; the owner's 20:21 "comes with it"), the same however the

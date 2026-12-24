@@ -824,6 +824,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(crate::properties::configuration())]
         /// Blessing only writes (metamorphic, against the oracle of a run
         /// that does not bless): of the same picture and reference, a run
         /// that blesses says the count the plain run says, and writes the

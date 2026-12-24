@@ -657,6 +657,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever the journal held, the claim says its verdict with a
         /// reason, and never holds where one of Mesa's lines about a shader
         /// cache is among a compositor's.

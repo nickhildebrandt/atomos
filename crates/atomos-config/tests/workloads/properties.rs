@@ -127,6 +127,7 @@ fn has_twins(names: &[&str]) -> bool {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Technique: metamorphic testing -- the machines renamed and listed in
     /// another order, each placement's set written in another order, and
     /// every entry and the workload renamed. Oracle: §4.3's set in no order

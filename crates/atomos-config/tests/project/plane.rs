@@ -223,6 +223,7 @@ fn one_administrator_and_one_asked_to_be_one_make_no_managed_project() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PLANE-10. Technique: property. Oracle: specification.
     #[test]
     fn a_project_is_managed_exactly_when_a_reason_is_written(
@@ -386,6 +387,7 @@ fn a_desktop_session_then_an_unmirrored_pool_then_sleep_count_against_a_machine(
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PLANE-12. Technique: metamorphic. Oracle: specification.
     #[test]
     fn renaming_the_machines_moves_the_choice_with_its_facts(

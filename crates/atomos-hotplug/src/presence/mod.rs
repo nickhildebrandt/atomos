@@ -481,6 +481,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-PERIPHERAL-5, REQ-PERIPHERAL-17. Technique: property. Oracle: invariant.
         /// Over every order of signals: after the last that latches the
         /// session -- its `Lock`, or a sleep or a loss once it was seen --

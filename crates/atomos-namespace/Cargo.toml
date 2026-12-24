@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "One namespace for every name atomos coins (Q-417, decision 0319): atomos.ts13.de and its reverse, de.ts13.atomos, spelled once, the text of a name built from them as the program is compiled, and a reverse-domain name typed -- atomos's own within the namespace, a standard's naming its standard -- which a Varlink service serves and a program asks a bus for; a leaf on nothing"
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Every name of the grammar a suffix can make, and every string that
 # is not within the namespace (§7).
 proptest = { workspace = true }

@@ -2005,6 +2005,7 @@ fn an_object_of_the_locked_core_or_below_it_carries_the_mark() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-RESOURCE-13. Technique: property, every kind and every
     /// field's variants drawn. Oracle: relation (the round trip is the
     /// identity).

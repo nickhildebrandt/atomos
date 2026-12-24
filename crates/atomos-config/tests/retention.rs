@@ -546,6 +546,7 @@ fn every_machine_of_a_project_takes_its_one_period_for_the_journal() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Decision 0160: every consumer's window is held to its own kind's
     /// class -- taken exactly where it is no longer than that class's
     /// period. Technique: property over every kind, period and window;

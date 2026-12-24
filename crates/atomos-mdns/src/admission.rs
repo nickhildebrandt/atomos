@@ -160,6 +160,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: the address reached is one of the device's, taken
         /// by the admission, never an IPv6 link-local one, and IPv4 where
         /// any IPv4 address is taken (M12.75). Technique: property over any

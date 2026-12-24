@@ -1064,6 +1064,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a call carries, it is read or refused, never more:
         /// read only with names its method takes, refused naming a name it
         /// carries or its method takes.

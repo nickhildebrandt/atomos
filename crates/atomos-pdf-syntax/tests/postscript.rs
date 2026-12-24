@@ -1079,6 +1079,7 @@ fn written() -> impl Strategy<Value = Written> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-9. Technique: property-based (invariant). Oracle:
     /// invariant (any bytes are lexed without a panic; each token moves
     /// the offset forward, so there are at most as many tokens as bytes;
