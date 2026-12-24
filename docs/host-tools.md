@@ -52,7 +52,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libgl1-mesa-dri` | Debian 13's | tests | Mesa's drivers, llvmpipe among them (decision 0113) |
 | `libclang1-19` | Debian 13's | deps, tests | libclang, which bindgen reads Mesa's gbm.h with when atomos-graphics' declarations of libgbm are held to it (decision 0113), and OpenSSL's and Linux-PAM's headers with when the C libraries' bindings are generated again (decision 0261) |
 | `libclang-common-19-dev` | Debian 13's | tests | clang's own headers, stddef.h and stdint.h among them, which gbm.h includes when bindgen reads it (decision 0113) |
-| `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) |
+| `valgrind` | Debian 13's | tests | memcheck, which the graphics crate's foreign calls run under (decision 0113) and which, with its vgdb, counts what a long-running program keeps of repeated work (atomos_testkit::retained) |
 | `xkb-data` | Debian 13's | tests | XKB's data, which the compositor's keymaps are compiled from (block D-3) |
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
 | `locales` | Debian 13's | tests | glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9) |
