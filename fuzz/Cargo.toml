@@ -35,7 +35,9 @@ atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
 # atomos's own D-Bus broker, driven by what its connections send
 # (`drive_dbus_broker`).
 atomos-bus = { path = "../crates/atomos-bus" }
-# A root of the cache, and a step's references (`read_cache_root`).
+# A root of the cache, and a step's references (`read_cache_root`); a
+# manifest of the base's store and a record of its output index
+# (`read_cache_manifest`).
 atomos-cache = { path = "../crates/atomos-cache" }
 # CBOR, read once for the project (decision 0322): any item read, written
 # again in either form and read back (`read_cbor`).
@@ -1004,6 +1006,10 @@ path = "targets/read_threat_collection.rs"
 [[bin]]
 name = "read_cache_root"
 path = "targets/read_cache_root.rs"
+
+[[bin]]
+name = "read_cache_manifest"
+path = "targets/read_cache_manifest.rs"
 
 [[bin]]
 name = "read_world"
