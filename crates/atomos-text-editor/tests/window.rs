@@ -316,6 +316,16 @@ fn activate(widget: &impl IsA<gtk::Widget>, action: &str) {
     settled();
 }
 
+/// The banners over `page`'s text that are revealed, by their titles.
+fn revealed_banners(page: &Page) -> Vec<String> {
+    descendants(page.upcast_ref())
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<adw::Banner>().ok())
+        .filter(adw::Banner::is_revealed)
+        .map(|banner| banner.title().to_string())
+        .collect()
+}
+
 /// The window with a new document: drawn and named.
 fn new_window() {
     let window = window();

@@ -393,6 +393,7 @@ impl Session {
                 title: None,
                 uri: None,
                 stashed: now(),
+                remnant: false,
             });
             if listed.is_err() {
                 unlisted += 1;
@@ -464,12 +465,29 @@ impl Session {
         document
     }
 
-    /// The document of the draft `id`, of `file` where it has one,
-    /// followed.
+    /// The document of the draft `id`, of `file` where it has one, a
+    /// remnant where the list says its draft holds one, followed.
     fn restored_document(&self, id: &str, file: Option<&gio::File>) -> Document {
         let document = Document::restored(&self.drafts_directory(), id, file);
+        self.mark_listed_remnant(&document);
         self.follow(&document);
         document
+    }
+
+    /// Marks `document`, whose draft is read next, as the remnant the list
+    /// says its draft holds (see [`Document::remnant`]).
+    fn mark_listed_remnant(&self, document: &Document) {
+        let remnant = DraftId::from_str(&document.draft_id()).is_ok_and(|id| {
+            self.imp()
+                .state
+                .borrow()
+                .drafts
+                .get(&id)
+                .is_some_and(|draft| draft.remnant)
+        });
+        if remnant {
+            document.mark_remnant();
+        }
     }
 
     /// Reads `document`, which a draft restores, in `language` where one
@@ -512,11 +530,13 @@ impl Session {
                 recent.and_then(|recent| recent.cursor),
             )
         };
-        let document = match &draft {
-            Some(id) => Document::restored(&self.drafts_directory(), id.as_str(), Some(file)),
-            None => Document::for_file(&self.drafts_directory(), file),
+        let document = if let Some(id) = &draft {
+            self.restored_document(id.as_str(), Some(file))
+        } else {
+            let document = Document::for_file(&self.drafts_directory(), file);
+            self.follow(&document);
+            document
         };
-        self.follow(&document);
         if let Some(uri) = &uri {
             self.imp().state.borrow_mut().history.visit(uri, now());
         }
@@ -553,6 +573,11 @@ impl Session {
     /// Follows `document`: its draft written a moment after its text
     /// changes, and the session's list kept with its drafts.
     fn follow(&self, document: &Document) {
+        document.connect_remnant_notify(glib::clone!(
+            #[weak(rename_to = session)]
+            self,
+            move |document| session.remnant_changed(document)
+        ));
         let weak = self.downgrade();
         document.connect_changed(move |document| {
             if let Some(session) = weak.upgrade() {
@@ -588,8 +613,9 @@ impl Session {
     }
 
     /// `document` began or ended a read, during which its changes write no
-    /// draft. A read that ends with text due a draft -- standard input's,
-    /// held nowhere else, with what was typed into it meanwhile -- has it
+    /// draft. A read that ends with text due a draft -- held nowhere else:
+    /// standard input's, with what was typed into it meanwhile, or what was
+    /// typed into a page whose read found neither draft nor file -- has it
     /// queued, as a change would.
     fn reading_changed(&self, document: &Document) {
         if !document.loading() && document.needs_draft() && document.draft_due() {
@@ -683,6 +709,7 @@ impl Session {
                 .file()
                 .and_then(|file| Uri::from_str(&file.uri()).ok()),
             stashed: now(),
+            remnant: document.remnant(),
         };
         let listed = self.imp().state.borrow_mut().drafts.stash(draft);
         let mut unlisted = self.imp().unlisted.borrow_mut();
@@ -699,6 +726,19 @@ impl Session {
                 );
                 unlisted.insert(document.draft_id());
             }
+        }
+    }
+
+    /// `document` became a remnant, or is one no more: a draft the session
+    /// lists says so at the next write, so that a draft read back is what
+    /// its document was; one not listed yet is listed with it as it is
+    /// written.
+    fn remnant_changed(&self, document: &Document) {
+        let listed = DraftId::from_str(&document.draft_id())
+            .is_ok_and(|id| self.imp().state.borrow().drafts.get(&id).is_some());
+        if listed {
+            self.list_draft(document);
+            self.queue_write();
         }
     }
 
@@ -1528,6 +1568,7 @@ mod tests {
                 title: Title::from_str("Listed").ok(),
                 uri: None,
                 stashed: 100,
+                remnant: false,
             })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         state.history.visit(&uri("file:///seen.txt"), 200);
