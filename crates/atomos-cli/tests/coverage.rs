@@ -28,7 +28,7 @@ use common::{Workspace, copied};
 /// whether it succeeded, what it answered on standard output and what it
 /// said on standard error.
 fn coverage_shown(project: &Path, arguments: &[&str]) -> (bool, String, String) {
-    let out = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let out = common::atomos()
         .timeout(Timeout::Start)
         .args([
             "coverage".as_ref(),

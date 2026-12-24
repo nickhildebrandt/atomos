@@ -178,7 +178,8 @@ const CONFORMANT: &[(&str, &str)] = &[
     ),
     (
         "ci/cross-block-modules.tsv",
-        "# The modules of no one block.\n# kind: data\n# columns:\tpath\twhy\n",
+        "# The modules of no one block.\n# kind: data\n# columns:\tpath\twhy\n\
+         crates/atomos-config/src/expectations/unit_files.rs\tthe unit files a breaker lays\n",
     ),
     (
         "crates/atomos-config/src/schema/users.rs",
@@ -213,7 +214,7 @@ const CONFORMANT: &[(&str, &str)] = &[
          | `NoNewPrivileges` | `yes` | |\n",
     ),
     (
-        "crates/atomos-config/src/expectations/mod.rs",
+        "crates/atomos-config/src/expectations/unit_files.rs",
         "// SPDX-License-Identifier: Apache-2.0\n\n//! The expectations.\n\nconst UNIT: &str = \"[Unit]\\nDescription=a unit\\n\";\n",
     ),
     (
