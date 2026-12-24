@@ -111,6 +111,8 @@ pub struct Channel<T> {
 impl<T> EventSource for Channel<T> {
     type Event = Received<T>;
     type Ret = ();
+    /// Its ping's.
+    type Error = io::Error;
 
     fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
     where

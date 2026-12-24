@@ -8,6 +8,7 @@
 
 mod common;
 
+use std::convert::Infallible;
 use std::io::Write as _;
 use std::os::fd::AsFd as _;
 use std::os::linux::net::SocketAddrExt as _;
@@ -395,12 +396,15 @@ fn a_context_whose_waiting_client_another_holder_took_keeps_accepting() {
     let taken = accepting
         .event_loop
         .handle()
-        .insert_source(Generic::new(watched), move |(), kept: &mut Kept| {
-            if thief.accept().is_ok() {
-                kept.stolen += 1;
-            }
-            Ok(PostAction::Continue)
-        })
+        .insert_source(
+            Generic::<_, Infallible>::new(watched),
+            move |(), kept: &mut Kept| {
+                if thief.accept().is_ok() {
+                    kept.stolen += 1;
+                }
+                Ok(PostAction::Continue)
+            },
+        )
         .expect("the copy inserted");
     let _first = UnixStream::connect_addr(&sockets.address).expect("connected");
     accepting.turn();
@@ -411,7 +415,7 @@ fn a_context_whose_waiting_client_another_holder_took_keeps_accepting() {
     accepting
         .event_loop
         .handle()
-        .disable(taken)
+        .remove(taken)
         .expect("the copy taken out");
     let _second = UnixStream::connect_addr(&sockets.address).expect("connected");
     accepting.turn();

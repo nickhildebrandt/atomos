@@ -216,14 +216,17 @@ pub fn watch_questions<S: Screen + 'static>(
     let Some(descriptor) = session.questions_descriptor() else {
         return Ok(());
     };
-    handle.insert_source(Generic::new(descriptor?), |(), session: &mut Session<S>| {
-        session.read_questions();
-        // A connection given up is read no more.
-        Ok(if session.questions.is_some() {
-            PostAction::Continue
-        } else {
-            PostAction::Remove
-        })
-    })?;
+    handle.insert_source(
+        Generic::<_, std::convert::Infallible>::new(descriptor?),
+        |(), session: &mut Session<S>| {
+            session.read_questions();
+            // A connection given up is read no more.
+            Ok(if session.questions.is_some() {
+                PostAction::Continue
+            } else {
+                PostAction::Remove
+            })
+        },
+    )?;
     Ok(())
 }

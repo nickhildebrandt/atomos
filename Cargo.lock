@@ -789,6 +789,7 @@ dependencies = [
  "gtk4",
  "input",
  "libadwaita",
+ "libtest-mimic",
  "proptest",
  "serde_json",
  "tempfile",

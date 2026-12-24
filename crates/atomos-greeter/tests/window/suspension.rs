@@ -198,7 +198,7 @@ fn served(
     let socket = listener.try_clone().unwrap_or_else(|error| failed(&error));
     handle
         .insert_source(
-            Generic::new(socket),
+            Generic::<_, std::io::Error>::new(socket),
             move |(), session: &mut Session<Headless>| {
                 if let Ok((stream, _)) = accepting.accept() {
                     session.serve_greeter(stream)?;

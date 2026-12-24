@@ -137,6 +137,7 @@ impl AsFd for Duplex {
 impl EventSource for DuplexSource {
     type Event = ();
     type Ret = io::Result<PostAction>;
+    type Error = io::Error;
 
     fn process_events<C>(&mut self, token: Token, mut callback: C) -> Result<PostAction, io::Error>
     where

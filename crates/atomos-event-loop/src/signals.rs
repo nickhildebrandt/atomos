@@ -2,14 +2,14 @@
 //
 // From calloop 0.14.5's `sources::signals` by Elinor Berger and the calloop
 // contributors, under the MIT licence (ATTRIBUTION.md); on atomos-syscall's
-// signalfd rather than nix's, the mask restored where the descriptor cannot
-// be made, and a signal said by atomos-syscall's own type, are atomos's
-// own.
+// signalfd rather than nix's, the source made only in a process of one
+// thread, the mask restored to exactly what it was where the descriptor
+// cannot be made and never lifted after, and a signal said by
+// atomos-syscall's own type, are atomos's own.
 
-//! Signals as a source: blocked in the calling thread and read from a
-//! signalfd, so that their default action never runs.
+//! Signals as a source: blocked in the process's one thread and read from
+//! a signalfd, so that their default action never runs.
 
-use std::io;
 use std::os::fd::OwnedFd;
 
 use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
@@ -19,63 +19,110 @@ use atomos_syscall_process::process::Signal;
 use crate::token::{Token, TokenFactory};
 use crate::{Error, EventSource, Generic, Poll, PostAction};
 
-/// Signals blocked in the calling thread from the moment the source is made
-/// until it is dropped, each one that arrives handed to the callback.
+/// The directory of the calling process's threads, one entry each.
+const THREADS: &str = "/proc/self/task";
+
+/// Signals blocked from the moment the source is made until the process
+/// ends, each one that arrives handed to the callback.
 ///
-/// The mask is the calling thread's: a thread made after it inherits it,
-/// one made before does not, and a signal sent to the process goes to a
-/// thread that does not block it. So a program makes the source before it
-/// starts any thread. Dropped, the source unblocks its signals -- in the
-/// dropping thread, and for every other source of the same signals in it.
+/// The mask is a thread's own: a thread made after it inherits it, one made
+/// before does not, and a signal sent to the process goes to a thread that
+/// does not block it, which takes its default action -- the end of the
+/// process, for `SIGTERM`. So the source is made only while the process
+/// runs its one thread, before it starts any other ([`Error::Threads`]),
+/// and every thread it starts after blocks the signals too.
+///
+/// **The signals stay blocked once the source is dropped.** A signal that
+/// came after the last dispatch is pending then: lifted, the block would
+/// hand it to its default action at once, and end a program in the middle
+/// of its own ending -- its goodbyes unsaid, its state unwritten. Kept,
+/// the signal is never acted on, and the process ends as it means to. A
+/// program makes one source of its signals for its whole life; a second
+/// source of the same signals reads them as well as the first.
+///
+/// **A child inherits the mask.** A program started by
+/// `std::process::Command` while the signals are blocked starts with them
+/// blocked, and is deaf to them until it lifts the block itself, as few
+/// programs do: the standard library leaves the mask as it is, in both of
+/// its ways of starting a child. A program that holds this source starts
+/// its children by `atomos_syscall::spawn::pidfd_spawn`, which starts each
+/// with no signal blocked and every signal's action the default.
 #[derive(Debug)]
 pub struct Signals {
-    set: SignalSet,
-    descriptor: Generic<OwnedFd>,
+    descriptor: Generic<OwnedFd, Errno>,
 }
 
 impl Signals {
-    /// `signals` blocked in the calling thread, and a signalfd made for
-    /// them.
+    /// `signals` blocked in the calling thread, which is the process's only
+    /// one, and a signalfd made for them. An empty set blocks nothing, so
+    /// no thread could take one of its signals: it is made in a process of
+    /// any number of threads -- a loop that waits for no signal.
     ///
     /// # Errors
     ///
-    /// [`Error::Kernel`] for a number a set cannot hold (`sigaddset`), or where
-    /// they cannot be blocked or the signalfd made; the mask is then as it
-    /// was.
+    /// [`Error::Kernel`] for a number a set cannot hold (`sigaddset`), before
+    /// anything else is asked; [`Error::Threads`] where `signals` is not
+    /// empty and the process runs another thread besides the calling one, and [`Error::Uncounted`]
+    /// where its threads cannot be counted; [`Error::Kernel`] where they
+    /// cannot be blocked or the signalfd made -- the mask is then exactly
+    /// as it was, the signals it blocked already still blocked.
     pub fn new(signals: &[Signal]) -> Result<Self, Error> {
         let set = signals
             .iter()
             .try_fold(SignalSet::empty(), |set, &signal| set.with(signal))
             .map_err(Error::kernel("sigaddset"))?;
-        signal::pthread_sigmask(Masking::Block, set).map_err(Error::kernel("pthread_sigmask"))?;
-        match signal::signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC) {
-            Ok(descriptor) => Ok(Self {
-                set,
-                descriptor: Generic::new(descriptor),
-            }),
-            Err(errno) => {
-                // As it was: nothing reads them now.
-                let _ = signal::pthread_sigmask(Masking::Unblock, set);
-                Err(Error::kernel("signalfd")(errno))
+        if !signals.is_empty() {
+            let running = threads(THREADS)?;
+            if running > 1 {
+                return Err(Error::Threads { running });
             }
         }
+        let descriptor = blocked_for(set, || {
+            signal::signalfd(set, SignalfdFlags::NONBLOCK | SignalfdFlags::CLOEXEC)
+        })?;
+        Ok(Self {
+            descriptor: Generic::new(descriptor),
+        })
     }
 }
 
-impl Drop for Signals {
-    fn drop(&mut self) {
-        // Unblocking the set the source blocked cannot fail: the one error
-        // pthread_sigmask(3) has is a way of masking it does not know.
-        let _ = signal::pthread_sigmask(Masking::Unblock, self.set);
-    }
+/// `set` blocked in the calling thread, and the signalfd `make` makes for
+/// it; where it cannot be made, the signals the block added unblocked
+/// again, so that the mask is exactly as it was.
+fn blocked_for(
+    set: SignalSet,
+    make: impl FnOnce() -> Result<OwnedFd, Errno>,
+) -> Result<OwnedFd, Error> {
+    let before =
+        signal::pthread_sigmask(Masking::Block, set).map_err(Error::kernel("pthread_sigmask"))?;
+    make().map_err(|errno| {
+        // As it was: nothing reads the signals it blocked. It cannot fail:
+        // the one error pthread_sigmask(3) has is a way of masking it does
+        // not know.
+        let _ = signal::pthread_sigmask(Masking::Unblock, set.without(before));
+        Error::kernel("signalfd")(errno)
+    })
+}
+
+/// How many threads the process runs: the entries of `path`, the directory
+/// of its threads, one for each.
+fn threads(path: &'static str) -> Result<usize, Error> {
+    let uncounted = |error| Error::Uncounted { path, error };
+    std::fs::read_dir(path)
+        .map_err(uncounted)?
+        .try_fold(0, |counted, entry| {
+            entry.map(|_| counted + 1).map_err(uncounted)
+        })
 }
 
 impl EventSource for Signals {
     /// One signal that arrived.
     type Event = Signal;
     type Ret = ();
+    /// What the kernel answered a read of the signalfd.
+    type Error = Errno;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, io::Error>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Errno>
     where
         F: FnMut(Signal),
     {
@@ -91,7 +138,7 @@ impl EventSource for Signals {
             match signal::signalfd_read(self.descriptor.get_ref()) {
                 Ok(signal) => callback(signal),
                 Err(Errno::AGAIN) => return Ok(PostAction::Continue),
-                Err(errno) => return Err(errno.into()),
+                Err(errno) => return Err(errno),
             }
         }
     }
@@ -114,7 +161,7 @@ mod tests {
     use std::io::Write as _;
     use std::os::fd::OwnedFd;
 
-    use atomos_syscall::signal::SignalSet;
+    use atomos_syscall::signal::{self, Masking, SignalSet, SignalfdFlags};
     use atomos_syscall_process::Errno;
     use atomos_syscall_process::process::Signal;
 
@@ -128,7 +175,6 @@ mod tests {
         let (reader, mut writer) = std::io::pipe().expect("a pipe");
         writer.write_all(b"x").expect("written");
         let signals = Signals {
-            set: SignalSet::empty(),
             descriptor: Generic::new(OwnedFd::from(reader)),
         };
         (signals, writer)
@@ -143,8 +189,7 @@ mod tests {
             .register(&mut poll, &mut tokens)
             .expect("registered");
         let failed = signals.process_events(Token::first(1, 0), |_| {});
-        let error = failed.expect_err("no signal read");
-        assert_eq!(Errno::from_io_error(&error), Some(Errno::INVAL));
+        assert_eq!(failed, Err(Errno::INVAL));
     }
 
     #[test]
@@ -156,14 +201,18 @@ mod tests {
             .register(&mut poll, &mut tokens)
             .expect("registered");
         let handed = signals.process_events(Token::first(2, 0), |_| {});
-        assert_eq!(handed.ok(), Some(PostAction::Continue));
+        assert_eq!(handed, Ok(PostAction::Continue));
         let mut tokens = TokenFactory::new(Token::first(3, 0).registration());
         signals.reregister(&mut poll, &mut tokens).expect("again");
         signals.unregister(&mut poll).expect("out");
     }
 
+    /// Verifies: decision 0149 §3. Technique: partition, the invalid class
+    /// of the numbers first. Oracle: specification, sigaddset(3) -- the
+    /// number is refused before the threads are counted, so the refusal is
+    /// the number's here too, where libtest runs threads of its own.
     #[test]
-    fn a_number_no_signal_has_is_refused_before_anything_is_blocked() {
+    fn a_number_no_signal_has_is_refused_before_anything_is_asked() {
         let refused = Signals::new(&[Signal::TERM, Signal::from_raw(0)]);
         assert!(matches!(
             refused,
@@ -172,5 +221,92 @@ mod tests {
                 errno: Errno::INVAL
             })
         ));
+    }
+
+    /// Verifies: decision 0149 §3 (signals read from a descriptor, never
+    /// acted on). Technique: partition, a process of more than one thread.
+    /// Oracle: observation, the kernel's list of the process's threads --
+    /// libtest runs this test on a thread of its own besides its main one.
+    #[test]
+    fn a_process_that_runs_another_thread_is_refused_a_source_of_signals() {
+        let running = std::fs::read_dir(super::THREADS)
+            .expect("the kernel's /proc")
+            .count();
+        assert!(running > 1, "libtest's threads: {running}");
+        let refused = Signals::new(&[Signal::TERM]);
+        let Err(Error::Threads { running }) = refused else {
+            panic!("made beside another thread: {refused:?}");
+        };
+        assert!(running > 1, "{running}");
+    }
+
+    /// Verifies: decision 0149 §3 (the mask as it was where the signalfd
+    /// cannot be made). Technique: fault-injection, the descriptor refused
+    /// with one of the signals blocked before. Oracle: observation, the
+    /// kernel's word of this test thread's mask -- a thread's own, which no
+    /// other test's changes.
+    #[test]
+    fn a_signalfd_that_cannot_be_made_leaves_the_mask_exactly_as_it_was() {
+        let blocked = || {
+            let status =
+                std::fs::read_to_string("/proc/thread-self/status").expect("the kernel's /proc");
+            let mask = status
+                .lines()
+                .find_map(|line| line.strip_prefix("SigBlk:"))
+                .expect("the blocked signals");
+            u64::from_str_radix(mask.trim(), 16).expect("a hexadecimal mask")
+        };
+        // SIGUSR2, 12 on x86-64, blocked by the thread itself before;
+        // SIGHUP, 1, not.
+        let own = SignalSet::empty()
+            .with(Signal::from_raw(12))
+            .expect("a signal");
+        let found = signal::pthread_sigmask(Masking::Block, own).expect("blocked");
+        let before = blocked();
+        assert_eq!(before & 1, 0);
+        let set = own.with(Signal::HUP).expect("a signal");
+        let refused = super::blocked_for(set, || Err(Errno::MFILE));
+        assert!(matches!(
+            refused,
+            Err(Error::Kernel {
+                call: "signalfd",
+                errno: Errno::MFILE
+            })
+        ));
+        assert_eq!(blocked(), before);
+        // Made, the set is blocked whole.
+        let made = super::blocked_for(set, || signal::signalfd(set, SignalfdFlags::CLOEXEC));
+        assert!(made.is_ok());
+        assert_eq!(blocked(), before | 1);
+        signal::pthread_sigmask(Masking::Unblock, set.without(found)).expect("as found");
+    }
+
+    /// Verifies: decision 0149 §4 ("every failure is returned").
+    /// Technique: fault-injection, a directory that cannot be read.
+    /// Oracle: specification.
+    #[test]
+    fn threads_that_cannot_be_counted_are_said_with_the_directory() {
+        let refused = super::threads("/proc/self/no-such-directory");
+        let Err(Error::Uncounted { path, error }) = refused else {
+            panic!("counted: {refused:?}");
+        };
+        assert_eq!(path, "/proc/self/no-such-directory");
+        assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+        assert!(super::threads(super::THREADS).is_ok_and(|running| running >= 1));
+    }
+
+    /// Verifies: decision 0149 §4, the amendment of 2026-12-23 (signals
+    /// blocked in every thread). Technique: boundary -- the empty set in a
+    /// process of the harness's several threads. Oracle: specification: a
+    /// set that blocks nothing leaves no thread a signal of it to take.
+    #[test]
+    fn an_empty_set_is_made_in_a_process_of_many_threads() {
+        let (ending, ended) = std::sync::mpsc::channel::<()>();
+        let other = std::thread::spawn(move || ended.recv());
+        assert!(super::threads(super::THREADS).is_ok_and(|running| running > 1));
+        let signals = Signals::new(&[]);
+        drop(ending);
+        assert!(other.join().is_ok());
+        assert!(signals.is_ok(), "{signals:?}");
     }
 }
