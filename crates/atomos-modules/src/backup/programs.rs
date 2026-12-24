@@ -152,7 +152,7 @@ const PENDING: &str = r#"pending() {
     case $kind in
         restore) done=$(zfs get -H -o value -s local @RESTORED@ "$1" 2>/dev/null || true) ;;
         confirm) done=$(zfs get -H -o value -s local @CONFIRMED@ "$1" 2>/dev/null || true) ;;
-        *) echo "<3>@ORDERS@/$1 is no restore order"; exit 1 ;;
+        *) echo "<3>@ORDERS@/$1 is no restore order" >&2; exit 1 ;;
     esac
     [ "$done" = "$order" ] || echo "$kind $order ${moment:-}"
 }"#;
@@ -506,7 +506,8 @@ pool=$1 asked=$2
 @MARK@
 @RESTORED_DATASETS@
 if [ "$asked" = ordered ]; then
-    set -- $(pending "$pool")
+    pended=$(pending "$pool")
+    set -- $pended
     [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to fetch for"; exit 0; }
     order=$2 asked=$3
     marked=$(mark "$pool")
@@ -572,7 +573,8 @@ pool=$1 asked=$2
 @MARK@
 @RESTORED_DATASETS@
 if [ "$asked" = ordered ]; then
-    set -- $(pending "$pool")
+    pended=$(pending "$pool")
+    set -- $pended
     [ "${1:-}" = restore ] || { echo "the pool $pool has no restore order to check for"; exit 0; }
     order=$2
     marked=$(mark "$pool")
@@ -600,20 +602,29 @@ for name in $(restored "$pool"); do
     sealed "$fetched" || { echo "<3>$fetched is not encrypted under a key of its own: no backup of this machine's"; exit 1; }
     guid=$(zfs get -H -p -o value guid "$snapshot")
     marks=$( { zfs list -H -p -o name,guid -t bookmark -s createtxg -d 1 "$live" 2>/dev/null || true; } | grep -F '#@PREFIX@' || true)
-    if [ -n "$marks" ]; then
-        position=$(printf '%s\n' "$marks" | grep -n "	$guid$" | cut -d: -f1 | head -n 1)
-        [ -n "$position" ] || { echo "<3>the hub sent $live as of ${moment#@PREFIX@} as a snapshot this machine never took: no bookmark of $live has its GUID"; exit 1; }
+    position=
+    [ -z "$marks" ] || position=$(printf '%s\n' "$marks" | grep -n "	$guid$" | cut -d: -f1 | head -n 1)
+    if [ -n "$position" ]; then
         behind=$(( $(printf '%s\n' "$marks" | grep -c .) - position ))
         known="a bookmark of $live has its GUID, $behind snapshots behind the newest"
     else
+        # No bookmark of the live dataset's has the GUID: a pool made anew,
+        # which may have taken snapshots of its own since, or one that lost
+        # its bookmarks. Its own signature, over its name, the moment and
+        # the GUID, is what makes it this machine's then.
+        if [ -n "$marks" ]; then
+            unknown="no bookmark of $live has its GUID"
+        else
+            unknown="$live keeps no bookmark"
+        fi
         signed=$(zfs get -H -o value -s local @SIGNED@ "$snapshot" 2>/dev/null || true)
-        case $signed in ''|-|*[!A-Za-z0-9+/=]*) echo "<3>$live keeps no bookmark, and the hub sent its backup unsigned"; exit 1 ;; esac
+        case $signed in ''|-|*[!A-Za-z0-9+/=]*) echo "<3>the hub sent $live as of ${moment#@PREFIX@} as a snapshot this machine never took: $unknown, and the hub sent its backup unsigned"; exit 1 ;; esac
         signature=$(mktemp)
         { echo '-----BEGIN SSH SIGNATURE-----'; printf '%s\n' "$signed" | fold -w 70; echo '-----END SSH SIGNATURE-----'; } > "$signature"
         printf '%s\n' "@NAMESPACE@ $machine $live@$moment $guid" |
             ssh-keygen -q -Y verify -f @ALLOWED_SIGNERS@ -I "$machine" -n @NAMESPACE@ -s "$signature" >/dev/null ||
-            { echo "<3>the hub sent $live as of ${moment#@PREFIX@} under no signature of this machine's"; exit 1; }
-        known="$live keeps no bookmark, and this machine's signature holds its GUID"
+            { echo "<3>the hub sent $live as of ${moment#@PREFIX@} as a snapshot this machine never took: $unknown, and it is under no signature of this machine's"; exit 1; }
+        known="$unknown, and this machine's signature holds its GUID"
     fi
     zfs load-key -L "file://$CREDENTIALS_DIRECTORY/@KEY@" "$fetched"
     loaded=$fetched
@@ -668,7 +679,8 @@ pool=$1
 @PENDING@
 @MARK@
 @RESTORED_DATASETS@
-set -- $(pending "$pool")
+pended=$(pending "$pool")
+set -- $pended
 [ "$#" -gt 0 ] || exit 0
 kind=$1 order=$2
 replaced="$pool/@REPLACED@"
@@ -744,7 +756,8 @@ pool=$1
 @PENDING@
 @MARK@
 staged="$pool/@STAGING@"
-set -- $(pending "$pool")
+pended=$(pending "$pool")
+set -- $pended
 marked=$(mark "$pool")
 if [ "${1:-}" = restore ] && [ "${marked%% *}" = "$2" ]; then
     echo "what was fetched for the restore $2 of $pool stays until it is put in place"
@@ -1690,6 +1703,15 @@ mod tests {
     mod restores {
         use super::{Machine, backed_up, fetched, told};
 
+        /// The file of the order `line` -- a pool's line, as `atomos restore`
+        /// writes it -- as the build lays it in the image, which the programs
+        /// read.
+        fn carried(line: &str) -> String {
+            crate::backup::order_file(
+                &atomos_config::schema::backup::Order::read(line).expect("an order"),
+            )
+        }
+
         /// What the machine fetched of `srv`, at `moment`.
         fn fetched_at(moment: &str) -> String {
             format!("data/atomos-restore/srv@atomos-{moment}")
@@ -1815,15 +1837,33 @@ mod tests {
             assert!(!check.status.success(), "{}", told(&check));
             assert_eq!(machine.calls().matches("unload-key").count(), before + 1);
             std::fs::remove_file(content.with_extension("torn")).expect("removed");
-            // A snapshot no bookmark of the live dataset has the GUID of.
+            // A snapshot no bookmark of the live dataset has the GUID of,
+            // though it keeps others -- a pool made anew that has snapshotted
+            // since: taken by the machine's own signature, and by nothing
+            // less.
             machine.zfs(&["destroy", "data/srv#atomos-20261215T020000Z"]);
             let check = machine.run("check-a-restore", &["data", "asked"], None);
-            assert_eq!(check.status.code(), Some(1));
+            assert!(check.status.success(), "{}", told(&check));
             assert!(
-                told(&check).contains("as a snapshot this machine never took"),
+                told(&check).contains("files read whole, every block's MAC held; no bookmark of data/srv has its GUID, and this machine's signature holds its GUID"),
                 "{}",
                 told(&check)
             );
+            let other =
+                machine.property("data/srv@atomos-20261216T020000Z", "atomos:backup-signed");
+            for (signed, refused) in [
+                (other.as_str(), "it is under no signature of this machine's"),
+                ("-", "the hub sent its backup unsigned"),
+            ] {
+                machine.zfs(&["set", &format!("atomos:backup-signed={signed}"), &snapshot]);
+                let check = machine.run("check-a-restore", &["data", "asked"], None);
+                assert_eq!(check.status.code(), Some(1), "{}", told(&check));
+                assert!(
+                    told(&check).contains(&format!("<3>the hub sent data/srv as of 20261215T020000Z as a snapshot this machine never took: no bookmark of data/srv has its GUID, and {refused}")),
+                    "{}",
+                    told(&check)
+                );
+            }
         }
 
         #[test]
@@ -1958,7 +1998,10 @@ mod tests {
                     "{}",
                     told(&check)
                 );
-                machine.write("etc/restore/data", "restore 20261216T100000Z newest\n");
+                machine.write(
+                    "etc/restore/data",
+                    &carried("restore data 20261216T100000Z newest"),
+                );
                 machine.zfs(&[
                     "set",
                     "atomos:restore-order=20261216T100000Z atomos-20261216T020000Z",
@@ -1983,6 +2026,35 @@ mod tests {
         }
 
         #[test]
+        fn an_order_file_that_holds_no_order_fails_every_program_that_reads_it_and_is_said() {
+            let (machine, _hub) = backed_up();
+            // The order beneath a comment, as the build laid it until M10.43
+            // found it: no order, never "no order to carry out".
+            machine.write(
+                "etc/restore/data",
+                &format!(
+                    "# Written by atomos\n{}",
+                    carried("restore data 20261216T100000Z newest")
+                ),
+            );
+            for (program, arguments) in [
+                ("fetch-a-restore", &["data", "ordered"][..]),
+                ("check-a-restore", &["data", "ordered"]),
+                ("restore-a-pool", &["data"]),
+                ("release-a-restore", &["data"]),
+            ] {
+                let ran = machine.run(program, arguments, None);
+                assert_eq!(ran.status.code(), Some(1), "{program}: {}", told(&ran));
+                assert!(
+                    told(&ran).contains("<3>") && told(&ran).contains("/data is no restore order"),
+                    "{program}: {}",
+                    told(&ran)
+                );
+            }
+            assert!(!machine.at().join("run/data").exists(), "nothing marked");
+        }
+
+        #[test]
         fn a_restore_order_is_fetched_checked_and_marked_where_only_root_marks() {
             let (machine, _hub) = backed_up();
             // No order: nothing done, nothing fetched.
@@ -1998,7 +2070,7 @@ mod tests {
             assert!(nothing.status.success() && nothing.stdout.is_empty());
             machine.write(
                 "etc/restore/data",
-                "restore 20261216T100000Z 20261215T020000Z\n",
+                &carried("restore data 20261216T100000Z 20261215T020000Z"),
             );
             // Not fetched yet: the restore waits.
             let waits = machine.run("restore-a-pool", &["data"], None);
@@ -2054,7 +2126,7 @@ mod tests {
             let (machine, hub) = backed_up();
             machine.write(
                 "etc/restore/data",
-                "restore 20261216T100000Z 20261215T020000Z\n",
+                &carried("restore data 20261216T100000Z 20261215T020000Z"),
             );
             fetched(&machine, "ordered");
             let check = machine.run("check-a-restore", &["data", "ordered"], None);
@@ -2122,7 +2194,10 @@ mod tests {
                 told(&again)
             );
             // A second restore waits for the first one's confirmation.
-            machine.write("etc/restore/data", "restore 20261217T100000Z newest\n");
+            machine.write(
+                "etc/restore/data",
+                &carried("restore data 20261217T100000Z newest"),
+            );
             fetched(&machine, "ordered");
             assert!(
                 machine
@@ -2140,7 +2215,10 @@ mod tests {
                 told(&refused)
             );
             // Confirmed: what it replaced destroyed, once.
-            machine.write("etc/restore/data", "confirm 20261216T100000Z\n");
+            machine.write(
+                "etc/restore/data",
+                &carried("confirm data 20261216T100000Z"),
+            );
             let confirmed = machine.run("restore-a-pool", &["data"], None);
             assert!(
                 told(&confirmed).contains("is destroyed, as confirmed"),
@@ -2195,7 +2273,10 @@ mod tests {
                 "data/atomos-restore",
             ]);
             machine.zfs(&["set", &format!("atomos:restore-order={mark}"), "data"]);
-            machine.write("etc/restore/data", "restore 20261216T100000Z newest\n");
+            machine.write(
+                "etc/restore/data",
+                &carried("restore data 20261216T100000Z newest"),
+            );
             machine.fails(
                 "rename data/atomos-restore/notes data/notes",
                 "the machine stopped",
