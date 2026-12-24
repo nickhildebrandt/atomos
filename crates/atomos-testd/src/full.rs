@@ -19,7 +19,19 @@
 //! reservation (Q-287, decision 0094): a file written there would take the
 //! room that is theirs before it took the pool's, which is what the
 //! disturbance shows they keep.
+//!
+//! A pool's place is emptied once the pool has written what emptied it:
+//! OpenZFS counts the blocks of a removed file free only when the
+//! transaction group the removal is in is written, so the pool is synced
+//! (`zpool sync`), and what a destroyed dataset of the daemon's leaves to
+//! free is waited out (`zpool wait -t free`). Before that a pool just
+//! emptied is as full as it was, and the next dataset made on it is
+//! refused. That holds of a file ZFS frees at once, one of at most
+//! `zfs_delete_blocks` blocks of its size; a larger one it frees after, in
+//! the background, past any sync, and a fill that wrote one is said as not
+//! emptied, never as done.
 
+use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
@@ -54,27 +66,32 @@ const MADE: &str = "atomos-full";
 /// Where a dataset the daemon makes is mounted, below the pool's name.
 const MADE_AT: &str = "/run/atomos-full";
 
-/// The programs the places are found and made by: what a test stands in
-/// for.
+/// The programs the places are found, made and emptied by, and the ZFS
+/// module's parameter that bounds a file it frees at once: what a test
+/// stands in for.
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Programs<'a> {
     pub(crate) zpool: &'a str,
     pub(crate) zfs: &'a str,
+    pub(crate) delete_blocks: &'a str,
 }
 
 /// The machine's own.
 const MACHINE: Programs<'static> = Programs {
     zpool: "zpool",
     zfs: "zfs",
+    delete_blocks: "/sys/module/zfs/parameters/zfs_delete_blocks",
 };
 
-/// A place that fills: what it is called, where it is mounted, and the
-/// dataset the daemon makes to fill it through, where it makes one.
+/// A place that fills: what it is called, where it is mounted, the dataset
+/// the daemon makes to fill it through, where it makes one, and the pool it
+/// is on, where it is one's.
 #[derive(Debug, PartialEq, Eq)]
 pub(crate) struct Place {
     pub(crate) name: String,
     pub(crate) at: PathBuf,
     pub(crate) made: Option<String>,
+    pub(crate) pool: Option<String>,
 }
 
 /// Each place that fills: the writable layer, `upper`, at `/`, and each pool
@@ -116,6 +133,7 @@ fn places_in(mounts: &[Mount], pools: &[String]) -> Vec<Place> {
             name: "upper".to_owned(),
             at: PathBuf::from("/"),
             made: None,
+            pool: None,
         })
         .collect();
     for pool in pools {
@@ -132,11 +150,13 @@ fn places_in(mounts: &[Mount], pools: &[String]) -> Vec<Place> {
                 name: format!("pool {pool} at {}", mount.point.display()),
                 at: mount.point.clone(),
                 made: None,
+                pool: Some(pool.clone()),
             },
             None => Place {
                 name: format!("pool {pool} through {pool}/{MADE}"),
                 at: Path::new(MADE_AT).join(pool),
                 made: Some(format!("{pool}/{MADE}")),
+                pool: Some(pool.clone()),
             },
         });
     }
@@ -145,42 +165,100 @@ fn places_in(mounts: &[Mount], pools: &[String]) -> Vec<Place> {
 
 /// `fill` done at `place` -- where the daemon makes the dataset it is
 /// filled through, that dataset made, mounted at the place, and destroyed
-/// after, whether `fill` held or not: what `fill` answered, or why the
-/// dataset could not be made, or was not destroyed.
+/// after, whether `fill` held or not -- and, where the place is a pool's,
+/// the pool [`settled`] after, whether it held or not: what `fill`
+/// answered, or why the dataset could not be made, or was not destroyed,
+/// or the pool did not settle.
 fn through(
     programs: Programs<'_>,
     place: &Place,
     fill: impl FnOnce() -> Result<u64, String>,
 ) -> Result<u64, String> {
-    let Some(dataset) = place.made.as_deref() else {
-        return fill();
+    let filling = match place.made.as_deref() {
+        None => fill(),
+        Some(dataset) => {
+            let mountpoint = format!("mountpoint={}", place.at.display());
+            let made = output_within(
+                &[programs.zfs, "create", "-o", &mountpoint, dataset],
+                PATIENCE,
+            )?;
+            if !made.worked {
+                return Err(format!(
+                    "{dataset} could not be made to fill the pool through: {}",
+                    crate::answer::shorten(made.said.trim())
+                ));
+            }
+            let filling = fill();
+            let destroyed = output_within(&[programs.zfs, "destroy", dataset], PATIENCE)?;
+            match filling {
+                Ok(_) if !destroyed.worked => Err(format!(
+                    "filled, and {dataset} not destroyed again: {}",
+                    crate::answer::shorten(destroyed.said.trim())
+                )),
+                filling => filling,
+            }
+        }
     };
-    let mountpoint = format!("mountpoint={}", place.at.display());
-    let made = output_within(
-        &[programs.zfs, "create", "-o", &mountpoint, dataset],
-        PATIENCE,
-    )?;
-    if !made.worked {
-        return Err(format!(
-            "{dataset} could not be made to fill the pool through: {}",
-            crate::answer::shorten(made.said.trim())
-        ));
-    }
-    let filling = fill();
-    let destroyed = output_within(&[programs.zfs, "destroy", dataset], PATIENCE)?;
+    let settled = place
+        .pool
+        .as_deref()
+        .map_or(Ok(()), |pool| settled(programs, pool));
     let bytes = filling?;
-    if !destroyed.worked {
-        return Err(format!(
-            "filled, and {dataset} not destroyed again: {}",
-            crate::answer::shorten(destroyed.said.trim())
-        ));
-    }
+    settled?;
     Ok(bytes)
 }
 
+/// `pool` settled once a place of it is emptied: the transaction group
+/// that emptied it written (`zpool sync`), from which on the blocks of the
+/// file removed count as free, and what a dataset destroyed left to free
+/// freed (`zpool wait -t free`) -- each within [`FILLING`], what writing it
+/// was given: nothing, or why it did not settle.
+fn settled(programs: Programs<'_>, pool: &str) -> Result<(), String> {
+    for asked in [
+        &[programs.zpool, "sync", pool][..],
+        &[programs.zpool, "wait", "-t", "free", pool],
+    ] {
+        let ran = output_within(asked, FILLING)?;
+        if !ran.worked {
+            return Err(format!(
+                "emptied, and `zpool {}` of {pool} refused: {}",
+                asked[1],
+                crate::answer::shorten(ran.said.trim())
+            ));
+        }
+    }
+    Ok(())
+}
+
+/// How many blocks of a file's size ZFS frees at once on its removal, as
+/// the module's parameter at `parameter` says: a larger file it frees after,
+/// in the background -- or why that is not known.
+fn freed_at_once(parameter: &str) -> Result<u64, String> {
+    let read = std::fs::read_to_string(parameter)
+        .map_err(|error| format!("{parameter}: {}", said(&error)))?;
+    read.trim()
+        .parse()
+        .map_err(|_| format!("{parameter}: not a count of blocks: {}", read.trim()))
+}
+
+/// Whether a file of `written` bytes in blocks of `block` bytes was one ZFS
+/// freed at once on its removal, with `blocks` the most it frees so
+/// ([`freed_at_once`]): nothing, or that it was larger.
+fn freed_with_removal(written: u64, block: u64, blocks: u64) -> Result<(), String> {
+    if written > block.saturating_mul(blocks) {
+        return Err(format!(
+            "{written} bytes in, emptied, and larger than what ZFS frees at once, \
+             {blocks} blocks of {block} bytes: it frees the rest after, in the background"
+        ));
+    }
+    Ok(())
+}
+
 /// `at` filled until a write is refused, held full, and emptied: how many
-/// bytes it took -- or why it was not filled.
-pub(crate) fn filled(at: &Path) -> Result<u64, String> {
+/// bytes it took -- or why it was not filled, or, where it is a pool's
+/// with ZFS freeing at most `at_once` blocks at once, not freed with its
+/// removal ([`freed_with_removal`]).
+pub(crate) fn filled(at: &Path, at_once: Option<u64>) -> Result<u64, String> {
     let file = at.join(FILE);
     let mut opened = std::fs::OpenOptions::new()
         .write(true)
@@ -196,10 +274,12 @@ pub(crate) fn filled(at: &Path) -> Result<u64, String> {
                   disk: the duration is the disturbance itself, and no event ends it"
     )]
     std::thread::sleep(HELD);
+    let block = opened.metadata().map_or(0, |metadata| metadata.blksize());
     drop(opened);
     let removed = std::fs::remove_file(&file);
     let written = met?;
     removed.map_err(|error| format!("full, and not emptied again: {}", said(&error)))?;
+    at_once.map_or(Ok(()), |blocks| freed_with_removal(written, block, blocks))?;
     Ok(written)
 }
 
@@ -258,9 +338,14 @@ fn each_filled(programs: Programs<'_>, places: &[Place], out: &mut impl std::io:
 }
 
 /// `place` filled through a dataset of the daemon's where it makes one:
-/// the bytes it took, or why not.
+/// the bytes it took, or why not -- a pool's never where what ZFS frees at
+/// once is not known.
 fn one_filled(programs: Programs<'_>, place: &Place) -> Result<u64, String> {
-    through(programs, place, || filled(&place.at))
+    let at_once = match place.pool {
+        Some(_) => Some(freed_at_once(programs.delete_blocks)?),
+        None => None,
+    };
+    through(programs, place, || filled(&place.at, at_once))
 }
 
 #[cfg(test)]
@@ -268,7 +353,10 @@ mod tests {
     use std::path::PathBuf;
     use std::time::Duration;
 
-    use super::{Place, Programs, each_filled, filled, places, places_in, pools, through};
+    use super::{
+        Place, Programs, each_filled, filled, freed_at_once, freed_with_removal, one_filled,
+        places, places_in, pools, through,
+    };
     use crate::journal::tests::counting;
 
     #[test]
@@ -294,34 +382,41 @@ mod tests {
         )
         .expect("a mount table");
         let pools = ["backups", "data", "more", "tank"].map(str::to_owned);
-        let place = |name: &str, at: &str| Place {
+        let place = |name: &str, at: &str, pool: Option<&str>| Place {
             name: name.to_owned(),
             at: PathBuf::from(at),
             made: None,
+            pool: pool.map(str::to_owned),
         };
         let made = |pool: &str| Place {
             name: format!("pool {pool} through {pool}/atomos-full"),
             at: PathBuf::from(format!("/run/atomos-full/{pool}")),
             made: Some(format!("{pool}/atomos-full")),
+            pool: Some(pool.to_owned()),
         };
         assert_eq!(
             places_in(&mounts, &pools),
             [
-                place("upper", "/"),
+                place("upper", "/", None),
                 made("backups"),
-                place("pool data at /srv/data", "/srv/data"),
-                place("pool more at /srv/other", "/srv/other"),
+                place("pool data at /srv/data", "/srv/data", Some("data")),
+                place("pool more at /srv/other", "/srv/other", Some("more")),
                 made("tank"),
             ]
         );
         // No pool imported: the writable layer alone.
-        assert_eq!(places_in(&mounts, &[]), [place("upper", "/")]);
+        assert_eq!(places_in(&mounts, &[]), [place("upper", "/", None)]);
     }
 
     /// The programs of the machine, but `zpool` and `zfs` stood in for by
-    /// `zpool` and `zfs`.
+    /// `zpool` and `zfs`, and the ZFS module's parameter by a path no
+    /// machine has.
     fn with_zfs<'a>(zpool: &'a str, zfs: &'a str) -> Programs<'a> {
-        Programs { zpool, zfs }
+        Programs {
+            zpool,
+            zfs,
+            delete_blocks: "/nonexistent/zfs_delete_blocks",
+        }
     }
 
     #[test]
@@ -341,27 +436,39 @@ mod tests {
 
     /// [`through`] at the place `place`, its `zfs` stood in for by one
     /// that ends its `create` with `created` and its `destroy` with
-    /// `destroyed`, and the fill answering `fill`: what it answered,
-    /// whether the fill was done, and each `zfs` asked, a line each.
+    /// `destroyed`, its `zpool` by one that ends its `sync` with `synced`
+    /// and its `wait` with `waited`, and the fill answering `fill`: what it
+    /// answered, whether the fill was done, and each program asked, a line
+    /// each.
     fn made_through(
         place: &Place,
-        (created, destroyed): (u8, u8),
+        (created, destroyed, synced, waited): (u8, u8, u8, u8),
         fill: Result<u64, String>,
     ) -> (Result<u64, String>, bool, String) {
         let (asked, zfs) = counting(
             "zfs",
             &format!(
-                "echo \"$*\" >> \"${{0%/*}}/asked\"\n\
+                "echo \"zfs $*\" >> \"${{0%/*}}/asked\"\n\
                  case \"$1\" in create) echo refused >&2; exit {created} ;; \
                  destroy) echo busy >&2; exit {destroyed} ;; esac"
             ),
         );
+        let log = asked.path().join("asked");
+        let (_settling, zpool) = counting(
+            "zpool",
+            &format!(
+                "echo \"zpool $*\" >> '{}'\n\
+                 case \"$1\" in sync) echo stuck >&2; exit {synced} ;; \
+                 wait) echo suspended >&2; exit {waited} ;; esac",
+                log.display()
+            ),
+        );
         let mut done = false;
-        let answered = through(with_zfs("zpool", &zfs), place, || {
+        let answered = through(with_zfs(&zpool, &zfs), place, || {
             done = true;
             fill
         });
-        let said = std::fs::read_to_string(asked.path().join("asked")).unwrap_or_default();
+        let said = std::fs::read_to_string(log).unwrap_or_default();
         (answered, done, said)
     }
 
@@ -390,15 +497,24 @@ mod tests {
                 name: "pool tank through tank/atomos-full".to_owned(),
                 at: gone.path().join("tank"),
                 made: Some("tank/atomos-full".to_owned()),
+                pool: Some("tank".to_owned()),
             },
             Place {
                 name: "upper".to_owned(),
                 at: gone.path().join("upper"),
                 made: None,
+                pool: None,
             },
         ];
+        let parameter = gone.path().join("zfs_delete_blocks");
+        std::fs::write(&parameter, "20480\n").expect("written");
+        let parameter = parameter.display().to_string();
         let mut out = Vec::new();
-        each_filled(with_zfs("zpool", &zfs), &places, &mut out);
+        let programs = Programs {
+            delete_blocks: &parameter,
+            ..with_zfs("zpool", &zfs)
+        };
+        each_filled(programs, &places, &mut out);
         let said = String::from_utf8(out).expect("UTF-8");
         let lines: Vec<&str> = said.lines().collect();
         assert_eq!(lines.len(), 3, "{said}");
@@ -418,42 +534,132 @@ mod tests {
             name: "pool tank through tank/atomos-full".to_owned(),
             at: PathBuf::from("/run/atomos-full/tank"),
             made: Some("tank/atomos-full".to_owned()),
+            pool: Some("tank".to_owned()),
         };
-        let both = "create -o mountpoint=/run/atomos-full/tank tank/atomos-full\n\
-                    destroy tank/atomos-full\n";
-        // State partition of the fill: held, refused.
+        let made = "zfs create -o mountpoint=/run/atomos-full/tank tank/atomos-full\n\
+                    zfs destroy tank/atomos-full\n";
+        let settled = "zpool sync tank\nzpool wait -t free tank\n";
+        let all = format!("{made}{settled}");
+        // State partition of the fill: held, refused -- the pool settled
+        // after either.
         assert_eq!(
-            made_through(&place, (0, 0), Ok(5)),
-            (Ok(5), true, both.to_owned())
+            made_through(&place, (0, 0, 0, 0), Ok(5)),
+            (Ok(5), true, all.clone())
         );
         assert_eq!(
-            made_through(&place, (0, 0), Err("not full".to_owned())),
-            (Err("not full".to_owned()), true, both.to_owned())
+            made_through(&place, (0, 0, 0, 0), Err("not full".to_owned())),
+            (Err("not full".to_owned()), true, all.clone())
         );
-        // The dataset not made: nothing filled, nothing destroyed.
-        let (answered, done, said) = made_through(&place, (1, 0), Ok(5));
+        // The dataset not made: nothing filled, destroyed or settled.
+        let (answered, done, said) = made_through(&place, (1, 0, 0, 0), Ok(5));
         assert_eq!(
             answered,
             Err("tank/atomos-full could not be made to fill the pool through: refused".to_owned())
         );
         assert!(!done);
         assert_eq!(said.lines().count(), 1, "{said}");
-        // Filled, and not destroyed again: said.
-        let (answered, _, _) = made_through(&place, (0, 1), Ok(5));
+        // Filled, and not destroyed again: said, and the pool settled.
         assert_eq!(
-            answered,
-            Err("filled, and tank/atomos-full not destroyed again: busy".to_owned())
+            made_through(&place, (0, 1, 0, 0), Ok(5)),
+            (
+                Err("filled, and tank/atomos-full not destroyed again: busy".to_owned()),
+                true,
+                all.clone()
+            )
+        );
+        // The pool not synced: said, and not waited for; not done freeing:
+        // said. A fill that failed is said before either.
+        assert_eq!(
+            made_through(&place, (0, 0, 1, 0), Ok(5)),
+            (
+                Err("emptied, and `zpool sync` of tank refused: stuck".to_owned()),
+                true,
+                format!("{made}zpool sync tank\n")
+            )
+        );
+        assert_eq!(
+            made_through(&place, (0, 0, 0, 1), Ok(5)),
+            (
+                Err("emptied, and `zpool wait` of tank refused: suspended".to_owned()),
+                true,
+                all
+            )
+        );
+        assert_eq!(
+            made_through(&place, (0, 0, 1, 0), Err("not full".to_owned())).0,
+            Err("not full".to_owned())
         );
         // A pool filled through a dataset the configuration declares: no
-        // dataset made.
+        // dataset made, the pool settled.
         let declared = Place {
             made: None,
             ..place
         };
         assert_eq!(
-            made_through(&declared, (1, 1), Ok(7)),
+            made_through(&declared, (1, 1, 0, 0), Ok(7)),
+            (Ok(7), true, settled.to_owned())
+        );
+        // The writable layer, which is no pool's: nothing asked.
+        let upper = Place {
+            pool: None,
+            ..declared
+        };
+        assert_eq!(
+            made_through(&upper, (1, 1, 1, 1), Ok(7)),
             (Ok(7), true, String::new())
         );
+    }
+
+    #[test]
+    fn what_zfs_frees_at_once_is_read_from_its_module_s_parameter() {
+        // Partitions of the parameter: a count; not there; not a count.
+        let directory = tempfile::tempdir().expect("a directory");
+        let parameter = directory.path().join("zfs_delete_blocks");
+        std::fs::write(&parameter, "20480\n").expect("written");
+        let parameter = parameter.display().to_string();
+        assert_eq!(freed_at_once(&parameter), Ok(20480));
+        std::fs::write(&parameter, "many\n").expect("written");
+        assert_eq!(
+            freed_at_once(&parameter),
+            Err(format!("{parameter}: not a count of blocks: many"))
+        );
+        let gone = format!("{}/gone", directory.path().display());
+        let why = freed_at_once(&gone).expect_err("not there");
+        assert!(why.starts_with(&format!("{gone}: ")), "{why}");
+    }
+
+    #[test]
+    fn a_file_larger_than_what_zfs_frees_at_once_is_said_and_never_emptied() {
+        // Boundary values of the bound, 20480 blocks of 128 KiB: at it,
+        // freed with the removal; a byte past it, said. A bound past what
+        // a count holds is no bound.
+        let block = 128 * 1024;
+        let bound = block * 20480;
+        assert_eq!(freed_with_removal(bound, block, 20480), Ok(()));
+        assert_eq!(
+            freed_with_removal(bound + 1, block, 20480),
+            Err(format!(
+                "{} bytes in, emptied, and larger than what ZFS frees at once, 20480 blocks \
+                 of 131072 bytes: it frees the rest after, in the background",
+                bound + 1
+            ))
+        );
+        assert_eq!(freed_with_removal(u64::MAX, u64::MAX, 2), Ok(()));
+    }
+
+    #[test]
+    fn a_pool_s_place_is_not_filled_where_what_zfs_frees_at_once_is_not_known() {
+        // The module's parameter not there: nothing made, filled or asked.
+        let (asked, zfs) = counting("zfs", "exit 0");
+        let place = Place {
+            name: "pool tank through tank/atomos-full".to_owned(),
+            at: PathBuf::from("/run/atomos-full/tank"),
+            made: Some("tank/atomos-full".to_owned()),
+            pool: Some("tank".to_owned()),
+        };
+        let why = one_filled(with_zfs("zpool", &zfs), &place).expect_err("not known");
+        assert!(why.starts_with("/nonexistent/zfs_delete_blocks: "), "{why}");
+        assert!(!asked.path().join("runs").exists());
     }
 
     #[test]
@@ -465,7 +671,7 @@ mod tests {
             .expect("a directory of the test's own");
         let at = temporary.path();
         std::fs::write(at.join(super::FILE), b"").expect("written");
-        let why = filled(at).expect_err("there already");
+        let why = filled(at, None).expect_err("there already");
         assert!(why.contains(".atomos-full"), "{why}");
     }
 
