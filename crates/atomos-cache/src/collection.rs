@@ -79,8 +79,11 @@
 //! ## What an entry weighs
 //!
 //! The blocks the filesystem gave it, not its length: a step's result of a
-//! few bytes takes a whole block. An entry linked twice is weighed once, and
-//! taking one of its names frees nothing until the last is taken.
+//! few bytes takes a whole block. An entry linked twice is weighed once,
+//! under the name of it that stays longest -- kept, then kept for the
+//! grace, then taken -- and taking one of its names frees nothing until the
+//! last is taken; where one is taken and another is left, the one left
+//! weighs the file from then on.
 //!
 //! **Read once a file, when the collection lists it**, and carried: the
 //! caps are judged by that reading, and what a collection says it kept and
@@ -385,6 +388,30 @@ impl Found {
     fn reached(&self) -> bool {
         self.reach.is_some()
     }
+
+    /// What a collection without a cap does with it.
+    fn disposition(&self) -> Disposition {
+        if self.reached() || self.held {
+            Disposition::Kept
+        } else if self.recent {
+            Disposition::Recent
+        } else {
+            Disposition::Unreached
+        }
+    }
+}
+
+/// What a collection without a cap does with an entry, in the order of how
+/// long it stays: a file linked under several names is weighed under the
+/// one that stays longest.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Disposition {
+    /// Reached or held: kept.
+    Kept,
+    /// Unreached, but used within the grace: kept until the grace ends.
+    Recent,
+    /// Unreached: taken.
+    Unreached,
 }
 
 /// What a domain holds, sorted out.
@@ -558,14 +585,14 @@ impl Domain {
 
         in_taking_order(&mut found);
         let mut left = vec![true; found.len()];
-        for (index, found) in found.iter().enumerate() {
-            if !found.reached()
-                && !found.held
-                && !found.recent
-                && let Some(freed) = taking.taken(found)
+        for index in 0..found.len() {
+            let entry = &found[index];
+            if !entry.reached()
+                && !entry.held
+                && !entry.recent
+                && let Some(removed) = taking.taken(&mut found, &mut left, index)
             {
-                collected.unreached.add(freed);
-                left[index] = false;
+                collected.unreached.add(removed.freed);
             }
         }
         let project = policy.project.as_ref().and_then(|bound| {
@@ -580,13 +607,14 @@ impl Domain {
         if let Some((owner, bound)) = project {
             let theirs =
                 |found: &Found| bounded(found) && found.reach.and_then(Reach::owner) == Some(owner);
-            collected.over_project = taking.under(&found, &mut left, bound, |found| theirs(found));
+            collected.over_project =
+                taking.under(&mut found, &mut left, bound, |found| theirs(found));
             collected.project = Some(weighed(&found, &left, theirs));
         } else if policy.project.is_some() {
             collected.project = Some(Amount::default());
         }
         if let Some(cap) = policy.cap {
-            collected.over_cap = taking.under(&found, &mut left, cap, bounded);
+            collected.over_cap = taking.under(&mut found, &mut left, cap, bounded);
         }
         collected.kept = weighed(&found, &left, bounded);
         collected.retained = weighed(&found, &left, |found| !bounded(found));
@@ -622,38 +650,18 @@ impl Domain {
                     .map(move |(name, path, metadata)| (index, name, path, metadata))
             })
             .collect();
-        let weighing = weighed_under(
-            &listed
-                .iter()
-                .map(|(index, name, _, metadata)| {
-                    (*index, name.as_str(), (metadata.dev(), metadata.ino()))
-                })
-                .collect::<Vec<_>>(),
-        );
-        // Each file's blocks as listed under the name it is weighed under:
-        // one reading a file, whichever of its names is taken last.
-        let allocated: BTreeMap<(u64, u64), u64> = listed
-            .iter()
-            .zip(&weighing)
-            .filter(|(_, weighs)| **weighs)
-            .map(|((_, _, _, metadata), _)| {
-                ((metadata.dev(), metadata.ino()), crate::allocated(metadata))
-            })
-            .collect();
-        let mut found = Vec::new();
-        for ((index, name, path, metadata), weighs) in listed.into_iter().zip(weighing) {
+        let mut found = Vec::with_capacity(listed.len());
+        let mut readings = Vec::with_capacity(listed.len());
+        for (index, name, path, metadata) in listed {
             let place = &self.places[index];
             let used = crate::used(&metadata);
             let reference = Reference::new(place.name, &name);
-            let file = (metadata.dev(), metadata.ino());
-            // Every file has the one name `weighing` weighs it under.
-            let allocated = allocated.get(&file).copied().unwrap_or_default();
-            let entry = Found {
+            found.push(Found {
                 place: index,
                 path,
-                file,
-                allocated,
-                bytes: if weighs { allocated } else { 0 },
+                file: (metadata.dev(), metadata.ino()),
+                allocated: 0,
+                bytes: 0,
                 used,
                 reach: roots.reached.remove(&reference),
                 held: holding.holds(used)
@@ -661,19 +669,46 @@ impl Domain {
                     || (place.retained && policy.keeping == Keeping::Reached),
                 recent: used >= recent_since,
                 reference,
-            };
+            });
+            readings.push(crate::allocated(&metadata));
+        }
+        // Each file weighed once, under the name of it that stays longest,
+        // by that name's reading: what all its names free with the last.
+        let weighing = weighed_under(
+            &found
+                .iter()
+                .map(|entry| {
+                    (
+                        (
+                            entry.disposition(),
+                            entry.place,
+                            entry.reference.name.as_str(),
+                        ),
+                        entry.file,
+                    )
+                })
+                .collect::<Vec<_>>(),
+        );
+        let allocated: BTreeMap<(u64, u64), u64> = found
+            .iter()
+            .zip(&readings)
+            .zip(&weighing)
+            .filter(|(_, weighs)| **weighs)
+            .map(|((entry, reading), _)| (entry.file, *reading))
+            .collect();
+        for (entry, weighs) in found.iter_mut().zip(weighing) {
+            // Every file has the one name `weighing` weighs it under.
+            entry.allocated = allocated.get(&entry.file).copied().unwrap_or_default();
+            entry.bytes = if weighs { entry.allocated } else { 0 };
             if let Some(Reach::One { root, .. }) = entry.reach {
                 survey.roots[root].exclusive.add(entry.bytes);
             }
-            let standing = &mut survey.places[index].1;
-            if entry.reached() || entry.held {
-                standing.kept.add(entry.bytes);
-            } else if entry.recent {
-                standing.recent.add(entry.bytes);
-            } else {
-                standing.unreached.add(entry.bytes);
+            let standing = &mut survey.places[entry.place].1;
+            match entry.disposition() {
+                Disposition::Kept => standing.kept.add(entry.bytes),
+                Disposition::Recent => standing.recent.add(entry.bytes),
+                Disposition::Unreached => standing.unreached.add(entry.bytes),
             }
-            found.push(entry);
         }
         Sorted {
             found,
@@ -849,69 +884,110 @@ struct Taking<'a> {
 }
 
 impl Taking<'_> {
-    /// Take `found` away, if its name still holds the file it was listed
-    /// as, an entry of its place, not used since the collection began --
-    /// looked at again right before, by a build that began after the leases
-    /// were read -- answering what that freed: its file's blocks as weighed
-    /// when listed, or nothing where another name holds them.
-    fn taken(&self, found: &Found) -> Option<u64> {
-        let now = std::fs::symlink_metadata(&found.path).ok()?;
-        if !now.is_file() || (now.dev(), now.ino()) != found.file || crate::used(&now) >= self.since
+    /// Take the entry `found[index]` away, if its name still holds the file
+    /// it was listed as, an entry of its place, not used since the
+    /// collection began -- looked at again right before, by a build that
+    /// began after the leases were read -- and mark it no longer `left`.
+    /// What that freed is its file's blocks as weighed when listed, or
+    /// nothing where another name holds them; and where another name of
+    /// its file is left in the cache, that name weighs the file from then
+    /// on.
+    fn taken(&self, found: &mut [Found], left: &mut [bool], index: usize) -> Option<Removed> {
+        let entry = &found[index];
+        let now = std::fs::symlink_metadata(&entry.path).ok()?;
+        if !now.is_file() || (now.dev(), now.ino()) != entry.file || crate::used(&now) >= self.since
         {
             return None;
         }
-        let entry = match self.domain.places[found.place].layout {
-            Layout::Store => crate::an_entry(&found.path),
+        let an_entry = match self.domain.places[entry.place].layout {
+            Layout::Store => crate::an_entry(&entry.path),
             Layout::Files { .. } => true,
         };
-        (entry && std::fs::remove_file(&found.path).is_ok())
-            .then(|| if now.nlink() > 1 { 0 } else { found.allocated })
+        if !an_entry || std::fs::remove_file(&entry.path).is_err() {
+            return None;
+        }
+        left[index] = false;
+        if now.nlink() == 1 {
+            return Some(Removed {
+                freed: entry.allocated,
+                successor: None,
+            });
+        }
+        let (file, bytes) = (entry.file, entry.bytes);
+        let successor = (0..found.len()).find(|&other| left[other] && found[other].file == file);
+        if let Some(other) = successor {
+            found[other].bytes += bytes;
+        }
+        Some(Removed {
+            freed: 0,
+            successor,
+        })
     }
 
     /// What is left of `found` and `among` held under `bound`: taken, what
     /// has gone longest unused first, never what is held -- what that took.
     fn under(
         &self,
-        found: &[Found],
+        found: &mut [Found],
         left: &mut [bool],
         bound: u64,
         among: impl Fn(&Found) -> bool,
     ) -> Amount {
-        let mut weight = weighed(found, left, &among);
+        let mut weight = weighed(found, left, &among).bytes;
         let mut taken = Amount::default();
-        for (index, found) in found.iter().enumerate() {
-            if weight.bytes <= bound {
+        for index in 0..found.len() {
+            if weight <= bound {
                 break;
             }
-            if !left[index] || found.held || !among(found) {
+            let entry = &found[index];
+            if !left[index] || entry.held || !among(entry) {
                 continue;
             }
-            if let Some(freed) = self.taken(found) {
-                taken.add(freed);
-                weight.bytes = weight.bytes.saturating_sub(freed);
-                left[index] = false;
+            let bytes = entry.bytes;
+            if let Some(removed) = self.taken(found, left, index) {
+                taken.add(removed.freed);
+                // Its weight is gone from what is bounded, but where a name
+                // of its file that is bounded too weighs it now.
+                let inherited = removed.successor.is_some_and(|other| among(&found[other]));
+                if !inherited {
+                    weight = weight.saturating_sub(bytes);
+                }
             }
         }
         taken
     }
 }
 
-/// Whether each of `entries` -- each by its place, its name and its file's
-/// device and inode -- is the one its file's blocks are weighed under: the
-/// first of the file's names, by place and then by name, whatever order
-/// they were listed in (CONTRIBUTING.md §5d rule 41). An entry linked twice
-/// is weighed once.
-fn weighed_under(entries: &[(usize, &str, (u64, u64))]) -> Vec<bool> {
-    let mut first: BTreeMap<(u64, u64), (usize, &str)> = BTreeMap::new();
-    for &(place, name, file) in entries {
-        let named = first.entry(file).or_insert((place, name));
-        if (place, name) < *named {
-            *named = (place, name);
+/// What taking a name away did ([`Taking::taken`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+struct Removed {
+    /// The bytes the disk got back: its file's, where it was the last name.
+    freed: u64,
+    /// The name of its file left in the cache that weighs the file now,
+    /// by its index among what was found.
+    successor: Option<usize>,
+}
+
+/// A name of a file as [`weighed_under`] orders it: what a collection does
+/// with it, its place and its name.
+type Named<'a> = (Disposition, usize, &'a str);
+
+/// Whether each of `entries` -- each by its [`Named`] and its file's device
+/// and inode -- is the one its file's blocks are weighed under: the first
+/// of the file's names, the one that stays longest, then by place and by
+/// name, whatever order they were listed in (CONTRIBUTING.md §5d rule 41).
+/// An entry linked twice is weighed once.
+fn weighed_under(entries: &[(Named<'_>, (u64, u64))]) -> Vec<bool> {
+    let mut first: BTreeMap<(u64, u64), Named<'_>> = BTreeMap::new();
+    for &(named, file) in entries {
+        let least = first.entry(file).or_insert(named);
+        if named < *least {
+            *least = named;
         }
     }
     entries
         .iter()
-        .map(|&(place, name, file)| first.get(&file) == Some(&(place, name)))
+        .map(|&(named, file)| first.get(&file) == Some(&named))
         .collect()
 }
 
@@ -964,7 +1040,8 @@ mod tests {
     use proptest::prelude::{Just, Strategy as _, prop_assert, prop_assert_eq, proptest};
 
     use super::{
-        Domain, Found, GRACE, Layout, Place, Reach, SLACK, Taking, in_taking_order, weighed_under,
+        Disposition, Domain, Found, GRACE, Layout, Named, Place, Reach, Removed, SLACK, Taking,
+        in_taking_order, weighed_under,
     };
     use crate::usage::Reference;
 
@@ -1032,16 +1109,24 @@ mod tests {
         // collection says it freed what it judged its cap by.
         let (directory, domain) = pool();
         let path = laid(directory.path(), "a.deb", 100);
-        let found = listed(&path, "a.deb", 3 * 4096);
-        assert_eq!(taking(&domain).taken(&found), Some(3 * 4096));
+        let mut found = [listed(&path, "a.deb", 3 * 4096)];
+        let mut left = [true];
+        assert_eq!(
+            taking(&domain).taken(&mut found, &mut left, 0),
+            Some(Removed {
+                freed: 3 * 4096,
+                successor: None
+            })
+        );
         assert!(!path.exists(), "taken");
+        assert_eq!(left, [false], "no longer left");
     }
 
     #[test]
     fn a_file_put_in_an_entry_s_place_since_it_was_listed_is_not_taken() {
         let (directory, domain) = pool();
         let path = laid(directory.path(), "a.deb", 100);
-        let found = listed(&path, "a.deb", 4096);
+        let mut found = [listed(&path, "a.deb", 4096)];
         // Another file in its place, of the same age: not the one weighed.
         let other = laid(directory.path(), "b.deb", 100);
         atomos_syscall_process::replacement::moved(
@@ -1051,7 +1136,9 @@ mod tests {
         )
         .expect("put in its place");
         let replacing = std::fs::metadata(&path).expect("there");
-        assert_eq!(taking(&domain).taken(&found), None);
+        let mut left = [true];
+        assert_eq!(taking(&domain).taken(&mut found, &mut left, 0), None);
+        assert_eq!(left, [true], "still left");
         assert_eq!(
             std::fs::metadata(&path).expect("still there").ino(),
             replacing.ino(),
@@ -1100,17 +1187,22 @@ mod tests {
     }
 
     #[test]
-    fn a_file_s_blocks_are_weighed_under_its_first_name_by_place_then_by_name() {
-        // Listed as no order of names would: a file's later name first, and
-        // a place after the one its other name is in.
+    fn a_file_s_blocks_are_weighed_under_the_name_that_stays_longest_then_by_place_and_name() {
+        use super::Disposition::{Kept, Recent, Unreached};
+        // Listed as no order of names would: a file's later name first, a
+        // place after the one its other name is in, and a name that goes
+        // before one that stays.
         let weighs = weighed_under(&[
-            (1, "b", (0, 1)),
-            (1, "a", (0, 1)),
-            (2, "a", (0, 2)),
-            (0, "z", (0, 2)),
-            (0, "c", (0, 3)),
+            ((Kept, 1, "b"), (0, 1)),
+            ((Kept, 1, "a"), (0, 1)),
+            ((Kept, 2, "a"), (0, 2)),
+            ((Kept, 0, "z"), (0, 2)),
+            ((Kept, 0, "c"), (0, 3)),
+            ((Unreached, 0, "a"), (0, 4)),
+            ((Recent, 1, "a"), (0, 4)),
+            ((Kept, 2, "z"), (0, 4)),
         ]);
-        assert_eq!(weighs, [false, true, false, true, true]);
+        assert_eq!(weighs, [false, true, false, true, true, false, false, true]);
         assert_eq!(weighed_under(&[]), Vec::<bool>::new());
     }
 
@@ -1138,10 +1230,19 @@ mod tests {
         #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_file_s_blocks_are_weighed_under_the_same_name_in_every_order((listing, shuffled) in listings()) {
+            // Each of the three: a name reached is kept, one used at the
+            // first moment is within the grace, any other goes.
+            let disposition = |reached: bool, used: u64| match (reached, used) {
+                (true, _) => Disposition::Kept,
+                (false, 0) => Disposition::Recent,
+                (false, _) => Disposition::Unreached,
+            };
             let weighed = |listing: &Listing| -> Vec<(usize, String)> {
-                let entries: Vec<(usize, &str, (u64, u64))> = listing
+                let entries: Vec<(Named<'_>, (u64, u64))> = listing
                     .iter()
-                    .map(|(place, name, file, ..)| (*place, name.as_str(), (0, *file)))
+                    .map(|(place, name, file, reached, used)| {
+                        ((disposition(*reached, *used), *place, name.as_str()), (0, *file))
+                    })
                     .collect();
                 let mut weighed: Vec<(usize, String)> = weighed_under(&entries)
                     .into_iter()
@@ -1152,14 +1253,20 @@ mod tests {
                 weighed.sort();
                 weighed
             };
-            // One name of each file -- its first by place, then by name, as
-            // the listing in order shows it first.
-            let mut files = std::collections::BTreeSet::new();
-            let first: Vec<(usize, String)> = listing
+            // One name of each file -- the first of the listing ordered by
+            // what stays longest, then by place and by name.
+            let mut ordered: Vec<_> = listing
                 .iter()
-                .filter(|(_, _, file, ..)| files.insert(*file))
-                .map(|(place, name, ..)| (*place, name.clone()))
+                .map(|(place, name, file, reached, used)| ((disposition(*reached, *used), *place, name.clone()), *file))
                 .collect();
+            ordered.sort();
+            let mut files = std::collections::BTreeSet::new();
+            let mut first: Vec<(usize, String)> = ordered
+                .into_iter()
+                .filter(|(_, file)| files.insert(*file))
+                .map(|((_, place, name), _)| (place, name))
+                .collect();
+            first.sort();
             prop_assert_eq!(weighed(&shuffled), first.clone());
             prop_assert_eq!(weighed(&listing), first);
         }
