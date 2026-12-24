@@ -2080,6 +2080,10 @@ check_dependency_direction() {
         "atomos-document-scanner-model: atomos-gettext"
         "atomos-scanner-interface: atomos-document-scanner-model atomos-varlink"
         "atomos-document-scanner: atomos-desktop-kit atomos-document-scanner-model atomos-error atomos-gettext atomos-journal atomos-scanner-interface atomos-version"
+        # PipeWire's native protocol (decision 0332): the one client of it, on
+        # atomos-syscall's socket and descriptors and its errors; the access
+        # agent and the portal's camera depend on it, never it on them.
+        "atomos-pipewire: atomos-syscall atomos-syscall-process"
     )
     # The edges as Cargo reads them (D6): a dependency renamed with
     # `package =`, one under [target.'cfg(...)'.dependencies], one inherited
@@ -9534,6 +9538,10 @@ oracle_groups() {
         # its keyboard engine composing dead keys and a compose sequence
         # there (decision 0222).
         "atomos-wayland:pinned /usr/bin/fcitx5 unshare timeout"
+        # PipeWire's own tools against a daemon the test starts (decision
+        # 0332): pw-dump's listing the registry atomos-pipewire reads, and
+        # pw-cli reading back the permissions it set on a second client.
+        "atomos-pipewire:pipewire pw-dump pw-cli"
     )
 }
 
