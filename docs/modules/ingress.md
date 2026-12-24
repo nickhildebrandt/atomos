@@ -17,7 +17,9 @@ What the build writes:
 
 - **The object**, `/usr/lib/atomos/xdp/ingress.o`: the program's C sources,
   which `atomos-ingress-definition` carries (`crates/atomos-ingress-definition/data/xdp`), compiled by
-  Debian's `clang-19` in the build facility
+  the compiler its one record names (`layout::COMPILER`: the package,
+  its path, its release, and the SHA-256 of the object it makes) in the
+  build facility
   ([decision 0056](../decisions/0056-the-build-sandbox-a-central-facility.md))
   with `-target bpf -mcpu=v3 -O2 -nostdinc -Wall -Wextra -Werror
   -mllvm -no-stack-slot-sharing` -- no spilled register's stack slot
@@ -26,7 +28,13 @@ What the build writes:
   environment of its own that never becomes the image. The result is kept
   under the hash of this module's code, the sources, the arguments and
   every package of the environment by version and checksum: the same
-  inputs give the same bytes, and a second build compiles nothing.
+  inputs give the same bytes, and a second build compiles nothing. The
+  environment's compiler is held to the record's release before it
+  compiles, and the object to the record's digest before it is kept or
+  laid; a move of the compiler is a change of the record and of the two
+  cells of `ci/oracles.tsv` its test holds to the record's path, in one
+  commit (the host's `clang-19` of `ci/tools.tsv` is 04-basesdk's to
+  replace).
 - **The account** `atomos-ingress` and **its BPF file system**,
   `run-atomos\x2dingress-bpf.mount` at `/run/atomos-ingress/bpf`
   (`nodev,nosuid,noexec`, mode 0750, owned by the account): the program,
@@ -186,12 +194,12 @@ advertisements are the ruleset's.
 
 ## Prerequisites
 
-[`apt`](apt.md) lays the facility's environment and installs `clang-19`
-into it as it installs an image's packages, every one from the verified
-indexes; [`systemd-unit`](systemd-unit.md) writes the unit under its
-baseline, and [`account`](account.md) the system account.
-`atomos-ingress` is put into the image by the build, as every program
-atomos ships is.
+[`apt`](apt.md) lays the facility's environment and installs the
+compiler's package the record names into it as it installs an image's
+packages, every one from the verified indexes;
+[`systemd-unit`](systemd-unit.md) writes the unit under its baseline,
+and [`account`](account.md) the system account. `atomos-ingress` is put
+into the image by the build, as every program atomos ships is.
 
 ## Declared ports
 
@@ -230,12 +238,12 @@ where dm-verity holds the object as it holds the loader.
 
 | Test | Level | What it proves |
 | --- | --- | --- |
-| `ingress::tests` (unit) | L1 | The object compiled once in the facility and kept, or laid from the store without a compile; a compile whose SHA-256 is not the pinned one refused, naming both, and never kept; every refusal says what it was doing; the key moves with every package, with the module's code and with the pin; the one compile command |
+| `ingress::tests` (unit) | L1 | The object compiled once in the facility and kept, or laid from the store without a compile; the environment's compiler of another release than the record's, one the environment does not hold, and a version Debian's rule does not read refused before anything is compiled, each naming what it found; a compile whose SHA-256 is not the record's refused, naming both, and never kept; every refusal says what it was doing; the key moves with every package, with the module's code and with the pin; the one compile command |
 | `tests/ingress.rs` and `ingress::tests` | L1 | The units a router and a client get: the loader, one per network, the assessment, the clients' unit where DHCP is limited; the commands, the account and the two capabilities, no address family, the wait for a bond's cards with no capability and netlink alone where the machine's binding gives the network a card, the device each is bound to, the clients' notify, watchdog, restarts and hidden paths, the loader and the assessment checks of the boot, the udev rule by name and by card, the BPF file system's mount; a machine on no network gets nothing |
-| `clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice` (oracle) | L2 | Debian's clang compiles the sources by the module's own command to an ELF object for BPF, the same bytes in two directories, naming neither |
+| `clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice` (oracle) | L2 | The record's compiler compiles the sources by the module's own command to an ELF object for BPF, the same bytes in two directories, naming neither |
 | `systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings` (oracle) | L2 | The four units as the build writes them -- the loader, a network's attaching unit, its wait for its bond's cards, and the clients' teller -- score under their ceilings |
 | `every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in` (oracle) | L2 | Every link file Debian's udev and systemd ship that asks no virtual kind -- the default, and USB cards' own -- is one the build drops the VLAN offload's drop-in beside |
-| `atomos-ingress` `tests/object.rs` (oracle) | L2 | The object defines the maps and the program the loader asks for, as the loader's own reader reads it, held to GNU readelf's symbols and relocations of the same bytes (differential), and its digest is the pinned one |
+| `atomos-ingress` `tests/object.rs` (oracle) | L2 | The record's compiler on the machine is the record's release; the object defines the maps and the program the loader asks for, as the loader's own reader reads it, held to GNU readelf's symbols and relocations of the same bytes (differential), and its digest is the one the record holds; and the oracle groups that compile it need the record's compiler (unit) |
 | `atomos-ingress` `xdp::object` (unit, property) and `read_xdp_object` (fuzz) | L1 | The loader's reader of the object: an ELF-64 relocatable file of little-endian BPF, every section within the file and of a kind it knows, each program one function whose instructions are whole, each map definition of five words, each relocation a map's at a load of 64 bits, the licence a string; each refusal by what it is; a reference made the map's descriptor |
 | `atomos-syscall` `bpf` (unit, oracle) | L1, L2 | The `bpf(2)` attributes laid out as `<linux/bpf.h>` lays them out, held by clang-19 to the header; a map's buffers held to its own sizes and a per-processor map refused before the call; what is no pin refused as such; a map and a program made only by a process with the right to |
 | `atomos-ingress` `joined` (unit) and `tests/bond.rs` (oracle) | L1, L2 | The wait for a bond's cards: a card the bond's by its master and the address it came with, or its PCI slot; the wait ending with the look after the announcement that completes the bond, and a card that never comes named at the deadline; in a user and network namespace of the test's own, a bond whose second card joins while the wait waits ended by that card's announcement, and a card never joined named, `ip` the oracle of what the kernel holds |
