@@ -14,9 +14,14 @@
 //! it. The caller -- the portal -- encodes and stores the picture where
 //! the person chose, with the person's rights, not the compositor's.
 //!
-//! - `Screen(b cursor) -> (u width, u height, h pixels)`: the whole output.
+//! - `Screen(b cursor) -> (u width, u height, h pixels)`: the whole screen,
+//!   every output.
 //! - `Area(i x, i y, u width, u height, b cursor) -> (u width, u height, h
-//!   pixels)`: an area wholly on it (gnome-shell's `_checkArea`).
+//!   pixels)`: an area wholly on it, in logical pixels, as gnome-shell's
+//!   area is (`_checkArea`).
+//!
+//! The picture has the pixels of the highest scale of the outputs it shows
+//! ([`crate::capture`]): an area of 100x100 on an output at 2 is 200x200.
 //!
 //! The pixels are four bytes each -- red, green, blue and alpha, the DRM
 //! format `ABGR8888` -- in rows from the top, none padded:
@@ -29,8 +34,8 @@ use std::os::fd::OwnedFd;
 
 use atomos_dbus::message::{self, Message};
 use atomos_dbus::value::Value;
-use atomos_graphics::Rect;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_wayland::geometry::{Point, Rectangle, Size};
 
 use crate::capture::{Asked, Picture};
 
@@ -89,12 +94,15 @@ pub fn asked(member: &str, signature: &str, body: &[Value]) -> Result<Asked, Err
                 Value::Uint32(height),
                 Value::Boolean(cursor),
             ] => Ok(Asked {
-                area: Some(Rect {
-                    x: *x,
-                    y: *y,
-                    width: *width,
-                    height: *height,
-                }),
+                // A length past what the logical space counts is on no
+                // screen: refused as outside it.
+                area: Some(Rectangle::new(
+                    Point::new(*x, *y),
+                    Size::new(
+                        i32::try_from(*width).unwrap_or(i32::MAX),
+                        i32::try_from(*height).unwrap_or(i32::MAX),
+                    ),
+                )),
                 cursor: *cursor,
             }),
             _ => Err(invalid(AREA, "iiuub")),
@@ -157,8 +165,8 @@ mod tests {
     use atomos_dbus::message::Message;
     use atomos_dbus::value::Value;
     use atomos_error::said;
-    use atomos_graphics::Rect;
     use atomos_syscall::fs::SealFlags;
+    use atomos_wayland::geometry::{Point, Rectangle, Size};
 
     use super::{AREA, Error, SCREEN, Unanswerable, answer, asked};
     use crate::capture::{Asked, Picture};
@@ -186,12 +194,7 @@ mod tests {
             )
             .ok(),
             Some(Asked {
-                area: Some(Rect {
-                    x: -1,
-                    y: 2,
-                    width: 3,
-                    height: 4
-                }),
+                area: Some(Rectangle::new(Point::new(-1, 2), Size::new(3, 4))),
                 cursor: false
             })
         );

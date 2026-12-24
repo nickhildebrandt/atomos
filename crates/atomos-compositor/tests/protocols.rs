@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The public protocols a toolkit uses beyond the core: presentation
-//! feedback, a viewport's crop and scale, the preferred fractional scale
-//! and activation; and the launcher's security contexts, whose sockets
+//! feedback, a viewport's crop and scale, the preferred fractional scale --
+//! a client drawing at it shown pixel for pixel at every scale -- and
+//! activation; and the launcher's security contexts, whose sockets
 //! serve sandboxed clients.
 
 mod common;
@@ -17,6 +18,7 @@ use atomos_event_loop::EventLoop;
 use atomos_journal::Priority;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::fractional_scale::client::wp_fractional_scale_manager_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1;
@@ -25,7 +27,7 @@ use atomos_wayland_protocols::xdg_activation::client::xdg_activation_v1;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
-use common::world::{Feedback, World, background, drawn, id, near};
+use common::world::{Feedback, World, at_scale, background, drawn, id, near, pixel};
 
 const KEY_A: u32 = 30;
 
@@ -47,6 +49,28 @@ fn commit_with_feedback(world: &World, surface: &WlSurface, width: i32, height: 
     surface.attach(Some(&buffer), 0, 0);
     surface.damage_buffer(0, 0, width, height);
     surface.commit();
+}
+
+#[test]
+fn new_pixels_of_a_window_that_stays_put_tell_no_surface_its_outputs_anew() {
+    // Requirement (M22.6, no work per frame that the frame does not need;
+    // M22.9): each surface's outputs are followed when something moves,
+    // not at every new buffer. Technique: state transition -- buffers of
+    // the same size, as a video's, then one of another size. Oracle: the
+    // desktop's count of the times it followed every surface's outputs.
+    let mut world = World::new(60_000);
+    let window = world.shown(100, 80, RED);
+    // Its first frames placed it, focused it and drew it: settled after.
+    world.show(&window.surface, 100, 80, BLUE);
+    let settled = world.session.desktop().outputs_followed();
+    assert!(settled > 0);
+    for colour in [GREEN, BLUE, RED, GREEN] {
+        world.show(&window.surface, 100, 80, colour);
+    }
+    assert_eq!(world.session.desktop().outputs_followed(), settled);
+    // Larger: what is drawn moved its edges, and is followed.
+    world.show(&window.surface, 120, 80, BLUE);
+    assert!(world.session.desktop().outputs_followed() > settled);
 }
 
 #[test]
@@ -178,14 +202,93 @@ fn a_viewport_scales_a_buffer_to_its_destination_and_crops_it_to_its_source() {
 }
 
 #[test]
-fn a_surface_is_told_the_output_s_scale_as_its_preferred_fractional_scale() {
-    let mut world = World::new(60_000);
-    let manager: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
-        world.bind("wp_fractional_scale_manager_v1", 1);
-    let surface = world.bare();
-    let _scale = manager.get_fractional_scale(&surface, &world.handle(), ());
-    world.until(|told| told.preferred_scale.is_some(), "the preferred scale");
-    assert_eq!(world.told.preferred_scale, Some(120));
+fn a_client_drawing_at_its_output_s_scale_lands_pixel_for_pixel_where_its_geometry_says() {
+    // Requirement (M22.9, porting record D-40): a window is drawn at its
+    // output's scale, neither too small nor resampled. Technique:
+    // partition by scale -- 1, 1.25, 1.5 and 2 -- on one panel of 960x600,
+    // which each divides into whole logical pixels. Oracle: the protocols'
+    // texts -- the client is told the scale and draws a buffer of its
+    // logical size at it, rounded, shown through a viewport at its logical
+    // size -- and the logical geometry: the window centred on the output,
+    // its corner at its logical place at the scale, rounded. A
+    // checkerboard of single pixels shows every pixel resampled.
+    for value in [120, 150, 180, 240] {
+        let scale = Scale::from_120ths(value).expect("a scale");
+        let mut world = World::scaled(960, 600, scale);
+        let manager: wp_fractional_scale_manager_v1::WpFractionalScaleManagerV1 =
+            world.bind("wp_fractional_scale_manager_v1", 1);
+        let viewporter: wp_viewporter::WpViewporter = world.bind("wp_viewporter", 1);
+        let (_seat, _keyboard, _pointer) = world.seat();
+        let window = world.window();
+        let _fractional = manager.get_fractional_scale(&window.surface, &world.handle(), ());
+        world.until(|told| told.preferred_scale.is_some(), "the preferred scale");
+        assert_eq!(world.told.preferred_scale, Some(value), "at {scale}");
+        let (width, height) = (101, 61);
+        let (across, down) = (at_scale(width, value), at_scale(height, value));
+        let viewport = viewporter.get_viewport(&window.surface, &world.handle(), ());
+        viewport.set_destination(width, height);
+        let buffer = world.painted(
+            across,
+            down,
+            |x, y| if (x + y) % 2 == 0 { RED } else { BLUE },
+        );
+        window.surface.attach(Some(&buffer), 0, 0);
+        window.surface.damage_buffer(0, 0, across, down);
+        let frames = world.told.done.len();
+        let _frame = window.surface.frame(&world.handle(), ());
+        window.surface.commit();
+        world.until(|told| told.done.len() > frames, "the frame drawn");
+        // Centred on the logical output, 960x600 at the scale, within half
+        // a pixel.
+        let logical = (
+            960 * 120 / i32::try_from(value).expect("a scale"),
+            600 * 120 / i32::try_from(value).expect("a scale"),
+        );
+        let at = world.session.desktop().windows()[0]
+            .location
+            .expect("a placed window");
+        assert!(
+            (2 * at.x - (logical.0 - width)).abs() <= 1
+                && (2 * at.y - (logical.1 - height)).abs() <= 1,
+            "{at:?} at {scale}"
+        );
+        let (left, top) = (at_scale(at.x, value), at_scale(at.y, value));
+        let pixels = world.session.screen().read().expect("the screen read back");
+        for y in top - 2..top + down + 2 {
+            for x in left - 2..left + across + 2 {
+                let read = pixel(
+                    &pixels,
+                    960,
+                    u32::try_from(x).expect("on the screen"),
+                    u32::try_from(y).expect("on the screen"),
+                );
+                let inside = (left..left + across).contains(&x) && (top..top + down).contains(&y);
+                if inside {
+                    let wanted = if (x - left + y - top) % 2 == 0 {
+                        RED_READ
+                    } else {
+                        BLUE_READ
+                    };
+                    assert_eq!(read, wanted, "({x}, {y}) at {scale}");
+                } else {
+                    assert!(near(read, background()), "({x}, {y}) at {scale}: {read:?}");
+                }
+            }
+        }
+        // The pointer is in the same logical space: a point of the window
+        // is told at its place on it, whether the pointer entered it there
+        // or moved there on it.
+        world.told.heard.clear();
+        world.point(f64::from(at.x) + 10.5, f64::from(at.y) + 20.25);
+        let told = [
+            format!("pointer enter {} 10.5 20.25", id(&window.surface)),
+            "motion 10.5 20.25".to_owned(),
+        ];
+        world.until(
+            |heard| heard.heard.iter().any(|line| told.contains(line)),
+            "the point on the window",
+        );
+    }
 }
 
 #[test]

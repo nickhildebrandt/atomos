@@ -19,12 +19,14 @@ use atomos_compositor::desktop::Desktop;
 use atomos_compositor::desktop::handover::{PASSAGE_US, Pace, REVEAL_DEADLINE_US};
 use atomos_compositor::firmware_logo::{Image, Logo};
 use atomos_compositor::headless::Headless;
+use atomos_compositor::paint::View;
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::{Error, Head, Rendered, STOP_BOUND_US, Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
+use atomos_wayland::output::Scale;
 
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, Say, seat};
@@ -56,6 +58,7 @@ impl Recording {
                     width: WIDTH,
                     height: HEIGHT,
                 },
+                Scale::ONE,
                 60_000,
                 now_us().expect("the clock"),
             )
@@ -81,11 +84,11 @@ impl Screen for Recording {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         assert!(!self.busy.get(), "a frame drawn on a busy screen");
-        let rendered = self.inner.render(head, desktop, area, interval_us)?;
+        let rendered = self.inner.render(head, desktop, view, interval_us)?;
         if rendered != Rendered::Unchanged {
             self.frames.borrow_mut().push(self.inner.read()?);
         }

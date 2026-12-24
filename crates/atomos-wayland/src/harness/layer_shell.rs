@@ -5,7 +5,6 @@
 //! the size it is given, and closed where it is given no place or the
 //! compositor dismisses what it shows.
 
-use crate::geometry::Size;
 use crate::harness::Harness;
 use crate::layer_shell::{LayerShellHandler, LayerShellState, LayerSurface, arrange};
 
@@ -18,10 +17,7 @@ impl Harness {
             .iter()
             .map(|surface| surface.current().arrangement())
             .collect();
-        // The harness's output is of scale one: its logical size is its
-        // mode's.
-        let mode = self.output.state().mode.size;
-        let arranged = arrange(Size::new(mode.width, mode.height), &arrangements);
+        let arranged = arrange(self.output.state().logical_size(), &arrangements);
         for (surface, placement) in surfaces.iter().zip(arranged.placements) {
             match placement {
                 Some(_) if surface.is_configure_sent() => {}

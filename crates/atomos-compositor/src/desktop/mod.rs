@@ -93,7 +93,7 @@ use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
 use atomos_wayland::layer_shell::{Layer, LayerShellState};
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
-use atomos_wayland::output::Output;
+use atomos_wayland::output::{Output, Scale};
 use atomos_wayland::presentation::PresentationState;
 use atomos_wayland::primary_selection::PrimarySelectionState;
 use atomos_wayland::seat::{CursorImage, KeymapFile, Modifiers, Repeat, SeatHandler, SeatState};
@@ -131,6 +131,7 @@ use pointer::Pointer;
 
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
+pub use pointer::Cursor;
 pub use popup::Popup;
 pub use shell::{OutOfRange, ShellChange, ShellSurface, WindowNumber};
 pub use switcher::{POPUP_DELAY_US, POPUP_FADE_US, SwitcherView};
@@ -208,22 +209,34 @@ struct Content {
 }
 
 /// How a surface's level of the tree is laid out: its window geometry, its
-/// scale, and its own subsurfaces with their places, in their order. A
-/// commit that changes it changes the screen, though no buffer came; a
-/// subsurface's place and order change only with its parent's commit.
+/// scale, its size, and its own subsurfaces with their places, in their
+/// order. A commit that changes it changes the screen, though no buffer
+/// came, and moves what is drawn; a subsurface's place and order change
+/// only with its parent's commit.
 #[derive(Debug, PartialEq, Eq, Default)]
 struct Layout {
     geometry: Option<Rectangle<Logical>>,
     scale: i32,
+    size: Option<Size<Logical>>,
     tree: Vec<(ObjectId, Point<Logical>)>,
 }
 
 impl Layout {
-    /// `surface`'s layout, as its state and tree are now.
-    fn of(surface: &WlSurface, scale: i32) -> Self {
+    /// `surface`'s layout, as its state and tree are now, its buffer
+    /// `pixels` large: its size in logical pixels among it, as
+    /// [`viewporter::surface_size`] measures it.
+    fn of(surface: &WlSurface, scale: i32, pixels: Size<Buffer>) -> Self {
+        let (geometry, size) = with_state(surface, |state| {
+            (
+                state.window_geometry,
+                viewporter::surface_size(state, Some(pixels)),
+            )
+        })
+        .unwrap_or_default();
         Self {
-            geometry: with_state(surface, |state| state.window_geometry).flatten(),
+            geometry,
             scale,
+            size,
             tree: layers(surface)
                 .into_iter()
                 .map(|(surface, place)| (surface.id(), place))
@@ -244,6 +257,19 @@ impl Content {
         .flatten()
         .unwrap_or_default()
     }
+}
+
+/// What on the screen changed since the last frame, the least first.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+enum Changed {
+    /// Nothing: no frame is wanted for it.
+    Nothing,
+    /// Pixels alone -- a buffer of the same layout, the pointer's image
+    /// moved --: a frame is drawn, and nothing moved.
+    Pixels,
+    /// Something may have moved: a frame is drawn, and each surface's
+    /// outputs are followed ([`Desktop::follow_outputs`]).
+    Places,
 }
 
 /// A press of a key or a button a client was told of, which a popup's
@@ -294,7 +320,11 @@ pub struct Desktop {
     contents: HashMap<ObjectId, Content>,
     callbacks: Vec<WlCallback>,
     held: HashMap<Option<ClientId>, usize>,
-    damaged: bool,
+    /// What on the screen changed since the last frame.
+    changed: Changed,
+    /// How many times every surface's outputs were followed: a frame's
+    /// count, as the frame statistics are.
+    followed: u64,
     rows: Vec<u8>,
     said: Vec<(Priority, String)>,
     /// The windows by their surfaces, most recently focused first: Mutter's
@@ -319,7 +349,7 @@ pub struct Desktop {
     shell: ShellState,
     /// A capture's flash over the scene, its area and its colour in the
     /// frame to draw ([`crate::capture::Flash`]).
-    flash: Option<(Rect, Colour)>,
+    flash: Option<(Rectangle<Logical>, Colour)>,
     /// The handover frame over the content (decision 0269), and what it
     /// shows of the firmware's logo.
     handover: handover::Screen,
@@ -399,6 +429,12 @@ pub enum Drawn<'a> {
         texture: &'a Texture,
         /// The part of the texture drawn, in its own pixels.
         source: Rect,
+        /// The corner of the tree it is of, which an output's pixels are
+        /// anchored at ([`crate::paint::View::placed`]): its root surface's.
+        /// None where it is resampled anyway -- a window in the overview, a
+        /// close button -- and placed as a region is, its edges meeting
+        /// the colours and outlines drawn with it.
+        anchor: Option<Point<Logical>>,
         /// Where they go, scaled to it.
         place: Rectangle<Logical>,
         /// The part of the output they may show on.
@@ -427,7 +463,7 @@ impl Desktop {
         display: &DisplayHandle,
         outputs: Vec<Output>,
         keymap: KeymapFile,
-        cursor: Result<cursor::Image, cursor::Error>,
+        cursor: Result<cursor::Theme, cursor::Error>,
     ) -> Self {
         let serials = Arc::new(SerialCounter::new());
         let primary = outputs.first().map_or_default(outputs::area_of);
@@ -503,7 +539,8 @@ impl Desktop {
             contents: HashMap::new(),
             callbacks: Vec::new(),
             held: HashMap::new(),
-            damaged: true,
+            changed: Changed::Places,
+            followed: 0,
             rows: Vec::new(),
             said,
             recent: Vec::new(),
@@ -606,7 +643,14 @@ impl Desktop {
     /// Whether something on the screen changed since the last frame.
     #[must_use]
     pub const fn is_damaged(&self) -> bool {
-        self.damaged
+        !matches!(self.changed, Changed::Nothing)
+    }
+
+    /// How many times every surface was told its outputs anew: at a frame
+    /// after something moved, never after pixels alone changed.
+    #[must_use]
+    pub const fn outputs_followed(&self) -> u64 {
+        self.followed
     }
 
     /// Takes the screen as changed at the next frame, as when the session
@@ -614,22 +658,22 @@ impl Desktop {
     /// find, and a screen whose buffers another session had draws them
     /// whole (`Screen::invalidate`).
     pub fn redraw(&mut self) {
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     /// A capture's flash over the scene, its area and its colour: what the
     /// frame draws over the windows and under the pointer.
     #[must_use]
-    pub const fn flash(&self) -> Option<(Rect, Colour)> {
+    pub const fn flash(&self) -> Option<(Rectangle<Logical>, Colour)> {
         self.flash
     }
 
     /// Sets the capture's flash the next frame draws, or none: the screen
     /// is drawn anew where it changed.
-    pub fn set_flash(&mut self, flash: Option<(Rect, Colour)>) {
+    pub fn set_flash(&mut self, flash: Option<(Rectangle<Logical>, Colour)>) {
         if self.flash != flash {
             self.flash = flash;
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 
@@ -637,7 +681,7 @@ impl Desktop {
     /// a frame callback. What moves asks for its own ([`Self::moving_areas`]).
     #[must_use]
     pub fn wants_frame(&self) -> bool {
-        self.damaged || !self.callbacks.is_empty()
+        self.changed != Changed::Nothing || !self.callbacks.is_empty()
     }
 
     /// Whether something moves at the frame being drawn, or is to start
@@ -868,9 +912,16 @@ impl Desktop {
         rows.shrink_to(KEPT_ROWS);
         self.rows = rows;
         self.upload_handover(renderer);
-        // What changed is drawn: what moves asks each head showing it for
-        // its next frame itself ([`Self::moving_areas`]).
-        self.damaged = false;
+        // What changed is drawn: each surface told where it is now where
+        // something moved, the pointer's own where it did, and what moves
+        // asks each head showing it for its next frame itself
+        // ([`Self::moving_areas`]).
+        match self.changed {
+            Changed::Places => self.follow_outputs(),
+            Changed::Pixels => self.follow_cursor(),
+            Changed::Nothing => {}
+        }
+        self.changed = Changed::Nothing;
     }
 
     /// Everything a frame shows, bottom to top: while the session is
@@ -1149,6 +1200,7 @@ impl Desktop {
                             Drawn::Texture {
                                 texture,
                                 source: Rect::of(texture.size()),
+                                anchor: None,
                                 place,
                                 shown: output,
                                 alpha: alpha(opacity),
@@ -1207,10 +1259,16 @@ impl Desktop {
             .filter_map(|(surface, offset)| {
                 let (texture, size) = self.drawn(&surface)?;
                 let natural = Rectangle::new(origin.offset(offset), size);
-                let place = into.map_or(natural, |into| scaled(natural, window, into));
+                // A window in the overview is drawn scaled into its slot,
+                // each of its surfaces resampled anyway: placed as a region,
+                // its edges where its slot's outline has them.
+                let (anchor, place) = into.map_or((Some(origin), natural), |into| {
+                    (None, scaled(natural, window, into))
+                });
                 Some(Drawn::Texture {
                     texture,
                     source: self.source_of(&surface, texture),
+                    anchor,
                     place,
                     shown,
                     alpha,
@@ -1219,11 +1277,11 @@ impl Desktop {
             .collect()
     }
 
-    /// The pointer's image and where it goes, where it shows one: the
-    /// surface its client set, or the theme's cursor.
+    /// What the pointer shows on an output of `scale`, where it shows
+    /// anything: the surface its client set, or the theme's cursor.
     #[must_use]
-    pub fn cursor(&self) -> Option<(&Texture, Rectangle<Logical>)> {
-        self.pointer.drawn(|surface| self.drawn(surface))
+    pub fn cursor(&self, scale: Scale) -> Option<Cursor<'_>> {
+        self.pointer.drawn(|surface| self.drawn(surface), scale)
     }
 
     /// The texture `surface` shows and its size in logical pixels: the
@@ -1607,12 +1665,18 @@ impl CompositorHandler for Desktop {
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;
         content.client = client;
-        let layout = Layout::of(surface, scale);
+        let pixels = match &buffer {
+            Some(BufferAssignment::New(held)) => buffer_size(held.buffer()).unwrap_or_default(),
+            Some(BufferAssignment::Removed) => Size::default(),
+            None => content.size,
+        };
+        let layout = Layout::of(surface, scale, pixels);
         if layout != content.layout {
-            // A subsurface moved, restacked or went, or the geometry or
-            // scale changed: the screen changes without a buffer.
+            // A subsurface moved, restacked or went, or the geometry, the
+            // size or the scale changed: the screen changes without a
+            // buffer, and what is drawn moved.
             content.layout = layout;
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
         match buffer {
             Some(BufferAssignment::New(held)) => {
@@ -1636,7 +1700,9 @@ impl CompositorHandler for Desktop {
                     replaced.release();
                 }
                 content.pending = Some(Attached::new(held, releases));
-                self.damaged = true;
+                // New pixels where they were: nothing moved, unless the
+                // layout said so above.
+                self.changed = self.changed.max(Changed::Pixels);
             }
             Some(BufferAssignment::Removed) => {
                 for done in [content.pending.take(), content.shown.take()]
@@ -1648,7 +1714,7 @@ impl CompositorHandler for Desktop {
                 content.texture = None;
                 content.damage = None;
                 content.size = Size::default();
-                self.damaged = true;
+                self.changed = Changed::Places;
             }
             None => {}
         }
@@ -1666,7 +1732,7 @@ impl CompositorHandler for Desktop {
             if mapped && !placed {
                 self.window_mapped(index, &surface.id());
             } else if !mapped && placed {
-                self.damaged = true;
+                self.changed = Changed::Places;
                 let parent = self.windows[index].toplevel.parent();
                 let gone = focus::Gone::of(&mut self.windows[index]);
                 self.window_gone(&gone, parent.as_ref());
@@ -1688,7 +1754,7 @@ impl CompositorHandler for Desktop {
             }
             _ => {}
         }
-        if self.damaged {
+        if self.changed == Changed::Places {
             // What is under the pointer may have moved with what was drawn.
             self.pointer.stale = true;
         }
@@ -1696,23 +1762,22 @@ impl CompositorHandler for Desktop {
 
     fn subsurface_destroyed(&mut self, surface: &WlSurface) {
         // It left its parent's tree: what was drawn of it goes.
-        self.damaged |= self.contents.contains_key(&surface.id());
+        if self.contents.contains_key(&surface.id()) {
+            self.changed = Changed::Places;
+        }
     }
 
     fn new_surface(&mut self, surface: &WlSurface) {
-        // The primary output's scale, in 120ths: a client that asks draws
-        // at it; every output is shown at scale 1 in this slice.
-        let scale = self
-            .primary_output()
-            .map_or(1, |output| u32::try_from(output.state().scale).unwrap_or(1));
-        fractional_scale::set_preferred_scale(
-            surface,
-            scale.saturating_mul(fractional_scale::SCALE_ONE),
-        );
+        // Drawn at once at the scale of the output it opens on, until its
+        // first frame tells it where it is ([`outputs`]).
+        fractional_scale::set_preferred_scale(surface, self.scale_at_pointer());
     }
 
     fn destroyed(&mut self, surface: &WlSurface) {
         self.pointer_lost(surface);
+        for shown in &self.outputs {
+            shown.output.forget(surface);
+        }
         // The protocol module discards what the surface's state holds;
         // what the compositor took from it waits here.
         if let Some((_, feedback)) = self.feedback.remove(&surface.id()) {
@@ -1724,7 +1789,9 @@ impl CompositorHandler for Desktop {
                 done.release();
             }
             // Its pixels go, and its subsurfaces' with it from the tree.
-            self.damaged |= content.texture.is_some() || content.layout.tree.len() > 1;
+            if content.texture.is_some() || content.layout.tree.len() > 1 {
+                self.changed = Changed::Places;
+            }
         }
     }
 }
@@ -1804,7 +1871,9 @@ impl XdgShellHandler for Desktop {
             kept
         });
         for (shown, gone) in gone {
-            self.damaged |= shown;
+            if shown {
+                self.changed = Changed::Places;
+            }
             self.window_gone(&gone, toplevel.parent().as_ref());
         }
     }
@@ -1995,7 +2064,7 @@ mod tests {
                     refresh: 60_000,
                 },
                 transform: Transform::Normal,
-                scale: 1,
+                scale: atomos_wayland::output::Scale::ONE,
                 location: Point::default(),
             },
         );

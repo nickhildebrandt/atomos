@@ -8,7 +8,13 @@
 //! **Drawn anew, not read from the screen.** The picture is the desktop's
 //! elements drawn whole, as the frame check draws them
 //! ([`crate::scene::draw_whole`]), into an offscreen framebuffer of the
-//! output's size: the scanout buffer is not read, so a capture neither
+//! area's size at the highest scale of the outputs it is on, as
+//! gnome-shell's picture is (`clutter_stage_get_capture_final_size`): the
+//! area is asked in the logical space, and a picture of a scaled output
+//! has every pixel the output shows. Only the area is drawn: the
+//! framebuffer is the picture's, never the whole screen's at the highest
+//! scale, which beside a dense panel would pass what a GPU can draw into.
+//! The scanout buffer is not read, so a capture neither
 //! waits for a page flip nor holds one, the pointer is in the picture only
 //! where the caller asks for it, and what a capture must leave out -- the
 //! trusted surfaces of R22.37, once the shell has them (roadmap M22.83) --
@@ -36,12 +42,12 @@
 //! act, and the streams of a screen cast read back asynchronously
 //! (roadmap M22.81).
 
-use atomos_graphics::{Colour, Rect, Renderer, Size};
+use atomos_graphics::{Colour, Rect, Renderer};
 use atomos_motion::Curve;
 use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::desktop::Desktop;
-use crate::paint;
+use crate::paint::{self, View};
 use crate::scene;
 
 /// How long a capture's flash lasts, in microseconds: the desktop's one
@@ -55,19 +61,21 @@ pub enum Error {
     /// session's, and so is what it shows.
     #[error("the session is not in front of its seat")]
     Away,
-    /// The area asked for is empty, or not wholly on the output.
+    /// The area asked for is empty, or not wholly on the screen.
     #[error(
-        "the area of {}x{} at ({}, {}) is not wholly on the output of {size}",
-        area.width,
-        area.height,
-        area.x,
-        area.y
+        "the area of {}x{} at ({}, {}) is not wholly on the screen of {}x{}",
+        area.size.width,
+        area.size.height,
+        area.location.x,
+        area.location.y,
+        screen.size.width,
+        screen.size.height
     )]
     Outside {
-        /// The area asked for.
-        area: Rect,
-        /// The output's size.
-        size: Size,
+        /// The area asked for, in the logical space.
+        area: Rectangle<Logical>,
+        /// The screen's area of the logical space.
+        screen: Rectangle<Logical>,
     },
     /// The last capture's flash is still to show, or shows.
     #[error("a capture was taken {since_us} microseconds ago and its flash still shows")]
@@ -84,8 +92,9 @@ pub enum Error {
 /// the pointer is in the picture.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Asked {
-    /// The area of the output, in its pixels; the whole output for `None`.
-    pub area: Option<Rect>,
+    /// The area of the screen, in the logical space; the whole screen for
+    /// `None`.
+    pub area: Option<Rectangle<Logical>>,
     /// Whether the pointer is drawn into the picture.
     pub cursor: bool,
 }
@@ -103,25 +112,28 @@ pub struct Picture {
     pub pixels: Vec<u8>,
 }
 
-/// The area `asked` names on an output of `size`: the whole output for
-/// none, and an area only where it holds a pixel and lies wholly on the
-/// output -- gnome-shell's `_checkArea`.
+/// The area `asked` names on `screen`, its area of the logical space: the
+/// whole screen for none, and an area only where it holds a pixel and lies
+/// wholly on the screen -- gnome-shell's `_checkArea`.
 ///
 /// # Errors
 ///
 /// [`Error::Outside`] for an area that does not.
-pub fn area(asked: Option<Rect>, size: Size) -> Result<Rect, Error> {
+pub fn area(
+    asked: Option<Rectangle<Logical>>,
+    screen: Rectangle<Logical>,
+) -> Result<Rectangle<Logical>, Error> {
     match asked {
-        None => Ok(Rect::of(size)),
-        Some(area) if area.is_inside(size) => Ok(area),
-        Some(area) => Err(Error::Outside { area, size }),
+        None => Ok(screen),
+        // An empty area meets nothing.
+        Some(area) if screen.intersection(area) == Some(area) => Ok(area),
+        Some(area) => Err(Error::Outside { area, screen }),
     }
 }
 
-/// The picture of `area` of `desktop`'s logical space `space` -- every
-/// output, laid as they are -- of `size` pixels, drawn by
-/// `renderer` into a framebuffer of its own, the pointer in it where
-/// `cursor` says, drawn whole ([`scene::draw_whole`]). The buffers
+/// The picture of `desktop` on `view` -- the area taken, at the picture's
+/// scale -- drawn by `renderer` into a framebuffer of the picture's size, the pointer in
+/// it where `cursor` says, drawn whole ([`scene::draw_whole`]). The buffers
 /// clients committed since the last frame are read first, as a frame reads
 /// them; the next frame is then asked for, and the scene finds what they
 /// changed by the textures' revisions, which keep the damage the upload
@@ -133,25 +145,23 @@ pub fn area(asked: Option<Rect>, size: Size) -> Result<Rect, Error> {
 pub fn take(
     renderer: &mut Renderer,
     desktop: &mut Desktop,
-    space: Rectangle<Logical>,
-    size: Size,
-    area: Rect,
+    view: &View,
     cursor: bool,
 ) -> Result<Picture, Error> {
     desktop.upload(renderer);
     desktop.redraw();
-    let mut elements = paint::windows(desktop, size, space);
+    let mut elements = paint::windows(desktop, view);
     if cursor {
-        elements.extend(paint::cursor(desktop, size, space));
+        elements.extend(paint::cursor(desktop, view));
     }
-    let mut target = renderer.offscreen(size)?;
+    let mut target = renderer.offscreen(view.size)?;
     let mut frame = renderer.frame(&mut target)?;
-    scene::draw_whole(&elements, &mut frame, size, paint::BACKGROUND);
+    scene::draw_whole(&elements, &mut frame, view.size, paint::BACKGROUND);
     frame.finish()?;
-    let pixels = renderer.read(&target, area)?;
+    let pixels = renderer.read(&target, Rect::of(view.size))?;
     Ok(Picture {
-        width: area.width,
-        height: area.height,
+        width: view.size.width,
+        height: view.size.height,
         pixels,
     })
 }
@@ -160,20 +170,20 @@ pub fn take(
 /// nothing over [`FLASH_US`].
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub struct Flash {
-    area: Rect,
+    area: Rectangle<Logical>,
     started_us: i64,
 }
 
 impl Flash {
-    /// The flash of `area`, starting at `started_us`.
+    /// The flash of `area` of the logical space, starting at `started_us`.
     #[must_use]
-    pub const fn new(area: Rect, started_us: i64) -> Self {
+    pub const fn new(area: Rectangle<Logical>, started_us: i64) -> Self {
         Self { area, started_us }
     }
 
     /// The area it covers.
     #[must_use]
-    pub const fn area(&self) -> Rect {
+    pub const fn area(&self) -> Rectangle<Logical> {
         self.area
     }
 
@@ -208,61 +218,53 @@ impl Flash {
 
 #[cfg(test)]
 mod tests {
-    use atomos_graphics::{Colour, Rect, Size};
+    use atomos_graphics::Colour;
     use atomos_motion::Curve;
+    use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
     use proptest::prelude::*;
 
     use super::{Error, FLASH_US, Flash, area};
 
-    const OUTPUT: Size = Size {
-        width: 320,
-        height: 240,
-    };
+    const SCREEN: Rectangle<Logical> = rect(0, 0, 320, 240);
 
-    fn rect(x: i32, y: i32, width: u32, height: u32) -> Rect {
-        Rect {
-            x,
-            y,
-            width,
-            height,
-        }
+    const fn rect(x: i32, y: i32, width: i32, height: i32) -> Rectangle<Logical> {
+        Rectangle::new(Point::new(x, y), Size::new(width, height))
     }
 
     #[test]
-    fn no_area_is_the_whole_output_and_an_area_on_it_is_itself() {
-        assert_eq!(area(None, OUTPUT).ok(), Some(rect(0, 0, 320, 240)));
+    fn no_area_is_the_whole_screen_and_an_area_on_it_is_itself() {
+        assert_eq!(area(None, SCREEN).ok(), Some(SCREEN));
         assert_eq!(
-            area(Some(rect(10, 20, 30, 40)), OUTPUT).ok(),
+            area(Some(rect(10, 20, 30, 40)), SCREEN).ok(),
             Some(rect(10, 20, 30, 40))
         );
-        assert_eq!(
-            area(Some(rect(0, 0, 320, 240)), OUTPUT).ok(),
-            Some(rect(0, 0, 320, 240))
-        );
+        assert_eq!(area(Some(SCREEN), SCREEN).ok(), Some(SCREEN));
     }
 
     #[test]
-    fn an_area_empty_or_off_the_output_is_refused() {
+    fn an_area_empty_or_off_the_screen_is_refused() {
         for refused in [
             rect(0, 0, 0, 10),
             rect(0, 0, 10, 0),
+            rect(0, 0, -1, 10),
             rect(-1, 0, 10, 10),
             rect(0, -1, 10, 10),
             rect(311, 0, 10, 10),
             rect(0, 231, 10, 10),
             rect(i32::MAX, 0, 1, 1),
+            rect(0, 0, i32::MAX, 1),
         ] {
             assert!(
-                matches!(area(Some(refused), OUTPUT), Err(Error::Outside { area, .. }) if area == refused),
+                matches!(area(Some(refused), SCREEN), Err(Error::Outside { area, .. }) if area == refused),
                 "{refused:?}"
             );
         }
         assert_eq!(
             atomos_error::said(&Error::Outside {
                 area: rect(-1, 0, 10, 10),
-                size: OUTPUT
+                screen: SCREEN,
             }),
-            "the area of 10x10 at (-1, 0) is not wholly on the output of 320x240"
+            "the area of 10x10 at (-1, 0) is not wholly on the screen of 320x240"
         );
     }
 

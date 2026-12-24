@@ -35,6 +35,8 @@
 
 pub mod edid;
 
+use atomos_wayland::output::Scale;
+
 /// What identifies a monitor across plugging and replugging (R22.41): its
 /// connector, maker, product and serial number. Two monitors alike in all
 /// but the connector are two monitors.
@@ -137,29 +139,6 @@ pub const MINIMUM_LOGICAL_AREA: u32 = 800 * 480;
 /// the upper a size that is no size.
 const PLAUSIBLE_DENSITY: std::ops::RangeInclusive<f64> = 50.0..=1000.0;
 
-/// A scale in 120ths, as `wp_fractional_scale_v1` says it: 120 is 1.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Scale(u32);
-
-impl Scale {
-    /// Scale 1: one logical pixel a pixel.
-    pub const ONE: Self = Self(120);
-}
-
-impl std::fmt::Display for Scale {
-    /// The scale as a person reads it, to three decimals at the most:
-    /// `1`, `1.25`, `1.333`.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        let thousandths = (self.0 * 1000 + 60) / 120;
-        let (whole, fraction) = (thousandths / 1000, thousandths % 1000);
-        if fraction == 0 {
-            return write!(formatter, "{whole}");
-        }
-        let digits = format!("{fraction:03}");
-        write!(formatter, "{whole}.{}", digits.trim_end_matches('0'))
-    }
-}
-
 /// The scale a monitor of `size` pixels and `size_millimetres` is shown
 /// at, `built_in` where it is the machine's own panel: of the exact scales
 /// from 1 to 4 -- whole 120ths that leave its logical size whole -- that
@@ -194,7 +173,7 @@ pub fn choose_scale(
         let seen = density * 120.0 / f64::from(scale);
         let distance = apart(seen, target);
         if distance < best.1 {
-            best = (Scale(scale), distance);
+            best = (Scale::from_120ths(scale).unwrap_or(Scale::ONE), distance);
         }
     }
     best.0
@@ -246,6 +225,10 @@ mod tests {
 
     use super::edid::{Edid, Timing};
     use super::{Candidate, Identity, Scale, choose_mode, choose_scale, density, primary};
+
+    fn in_120ths(value: u32) -> Scale {
+        Scale::from_120ths(value).expect("a scale")
+    }
 
     fn mode(width: u16, height: u16, hertz: u32, preferred: bool) -> Candidate {
         Candidate {
@@ -331,13 +314,13 @@ mod tests {
         // (1600x900) is the nearest exact scale.
         assert_eq!(
             choose_scale((1920, 1080), Some((309, 174)), true),
-            Scale(144)
+            in_120ths(144)
         );
         // 13.3 inches of 2560x1600 (227 dpi) asks for 1.684: 1.5 leaves no
         // whole logical size, 1.667 does (1536x960).
         assert_eq!(
             choose_scale((2560, 1600), Some((286, 179)), true),
-            Scale(200)
+            in_120ths(200)
         );
         // 15.6 inches of 1920x1080 (142 dpi) stays at 1.
         assert_eq!(
@@ -347,7 +330,7 @@ mod tests {
         // 14 inches of 2880x1800 (242 dpi): 1.8 (1600x1000).
         assert_eq!(
             choose_scale((2880, 1800), Some((302, 189)), true),
-            Scale(216)
+            in_120ths(216)
         );
     }
 
@@ -361,7 +344,7 @@ mod tests {
         );
         assert_eq!(
             choose_scale((3840, 2160), Some((597, 336)), false),
-            Scale(180)
+            in_120ths(180)
         );
         // 24 inches of 1920x1200 (94 dpi): below the target, never below 1.
         assert_eq!(
@@ -371,7 +354,7 @@ mod tests {
         // The same 4K panel built in is read from nearer: 1.2.
         assert_eq!(
             choose_scale((3840, 2160), Some((597, 336)), true),
-            Scale(144)
+            in_120ths(144)
         );
     }
 
@@ -380,7 +363,10 @@ mod tests {
         // A small, dense panel: 1280x800 on 100 by 62 millimetres is 326
         // dpi, which asks for 2.4, but 1.6 (800x500) is the most that
         // leaves the minimum.
-        assert_eq!(choose_scale((1280, 800), Some((100, 62)), true), Scale(192));
+        assert_eq!(
+            choose_scale((1280, 800), Some((100, 62)), true),
+            in_120ths(192)
+        );
     }
 
     #[test]
@@ -404,18 +390,6 @@ mod tests {
             );
         }
         assert_eq!(density((1920, 1080), Some((16, 9))), None);
-    }
-
-    #[test]
-    fn a_scale_reads_as_a_person_reads_it() {
-        let said: Vec<String> = [120, 144, 150, 160, 200, 216, 240, 121]
-            .into_iter()
-            .map(|scale| Scale(scale).to_string())
-            .collect();
-        assert_eq!(
-            said,
-            ["1", "1.2", "1.25", "1.333", "1.667", "1.8", "2", "1.008"]
-        );
     }
 
     #[test]
@@ -462,7 +436,7 @@ mod tests {
             across in prop::option::of((0_u32..2000, 0_u32..2000)),
             built_in in any::<bool>(),
         ) {
-            let scale = choose_scale((width, height), across, built_in).0;
+            let scale = choose_scale((width, height), across, built_in).in_120ths();
             assert!((120..=480).contains(&scale));
             if scale != 120 {
                 let (width, height) = (u32::from(width) * 120, u32::from(height) * 120);

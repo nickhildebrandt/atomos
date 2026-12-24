@@ -21,6 +21,7 @@ use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
@@ -29,6 +30,7 @@ use gtk::prelude::{
 
 use common::input_method::{Deactivated, J, JAPANESE, Told};
 use common::keyboard::{de, us};
+use common::world::at_scale;
 
 /// Set in the client process.
 const CLIENT: &str = "ATOMOS_COMPOSITOR_TEST_CLIENT";
@@ -85,6 +87,7 @@ fn small_session(keyboard: atomos_compositor::input::keyboard::Keyboard) -> Sess
             width: 320,
             height: 240,
         },
+        Scale::ONE,
         60_000,
         now_us().expect("the clock"),
     )
@@ -358,6 +361,206 @@ fn text_typed_and_a_click_reach_a_gtk_window() {
     );
 }
 
+// --- a scaled output -----------------------------------------------------------
+
+/// Set in the scaled test's client process.
+const SCALED: &str = "ATOMOS_COMPOSITOR_TEST_SCALED";
+
+/// The scaled test's screen: 720x480 pixels, which 1.5 and 2 divide into
+/// whole logical pixels.
+const SCALED_SIZE: (u32, u32) = (720, 480);
+
+/// The scaled test's client: a red window of 200x120 asked for, its upper
+/// half empty and its lower half a button, saying `shown WIDTH HEIGHT
+/// SCALE` -- its logical size and the scale its surface draws at, as GTK
+/// has them -- once it painted, and `clicked` when the button is.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn scaled_client() {
+    gtk::init().expect("GTK on the compositor's display");
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("window { background: #c01c28; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let button = gtk::Button::builder().label("OK").vexpand(true).build();
+    let column = gtk::Box::builder()
+        .orientation(gtk::Orientation::Vertical)
+        .homogeneous(true)
+        .build();
+    column.append(&gtk::Box::builder().vexpand(true).build());
+    column.append(&button);
+    let window = gtk::Window::builder()
+        .title("atomos")
+        .default_width(200)
+        .default_height(120)
+        .decorated(false)
+        .child(&column)
+        .build();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    button.connect_clicked(move |_| {
+        println!("clicked");
+        quit.quit();
+    });
+    window.present();
+    let shown = window.clone();
+    after_painting(&window, move || {
+        let scale = gtk::prelude::NativeExt::surface(&shown).map_or(0.0, |surface| {
+            gtk::gdk::prelude::SurfaceExt::scale(&surface)
+        });
+        println!("shown {} {} {scale}", shown.width(), shown.height());
+    });
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+#[test]
+fn a_gtk_window_on_a_scaled_output_has_its_logical_size_and_takes_a_click_on_its_widget() {
+    // Requirement (M22.9): on an output shown at a scale above 1, a GTK 4
+    // window has the logical size it asked for, is drawn over that size at
+    // the scale -- not too small -- and pointer input lands on its widgets.
+    // Technique: partition by scale, fractional (1.5) and whole (2).
+    // Oracle: GTK's own account of its size and scale, the logical
+    // geometry at the scale for the pixels, and the button's own `clicked`.
+    if std::env::var_os(SCALED).is_some() {
+        scaled_client();
+        return;
+    }
+    for value in [180, 240] {
+        on_a_scaled_output(value);
+    }
+}
+
+/// The scaled test at `value` 120ths.
+fn on_a_scaled_output(value: u32) {
+    let scale = Scale::from_120ths(value).expect("a scale");
+    let (runtime, listener) = listening();
+    let (width, height) = SCALED_SIZE;
+    let mut session = Session::new(
+        Headless::new(
+            atomos_graphics::Size { width, height },
+            scale,
+            60_000,
+            now_us().expect("the clock"),
+        )
+        .expect("a headless screen"),
+        us(),
+        None,
+    )
+    .expect("a session");
+    let mut child = rerun_as_client(
+        &runtime,
+        &runtime.path().join("wayland-0"),
+        "a_gtk_window_on_a_scaled_output_has_its_logical_size_and_takes_a_click_on_its_widget",
+        (SCALED, "1"),
+    );
+    let (heard, reader) = lines_of(&mut child);
+    let mut lines = Vec::new();
+    let mut said = |session: &mut Session<Headless>, prefix: &str| {
+        let start = Instant::now();
+        while !lines.iter().any(|line: &String| line.starts_with(prefix))
+            && start.elapsed() < PATIENCE
+        {
+            turn(session, &listener);
+            lines.extend(heard.try_iter());
+            thread::sleep(Duration::from_millis(2));
+        }
+        lines.iter().find(|line| line.starts_with(prefix)).cloned()
+    };
+    let shown = said(&mut session, "shown ");
+    let pixels = steady(|| {
+        turn(&mut session, &listener);
+        thread::sleep(Duration::from_millis(2));
+        session.screen().read().expect("the screen read back")
+    });
+    // Centred on the logical output, 720x480 at the scale; its pixels its
+    // logical geometry at the scale, each edge rounded to the nearest.
+    let corner = (
+        (i32::try_from(width * 120 / value).expect("a width") - 200) / 2,
+        (i32::try_from(height * 120 / value).expect("a height") - 120) / 2,
+    );
+    let at = session
+        .desktop()
+        .windows()
+        .first()
+        .and_then(|window| window.location);
+    let pixel = |logical: i32| i64::from(at_scale(logical, value));
+    let colour = |x: i64, y: i64| -> [u8; 4] {
+        let index = usize::try_from((y * i64::from(width) + x) * 4).expect("an index");
+        pixels[index..index + 4].try_into().expect("four bytes")
+    };
+    // Across the upper half's middle row and down its middle column.
+    let (row, column) = (pixel(corner.1 + 30), pixel(corner.0 + 100));
+    let (left, top, right) = (pixel(corner.0), pixel(corner.1), pixel(corner.0 + 200));
+    let edges = [
+        colour(left - 1, row),
+        colour(left, row),
+        colour(right - 1, row),
+        colour(right, row),
+        colour(column, top - 1),
+        colour(column, top),
+    ];
+    // A click on the button, the window's lower half.
+    if at.is_some() {
+        press_left_at(
+            &mut session,
+            f64::from(corner.0 + 100),
+            f64::from(corner.1 + 90),
+        );
+    }
+    let clicked = said(&mut session, "clicked");
+    let ending = ended(child);
+    let _joined = reader.join();
+    let [dark_red, dark_green, dark_blue] = atomos_palette::BACKGROUND;
+    let dark = [dark_red, dark_green, dark_blue, 0xff];
+    assert_eq!(
+        at.map(|at| (at.x, at.y)),
+        Some(corner),
+        "at {scale}; the client {ending}"
+    );
+    assert_eq!(
+        shown.as_deref(),
+        Some(format!("shown 200 120 {}", f64::from(value) / 120.0).as_str()),
+        "at {scale}; the client {ending}"
+    );
+    assert_eq!(
+        edges,
+        [dark, RED, RED, dark, dark, RED],
+        "at {scale}: from ({left}, {top})"
+    );
+    assert_eq!(
+        clicked.as_deref(),
+        Some("clicked"),
+        "at {scale}; the client {ending}"
+    );
+}
+
+/// The left button pressed and let go at `x`, `y` of the logical space.
+fn press_left_at(session: &mut Session<Headless>, x: f64, y: f64) {
+    let time_us = now_us().expect("the clock");
+    for event in [
+        Event::Position { time_us, x, y },
+        Event::Button {
+            time_us,
+            button: 0x110,
+            pressed: true,
+        },
+        Event::Button {
+            time_us,
+            button: 0x110,
+            pressed: false,
+        },
+    ] {
+        session.input(event, now_us().expect("the clock"));
+    }
+}
+
 // --- shadows, as Mutter draws them -----------------------------------------
 
 /// Set in the scene's client process: the backdrop it draws, `dark` or
@@ -576,6 +779,7 @@ fn on_this_compositor(backdrop: &str) -> atomos_testkit::screen::Picture {
     let (width, height) = SCENE_SIZE;
     let screen = Headless::new(
         atomos_graphics::Size { width, height },
+        Scale::ONE,
         60_000,
         now_us().expect("the clock"),
     )

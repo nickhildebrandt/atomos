@@ -15,10 +15,12 @@ use std::time::{Duration, Instant};
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::kiosk::Kiosk;
+use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
+use atomos_wayland::output::Scale;
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
@@ -117,6 +119,9 @@ pub(crate) struct Told {
     pub(crate) clock: Option<u32>,
     /// The last preferred fractional scale told, in 120ths.
     pub(crate) preferred_scale: Option<u32>,
+    /// What the surfaces were told, a line an event, surfaces and outputs
+    /// by their protocol ids: `enter 3 7`, `leave 3 7`, `buffer scale 3 2`.
+    pub(crate) surfaces: Vec<String>,
     /// The activation tokens told, in order.
     pub(crate) tokens: Vec<String>,
     /// Each clipboard selection the data devices were told of, in order.
@@ -199,20 +204,33 @@ impl World {
     /// A headless session of `width` x `height` at `refresh_millihertz`,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn sized(width: u32, height: u32, refresh_millihertz: u32) -> Self {
-        Self::headless(width, height, refresh_millihertz, None)
+        Self::headless(width, height, Scale::ONE, refresh_millihertz, None)
+    }
+
+    /// A headless session of `width` x `height` pixels shown at `scale`, at
+    /// 60 Hz, and a client as [`World::new`] makes it.
+    pub(crate) fn scaled(width: u32, height: u32, scale: Scale) -> Self {
+        Self::headless(width, height, scale, 60_000, None)
     }
 
     /// A headless session of the tests' size at 60 Hz on `seat`, logind's,
     /// and a client as [`World::new`] makes it.
     pub(crate) fn on_seat(seat: Seat) -> Self {
-        Self::headless(WIDTH, HEIGHT, 60_000, Some(seat))
+        Self::headless(WIDTH, HEIGHT, Scale::ONE, 60_000, Some(seat))
     }
 
-    /// A headless session of `width` x `height` at `refresh_millihertz`, on
-    /// `seat` where it is logind's, and a client.
-    fn headless(width: u32, height: u32, refresh_millihertz: u32, seat: Option<Seat>) -> Self {
+    /// A headless session of `width` x `height` pixels at `scale` and
+    /// `refresh_millihertz`, on `seat` where it is logind's, and a client.
+    fn headless(
+        width: u32,
+        height: u32,
+        scale: Scale,
+        refresh_millihertz: u32,
+        seat: Option<Seat>,
+    ) -> Self {
         let screen = Headless::new(
             atomos_graphics::Size { width, height },
+            scale,
             refresh_millihertz,
             now_us().expect("the clock"),
         )
@@ -811,6 +829,31 @@ impl Dispatch<wl_output::WlOutput, ()> for Told {
     }
 }
 
+impl Dispatch<wl_surface::WlSurface, ()> for Told {
+    fn event(
+        told: &mut Self,
+        surface: &wl_surface::WlSurface,
+        event: wl_surface::Event,
+        (): &(),
+        _connection: &Connection,
+        _handle: &QueueHandle<Self>,
+    ) {
+        let line = match event {
+            wl_surface::Event::Enter { output } => {
+                format!("enter {} {}", id(surface), output.id().protocol_id())
+            }
+            wl_surface::Event::Leave { output } => {
+                format!("leave {} {}", id(surface), output.id().protocol_id())
+            }
+            wl_surface::Event::PreferredBufferScale { factor } => {
+                format!("buffer scale {} {factor}", id(surface))
+            }
+            other => format!("{other:?}"),
+        };
+        told.surfaces.push(line);
+    }
+}
+
 impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
     fn event(
         _told: &mut Self,
@@ -1064,7 +1107,6 @@ impl Dispatch<wl_pointer::WlPointer, ()> for Told {
 delegate_noop!(Told: ignore wl_compositor::WlCompositor);
 delegate_noop!(Told: wl_region::WlRegion);
 delegate_noop!(Told: xdg_positioner::XdgPositioner);
-delegate_noop!(Told: ignore wl_surface::WlSurface);
 delegate_noop!(Told: ignore wl_shm::WlShm);
 delegate_noop!(Told: ignore wl_shm_pool::WlShmPool);
 delegate_noop!(Told: wl_subcompositor::WlSubcompositor);
@@ -1158,4 +1200,29 @@ impl Dispatch<zwp_text_input_v3::ZwpTextInputV3, ()> for Told {
         };
         told.heard.push(line);
     }
+}
+
+/// Where the pointer's image is drawn on the primary output, in its
+/// pixels, where it shows one.
+pub(crate) fn cursor_drawn(
+    desktop: &atomos_compositor::desktop::Desktop,
+) -> Option<atomos_graphics::Rect> {
+    let view = View::of(&desktop.primary_output()?.state());
+    paint::cursor(desktop, &view).map(|element| element.destination)
+}
+
+/// Whether `rect` covers the pixel at `x`, `y`.
+pub(crate) fn covers(rect: atomos_graphics::Rect, x: i32, y: i32) -> bool {
+    let reaches = |start: i32, length: u32, at: i32| {
+        at >= start && i64::from(at) < i64::from(start) + i64::from(length)
+    };
+    reaches(rect.x, rect.width, x) && reaches(rect.y, rect.height, y)
+}
+
+/// `length` logical pixels at a scale of `value` 120ths, in pixels,
+/// rounded to the nearest: `wp_fractional_scale_v1`'s "the surface size by
+/// the intended scale and rounding", the oracle of what a scale maps.
+pub(crate) fn at_scale(length: i32, value: u32) -> i32 {
+    let product = i64::from(length) * i64::from(value);
+    i32::try_from((product * 2 + 120).div_euclid(240)).expect("a length")
 }

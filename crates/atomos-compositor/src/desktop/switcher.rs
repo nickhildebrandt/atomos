@@ -27,9 +27,9 @@
 use atomos_motion::Curve;
 use wayland_server::backend::ObjectId;
 
-use super::Desktop;
 use super::shell::ShellSurface;
 use super::transition::Transition;
+use super::{Changed, Desktop};
 use crate::input::switcher::Switcher;
 
 /// How long after a switch starts its list shows, in microseconds
@@ -129,7 +129,7 @@ impl Desktop {
             .is_some_and(|replaced| replaced.revealed)
         {
             self.tell_switcher();
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 
@@ -179,7 +179,7 @@ impl Desktop {
         {
             popup.revealed = true;
             self.tell_switcher();
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 
@@ -200,7 +200,7 @@ impl Desktop {
         if popup.revealed && shown {
             popup.ended = true;
             popup.opacity.go(0.0, self.management.frame_us, fade_us);
-            self.damaged = true;
+            self.changed = Changed::Places;
         } else {
             let told = popup.revealed;
             self.management.switcher = None;
@@ -331,7 +331,7 @@ impl Desktop {
         {
             self.management.switcher = None;
             self.tell_switcher();
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 

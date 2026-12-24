@@ -27,6 +27,7 @@ use atomos_compositor::time::now_us;
 use atomos_event_loop::{EventLoop, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_testkit::timeout::Timeout;
+use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 
 use common::keyboard::us;
@@ -82,6 +83,7 @@ fn a_display_server() -> Serving {
             width: 320,
             height: 200,
         },
+        Scale::ONE,
         60_000,
         now_us().expect("the clock"),
     )

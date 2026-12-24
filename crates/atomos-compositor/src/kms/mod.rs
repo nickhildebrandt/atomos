@@ -53,8 +53,8 @@
 //! which.
 //!
 //! Not here yet (roadmap M22.9): the pointer on the cursor plane -- the
-//! plane is found and turned off, the pointer drawn in the scene -- the
-//! scale applied to the scene, a KMS thread, overlay planes, direct
+//! plane is found and turned off, the pointer drawn in the scene -- a KMS
+//! thread, overlay planes, direct
 //! scanout and the secondary-GPU copy. The module only runs on a machine
 //! with a display, which no build machine has: the release tier measures
 //! it in the desktop machine's (`ci/coverage-machines.tsv`, roadmap
@@ -82,14 +82,13 @@ use atomos_syscall::drm::{
 };
 use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
-use atomos_wayland::geometry::{Logical, Rectangle};
 
 use crate::compose::{self, Check, Composer};
 use crate::desktop::Desktop;
 use crate::logind::DeviceNumber;
 use crate::monitor::Candidate;
 use crate::monitor::edid;
-use crate::paint::{BACKGROUND, HANDOVER_BLACK};
+use crate::paint::{BACKGROUND, HANDOVER_BLACK, View};
 use crate::scene::Painted;
 use crate::session::{self, Head, Rendered, Screen, Session};
 use crate::time::now_us;
@@ -723,7 +722,7 @@ impl Kms {
         &mut self,
         drawn: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
     ) -> Result<bool, session::Error> {
         let covered = desktop.handover_frame().is_some();
         let mut framed = false;
@@ -731,7 +730,7 @@ impl Kms {
             if self.heads[index].shown.is_none() && self.heads[index].flipping.is_none() {
                 let scanout = if index == drawn {
                     framed = true;
-                    self.first_frame(index, desktop, area)?
+                    self.first_frame(index, desktop, view)?
                 } else {
                     self.background(index, if covered { HANDOVER_BLACK } else { BACKGROUND })?
                 };
@@ -827,19 +826,19 @@ impl Kms {
         })
     }
 
-    /// The frame of `area` of `desktop` for the head at `index`, drawn
+    /// The frame of `desktop` on `view` for the head at `index`, drawn
     /// whole: what it shows from its mode set on.
     fn first_frame(
         &mut self,
         index: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
     ) -> Result<Scanout, session::Error> {
         let running = &mut self.heads[index];
         running.composer.invalidate();
         running
             .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, area)?;
+            .compose(&mut self.renderer, &mut running.target, desktop, view)?;
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         Ok(Scanout {
@@ -894,7 +893,7 @@ impl Screen for Kms {
         &mut self.renderer
     }
 
-    /// Draws what of `area` of `desktop` changed on the head at `head`
+    /// Draws what of `desktop` changed on `view`, the head at `head`,
     /// since the frame its back buffer holds -- its age, as EGL says it --
     /// and commits it for the next vertical blank, whose flip event says
     /// when it was shown; sets the configuration first where it is not on
@@ -913,10 +912,10 @@ impl Screen for Kms {
         &mut self,
         head: usize,
         desktop: &mut Desktop,
-        area: Rectangle<Logical>,
+        view: &View,
         _interval_us: i64,
     ) -> Result<Rendered, session::Error> {
-        if self.standing != Standing::Set && self.configure(head, desktop, area)? {
+        if self.standing != Standing::Set && self.configure(head, desktop, view)? {
             self.heads[head].composer.invalidate();
         }
         let Some(running) = self.heads.get_mut(head) else {
@@ -925,7 +924,7 @@ impl Screen for Kms {
         };
         if !running
             .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, area)?
+            .compose(&mut self.renderer, &mut running.target, desktop, view)?
         {
             return Ok(Rendered::Unchanged);
         }

@@ -647,7 +647,7 @@ fn a_subsurface_moved_or_destroyed_is_drawn_where_it_is() {
     window.surface.commit();
     let (child, subsurface) = world.subsurface(&window.surface, 0, 0);
     // A second child that never commits: in the tree, with nothing to show.
-    let (_silent, _silent_subsurface) = world.subsurface(&window.surface, 40, 40);
+    let (_silent, silent_subsurface) = world.subsurface(&window.surface, 40, 40);
     let blue = world.buffer(20, 20, 0xff00_00ff);
     child.attach(Some(&blue), 0, 0);
     child.damage_buffer(0, 0, 20, 20);
@@ -677,6 +677,41 @@ fn a_subsurface_moved_or_destroyed_is_drawn_where_it_is() {
         near(world.pixel(165, 125), [0, 0, 0, 0xff]),
         "{:?}",
         world.pixel(165, 125)
+    );
+    // The child that never committed destroyed: nothing of it was drawn,
+    // and the window is drawn as it was.
+    silent_subsurface.destroy();
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 4, "the frame after it");
+    assert!(
+        near(world.pixel(115, 75), [0, 0, 0, 0xff]),
+        "{:?}",
+        world.pixel(115, 75)
+    );
+}
+
+#[test]
+fn a_window_destroyed_before_it_was_shown_leaves_nothing_behind() {
+    // Requirement: a window a client gives up before its first buffer --
+    // a program that ends at its start -- is gone, nothing of it drawn.
+    // Technique: state transition, configured but never mapped. Oracle:
+    // the desktop's windows, and the next window shown as if it were the
+    // first.
+    let mut world = World::new(60_000);
+    let window = world.window();
+    assert_eq!(world.session.desktop().windows().len(), 1);
+    window.toplevel.destroy();
+    window.xdg_surface.destroy();
+    window.surface.destroy();
+    world.until(|_| true, "the requests read");
+    assert!(world.session.desktop().windows().is_empty());
+    let shown = world.shown(100, 80, 0xff00_ff00);
+    assert_eq!(world.session.desktop().windows().len(), 1);
+    assert!(
+        world.session.desktop().windows()[0].location.is_some(),
+        "{:?}",
+        shown.surface
     );
 }
 

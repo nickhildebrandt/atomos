@@ -67,6 +67,7 @@ use atomos_compositor::time::now_us;
 use atomos_event_loop::{LoopHandle, Signals};
 use atomos_journal::Priority;
 use atomos_kiosk_options::Chord;
+use atomos_wayland::output::Scale;
 use atomos_wayland::socket::ListeningSocketSource;
 
 /// The screen the command line asked for.
@@ -212,7 +213,7 @@ fn run() -> Result<(), Error> {
                 width: 1920,
                 height: 1080,
             };
-            let screen = Headless::new(size, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
+            let screen = Headless::new(size, Scale::ONE, FALLBACK_REFRESH_MILLIHERTZ, now_us()?)
                 .map_err(Error::Headless)?;
             serve(screen, serving, None)
         }

@@ -47,11 +47,11 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::Resource;
 use wayland_server::backend::ObjectId;
 
-use super::Desktop;
 use super::chrome::CLOSE_DIAMETER;
 use super::expose;
 use super::shell::{ShellChange, ShellSurface, WindowNumber};
 use super::transition::Transition;
+use super::{Changed, Desktop};
 
 /// How long the overview takes to open or leave, in microseconds: the
 /// desktop's one duration.
@@ -509,7 +509,7 @@ impl Desktop {
             self.management.overview.slots.clear();
             self.lay_out_overview();
         }
-        self.damaged = true;
+        self.changed = Changed::Places;
         self.pointer.stale = true;
         self.focus_keyboard();
     }
@@ -591,7 +591,7 @@ impl Desktop {
             overview.pointed = None;
         }
         overview.lifts.retain(|(id, _)| slotted(id));
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     /// The slot of the window of `id`, where the overview has one.
@@ -749,7 +749,7 @@ impl Desktop {
         }
         overview.highlighted = window;
         overview.on_close = false;
-        self.damaged = true;
+        self.changed = Changed::Places;
     }
 
     /// Starts the lifts asked for since the last frame at the frame of
@@ -808,7 +808,7 @@ impl Desktop {
         }
         if self.management.overview.on_close != on_close {
             self.management.overview.on_close = on_close;
-            self.damaged = true;
+            self.changed = Changed::Places;
         }
     }
 

@@ -24,6 +24,7 @@ use atomos_compositor::session::Session;
 use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_wayland::output::Scale;
 use atomos_wayland_protocols::linux_dmabuf::client::zwp_linux_buffer_params_v1::{
     self, Flags, ZwpLinuxBufferParamsV1,
 };
@@ -161,6 +162,7 @@ fn served() -> (World, EventQueue<Shared>, Shared, ZwpLinuxDmabufV1) {
             width: WIDTH,
             height: HEIGHT,
         },
+        Scale::ONE,
         60_000,
         now_us().expect("the clock"),
     )

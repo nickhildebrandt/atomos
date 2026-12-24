@@ -40,7 +40,7 @@ use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
 use common::logind::Bus;
-use common::world::{HEIGHT, WIDTH, World, background, near, pixel};
+use common::world::{HEIGHT, WIDTH, World, background, covers, cursor_drawn, near, pixel};
 
 /// The unit the tests allow.
 const ASKING: UserUnit<'static> = UserUnit {
@@ -450,22 +450,14 @@ fn a_caller_in_a_unit_allowed_takes_the_screen_as_it_shows() {
 
     // Without the pointer: the same wherever the pointer is not.
     flash_waited_out(&mut place.world);
-    let cursor = place
-        .world
-        .session
-        .desktop()
-        .cursor()
-        .map(|(_, place)| place);
+    let cursor = cursor_drawn(place.world.session.desktop());
     let (_, _, cursorless) = picture(place.asked(&screen(false)));
     let mut differs = false;
     for y in 0..HEIGHT {
         for x in 0..WIDTH {
             let under = cursor.is_some_and(|place| {
                 let (x, y) = (i32::try_from(x).expect("x"), i32::try_from(y).expect("y"));
-                x >= place.location.x
-                    && y >= place.location.y
-                    && x < place.location.x + place.size.width
-                    && y < place.location.y + place.size.height
+                covers(place, x, y)
             });
             let same = pixel(&cursorless, WIDTH, x, y) == pixel(&shown, WIDTH, x, y);
             if under {
@@ -563,7 +555,7 @@ fn an_area_off_the_screen_and_a_capture_too_soon_are_refused() {
     assert_eq!(name, "org.freedesktop.DBus.Error.InvalidArgs");
     assert_eq!(
         text,
-        format!("the area of 10x10 at (315, 0) is not wholly on the output of {WIDTH}x{HEIGHT}")
+        format!("the area of 10x10 at (315, 0) is not wholly on the screen of {WIDTH}x{HEIGHT}")
     );
     // Both on one clock: the second at the moment of the first.
     let at_us = now_us().expect("the clock");
