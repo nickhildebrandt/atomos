@@ -545,10 +545,8 @@ fn held(evidence: &Path) -> (usize, u64) {
             continue;
         };
         for entry in entries.flatten() {
-            let Ok(kind) = entry.file_type() else {
-                continue;
-            };
-            if kind.is_dir() {
+            // An entry whose kind cannot be read is held as no directory.
+            if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
                 directories.push(entry.path());
             } else if entry
                 .path()
@@ -783,7 +781,9 @@ fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::{BEYOND, Bound, Kept, Region, held, kept_name, kept_place, within};
+    use super::{
+        BEYOND, Bound, Kept, Region, Unwritten, held, kept_name, kept_place, test_name, within,
+    };
 
     /// A comparison kept at `place`, as [`super::kept`] keeps one: its
     /// picture drawn, `bytes` long.
@@ -828,17 +828,15 @@ mod tests {
         }
         for (test, beyond) in [("third", 1), ("fourth", 2)] {
             let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
-            let Kept::Beyond {
-                kept: held,
-                bytes,
-                beyond: counted,
-                list,
-            } = &kept
-            else {
-                panic!("{kept:?}");
-            };
-            assert_eq!((*held, *bytes, *counted), (2, 20, beyond));
-            assert_eq!(list, &evidence.join(BEYOND));
+            // Matched whole, so that no arm of the test is one it never runs.
+            assert!(
+                matches!(
+                    &kept,
+                    Kept::Beyond { kept: 2, bytes: 20, beyond: counted, list }
+                        if *counted == beyond && *list == evidence.join(BEYOND)
+                ),
+                "{kept:?}"
+            );
             let said = atomos_error::said(&kept);
             assert!(
                 said.contains("a run keeps those of its first 40 failed comparisons")
@@ -873,6 +871,66 @@ mod tests {
         assert_eq!(held(&evidence), (2, 20));
         // Where nothing is held -- no directory at all -- nothing counts.
         assert_eq!(held(&run.path().join("none")), (0, 0));
+    }
+
+    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24: a
+    /// comparison outside the harness is kept by its thread's name, as
+    /// libtest names a test's thread, its `/` made a `_` so that it stays
+    /// one directory; by none, `unnamed`, where the thread has no name or
+    /// is the process's `main`. Technique: partition. Oracle: the names the
+    /// threads were given.
+    #[test]
+    fn a_comparison_outside_the_harness_is_kept_by_its_thread_s_name() {
+        let named = |name: Option<&str>| {
+            let builder = std::thread::Builder::new();
+            let builder = match name {
+                Some(name) => builder.name(name.to_owned()),
+                None => builder,
+            };
+            builder
+                .spawn(test_name)
+                .expect("a thread")
+                .join()
+                .expect("its name")
+        };
+        assert_eq!(named(Some("window::a_label")), "window::a_label");
+        assert_eq!(named(Some("a/b")), "a_b");
+        assert_eq!(named(Some("main")), "unnamed");
+        assert_eq!(named(None), "unnamed");
+    }
+
+    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24: a
+    /// comparison beyond the bound whose line cannot be written is said so,
+    /// never kept nor counted as if it were. Technique: error guessing -- the
+    /// run's directory a file. Oracle: the error the kernel gives.
+    #[test]
+    fn a_comparison_beyond_the_bound_that_cannot_be_counted_says_so() {
+        let run = atomos_testkit::shallow::directory("pictures").expect("a directory");
+        let file = run.path().join("a-file");
+        std::fs::write(&file, b"").expect("written");
+        let evidence = file.join("atomos-pictures");
+        let none = Bound {
+            comparisons: 0,
+            bytes: 0,
+        };
+        let place = evidence.join("7").join("first").join("label.png");
+        // Beyond the bound what keeps is never asked: were it, the kept
+        // would be its `Unasked`.
+        let kept = within(none, &evidence, &place, || Kept::Unasked);
+        assert!(
+            matches!(
+                &kept,
+                Kept::Not(Unwritten::Counted(error))
+                    if error.kind() == std::io::ErrorKind::NotADirectory
+            ),
+            "{kept:?}"
+        );
+        assert!(
+            atomos_error::said(&kept)
+                .contains("it is beyond the run's bound, and could not be counted in its list"),
+            "{}",
+            atomos_error::said(&kept)
+        );
     }
 
     #[test]
