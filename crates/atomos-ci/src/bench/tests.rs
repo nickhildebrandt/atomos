@@ -171,8 +171,8 @@ fn a_candidate_clearly_slower_fails_once_measured_again_and_says_so_with_the_loa
     // and above again; the wall time said, never the gate -- the CI's
     // exit status 1, the files every result names its runs, phases and
     // verdicts in, the rounds in turn and each version first as often,
-    // and docs/cli.md's `--locked`: the seed writes the lock list,
-    // every measured run takes it.
+    // and `--locked` (the manual's "Debian underneath", "The lock
+    // list"): the seed writes the lock list, every measured run takes it.
     let root = tempfile::tempdir().expect("a directory");
     let before = Planted::new("0", 0)
         .busy(50_000)
@@ -1133,7 +1133,7 @@ fn a_test_alone_is_seeded_from_its_project_s_build_and_failed_claims_judge_the_s
     // alone, its claims holding and not. Oracle: the seed's rule -- a
     // tested seed is made from the project's build, laid out with its
     // settings -- `atomos test`'s
-    // status 1 for claims that did not hold (docs/cli.md), and the
+    // status 1 for claims that did not hold (its help), and the
     // bench's rule for such runs: the programs' time said, not judged,
     // the machine's start judged, nothing left out.
     let root = tempfile::tempdir().expect("a directory");
@@ -1193,7 +1193,7 @@ fn a_test_alone_is_seeded_from_its_project_s_build_and_failed_claims_judge_the_s
 fn a_test_that_asked_every_claim_is_measured_whatever_its_claims_say() {
     // Technique: decision table over the exit status, the scenario's
     // kind, the test's route and a failed step. Oracle: `atomos
-    // test`'s exit status 1 for claims that did not hold (docs/cli.md),
+    // test`'s exit status 1 for claims that did not hold (its help),
     // and the timeline's outcomes.
     use crate::process::Exit;
     let event = |phase: &str, name: &str, outcome: Option<&str>| super::timeline::Timed {

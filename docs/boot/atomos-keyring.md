@@ -33,7 +33,7 @@ renewed by hand. A vault with no root is said in the journal, at error level,
 naming the build that makes it, and the unit asking for those names is given
 nothing; everything else is answered as ever. The code that issues is the
 vault crate's (`atomos_vault::authority`), which the build makes the root with
-too ([the CLI](../cli.md#atomos-build-config)).
+too ([the CLI](../../manual/src/concepts/what-a-build-delivers.md)).
 
 And where a table says `issue` — a unit, the credential its certificate is,
 the credential its key is, and the names it is for, apart by commas — the

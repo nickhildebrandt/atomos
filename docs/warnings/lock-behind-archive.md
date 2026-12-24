@@ -27,7 +27,7 @@ image does not carry.
 
 Raise the lock list -- `atomos lock update` resolves every image of the
 project against the archive as it is now and writes it again
-([the command](../cli.md#atomos-lock-update-project)) -- review its diff, and
+([the command](../../manual/src/concepts/debian-underneath.md#raising-the-lock-list)) -- review its diff, and
 build again. A daily job does both, and builds only when the lock list
 changed. It is never acknowledged: it is about one lock list and the archive
 on one day, which no configuration decides.
