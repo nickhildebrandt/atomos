@@ -52,7 +52,8 @@
 //! And what a program a test started has [`told`] it through a named pipe,
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
-//! changed.
+//! changed. And where each command a test starts writes its timeline in the
+//! effect stage, which sums them by phase: [`timelines`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -92,6 +93,7 @@ pub mod shallow;
 pub mod sockets;
 pub mod systemd;
 pub mod timed;
+pub mod timelines;
 pub mod timeout;
 pub mod told;
 pub mod transcript;

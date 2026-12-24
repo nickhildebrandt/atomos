@@ -1107,7 +1107,7 @@ fn beside_the_images<'a>(
 
 /// The engine's stages, each a step on the route, timed as what it is
 /// (roadmap M15.49); the first of them.
-fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
+pub(crate) fn staged(route: &Route, stages: &atomos_engine::progress::Stages) -> usize {
     let placed: Vec<usize> = stages
         .names()
         .iter()
@@ -1181,7 +1181,7 @@ fn needs(requirements: &atomos_hardware::requirements::Requirements) -> Summary 
 pub(crate) const NEEDS: &str = "What the image needs";
 
 /// The engine's stages, as steps on the route from `first` on.
-struct Leg<'a> {
+pub(crate) struct Leg<'a> {
     route: &'a Route,
     first: usize,
     /// Stages that began and have not ended: the one a build fails in is one
@@ -1192,7 +1192,7 @@ struct Leg<'a> {
 impl<'a> Leg<'a> {
     /// The stages on `route`, the first of them its step `first`: none
     /// running yet.
-    fn from(route: &'a Route, first: usize) -> Self {
+    pub(crate) fn from(route: &'a Route, first: usize) -> Self {
         Self {
             route,
             first,
@@ -1220,7 +1220,7 @@ impl<'a> Leg<'a> {
     }
 
     /// The build failed: in every stage still running.
-    fn failed(&self) {
+    pub(crate) fn failed(&self) {
         for stage in std::mem::take(&mut *self.running()) {
             self.route.fail(self.first + stage);
         }

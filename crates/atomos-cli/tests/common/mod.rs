@@ -121,8 +121,17 @@ pub(crate) fn state() -> std::path::PathBuf {
 /// reads or writes the state of the person running the tests. A program a
 /// test drives while it runs, started by `Command::new` as
 /// ci/bounded-programs.tsv admits it, is handed [`state`] where it starts.
+///
+/// In the effect stage it writes its timeline into a file of its own in
+/// the stage's directory for them, which the stage sums by phase once its
+/// tests ended ([`atomos_testkit::timelines`]): every image a test builds
+/// and every machine it tests, step by step.
 pub(crate) fn atomos(program: impl AsRef<std::ffi::OsStr>) -> Run {
-    Run::new(program).env("XDG_STATE_HOME", state())
+    let run = Run::new(program).env("XDG_STATE_HOME", state());
+    match atomos_testkit::timelines::file() {
+        Some(timeline) => run.env("ATOMOS_TIMINGS", timeline),
+        None => run,
+    }
 }
 
 /// Where a test's administrator key is, in `at`: never the key of the

@@ -157,7 +157,11 @@ unescaped is part of the field it is in.
 the machine the ids of the claims `--leave-out` left out, a line each, as the
 system credential `atomos.left-out`, which systemd keeps in
 `/run/credentials/@system`: the daemon drops each before it asks anything,
-and says nothing of it. The run reports it as left out.
+and says nothing of it. The run reports it as left out. Those `--unbroken`
+leaves unbroken it is handed the same way, as `atomos.unbroken`: the
+breaking boot's daemon answers each and does not break it, and says so
+(measurement 0073; the credential handed since measurement 0342, before
+which only the prober's left them unbroken).
 
 **A machine is given time to settle.** A claim about what the machine *does* —
 level three or four — that fails is asked again, once a second, until

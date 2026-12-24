@@ -258,6 +258,20 @@ fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone.
 
+**The effect stage's timelines.** The effect stage's job is named a
+directory beside its log, `effect-legacy.timelines/`, in
+`ATOMOS_CI_TIMELINES`: every `atomos` its acceptance tests start -- an image
+built, a machine tested -- writes its [timeline](cli.md#its-timeline) into
+a file of its own there, `<test>.<process>-<number>.json`, and so does the build of
+each example project's recipes before the first test,
+`recipes.<project>.json`. Once the job ends, its log ends with their phases
+summed over them all and for each test, the longest first, and
+`phases.tsv` beside them holds a row for each test and phase: said, never
+judged, as [the bench](#the-performance-gate-bench) says its phases -- a
+build that found its steps kept and one that ran them take two times by
+construction. A timeline that cannot be read is named with why, and the
+job's outcome stays its own.
+
 ## The stages
 
 `cargo xtask ci --list` says every stage, in the order a run starts them,

@@ -76,7 +76,9 @@
 //! ([`bench`](mod@bench), roadmap M15.49): its builds and `atomos test`, whole and by
 //! phase, the version before and the candidate in turn on one machine --
 //! the instrument every block that makes atomos faster is measured with,
-//! and the release tier's `bench` stage. It also gives the desktop's
+//! and the release tier's `bench` stage -- and sums the timelines of every
+//! build and test the effect stage ran by phase, said and never judged
+//! ([`timelines`]). It also gives the desktop's
 //! fluidity harness,
 //! `atomos-frametrace`, its grammar ([`frametrace`], decision 0225): every
 //! tool of the project lives in the CI folder. The harness is no crate of
@@ -128,6 +130,7 @@ pub mod style;
 pub mod suites;
 pub mod sweep;
 pub mod task;
+pub mod timelines;
 pub mod times;
 pub mod toolchain;
 pub mod tools;

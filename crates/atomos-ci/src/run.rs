@@ -30,7 +30,9 @@
 //! What each job does, when it starts and ends, what it holds and how it
 //! comes out is written as it happens to the run's directory,
 //! `target/ci/<run>/`: `events.jsonl`, a line of JSON each, the plan as
-//! `--plan` says it, and each job's log, whole; the last [`KEPT_RUNS`]
+//! `--plan` says it, and each job's log, whole -- the effect stage's with
+//! the timelines of every build and test it ran beside it, summed by phase
+//! at its log's end ([`crate::timelines`]); the last [`KEPT_RUNS`]
 //! runs' directories are kept, the older removed as a run starts
 //! ([`pruned`]). A job that failed is started again alone by `cargo xtask ci
 //! <stage>`.
@@ -46,6 +48,7 @@ use atomos_output::{Ended, Output};
 
 use crate::allotment::{Allotment, Bank, Tokens};
 use crate::deadline::Deadline;
+use crate::model::Stage;
 use crate::plan::{Job, Plan, Work};
 use crate::process::{Exit, Program, Started};
 
@@ -60,7 +63,10 @@ pub const ENDING: Duration = Duration::from_secs(1);
 /// How many runs' directories are kept: each is the run's plan, events and
 /// logs, 16 to 60 KiB on build5 for the commit and feature tiers
 /// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
-/// 3 MiB at most beside the gigabytes of the target directory they sit in.
+/// 3 MiB at most beside the gigabytes of the target directory they sit in;
+/// a run of the effect stage keeps its timelines beside, under 100 KiB a
+/// test -- 1 to 72 KiB a command on build14 (classtestcost, 2026-12-24) --
+/// so under 12 MiB for its 115 tests, and fifty such runs under 600 MiB.
 pub const KEPT_RUNS: usize = 50;
 
 /// How a job came out.
@@ -201,22 +207,30 @@ struct Supervised {
 struct Slot {
     log: PathBuf,
     skips: PathBuf,
+    /// Where the effect stage's programs write their timelines, beside its
+    /// log ([`crate::timelines`]): none for any other stage's job.
+    timelines: Option<PathBuf>,
     running: Option<Supervised>,
     done: Option<Done>,
     relayed: u64,
 }
 
 /// A slot for each job of `plan`, none of them started: its log and its
-/// skips under `directory`, named after the job.
+/// skips under `directory`, named after the job, and the effect stage's
+/// timelines beside its log.
 fn slots(plan: &Plan, directory: &Path) -> Vec<Slot> {
     plan.jobs
         .iter()
-        .map(|job| Slot {
-            log: directory.join(format!("{}.log", job.id().replace('/', "-"))),
-            skips: directory.join(format!("{}.skips", job.id().replace('/', "-"))),
-            running: None,
-            done: None,
-            relayed: 0,
+        .map(|job| {
+            let log = directory.join(format!("{}.log", job.id().replace('/', "-")));
+            Slot {
+                timelines: (job.stage == Stage::Effect).then(|| crate::timelines::directory(&log)),
+                log,
+                skips: directory.join(format!("{}.skips", job.id().replace('/', "-"))),
+                running: None,
+                done: None,
+                relayed: 0,
+            }
         })
         .collect()
 }
@@ -255,6 +269,9 @@ pub fn execute(plan: &Plan, setting: &Setting<'_>) -> Result<Vec<Done>, std::io:
                 continue;
             };
             allotment.give(&job.need);
+            if let Some(timelines) = &slot.timelines {
+                crate::timelines::summed_into(timelines, &slot.log);
+            }
             let failed = done.outcome.failure().is_some();
             event(&mut events, job, "ended", Some(&done), None)?;
             if failed || done.outcome == Outcome::Cancelled {
@@ -370,6 +387,13 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
             .arg(job.id())
             .args(own.handed())
             .env("ATOMOS_CI_SKIPS", &slot.skips),
+    };
+    let program = match &slot.timelines {
+        Some(timelines) => {
+            std::fs::create_dir_all(timelines)?;
+            program.env(crate::timelines::VARIABLE, timelines)
+        }
+        None => program,
     };
     setting
         .environment
@@ -783,6 +807,7 @@ mod tests {
         let mut slot = Slot {
             skips: log.with_extension("skips"),
             log,
+            timelines: None,
             running: Some(Supervised {
                 started,
                 tokens: Tokens::default(),
@@ -894,6 +919,7 @@ mod tests {
         Slot {
             log: log.to_owned(),
             skips: log.with_extension("skips"),
+            timelines: None,
             running: None,
             done: Some(Done {
                 outcome: Outcome::Failed("it ended with status 1".to_owned()),

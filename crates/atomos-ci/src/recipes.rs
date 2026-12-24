@@ -172,7 +172,7 @@ fn warm(
     // other waits for its key.
     let ran: Vec<(String, Result<(), Error>)> = std::thread::scope(|scope| {
         let running: Vec<_> = (projects.iter())
-            .map(|project| scope.spawn(|| built(atomos, project, shared)))
+            .map(|project| scope.spawn(|| built(atomos, project, shared, timeline(project))))
             .collect();
         let ended = running.into_iter().map(std::thread::ScopedJoinHandle::join);
         ended.map(|ended| ended.unwrap_or_else(panicked)).collect()
@@ -250,9 +250,24 @@ fn laid(shared: &Path, project: &Path) -> Result<PathBuf, std::io::Error> {
     Ok(cache)
 }
 
+/// Where the build of `project`'s recipes writes its timeline, where the
+/// effect stage names a directory for them ([`crate::timelines`]):
+/// `recipes.<project>.json`, its steps summed by phase with the tests'
+/// once the stage ends.
+fn timeline(project: &Path) -> Option<PathBuf> {
+    let name = project.file_name().unwrap_or(project.as_os_str());
+    crate::timelines::file(&format!("{NAME}.{}", name.to_string_lossy()))
+}
+
 /// `project`'s recipes built by `atomos` in a cache of its own in `shared`
-/// ([`laid`]): what it said, and whether it did.
-fn built(atomos: &Path, project: &Path, shared: &Path) -> (String, Result<(), Error>) {
+/// ([`laid`]), its timeline written to `timeline` where there is one: what
+/// it said, and whether it did.
+fn built(
+    atomos: &Path,
+    project: &Path,
+    shared: &Path,
+    timeline: Option<PathBuf>,
+) -> (String, Result<(), Error>) {
     let cache = match laid(shared, project) {
         Ok(cache) => cache,
         Err(error) => return (String::new(), Err(unmade(&shared.join(WARMING), error))),
@@ -262,6 +277,10 @@ fn built(atomos: &Path, project: &Path, shared: &Path) -> (String, Result<(), Er
         .arg(project)
         .args(["--recipes-only", "--cache"])
         .arg(&cache);
+    let program = match timeline {
+        Some(timeline) => program.env("ATOMOS_TIMINGS", timeline),
+        None => program,
+    };
     let said = match program.output(WITHIN) {
         Ok(said) => said,
         Err(source) => {
@@ -407,8 +426,8 @@ mod tests {
     use atomos_output::Output;
 
     use super::{
-        Error, commit, differences, entries, held, laid, listed, main, panicked, projects, read,
-        unmade, unread, warm,
+        Error, built, commit, differences, entries, held, laid, listed, main, panicked, projects,
+        read, unmade, unread, warm,
     };
 
     fn scratch() -> tempfile::TempDir {
@@ -495,6 +514,34 @@ mod tests {
                 "  ff00: built by a test, 9 bytes",
                 "  123456: gone while the tests ran",
             ]
+        );
+    }
+
+    #[test]
+    fn a_project_s_build_writes_its_timeline_where_the_stage_names_one() {
+        // Technique: equivalence partition -- a timeline named, none.
+        // Oracle: docs/cli.md "Its timeline": `ATOMOS_TIMINGS` names the
+        // file the command writes its timeline to.
+        let at = scratch();
+        let atomos = at.path().join("atomos");
+        atomos_testkit::executable::write(
+            &atomos,
+            "#!/bin/sh\nprintf '%s' \"${ATOMOS_TIMINGS:-none}\" > \"$0.timed\"\n",
+            0o755,
+        );
+        let project = at.path().join("office");
+        let timeline = at.path().join("recipes.office.json");
+        let (_, done) = built(&atomos, &project, at.path(), Some(timeline.clone()));
+        assert!(done.is_ok(), "{done:?}");
+        assert_eq!(
+            std::fs::read_to_string(at.path().join("atomos.timed")).expect("told"),
+            timeline.display().to_string()
+        );
+        let (_, done) = built(&atomos, &project, at.path(), None);
+        assert!(done.is_ok(), "{done:?}");
+        assert_eq!(
+            std::fs::read_to_string(at.path().join("atomos.timed")).expect("told"),
+            "none"
         );
     }
 

@@ -15,6 +15,24 @@ use super::vm::{assembled, changed_in_its_project};
 /// PCI slots its configuration names them by.
 pub(crate) const GATEWAY_CONFIGURATION: &str = "data/machines/gateway/gateway.atomos.yaml";
 
+/// The families of the gateway's claims as it ships that the threat feed's
+/// router test breaks, on its own gateway, which makes them alike, and the
+/// answers test answers and leaves unbroken outside the release tier
+/// (measurement 0073's `--unbroken`): the DHCP floods, some 65 s each to
+/// break and mend, the lease names, some 33 s each, and the scans of every
+/// port of each network, some 25 s each, of the answers test's 1,072 s of
+/// breaking what the prober asks (measurement 0342) -- so that neither of
+/// the two is the effect stage's longest alone.
+pub(crate) const BROKEN_WITH_THE_FEEDS: &[&str] = &[
+    "firewall:answers/",
+    "ingress:dhcp_flood/",
+    "ingress:dhcp_flood_spoofed_source/",
+    "ingress:dhcp_flood_double_tagged/",
+    "networks:lease_name_held/",
+    "networks:lease_name_never_given/",
+    "networks:lease_name_in_its_subdomain/",
+];
+
 /// The machine at the other end of every wire (Q-144).
 pub(crate) const PROBER_CONFIGURATION: &str = "data/prober.atomos.yaml";
 

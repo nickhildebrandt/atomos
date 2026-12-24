@@ -257,8 +257,9 @@ fn every_limit_claimed_holds_on_the_loaded_ruleset_and_fails_once_broken() {
     // Verifies: STD-SEC-53
     // Class: P.
     // Each `firewall:limit` claim a machine is held to, asked as the prober
-    // asks it -- of `nft list ruleset`, nft's own listing of the ruleset the
-    // image loads, never of the file written. Technique: a metamorphic
+    // asks it -- of `nft -t list ruleset`, nft's own listing of the ruleset
+    // the image loads, its named sets' elements left out, never of the file
+    // written. Technique: a metamorphic
     // triple per claim, held, broken by its own breaker, mended (oracle:
     // nft(8)'s listing, which spells a burst and a payload match its own
     // way).
