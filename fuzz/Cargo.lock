@@ -276,6 +276,8 @@ dependencies = [
 name = "atomos-cache"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
+ "atomos-archive-encoder",
  "atomos-cryptography",
  "atomos-syscall",
  "atomos-syscall-process",

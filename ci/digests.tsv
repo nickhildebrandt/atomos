@@ -19,6 +19,8 @@ crates/atomos-attestation/src/event_log/prediction.rs	standard	the TCG PC Client
 crates/atomos-attestation/src/event_log/replay.rs	standard	the TCG PC Client Platform Firmware Profile's event digests (table 27): the SHA-256 of an event's data, or of a db entry, held to the digest the firmware recorded
 crates/atomos-brake/src/declaration.rs	content	the declaration's own lines, one text in its one way of being written, as the build stamps their digest into the signed .osrel and the writer and atomos publish hold a manifest's declaration to it
 crates/atomos-brake/src/ledger.rs	content	a ledger line's own bytes, and a broken ledger's whole text, as the brake signs and compares them
+crates/atomos-cache/src/content/mod.rs	content	a file's bytes, the name it is kept under in the base's store as a download of it is
+crates/atomos-cache/src/content/tree.rs	content	a file's bytes, read in pieces, the name its content is kept under in the base's store
 crates/atomos-cache/src/roots.rs	content	a root file's bytes, read whole or through a buffer, to know it unchanged
 crates/atomos-cli/src/approve.rs	content	a planned record's or a manifest's file, compared with the digest an approval names
 crates/atomos-cli/src/brake.rs	content	the statement an administrator signs, its own bytes
