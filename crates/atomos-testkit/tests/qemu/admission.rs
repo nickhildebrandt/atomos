@@ -14,7 +14,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::{
     BEFORE, LAPTOP, PROBE, PROJECT, Parts, STALE, add_with_its_libraries, another_system_s_disk,
-    built, disk_guest, finished_builds, firmware, measured, reported, uki_of, vm_disk,
+    disk_guest, finished_builds, firmware, measured, reported, uki_of, vm_disk,
     with_finished_builds,
 };
 
@@ -118,7 +118,8 @@ fn admitted_guest_image(parts: &Parts) -> (Vec<u8>, Vec<u8>) {
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos",
-        std::fs::read(built("atomos", "atomos-cli")).expect("atomos is readable"),
+        std::fs::read(atomos_testkit::measured::programs().join("atomos"))
+            .expect("atomos is readable"),
     );
     let project = PROJECT.replace("  - name: laptop\n", "  - name: box\n");
     let mut builds = finished_builds(parts, (&project, &a_pool_of_two()), &[("box", PROBE)]);

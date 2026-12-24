@@ -264,6 +264,29 @@ release_desktop_profiles() {
     done
 }
 
+# The programs no image carries yet that a machine's test runs, one a line:
+# the package that builds it -- the program's name -- and the cargo profile
+# it would ship with. Read from atomos's one table of programs as
+# release_desktop_programs reads it: the set `tested`, which a crate
+# declares with `tested_on_machines = true` (crates/atomos-programs). The
+# effect stage builds them after the programs a release ships, in a cargo
+# run of their own, so that the features cargo unifies for the release's
+# programs, and so their bytes, are the release's (stage_effect, ci/legacy.sh);
+# the release step never asks for them, and no package carries them.
+release_tested_programs() {
+    local table program package profile set
+    table="$(dirname "${BASH_SOURCE[0]}")/../crates/atomos-programs/programs.tsv"
+    if [ ! -r "$table" ]; then
+        echo "release_tested_programs: the table of programs $table cannot be read" >&2
+        return 1
+    fi
+    while IFS=$'\t' read -r program package _ profile set; do
+        if [ "${program:0:1}" != "#" ] && [ "$set" = tested ]; then
+            printf '%s %s\n' "$package" "$profile"
+        fi
+    done <"$table"
+}
+
 # The atomos Desktop as an image with a desktop session carries it, built
 # into <target>/release/desktop: a tree rooted as the image is, beside the
 # programs, where `atomos` looks for it to lay it into the image, and where
@@ -332,7 +355,18 @@ release_crates() {
         packages+=("$program")
         programs+=("$program=$program")
     done < <(release_desktop_programs)
-    python3 -I - "$checkout" "$target/release/crates" "${programs[*]}" "${packages[@]}" <<'PYTHON'
+    crates_listed "$checkout" "$target/release/crates" "${programs[*]}" "${packages[@]}"
+}
+
+# The crates of the programs named, `<package>=<program>` words in one
+# argument, written into <into>, a file a program, as release_crates says
+# it: `cargo tree` over the packages after them, which are built together,
+# from the checkout's lock. <into> is made where it is not there. release_crates
+# lays the release's; the effect stage lays, beside them, those of the
+# programs no image carries that a machine's test runs, built in their own
+# cargo run (release_tested_programs), so over their own packages alone.
+crates_listed() {
+    python3 -I - "$@" <<'PYTHON'
 import os, pathlib, subprocess, sys, tomllib
 
 checkout, into, named, *packages = sys.argv[1:]
@@ -372,7 +406,7 @@ lock = tomllib.loads((pathlib.Path(checkout) / "Cargo.lock").read_text())
 pinned = {(package["name"], package["version"]): package.get("checksum")
           for package in lock["package"] if package.get("source") == registry}
 into = pathlib.Path(into)
-into.mkdir(parents=True)
+into.mkdir(parents=True, exist_ok=True)
 for pair in named.split(" "):
     package, program = pair.split("=")
     lines = [f"# The crates {program} is built from (ci/release-flags.sh's release_crates):",
