@@ -732,7 +732,7 @@ impl<W: Write> Write for Hashing<'_, W> {
             return inner.write_all(bytes);
         }
         std::thread::scope(|scope| {
-            scope.spawn(|| hasher.update(bytes));
+            scope.spawn(crate::threads::inherited(|| hasher.update(bytes)));
             inner.write_all(bytes)
         })
     }
