@@ -1740,6 +1740,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `operations::violations(&window)` | R23.1, R23.5 | a progress bar of the window's own, outside the operations indicator and without `.osd`; an indicator placed in a header bar that is in none; an indicator placed at a sidebar's bottom that is not in a split view's sidebar |
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
 | `properties::violations(&window)` | R6.6 | a property an atomos type declares with `explicit_notify`, on the window's live objects (the widgets under it, its list models' items and the objects of atomos types they hold), that changes untold, or is told where it did not change |
+| `utility_pane::violations(&window)` | R23.7 | a split view the window holds, shown or not, that is neither the kit's utility pane's nor one holding the kit's sidebar (K9): a pane beside the content of the app's own |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |
 | `menu::context_violations(&menu)` | R23.18 | an open context menu held by a widget without a layout manager; given less height than its content asks; drawing no item; its last item's distance to its lower edge other than its first item's to its upper one |
 
@@ -1772,8 +1773,8 @@ own test.
     app of locations, the kit's path bar (R23.4).
   - Header bar, end, from the outside in: the primary menu, the operations
     indicator in its header placement (R23.5), then at most two toggles or
-    menu buttons of the view: search, a utility pane, the View Options
-    (R23.4).
+    menu buttons of the view: search, a utility pane (R23.7), the View
+    Options (R23.4).
   - The window's controls follow the system's `button-layout`, never the
     app. (Open: contradicts R21.7's "only the background picture" can be
     set, D-20261223-0742; roadmap M22.317 amends this rule.)
@@ -2009,6 +2010,32 @@ own test.
   At 360×294 nothing is drawn beyond the window, and GTK and libadwaita
   warn of nothing: libadwaita's "exceeds … width" is a failure, not a log
   line. Every main view has a reference picture at 360×294.
+  - **A utility pane** -- a pane beside the content that works on it, as a
+    history, a folder or a document's properties do, and not navigation,
+    which is a sidebar -- is the kit's one,
+    `atomos_desktop_kit::utility_pane::UtilityPane` (the coordinator,
+    2026-12-22, block utilitypane, roadmap M22.184), drawn of libadwaita's
+    own widgets: beside the content above the two-column width, where
+    whether it shows is the person's lasting choice, which the app keeps;
+    over the content at its side at the two-column width, and a bottom sheet
+    from the narrow width down, in both hidden until asked for and closed
+    once used, by Escape, by a click on the dimmed content or by the sheet's
+    close button, the focus going back into the content. It is a breakpoint
+    bin with the kit's widths, laid out by the room it is given -- the
+    window's width where it spans the window -- so that it changes at these
+    widths and no other, with no breakpoint or setter an app could forget; a
+    pane in another pane's content is laid out by the room that pane leaves
+    it, as text and two panes are three columns (M12.22, amended
+    2026-12-24). A pane that holds the focus as the width changes stays
+    shown, the focus where it was. A window shows one pane over its content
+    at a time, and no split view of its own (`utility_pane::violations`).
+    Beside the content a pane is between 280 and 360 `sp` wide, a quarter of
+    the width (`layout::PANE_MINIMUM_WIDTH`, `PANE_MAXIMUM_WIDTH`,
+    `PANE_WIDTH_FRACTION`); an app's pane asks for no more than 280 `sp`,
+    which its tests measure. Its key (`F9` for the pane that affects the
+    main view, R23.9) and its toggle in the header (R23.1) run the action it
+    makes, whose state is whether it shows. Its content is the app's; the
+    pane is a region named by its title for assistive technology.
   - libadwaita lays a window out once more in the layout it leaves, at
     the size the next breakpoint takes over at, to draw the change: a
     pane hidden there -- an `AdwOverlaySplitView`'s sidebar is given

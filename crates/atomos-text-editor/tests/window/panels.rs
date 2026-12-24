@@ -13,6 +13,8 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::layout;
+use atomos_desktop_kit::utility_pane::Presentation;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::typing;
 use atomos_gettext::Message;
@@ -35,6 +37,10 @@ pub(super) fn panel_tests() -> Vec<Test> {
         Test::new(
             "the_properties_panel_counts_and_edits_the_page",
             panel_edits,
+        ),
+        Test::new(
+            "the_properties_and_the_folder_fit_the_pane_s_narrowest_width",
+            panes_fit,
         ),
         Test::new("a_remote_document_s_folder_failing_is_said", remote_folder),
         Test::new("a_draft_has_no_folder_to_open", draft_folder),
@@ -145,6 +151,34 @@ fn nothing_shown() {
         assert_eq!(panel.properties().page(), None);
         assert!(!panel.properties().can_open());
     }
+}
+
+/// Verifies: R23.7 (a utility pane is between 280 and 360 `sp` wide
+/// beside the content) for the Text Editor's two panes, whose content the
+/// pane would scroll sideways were it wider. Technique: boundary-value
+/// analysis at the pane's narrowest width, at the default text scale,
+/// where one `sp` is one pixel. Oracle: each pane's content asks for no
+/// more than `layout::PANE_MINIMUM_WIDTH`, shown beside the text.
+fn panes_fit() {
+    let window = window();
+    activate(&window, "win.toggle-properties");
+    drained();
+    for pane in [
+        window.properties_utility_pane(),
+        window.folder_utility_pane(),
+    ] {
+        let content = pane
+            .pane()
+            .unwrap_or_else(|| panic!("{}: no pane", pane.title()));
+        let (minimum, ..) = content.measure(gtk::Orientation::Horizontal, -1);
+        assert!(
+            f64::from(minimum) <= layout::PANE_MINIMUM_WIDTH,
+            "{}: {minimum}",
+            pane.title()
+        );
+    }
+    let properties = window.properties_utility_pane();
+    assert!(properties.open() && properties.presentation() == Presentation::Beside);
 }
 
 /// The panel shown beside a draft counts its text, keeps the counts current

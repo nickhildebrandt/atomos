@@ -279,15 +279,6 @@ msgstr "Corresponder apenas pala_vra inteira"
 msgid "Clear Entry"
 msgstr "Limpar entradas"
 
-msgid "Open a Document"
-msgstr "Abra um documento"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Crie um novo documento (Ctrl+N) ou  abrir um existente (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Novo arquivo vazio"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menu principal"
 
 msgid "Document Properties"
 msgstr "Propriedades do documento"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Abra um documento"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Crie um novo documento (Ctrl+N) ou  abrir um existente (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Novo arquivo vazio"
 
 msgid "_New Window"
 msgstr "_Nova janela"

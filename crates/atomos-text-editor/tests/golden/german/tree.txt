@@ -5,84 +5,86 @@ Window AtomosTextEditorWindow [named]
         Generic AdwTabOverview
           Generic AdwBin
             Group AdwToastOverlay
-              Group AdwMultiLayoutView
-                Group AdwToolbarView
-                  Group AdwOverlaySplitView
-                    Generic AdwBin
-                      Group AdwOverlaySplitView
-                        Generic AdwBin
-                          Group AdwLayoutSlot
-                            Group AdwViewStack
-                              TabPanel AdwViewStackPage
-                                Generic GtkBox
-                                  Group AdwTabView
-                                    TabPanel AdwTabPage [named]
-                                      Generic AdwBin
-                                        Group AtomosTextEditorPage
-                                          Generic GtkBox
-                                            Group GtkRevealer
-                                            Group AdwToolbarView
-                                              Generic GtkOverlay
-                                                Generic GtkBox
-                                                  Generic GtkScrolledWindow
-                                                    TextBox AtomosTextEditorSourceView [named]
-                                                      Generic GtkTextViewChild
-                                                        Generic GtkSourceGutter
-                                              Group GtkRevealer
-                                                Generic GtkWindowHandle
-                                                  Generic GtkBox
-                                              Group GtkRevealer
-                                                Generic GtkWindowHandle
-                                                  Generic GtkBox
-                                                    Generic GtkBox
-                                                      Group GtkRevealer
-                                                      Group GtkRevealer
-                              TabPanel AdwViewStackPage
-                  Group GtkRevealer
-                    Generic GtkWindowHandle
-                      Generic GtkBox
+              Group AdwToolbarView
+                Generic AtomosKitUtilityPane
+                  Group AdwMultiLayoutView
+                    Group AdwOverlaySplitView
+                      Generic AdwBin
                         Group AdwLayoutSlot
-                          Group AdwHeaderBar
-                            Generic GtkWindowHandle
-                              Generic GtkCenterBox
-                                Generic AdwGizmo
-                                  Generic GtkBox
-                                    Button GtkMenuButton [named]
-                                      ToggleButton GtkToggleButton [named]
-                                        Generic GtkBox
-                                          Group GtkGizmo
-                                            Group GtkStack
-                                              TabPanel GtkStackPage
-                                                Generic GtkBox
-                                                  Label GtkLabel "_\u{d6}ffnen" [named]
-                                                  Img GtkImage
-                                              TabPanel GtkStackPage
-                                    Button GtkButton [named]
-                                      Presentation GtkImage
+                          Generic AtomosKitUtilityPane
+                            Group AdwMultiLayoutView
+                              Group AdwOverlaySplitView
                                 Generic AdwBin
-                                  Generic GtkBox
-                                    Generic GtkCenterBox
-                                      Label GtkLabel "Neues Dokument" [named]
-                                    Generic GtkCenterBox
-                                      Label GtkLabel "Entwurf" [named]
-                                Generic AdwGizmo
-                                  Generic GtkBox
-                                    ToggleButton GtkToggleButton [named]
-                                      Presentation GtkImage
-                                    Button GtkMenuButton [named]
-                                      ToggleButton GtkToggleButton [named]
+                                  Group AdwLayoutSlot
+                                    Group AdwViewStack
+                                      TabPanel AdwViewStackPage
                                         Generic GtkBox
-                                          Presentation GtkImage
-                                    Group GtkWindowControls
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                        Group AdwLayoutSlot
-                          Generic AdwTabBar
-                            Group GtkRevealer
-                  Group GtkRevealer
-                    Generic GtkWindowHandle
-                      Generic GtkBox
+                                          Group AdwTabView
+                                            TabPanel AdwTabPage [named]
+                                              Generic AdwBin
+                                                Group AtomosTextEditorPage
+                                                  Generic GtkBox
+                                                    Group GtkRevealer
+                                                    Group AdwToolbarView
+                                                      Generic GtkOverlay
+                                                        Generic GtkBox
+                                                          Generic GtkScrolledWindow
+                                                            TextBox AtomosTextEditorSourceView [named]
+                                                              Generic GtkTextViewChild
+                                                                Generic GtkSourceGutter
+                                                      Group GtkRevealer
+                                                        Generic GtkWindowHandle
+                                                          Generic GtkBox
+                                                      Group GtkRevealer
+                                                        Generic GtkWindowHandle
+                                                          Generic GtkBox
+                                                            Generic GtkBox
+                                                              Group GtkRevealer
+                                                              Group GtkRevealer
+                                      TabPanel AdwViewStackPage
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox
+                      Group AdwHeaderBar
+                        Generic GtkWindowHandle
+                          Generic GtkCenterBox
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkMenuButton [named]
+                                  ToggleButton GtkToggleButton [named]
+                                    Generic GtkBox
+                                      Group GtkGizmo
+                                        Group GtkStack
+                                          TabPanel GtkStackPage
+                                            Generic GtkBox
+                                              Label GtkLabel "_\u{d6}ffnen" [named]
+                                              Img GtkImage
+                                          TabPanel GtkStackPage
+                                Button GtkButton [named]
+                                  Presentation GtkImage
+                            Generic AdwBin
+                              Generic GtkBox
+                                Generic GtkCenterBox
+                                  Label GtkLabel "Neues Dokument" [named]
+                                Generic GtkCenterBox
+                                  Label GtkLabel "Entwurf" [named]
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
+                                Button GtkMenuButton [named]
+                                  ToggleButton GtkToggleButton [named]
+                                    Generic GtkBox
+                                      Presentation GtkImage
+                                Group GtkWindowControls
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                      Generic AdwTabBar
+                        Group GtkRevealer
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox

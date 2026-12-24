@@ -6,21 +6,24 @@ Window AtomosCalculatorWindow [named]
           Generic AdwBin
             Group AdwToastOverlay
               Group AdwToolbarView
-                Group AdwOverlaySplitView
-                  Generic AdwBin
-                    Group AdwTabView
-                      TabPanel AdwTabPage [named]
-                        Generic AdwBin
-                          Generic AtomosCalculatorSheet
-                            Group AdwClamp
-                              Generic GtkBox
-                                Generic GtkBox
-                                  Generic AtomosCalculatorDisplay
+                Generic AtomosKitUtilityPane
+                  Group AdwMultiLayoutView
+                    Generic AdwBottomSheet
+                      Generic AdwBin
+                        Group AdwLayoutSlot
+                          Group AdwTabView
+                            TabPanel AdwTabPage [named]
+                              Generic AdwBin
+                                Generic AtomosCalculatorSheet
+                                  Group AdwClamp
                                     Generic GtkBox
-                                      Generic GtkScrolledWindow
-                                        TextBox GtkSourceView [named]
-                                    Generic GtkBox
-                                      Status GtkTextView
+                                      Generic GtkBox
+                                        Generic AtomosCalculatorDisplay
+                                          Generic GtkBox
+                                            Generic GtkScrolledWindow
+                                              TextBox GtkSourceView [named]
+                                          Generic GtkBox
+                                            Status GtkTextView
                 Group GtkRevealer
                   Generic GtkWindowHandle
                     Generic GtkBox

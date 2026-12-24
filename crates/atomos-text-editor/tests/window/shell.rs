@@ -19,6 +19,7 @@ use adw::prelude::*;
 use atomos_activation::Request;
 use atomos_desktop_kit::motion::Transition;
 use atomos_desktop_kit::program;
+use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::session::{Answer, Inhibition, Request as SessionRequest, Services};
 use atomos_desktop_testkit::wait::completed;
@@ -667,8 +668,10 @@ fn top_bars(window: &Window) -> Vec<adw::ToolbarView> {
     all::<adw::ToolbarView>(window)
         .into_iter()
         .filter(|bar| !all::<adw::HeaderBar>(bar).is_empty())
-        // The tab overview's own bar is the overview's, shown only with it.
-        .filter(|bar| bar.ancestor(adw::MultiLayoutView::static_type()).is_some())
+        // The tab overview's own bar is the overview's, shown only with it,
+        // and a utility pane's sheet has a header of its own.
+        .filter(|bar| bar.ancestor(adw::ToastOverlay::static_type()).is_some())
+        .filter(|bar| bar.ancestor(UtilityPane::static_type()).is_none())
         .collect()
 }
 
@@ -718,22 +721,23 @@ fn fullscreen() {
     window.destroy();
 }
 
-/// The narrow layout shows the properties in a bottom sheet, and closing
-/// the sheet hides them.
+/// At the narrow width the properties are the kit's utility pane as a
+/// bottom sheet, and closing the sheet hides them (R23.7; technique:
+/// state transition; oracle: the pane's presentation and `open`).
 fn narrow() {
     let window = window();
-    let layout = first_named::<adw::MultiLayoutView>(&window, "layout view");
+    let properties = window.properties_utility_pane();
     window.set_default_size(600, 600);
     until("the narrow layout", || {
-        layout.layout_name().as_deref() == Some("narrow")
+        properties.presentation() == Presentation::Sheet
     });
     activate(&window, "win.toggle-properties");
-    assert!(window.show_properties());
-    let sheet = first_named::<adw::BottomSheet>(&window, "bottom sheet");
+    assert!(properties.open());
+    let sheet = properties.bottom_sheet();
     assert!(sheet.is_open());
     sheet.set_open(false);
     drained();
-    assert!(!window.show_properties());
+    assert!(!properties.open());
     window.destroy();
 }
 

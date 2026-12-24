@@ -515,7 +515,7 @@ fn properties() {
         .document()
         .insert_at_cursor("one two three\nfour\n");
     activate(&window, "win.toggle-properties");
-    assert!(window.show_properties());
+    assert!(window.properties_utility_pane().open());
     // The counts are made on a worker thread: their lines shown before the
     // tree is read.
     let statistics = of_type::<atomos_text_editor::properties::Panel>(&window)
@@ -533,7 +533,7 @@ fn properties() {
     });
     named(&window, "properties");
     activate(&window, "win.toggle-properties");
-    assert!(!window.show_properties());
+    assert!(!window.properties_utility_pane().open());
     page(&window).document().set_modified(false);
     window.destroy();
 }

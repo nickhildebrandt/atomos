@@ -279,15 +279,6 @@ msgstr "เทียบทั้ง_คำเท่านั้น"
 msgid "Clear Entry"
 msgstr "ล้างรายการ"
 
-msgid "Open a Document"
-msgstr "เปิดเอกสาร"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเปิดเอกสารที่มีอยู่แล้ว (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ไฟล์เปล่าใ_หม่"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "เมนูหลัก"
 
 msgid "Document Properties"
 msgstr "คุณสมบัติเอกสาร"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "เปิดเอกสาร"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "สร้างเอกสารใหม่ (Ctrl+N) หรือเปิดเอกสารที่มีอยู่แล้ว (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ไฟล์เปล่าใ_หม่"
 
 msgid "_New Window"
 msgstr "หน้าต่างใ_หม่"

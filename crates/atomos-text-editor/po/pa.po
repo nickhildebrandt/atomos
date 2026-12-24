@@ -279,15 +279,6 @@ msgstr "ਸਿਰਫ਼ ਪੂਰਾ ਸ਼ਬਦ ਹੀ ਮਿਲਾਓ(_W)"
 msgid "Clear Entry"
 msgstr "ਐਂਟਰੀ ਨੂੰ ਮਿਟਾਓ"
 
-msgid "Open a Document"
-msgstr "ਦਸਤਾਵੇਜ਼ ਨੂੰ ਖੋਲ੍ਹੋ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ਨਵਾਂ ਦਸਤਾਵੇਜ਼ ਬਣਾਓ (Ctrl+N), ਜਾਂ ਮੌਜੂਦਾ ਨੂੰ ਖੋਲ੍ਹੋ (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "ਨਵੀਂ ਖਾਲੀ ਫ਼ਾਇਲ(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "ਮੁੱਖ ਮੇਨੂ"
 
 msgid "Document Properties"
 msgstr "ਦਸਤਾਵੇਜ਼ ਵਿਸ਼ੇਸ਼ਤਾਵਾਂ"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "ਦਸਤਾਵੇਜ਼ ਨੂੰ ਖੋਲ੍ਹੋ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "ਨਵਾਂ ਦਸਤਾਵੇਜ਼ ਬਣਾਓ (Ctrl+N), ਜਾਂ ਮੌਜੂਦਾ ਨੂੰ ਖੋਲ੍ਹੋ (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "ਨਵੀਂ ਖਾਲੀ ਫ਼ਾਇਲ(_N)"
 
 msgid "_New Window"
 msgstr "ਨਵੀਂ ਵਿੰਡੋ(_N)"
