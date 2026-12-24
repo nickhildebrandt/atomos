@@ -1562,9 +1562,10 @@ mod tests {
         let found = apart(&run, &out, &tools, &go()).expect("evaluated");
         assert_eq!(found.torn.len(), super::TORN_BOUND);
         for torn in names(&directory.path().join("measured.apart")) {
-            std::fs::rename(
-                directory.path().join("measured.apart").join(&torn),
-                run.join(&torn),
+            super::replacement::moved(
+                super::Name::path(&directory.path().join("measured.apart").join(&torn)),
+                super::Name::path(&run.join(&torn)),
+                super::Existing::Replaced,
             )
             .expect("put back");
         }
