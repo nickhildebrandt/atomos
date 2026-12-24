@@ -10,9 +10,9 @@
 mod common;
 
 use atomos_image_viewer_model::edit::Edit;
-use atomos_image_viewer_model::metadata::Record;
 use atomos_image_viewer_model::picture::{Picture, Rectangle};
 use atomos_image_viewer_model::pipeline::{Source, render};
+use atomos_metadata::Record;
 
 use common::reference::{decoded, encoded, gains, toned};
 

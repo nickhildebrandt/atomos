@@ -24,8 +24,7 @@
 //! and YCCK converted by the decoder's own formula. A JPEG whose data ends
 //! early or breaks the standard is refused, not shown in part.
 
-use atomos_image_viewer_model::picture::LONGEST_SIDE;
-use atomos_picture::protocol::{self, MemoryFormat, Refusal};
+use atomos_picture::protocol::{self, LONGEST_SIDE, MemoryFormat, Refusal};
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::colorspace::ColorSpace;
