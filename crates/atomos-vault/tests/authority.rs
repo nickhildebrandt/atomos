@@ -181,13 +181,16 @@ impl Scratch {
     }
 }
 
-/// What `openssl` says, and whether it was content.
+/// What `openssl` says, and whether it was content: Debian's OpenSSL, the
+/// library and its command as an image installs them, pinned (decision
+/// 0077) -- what the machines that are handed the certificates verify them
+/// with.
 fn openssl(arguments: &[&str], files: &[&Path]) -> (bool, String) {
-    let out = atomos_testkit::run::command("openssl")
+    let out = atomos_testkit::run::pinned("openssl")
         .args(arguments)
         .args(files)
         .output()
-        .expect("openssl is installed; the mechanism stage checks for it");
+        .expect("unshare runs");
     (
         out.status.success(),
         format!(
@@ -235,7 +238,7 @@ fn leaf(by: &Issued, name: &str, address: Option<&str>, from: i64) -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
     // What the keyring does at boot: the root read from its entry, the
     // servers' intermediate issued from it.
@@ -277,7 +280,7 @@ fn openssl_verifies_the_servers_against_the_root_read_back_from_the_vault() {
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_holds_the_servers_to_the_domain() {
     let root = made();
     let now = SystemTime::now();
@@ -501,7 +504,7 @@ fn a_server_s_certificate_is_its_chain_and_ends_with_its_intermediate() {
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain() {
     let root = made();
     let servers = root.servers(SystemTime::now()).expect("issued");
@@ -576,7 +579,7 @@ fn openssl_verifies_a_server_for_each_of_its_names_and_none_outside_the_domain()
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_reads_the_lifetimes_q_162_and_q_201_give() {
     let day = 86_400;
     let scratch = Scratch::new("lifetimes");
@@ -666,7 +669,7 @@ fn a_client_s_certificate_is_its_chain_and_ends_with_the_clients_intermediate() 
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() {
     // Kea's HA hook checks no name of its partner's (decision 0128): what it
     // accepts is whatever chains to the trust anchor it is given. So a
@@ -735,7 +738,7 @@ fn openssl_verifies_a_pair_member_as_client_and_server_against_its_pair_alone() 
 }
 
 #[test]
-#[ignore = "an oracle: needs openssl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned openssl, and the mechanism stage runs it"]
 fn openssl_verifies_a_client_for_its_purpose_and_not_for_a_server_s() {
     let root = made();
     let clients = root.clients(SystemTime::now()).expect("issued");
