@@ -18,9 +18,16 @@ fn main() -> std::process::ExitCode {
     if let Some(status) = atomos_version::answered(&words, env!("CARGO_BIN_NAME")) {
         return std::process::ExitCode::from(status);
     }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "`atomos-feeds metrics` answers the connection systemd accepted at the sets' socket, handed as its standard input and output (decision 0324), never a person"
+    )]
+    let connection: (&mut dyn std::io::BufRead, &mut dyn std::io::Write) =
+        (&mut std::io::stdin().lock(), &mut std::io::stdout().lock());
     std::process::ExitCode::from(atomos_feeds::program::run(
         std::env::args_os(),
         &atomos_feeds::program::Context::of_the_machine(),
+        connection,
         &mut atomos_journal::Process,
     ))
 }

@@ -255,6 +255,13 @@ impl Connection {
         }))
     }
 
+    /// How many bytes the messages taken so far were on the wire, each's
+    /// NUL among them: what a reader bounds a peer's answers by.
+    #[must_use]
+    pub const fn consumed(&self) -> u64 {
+        self.consumed
+    }
+
     /// Whether a message read whole waits to be taken.
     #[must_use]
     pub fn holds_message(&self) -> bool {

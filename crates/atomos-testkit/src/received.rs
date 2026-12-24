@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A receiver of OpenTelemetry's logs, a test's: what a machine's shipper
-//! sends to (roadmap M7.5), stood up by the harness on the host, where a
-//! guest on QEMU's user network reaches it by the receiver's name, which
-//! the test image names at the host, or by a test of the shipper itself on
-//! the loopback.
+//! A receiver of OpenTelemetry's logs and metrics, a test's: what a
+//! machine's shippers send to (roadmap M7.5, M7.2), stood up by the harness
+//! on the host, where a guest on QEMU's user network reaches it by the
+//! receiver's name, which the test image names at the host, or by a test of
+//! the shippers themselves on the loopback.
 //!
 //! It speaks OTLP/HTTP as far as a shipper needs: TLS with a certificate
 //! the test gives it, a certificate asked of every client and checked
@@ -13,8 +13,10 @@
 //! ([`Received::refused`]), the count waited for as the receiver's thread
 //! makes it ([`Received::refused_within`]) -- and one `POST` per
 //! connection, its body kept whole and answered with the next status the
-//! test set ([`Received::answering`]), 200 once none is left. It reads no
-//! body: the test reads what it kept with the shipper's own reader.
+//! test set ([`Received::answering`]), 200 once none is left -- kept by the
+//! path it was posted to, `/v1/logs` or `/v1/metrics`
+//! ([`Received::bodies`]). It reads no body: the test reads what it kept
+//! with the shipper's own reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -42,13 +44,16 @@ const HEAD: usize = 64 << 10;
 const BODY: usize = 16 << 20;
 
 /// What the receiver heard and is to answer, shared with its thread, and
-/// the signal its thread gives each time it counts a connection refused.
+/// the signals its thread gives each time it counts a connection refused
+/// or keeps a request it answered.
 #[derive(Debug, Default)]
 struct Shared {
     /// What was heard, and the statuses to answer.
     heard: Mutex<Heard>,
     /// Told each time the thread counts a connection refused.
     refusal: Condvar,
+    /// Told each time the thread keeps a request it answered.
+    kept: Condvar,
 }
 
 impl Shared {
@@ -63,18 +68,37 @@ impl Shared {
         self.heard().refused += 1;
         self.refusal.notify_all();
     }
+
+    /// A request posted to `path` and answered `status`, kept with its
+    /// `body` and told to whoever waits for one.
+    fn kept(&self, path: String, status: u16, body: Vec<u8>) {
+        self.heard().bodies.push((path, status, body));
+        self.kept.notify_all();
+    }
 }
 
 /// What the receiver heard and is to answer.
 #[derive(Debug, Default)]
 struct Heard {
-    /// The bodies of the requests it answered, in order, with the status
-    /// each was answered.
-    bodies: Vec<(u16, Vec<u8>)>,
+    /// The requests it answered, in order: the path each was posted to,
+    /// the status it was answered, and its body.
+    bodies: Vec<(String, u16, Vec<u8>)>,
     /// The statuses the next requests are answered, in order.
     answers: VecDeque<u16>,
     /// Connections that completed no handshake.
     refused: usize,
+}
+
+impl Heard {
+    /// The bodies of the requests posted to `path` that it answered, in
+    /// order, each with the status it was answered.
+    fn posted_to(&self, path: &str) -> Vec<(u16, Vec<u8>)> {
+        self.bodies
+            .iter()
+            .filter(|(posted, _, _)| posted == path)
+            .map(|(_, status, body)| (*status, body.clone()))
+            .collect()
+    }
 }
 
 /// A receiver being served, until this is dropped.
@@ -176,11 +200,33 @@ impl Received {
         self.shared.heard().answers.extend(statuses);
     }
 
-    /// The bodies of the requests it answered, in order, each with the
-    /// status it was answered.
+    /// The bodies of the requests posted to `path` -- `/v1/logs`,
+    /// `/v1/metrics` -- that it answered, in order, each with the status it
+    /// was answered.
     #[must_use]
-    pub fn bodies(&self) -> Vec<(u16, Vec<u8>)> {
-        self.shared.heard().bodies.clone()
+    pub fn bodies(&self, path: &str) -> Vec<(u16, Vec<u8>)> {
+        self.shared.heard().posted_to(path)
+    }
+
+    /// The bodies of the requests posted to `path` that it answered, as
+    /// [`Received::bodies`] gives them, once `enough` holds of them -- each
+    /// waited for as the receiver's thread keeps it -- or once `patience`
+    /// is over without: what it kept then, of which `enough` does not hold.
+    #[must_use]
+    pub fn bodies_within(
+        &self,
+        path: &str,
+        patience: Duration,
+        enough: impl Fn(&[(u16, Vec<u8>)]) -> bool,
+    ) -> Vec<(u16, Vec<u8>)> {
+        self.shared
+            .kept
+            .wait_timeout_while(self.shared.heard(), patience, |heard| {
+                !enough(&heard.posted_to(path))
+            })
+            .unwrap_or_else(PoisonError::into_inner)
+            .0
+            .posted_to(path)
     }
 
     /// How many connections completed no handshake so far: a client
@@ -259,7 +305,7 @@ fn answered(server: &Server, shared: &Shared, connection: TcpStream) {
         shared.refused();
         return;
     };
-    answer(&mut stream, &shared.heard);
+    answer(&mut stream, shared);
     stream.close();
 }
 
@@ -267,16 +313,11 @@ fn answered(server: &Server, shared: &Shared, connection: TcpStream) {
 /// with the next status, and its body kept where the answer was written. A
 /// request that ends early, or one whose answer cannot be written, is the
 /// shipper's to send again, and nothing of it is kept.
-fn answer(stream: &mut (impl std::io::Read + std::io::Write), heard: &Mutex<Heard>) {
-    let Some(body) = request(stream) else {
+fn answer(stream: &mut (impl std::io::Read + std::io::Write), shared: &Shared) {
+    let Some((path, body)) = request(stream) else {
         return;
     };
-    let status = heard
-        .lock()
-        .unwrap_or_else(PoisonError::into_inner)
-        .answers
-        .pop_front()
-        .unwrap_or(200);
+    let status = shared.heard().answers.pop_front().unwrap_or(200);
     let written = write!(
         stream,
         "HTTP/1.1 {status} {}\r\nContent-Type: application/x-protobuf\r\n\
@@ -285,17 +326,14 @@ fn answer(stream: &mut (impl std::io::Read + std::io::Write), heard: &Mutex<Hear
     )
     .and_then(|()| stream.flush());
     if written.is_ok() {
-        heard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .bodies
-            .push((status, body));
+        shared.kept(path, status, body);
     }
 }
 
-/// A request's body, read after its head: none where the connection ends
-/// first, or the head or the body is larger than is read.
-fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
+/// A request's path, from its request line, and its body, read after its
+/// head: none where the connection ends first, or the head or the body is
+/// larger than is read.
+fn request(stream: &mut impl std::io::Read) -> Option<(String, Vec<u8>)> {
     let mut head = Vec::new();
     let mut byte = [0u8; 1];
     while !head.ends_with(b"\r\n\r\n") {
@@ -304,7 +342,10 @@ fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
         }
         head.push(byte[0]);
     }
-    let length = String::from_utf8_lossy(&head)
+    let head = String::from_utf8_lossy(&head);
+    // The request line: a method, the path, the version.
+    let path = head.split(' ').nth(1).unwrap_or_default().to_owned();
+    let length = head
         .lines()
         .find_map(|line| {
             let (name, value) = line.split_once(':')?;
@@ -317,7 +358,7 @@ fn request(stream: &mut impl std::io::Read) -> Option<Vec<u8>> {
     }
     let mut body = vec![0u8; length];
     stream.read_exact(&mut body).ok()?;
-    Some(body)
+    Some((path, body))
 }
 
 #[cfg(test)]
@@ -326,7 +367,7 @@ mod tests {
     use std::sync::{Arc, Mutex};
     use std::time::Duration;
 
-    use super::{Heard, Received, Shared, answer, request, server, serving};
+    use super::{Received, Shared, answer, request, server, serving};
     use crate::timeout::Timeout;
 
     /// One connection's bytes: what the client sent, and what it was
@@ -375,15 +416,15 @@ mod tests {
 
     #[test]
     fn a_request_is_answered_with_the_next_status_and_its_body_kept_where_the_answer_went() {
-        let heard = Mutex::new(Heard::default());
-        heard.lock().expect("heard").answers.push_back(503);
+        let shared = Shared::default();
+        shared.heard().answers.push_back(503);
         let sent = b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc";
         let mut exchange = Exchange {
             sent,
             answered: Vec::new(),
             writable: true,
         };
-        answer(&mut exchange, &heard);
+        answer(&mut exchange, &shared);
         assert!(
             exchange.answered.starts_with(b"HTTP/1.1 503 Not OK\r\n"),
             "{}",
@@ -394,7 +435,7 @@ mod tests {
             answered: Vec::new(),
             writable: true,
         };
-        answer(&mut exchange, &heard);
+        answer(&mut exchange, &shared);
         assert!(exchange.answered.starts_with(b"HTTP/1.1 200 OK\r\n"));
         // One that ends before its body, and one whose answer cannot be
         // written: answered never, or never heard to be -- nothing kept.
@@ -404,13 +445,16 @@ mod tests {
                 answered: Vec::new(),
                 writable,
             };
-            answer(&mut exchange, &heard);
+            answer(&mut exchange, &shared);
             assert_eq!(exchange.answered, Vec::<u8>::new());
         }
-        let heard = heard.into_inner().expect("heard");
+        let heard = shared.heard.into_inner().expect("heard");
         assert_eq!(
             heard.bodies,
-            [(503, b"abc".to_vec()), (200, b"abc".to_vec())]
+            [
+                ("/v1/logs".to_owned(), 503, b"abc".to_vec()),
+                ("/v1/logs".to_owned(), 200, b"abc".to_vec())
+            ]
         );
     }
 
@@ -437,9 +481,15 @@ mod tests {
     #[test]
     fn a_request_s_body_is_read_after_its_head_by_its_length() {
         let mut sent: &[u8] = b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabcdef";
-        assert_eq!(request(&mut sent), Some(b"abc".to_vec()));
-        let mut sent: &[u8] = b"POST /v1/logs HTTP/1.1\r\n\r\n";
-        assert_eq!(request(&mut sent), Some(Vec::new()));
+        assert_eq!(
+            request(&mut sent),
+            Some(("/v1/logs".to_owned(), b"abc".to_vec()))
+        );
+        let mut sent: &[u8] = b"POST /v1/metrics HTTP/1.1\r\n\r\n";
+        assert_eq!(
+            request(&mut sent),
+            Some(("/v1/metrics".to_owned(), Vec::new()))
+        );
     }
 
     #[test]
@@ -479,24 +529,77 @@ mod tests {
 
     #[test]
     fn a_refusal_counted_while_one_waits_for_it_ends_the_wait() {
-        // The waiter's patience is longer than the test waits for its
-        // answer: only the signal the count gives ends the wait in time.
-        // The count is made once the kernel lists the waiter in the wait
-        // itself: a futex wait with a deadline, which only the condition
-        // variable's timed wait makes -- a lock it might block on first is
-        // waited for without one.
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        let answer = told_while_waiting(
+            || received.refused_within(1, Timeout::Start.duration()),
+            || received.shared.refused(),
+        );
+        assert_eq!(answer, 1);
+    }
+
+    #[test]
+    fn a_wait_for_bodies_that_never_come_ends_with_its_patience_at_what_was_kept() {
+        // A patience of none: what was kept as it is, whatever is waited
+        // for -- the bodies posted to the path asked for alone.
+        let (certificate, key, roots) = world();
+        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        let any = |bodies: &[(u16, Vec<u8>)]| !bodies.is_empty();
+        assert_eq!(
+            received.bodies_within("/v1/metrics", Duration::ZERO, any),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+        received
+            .shared
+            .kept("/v1/logs".to_owned(), 503, b"abc".to_vec());
+        assert_eq!(
+            received.bodies_within("/v1/metrics", Duration::ZERO, any),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+        assert_eq!(
+            received.bodies_within("/v1/logs", Duration::ZERO, |bodies| bodies.len() == 2),
+            [(503, b"abc".to_vec())]
+        );
+        assert_eq!(
+            received.bodies_within("/v1/logs", Timeout::Answer.duration(), any),
+            [(503, b"abc".to_vec())]
+        );
+    }
+
+    #[test]
+    fn a_body_kept_while_one_waits_for_it_ends_the_wait() {
+        let (certificate, key, roots) = world();
+        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        let answer = told_while_waiting(
+            || {
+                received.bodies_within("/v1/metrics", Timeout::Start.duration(), |bodies| {
+                    !bodies.is_empty()
+                })
+            },
+            || {
+                received
+                    .shared
+                    .kept("/v1/metrics".to_owned(), 200, b"abc".to_vec());
+            },
+        );
+        assert_eq!(answer, [(200, b"abc".to_vec())]);
+    }
+
+    /// What `wait` answers, called on a thread of its own, where `tell` is
+    /// done once the thread waits: the waiter's patience is longer than
+    /// this waits for its answer, so that only the signal `tell` gives ends
+    /// the wait in time. `tell` is done once the kernel lists the waiter in
+    /// the wait itself: a futex wait with a deadline, which only the
+    /// condition variable's timed wait makes -- a lock it might block on
+    /// first is waited for without one.
+    fn told_while_waiting<T: Send>(wait: impl FnOnce() -> T + Send, tell: impl FnOnce()) -> T {
         std::thread::scope(|scope| {
             let (task_told, task) = std::sync::mpsc::channel();
             let (answer_told, answer) = std::sync::mpsc::channel();
-            let received = &received;
             scope.spawn(move || {
                 let task = std::fs::read_link("/proc/thread-self").expect("its own entry");
                 task_told.send(task).expect("the test listens");
-                answer_told
-                    .send(received.refused_within(1, Timeout::Start.duration()))
-                    .expect("the test listens");
+                answer_told.send(wait()).expect("the test listens");
             });
             let task = task
                 .recv_timeout(Timeout::Answer.duration())
@@ -518,9 +621,11 @@ mod tests {
                 );
                 std::thread::yield_now();
             }
-            received.shared.refused();
-            assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(1));
-        });
+            tell();
+            answer
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the waiter's answer")
+        })
     }
 
     #[test]
@@ -549,7 +654,7 @@ mod tests {
         );
         assert_eq!(received.address().port(), port);
         assert_eq!(refused(&received, 2), 2, "and again, by the other roots");
-        assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
+        assert_eq!(received.bodies("/v1/logs"), Vec::<(u16, Vec<u8>)>::new());
         // Back while it serves is no rebinding: the same listener answers
         // on the same port. Away twice is away. (Away and back again is the
         // shipper's tests' to show: a port given up may be another test's

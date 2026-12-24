@@ -146,6 +146,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-metrics",
  "atomos-vault",
  "hex",
  "thiserror",
@@ -293,6 +294,7 @@ dependencies = [
  "atomos-error",
  "atomos-feeds",
  "atomos-hardware",
+ "atomos-image",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
@@ -535,6 +537,7 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-metrics",
  "atomos-netlink",
  "atomos-secret",
  "atomos-syscall",
@@ -669,6 +672,7 @@ dependencies = [
  "atomos-login",
  "atomos-matching",
  "atomos-mdns",
+ "atomos-metrics",
  "atomos-modulekit",
  "atomos-mounts",
  "atomos-multiprecision",
@@ -995,6 +999,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-metrics"
+version = "0.1.0"
+dependencies = [
+ "atomos-varlink",
+ "serde_json",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-modulekit"
 version = "0.1.0"
 dependencies = [
@@ -1086,9 +1099,12 @@ dependencies = [
  "atomos-error",
  "atomos-https",
  "atomos-journal",
+ "atomos-metrics",
+ "atomos-power",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-varlink",
  "atomos-version",
  "hex",
  "liblzma",
@@ -1755,6 +1771,7 @@ dependencies = [
  "atomos-init",
  "atomos-journal",
  "atomos-ledger",
+ "atomos-metrics",
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",

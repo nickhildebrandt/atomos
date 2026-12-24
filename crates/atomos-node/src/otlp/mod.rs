@@ -1,17 +1,20 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! OpenTelemetry's logs as OTLP/HTTP carries them: protocol buffers' binary
-//! encoding, `Content-Type: application/x-protobuf`, posted to `/v1/logs`
+//! OpenTelemetry's logs and metrics as OTLP/HTTP carries them: protocol
+//! buffers' binary encoding, `Content-Type: application/x-protobuf`, posted
+//! to `/v1/logs` and `/v1/metrics`
 //! (<https://opentelemetry.io/docs/specs/otlp/#otlphttp>).
 //!
 //! Written by hand, as the wire format is a structure, not cryptography:
 //! the crates that generate it (`prost`, `opentelemetry-proto`) bring a code
 //! generator and `tonic` for a dozen messages. What is modelled is what the
-//! shipper sends -- one resource, one scope, its records -- of the messages
-//! opentelemetry-proto defines
+//! shipper sends -- for logs one resource, one scope, its records; for
+//! metrics each resource with one scope and its gauges and sums -- of the
+//! messages opentelemetry-proto defines
 //! (<https://github.com/open-telemetry/opentelemetry-proto>, the field
 //! numbers cited from `collector/logs/v1/logs_service.proto`,
-//! `logs/v1/logs.proto`, `common/v1/common.proto` and
+//! `logs/v1/logs.proto`, `collector/metrics/v1/metrics_service.proto`,
+//! `metrics/v1/metrics.proto`, `common/v1/common.proto` and
 //! `resource/v1/resource.proto`):
 //!
 //! ```text
@@ -28,12 +31,31 @@
 //!             |-- attributes = 6: KeyValue         (many)
 //!             `-- observed_time_unix_nano = 11 (fixed64)
 //!
+//! ExportMetricsServiceRequest
+//! `-- resource_metrics = 1: ResourceMetrics        (many)
+//!     |-- resource = 1: Resource
+//!     |   `-- attributes = 1: KeyValue             (many)
+//!     `-- scope_metrics = 2: ScopeMetrics          (one)
+//!         |-- scope = 1: InstrumentationScope { name = 1, version = 2 }
+//!         `-- metrics = 2: Metric                  (many)
+//!             |-- name = 1, description = 2, unit = 3
+//!             |-- gauge = 5: Gauge | sum = 7: Sum
+//!             |   |-- data_points = 1: NumberDataPoint  (many)
+//!             |   |   |-- time_unix_nano = 3 (fixed64)
+//!             |   |   |-- as_double = 4 (double) | as_int = 6 (sfixed64)
+//!             |   |   `-- attributes = 7: KeyValue      (many)
+//!             |   `-- Sum only: aggregation_temporality = 2 (CUMULATIVE),
+//!             |       is_monotonic = 3
+//!             `-- metadata = 12: KeyValue          (many)
+//!
 //! KeyValue { key = 1, value = 2: AnyValue }
 //! AnyValue { string_value = 1 | bytes_value = 7 }
 //! ```
 //!
-//! - [`Request::written`] writes a request; [`request::read`] reads one
-//!   back, for a test's receiver and the round trip.
+//! - [`Request::written`] writes a request of logs; [`request::read`] reads
+//!   one back, for a test's receiver and the round trip.
+//! - [`metrics::Request::written`] writes a request of metrics;
+//!   [`metrics::read`] reads one back, alike.
 //! - [`answer::read`] reads what a receiver answers: the records it
 //!   refused, if any ([`Answer`]).
 //! - [`severity_of_priority`] maps a syslog priority as the logs data model
@@ -44,6 +66,7 @@
 //! before anything is taken.
 
 pub mod answer;
+pub mod metrics;
 pub mod request;
 mod wire;
 
@@ -307,10 +330,11 @@ pub enum Error {
         /// The kind.
         kind: &'static str,
     },
-    /// A record has no body, or an attribute no value.
+    /// A record has no body, an attribute no value, or a data point no
+    /// number.
     #[error("{within} at byte {at} holds no value")]
     Valueless {
-        /// The record or the attribute.
+        /// The record, the attribute or the data point.
         within: &'static str,
         /// Where it begins.
         at: usize,
@@ -330,10 +354,38 @@ pub enum Error {
     /// one.
     #[error("the request has a second {what} at byte {at}, where the shipper writes one")]
     Second {
-        /// The resource's logs or the scope's logs.
+        /// The resource's logs, the scope's logs or a resource's scope's
+        /// metrics.
         what: &'static str,
         /// Where the field begins.
         at: usize,
+    },
+    /// A metric holds neither a gauge nor a sum.
+    #[error("a metric at byte {at} holds neither a gauge nor a sum")]
+    Dataless {
+        /// Where the metric begins.
+        at: usize,
+    },
+    /// A metric is of a type atomos does not send: a histogram, an
+    /// exponential histogram, a summary.
+    #[error("a metric at byte {at} is {kind}, where atomos sends a gauge or a sum")]
+    UnheldData {
+        /// Where the field of its type begins.
+        at: usize,
+        /// The type.
+        kind: &'static str,
+    },
+    /// A sum's aggregation temporality is other than cumulative, the one
+    /// atomos sends -- absent, it is 0, unspecified.
+    #[error(
+        "a sum has aggregation temporality {number} at byte {at}, where atomos sends cumulative \
+         (2)"
+    )]
+    UnheldTemporality {
+        /// Where the field begins, or the sum where it has none.
+        at: usize,
+        /// The number, as the varint carries it.
+        number: u64,
     },
     /// An answer says a negative number of records were rejected.
     #[error("the answer says {count} log records were rejected at byte {at}, a negative count")]
@@ -383,6 +435,44 @@ fn put_attribute(out: &mut Vec<u8>, number: u32, key: &str, value: &Value) {
     value.put(out, 2);
 }
 
+/// How many bytes `attributes` take, each as field `number`, a `KeyValue`
+/// with its key and length.
+fn attributes_len(number: u32, attributes: &[(String, Value)]) -> usize {
+    attributes
+        .iter()
+        .map(|(key, value)| wire::delimited_len(number, attribute_len(key, value)))
+        .sum()
+}
+
+/// `attributes` appended, each as field `number`, in order.
+fn put_attributes(out: &mut Vec<u8>, number: u32, attributes: &[(String, Value)]) {
+    for (key, value) in attributes {
+        put_attribute(out, number, key, value);
+    }
+}
+
+/// How many bytes a resource of `attributes` takes as `resource = 1` of a
+/// `ResourceLogs` or `ResourceMetrics`, its key and length with it: none
+/// where it has no attributes, as the shipper then leaves it unset.
+fn resource_len(attributes: &[(String, Value)]) -> usize {
+    match attributes_len(1, attributes) {
+        0 => 0,
+        len => wire::delimited_len(1, len),
+    }
+}
+
+/// A resource of `attributes` appended as `resource = 1`, unless it has
+/// none.
+fn put_resource(out: &mut Vec<u8>, attributes: &[(String, Value)]) {
+    let len = attributes_len(1, attributes);
+    if len != 0 {
+        // ResourceLogs.resource = 1, ResourceMetrics.resource = 1;
+        // Resource.attributes = 1.
+        wire::put_delimited_head(out, 1, len);
+        put_attributes(out, 1, attributes);
+    }
+}
+
 /// How many bytes a string field `number` takes, none when it is empty.
 fn text_len(number: u32, text: &str) -> usize {
     if text.is_empty() {
@@ -415,6 +505,36 @@ fn put_fixed64(out: &mut Vec<u8>, number: u32, value: u64) {
     }
 }
 
+impl Scope {
+    /// How many bytes the scope takes as `scope = 1` of a `ScopeLogs` or
+    /// `ScopeMetrics`, its key and length with it: none where its name and
+    /// version are empty, as the shipper then leaves it unset.
+    fn len(&self) -> usize {
+        match self.inner_len() {
+            0 => 0,
+            len => wire::delimited_len(1, len),
+        }
+    }
+
+    /// How many bytes the `InstrumentationScope` takes, without its key
+    /// and length.
+    fn inner_len(&self) -> usize {
+        text_len(1, &self.name) + text_len(2, &self.version)
+    }
+
+    /// The scope appended as `scope = 1`, unless it is empty.
+    fn put(&self, out: &mut Vec<u8>) {
+        let len = self.inner_len();
+        if len != 0 {
+            // ScopeLogs.scope = 1, ScopeMetrics.scope = 1;
+            // InstrumentationScope.name = 1, .version = 2.
+            wire::put_delimited_head(out, 1, len);
+            put_text(out, 1, &self.name);
+            put_text(out, 2, &self.version);
+        }
+    }
+}
+
 impl Record {
     /// How many bytes the record takes in a request: its key, its length
     /// and the `LogRecord`. What a batcher adds up to stay under a bound;
@@ -437,11 +557,7 @@ impl Record {
             + severity
             + text_len(3, &self.severity_text)
             + wire::delimited_len(5, self.body.len())
-            + self
-                .attributes
-                .iter()
-                .map(|(key, value)| wire::delimited_len(6, attribute_len(key, value)))
-                .sum::<usize>()
+            + attributes_len(6, &self.attributes)
             + fixed64_len(11, self.observed_time_unix_nano)
     }
 
@@ -461,9 +577,7 @@ impl Record {
         // LogRecord.body = 5.
         self.body.put(out, 5);
         // LogRecord.attributes = 6.
-        for (key, value) in &self.attributes {
-            put_attribute(out, 6, key, value);
-        }
+        put_attributes(out, 6, &self.attributes);
         // LogRecord.observed_time_unix_nano = 11.
         put_fixed64(out, 11, self.observed_time_unix_nano);
     }
@@ -477,25 +591,12 @@ impl Request {
         let mut out = Vec::with_capacity(self.written_len());
         // ExportLogsServiceRequest.resource_logs = 1.
         wire::put_delimited_head(&mut out, 1, self.resource_logs_len());
-        let resource = self.resource_len();
-        if resource != 0 {
-            // ResourceLogs.resource = 1.
-            wire::put_delimited_head(&mut out, 1, resource);
-            for (key, value) in &self.resource {
-                // Resource.attributes = 1.
-                put_attribute(&mut out, 1, key, value);
-            }
-        }
+        // ResourceLogs.resource = 1.
+        put_resource(&mut out, &self.resource);
         // ResourceLogs.scope_logs = 2.
         wire::put_delimited_head(&mut out, 2, self.scope_logs_len());
-        let scope = self.scope_len();
-        if scope != 0 {
-            // ScopeLogs.scope = 1; InstrumentationScope.name = 1, .version
-            // = 2.
-            wire::put_delimited_head(&mut out, 1, scope);
-            put_text(&mut out, 1, &self.scope.name);
-            put_text(&mut out, 2, &self.scope.version);
-        }
+        // ScopeLogs.scope = 1.
+        self.scope.put(&mut out);
         for record in &self.records {
             record.put(&mut out);
         }
@@ -510,34 +611,12 @@ impl Request {
 
     /// How many bytes the `ResourceLogs` takes, without its key and length.
     fn resource_logs_len(&self) -> usize {
-        let resource = match self.resource_len() {
-            0 => 0,
-            len => wire::delimited_len(1, len),
-        };
-        resource + wire::delimited_len(2, self.scope_logs_len())
-    }
-
-    /// How many bytes the `Resource` takes, without its key and length.
-    fn resource_len(&self) -> usize {
-        self.resource
-            .iter()
-            .map(|(key, value)| wire::delimited_len(1, attribute_len(key, value)))
-            .sum()
+        resource_len(&self.resource) + wire::delimited_len(2, self.scope_logs_len())
     }
 
     /// How many bytes the `ScopeLogs` takes, without its key and length.
     fn scope_logs_len(&self) -> usize {
-        let scope = match self.scope_len() {
-            0 => 0,
-            len => wire::delimited_len(1, len),
-        };
-        scope + self.records.iter().map(Record::written_len).sum::<usize>()
-    }
-
-    /// How many bytes the `InstrumentationScope` takes, without its key and
-    /// length.
-    fn scope_len(&self) -> usize {
-        text_len(1, &self.scope.name) + text_len(2, &self.scope.version)
+        self.scope.len() + self.records.iter().map(Record::written_len).sum::<usize>()
     }
 }
 
