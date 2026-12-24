@@ -40,10 +40,11 @@ fn carried(data: &[u8]) {
     }
     let message = pap::message(data);
     assert!(message.len() < data.len().max(1));
+    // A name longer than atomos writes is read, and not written again.
     if let Ok(exchange) = chap::read(data)
-        && exchange.value.len() == 16
+        && let Ok(name) = chap::Name::new(exchange.name)
     {
-        assert_eq!(chap::read(&chap::write(exchange)), Ok(exchange));
+        assert_eq!(chap::read(&chap::write(exchange.value, name)), Ok(exchange));
     }
 }
 

@@ -36,8 +36,9 @@ pub mod code {
     pub const TIME_REMAINING: u8 = 13;
 }
 
-/// The length of the header before the data.
-const HEADER: usize = 4;
+/// The length of the header before the data: what a Challenge's or a
+/// Response's room for its Name is reckoned with ([`super::chap::LONGEST_NAME`]).
+pub(crate) const HEADER: usize = 4;
 
 /// A control packet, read.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
