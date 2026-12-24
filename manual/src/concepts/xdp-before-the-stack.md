@@ -27,7 +27,7 @@ what nftables costs, but it still runs before the packet sockets, and that
 is what matters for DHCP (below). atomos attaches natively where the driver
 can, and generically where it cannot.
 
-The program is written in C, compiled by Debian's clang when the image is
+The program is written in C, compiled by clang when the image is
 built, and kept in the image's verified system, where dm-verity holds it to
 the signed image like every other file. The kernel's verifier checks it
 before it runs: it may read only the frame it was given, must end, and
