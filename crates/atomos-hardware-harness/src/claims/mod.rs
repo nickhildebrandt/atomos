@@ -10,12 +10,14 @@
 pub mod animation;
 pub mod camera;
 pub mod gpu;
+pub mod idle;
 pub mod latency;
 pub mod lid;
 pub mod power;
 pub mod renderer;
 pub mod rollback;
 pub mod sound;
+pub mod surface;
 pub mod suspend;
 pub mod thermal;
 pub mod wifi;
@@ -54,6 +56,9 @@ fn asked(claim: Claim, machine: &Machine, settings: &Settings) -> Record {
         Claim::Wifi => wifi::run(machine, settings),
         Claim::RollbackTrial => rollback::trial(machine, settings),
         Claim::Rollback => rollback::judged(machine, settings),
+        Claim::IdleLit => idle::run(idle::Panel::Lit, machine, settings),
+        Claim::IdleBlanked => idle::run(idle::Panel::Blanked, machine, settings),
+        Claim::AttackSurface => surface::run(machine, settings),
     }
 }
 
@@ -84,6 +89,9 @@ mod tests {
             (Claim::Wifi, include_str!("wifi.rs")),
             (Claim::RollbackTrial, include_str!("rollback.rs")),
             (Claim::Rollback, include_str!("rollback.rs")),
+            (Claim::IdleLit, include_str!("power.rs")),
+            (Claim::IdleBlanked, include_str!("power.rs")),
+            (Claim::AttackSurface, include_str!("surface.rs")),
         ];
         assert_eq!(sources.map(|(claim, _)| claim), Claim::ALL);
         for (claim, source) in sources {
@@ -94,6 +102,38 @@ mod tests {
                     claim.word()
                 );
             }
+        }
+    }
+
+    /// Every figure the comparison judges (`data/figures`, measurement
+    /// 0337) is a measure a claim writes: by its name in quotes, or -- a
+    /// partition's figure -- by the suffix the idle claims put after the
+    /// partition's word. A figure no claim writes would be compared never.
+    #[test]
+    fn every_figure_compared_is_a_measure_a_claim_writes() {
+        let sources = [
+            include_str!("power.rs"),
+            include_str!("idle.rs"),
+            include_str!("latency.rs"),
+            include_str!("animation.rs"),
+            include_str!("suspend.rs"),
+        ]
+        .concat();
+        let figures: Vec<&str> = include_str!("../../data/figures")
+            .lines()
+            .filter(|line| !line.starts_with('#'))
+            .filter_map(|line| line.split('\t').next())
+            .collect();
+        assert_eq!(figures.len(), 17);
+        for figure in figures {
+            let partitioned = crate::accounting::Partition::ALL
+                .iter()
+                .find_map(|partition| figure.strip_prefix(&format!("{}-", partition.word())))
+                .is_some_and(|rest| sources.contains(&format!("-{rest}\"")));
+            assert!(
+                sources.contains(&format!("\"{figure}\"")) || partitioned,
+                "{figure} is written by no claim"
+            );
         }
     }
 
