@@ -2663,7 +2663,8 @@ an administrator may have.
 ### The project's recovery key
 
 `recovery` is the project's one recovery key (Q-384): its public half, which
-`atomos init` makes and prints the private half of once, to be kept on paper
+`atomos init` makes, showing the private half's words once to be written on
+paper and typed back from it before anything is made
 ([the recovery key](../planning/administrators.md#the-recovery-key)). The
 vault is encrypted to it beside the administrators, so that it opens with
 every administrator gone, and it admits an administrator with `atomos admin
@@ -2673,6 +2674,7 @@ add --recovery`. Every use is recorded here, signed by the key.
 recovery:
   key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIB5osusUa99xJpyzfoU/O5Y1zWZ7EjVCZ6nLyjRUbW2h
   created: 2026-12-12
+  scope: office
   made:
     by: ada
     signature: |
@@ -2698,6 +2700,7 @@ recovery:
   rotated:
     - key: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAID6DYPdutFFRzyN7Dd21NItmXusqxONngsVrKPwy3VOk
       created: 2026-06-01
+      scope: office
       replaced: 2026-12-12
       uses: 0
       by: ada
@@ -2711,10 +2714,11 @@ recovery:
 | --- | --- |
 | `key` | The recovery key's public half, `ssh-ed25519 <base64>`: an Ed25519 key that is no administrator's, held now or before, and not one of `rotated` |
 | `created` | The day it was made: today or a day before. It never expires: a key kept in a safe is not one a person renews |
-| `made` | The administrator who vouched for it, `by`, an administrator the list admits, and `signature`, their key's over the recovery key and its day, as `ssh-keygen -Y sign -n atomos-recovery-key` writes it. Where that administrator renews their key, the new key vouches for it again; they are removed only with the key replaced (`atomos admin remove --rotate-recovery`) |
+| `scope` | What the key is derived for: the project's `name` the day it was made, on one line. A rename of the project leaves it, so that the paper written then still opens the vault and admits |
+| `made` | The administrator who vouched for it, `by`, an administrator the list admits, and `signature`, their key's over the recovery key, its day and its scope, as `ssh-keygen -Y sign -n atomos-recovery-key` writes it. Where that administrator renews their key, the new key vouches for it again; they are removed only with the key replaced (`atomos admin remove --rotate-recovery`) |
 | `used` | Every use, oldest first, as `atomos admin add --recovery` writes it: `on`, the day; `admitted`, the administrator it admitted, whose entry says `by: recovery`; `fingerprint`, their key's; `admission`, the digest of the admission's signature; and `signature`, the recovery key's over the five, as `ssh-keygen -Y sign -n atomos-recovery-use` writes it -- by the current key, or by one of `rotated` whose replacement covers the use |
 | `used.acknowledged` | Another administrator's word that the use is known, as `atomos admin recovery-key --acknowledge` writes it: `by`, their name -- an administrator the list admits independently of the use: not the one it admitted, nor one whose admission leads back through them or through another use nobody independent acknowledged; `because`, why it was right, on one line; and `signature`, theirs over the use and the reason (`atomos-recovery-acknowledgement`). Until it is written, `validate`, `build` and `test` say the use ([`recovery-key-used`](../warnings/recovery-key-used.md)) |
-| `rotated` | The keys it replaced, oldest first, as `atomos admin recovery-key --rotate` writes them: each its `key`, `created`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
+| `rotated` | The keys it replaced, oldest first, as `atomos admin recovery-key --rotate` writes them: each its `key`, `created`, `scope`, `replaced` -- the day the next was made -- `uses`, how many uses stood then, `by`, the administrator who replaced it, and `signature`, theirs over the key and its scope, the next and the digest of those uses (`atomos-recovery-rotation`). What a key replaced signs is taken only where its replacement covers it |
 
 Each is refused at its field: a key that is no Ed25519 key, or is an
 administrator's or in the block twice; a day the calendar does not have, or

@@ -137,8 +137,8 @@ Two developments address this.
   The key opens the failed site's backups, which
   [Backups](../../concepts/backups.md) explains.
 - The recovery key, which opens a project's vault when no administrator is
-  left, is deliberately never split: it is one key, printed once and kept
-  offline, and every use is recorded, as
+  left, is deliberately never split: it is one key, written once on paper by
+  hand and kept offline, and every use is recorded, as
   [Manage administrators and the recovery key](../../guides/users/manage-administrators.md)
   describes.
 

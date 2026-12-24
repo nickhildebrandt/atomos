@@ -960,27 +960,44 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     assert!(!ok, "an admission's namespace: {said}");
 }
 
-/// The recovery key `said` printed, read back as a person types it: the
-/// line that begins it and the groups after it, the frame around them left
-/// out.
-fn printed_key(said: &str) -> RecoveryKey {
-    let lines: Vec<&str> = said.lines().collect();
-    let first = lines
-        .iter()
-        .position(|line| line.contains("ATOMOS-RECOVERY1"))
-        .expect("the key printed");
-    let typed: Vec<&str> = lines[first..first + 4]
-        .iter()
-        .flat_map(|line| line.split_whitespace())
-        .filter(|word| {
-            *word == "ATOMOS-RECOVERY1"
-                || (word.len() <= 4
-                    && word
-                        .chars()
-                        .all(|character| "QPZRY9X8GF2TVDW0S3JN54KHCE6MUA7L".contains(character)))
-        })
+/// The 27 words of the recovery key `said` showed, in order, as a person
+/// types them back from its rows: each word after its position, the frame
+/// around them left out.
+fn printed_words(said: &str) -> String {
+    let tokens: Vec<&str> = said
+        .split(|character: char| character.is_whitespace() || character == '\u{2502}')
+        .filter(|token| !token.is_empty())
         .collect();
-    RecoveryKey::read(&typed.join(" ")).expect("it reads back")
+    let mut words = Vec::new();
+    for pair in tokens.windows(2) {
+        if pair[0] == (words.len() + 1).to_string()
+            && pair[1].bytes().all(|byte| byte.is_ascii_lowercase())
+        {
+            words.push(pair[1]);
+        }
+    }
+    assert_eq!(words.len(), 27, "the key shown: {said}");
+    words.join(" ")
+}
+
+/// The scope the project in `at` records its recovery key's derivation
+/// under.
+fn recovery_scope(at: &Path) -> String {
+    let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
+    atomos_config::project::read("atomos.project.yaml", &project)
+        .expect("it reads")
+        .recovery
+        .expect("a recovery key")
+        .scope
+        .value
+}
+
+/// The recovery key whose words `written` holds, read as a person types it
+/// and verified against the key the project in `at` lists.
+fn key_of(at: &Path, written: &str) -> RecoveryKey {
+    RecoveryKey::read(written, &recovery_scope(at), &listed_recovery(at))
+        .expect("it reads back")
+        .key
 }
 
 /// The recovery key the project in `at` lists.
@@ -1007,16 +1024,6 @@ fn every_file(at: &Path) -> Vec<(PathBuf, Vec<u8>)> {
         }
     }
     out
-}
-
-/// The key `key`, as one types it back on one line.
-fn typed(key: &RecoveryKey) -> String {
-    key.printed()
-        .expect("printed")
-        .expose_secret()
-        .split_whitespace()
-        .collect::<Vec<_>>()
-        .join(" ")
 }
 
 /// `atomos admin init ada` in a project of its own, as a person whose home
@@ -1170,21 +1177,45 @@ fn init_prints_one_recovery_key_that_reads_back_opens_the_vault_and_is_kept_nowh
     );
     assert!(ok, "{said}");
     assert_eq!(
-        said.matches("ATOMOS-RECOVERY1").count(),
+        said.matches("PROJECT RECOVERY KEY: opens ").count(),
         1,
-        "printed once: {said}"
+        "shown once: {said}"
     );
-    let key = printed_key(&said);
+    // The rows in columns, each word in a cell beside its position: never
+    // a row's words run together.
+    let rows: Vec<Vec<&str>> = said
+        .lines()
+        .skip_while(|line| !line.contains("The 27 words"))
+        .skip(1)
+        .take_while(|line| !line.contains("Notice"))
+        .map(|line| {
+            line.trim_matches(|character: char| character == '\u{2502}' || character == ' ')
+                .split("  ")
+                .map(str::trim)
+                .filter(|cell| !cell.is_empty())
+                .collect()
+        })
+        .collect();
+    assert_eq!(rows.len(), 9, "{said}");
+    for (row, cells) in rows.iter().enumerate() {
+        let first = row * 3 + 1;
+        assert_eq!(cells.len(), 6, "{said}");
+        for (column, position) in [first, first + 1, first + 2].iter().enumerate() {
+            assert_eq!(cells[column * 2], position.to_string(), "{said}");
+        }
+    }
+    let words = printed_words(&said);
+    let key = key_of(&at, &words);
     assert_eq!(key.public().expect("public"), listed_recovery(&at));
     assert!(opens(&at, key.key()), "the vault opens with it");
     assert!(opens(&at, &opened(&common::administrator_key(&at))));
     // Nothing on the disk holds it: not the project, not the vault, not
     // the administrator's key directory.
-    let compact = typed(&key).replace(' ', "");
+    let some: Vec<&str> = words.split(' ').skip(10).take(4).collect();
     for (path, bytes) in every_file(&at) {
-        let text = String::from_utf8_lossy(&bytes).to_ascii_uppercase();
+        let text = String::from_utf8_lossy(&bytes);
         assert!(
-            !text.contains("ATOMOS-RECOVERY1") && !text.contains(&compact[16..40]),
+            !text.contains("PROJECT RECOVERY KEY") && !text.contains(&some.join(" ")),
             "{} holds the recovery key",
             path.display()
         );
@@ -1257,7 +1288,11 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         ],
         &[PHRASE, PHRASE],
     );
-    assert!(ok && !said.contains("ATOMOS-RECOVERY1"), "{said}");
+    // The key's title, and none of its words: they are in the file alone.
+    assert!(
+        ok && said.contains("PROJECT RECOVERY KEY") && !said.contains("The 27 words"),
+        "{said}"
+    );
     // The path, however the frame wrapped it, and for whom.
     assert!(
         says_whole(&said, &format!("Written to {file_text}, for you alone")),
@@ -1269,7 +1304,7 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
         .mode()
         & 0o777;
     assert_eq!(mode, 0o600);
-    let key = RecoveryKey::read(&std::fs::read_to_string(&file).expect("the key")).expect("reads");
+    let key = key_of(&at, &std::fs::read_to_string(&file).expect("the key"));
     assert_eq!(key.public().expect("public"), listed_recovery(&at));
 
     // A file that is there is never written over, and nothing is made.
@@ -1299,6 +1334,20 @@ fn a_recovery_key_file_is_written_for_its_owner_alone_and_never_over_another() {
     );
 }
 
+/// `words`, as typed on one line, with the word at each of `places`, from
+/// zero, miscopied as another word of the list.
+fn miscopied(words: &str, places: &[usize]) -> String {
+    let mut miscopied: Vec<&str> = words.split(' ').collect();
+    for place in places {
+        miscopied[*place] = if miscopied[*place] == "zoo" {
+            "zone"
+        } else {
+            "zoo"
+        };
+    }
+    miscopied.join(" ")
+}
+
 #[test]
 fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is_said() {
     let at = Workspace::new("recovery-admits");
@@ -1316,7 +1365,8 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    let key = printed_key(&said);
+    let words = printed_words(&said);
+    let key = key_of(&at, &words);
     plane_on_its_machine(&at);
     let (ok, said) = run(&at, &["vault", "set", "isp"], &[PHRASE, "hunter2"]);
     assert!(ok, "{said}");
@@ -1337,25 +1387,16 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     let vault = std::fs::read_to_string(at.join("atomos.project.vault")).expect("the vault");
 
-    // A character mistyped is found by the checksum, and nothing changes.
-    let right = typed(&key);
-    let at_place = right.len() - 3;
-    let wrong_character = if right.as_bytes()[at_place] == b'Q' {
-        "P"
-    } else {
-        "Q"
-    };
-    let mistyped = format!(
-        "{}{wrong_character}{}",
-        &right[..at_place],
-        &right[at_place + 1..]
-    );
-    let (ok, said) = run_as(&at, &bert, &add, &[&mistyped]);
-    assert!(!ok && said.contains("checksum does not hold"), "{said}");
+    // Two words miscopied do not hold together, and nothing changes.
+    let (ok, said) = run_as(&at, &bert, &add, &[&miscopied(&words, &[3, 20])]);
+    assert!(!ok && said.contains("do not hold together"), "{said}");
     // Another project's recovery key is no key of this one.
-    let other = typed(&RecoveryKey::generate().expect("a key"));
-    let (ok, said) = run_as(&at, &bert, &add, &[&other]);
-    assert!(!ok && said.contains("is not the project's"), "{said}");
+    let others = common::recovery::another_projects("elsewhere");
+    let (ok, said) = run_as(&at, &bert, &add, &[&others]);
+    assert!(
+        !ok && said.contains("not the project's recovery key"),
+        "{said}"
+    );
     assert_eq!(
         std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project"),
         project
@@ -1365,10 +1406,13 @@ fn the_recovery_key_admits_an_administrator_with_every_other_gone_and_the_use_is
         vault
     );
 
-    // Typed in lower case on one line, as a hand may.
-    let (ok, said) = run_as(&at, &bert, &add, &[&right.to_ascii_lowercase()]);
+    // Typed in capitals on one line, one word miscopied, as a hand may:
+    // corrected, and the paper's mistake said.
+    let one_wrong = miscopied(&words, &[13]).to_uppercase();
+    let (ok, said) = run_as(&at, &bert, &add, &[&one_wrong]);
     assert!(
-        ok && said.contains("Administrator admitted by the recovery key"),
+        ok && said.contains("Administrator admitted by the recovery key")
+            && says_whole(&said, "word 14 is probably"),
         "{said}"
     );
     let bert_key = opened(&bert);
@@ -1436,7 +1480,7 @@ fn replaced_as_ada_leaves(at: &Path, bert: &Path, key: &RecoveryKey) {
         !opens(at, key.key()),
         "the paper ada may hold opens nothing written after"
     );
-    let new = RecoveryKey::read(&std::fs::read_to_string(&paper).expect("the key")).expect("reads");
+    let new = key_of(at, &std::fs::read_to_string(&paper).expect("the key"));
     assert!(opens(at, new.key()));
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     assert!(
@@ -1500,14 +1544,10 @@ fn acknowledged_by_nobody_yet(at: &Path, bert: &Path) {
 }
 
 /// `atomos admin add <name> <right> --recovery` in `at`, run by the person
-/// whose key is `held`, who asked, with the recovery key `key` typed in and
-/// their fingerprint vouched for: whether it succeeded, and what it said.
-fn recovered(
-    at: &Path,
-    (held, name): (&Path, &str),
-    right: &str,
-    key: &RecoveryKey,
-) -> (bool, String) {
+/// whose key is `held`, who asked, with the recovery key's `words` typed in
+/// on one line and their fingerprint vouched for: whether it succeeded, and
+/// what it said.
+fn recovered(at: &Path, (held, name): (&Path, &str), right: &str, words: &str) -> (bool, String) {
     let fingerprint = opened(held).public().expect("public").fingerprint();
     run_as(
         at,
@@ -1521,7 +1561,7 @@ fn recovered(
             "--fingerprint",
             &fingerprint,
         ],
-        &[&typed(key)],
+        &[&words.split_whitespace().collect::<Vec<_>>().join(" ")],
     )
 }
 
@@ -1542,7 +1582,7 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    let key = printed_key(&said);
+    let words = printed_words(&said);
     plane_on_its_machine(&at);
     let [dora, bert] = ["dora", "bert"].map(|name| at.join(format!("{name}/id_atomos")));
     for (name, held) in [("dora", &dora), ("bert", &bert)] {
@@ -1562,7 +1602,7 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &key);
+    let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &words);
     assert!(ok, "{said}");
     // dora, whom ada admitted, rests on no use: her word clears it.
     let acknowledge = [
@@ -1598,8 +1638,7 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let key =
-        RecoveryKey::read(&std::fs::read_to_string(&paper).expect("the paper")).expect("it reads");
+    let words = std::fs::read_to_string(&paper).expect("the paper");
     let (ok, said) = run_as(&at, &dora, &["admin", "remove", "dora"], &[PHRASE]);
     assert!(!ok && said.contains("signed of the recovery key"), "{said}");
     // Renewed, she signs it again; removed, she takes it with her.
@@ -1621,7 +1660,7 @@ fn an_administrator_admitted_independently_acknowledges_a_use_and_takes_it_with_
     // it opens, stays the owners'.
     let carl = at.join("carl/id_atomos");
     common::asks(&at, &carl, "carl", PHRASE);
-    let (ok, said) = recovered(&at, (&carl, "carl"), "--right=diagnostics", &key);
+    let (ok, said) = recovered(&at, (&carl, "carl"), "--right=diagnostics", &words);
     assert!(
         ok && says_whole(&said, "not theirs: the owners' alone"),
         "{said}"
@@ -1712,7 +1751,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
         &[PHRASE],
     );
     assert!(ok && said.contains("Recovery key made"), "{said}");
-    let old = RecoveryKey::read(&std::fs::read_to_string(&first).expect("the key")).expect("reads");
+    let old = key_of(&at, &std::fs::read_to_string(&first).expect("the key"));
     assert_eq!(old.public().expect("public"), listed_recovery(&at));
     assert!(opens(&at, old.key()));
     let (ok, said) = run(&at, &["admin", "recovery-key"], &[PHRASE]);
@@ -1746,8 +1785,7 @@ fn the_recovery_key_is_made_once_for_a_project_of_before_and_replaced_by_an_admi
         &[PHRASE],
     );
     assert!(ok && said.contains("Recovery key replaced"), "{said}");
-    let new =
-        RecoveryKey::read(&std::fs::read_to_string(&second).expect("the key")).expect("reads");
+    let new = key_of(&at, &std::fs::read_to_string(&second).expect("the key"));
     assert_eq!(new.public().expect("public"), listed_recovery(&at));
     assert!(opens(&at, new.key()));
     assert!(
@@ -1785,7 +1823,7 @@ fn replaced_and_vouched_for_still(at: &Path, old: &str) {
     let fingerprint = opened(&anna).public().expect("public").fingerprint();
     let missing = at.join("missing.txt").display().to_string();
     for (file, refused) in [
-        (old, "is not the project's"),
+        (old, "not the project's recovery key"),
         (missing.as_str(), "reading the recovery key from"),
     ] {
         let (ok, said) = run(
@@ -1831,7 +1869,7 @@ fn replaced_and_vouched_for_still(at: &Path, old: &str) {
     let (ok, said) = run(at, &["--yes", "validate"], &[]);
     assert!(ok, "{said}");
     // Anna removes her, replacing the key: ada's replacement is signed again
-    // by anna, and the paper printed.
+    // by anna, and the new key's words shown.
     let (ok, said) = run_as(
         at,
         &anna,
@@ -1839,7 +1877,7 @@ fn replaced_and_vouched_for_still(at: &Path, old: &str) {
         &[PHRASE],
     );
     assert!(
-        ok && said.contains("ATOMOS-RECOVERY1") && !said.contains("where ada ever saw"),
+        ok && said.contains("PROJECT RECOVERY KEY: opens ") && !said.contains("where ada ever saw"),
         "{said}"
     );
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
@@ -1895,9 +1933,306 @@ fn a_recovery_key_whose_vault_cannot_be_written_leaves_no_key_file_and_every_fil
         &[PHRASE],
     );
     assert!(ok, "{said}");
-    let key = RecoveryKey::read(&std::fs::read_to_string(&paper).expect("the key")).expect("reads");
+    let key = key_of(&at, &std::fs::read_to_string(&paper).expect("the key"));
     assert_eq!(key.public().expect("public"), listed_recovery(&at));
     assert!(opens(&at, key.key()));
+}
+
+/// `text` with every space and frame line taken out, as [`says_whole`]
+/// compares it.
+fn bare(text: &str) -> String {
+    text.chars()
+        .filter(|character| {
+            !character.is_whitespace() && !('\u{2500}'..='\u{257f}').contains(character)
+        })
+        .collect()
+}
+
+/// What the last box titled `title` in `said` holds below its title,
+/// [`bare`].
+fn last_box(said: &str, title: &str) -> String {
+    let at = said.rfind(title).expect("the box") + title.len();
+    let inside = &said[at..];
+    bare(&inside[..inside.find('\u{2514}').expect("the box whole")])
+}
+
+/// One answer to a new key's words asked back: one word miscopied, the
+/// fourteenth.
+fn one_word_wrong() -> common::recovery::Typed {
+    Box::new(|words: &str| Some(miscopied(words, &[13])))
+}
+
+/// One answer to a new key's words asked back: nothing, the end of input.
+fn nothing_typed() -> common::recovery::Typed {
+    Box::new(|_: &str| None)
+}
+
+#[test]
+fn a_new_recovery_key_is_made_only_once_its_words_are_typed_back_whole() {
+    let at = project_with("recovery-typed-back", "");
+    founded(&at);
+    let key = common::administrator_key(&at);
+    let before = files_of(&at);
+    let paper = at.join("paper.txt");
+    let paper_text = paper.display().to_string();
+    // A stop at every step -- before anything is typed back, after one
+    // mistake, after two -- and the third mistake, which ends it: shown on
+    // the terminal or written to a file, nothing is made, and the file is
+    // taken away again.
+    for (mistakes, stopped, ended) in [
+        (0, true, "nothing was typed back"),
+        (1, true, "nothing was typed back"),
+        (2, true, "nothing was typed back"),
+        (3, false, "did not match three times"),
+    ] {
+        for in_file in [false, true] {
+            let mut arguments = vec!["admin", "recovery-key"];
+            if in_file {
+                arguments.extend(["--recovery-key-file", paper_text.as_str()]);
+            }
+            let answers = (0..mistakes)
+                .map(|_| one_word_wrong())
+                .chain(stopped.then(nothing_typed))
+                .collect();
+            let (code, said) =
+                common::answered_in(&at, (&key, &arguments), (&[PHRASE], answers), &[]);
+            assert!(
+                code != Some(0)
+                    && said.contains(ended)
+                    && said
+                        .contains("Nothing was made: the project and its vault are as they were"),
+                "{said}"
+            );
+            assert_eq!(
+                said.matches(common::recovery::MISTAKEN).count(),
+                mistakes.min(2),
+                "{said}"
+            );
+            if mistakes > 0 {
+                // A mistake names its place, and no word: neither what was
+                // typed nor what is right.
+                assert_eq!(
+                    last_box(&said, common::recovery::MISTAKEN),
+                    bare(
+                        "Paper word 14 on your paper is not the code's: compare it with the \
+                         words shown and correct it Again type the 27 words back from your \
+                         paper once more; a third mistake ends it"
+                    ),
+                    "{said}"
+                );
+            }
+            assert_eq!(files_of(&at), before, "{said}");
+            assert!(!paper.exists(), "{said}");
+        }
+    }
+    // Typed back right after a mistake: made, and recorded so.
+    let (code, said) = common::answered_in(
+        &at,
+        (&key, &["admin", "recovery-key"]),
+        (&[PHRASE], vec![one_word_wrong(), common::recovery::right()]),
+        &[],
+    );
+    assert!(
+        code == Some(0) && said.contains("Recovery key made") && says_whole(&said, "Recorded made"),
+        "{said}"
+    );
+    let made = key_of(
+        &at,
+        &common::recovery::shown_words(&said).expect("the words shown"),
+    );
+    assert!(opens(&at, made.key()));
+}
+
+#[test]
+fn a_replacement_and_a_first_key_stopped_before_their_words_are_typed_back_change_nothing() {
+    // Replaced: the old key stays the project's, and opens the vault.
+    let at = Workspace::new("recovery-rotate-stopped");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail=ada@example.org",
+            "--administrator",
+            "ada",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let old = key_of(&at, &printed_words(&said));
+    let key = common::administrator_key(&at);
+    let before = files_of(&at);
+    let paper = at.join("paper.txt");
+    let paper_text = paper.display().to_string();
+    for arguments in [
+        &["admin", "recovery-key", "--rotate"][..],
+        &[
+            "admin",
+            "recovery-key",
+            "--rotate",
+            "--recovery-key-file",
+            &paper_text,
+        ],
+    ] {
+        let (code, said) = common::answered_in(
+            &at,
+            (&key, arguments),
+            (&[PHRASE], vec![nothing_typed()]),
+            &[],
+        );
+        assert!(
+            code != Some(0) && said.contains("nothing was typed back"),
+            "{said}"
+        );
+        assert_eq!(files_of(&at), before, "{said}");
+        assert!(!paper.exists(), "{said}");
+        assert!(opens(&at, old.key()));
+    }
+    // A first key, by init: no project is made.
+    let fresh = Workspace::new("recovery-init-stopped");
+    let arguments = [
+        "--yes",
+        "init",
+        "--proprietary=true",
+        "--people=4",
+        "--mail=ada@example.org",
+        "--administrator",
+        "ada",
+    ];
+    let (code, said) = common::answered_in(
+        &fresh,
+        (&common::administrator_key(&fresh), &arguments),
+        (&[PHRASE, PHRASE], vec![nothing_typed()]),
+        &[],
+    );
+    assert!(
+        code != Some(0) && said.contains("nothing was typed back"),
+        "{said}"
+    );
+    for made in ["atomos.project.yaml", "atomos.project.vault"] {
+        assert!(!fresh.join(made).exists(), "{made}: {said}");
+    }
+}
+
+#[test]
+fn the_blank_sheet_is_written_for_any_printer_and_holds_no_word() {
+    use std::os::unix::fs::PermissionsExt as _;
+
+    let at = project_with("recovery-blank-sheet", "");
+    founded(&at);
+    let before = files_of(&at);
+    let sheet = at.join("sheet.txt");
+    let sheet_text = sheet.display().to_string();
+    let (ok, said) = run(
+        &at,
+        &["admin", "recovery-key", "--blank-sheet", &sheet_text],
+        &[],
+    );
+    assert!(
+        ok && said.contains("Blank sheet written") && says_whole(&said, "on any printer"),
+        "{said}"
+    );
+    let written = std::fs::read_to_string(&sheet).expect("written");
+    let mode = std::fs::metadata(&sheet)
+        .expect("there")
+        .permissions()
+        .mode()
+        & 0o777;
+    assert_eq!(mode, 0o644, "any printer may print it");
+    // The title, and nine rows of three numbered boxes, empty: no word.
+    assert!(written.contains("PROJECT RECOVERY KEY"), "{written}");
+    let rows: Vec<&str> = written
+        .lines()
+        .filter(|line| line.contains("_________"))
+        .collect();
+    assert_eq!(rows.len(), 9, "{written}");
+    for row in rows {
+        assert!(
+            row.split_whitespace()
+                .all(|cell| cell == "_________" || cell.bytes().all(|byte| byte.is_ascii_digit())),
+            "{written}"
+        );
+    }
+    assert_eq!(files_of(&at), before, "nothing else is written");
+    // Never over a file that is there; and never with a key made.
+    let (ok, said) = run(
+        &at,
+        &["admin", "recovery-key", "--blank-sheet", &sheet_text],
+        &[],
+    );
+    assert!(!ok && said.contains("is there already"), "{said}");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "recovery-key",
+            "--rotate",
+            "--blank-sheet",
+            &sheet_text,
+        ],
+        &[],
+    );
+    assert!(!ok && said.contains("cannot be used with"), "{said}");
+}
+
+#[test]
+fn a_project_renamed_after_its_recovery_key_was_made_is_recovered_with_the_same_paper() {
+    let at = Workspace::new("recovery-renamed");
+    let (ok, said) = run(
+        &at,
+        &[
+            "--yes",
+            "init",
+            "--proprietary=true",
+            "--people=4",
+            "--mail=ada@example.org",
+            "--administrator",
+            "ada",
+        ],
+        &[PHRASE, PHRASE],
+    );
+    assert!(ok, "{said}");
+    let words = printed_words(&said);
+    let scope = recovery_scope(&at);
+    // The project renamed: its recovery key is derived under the scope its
+    // block records, not under its name.
+    let file = at.join("atomos.project.yaml");
+    let project = std::fs::read_to_string(&file).expect("the project");
+    let renamed = project.replacen(&format!("name: {scope}\n"), "name: moved\n", 1);
+    assert_ne!(renamed, project);
+    std::fs::write(&file, &renamed).expect("renamed");
+    assert_eq!(recovery_scope(&at), scope);
+    // Ada's key is lost; bert asks, and the paper admits him.
+    std::fs::remove_file(common::administrator_key(&at)).expect("lost");
+    let bert = at.join("bert/id_atomos");
+    common::asks(&at, &bert, "bert", PHRASE);
+    let (ok, said) = recovered(&at, (&bert, "bert"), "--right=full", &words);
+    assert!(
+        ok && said.contains("Administrator admitted by the recovery key"),
+        "{said}"
+    );
+    assert!(opens(&at, &opened(&bert)));
+    // Its blank sheet is the key's, titled for the scope it was made under.
+    let sheet = at.join("sheet.txt");
+    let (ok, said) = run(
+        &at,
+        &[
+            "admin",
+            "recovery-key",
+            "--blank-sheet",
+            &sheet.display().to_string(),
+        ],
+        &[],
+    );
+    assert!(ok, "{said}");
+    let written = std::fs::read_to_string(&sheet).expect("written");
+    assert!(
+        written.contains(&format!("opens {scope}'s machines"))
+            && !written.contains("opens moved's"),
+        "{written}"
+    );
 }
 
 #[test]
@@ -1917,7 +2252,7 @@ fn a_renewal_vouches_for_the_recovery_key_again_and_the_vault_keeps_it() {
         &[PHRASE, PHRASE],
     );
     assert!(ok, "{said}");
-    let key = printed_key(&said);
+    let key = key_of(&at, &printed_words(&said));
     let before = opened(&common::administrator_key(&at));
     let (ok, said) = run(&at, &["admin", "renew"], &[PHRASE]);
     assert!(ok && said.contains("Key renewed"), "{said}");
@@ -2094,8 +2429,7 @@ fn a_recovery_block_put_back_from_before_its_rotation_is_refused_at_build() {
     std::fs::write(at.join("atomos.project.yaml"), &before_rotation).expect("put back");
     let (ok, said) = run(&at, &["validate", "gw.atomos.yaml"], &[]);
     assert!(ok, "{said}");
-    let old = RecoveryKey::read(&std::fs::read_to_string(&first).expect("the key"))
-        .expect("reads")
+    let old = key_of(&at, &std::fs::read_to_string(&first).expect("the key"))
         .public()
         .expect("public")
         .fingerprint();

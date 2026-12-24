@@ -8,6 +8,7 @@ pub(crate) mod fixtures;
 pub(crate) mod golden;
 pub(crate) mod guarding;
 pub(crate) mod manual;
+pub(crate) mod recovery;
 pub(crate) mod released;
 pub(crate) mod summary;
 pub(crate) mod transcript;
@@ -212,6 +213,22 @@ pub(crate) fn exited_in(
     typed: &[&str],
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
+    answered_in(
+        at,
+        (key, arguments),
+        (typed, vec![recovery::right()]),
+        environment,
+    )
+}
+
+/// [`exited_in`], a new recovery key's words asked back answered with each
+/// of `answers` in turn ([`recovery::typing_back_as`]).
+pub(crate) fn answered_in(
+    at: &Path,
+    (key, arguments): (&Path, &[impl AsRef<std::ffi::OsStr>]),
+    (typed, answers): (&[&str], Vec<recovery::Typed>),
+    environment: &[(&str, Option<&Path>)],
+) -> (Option<i32>, String) {
     let mut run = atomos()
         .args(arguments)
         .current_dir(at)
@@ -221,6 +238,15 @@ pub(crate) fn exited_in(
             Some(value) => run.env(name, value),
             None => run.env_remove(name),
         };
+    }
+    // A new recovery key's words, typed back from the paper as they were
+    // shown: its input kept open for them.
+    let words: Vec<&str> = arguments
+        .iter()
+        .filter_map(|argument| argument.as_ref().to_str())
+        .collect();
+    if let Some(answering) = recovery::typing_back_as(at, &words, answers) {
+        run = run.answering(answering);
     }
     // A command that refuses before it reads ends with its input unread:
     // what it says and how it ends are what is asked, not that it read, and
