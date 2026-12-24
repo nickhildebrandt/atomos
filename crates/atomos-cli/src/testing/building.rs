@@ -631,8 +631,8 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 }
 
 /// The image a test boots, made from the UKI that ships
-/// ([`atomos_engine::deliver::tested`]) and kept in the cache, sealed, under
-/// the name [`atomos_engine::store::test_image_name`] gives it -- by the UKI
+/// ([`atomos_test_image::tested`]) and kept in the cache, sealed, under
+/// the name [`atomos_test_image::kept_as`] gives it -- by the UKI
 /// and the daemon `testd`: a newer daemon, another test image -- never
 /// beside the image or in the project (Q-184): made again only when it is
 /// not there whole. Reached in the cache from the image file `image` it was
@@ -645,10 +645,10 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// project's.
 ///
 /// With `setup`, standing in for atomos Setup at the first start, as a
-/// machine whose TPM opens its vault needs ([`TestParts::setup`]): another
-/// test image, kept under another name.
+/// machine whose TPM opens its vault needs ([`TestFitting::setup`]):
+/// another test image, kept under another name.
 ///
-/// [`TestParts::setup`]: atomos_engine::deliver::TestParts::setup
+/// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
@@ -656,12 +656,11 @@ pub(super) fn fitted_for_a_test(
     setup: bool,
 ) -> Result<Vec<u8>, Error> {
     let made = || {
-        atomos_engine::deliver::tested(
+        atomos_test_image::tested(
             shipped,
-            &testd.engine(),
-            atomos_engine::deliver::TestParts {
+            &atomos_test_image::fitting::TestFitting {
                 setup,
-                ..atomos_engine::deliver::TestParts::default()
+                ..testd.fitting()
             },
         )
         .context("making the image a test boots from the one that ships")
@@ -672,7 +671,7 @@ pub(super) fn fitted_for_a_test(
     let directory = root.join(atomos_engine::store::TESTS);
     std::fs::create_dir_all(&directory)
         .with_context(|| format!("creating {}", directory.display()))?;
-    let name = atomos_engine::store::test_image_name(shipped, testd.engine().program, setup);
+    let name = atomos_test_image::kept_as(shipped, testd.fitting().daemon, setup);
     // Held while the test image is found or made, as a build holds what it
     // uses: a collection beside the test takes nothing it is about to use.
     let _held = Lease::taken(root, Some(&Anchor::File(image.to_owned())), None)
@@ -1995,7 +1994,7 @@ mod tests {
         std::fs::write(&image, b"an image").expect("an image");
         let (shipped, testd) = (&b"the UKI that ships"[..], &b"the daemon"[..]);
         // Named as the engine names a test image, sealed as it seals one.
-        let name = atomos_engine::store::test_image_name(shipped, testd, false);
+        let name = atomos_test_image::kept_as(shipped, testd, false);
         std::fs::create_dir_all(root.join("tests")).expect("a place");
         std::fs::write(
             root.join("tests").join(&name),
@@ -2014,7 +2013,7 @@ mod tests {
         );
         // One that stands in for atomos Setup is another image, kept under
         // a name of its own (decision 0258).
-        let stood_in = atomos_engine::store::test_image_name(shipped, testd, true);
+        let stood_in = atomos_test_image::kept_as(shipped, testd, true);
         assert_ne!(stood_in, name);
         std::fs::write(
             root.join("tests").join(&stood_in),
@@ -2047,11 +2046,11 @@ mod tests {
         assert_eq!(kept.len(), 2, "{kept:?}");
         // Another daemon, or the image of another UKI, is another name.
         assert_ne!(
-            atomos_engine::store::test_image_name(shipped, b"a newer daemon", false),
+            atomos_test_image::kept_as(shipped, b"a newer daemon", false),
             name
         );
         assert_ne!(
-            atomos_engine::store::test_image_name(b"another UKI", testd, false),
+            atomos_test_image::kept_as(b"another UKI", testd, false),
             name
         );
     }
@@ -2094,14 +2093,9 @@ mod tests {
         let made = super::fitted_for_a_test(root, (&image, &shipped), testd, false).expect("made");
         assert_eq!(
             made,
-            atomos_engine::deliver::tested(
-                &shipped,
-                &testd.engine(),
-                atomos_engine::deliver::TestParts::default()
-            )
-            .expect("fitted")
+            atomos_test_image::tested(&shipped, &testd.fitting()).expect("fitted")
         );
-        let name = atomos_engine::store::test_image_name(&shipped, testd.engine().program, false);
+        let name = atomos_test_image::kept_as(&shipped, testd.fitting().daemon, false);
         let kept = std::fs::read(root.join("tests").join(&name)).expect("kept in the cache");
         assert_eq!(kept, atomos_engine::store::sealed_test_image(&name, &made));
         let left: Vec<_> = std::fs::read_dir(root.join("tests"))
@@ -2129,9 +2123,9 @@ mod tests {
         assert!(
             !root
                 .join("tests")
-                .join(atomos_engine::store::test_image_name(
+                .join(atomos_test_image::kept_as(
                     b"#!/bin/sh",
-                    testd.engine().program,
+                    testd.fitting().daemon,
                     false
                 ))
                 .exists()

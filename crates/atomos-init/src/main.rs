@@ -45,6 +45,7 @@ use std::fmt::Display;
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_image_names::{COMMAND_LINE, TEST_LAYER};
 use atomos_init::boot;
 use atomos_init::slot::Error as Untold;
 use atomos_journal::Priority;
@@ -266,9 +267,9 @@ fn command_line() -> Result<String, std::io::Error> {
 }
 
 /// The image's own command line, which the initramfs carries at
-/// [`boot::COMMAND_LINE`], as [`boot::text`] reads it.
+/// [`COMMAND_LINE`], as [`boot::text`] reads it.
 fn image_command_line() -> Result<String, std::io::Error> {
-    std::fs::read(boot::COMMAND_LINE).map(|bytes| boot::text(&bytes))
+    std::fs::read(COMMAND_LINE).map(|bytes| boot::text(&bytes))
 }
 
 /// Start a shell instead of stopping, when the command line asked for one.
@@ -424,10 +425,7 @@ fn run() -> Result<(), Failure> {
         command_line().map_err(|error| Failure::new("reading the kernel command line", error))?;
     let image = image_command_line().map_err(|error| {
         Failure::new(
-            format!(
-                "reading the image's own command line, {}",
-                boot::COMMAND_LINE
-            ),
+            format!("reading the image's own command line, {COMMAND_LINE}"),
             error,
         )
     })?;
@@ -880,7 +878,7 @@ fn mapped(name: &str) -> Option<PathBuf> {
 /// layer and the image beneath stays as it ships (Q-184). An image without
 /// them -- every image that ships -- has nothing here.
 fn lay_over_a_test() -> Result<(), Failure> {
-    let layer = Path::new(boot::TEST_LAYER);
+    let layer = Path::new(TEST_LAYER);
     if !layer.is_dir() {
         return Ok(());
     }
