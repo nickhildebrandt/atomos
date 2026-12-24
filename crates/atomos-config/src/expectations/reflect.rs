@@ -37,7 +37,8 @@
 //! reflector's own rule, shown able to fail by its own tests.
 
 use super::{
-    Announced, Breaker, Check, Discovery, Expectation, Level, Origin, Section, Why, quoted,
+    Announced, BROKEN_DROP_IN, Breaker, Check, Discovery, DropIn, Expectation, Level, Origin,
+    Section, Why, quoted,
 };
 use crate::reflection::{MDNS_UNIT, Pair, Reach, SSDP_UNIT, TABLE, pairs};
 use crate::schema::Config;
@@ -354,14 +355,12 @@ fn laid_over(unit: &str, script: &str, written: &str) -> Breaker {
         .and_then(|(_, rest)| rest.split_once('.'))
         .map_or("reflect", |(instance, _)| instance);
     let copy = format!("/run/atomos-broken-reflect-{instance}.json");
-    let (laid, taken) = super::drop_in(
-        unit,
-        super::BROKEN_DROP_IN,
-        &[(
-            Section::Service,
-            &format!("BindReadOnlyPaths={copy}:{TABLE}\n"),
-        )],
-    );
+    let drop_in = DropIn::new(unit, BROKEN_DROP_IN);
+    let laid = drop_in.laid(&[(
+        Section::Service,
+        &format!("BindReadOnlyPaths={copy}:{TABLE}\n"),
+    )]);
+    let taken = drop_in.taken();
     let (copied, table, unit) = (quoted(&copy), quoted(TABLE), quoted(unit));
     Breaker::Commands {
         breaks: format!(

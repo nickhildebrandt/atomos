@@ -1120,7 +1120,7 @@ fn fingerprint_of(key: &Path) -> String {
 
 /// What `vault show --reveal` prints of `entry`, opened with `phrase`.
 fn revealed(at: &Path, entry: &str, phrase: &str) -> (bool, String) {
-    let output = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let output = common::atomos()
         .env("ATOMOS_ADMIN_KEY", common::administrator_key(at))
         .args(["vault", "show", "gw.atomos.yaml", entry, "--reveal"])
         .current_dir(at)

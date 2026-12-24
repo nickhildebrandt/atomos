@@ -738,7 +738,9 @@ mod tests {
             ),
             (
                 "ci/cross-block-modules.tsv",
-                "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
+                "# kind: data\n# columns:\tpath\twhy\n\
+                 crates/atomos-config/src/expectations/unit_files.rs\tthe unit files a breaker lays\n"
+                    .to_owned(),
             ),
             (
                 "crates/atomos-config/src/schema/users.rs",
@@ -764,7 +766,7 @@ mod tests {
             ("crates/atomos-modules/src/systemd/mod.rs", UNITS.to_owned()),
             ("docs/modules/systemd-unit.md", BASELINE.to_owned()),
             (
-                "crates/atomos-config/src/expectations/mod.rs",
+                "crates/atomos-config/src/expectations/unit_files.rs",
                 format!("//! The expectations.\n\n{WRITER}"),
             ),
             (
