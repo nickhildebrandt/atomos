@@ -4,7 +4,8 @@
 //! takes it up again (§7: every parser boundary; decision 0136): the JSON
 //! a sealed memfd in systemd's descriptor store holds, its form, and every
 //! object of the layers a restart admits -- leases, served leases,
-//! enforcement -- held together.
+//! enforcement -- held together, and what it retains of the persons'
+//! profiles naming only profiles a directory keeps.
 //!
 //! What reads is written again and reads back as itself, and its layers
 //! hold no more objects than the model.
@@ -25,6 +26,7 @@ fn exercise(data: &[u8]) {
             + admitted.enforcement.elements.len()
             <= kept.model.entries.len()
     );
+    assert!(kept.profiles.holds_together());
     assert_eq!(read(&kept.json()).ok().as_ref(), Some(&kept));
 }
 

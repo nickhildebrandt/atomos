@@ -35,7 +35,9 @@
 //!   calls and retries, and systemd told when the kernel holds the plan.
 //! - [`profile`]: a person's profiles of the joining kinds (roadmap
 //!   M21.31), their one reader and writer, what the plan leaves to a
-//!   person, and the directory they are kept in.
+//!   person, the directory they are kept in, and layer U of the model --
+//!   the profiles joined on links, the automatic profile of a wired socket,
+//!   and the checkpoints a change is taken under.
 //! - [`supplicant`]: `wpa_supplicant` over D-Bus (roadmap M21.12) -- its
 //!   calls, the network blocks handed to it, and the one reader of its
 //!   signals, its property maps and the information elements it relays.

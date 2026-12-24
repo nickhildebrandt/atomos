@@ -636,6 +636,8 @@ fn link_word(kind: &LinkKind) -> &'static str {
 fn kernel_word(kind: &KernelKind) -> String {
     match kind {
         KernelKind::Device => "device".to_owned(),
+        KernelKind::Loopback => "loopback".to_owned(),
+        KernelKind::Wireless => "wireless".to_owned(),
         KernelKind::Veth => "veth".to_owned(),
         KernelKind::Bond { .. } => "bond".to_owned(),
         KernelKind::Vlan { .. } => "vlan".to_owned(),

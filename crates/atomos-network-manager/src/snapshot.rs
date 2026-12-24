@@ -3,7 +3,8 @@
 //! The model kept across a restart of the service (research
 //! atomos-network-manager, section 4.12): after every transaction that
 //! changes what a restart cannot read again -- the leases, the served
-//! leases, the enforcement --, the model is written into a sealed memfd and
+//! leases, the enforcement, the links persons' profiles are joined on and
+//! their open checkpoint --, the model is written into a sealed memfd and
 //! handed to systemd's file-descriptor store in place of the one before; at
 //! the next start systemd hands it back, and [`read`] -- the one reader of
 //! it, fuzzed as `read_model_snapshot` -- takes it up, so that a restart
@@ -45,6 +46,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::intended::{Hardware, Lease, LeaseRoute, Served};
 use crate::model::{Enforced, Kind, LINEAGE_DIGITS, Model, Object, is_lineage, lineage_of};
+use crate::profile::layer::Retained;
 use crate::transaction::Layers;
 
 /// The names the memfd is stored under in turn.
@@ -53,12 +55,15 @@ pub const NAMES: [&str; 2] = ["model-a", "model-b"];
 /// The longest memfd taken up, in bytes.
 pub const LONGEST: u64 = 64 * 1024 * 1024;
 
-/// What a restart keeps: the model.
+/// What a restart keeps: the model, and what of the persons' profiles is no
+/// profile's file -- the links joined and the open checkpoint.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct Kept {
     /// The model.
     pub model: Model,
+    /// What of the profiles is retained.
+    pub profiles: Retained,
 }
 
 /// Why a kept model is not taken up.
@@ -85,14 +90,18 @@ pub enum Error {
     /// Its lineage is none.
     #[error("its lineage {0:?} is no {LINEAGE_DIGITS} lowercase hexadecimal digits")]
     Lineage(String),
+    /// What it retains of the profiles names a profile no directory keeps.
+    #[error("what it retains of the persons' profiles names a profile no directory keeps")]
+    Profiles,
 }
 
 impl Kept {
-    /// What `model` keeps.
+    /// What `model` and `profiles` keep.
     #[must_use]
-    pub fn of(model: &Model) -> Self {
+    pub fn of(model: &Model, profiles: &Retained) -> Self {
         Self {
             model: model.clone(),
+            profiles: profiles.clone(),
         }
     }
 
@@ -109,7 +118,8 @@ impl Kept {
 ///
 /// # Errors
 ///
-/// [`Error::Malformed`], [`Error::Lineage`] and [`Error::Object`].
+/// [`Error::Malformed`], [`Error::Lineage`], [`Error::Object`] and
+/// [`Error::Profiles`].
 pub fn read(input: &[u8]) -> Result<Kept, Error> {
     let kept: Kept = serde_json::from_slice(input).map_err(|error| Error::Malformed {
         line: error.line(),
@@ -119,6 +129,9 @@ pub fn read(input: &[u8]) -> Result<Kept, Error> {
         return Err(Error::Lineage(kept.model.lineage));
     }
     layers(&kept.model)?;
+    if !kept.profiles.holds_together() {
+        return Err(Error::Profiles);
+    }
     Ok(kept)
 }
 
@@ -260,6 +273,8 @@ pub struct Taken {
     pub model: Model,
     /// Its leases, served leases and enforcement.
     pub layers: Layers,
+    /// What of the persons' profiles it retains.
+    pub profiles: Retained,
     /// The name of [`NAMES`] it was kept under.
     pub name: &'static str,
     /// Whether another model handed in was refused: one that may have been
@@ -276,7 +291,7 @@ pub struct Taken {
 ///
 /// What [`read`] refuses -- where nothing is taken up.
 pub fn taken_up(inherited: Vec<(String, OwnedFd)>) -> Result<Option<Taken>, Error> {
-    let mut best: Option<(Model, &'static str)> = None;
+    let mut best: Option<(Kept, &'static str)> = None;
     let mut refused = None;
     for (name, descriptor) in inherited {
         let Some(name) = NAMES.into_iter().find(|known| *known == name) else {
@@ -291,17 +306,18 @@ pub fn taken_up(inherited: Vec<(String, OwnedFd)>) -> Result<Option<Taken>, Erro
         };
         if best
             .as_ref()
-            .is_none_or(|(best, _)| kept.model.generation > best.generation)
+            .is_none_or(|(best, _)| kept.model.generation > best.model.generation)
         {
-            best = Some((kept.model, name));
+            best = Some((kept, name));
         }
     }
     match best {
-        Some((model, name)) => {
-            let layers = layers(&model)?;
+        Some((kept, name)) => {
+            let layers = layers(&kept.model)?;
             Ok(Some(Taken {
-                model,
+                model: kept.model,
                 layers,
+                profiles: kept.profiles,
                 name,
                 beside_refused: refused.is_some(),
             }))

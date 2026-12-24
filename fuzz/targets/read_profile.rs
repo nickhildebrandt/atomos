@@ -10,6 +10,7 @@
 
 use atomos_network_manager::profile::{Kind, LONGEST_NAME, Owner, read};
 use atomos_network_manager::supplicant::elements::LONGEST_SSID;
+use atomos_network_manager::wifi::station::REMEMBERED_FREQUENCIES;
 
 /// One run: the profile read, its bounds, and its file written and read
 /// again.
@@ -23,6 +24,7 @@ fn exercise(data: &[u8]) {
         Kind::Wlan(wlan) => {
             assert!((1..=LONGEST_SSID).contains(&wlan.ssid().len()));
             assert!(!(personal && wlan.passphrase.is_some()));
+            assert!(wlan.frequencies.len() <= REMEMBERED_FREQUENCIES);
         }
         Kind::Wired(_) => {}
         Kind::Wireguard(tunnel) => {

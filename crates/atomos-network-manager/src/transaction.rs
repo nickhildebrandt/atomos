@@ -44,22 +44,41 @@
 //! firewall's writer never acknowledged -- a T1 kept before its barrier
 //! was held. The first advance after it is a barrier of the generation
 //! taken up: nothing new goes up before the writer holds it.
+//!
+//! **A person's profiles and their checkpoints** (layer U, research
+//! sections 4.8 and 4.10). A change of the profiles, or of what they are
+//! joined on, is held to the plan at T0 ([`crate::profile::layer`]) and
+//! made with the facts, after any tightening's barrier. It may be taken
+//! under a checkpoint, one at a time, as NetworkManager's
+//! `CheckpointCreate` refuses a second over the same devices: what changes
+//! while it is open is held in memory alone, never written to the
+//! profiles' directory, until it is confirmed; unconfirmed within its time,
+//! or asked to, it is rolled back -- the layer to what it held when the
+//! checkpoint was taken, which is what the directory still keeps, and the
+//! kernel driven there by a pass that compares with what it reads back. A
+//! restart rolls it back too ([`crate::profile::layer::Layer::take_up`]).
+//! What a profile learnt by being joined is a fact, and no rollback takes
+//! it back ([`Transactions::learn`]).
 
 use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet};
 use std::net::{IpAddr, Ipv4Addr};
 use std::time::{Duration, Instant};
 
-use atomos_netlink::route::Observed;
+use atomos_netlink::route::{KernelKind, Observed};
 use atomos_network_plan::{Addressing, InterfaceName, OrderedPlan, Plan, Prefix};
 
 use crate::control::{ElementRequest, Fact};
-use crate::intended::{Facts, intended};
+use crate::intended::{Card, Facts, intended};
 use crate::kernel::Kernel;
 use crate::model::{Cause, CauseKind, Delta, Enforced, Enforcement, Kind, Model, objects};
 use crate::netlink::Error;
+use crate::profile::layer::{
+    self, Change, Key, Layer, RetainedCheckpoint, Stored, retained_joins, stored,
+};
 use crate::reconciler::{Pass, Reconciler};
 use crate::server::{Asked, Asking};
+use crate::wifi::station;
 
 /// How long the firewall's writer has to acknowledge a barrier, at first;
 /// each wait after a missed one is twice as long, [`LAST_BARRIER`] at most.
@@ -76,6 +95,21 @@ pub const SERVED: usize = 4096;
 
 /// The most elements a set holds in the model.
 pub const ELEMENTS: usize = 4096;
+
+/// The shortest time a checkpoint waits to be confirmed.
+pub const FIRST_ROLLBACK: Duration = Duration::from_secs(1);
+
+/// The longest: NetworkManager's own rollback times run to minutes, a
+/// person's confirmation to fewer.
+pub const LAST_ROLLBACK: Duration = Duration::from_hours(1);
+
+/// The longest a checkpoint anyone but root takes lasts, whatever it asks:
+/// while it is open nobody else changes the profiles, so that no person
+/// holds the network from the others for long.
+pub const LONGEST_HOLD: Duration = Duration::from_mins(10);
+
+/// The uid of root, who confirms or rolls back any checkpoint.
+const ROOT: u32 = 0;
 
 /// Why a call is refused at T0, before anything of it is written.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -121,12 +155,37 @@ pub enum Refusal {
         /// The set.
         set: String,
     },
+    /// A change of a person's profiles the layer refuses.
+    #[error(transparent)]
+    Profiles(#[from] layer::Refusal),
+    /// A change of the profiles, or a checkpoint, asked by anyone but who
+    /// took the open checkpoint, or a second checkpoint asked by them.
+    #[error(
+        "the checkpoint {0} is open: until it is confirmed or rolled back, the profiles are \
+         changed under it alone, by who took it"
+    )]
+    Checkpointed(u64),
+    /// A checkpoint's time out of its bounds.
+    #[error(
+        "a checkpoint waits {FIRST_ROLLBACK:?} to {LAST_ROLLBACK:?} to be confirmed, not \
+         {0:?}"
+    )]
+    Rollback(Duration),
+    /// No open checkpoint of the number.
+    #[error("no checkpoint {0} is open")]
+    NoCheckpoint(u64),
+    /// A checkpoint confirmed or rolled back by anyone but who took it or
+    /// root: its number is no secret, and gives no right.
+    #[error("the checkpoint {0} is confirmed or rolled back by who took it, or by root")]
+    NotTaken(u64),
 }
 
-/// The layers a transaction admits (research section 4.6): the facts
-/// (layer F) and the enforcement (layer E).
+/// The layers a transaction admits (research section 4.6): the persons'
+/// profiles (layer U), the facts (layer F) and the enforcement (layer E).
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Layers {
+    /// The persons' profiles.
+    pub profiles: Layer,
     /// The facts.
     pub facts: Facts,
     /// The enforcement.
@@ -151,14 +210,35 @@ struct Waiter {
 struct Pending {
     facts: BTreeMap<FactKey, Fact>,
     elements: BTreeMap<(String, Prefix), (ElementRequest, String)>,
+    /// The changes of the profiles, in the order they were asked.
+    changes: Vec<Change>,
+    /// Whether a checkpoint was taken, confirmed or rolled back: a
+    /// transaction answers its call, starts a checkpoint's time, and a
+    /// rollback's pass drives the kernel back.
+    checkpointed: bool,
     waiters: Vec<Waiter>,
     causes: BTreeSet<(CauseKind, String)>,
 }
 
 impl Pending {
     fn is_empty(&self) -> bool {
-        self.facts.is_empty() && self.elements.is_empty()
+        self.facts.is_empty()
+            && self.elements.is_empty()
+            && self.changes.is_empty()
+            && !self.checkpointed
     }
+}
+
+/// The open checkpoint: its number, the uid that took it, its time, from
+/// when the transaction that carries it begins, and the layer it rolls back
+/// to.
+#[derive(Debug, Clone)]
+struct Checkpoint {
+    number: u64,
+    taker: u32,
+    rollback: Duration,
+    expires: Option<u64>,
+    before: Layer,
 }
 
 /// A barrier waited for.
@@ -181,8 +261,17 @@ pub struct Advanced {
     pub answered: Vec<(u64, u64)>,
     /// The pass made, where one was.
     pub pass: Option<Pass>,
-    /// What the journal is to hear.
+    /// What the journal is to hear, as a warning.
     pub said: Vec<String>,
+    /// What the journal is to hear, as a notice: what persons' profiles
+    /// came to.
+    pub told: Vec<String>,
+    /// The writes of the profiles' directory the advance asks for, in
+    /// order.
+    pub stored: Vec<Stored>,
+    /// Whether what a restart keeps of the profiles changed: the links
+    /// joined, the open checkpoint.
+    pub retained: bool,
 }
 
 /// An advance the kernel stopped: why, and what it had done before it was
@@ -221,6 +310,16 @@ pub struct Transactions {
     /// the firewall's writer: what the service kept may be tighter than
     /// what the writer acknowledged before the restart.
     unheld: bool,
+    /// The open checkpoint.
+    checkpoint: Option<Checkpoint>,
+    /// How many checkpoints were taken.
+    checkpoints: u64,
+    /// The writes of the profiles' directory still to be handed on.
+    stored: Vec<Stored>,
+    /// What the journal is still to hear, as a notice.
+    told: Vec<String>,
+    /// What a restart keeps of the profiles, as last handed on.
+    retained: layer::Retained,
 }
 
 /// A transaction past T1: who waits for it, why it is made, the facts that
@@ -231,6 +330,7 @@ struct Open {
     waiters: Vec<Waiter>,
     cause: Cause,
     facts: Vec<Fact>,
+    changes: Vec<Change>,
     enforcement: Enforcement,
 }
 
@@ -315,8 +415,186 @@ impl Transactions {
             observed: Observed::default(),
             open: None,
             unheld: !admitted.enforcement.elements.is_empty(),
+            checkpoint: None,
+            checkpoints: 0,
+            stored: Vec::new(),
+            told: Vec::new(),
+            retained: layer::Retained {
+                joined: retained_joins(admitted.profiles.joined()),
+                ..layer::Retained::default()
+            },
             admitted,
         }
+    }
+
+    /// The checkpoints numbered on from `taken`, as many as a restart
+    /// kept were taken before it: a number is never given twice in one
+    /// lineage.
+    pub fn number_checkpoints_from(&mut self, taken: u64) {
+        self.checkpoints = taken;
+        self.retained.checkpoints = taken;
+    }
+
+    /// What a restart keeps of the profiles now.
+    #[must_use]
+    pub fn retained(&self) -> layer::Retained {
+        layer::Retained {
+            joined: retained_joins(self.admitted.profiles.joined()),
+            checkpoint: self
+                .checkpoint
+                .as_ref()
+                .map(|checkpoint| RetainedCheckpoint {
+                    number: checkpoint.number,
+                    joined: retained_joins(checkpoint.before.joined()),
+                }),
+            checkpoints: self.checkpoints,
+        }
+    }
+
+    /// The number of the open checkpoint, and when it expires where its
+    /// transaction has begun, in seconds since 1970.
+    #[must_use]
+    pub fn checkpoint(&self) -> Option<(u64, Option<u64>)> {
+        self.checkpoint
+            .as_ref()
+            .map(|checkpoint| (checkpoint.number, checkpoint.expires))
+    }
+
+    /// What `key`'s profile learnt by being joined, as its station tells it
+    /// (`station`), taken in at once: a fact, which no checkpoint's rollback
+    /// takes back, and which the profiles' directory keeps -- the profile
+    /// as the directory holds it, where it holds one, with what it learnt.
+    /// Whether anything was learnt.
+    pub fn learn(&mut self, key: &Key, station: &station::Profile) -> bool {
+        let Some(learnt) = self.admitted.profiles.learn(key, station).cloned() else {
+            return false;
+        };
+        // Only a wireless profile learns, and none is made for a card: what
+        // learnt is kept in the directory.
+        match &mut self.checkpoint {
+            // What the directory holds is the layer the checkpoint rolls
+            // back to; a profile kept under the checkpoint is not there yet.
+            Some(checkpoint) => {
+                if let Some(held) = checkpoint.before.learn(key, station) {
+                    self.stored.push(Stored::Keep(held.clone()));
+                }
+            }
+            None => self.stored.push(Stored::Keep(learnt)),
+        }
+        true
+    }
+
+    /// The layer of the profiles admitted and waiting, `pending`'s changes
+    /// of the open transaction's and those still pending made.
+    fn profiles_ahead(&self) -> Layer {
+        let mut ahead = self.admitted.profiles.clone();
+        let open = self.open.iter().flat_map(|open| &open.changes);
+        for change in open.chain(&self.pending.changes) {
+            ahead.apply(change.clone());
+        }
+        ahead
+    }
+
+    /// T0 of `changes` to the profiles that `uid` asks, under a checkpoint
+    /// of `rollback` where it names one -- with every change asked before
+    /// and not yet made --: refused whole with why, or admitted to wait for
+    /// its transaction; the number of the checkpoint taken, or of the one
+    /// open they are made under. While a checkpoint is open, only who took
+    /// it changes the profiles, under it, and takes no second; a checkpoint
+    /// of anyone but root lasts [`LONGEST_HOLD`] at most.
+    fn admit_changes(
+        &mut self,
+        changes: &[Change],
+        rollback: Option<Duration>,
+        uid: u32,
+    ) -> Result<Option<u64>, Refusal> {
+        if let Some(open) = &self.checkpoint
+            && (open.taker != uid || rollback.is_some())
+        {
+            return Err(Refusal::Checkpointed(open.number));
+        }
+        let mut ahead = self.profiles_ahead();
+        for change in changes {
+            if let Some(why) = ahead.refusal(change, &self.plan) {
+                return Err(why.into());
+            }
+            ahead.apply(change.clone());
+        }
+        let Some(rollback) = rollback else {
+            // Asked by who took the open checkpoint, the changes are made
+            // under it.
+            return Ok(self.checkpoint.as_ref().map(|open| open.number));
+        };
+        if !(FIRST_ROLLBACK..=LAST_ROLLBACK).contains(&rollback) {
+            return Err(Refusal::Rollback(rollback));
+        }
+        let rollback = if uid == ROOT {
+            rollback
+        } else {
+            rollback.min(LONGEST_HOLD)
+        };
+        // What is not made yet as the checkpoint is taken is made under it:
+        // it rolls back to what was made, which the directory keeps.
+        self.checkpoints += 1;
+        self.checkpoint = Some(Checkpoint {
+            number: self.checkpoints,
+            taker: uid,
+            rollback,
+            expires: None,
+            before: self.admitted.profiles.clone(),
+        });
+        // Its time counts from the transaction that carries it, which a
+        // checkpoint of no change has as well.
+        self.pending.checkpointed = true;
+        Ok(Some(self.checkpoints))
+    }
+
+    /// The open checkpoint `number` confirmed: what changed under it
+    /// written to the profiles' directory, and what is still to be made of
+    /// it written as it is made.
+    fn confirm(&mut self, number: u64, uid: u32) -> Result<(), Refusal> {
+        let checkpoint = self.open_checkpoint(number, Some(uid))?;
+        self.stored
+            .extend(stored(&checkpoint.before, &self.admitted.profiles));
+        self.told.push(format!(
+            "the checkpoint {number} is confirmed, and what changed under it is kept"
+        ));
+        Ok(())
+    }
+
+    /// The open checkpoint `number` rolled back: the profiles to what they
+    /// were as it was taken -- what the directory keeps --, what waits to
+    /// be made of them dropped, and a pass to drive the kernel there; what
+    /// was learnt meanwhile is kept, as it was learnt into the layer rolled
+    /// back to as well. `by` is the uid that asked, none for the service's
+    /// own expiry.
+    fn roll_back(&mut self, number: u64, by: Option<u32>, why: &str) -> Result<(), Refusal> {
+        let checkpoint = self.open_checkpoint(number, by)?;
+        self.admitted.profiles = checkpoint.before;
+        self.pending.changes.clear();
+        if let Some(open) = &mut self.open {
+            open.changes.clear();
+        }
+        self.told
+            .push(format!("the checkpoint {number} is rolled back: {why}"));
+        Ok(())
+    }
+
+    /// The open checkpoint `number`, taken away, where `by` -- the uid
+    /// that asks, none for the service itself -- took it or is root.
+    fn open_checkpoint(&mut self, number: u64, by: Option<u32>) -> Result<Checkpoint, Refusal> {
+        let Some(open) = self
+            .checkpoint
+            .as_ref()
+            .filter(|open| open.number == number)
+        else {
+            return Err(Refusal::NoCheckpoint(number));
+        };
+        if by.is_some_and(|uid| uid != ROOT && uid != open.taker) {
+            return Err(Refusal::NotTaken(number));
+        }
+        self.pending.checkpointed = true;
+        self.checkpoint.take().ok_or(Refusal::NoCheckpoint(number))
     }
 
     /// The layers admitted.
@@ -332,13 +610,17 @@ impl Transactions {
     }
 
     /// Whether anything waits: a call, a barrier, a hold-down, a call
-    /// answered once the firewall's writer acknowledges it.
+    /// answered once the firewall's writer acknowledges it, a write of the
+    /// profiles' directory or a word for the journal still to be handed on
+    /// -- what a profile learnt, between two transactions.
     #[must_use]
     pub fn busy(&self) -> bool {
         !self.pending.is_empty()
             || self.barrier.is_some()
             || self.open.is_some()
             || !self.unacknowledged.is_empty()
+            || !self.stored.is_empty()
+            || !self.told.is_empty()
     }
 
     /// When the next advance is due by time alone: a barrier's deadline, a
@@ -373,8 +655,15 @@ impl Transactions {
             .iter()
             .filter(|((network, address), _)| !self.renewing(&served_lease_key(network, *address)))
             .map(|(_, served)| served.expires);
+        // A checkpoint's time runs out whatever else waits: its rollback
+        // loosens nothing the plan declares.
+        let checkpoint = self
+            .checkpoint
+            .as_ref()
+            .and_then(|checkpoint| checkpoint.expires);
         let expiring = served
             .chain(elements)
+            .chain(checkpoint)
             .min()
             .map(|expires| now + Duration::from_secs(expires.saturating_sub(wall)));
         [barrier, held, expiring].into_iter().flatten().min()
@@ -408,7 +697,7 @@ impl Transactions {
             applied(&mut facts, fact);
         }
         facts.leases.remove(network);
-        intended(&self.plan, &facts)
+        intended(&self.plan, &self.admitted.profiles, &facts)
             .addresses
             .into_iter()
             .map(|address| (address.link, address.local))
@@ -504,18 +793,24 @@ impl Transactions {
 
     /// T0: `asked` held to the layers it changes and admitted to wait for
     /// its transaction -- coalesced, one value per object -- or refused
-    /// whole, with why.
+    /// whole, with why; the number of the checkpoint its changes of the
+    /// profiles are made under, where they are: the one it took, or the
+    /// one open as it was asked.
     ///
     /// # Errors
     ///
     /// Why it is refused; nothing of it waits.
-    pub fn admit(&mut self, asked: Asked) -> Result<(), Refusal> {
+    pub fn admit(&mut self, asked: Asked) -> Result<Option<u64>, Refusal> {
+        let mut taken = None;
         let cause = (CauseKind::Fact, asked.who.clone());
         let waiter = Waiter {
             caller: asked.caller,
             facts: match &asked.asking {
                 Asking::Facts(facts) => facts.iter().map(key).collect(),
-                Asking::Elements(_) => Vec::new(),
+                Asking::Elements(_)
+                | Asking::Profiles { .. }
+                | Asking::Confirm(_)
+                | Asking::RollBack(_) => Vec::new(),
             },
             enforcement: matches!(asked.asking, Asking::Elements(_)),
         };
@@ -565,11 +860,30 @@ impl Transactions {
                     .causes
                     .insert((CauseKind::Request, asked.who.clone()));
             }
+            Asking::Profiles { changes, rollback } => {
+                taken = self.admit_changes(&changes, rollback, asked.uid)?;
+                self.pending.changes.extend(changes);
+                self.pending
+                    .causes
+                    .insert((CauseKind::Request, asked.who.clone()));
+            }
+            Asking::Confirm(number) => {
+                self.confirm(number, asked.uid)?;
+                self.pending
+                    .causes
+                    .insert((CauseKind::Request, asked.who.clone()));
+            }
+            Asking::RollBack(number) => {
+                self.roll_back(number, Some(asked.uid), "asked")?;
+                self.pending
+                    .causes
+                    .insert((CauseKind::Request, asked.who.clone()));
+            }
         }
         if !asked.oneway {
             self.pending.waiters.push(waiter);
         }
-        Ok(())
+        Ok(taken)
     }
 
     /// What is expired at `wall`, seconds since 1970, made to wait for its
@@ -609,6 +923,16 @@ impl Transactions {
                 waiting.insert(fact);
                 expired = true;
             }
+        }
+        let unconfirmed = self
+            .checkpoint
+            .as_ref()
+            .filter(|checkpoint| checkpoint.expires.is_some_and(|expires| expires <= wall))
+            .map(|checkpoint| checkpoint.number);
+        if let Some(number) = unconfirmed {
+            // The number is the open checkpoint's: the rollback is made.
+            let _ = self.roll_back(number, None, "it was not confirmed within its time");
+            expired = true;
         }
         if expired {
             self.pending
@@ -673,7 +997,7 @@ impl Transactions {
         wall: u64,
         outcome: &str,
     ) -> Option<Delta> {
-        let intended = intended(&self.plan, facts);
+        let intended = intended(&self.plan, &self.admitted.profiles, facts);
         model.commit(
             &objects(
                 &self.plan,
@@ -699,6 +1023,36 @@ impl Transactions {
     /// Where the kernel could not be read: what was admitted stays
     /// admitted, and the next advance makes the pass again.
     pub fn advance(
+        &mut self,
+        kernel: &mut dyn Kernel,
+        model: &mut Model,
+        acknowledged: Option<u64>,
+        (now, wall): (Instant, u64),
+        look: Option<CauseKind>,
+    ) -> Result<Advanced, Stopped> {
+        let advanced = self.advance_layers(kernel, model, acknowledged, (now, wall), look);
+        let handed = |advanced: &mut Advanced, transactions: &mut Self| {
+            advanced.stored.append(&mut transactions.stored);
+            advanced.told.append(&mut transactions.told);
+            let retained = transactions.retained();
+            advanced.retained = retained != transactions.retained;
+            transactions.retained = retained;
+        };
+        match advanced {
+            Ok(mut advanced) => {
+                handed(&mut advanced, self);
+                Ok(advanced)
+            }
+            Err(mut stopped) => {
+                handed(&mut stopped.advanced, self);
+                Err(stopped)
+            }
+        }
+    }
+
+    /// [`Transactions::advance`], but for what is handed on of the
+    /// profiles.
+    fn advance_layers(
         &mut self,
         kernel: &mut dyn Kernel,
         model: &mut Model,
@@ -804,8 +1158,20 @@ impl Transactions {
         advanced: &mut Advanced,
     ) {
         let ready = self.ready_facts(now);
-        if ready.is_empty() && self.pending.elements.is_empty() && !withdrew {
+        if ready.is_empty()
+            && self.pending.elements.is_empty()
+            && self.pending.changes.is_empty()
+            && !self.pending.checkpointed
+            && !withdrew
+        {
             return;
+        }
+        self.pending.checkpointed = false;
+        // A checkpoint's time counts from the transaction that carries it.
+        if let Some(checkpoint) = &mut self.checkpoint {
+            checkpoint
+                .expires
+                .get_or_insert(wall.saturating_add(checkpoint.rollback.as_secs()));
         }
         let cause = cause_of(&self.pending.causes);
         let enforcement = Self::enforced(
@@ -871,6 +1237,7 @@ impl Transactions {
             waiters,
             cause,
             facts: ready,
+            changes: std::mem::take(&mut self.pending.changes),
             enforcement,
         });
     }
@@ -890,6 +1257,19 @@ impl Transactions {
         // could not be read for leaves the transaction open as it was.
         for fact in &open.facts {
             applied(&mut self.admitted.facts, fact);
+        }
+        // The profiles' changes, made once: what the directory is to keep
+        // of them written at once where no checkpoint is open, and when it
+        // is confirmed where one is.
+        let mut open = open;
+        if !open.changes.is_empty() {
+            let before = self.admitted.profiles.clone();
+            for change in std::mem::take(&mut open.changes) {
+                self.admitted.profiles.apply(change);
+            }
+            if self.checkpoint.is_none() {
+                self.stored.extend(stored(&before, &self.admitted.profiles));
+            }
         }
         let pass = match self.pass(kernel) {
             Ok(pass) => pass,
@@ -1000,9 +1380,22 @@ impl Transactions {
         advanced.answered.extend(held);
     }
 
-    /// A pass towards the intended state of the facts admitted.
+    /// A pass towards the intended state of the layers admitted; where
+    /// what it found of the cards the plan does not declare changes what
+    /// the layers intend -- a card come or gone, a carrier come and its
+    /// card joined by itself --, one more, towards what they intend now.
     fn pass(&mut self, kernel: &mut dyn Kernel) -> Result<Pass, Error> {
-        let intended = intended(&self.plan, &self.admitted.facts);
+        let mut pass = self.pass_once(kernel)?;
+        if self.cards_seen(&pass.observed) {
+            pass = self.pass_once(kernel)?;
+            self.cards_seen(&pass.observed);
+        }
+        Ok(pass)
+    }
+
+    /// One pass towards the intended state of the layers admitted.
+    fn pass_once(&mut self, kernel: &mut dyn Kernel) -> Result<Pass, Error> {
+        let intended = intended(&self.plan, &self.admitted.profiles, &self.admitted.facts);
         let pass = self.reconciler.pass(kernel, &intended)?;
         self.observed = pass.observed.clone();
         Ok(pass)
@@ -1012,6 +1405,42 @@ impl Transactions {
     /// reconciler ([`Reconciler::heard`]).
     pub fn heard(&mut self, downs: BTreeSet<u32>) {
         self.reconciler.heard(downs);
+    }
+
+    /// On a machine where persons sit, the cards the plan does not declare,
+    /// as `observed` has them, taken in as facts, and each with a carrier
+    /// and nothing joined on it joined by itself; whether the layers intend
+    /// anything else since.
+    fn cards_seen(&mut self, observed: &Observed) -> bool {
+        if !self.admitted.profiles.seated() {
+            return false;
+        }
+        let cards = cards(&self.plan, observed, self.contained);
+        let before = (
+            self.admitted
+                .facts
+                .cards
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>(),
+            self.admitted.profiles.joined().clone(),
+        );
+        self.admitted.facts.cards = cards;
+        let told = self
+            .admitted
+            .profiles
+            .autoconnect(&self.admitted.facts.cards);
+        self.told.extend(told);
+        let after = (
+            self.admitted
+                .facts
+                .cards
+                .keys()
+                .cloned()
+                .collect::<Vec<_>>(),
+            self.admitted.profiles.joined().clone(),
+        );
+        before != after
     }
 
     /// Whether the reconciler has adopted what the kernel has.
@@ -1025,6 +1454,37 @@ impl Transactions {
     pub fn contained(&self) -> bool {
         self.contained
     }
+}
+
+/// The cards `observed` has that `plan` does not declare, whether each is
+/// wireless and whether it has a carrier: a device a driver made, wired or
+/// wireless, or -- where the machine runs in a container -- the end of a
+/// virtual wire pair; never the loopback.
+fn cards(plan: &Plan, observed: &Observed, contained: bool) -> BTreeMap<InterfaceName, Card> {
+    observed
+        .links
+        .iter()
+        .filter(|link| match link.kind {
+            KernelKind::Device | KernelKind::Wireless => true,
+            KernelKind::Veth => contained,
+            _ => false,
+        })
+        .filter(|link| {
+            plan.links
+                .iter()
+                .all(|declared| declared.name.word() != link.name)
+        })
+        .filter_map(|link| {
+            let name = InterfaceName::try_from(link.name.clone()).ok()?;
+            Some((
+                name,
+                Card {
+                    wireless: link.kind == KernelKind::Wireless,
+                    carrier: link.carrier == Some(true),
+                },
+            ))
+        })
+        .collect()
 }
 
 /// What came of `pass`, in words.
