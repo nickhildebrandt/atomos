@@ -180,7 +180,8 @@ pub struct Settings {
     pub cycles: Option<u32>,
     /// How long to measure, in seconds: a sleep, an idle or a load.
     pub seconds: Option<u32>,
-    /// How many samples to take: injected inputs, or an animation's runs.
+    /// How many samples to take: an animation's runs, or the most
+    /// injected inputs a latency claim takes before its samples decide it.
     pub samples: Option<u32>,
 }
 

@@ -10,6 +10,7 @@
 //! that a change to the judgement is seen against real hardware's frames
 //! (M22.31, M22.102).
 
+use atomos_frametrace::frames;
 use atomos_frametrace::latency::{self, Unmet};
 use atomos_frametrace::marker::Input;
 use atomos_frametrace::run::{self, Settings, Verdict};
@@ -40,13 +41,44 @@ fn measured_there(name: &str) -> Vec<i64> {
         .collect()
 }
 
+/// The 99th percentile of `sorted`, in whole nanoseconds, by Hyndman and
+/// Fan's eighth definition worked here apart from the crate that computes
+/// it: the position `(n + 1/3) 0.99 + 1/3`, between the values on either
+/// side.
+fn eighth_p99(sorted: &[i64]) -> i64 {
+    let count = u32::try_from(sorted.len()).expect("a few hundred blanks");
+    let position = (f64::from(count) + 1.0 / 3.0) * 0.99 + 1.0 / 3.0;
+    let below = (1..=sorted.len())
+        .rev()
+        .find(|rank| f64::from(u32::try_from(*rank).expect("small")) <= position)
+        .expect("a rank");
+    let share = position - f64::from(u32::try_from(below).expect("small"));
+    let low = sorted[below - 1];
+    let high = sorted.get(below).copied().unwrap_or(low);
+    let low = f64::from(i32::try_from(low).expect("microseconds of lateness"));
+    let high = f64::from(i32::try_from(high).expect("microseconds of lateness"));
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "microseconds of lateness, a whole number far within i64"
+    )]
+    let whole = (low + share * (high - low)).round() as i64;
+    whole
+}
+
+/// Verifies: FL-8, FL-22. Technique: scenario, real hardware's traces.
+/// Oracle: what the laptop's records said -- each latency, the blanks'
+/// period, and how late the vblank handlers ran at the 99th percentile,
+/// which the records of 2026-12-23 said by the nearest rank (the 99th of
+/// 100 values in order); read again, the trace holds the same lateness,
+/// and the 99th percentile is said by the one definition (decision 0343).
+/// The touchpad's trace holds an even count of periods, 102, whose middle
+/// two are 16,655,767 ns, which the record said, and 16,655,784 ns: their
+/// mean is now its refresh, read from the trace's blanks by hand.
 #[test]
 fn each_motion_s_latency_is_what_the_laptop_measured() {
-    // What the claims' records said on the laptop: the blanks' period and
-    // how late their handlers ran at the 99th percentile.
-    for (name, refresh_ns, handler_p99_ns) in [
+    for (name, refresh_ns, nearest_rank_p99_ns) in [
         ("pointer-motion-100", 16_655_787, 75_612),
-        ("touchpad-motion-100", 16_655_767, 86_441),
+        ("touchpad-motion-100", 16_655_776, 86_441),
     ] {
         let measured = latency::measured(&traced(name), Input::Motion)
             .unwrap_or_else(|refused| panic!("{name}: {}", atomos_error::said(&refused)));
@@ -55,7 +87,19 @@ fn each_motion_s_latency_is_what_the_laptop_measured() {
         assert_eq!(measured.samples_ns, there, "{name}");
         assert_eq!(measured.unanswered, 0, "{name}");
         assert_eq!(measured.refresh_ns, Some(refresh_ns), "{name}");
-        assert_eq!(measured.handler_p99_ns, Some(handler_p99_ns), "{name}");
+        let mut lateness = frames::output(&traced(name))
+            .unwrap_or_else(|refused| panic!("{name}: {}", atomos_error::said(&refused)))
+            .handler_lateness_ns();
+        lateness.sort_unstable();
+        let rank = (lateness.len() * 99).div_ceil(100);
+        assert_eq!(lateness[rank - 1], nearest_rank_p99_ns, "{name}");
+        let mut pooled = latency::Pooled::new(Input::Motion);
+        assert_eq!(pooled.take(&measured), [], "{name}");
+        assert_eq!(
+            pooled.handler_p99_ns(),
+            Some(eighth_p99(&lateness)),
+            "{name}"
+        );
         // The compositor draws the pointer into the frame: every motion
         // latched a new frame, which the claim, its idle baseline idle,
         // takes as the motion's own answer.
