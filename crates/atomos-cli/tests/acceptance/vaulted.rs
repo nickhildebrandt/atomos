@@ -35,6 +35,10 @@ pub(crate) fn vaulted_office() -> Card {
     card("52:54:00:00:03:02", Some(0x11), user_network())
 }
 
+/// The password of the account its provider lets in: what the test puts in
+/// its vault, and what a capture of the line is searched for.
+pub(crate) const ISP_PASSWORD: &str = "the ISP's password";
+
 /// The provider its PPPoE session dials: the account the fixture names, and
 /// the password the test puts in its vault -- the only ones it lets in, by
 /// `proof` first.
@@ -43,7 +47,7 @@ pub(crate) fn its_provider(at: &Path, proof: Proof) -> Concentrator {
         at,
         Terms {
             account: "atomos".to_owned(),
-            password: atomos_secret::SecretBox::new(Box::from(&b"the ISP's password"[..])),
+            password: atomos_secret::SecretBox::new(Box::from(ISP_PASSWORD.as_bytes())),
             proof,
             beyond: false,
         },
