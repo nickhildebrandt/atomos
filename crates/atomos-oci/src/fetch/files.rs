@@ -97,7 +97,7 @@ fn beside(wanted: &Wanted, ending: &str) -> PathBuf {
 /// through a link, and marked as written now: a partial file a build goes
 /// on with is a day old to no collection.
 pub(super) fn created(path: &Path, truncated: bool) -> Result<File, Error> {
-    let mut flags = OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW | OFlags::CLOEXEC;
+    let mut flags = OFlags::RDWR | OFlags::CREATE | OFlags::NOFOLLOW;
     if truncated {
         flags |= OFlags::TRUNC;
     }
@@ -114,13 +114,9 @@ pub(super) fn created(path: &Path, truncated: bool) -> Result<File, Error> {
 
 /// The file at `path`, to be read, never through a link.
 fn read_only(path: &Path) -> Option<File> {
-    atomos_syscall::fs::open(
-        path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    )
-    .map(File::from)
-    .ok()
+    atomos_syscall::fs::open(path, OFlags::RDONLY | OFlags::NOFOLLOW, Mode::empty())
+        .map(File::from)
+        .ok()
 }
 
 /// The file `file`, at `path`, hashed as it is on disk -- its first

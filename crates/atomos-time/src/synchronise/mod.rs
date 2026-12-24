@@ -798,7 +798,7 @@ impl Synchroniser {
         ) else {
             return;
         };
-        if received.came > received.length {
+        if received.data_cut {
             return;
         }
         let arrived = received.time.map_or_else(wall_clock, timestamp);

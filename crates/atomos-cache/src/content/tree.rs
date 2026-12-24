@@ -45,6 +45,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cryptography::digest::Sha256;
 use atomos_syscall::fs::{self, AtFlags, CWD, Dir, FileType, Mode, OFlags, Stat, Timestamps};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall::time::Timespec;
 
 use super::Digest;
@@ -439,7 +440,7 @@ impl Tree {
         }
         let opened = atomos_syscall::fs::open(
             root,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
             Mode::empty(),
         )
         .map_err(said(root))?;
@@ -589,7 +590,7 @@ fn written(at: &Path, content: &mut impl Read, length: u64) -> Result<Option<Dig
     let file = std::fs::File::from(
         atomos_syscall::fs::open(
             at,
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
             Mode::from_raw_mode(0o600),
         )
         .map_err(said(at))?,
@@ -739,6 +740,7 @@ impl Walk<'_> {
     ) -> Result<(), Refused> {
         let at = path.map_or_else(|| self.root.to_path_buf(), |path| path.below(self.root));
         let mut names = Dir::read_from(opened)
+            .map_err(Unreadable::Kernel)
             .and_then(|entries| {
                 entries
                     .map(|entry| entry.map(|entry| entry.file_name().to_bytes().to_vec()))
@@ -789,7 +791,7 @@ impl Walk<'_> {
                 let directory = fs::openat(
                     opened,
                     name,
-                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
                     Mode::empty(),
                 )
                 .map_err(said(&at))?;
@@ -811,7 +813,7 @@ impl Walk<'_> {
                     fs::openat(
                         opened,
                         name,
-                        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
                         Mode::empty(),
                     )
                     .map_err(said(&at))?,

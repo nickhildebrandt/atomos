@@ -47,11 +47,7 @@ impl PseudoTerminal {
 /// What the kernel answered: `ENOENT` where there is no multiplexer, and
 /// `ENOSPC` where every pseudo-terminal is taken.
 pub fn open() -> Result<PseudoTerminal, Errno> {
-    let controller = crate::fs::open(
-        MULTIPLEXER,
-        OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
+    let controller = crate::fs::open(MULTIPLEXER, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?;
     raw::pseudo_terminal::set_pseudo_terminal_lock(controller.as_fd(), false)?;
     let number = raw::pseudo_terminal::pseudo_terminal_number(controller.as_fd())?;
     Ok(PseudoTerminal { controller, number })
@@ -97,7 +93,7 @@ mod tests {
         let refused = std::fs::File::open(terminal.path()).expect_err("locked");
         assert_eq!(refused.raw_os_error(), Some(libc::EIO));
         let file = std::fs::File::open("/proc/self/status").expect("a file");
-        let not = Errno::from_raw_os_error(libc::ENOTTY);
+        let not = Errno::NOTTY;
         assert_eq!(
             crate::raw::pseudo_terminal::pseudo_terminal_number(std::os::fd::AsFd::as_fd(&file)),
             Err(not)

@@ -1333,7 +1333,7 @@ fn filled(home: &OwnedFd, person: &Person, folder: &Path) -> Result<(), Fault> {
         let file = fs::openat(
             &inside,
             &name,
-            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
             Mode::from_bits_truncate(0o644),
         )
         .map_err(Fault::folder(&path, "made"))?;
@@ -1344,7 +1344,7 @@ fn filled(home: &OwnedFd, person: &Person, folder: &Path) -> Result<(), Fault> {
 /// The flags a folder is opened by: for reading names in, and never
 /// through a symbolic link.
 fn opened_folder() -> OFlags {
-    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC
+    OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW
 }
 
 /// `person`'s home, opened beneath `machine`'s root with no symbolic link

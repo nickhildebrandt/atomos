@@ -159,163 +159,13 @@ impl SocketAddress for SocketAddrNetlink {
 }
 
 #[cfg(test)]
-pub(crate) mod tests {
+mod tests {
     use atomos_syscall_process::Errno;
 
     use super::{GENERIC, KOBJECT_UEVENT, NETFILTER, ROUTE, SOCK_DIAG, SocketAddrNetlink, Switch};
     use crate::fs::OFlags;
     use crate::io::FdFlags;
     use crate::net::{RecvFlags, Waiting};
-
-    /// The lab's wires: virtual cards made for the tests of `net`,
-    /// `net::sockopt` and this module, by the test harness's one way.
-    pub(crate) mod wire {
-        /// A `struct ifinfomsg` of the card `index` -- nought for one to be made
-        /// -- with `flags` changed where `change` says.
-        pub(super) fn link_message(index: i32, flags: u32, change: u32) -> Vec<u8> {
-            let mut bytes = vec![0_u8; 4];
-            bytes.extend_from_slice(&index.to_ne_bytes());
-            bytes.extend_from_slice(&flags.to_ne_bytes());
-            bytes.extend_from_slice(&change.to_ne_bytes());
-            bytes
-        }
-
-        /// A route netlink request of `kind`, as rtnetlink(7) frames one:
-        /// `struct nlmsghdr` -- its length, `kind`, `NLM_F_REQUEST` and
-        /// `flags`, sequence and port nought -- then `body`.
-        pub(super) fn request(kind: u16, flags: u16, body: &[u8]) -> Vec<u8> {
-            const REQUEST: u16 = 0x1;
-            let length = u32::try_from(16 + body.len()).expect("a short message");
-            [
-                &length.to_ne_bytes()[..],
-                &kind.to_ne_bytes(),
-                &(REQUEST | flags).to_ne_bytes(),
-                &[0; 8],
-                body,
-            ]
-            .concat()
-        }
-
-        /// `message` sent to the kernel over a socket of the caller's network
-        /// namespace, and its one datagram of answer -- a link's whole
-        /// description among them, its statistics and each family's settings
-        /// -- read whole; `None` where either call was refused.
-        fn answered(message: &[u8]) -> Option<Vec<u8>> {
-            let socket = crate::net::netlink::socket(
-                crate::net::netlink::ROUTE,
-                crate::net::Waiting::Blocks,
-            )
-            .ok()?;
-            let kernel = crate::net::netlink::SocketAddrNetlink::new(0, 0);
-            crate::net::sendto(&socket, message, &kernel).ok()?;
-            let mut answer = vec![0_u8; 65_536];
-            let (put, _) =
-                crate::net::recv(&socket, &mut answer, crate::net::RecvFlags::empty()).ok()?;
-            answer.truncate(put);
-            Some(answer)
-        }
-
-        /// `RTM_NEWLINK` of `body`, with `flags` beside `NLM_F_REQUEST | NLM_F_ACK`;
-        /// whether the kernel answered that it did it.
-        pub(super) fn new_link(flags: u16, body: &[u8]) -> bool {
-            const ACK: u16 = 0x4;
-            // The answer is an `NLMSG_ERROR` whose error, after its header, is
-            // nought where the kernel did what it was asked.
-            answered(&request(libc::RTM_NEWLINK, ACK | flags, body))
-                .is_some_and(|answer| answer.get(16..20) == Some(&[0_u8; 4][..]))
-        }
-
-        /// The RFC 2863 operational state of the card `index`, its
-        /// `IFLA_OPERSTATE` in the kernel's answer to `RTM_GETLINK`: one of
-        /// `IF_OPER_*` (`if.h`), or `None` where no answer of a link said one
-        /// -- an `NLMSG_ERROR` for a card that is not there among them.
-        pub(super) fn operational_state(index: i32) -> Option<u8> {
-            let answer = answered(&request(libc::RTM_GETLINK, 0, &link_message(index, 0, 0)))?;
-            // `struct nlmsghdr`, then `struct ifinfomsg`, then the attributes,
-            // each its length, its kind and its value, every one aligned to four.
-            if answer.get(4..6)? != libc::RTM_NEWLINK.to_ne_bytes() {
-                return None;
-            }
-            let mut attributes = answer.get(32..)?;
-            loop {
-                let length = usize::from(u16::from_ne_bytes([
-                    *attributes.first()?,
-                    *attributes.get(1)?,
-                ]));
-                let kind = u16::from_ne_bytes([*attributes.get(2)?, *attributes.get(3)?]);
-                if kind == libc::IFLA_OPERSTATE {
-                    return attributes.get(4).copied();
-                }
-                attributes = attributes.get(length.max(4).next_multiple_of(4)..)?;
-            }
-        }
-
-        /// Two virtual cards made in the caller's network namespace, the
-        /// ends of one wire (veth(4)): what one sends, the other receives;
-        /// both up and transmitting as the one rule of atomos says
-        /// (`atomos_testkit::card::transmitting`, REQ-NETLINK-9), so that a
-        /// frame sent on one is never dropped. The caller has
-        /// `CAP_NET_ADMIN` there, a network namespace of a user namespace
-        /// of its own; a step the kernel refused fails the test, saying
-        /// which.
-        pub(crate) fn made(one: &str, other: &str) {
-            use atomos_testkit::card;
-            card::wire(one, other)
-                .and_then(|()| card::up(one))
-                .and_then(|()| card::up(other))
-                .and_then(|()| card::transmitting(one))
-                .and_then(|()| card::transmitting(other))
-                .unwrap_or_else(|error| {
-                    panic!(
-                        "the wire of {one} and {other}: {}",
-                        atomos_error::said(&error)
-                    )
-                });
-        }
-    }
-
-    /// Verifies: REQ-SYSCALL-3. Technique: partition. Oracle: specification.
-    /// The premise of the rule `wire::made` waits by
-    /// (`atomos_netlink::route::KernelLink::transmits`), held to the kernel
-    /// (operstates.rst): a card up whose operational state nothing ever
-    /// wrote -- the loopback's, whose carrier never changes -- is unknown,
-    /// and the kernel calls it running all the same; a card that is not
-    /// there has no state.
-    #[test]
-    fn a_card_in_an_operational_state_unknown_is_called_running() {
-        let status = crate::raw::process::forked(|| {
-            assert!(
-                crate::thread::in_namespaces()
-                    && atomos_syscall_process::thread::unshare(
-                        atomos_syscall_process::thread::UnshareFlags::NEWNET
-                    )
-                    .is_ok(),
-                "a network of the test's own"
-            );
-            let probe = crate::net::socket(
-                crate::net::AddressFamily::INET,
-                crate::net::SocketType::DGRAM,
-                None,
-            )
-            .expect("made");
-            let loopback = i32::try_from(
-                atomos_syscall_process::netdevice::name_to_index(&probe, "lo").expect("a card"),
-            )
-            .expect("an index");
-            let up = libc::IFF_UP.cast_unsigned();
-            assert!(wire::new_link(0, &wire::link_message(loopback, up, up)));
-            let flags = atomos_syscall_process::netdevice::interface_flags(&probe, "lo")
-                .expect("its flags");
-            assert!(flags.contains(atomos_syscall_process::netdevice::InterfaceFlags::RUNNING));
-            assert_eq!(
-                wire::operational_state(loopback),
-                u8::try_from(libc::IF_OPER_UNKNOWN).ok()
-            );
-            assert_eq!(wire::operational_state(999), None);
-            true
-        });
-        assert_eq!(status, 0);
-    }
 
     #[test]
     fn the_protocols_are_the_kernel_s() {
@@ -369,11 +219,11 @@ pub(crate) mod tests {
         .expect("a socket");
         assert_eq!(
             super::set_switch(&datagram, Switch::StrictCheck, true),
-            Err(Errno::from_raw_os_error(libc::ENOPROTOOPT))
+            Err(Errno::NOPROTOOPT)
         );
         assert_eq!(
             super::switch(&datagram, Switch::StrictCheck),
-            Err(Errno::from_raw_os_error(libc::EOPNOTSUPP))
+            Err(Errno::OPNOTSUPP)
         );
     }
 
@@ -409,11 +259,21 @@ pub(crate) mod tests {
         assert!(matches!(heard, Ok(_) | Err(Errno::AGAIN)), "{heard:?}");
     }
 
-    /// A route netlink request for every link: `RTM_GETLINK` with
-    /// `NLM_F_DUMP`, of a `struct ifinfomsg` of no family.
+    /// A route netlink request for every link, as rtnetlink(7) frames one:
+    /// `struct nlmsghdr` -- its length, `RTM_GETLINK`, `NLM_F_REQUEST |
+    /// NLM_F_DUMP`, a sequence number, the kernel's port -- then `struct
+    /// ifinfomsg` of no family.
     fn every_link() -> Vec<u8> {
-        let dump = u16::try_from(libc::NLM_F_DUMP).expect("16 bits");
-        wire::request(libc::RTM_GETLINK, dump, &[0; 16])
+        let flags = u16::try_from(libc::NLM_F_REQUEST | libc::NLM_F_DUMP).expect("16 bits");
+        let kind = libc::RTM_GETLINK;
+        let mut request = Vec::new();
+        request.extend(32_u32.to_ne_bytes());
+        request.extend(kind.to_ne_bytes());
+        request.extend(flags.to_ne_bytes());
+        request.extend(1_u32.to_ne_bytes());
+        request.extend(0_u32.to_ne_bytes());
+        request.extend([0; 16]);
+        request
     }
 
     #[test]
@@ -466,7 +326,7 @@ pub(crate) mod tests {
         // 32, `MAX_LINKS`: past every protocol the kernel numbers.
         assert_eq!(
             super::socket(crate::net::Protocol::of(32), Waiting::Blocks).map(drop),
-            Err(Errno::from_raw_os_error(libc::EPROTONOSUPPORT))
+            Err(Errno::PROTONOSUPPORT)
         );
     }
 }

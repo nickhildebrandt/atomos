@@ -17,8 +17,6 @@ bitflags! {
     /// `IN_*` of `inotify_init1(2)`: how the descriptor is made.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct CreateFlags: u32 {
-        /// `IN_CLOEXEC`: closed when the process executes a program.
-        const CLOEXEC = libc::IN_CLOEXEC as u32;
         /// `IN_NONBLOCK`: a read waits for nothing.
         const NONBLOCK = libc::IN_NONBLOCK as u32;
     }
@@ -49,14 +47,15 @@ bitflags! {
     }
 }
 
-/// `inotify_init1(2)`: a descriptor events are read from.
+/// `inotify_init1(2)`: a descriptor events are read from, closed when the process executes a program, whatever `flags` say
+/// (`IN_CLOEXEC`).
 ///
 /// # Errors
 ///
-/// What the kernel answered: [`Errno::from_raw_os_error`] of `EMFILE`
+/// What the kernel answered: [`Errno::MFILE`]
 /// where the user has too many.
 pub fn init(flags: CreateFlags) -> Result<OwnedFd, Errno> {
-    raw::fs::inotify_init1(flags.bits())
+    raw::fs::inotify_init1(flags.bits() | libc::IN_CLOEXEC.cast_unsigned())
 }
 
 /// `inotify_add_watch(2)`: `path` watched for `flags`; the watch's number.
@@ -78,7 +77,7 @@ mod tests {
     #[test]
     fn a_name_made_in_a_watched_directory_is_told() {
         let directory = tempfile::tempdir().expect("a directory");
-        let inotify = super::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("made");
+        let inotify = super::init(CreateFlags::NONBLOCK).expect("made");
         let mut events = [0_u8; 4096];
         // Nothing yet, and the descriptor does not wait.
         assert_eq!(crate::io::read(&inotify, &mut events), Err(Errno::AGAIN));
@@ -119,7 +118,7 @@ mod tests {
     fn every_flag_is_the_kernel_s_bit_for_it() {
         use linux_raw_sys::general as kernel;
         for (ours, theirs) in [
-            (CreateFlags::CLOEXEC.bits(), kernel::IN_CLOEXEC),
+            (libc::IN_CLOEXEC.cast_unsigned(), kernel::IN_CLOEXEC),
             (CreateFlags::NONBLOCK.bits(), kernel::IN_NONBLOCK),
             (WatchFlags::MODIFY.bits(), kernel::IN_MODIFY),
             (WatchFlags::ATTRIB.bits(), kernel::IN_ATTRIB),

@@ -504,10 +504,7 @@ mod tests {
         // What is no socket is said by the kernel's answer.
         let (pipe, mut writer) = std::io::pipe().expect("a pipe");
         writer.write_all(b"x").expect("written");
-        assert_eq!(
-            super::receive(&pipe, &mut buffer),
-            Err(Errno::from_raw_os_error(libc::ENOTSOCK))
-        );
+        assert_eq!(super::receive(&pipe, &mut buffer), Err(Errno::NOTSOCK));
     }
 
     #[test]

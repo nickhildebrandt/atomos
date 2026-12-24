@@ -47,7 +47,11 @@
 //!   length or layout is at stake. Each integer is the callee's to check,
 //!   and one it does not take is answered with an error number, never
 //!   acted on; a descriptor's number is looked up in the process's table,
-//!   and one where nothing is open is answered `EBADF`. Such a call closes
+//!   and one where nothing is open is answered `EBADF`. No integer is one
+//!   the callee reads as an address -- `prctl(PR_SET_MM)`'s, `fcntl`'s
+//!   `F_GETLK`, an `ioctl`'s argument take a pointer as an integer, and
+//!   none of them is such a call: its safe function is typed so that no
+//!   other value than one it names reaches the call. Such a call closes
 //!   or replaces no descriptor, so no `OwnedFd` or `BorrowedFd` is made
 //!   invalid by it: what it changes is state the kernel keeps -- the
 //!   process's mask, session, limits or signals, a descriptor's flags, the
@@ -235,9 +239,14 @@ mod tests {
         // `eventfd(2)`, the event loop's ping (decision 0149, its
         // amendment of 2026-12-21);
         "eventfd",
-        // the descriptor a compositor hands the settings daemon by its
-        // number, marked close-on-exec once taken (decision 0215);
+        // a descriptor the process inherits, once its own flags set
+        // (decision 0215); since the syscallsound block, its
+        // close-on-exec copy, made by a call of the same count;
         "fcntl_setfd",
+        // and, where a take is refused, each handed number marked
+        // close-on-exec, so that no child inherits it (SC-16; the
+        // coordinator's ruling of 2026-12-27 on decision 0215);
+        "fcntl_setfd_number",
         // `UDMABUF_CREATE`, a DMA-BUF of a memfd's pages, as a client
         // without a GPU of its own makes one (roadmap M22.5, decision
         // 0113's amendment of 2026-12-22).
@@ -296,7 +305,7 @@ mod tests {
         // its setting chosen, the kernel's driver let go of it, the
         // device reset, a bulk transfer in and out, and a control
         // transfer out.
-        "USBDEVFS_CLAIMINTERFACE and USBDEVFS_RELEASEINTERFACE",
+        "USBDEVFS_RELEASEINTERFACE",
         "USBDEVFS_SETINTERFACE",
         "USBDEVFS_DISCONNECT_CLAIM",
         "USBDEVFS_RESET",
@@ -408,6 +417,27 @@ mod tests {
         // compositor's frame records' profile (decision 0256's
         // amendment of 2026-12-25, roadmap M22.401).
         "sched_getcpu",
+        // a variable naming an inherited descriptor unset once the
+        // descriptor is taken, on the process's one thread (SC-20; the
+        // syscallsound block, 2026-12-23, decision 0215's amendment).
+        "remove_environment",
+        // the record of what the process was handed at its start,
+        // written before `main` by the program's first initialiser
+        // (SC-21; the syscallsound block's first fix round,
+        // 2026-12-23): its section, the walk of the environment's
+        // vector -- made, read, stepped, its string read --, a
+        // number's flags and status, and the two walks of the tests of
+        // the walk.
+        "preinit_array section",
+        "the walk made",
+        "Variables::new",
+        "an element read",
+        "the walk stepped",
+        "a variable's string",
+        "the number's flags",
+        "the number's status",
+        "a vector walked",
+        "a null vector walked",
     ];
 
     #[test]
@@ -455,14 +485,29 @@ mod tests {
         // taken and `statfs` zeroed, each crate under its own trait.
         let moved_added = ["owned", "Zeroable for statfs"];
         // And gone since the move: the legacy mode set and page flip, which
-        // the atomic commit replaced (decision 0157's amendment); and the
+        // the atomic commit replaced (decision 0157's amendment); the
         // console made the standard streams, `dup2` and `close`, whose one
-        // user, the rescue shell, left the boot image (D-20261224-1352).
+        // user, the rescue shell, left the boot image (D-20261224-1352);
         let removed = [
             "set_crtc",
             "page_flip",
             "dup2_standard",
             "close_standard_streams",
+            // the test helper `forked` -- its fork, its wait, and its kill
+            // and wait of a child that hung -- which ran a test's child in a
+            // fork of the multithreaded test binary, where a lock held at
+            // the fork deadlocked it: replaced by a program of its own, the
+            // `processes` target (the syscallsound block, 2026-12-23).
+            "forked's fork",
+            "forked's waitpid",
+            "forked's kill and waitpid",
+            // and the two helpers its children used to lay out what a
+            // process inherits -- a file placed at a number, every
+            // descriptor above the standard streams closed -- which the
+            // `processes` target's parent now lays out through
+            // pidfd_spawn's file actions.
+            "place_inherited",
+            "close_above_standard_streams",
         ];
         // And Linux-PAM's binding, moved since from atomos-syscall's
         // `raw/pam.rs` into atomos-pam's `raw/`, which the login daemon

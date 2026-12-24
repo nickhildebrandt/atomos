@@ -728,7 +728,7 @@ impl<M: Maker, P: Pace> Timing for Hardware<'_, M, P> {
         // A timer of the clock's own, read once it expired: a sleep's
         // length would end by the timer slack of the thread, an absolute
         // expiry ends at the moment (measurement 0137).
-        let timer = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::CLOEXEC)
+        let timer = time::timerfd_create(TimerfdClockId::Monotonic, TimerfdFlags::empty())
             .map_err(clock("timer"))?;
         time::timerfd_settime(
             &timer,
@@ -754,8 +754,7 @@ impl<M: Maker, P: Pace> Watching for Hardware<'_, M, P> {
     fn watch(&mut self, folder: &Path) -> Result<(), Error> {
         let path = self.machine.path(&folder.to_string_lossy());
         let failed = watched(&path);
-        let inotify =
-            inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).map_err(&failed)?;
+        let inotify = inotify::init(CreateFlags::NONBLOCK).map_err(&failed)?;
         inotify::add_watch(
             &inotify,
             path.as_path(),

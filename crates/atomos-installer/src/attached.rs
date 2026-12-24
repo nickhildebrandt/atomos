@@ -71,7 +71,7 @@ impl Udev {
     ///
     /// Where the kernel watches nothing, or either directory is not there.
     pub fn watching(root: &Path) -> Result<Self, Error> {
-        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)
+        let watch = inotify::init(CreateFlags::NONBLOCK)
             .said("watching for the disks the kernel and udev report")?;
         for (directory, whose) in [
             (root.join(DEV), "the kernel's device nodes"),

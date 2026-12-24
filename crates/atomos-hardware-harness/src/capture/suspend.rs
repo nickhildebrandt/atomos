@@ -145,7 +145,7 @@ impl<S: Sleep> Sleep for Traced<S> {
 fn from_end(machine: &Machine) -> Result<std::fs::File, std::io::Error> {
     let descriptor = atomos_syscall::fs::open(
         machine.path(KERNEL_LOG),
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NONBLOCK,
         Mode::empty(),
     )?;
     let mut log = std::fs::File::from(descriptor);

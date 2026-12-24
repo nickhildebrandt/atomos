@@ -62,7 +62,7 @@ pub fn regular_file(
 
     use atomos_syscall::fs::{Mode, OFlags};
 
-    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC;
+    let flags = OFlags::RDONLY | OFlags::NONBLOCK | OFlags::NOCTTY;
     let flags = match link {
         Link::Followed => flags,
         Link::Refused => flags | OFlags::NOFOLLOW,

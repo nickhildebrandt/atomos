@@ -68,12 +68,13 @@ fn asked(
 
 /// The state of a sync file whose status `status` is not "signalled"
 /// (`1`): nought is a fence still pending, a negative number the error a
-/// fence signalled with.
+/// fence signalled with; one that is no error's number -- above 1, or
+/// below the kernel's lowest -- an I/O error, as [`Errno::last`] reads one.
 fn unsignalled(status: i32) -> State {
     if status == 0 {
         State::Pending
     } else {
-        State::Failed(Errno::from_raw_os_error(status.saturating_neg()))
+        State::Failed(Errno::new(status.saturating_neg()).unwrap_or(Errno::IO))
     }
 }
 
@@ -128,6 +129,12 @@ mod tests {
         assert_eq!(unsignalled(0), State::Pending);
         // `-EIO`, as a driver signals the fence of work a reset cancelled.
         assert_eq!(unsignalled(-5), State::Failed(Errno::IO));
+        // A status no error has: above "signalled", or past the kernel's
+        // highest error number.
+        assert_eq!(unsignalled(2), State::Failed(Errno::IO));
+        assert_eq!(unsignalled(-4096), State::Failed(Errno::IO));
+        assert_eq!(unsignalled(i32::MIN), State::Failed(Errno::IO));
+        assert_eq!(unsignalled(-110), State::Failed(Errno::TIMEDOUT));
         assert_eq!(
             signalled(1, &[fence(1, 7_000), fence(1, 9_000), fence(1, 8_000)]),
             State::Signalled { at_ns: 9_000 },
