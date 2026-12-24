@@ -174,7 +174,7 @@ pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> Ex
     let entered = if arguments.list {
         Ok(())
     } else {
-        entered_holding(resolvers, own)
+        entered(resolvers, own)
     };
     let trials = tests
         .iter()
@@ -191,7 +191,8 @@ pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> Ex
 }
 
 /// The calling process, which has no other thread yet, given a user and a
-/// network namespace of its own, the loopback up with `resolvers` on it,
+/// network namespace of its own, the loopback up with `resolvers` and `own`
+/// on it -- addresses of the machine's own, on which nothing listens --
 /// and each resolver's stand-in listening on port 53 at its address.
 ///
 /// # Errors
@@ -200,18 +201,7 @@ pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> Ex
 /// threads, before anything else is changed; the map of its user or group;
 /// the loopback; an address on it -- one given twice among them -- port
 /// 53 at it, or the capabilities given up.
-pub fn entered(resolvers: &[Resolver]) -> Result<(), Error> {
-    entered_holding(resolvers, &[])
-}
-
-/// As [`entered`], with `own` on the loopback too, beside the resolvers'
-/// addresses: addresses of the machine's own, on which nothing listens.
-///
-/// # Errors
-///
-/// As [`entered`]; an address given twice among the resolvers' and `own`
-/// is refused at its step.
-pub fn entered_holding(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
+pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     let (user, group) = (
         atomos_syscall::process::geteuid().as_raw(),
         atomos_syscall::process::getegid().as_raw(),
@@ -664,7 +654,10 @@ mod tests {
     #[test]
     fn a_process_with_threads_is_given_no_network_and_says_why() {
         // libtest's harness runs this test on a thread of its own.
-        let made = entered(&[Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53)))]);
+        let made = entered(
+            &[Resolver::Silent(IpAddr::V4(Ipv4Addr::new(192, 0, 2, 53)))],
+            &[],
+        );
         assert!(
             matches!(
                 &made,
