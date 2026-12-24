@@ -18,8 +18,10 @@
 //! more than `MAXIMUM_PIXELS`: each decoder reads the header first, and
 //! the size it declares is checked before the pixels are decoded
 //! ([`decode`]). The image is then decoded whole and scaled by the mean of
-//! the box each thumbnail pixel covers, and turned as its Exif orientation
-//! says ([`orientation`]), a JPEG's or a PNG's. An image longer than
+//! the box each thumbnail pixel covers, and turned as its metadata says:
+//! `atomos_metadata`'s `Record::file_orientation`, the one reading of a
+//! photo's orientation (decision 0233), so that a thumbnail turns a photo
+//! as the Image Viewer shows it. An image longer than
 //! `MAXIMUM_IMAGE_BYTES` is refused at the first byte beyond them; one the
 //! decoder refuses -- a truncated one among them -- is corrupt.
 
@@ -35,6 +37,7 @@ use atomos_confinement::system_calls::AllowList;
 use atomos_files_model::thumbnail::{
     Answer, MAXIMUM_IMAGE_BYTES, MAXIMUM_PIXELS, REQUEST_LENGTH, Refusal, Request, Thumbnail,
 };
+use atomos_metadata::Orientation;
 use zune_jpeg::JpegDecoder;
 use zune_jpeg::zune_core::bytestream::ZCursor;
 use zune_jpeg::zune_core::options::DecoderOptions;
@@ -198,10 +201,21 @@ fn made(image: &mut impl Read, size: u32) -> Result<Thumbnail, Refusal> {
 /// [`Refusal::Unsupported`] where `bytes` are no PNG and no JPEG,
 /// [`Refusal::TooManyPixels`] and [`Refusal::Corrupt`] as above.
 pub fn decode(bytes: &[u8], size: u32) -> Result<Thumbnail, Refusal> {
-    match format(bytes).ok_or(Refusal::Unsupported)? {
+    let thumbnail = match format(bytes).ok_or(Refusal::Unsupported)? {
         Format::Png => png(bytes, size),
         Format::Jpeg => jpeg(bytes, size),
-    }
+    }?;
+    Ok(oriented(&thumbnail, orientation(bytes)))
+}
+
+/// The orientation the image `bytes` is shown in: its metadata's, taken by
+/// the one reader of a picture's metadata as the decode helper takes it
+/// (`atomos_metadata::shown`, decision 0233) -- the first valid orientation
+/// of the EXIF's first directory -- and upright where the metadata names
+/// none or does not read.
+#[must_use]
+pub fn orientation(bytes: &[u8]) -> Orientation {
+    atomos_metadata::shown(bytes).file_orientation()
 }
 
 /// The formats the helper decodes.
@@ -234,11 +248,19 @@ fn png(bytes: &[u8], size: u32) -> Result<Thumbnail, Refusal> {
     decoder.set_ignore_iccp_chunk(true);
     let mut reader = decoder.read_info().map_err(|_| Refusal::Corrupt)?;
     let (width, height) = reader.info().size();
-    let turned = reader
+    // A palette of other than whole entries is corrupt: `png` 0.18.1
+    // panics on the one to two bytes left over as it expands the first row
+    // (the decode helper's fuzz target `decode_picture_png` found it,
+    // decision 0247). A palette of more than 256 entries `png` refuses
+    // itself, by its chunk's length.
+    if reader
         .info()
-        .exif_metadata
+        .palette
         .as_deref()
-        .map_or(1, orientation);
+        .is_some_and(|palette| palette.len() % 3 != 0)
+    {
+        return Err(Refusal::Corrupt);
+    }
     let target = fitted(width, height, size).ok_or(Refusal::TooManyPixels)?;
     let length = reader.output_buffer_size().ok_or(Refusal::Corrupt)?;
     let mut pixels = vec![0; length];
@@ -256,7 +278,6 @@ fn png(bytes: &[u8], size: u32) -> Result<Thumbnail, Refusal> {
         },
         target,
     )
-    .map(|thumbnail| oriented(&thumbnail, turned))
 }
 
 /// A JPEG decoded as RGB, strictly: a JPEG whose data ends early or breaks
@@ -270,7 +291,6 @@ fn jpeg(bytes: &[u8], size: u32) -> Result<Thumbnail, Refusal> {
     let mut decoder = JpegDecoder::new_with_options(ZCursor::new(bytes), options);
     decoder.decode_headers().map_err(|_| Refusal::Corrupt)?;
     let info = decoder.info().ok_or(Refusal::Corrupt)?;
-    let turned = decoder.exif().map_or(1, |exif| orientation(exif));
     let (width, height) = (u32::from(info.width), u32::from(info.height));
     let target = fitted(width, height, size).ok_or(Refusal::TooManyPixels)?;
     let pixels = decoder.decode().map_err(|_| Refusal::Corrupt)?;
@@ -284,80 +304,18 @@ fn jpeg(bytes: &[u8], size: u32) -> Result<Thumbnail, Refusal> {
         },
         target,
     )
-    .map(|thumbnail| oriented(&thumbnail, turned))
 }
 
-/// The orientation tag of Exif, TIFF's 0x0112, in the first image file
-/// directory of `tiff` -- the Exif data from its TIFF header on, as a
-/// JPEG's APP1 segment after `Exif\0\0` and a PNG's eXIf chunk hold it:
-/// how the stored pixels are turned to be shown, 1 to 8. Read by a bounded
-/// parser of its own, in either byte order, every read checked against the
-/// length; data that is no TIFF, malformed or without the tag is 1, as it
-/// is stored, never an error.
-#[must_use]
-pub fn orientation(tiff: &[u8]) -> u8 {
-    tagged(tiff)
-        .filter(|turned| (1..=8).contains(turned))
-        .unwrap_or(1)
-}
-
-/// The orientation tag's value in `tiff`, if it is there and is a SHORT.
-fn tagged(tiff: &[u8]) -> Option<u8> {
-    let little = match tiff.get(..2)? {
-        b"II" => true,
-        b"MM" => false,
-        _ => return None,
-    };
-    let bytes = |at: usize| -> Option<[u8; 4]> {
-        let mut four = [0; 4];
-        four.copy_from_slice(tiff.get(at..at.checked_add(4)?)?);
-        Some(four)
-    };
-    let short = |at: usize| -> Option<u16> {
-        let [first, second] = tiff.get(at..at.checked_add(2)?)?.try_into().ok()?;
-        Some(if little {
-            u16::from_le_bytes([first, second])
-        } else {
-            u16::from_be_bytes([first, second])
-        })
-    };
-    let long = |at: usize| -> Option<u32> {
-        let four = bytes(at)?;
-        Some(if little {
-            u32::from_le_bytes(four)
-        } else {
-            u32::from_be_bytes(four)
-        })
-    };
-    if short(2)? != 42 {
-        return None;
-    }
-    let directory = usize::try_from(long(4)?).ok()?;
-    let entries = short(directory)?;
-    for index in 0..usize::from(entries) {
-        let entry = directory.checked_add(2 + index * 12)?;
-        if short(entry)? == 0x0112 {
-            // A SHORT, its value in the first two bytes of the field.
-            return if short(entry + 2)? == 3 {
-                u8::try_from(short(entry + 8)?).ok()
-            } else {
-                None
-            };
-        }
-    }
-    None
-}
-
-/// `thumbnail` turned as Exif's `orientation` says to show it: 2 mirrored
-/// left to right, 3 turned half round, 4 mirrored top to bottom, 5
-/// transposed, 6 turned a quarter clockwise, 7 transversed, 8 a quarter
-/// anticlockwise -- 5 to 8 with width and height swapped -- and 1 as it
-/// is. Turned once it is scaled, so that the work is the thumbnail's size;
-/// the size it was fitted to bounds both sides, so a turned thumbnail fits
-/// as well.
-fn oriented(thumbnail: &Thumbnail, orientation: u8) -> Thumbnail {
+/// `thumbnail` turned as `orientation` says to show it -- EXIF's 2
+/// mirrored left to right, 3 turned half round, 4 mirrored top to bottom,
+/// 5 transposed, 6 turned a quarter clockwise, 7 transversed, 8 a quarter
+/// anticlockwise, 5 to 8 with width and height swapped, and 1 as it is.
+/// Turned once it is scaled, so that the work is the thumbnail's size; the
+/// size it was fitted to bounds both sides, so a turned thumbnail fits as
+/// well.
+fn oriented(thumbnail: &Thumbnail, orientation: Orientation) -> Thumbnail {
     let (wide, high) = (thumbnail.width, thumbnail.height);
-    let (width, height) = if orientation >= 5 {
+    let (width, height) = if orientation.transposes() {
         (high, wide)
     } else {
         (wide, high)
@@ -365,7 +323,7 @@ fn oriented(thumbnail: &Thumbnail, orientation: u8) -> Thumbnail {
     let mut pixels = Vec::with_capacity(thumbnail.pixels.len());
     for y in 0..height {
         for x in 0..width {
-            let (from_x, from_y) = match orientation {
+            let (from_x, from_y) = match orientation.exif() {
                 2 => (wide - 1 - x, y),
                 3 => (wide - 1 - x, high - 1 - y),
                 4 => (x, high - 1 - y),
