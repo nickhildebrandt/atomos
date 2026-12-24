@@ -8,7 +8,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_conformance::{
-    CHANGE_RULES, Change, Day, RULES, Scope, Tree, change_places, check, check_change,
+    CHANGE_RULES, Day, History, RULES, Scope, Step, Tree, change_places, check, check_history,
 };
 
 /// The repository's entries at its root, each named rather than the root,
@@ -177,12 +177,18 @@ fn the_repository_s_lists_break_none_of_their_rules() {
         .into_iter()
         .min()
         .unwrap_or_else(|| Day::from_unix_days(0));
-    let change = Change {
-        base: tree.clone(),
+    let base = Step {
+        name: "the working tree".to_owned(),
         tree,
+    };
+    let history = History {
+        start: Some(base.clone()),
+        base,
+        steps: Vec::new(),
         today,
     };
-    let found: Vec<String> = check_change(CHANGE_RULES, &change)
+    let found: Vec<String> = check_history(CHANGE_RULES, &history)
+        .findings
         .iter()
         .map(ToString::to_string)
         .collect();

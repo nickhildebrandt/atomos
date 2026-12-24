@@ -28,8 +28,8 @@
 //! - **C-QUARANTINE-1** (class P): every row reads and holds decision 0259
 //!   §9's conditions -- its proof (it failed and it passed, two captures),
 //!   its owner, its debt of at most [`HORIZON_DAYS`] days from its entry,
-//!   its signature in its normal form, and its row of the ledger; against
-//!   the base, the ledger only grows and no cause it holds enters again.
+//!   its signature in its normal form, and its row of the ledger; commit
+//!   by commit, the ledger only grows and no cause it held enters again.
 //! - **C-QUARANTINE-2** (class S): no row names a test of security
 //!   ([`GUARDED`]), unless its `Verifies:` trace names requirements all
 //!   outside the security characteristic.
@@ -40,7 +40,7 @@ mod trace;
 use std::collections::BTreeSet;
 
 use crate::lists::{Column, Kind, Row, declared, rows};
-use crate::{Change, ChangeRule, Class, Day, Finding, Tree};
+use crate::{Change, ChangeRule, Class, Compared, Day, Finding, Tree};
 
 /// The quarantine of flaky tests: a list of exceptions, each row a debt.
 pub const LIST: &str = "ci/quarantine.tsv";
@@ -762,6 +762,10 @@ fn is_lane(name: &str) -> bool {
             .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit() || byte == b'-')
 }
 
+/// The commit that introduced the quarantine and its ledger, by its full
+/// hash: the one step judged by no ledger before it.
+const INTRODUCED: &str = "f8a00dccdb62a32fe9b90f7aae41fae6a1f476dd";
+
 /// The rule over the quarantine's proof.
 pub(crate) const PROOF: ChangeRule = ChangeRule {
     id: PROOF_ID,
@@ -769,11 +773,19 @@ pub(crate) const PROOF: ChangeRule = ChangeRule {
     holds: "every row of ci/quarantine.tsv reads and holds decision 0259 §9's conditions: it failed \
             and it passed, two captures prove it, a lane owns it, its debt ends at most seven days \
             after it entered, not later than today, its signature is in its normal form and the \
-            ledger keeps its entry; against the base, the ledger only grows and no cause it holds \
+            ledger keeps its entry; commit by commit, the ledger only grows and no cause it held \
             enters again",
     class: Class::Positive,
     places: &[LIST, LEDGER],
-    check: proven,
+    compared: Some(Compared {
+        subject: LEDGER,
+        places: &[LIST, LEDGER],
+        present: |tree| tree.file(LEDGER).is_some(),
+        reads,
+        introduced: INTRODUCED,
+        grown,
+    }),
+    held: Some(proven),
     breakers: cases::PROOF_BREAKERS,
     passers: cases::PROOF_PASSERS,
 };
@@ -826,7 +838,8 @@ pub(crate) const SECURITY: ChangeRule = ChangeRule {
             trace names requirements of the specification all outside the security characteristic",
     class: Class::Security,
     places: SECURITY_PLACES,
-    check: unguarded,
+    compared: None,
+    held: Some(unguarded),
     breakers: cases::SECURITY_BREAKERS,
     passers: cases::SECURITY_PASSERS,
 };
@@ -876,10 +889,62 @@ fn ledger_cause(row: &Row) -> String {
     cause(krate, target, test, signature)
 }
 
-/// Every place of the change that breaks [`PROOF`].
-fn proven(change: &Change) -> Vec<Finding> {
+/// Whether the file at `path` of `tree` reads as [`PROOF`] reads it: the
+/// ledger as a list of data of its columns, the quarantine without a
+/// wrong row.
+fn reads(tree: &Tree, path: &str) -> bool {
+    text(tree, path).is_some_and(|text| match path {
+        LEDGER => ledger(&text).is_ok(),
+        _ => read_each(&text).1.is_empty(),
+    })
+}
+
+/// The causes of the entries of the quarantine `tree` holds.
+fn entered_causes(tree: &Tree) -> BTreeSet<String> {
+    text(tree, LIST)
+        .map_or_default(|text| read_each(&text).0)
+        .iter()
+        .map(|entry| cause(&entry.krate, &entry.target, &entry.test, &entry.signature))
+        .collect()
+}
+
+/// Every place of the step that breaks [`PROOF`] against the tree before
+/// it: a row of the ledger before gone or changed ([`kept`]), and an entry
+/// for a cause the ledger before holds that the quarantine before had not.
+fn grown(change: &Change<'_>) -> Vec<Finding> {
     let mut found = kept(change);
-    let Some(list) = text(&change.tree, LIST) else {
+    let Some(list) = text(change.tree, LIST) else {
+        return found;
+    };
+    let ledger_before: BTreeSet<String> = text(change.before, LEDGER)
+        .and_then(|text| ledger(&text).ok())
+        .map_or_default(|rows| rows.iter().map(ledger_cause).collect());
+    let entries_before = entered_causes(change.before);
+    for entry in read_each(&list).0 {
+        let cause = cause(&entry.krate, &entry.target, &entry.test, &entry.signature);
+        if ledger_before.contains(&cause) && !entries_before.contains(&cause) {
+            found.push(finding(
+                PROOF_ID,
+                LIST,
+                entry.line,
+                format!(
+                    "{} entered the quarantine for the cause `{}` before, as the ledger before \
+                     says: a test is not entered a second time for the same cause (decision 0259 \
+                     §9) -- mend it at its cause",
+                    entry.test, entry.signature
+                ),
+            ));
+        }
+    }
+    found
+}
+
+/// Every place of the change's last tree, `tree`, that breaks [`PROOF`] on
+/// `today`: a row that does not read or does not hold its conditions, an
+/// entry the ledger lacks, and a cause the ledger holds twice.
+fn proven(tree: &Tree, today: Day) -> Vec<Finding> {
+    let mut found = Vec::new();
+    let Some(list) = text(tree, LIST) else {
         return found;
     };
     let (entries, wrong) = read_each(&list);
@@ -888,7 +953,7 @@ fn proven(change: &Change) -> Vec<Finding> {
             .into_iter()
             .map(|(line, why)| finding(PROOF_ID, LIST, line, why)),
     );
-    let held = match text(&change.tree, LEDGER).map(|text| ledger(&text)) {
+    let held = match text(tree, LEDGER).map(|text| ledger(&text)) {
         Some(Ok(rows)) => Some(rows),
         unread => {
             if !entries.is_empty() {
@@ -923,18 +988,9 @@ fn proven(change: &Change) -> Vec<Finding> {
             }
         }
     }
-    let base_ledger: BTreeSet<String> = text(&change.base, LEDGER)
-        .and_then(|text| ledger(&text).ok())
-        .map_or_default(|rows| rows.iter().map(ledger_cause).collect());
-    let base_entries: BTreeSet<String> = text(&change.base, LIST)
-        .map_or_default(|text| read_each(&text).0)
-        .iter()
-        .map(|entry| cause(&entry.krate, &entry.target, &entry.test, &entry.signature))
-        .collect();
     for entry in &entries {
         let said = |why: String| finding(PROOF_ID, LIST, entry.line, why);
-        found.extend(unproven(entry, change.today).into_iter().map(said));
-        let cause = cause(&entry.krate, &entry.target, &entry.test, &entry.signature);
+        found.extend(unproven(entry, today).into_iter().map(said));
         // Its row of the ledger as it is written: the signature whole.
         let subject = [
             entry.krate.as_str(),
@@ -952,14 +1008,6 @@ fn proven(change: &Change) -> Vec<Finding> {
                  <lane>` -- the ledger keeps every entry, so that no cause enters twice",
                 entry.test,
                 subject.replace('\t', "<TAB>")
-            )));
-        }
-        if base_ledger.contains(&cause) && !base_entries.contains(&cause) {
-            found.push(said(format!(
-                "{} entered the quarantine for the cause `{}` before, as the base's ledger says: a \
-                 test is not entered a second time for the same cause (decision 0259 §9) -- mend \
-                 it at its cause",
-                entry.test, entry.signature
             )));
         }
     }
@@ -1019,13 +1067,13 @@ fn unproven(entry: &Entry, today: Day) -> Vec<String> {
     wrong
 }
 
-/// Every row of the base's ledger the change's has not, each a finding:
-/// the ledger only grows.
-fn kept(change: &Change) -> Vec<Finding> {
-    let Some(Ok(before)) = text(&change.base, LEDGER).map(|text| ledger(&text)) else {
+/// Every row of the ledger before the step the step's has not, each a
+/// finding: the ledger only grows.
+fn kept(change: &Change<'_>) -> Vec<Finding> {
+    let Some(Ok(before)) = text(change.before, LEDGER).map(|text| ledger(&text)) else {
         return Vec::new();
     };
-    let now = text(&change.tree, LEDGER)
+    let now = text(change.tree, LEDGER)
         .and_then(|text| ledger(&text).ok())
         .unwrap_or_default();
     let unlined = |row: &Row| Row {
@@ -1047,9 +1095,9 @@ fn kept(change: &Change) -> Vec<Finding> {
                     LEDGER,
                     was.line,
                     format!(
-                        "the base's row of {}, entered {}, is gone or changed: the ledger only \
-                         grows, so that no cause enters twice -- put the row back as the base \
-                         has it",
+                        "the row of {} entered {} that the ledger before holds is gone or \
+                         changed: the ledger only grows, so that no cause enters twice -- put \
+                         the row back as it was",
                         was.subject
                             .split('\t')
                             .nth(2)
@@ -1062,18 +1110,19 @@ fn kept(change: &Change) -> Vec<Finding> {
         .collect()
 }
 
-/// Every place of the change that breaks [`SECURITY`].
-fn unguarded(change: &Change) -> Vec<Finding> {
-    let Some(list) = text(&change.tree, LIST) else {
+/// Every place of the change's last tree, `tree`, that breaks
+/// [`SECURITY`], on any day.
+fn unguarded(tree: &Tree, _today: Day) -> Vec<Finding> {
+    let Some(list) = text(tree, LIST) else {
         return Vec::new();
     };
-    let requirements = trace::requirements(&change.tree);
+    let requirements = trace::requirements(tree);
     read_each(&list)
         .0
         .iter()
         .filter_map(|entry| {
             let part = guarded(&entry.krate, &entry.target, &entry.test)?;
-            let why = trace::refused(&change.tree, entry, &requirements)?;
+            let why = trace::refused(tree, entry, &requirements)?;
             Some(finding(
                 SECURITY_ID,
                 LIST,

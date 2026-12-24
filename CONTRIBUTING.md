@@ -8108,13 +8108,32 @@ or shows built -- 90 % or more, where a row built and landed waits for
 stage 3 -- and a grant that names no settled question fail. The driver says
 each debt in its last 14 days.
 
-**C-LISTS-2** (class B, stage 1) compares the change with its base: what
-`ATOMOS_AFFECTED_BASE` names; else, on a branch ahead of `develop` -- a
-block's commits, or QA's stack of blocks -- the commit where the two part;
-else `HEAD` where the index has changes, and `HEAD~1` where it has none,
-whatever the working tree holds besides. The base is read from Git's
-objects, as the index is, and a base Git's history gives that names no
-commit -- none yet, or the first one's parent -- is an empty tree.
+**Rules over a change** -- C-LISTS-2, C-QUARANTINE-1 and every rule that
+compares what a change does -- judge the change **commit by commit** from
+its base: what `ATOMOS_AFFECTED_BASE` names; else, on a branch ahead of
+`develop` -- a block's commits, or QA's stack of blocks -- the commit
+where the two part; else `HEAD` where the index has changes, and `HEAD~1`
+where it has none, whatever the working tree holds besides. Each commit
+after the base, along the first parents, that changes a place the rules
+compare, and the index last, is judged against the tree just before it,
+read from Git's objects as the index is -- a merge is one step against its
+first parent, so a line is rebased onto its base, never merged into it --
+(`atomos_conformance::check_history`; archreview-r47 R47-3): a breach a
+commit adds is found though a later commit of the change takes it out, and
+a line of many blocks is judged block by block, not by its sum; what an
+earlier commit took out, or left unread -- a list whose declaration does
+not read, a ledger that does not read as one -- and a later one puts back
+is judged against the base. The owner's grants are read in the **base**,
+never in a commit of the change, and a grant the base's list already cites
+grants nothing more. A tree before a step that holds nothing the rule
+compares -- no declared list of `ci/`, no ledger of the quarantine --
+gives no verdict and fails, but for the one commit that introduced it,
+named in the rule and said as a `NOTE`; at the history's start, a
+repository with no commit before its first, there is nothing to compare.
+The lint's verdict names the base and every step it judged.
+
+**C-LISTS-2** (class B, stage 1) compares each step of the change with
+the tree before it.
 
 Rows are matched by subject, each base row to one row of the change. A
 breach whose subject the base's list has not -- one added, one swapped for
@@ -8133,9 +8152,9 @@ owner's grant beside it: a question settled in the **base's**
 `docs/QUESTIONS.md` -- a question the change writes and settles itself
 grants nothing (§15) -- that names the list by its path, `ci/<name>.tsv`,
 and that the base's list cites on no row: a grant is given for what it
-comes with, and a figure rises by no more than the granted rows rose by. A list the base has not is new as a whole -- a new
+comes with, and a figure rises by no more than the granted rows rose by. A list the tree before has not is new as a whole -- a new
 check lists its breaches as debts (decision 0279 §6) -- and only its grants
-are asked for. A base that declares no list yet compares nothing.
+are asked for.
 
 What a list may do is judged by the **base's** declaration, never by the
 change's alone: a list that declares no longer a figure, a keyed column or
@@ -8174,8 +8193,8 @@ does not read, that is not proven -- failed at least once and less often
 than it ran, two distinct captures -- that has no owner, no debt, an entry
 after today or a last day beyond its seven, a signature not in normal
 form, or no row of the ledger fails; the ledger holds one row a cause;
-and against the base, a ledger row taken away or changed, and a test
-entered a second time for a cause the base's ledger holds -- a cause being
+and commit by commit, a ledger row taken away or changed, and a test
+entered a second time for a cause the ledger before holds -- a cause being
 its file and message without the site's line, so that an edit that moves
 the test makes no new one. **C-QUARANTINE-2** (class S): a test of security is
 never in quarantine -- the vault and its keys, the keyring and the Secret

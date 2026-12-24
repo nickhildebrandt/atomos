@@ -584,7 +584,7 @@ const AFTER_THE_MOVE: [(&str, &str); 2] = [
 pub(super) const BASE_BREAKERS: &[Pair] = &[
     Pair {
         name: "a crate's lines risen across the repository's move",
-        says: "raises the lines of crates/foundation/atomos-alpha from 3 to 4 against the base",
+        says: "raises the lines of crates/foundation/atomos-alpha from 3 to 4 against the tree before",
         base: &BEFORE_THE_MOVE,
         tree: &[
             AFTER_THE_MOVE[0],
@@ -599,14 +599,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a quarantine's last day moved later on its standing grant",
-        says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the base",
+        says: "moves the last day of a from 2026-12-29 to 2026-12-30 against the list before",
         base: &[QUARANTINE, QUARANTINE_GRANTED],
         tree: &[QUARANTINE_LATER, QUARANTINE_GRANTED],
         today: TODAY,
     },
     Pair {
         name: "another list grown by the quarantine's grant its base cites",
-        says: "b.rs is a breach the base's list had not",
+        says: "b.rs is a breach the list before had not",
         base: &[
             (
                 "ci/a.tsv",
@@ -626,14 +626,14 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "the quarantine grown by its grant, settled without naming the list",
-        says: "b is a breach the base's list had not",
+        says: "b is a breach the list before had not",
         base: &[QUARANTINE, QUARANTINE_UNNAMED],
         tree: &[QUARANTINE_GROWN, QUARANTINE_UNNAMED],
         today: TODAY,
     },
     Pair {
         name: "an exception list grown without a grant",
-        says: "b.rs is a breach the base's list had not",
+        says: "b.rs is a breach the list before had not",
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -644,7 +644,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "an exception list grown by a grant its base cites",
-        says: "b.rs is a breach the base's list had not",
+        says: "b.rs is a breach the list before had not",
         base: &[
             (
                 "ci/a.tsv",
@@ -663,7 +663,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "an exception list grown by a grant of another list",
-        says: "b.rs is a breach the base's list had not",
+        says: "b.rs is a breach the list before had not",
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             (
@@ -677,7 +677,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a breach swapped for another, the count kept and the day not",
-        says: "b.rs is a breach the base's list had not",
+        says: "b.rs is a breach the list before had not",
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -687,7 +687,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a row written twice",
-        says: "a.rs is a breach the base's list had not",
+        says: "a.rs is a breach the list before had not",
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -698,7 +698,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a new list standing by a grant of another list",
-        says: "b.rs stands in a list the base has not",
+        says: "b.rs stands in a list the tree before had not",
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             ONE_DEBT,
@@ -743,7 +743,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a debt made a standing exception by a grant its base cites",
-        says: "drops the last day of a.rs, 2027-01-31 on the base",
+        says: "drops the last day of a.rs, 2027-01-31 in the list before",
         base: &[
             (
                 "ci/a.tsv",
@@ -764,7 +764,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a debt made data",
-        says: "drops the last day of a.rs, 2027-01-31 on the base",
+        says: "drops the last day of a.rs, 2027-01-31 in the list before",
         base: &[(
             "ci/a.tsv",
             "# kind: data\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
@@ -777,7 +777,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "an exception list made data",
-        says: "makes a.rs data, which the base's list held as a breach",
+        says: "makes a.rs data, which the list before held as a breach",
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-1\twhy\n",
@@ -790,7 +790,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen in a list of their own",
-        says: "raises the lines of crates/a from 1 to 2 against the base",
+        says: "raises the lines of crates/a from 1 to 2 against the tree before",
         base: &[LINES],
         tree: &[(
             "ci/a.tsv",
@@ -800,7 +800,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen across the gaps and the machines' list",
-        says: "raises the lines of crates/a from 4 to 5 against the base",
+        says: "raises the lines of crates/a from 4 to 5 against the tree before",
         base: &[GAPS, LINES],
         tree: &[
             (
@@ -817,7 +817,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen under a grant its base's list cites",
-        says: "raises the lines of crates/a from 3 to 4 against the base",
+        says: "raises the lines of crates/a from 3 to 4 against the tree before",
         base: &[
             (
                 "ci/coverage-gaps.tsv",
@@ -836,7 +836,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen by more than its granted row carries",
-        says: "raises the lines of crates/a from 3 to 6 against the base, summed over every list that \
+        says: "raises the lines of crates/a from 3 to 6 against the tree before, summed over every list that \
          counts them, 1 of them granted",
         base: &[GAPS, QUESTIONS],
         tree: &[
@@ -851,7 +851,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a file excepted in part, its lines moved to the gaps",
-        says: "raises the lines of crates/a from 3 to 5 against the base",
+        says: "raises the lines of crates/a from 3 to 5 against the tree before",
         base: &[GAPS, WHOLE],
         tree: &[
             (
@@ -869,7 +869,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a grant the change settles itself",
-        says: "b.rs is a breach the base's list had not",
+        says: "b.rs is a breach the list before had not",
         base: &[ONE_DEBT, QUESTIONS],
         tree: &[
             (
@@ -883,7 +883,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a breach that takes a gone one's day and row, its reason another",
-        says: "check_y is a breach the base's list had not",
+        says: "check_y is a breach the list before had not",
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tcheck\twhy\n\
@@ -898,7 +898,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen past what its granted row rose by",
-        says: "raises the lines of crates/a from 6 to 11 against the base, summed over every list \
+        says: "raises the lines of crates/a from 6 to 11 against the tree before, summed over every list \
                that counts them, 1 of them granted",
         base: &[
             (
@@ -920,7 +920,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "an exception list made data, its subjects renamed",
-        says: "declares itself data, which the base held as exceptions",
+        says: "declares itself data, which the list before held as exceptions",
         base: &[(
             "ci/a.tsv",
             "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tgranted: Q-1\twhy\n",
@@ -933,7 +933,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a row of a whole-file list that drops its lines",
-        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` in the list before to ``",
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -945,7 +945,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a written list's survivors risen in a crate",
-        says: "raises the mutants of crates/a from 2 to 3 against the base",
+        says: "raises the mutants of crates/a from 2 to 3 against the tree before",
         base: &[(
             "ci/mutants-survived.tsv",
             "# kind: exceptions\n# columns:\tpath\tmutation\t#mutants\tat\tseen\trevision\n\
@@ -961,7 +961,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a whole-file list that drops its `# whole:` with its keyed column",
-        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` on the base to ``",
+        says: "changes what crates/a/src/v.rs excepts from `lines: 3-4` in the list before to ``",
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -973,7 +973,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a whole-file list that drops its `# whole:` alone",
-        says: "declares no longer `# whole: #lines`, which the base declares",
+        says: "declares no longer `# whole: #lines`, which the list before declares",
         base: &[WHOLE],
         tree: &[(
             "ci/c.tsv",
@@ -985,7 +985,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a crate's lines risen under their figure redeclared as a name",
-        says: "raises the lines of crates/a from 1 to 2 against the base",
+        says: "raises the lines of crates/a from 1 to 2 against the tree before",
         base: &[LINES],
         tree: &[(
             "ci/a.tsv",
@@ -995,7 +995,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a debt tied to another roadmap row",
-        says: "ties a.rs to M0.11 where the base ends it by M0.8",
+        says: "ties a.rs to M0.11 where the list before ends it by M0.8",
         base: &[ONE_DEBT],
         tree: &[(
             "ci/a.tsv",
@@ -1005,7 +1005,7 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a figure renamed by a grant, its rows given a column more",
-        says: "is no row by the base's declaration, which the change declares no longer (the \
+        says: "is no row by the declaration before, which the step declares no longer (the \
                figure `#lines`)",
         base: &[LINES, QUESTIONS],
         tree: &[
@@ -1017,6 +1017,17 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
             ),
             QUESTIONS,
         ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a base that declares no list yet, the change not the lists' introduction",
+        says: "no verdict: the change holds ci/, and the base before it holds none",
+        base: &[("ci/a.tsv", "a.rs\twhy\n")],
+        tree: &[(
+            "ci/a.tsv",
+            "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
+             b.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
+        )],
         today: TODAY,
     },
 ];
@@ -1050,17 +1061,6 @@ pub(super) const BASE_PASSERS: &[Pair] = &[
         says: "",
         base: &[QUARANTINE, QUARANTINE_GRANTED],
         tree: &[QUARANTINE_GROWN, QUARANTINE_GRANTED],
-        today: TODAY,
-    },
-    Pair {
-        name: "a base that declares no list yet",
-        says: "",
-        base: &[("ci/a.tsv", "a.rs\twhy\n")],
-        tree: &[(
-            "ci/a.tsv",
-            "# kind: exceptions\n# columns:\tpath\twhy\na.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n\
-             b.rs\tuntil: 2027-01-31\trow: M0.8\twhy\n",
-        )],
         today: TODAY,
     },
     Pair {
