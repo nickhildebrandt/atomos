@@ -402,14 +402,14 @@ mod tests {
         assert_eq!(by_descriptor.stx_mode, by_name.stx_mode);
         // Where the kernel says an alignment, each is a power of two, or
         // zero for a file that takes no I/O past the cache.
-        if by_descriptor.stx_mask & StatxFlags::DIOALIGN.bits() != 0 {
-            for align in [
-                by_descriptor.stx_dio_mem_align,
-                by_descriptor.stx_dio_offset_align,
-            ] {
-                assert!(align == 0 || align.is_power_of_two(), "{by_descriptor:?}");
-            }
-        }
+        let said = by_descriptor.stx_mask & StatxFlags::DIOALIGN.bits() != 0;
+        let aligned = [
+            by_descriptor.stx_dio_mem_align,
+            by_descriptor.stx_dio_offset_align,
+        ]
+        .iter()
+        .all(|align| *align == 0 || align.is_power_of_two());
+        assert!(!said || aligned, "{by_descriptor:?}");
         assert_eq!(
             super::statx(&file, "", AtFlags::empty(), StatxFlags::TYPE),
             Err(Errno::NOENT)
