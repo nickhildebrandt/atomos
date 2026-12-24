@@ -1131,3 +1131,5 @@ crates/atomos-tui/src/lib.rs	Duration::from_millis(50)	how long a question waits
 crates/atomos-tui/src/lib.rs	Duration::from_mins(30)	a question's time, which its words say in minutes
 crates/atomos-tui/src/lib.rs	Duration::from_secs(61)	a question's time a second past a minute, which its words say rounded up
 crates/atomos-setup/src/main.rs	Duration::from_hours(2)	a clock set before 1970, which the time a question waits until is not read from
+crates/atomos-document-store/src/protocol.rs	Duration::from_millis(2500)	how long a reply says the kernel may keep an entry, encoded and read back, never waited for
+crates/atomos-document-store/tests/mounted.rs	Duration::from_secs(1_700_000_000)	a moment, 2023-11-14T22:13:20Z, set as a file's modification time through a view
