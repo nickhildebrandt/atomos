@@ -102,7 +102,7 @@ impl Server {
     pub(crate) fn receive(&mut self, bytes: &[u8]) -> Answer {
         let mut answer = Vec::new();
         let mut rest = bytes;
-        while let Some(frame) = frame::next(rest, frame::LONGEST).unwrap() {
+        while let frame::Next::Whole(frame) = frame::next(rest, frame::LONGEST).unwrap() {
             rest = &rest[frame.size()..];
             self.received.push((frame.tag, frame.body.to_vec()));
             let message = frontend::read(frame.tag, frame.body).unwrap();
@@ -249,7 +249,7 @@ impl Server {
         let mut said = Vec::new();
         let refused = self.statement(&text, &mut said).is_err();
         let mut rest = said.as_slice();
-        while let Some(frame) = frame::next(rest, frame::LONGEST).unwrap() {
+        while let frame::Next::Whole(frame) = frame::next(rest, frame::LONGEST).unwrap() {
             if frame.tag != b'T' {
                 answer.extend_from_slice(&rest[..frame.size()]);
             }

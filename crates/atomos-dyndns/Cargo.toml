@@ -53,7 +53,7 @@ atomos-http = { workspace = true }
 # the loopback server a test's provider is.
 atomos-testkit = { workspace = true }
 # Property tests over what a server answers (§7: every parser boundary); the
-# afl target is fuzz/targets/read_dns_answer.rs.
+# afl targets are fuzz/targets/read_dns_answer.rs and read_dyndns_answer.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

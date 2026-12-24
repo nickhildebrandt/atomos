@@ -8,6 +8,7 @@
 
 pub mod address;
 pub mod dyndns2;
+pub mod service;
 pub mod settings;
 pub mod tsig;
 pub mod update;
