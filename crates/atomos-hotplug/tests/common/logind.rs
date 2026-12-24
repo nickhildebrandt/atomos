@@ -13,6 +13,7 @@ use std::sync::mpsc;
 use std::sync::{Arc, Mutex};
 use std::thread::JoinHandle;
 
+use atomos_dbus::connection;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::signature::Type;
@@ -38,8 +39,10 @@ pub(crate) struct Seat {
     pub(crate) locked: Arc<AtomicBool>,
     /// The manager's `PreparingForSleep`.
     pub(crate) sleeping: Arc<AtomicBool>,
-    /// logind's end of each `delay` inhibitor handed out: it reads its end
-    /// of the file once the holder let go.
+    /// logind's end of each `delay` inhibitor handed out -- kept once the
+    /// answer that hands it out is sent, so that a test that sees one finds
+    /// nothing of logind's in flight: it reads its end of the file once the
+    /// holder let go.
     pub(crate) inhibitors: Arc<Mutex<Vec<UnixStream>>>,
     /// The property answered in a shape logind never gives; `Inhibit`
     /// refused, or `Inhibit's answer` given in a shape logind never gives.
@@ -89,8 +92,19 @@ impl Logind {
                         .send(&signal, Timeout::Answer.duration())
                         .expect("a signal sent");
                 }
-                let Ok(Some(call)) = connection.receive(PATIENCE) else {
-                    continue;
+                let call = match connection.receive(PATIENCE) {
+                    Ok(Some(call)) => call,
+                    Ok(None) => continue,
+                    Err(error) => {
+                        // The bus is gone, stopped by the test: logind has
+                        // nobody left to answer or to tell.
+                        assert!(
+                            matches!(error, connection::Error::Closed),
+                            "the bus: {}",
+                            atomos_error::said(&error)
+                        );
+                        return;
+                    }
                 };
                 if call.kind() == Kind::MethodCall {
                     let inhibit = call
@@ -102,14 +116,17 @@ impl Logind {
                             .send(&sleep(true), Timeout::Answer.duration())
                             .expect("a signal sent");
                     }
-                    let answer = if inhibit {
+                    let (answer, kept) = if inhibit {
                         inhibited(&call, &seat)
                     } else {
-                        answered(&call, &seat)
+                        (answered(&call, &seat), None)
                     };
                     connection
                         .send(&answer, Timeout::Answer.duration())
                         .expect("an answer sent");
+                    if let Some(kept) = kept {
+                        seat.inhibitors.lock().expect("the seat").push(kept);
+                    }
                 }
             }
         });
@@ -134,23 +151,25 @@ impl Logind {
     }
 }
 
-/// The answer to `call`, an `Inhibit`: a descriptor whose other end `seat`
-/// keeps, or logind's refusal where the test garbles it.
-fn inhibited(call: &Message, seat: &Seat) -> Message {
+/// The answer to `call`, an `Inhibit`: a descriptor, and its other end for
+/// `seat` to keep once the answer is sent -- or logind's refusal where the
+/// test garbles it, and nothing to keep.
+fn inhibited(call: &Message, seat: &Seat) -> (Message, Option<UnixStream>) {
     let garbled = *seat.garbled.lock().expect("the seat");
     if garbled == Some("Inhibit") {
-        return Message::error(call, "org.freedesktop.DBus.Error.AccessDenied", "no")
-            .expect("an error");
+        let refusal = Message::error(call, "org.freedesktop.DBus.Error.AccessDenied", "no");
+        return (refusal.expect("an error"), None);
     }
     if garbled == Some("Inhibit's answer") {
-        return Message::method_return(call).expect("an answer without a descriptor");
+        let answer = Message::method_return(call);
+        return (answer.expect("an answer without a descriptor"), None);
     }
     let (held, kept) = UnixStream::pair().expect("a pair");
-    seat.inhibitors.lock().expect("the seat").push(kept);
-    Message::method_return(call)
+    let answer = Message::method_return(call)
         .and_then(|answer| answer.with_body(vec![Value::UnixFd(0)]))
         .map(|answer| answer.with_fds(vec![OwnedFd::from(held)]))
-        .expect("an answer")
+        .expect("an answer");
+    (answer, Some(kept))
 }
 
 impl Seat {

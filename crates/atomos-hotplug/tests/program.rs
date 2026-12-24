@@ -542,7 +542,7 @@ fn a_bus_gone_while_the_run_waits_is_said_and_nobody_is_present() {
         heard_until(&heard, &mut journal, "the machine is unlocked"),
         "{journal}"
     );
-    // Its inhibitor taken: no call of the run's is in flight.
+    // Its inhibitor handed out: nothing of logind's is in flight.
     let deadline = std::time::Instant::now() + Timeout::Answer.duration();
     while seat.inhibited() < 1 && std::time::Instant::now() < deadline {
         std::thread::yield_now();
