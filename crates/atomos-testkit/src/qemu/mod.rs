@@ -303,6 +303,7 @@ pub fn serial_number(number: &str) -> SerialNumber {
 pub fn user_network() -> Network {
     Network::User {
         forwards: Vec::new(),
+        address: None,
     }
 }
 

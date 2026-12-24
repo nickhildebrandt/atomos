@@ -995,6 +995,7 @@ fn the_harness_s_machines_are_told_to_qemu_as_their_golden_copies_say() {
                             host: 40022,
                             guest: 22,
                         }],
+                        address: None,
                     },
                 ),
                 card(

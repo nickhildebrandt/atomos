@@ -387,10 +387,18 @@ impl Network {
                 socket(directory, local)?,
                 socket(directory, remote)?
             ),
-            Self::User { forwards } => {
+            Self::User { forwards, address } => {
                 let mut option = "user,ipv6=off".to_owned();
+                if let Some(address) = address {
+                    let _ = write!(option, ",net={}", address.network());
+                }
+                let to = address.map(|address| address.address().to_string());
                 for Forward { host, guest } in forwards {
-                    let _ = write!(option, ",hostfwd=tcp:127.0.0.1:{host}-:{guest}");
+                    let _ = write!(
+                        option,
+                        ",hostfwd=tcp:127.0.0.1:{host}-{}:{guest}",
+                        to.as_deref().unwrap_or_default()
+                    );
                 }
                 option
             }
