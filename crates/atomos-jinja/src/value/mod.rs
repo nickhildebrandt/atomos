@@ -277,19 +277,44 @@ impl PartialEq for Value {
                 }
             }
             _ => match (self.as_object(), other.as_object()) {
-                (Some(a), Some(b)) => objects_equal(a, b),
+                (Some(a), Some(b)) => {
+                    let Ok(equal) =
+                        objects_equal(a, b, &mut |a, b| Ok::<_, std::convert::Infallible>(a == b));
+                    equal
+                }
                 _ => false,
             },
         }
     }
 }
 
-/// Two objects equal as Python's would: a table by its pairs, whatever
-/// their order; lists and streams item by item, each paid for; and a
-/// namespace, a loop or a function only itself.
-fn objects_equal(a: &DynObject, b: &DynObject) -> bool {
+/// `a == b` as a template compares them: as [`PartialEq`] does, but an
+/// undefined value met on the way -- either side, or an item of a list or a
+/// table where Python compares it -- is refused, as Jinja2's strict
+/// undefined refuses to be compared: `[x] == [0]` with `x` undefined is an
+/// error, not false. Where Python answers before it compares an item --
+/// lists of two lengths, tables of other keys -- that item is not looked at.
+pub(crate) fn equal(a: &Value, b: &Value) -> Result<bool, Error> {
+    ok!(crate::undefined::assert_defined(a));
+    ok!(crate::undefined::assert_defined(b));
+    match (a.as_object(), b.as_object()) {
+        (Some(x), Some(y)) => objects_equal(x, y, &mut equal),
+        _ => Ok(a == b),
+    }
+}
+
+/// Two objects equal as Python's would, each pair of items compared by
+/// `items_equal`: a table by its pairs, whatever their order; lists and
+/// streams item by item, each paid for, and unequal without a look at an
+/// item where both say lengths that differ; and a namespace, a loop or a
+/// function only itself.
+fn objects_equal<E>(
+    a: &DynObject,
+    b: &DynObject,
+    items_equal: &mut impl FnMut(&Value, &Value) -> Result<bool, E>,
+) -> Result<bool, E> {
     if a.is_same_object(b) {
-        return true;
+        return Ok(true);
     }
     match (a.repr(), b.repr()) {
         (ObjectRepr::Map, ObjectRepr::Map) => {
@@ -297,18 +322,41 @@ fn objects_equal(a: &DynObject, b: &DynObject) -> bool {
                 o.enumerator_len()
                     .unwrap_or_else(|| o.try_iter().map_or(0, Iterator::count))
             };
-            len(a) == len(b)
-                && a.try_iter_pairs().is_some_and(|mut pairs| {
-                    pairs.all(|(key, value)| b.get_value(&key) == Some(value))
-                })
+            if len(a) != len(b) {
+                return Ok(false);
+            }
+            for (key, value) in a.try_iter_pairs().into_iter().flatten() {
+                let Some(other) = b.get_value(&key) else {
+                    return Ok(false);
+                };
+                if !ok!(items_equal(&value, &other)) {
+                    return Ok(false);
+                }
+            }
+            Ok(true)
         }
         (ObjectRepr::Seq | ObjectRepr::Iterable, ObjectRepr::Seq | ObjectRepr::Iterable) => {
-            match (a.try_iter(), b.try_iter()) {
-                (Some(a), Some(b)) => a.eq(b),
-                _ => false,
+            if let (Some(x), Some(y)) = (a.enumerator_len(), b.enumerator_len())
+                && x != y
+            {
+                return Ok(false);
+            }
+            // What gives no items is taken as giving none.
+            let mut a = a.try_iter().into_iter().flatten();
+            let mut b = b.try_iter().into_iter().flatten();
+            loop {
+                match (a.next(), b.next()) {
+                    (None, None) => return Ok(true),
+                    (Some(x), Some(y)) => {
+                        if !ok!(items_equal(&x, &y)) {
+                            return Ok(false);
+                        }
+                    }
+                    _ => return Ok(false),
+                }
             }
         }
-        _ => false,
+        _ => Ok(false),
     }
 }
 
@@ -392,15 +440,19 @@ pub(crate) fn python_cmp(op: &str, left: &Value, right: &Value) -> Result<Option
         fuel::read(a.len().min(b.len()));
         return Ok(Some(a.cmp(b)));
     }
-    if left.kind() == ValueKind::Seq
-        && right.kind() == ValueKind::Seq
+    // A list, or what `+` joined lists into -- equal, as `==` holds, to the
+    // list of its items.
+    let listed = |value: &Value| matches!(value.kind(), ValueKind::Seq | ValueKind::Iterable);
+    if listed(left)
+        && listed(right)
         && let (Ok(mut a), Ok(mut b)) = (left.try_iter(), right.try_iter())
     {
-        // The first pair of items that differ decides; a list that ends
+        // The first pair of items that differ decides, told apart by `==` as
+        // Python tells them, an undefined one refused; a list that ends
         // first, all its items equal, is the lesser.
         loop {
             match (a.next(), b.next()) {
-                (Some(x), Some(y)) if x == y => {}
+                (Some(x), Some(y)) if ok!(equal(&x, &y)) => {}
                 (Some(x), Some(y)) => return python_cmp(op, &x, &y),
                 (None, Some(_)) => return Ok(Some(Ordering::Less)),
                 (Some(_), None) => return Ok(Some(Ordering::Greater)),
@@ -933,6 +985,23 @@ impl Value {
         matches!(&self.0, ValueRepr::String(_, StringType::Safe))
     }
 
+    /// `text`, made of this value's text, as a value as safe as this one:
+    /// a slice, a character, a repetition or what a filter makes of safe
+    /// text is safe, as markupsafe's methods keep `Markup` markup.
+    pub(crate) fn preserve_safety(&self, text: String) -> Value {
+        Value::text_with_safety(text, self.is_safe())
+    }
+
+    /// Text as a value: safe where `safe`, which escaping then leaves as it
+    /// is.
+    pub(crate) fn text_with_safety(text: String, safe: bool) -> Value {
+        if safe {
+            Value::from_safe_string(text)
+        } else {
+            Value::from(text)
+        }
+    }
+
     /// Whether the value is a name nobody set.
     #[must_use]
     pub fn is_undefined(&self) -> bool {
@@ -1209,7 +1278,11 @@ impl Value {
                 let text = some!(self.as_str());
                 fuel::read(text.len());
                 let position = some!(index(key, || Some(text.chars().count())));
-                text.chars().nth(position).map(Value::from)
+                // A character of safe text is safe, as markupsafe indexes
+                // `Markup`.
+                text.chars()
+                    .nth(position)
+                    .map(|character| self.preserve_safety(character.to_string()))
             }
             _ => None,
         }

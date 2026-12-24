@@ -31,8 +31,8 @@ pub(crate) struct Lexer<'s> {
     stack: Vec<LexerState>,
     source: &'s str,
     filename: &'s str,
-    current_line: u16,
-    current_col: u16,
+    current_line: u32,
+    current_col: u32,
     current_offset: usize,
     trim_leading_whitespace: bool,
     pending_start_marker: Option<(StartMarker, usize)>,
@@ -254,12 +254,12 @@ impl<'s> Lexer<'s> {
     }
 
     #[inline]
-    fn loc(&self) -> (u16, u16, u32) {
+    fn loc(&self) -> (u32, u32, u32) {
         (self.current_line, self.current_col, self.offset())
     }
 
     #[inline]
-    fn span(&self, (start_line, start_col, start_offset): (u16, u16, u32)) -> Span {
+    fn span(&self, (start_line, start_col, start_offset): (u32, u32, u32)) -> Span {
         Span {
             start_line,
             start_col,
@@ -530,7 +530,7 @@ impl<'s> Lexer<'s> {
     fn tag_end(
         &mut self,
         sentinel: BlockSentinel,
-        old_loc: (u16, u16, u32),
+        old_loc: (u32, u32, u32),
     ) -> Option<(Token<'s>, Span)> {
         if self.paren_balance != 0 {
             return None;
