@@ -77,13 +77,18 @@ use netlink_packet_core::{
 // (decision 0121): a caller frames and reads whatever implements its
 // traits, so it names the very traits this crate was built against.
 pub use netlink_packet_core::{NetlinkDeserializable, NetlinkSerializable};
+// The flag a request for every object of a kind is framed with, so that a
+// caller asks a dump of this crate and of no other reader of netlink's
+// (C-FORMATS-1).
+pub use netlink_packet_core::NLM_F_DUMP;
 // The route family's messages, which `route` reads into its objects and a
 // caller asks the kernel in, are `netlink-packet-route`'s (decision 0121).
 pub use netlink_packet_route::RouteNetlinkMessage;
 // Each kind of the route family's messages `route` reads one object of.
 pub use netlink_packet_route::address::AddressMessage;
-// A link's message, read by `route::link`.
-pub use netlink_packet_route::link::LinkMessage;
+// A link's message, read by `route::link`, and the operational state the
+// kernel says a link is in (RFC 2863), which `route::KernelLink` holds.
+pub use netlink_packet_route::link::{LinkMessage, State as OperationalState};
 // A neighbour's message, read by `route::neighbour`, and the state the
 // kernel says a neighbour is in, which `route::KernelNeighbour` holds.
 pub use netlink_packet_route::neighbour::{NeighbourMessage, NeighbourState};
@@ -125,6 +130,17 @@ impl Error {
         match self {
             Self::Refused(source) => source.raw_os_error(),
             Self::Undecodable => None,
+        }
+    }
+}
+
+/// An answer that is none, as input and output say it: a refusal as the
+/// errno the kernel said, an answer that cannot be read as itself.
+impl From<Error> for io::Error {
+    fn from(error: Error) -> Self {
+        match error {
+            Error::Refused(refusal) => refusal,
+            undecodable @ Error::Undecodable => Self::other(undecodable),
         }
     }
 }
@@ -222,6 +238,17 @@ pub struct Answer {
 }
 
 impl Answer {
+    /// The kernel's announcements, as a socket joined to their groups
+    /// receives them, read as one answer that never ends: they carry the
+    /// number nought, which no request does ([`Requests::framed`]).
+    #[must_use]
+    pub fn announcements() -> Self {
+        Self {
+            sequence: 0,
+            interrupted: false,
+        }
+    }
+
     /// Reads what one datagram says of the answer, handing each message of
     /// it to `each` in order: messages of another sequence are passed over
     /// unread; the answer's own read as `T`, its family's messages.
@@ -329,7 +356,7 @@ mod tests {
     use netlink_packet_route::link::{LinkAttribute, LinkMessage};
     use proptest::prelude::{any, proptest};
 
-    use super::{DUMPS, Error, Heard, Interrupted, Requests, redumped};
+    use super::{Answer, DUMPS, Error, Heard, Interrupted, Requests, redumped};
 
     /// One message of `sequence` with `flags`, as the kernel writes it,
     /// padded to the next multiple of four as the next message starts.
@@ -411,6 +438,29 @@ mod tests {
             (first.bytes().len(), 16, NLM_F_REQUEST | NLM_F_DUMP, 1)
         );
         assert_eq!(header(&second).2, NLM_F_REQUEST | NLM_F_ACK);
+    }
+
+    /// Verifies: REQ-NETLINK-2. Technique: partition. Oracle: specification.
+    /// The kernel's announcements are read by the number they carry,
+    /// nought: an answer to a request in the same datagram is passed over.
+    #[test]
+    fn the_kernel_s_announcements_are_read_as_an_answer_that_never_ends() {
+        let mut datagram = bytes(0, 0, link("announced"));
+        datagram.extend(bytes(7, 0, link("asked")));
+        let mut names = Vec::new();
+        let heard =
+            Answer::announcements().read(&datagram, |message: RouteNetlinkMessage| {
+                if let RouteNetlinkMessage::NewLink(link) = message {
+                    names.extend(link.attributes.into_iter().filter_map(
+                        |attribute| match attribute {
+                            LinkAttribute::IfName(name) => Some(name),
+                            _ => None,
+                        },
+                    ));
+                }
+            });
+        assert_eq!(heard.expect("read"), Heard::Continues);
+        assert_eq!(names, ["announced"]);
     }
 
     /// Verifies: REQ-NETLINK-1. Technique: boundary. Oracle: specification.
@@ -511,6 +561,22 @@ mod tests {
         // A length that says more than the datagram holds.
         cut[0] = 200;
         assert!(matches!(heard(&cut).0, Err(Error::Undecodable)));
+    }
+
+    /// Verifies: REQ-NETLINK-4. Technique: partition. Oracle: specification.
+    #[test]
+    fn an_answer_that_is_none_is_said_as_input_and_output_say_it() {
+        let (refused, _, _) = heard(&bytes(7, 0, error(-19)));
+        let refused = std::io::Error::from(refused.expect_err("refused"));
+        assert_eq!(refused.raw_os_error(), Some(19));
+        let (undecodable, _, _) = heard(&[1, 2, 3]);
+        let undecodable = std::io::Error::from(undecodable.expect_err("no message"));
+        assert_eq!(undecodable.raw_os_error(), None);
+        assert_eq!(undecodable.kind(), std::io::ErrorKind::Other);
+        assert_eq!(
+            undecodable.to_string(),
+            "the kernel's answer cannot be read as netlink messages of its family"
+        );
     }
 
     /// Verifies: REQ-NETLINK-4, REQ-NETLINK-2. Technique: partition. Oracle: specification.
