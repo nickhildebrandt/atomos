@@ -1707,3 +1707,11 @@ path = "targets/read_ledger_tile.rs"
 [[bin]]
 name = "read_realtime_files"
 path = "targets/read_realtime_files.rs"
+
+[[bin]]
+name = "read_composite_key"
+path = "targets/read_composite_key.rs"
+
+[[bin]]
+name = "read_composite_signature"
+path = "targets/read_composite_signature.rs"

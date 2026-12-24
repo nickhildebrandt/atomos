@@ -34,8 +34,8 @@ use raw::{bio, ossl_param, util};
 pub use raw::init;
 pub use raw::{
     asn1, base64, bn, cipher, cipher_ctx, derive, ec, error, ex_data, hash, kdf, md, memcmp, nid,
-    pkcs5, pkey, pkey_ctx, rand, rsa, secret_service, sha, sign, ssl, stack, string, symm, version,
-    x509,
+    pem, pkcs5, pkey, pkey_ctx, rand, rsa, secret_service, sha, sign, ssl, stack, string, symm,
+    version, x509,
 };
 
 /// The C type OpenSSL counts a buffer's length in, where a call takes one

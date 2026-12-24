@@ -97,12 +97,10 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
         ]
     );
     // What a planned row's code does today is said too, and is not the
-    // row's: the TLS client of TLS 1.2, the HKDF without the P-384 scalar,
-    // the MAC with no floor for its key.
+    // row's: the TLS client of TLS 1.2, the MAC with no floor for its key.
     for purpose in [
         Purpose::TlsClientKeyAgreement,
         Purpose::TlsVersionsAndSuites,
-        Purpose::KeyDerivation,
         Purpose::Mac,
     ] {
         let row = purpose.row();
@@ -113,6 +111,19 @@ fn a_held_row_says_what_the_profile_its_code_reads_says() {
             "{purpose:?}"
         );
     }
+    // HKDF is built as its row says, the P-384 scalar with it, and planned
+    // for what is still done beside it: the vault's map of a key between
+    // curves (item 3).
+    let row = Purpose::KeyDerivation.row();
+    let Status::Planned {
+        item: "phase 2, item 3",
+        today: Some(today),
+    } = row.status
+    else {
+        panic!("key derivation is planned for item 3, with what it does today");
+    };
+    assert_eq!(today.primary(), row.primary);
+    assert_eq!(today.parameters().as_deref(), Some(row.parameters));
     assert_eq!(
         Profile::TlsClient(&policy::TLS_CLIENT).primary(),
         "TLS 1.2 at the least, the groups *X25519MLKEM768:*X25519:secp384r1:secp256r1"
@@ -167,6 +178,10 @@ fn the_code_does_what_its_profile_says() {
             .parameters
             .starts_with("MD5 over")
     );
+    // A P-384 scalar is reduced from bytes of twice the curve's 192 bits
+    // of strength and more, of the profile's digest.
+    assert!(policy::KEY_DERIVATION.scalar.length() * 8 >= 2 * 192);
+    assert_eq!(policy::KEY_DERIVATION.scalar.word(), "SHA-384");
     // HKDF runs over the profile's digest: 255 of its blocks and no more.
     let most = 255 * policy::KEY_DERIVATION.digest.length();
     assert!(derive::subkey(&[2; 32], b"label", &mut vec![0; most]).is_ok());
