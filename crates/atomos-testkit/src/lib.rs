@@ -90,6 +90,8 @@
 //! them in its checkout, wherever they lie.
 //! And the one shape of a test of a fetcher's body bound -- its length
 //! read, a byte more refused: [`bound`].
+//! And the message udev sends of a device it has handled, as a test sends
+//! it: [`udev`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -147,6 +149,7 @@ pub mod timeout;
 pub mod told;
 pub mod tpm;
 pub mod transcript;
+pub mod udev;
 pub mod variants;
 pub mod watched;
 pub mod wire;
