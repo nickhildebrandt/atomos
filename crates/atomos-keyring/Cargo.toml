@@ -8,6 +8,13 @@ repository.workspace = true
 rust-version.workspace = true
 description = "The open vault on a running machine (Q-115), and the runtime Unix socket: networks, WireGuard profiles, access"
 
+# A pool that fills: the test enters a user and a mount namespace of its
+# own and mounts a small tmpfs, on the one thread its `main` has, which a
+# libtest harness, starting its threads first, could not.
+[[test]]
+name = "full"
+harness = false
+
 [dependencies]
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }
@@ -38,10 +45,14 @@ thiserror = { workspace = true }
 # watch says too: one number, held to by tests/watch.rs.
 atomos-config = { workspace = true }
 # The error a named pipe nobody reads answers a writer that would not wait
-# on it (`ENXIO`, fifo(7)), by its one definition: tests/runtime.rs.
+# on it (`ENXIO`, fifo(7)), by its one definition: tests/runtime.rs; and
+# the kernel's answer a namespace or a mount is refused with: tests/full.rs.
 atomos-syscall-process = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104): tests/full.rs.
+libtest-mimic = { workspace = true }
 # The intermediate the keyring issues, held to its root by OpenSSL itself,
 # which the program reaches through the vault crate.
 openssl = { workspace = true }
