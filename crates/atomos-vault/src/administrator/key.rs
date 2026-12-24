@@ -179,7 +179,7 @@ impl PrivateKey {
     }
 
     /// The key whose 32-byte seed is `seed` (RFC 8032, section 5.1.5): what
-    /// a recovery key's printed form holds.
+    /// the recovery engine derives from the project's recovery key's words.
     pub(super) fn from_seed(seed: &[u8; ED25519]) -> Result<Self, Error> {
         let key = key::PrivateKey::ed25519_from_seed(seed)
             .map_err(unusable("no Ed25519 key could be made of the seed"))?;
