@@ -91,15 +91,13 @@ pub fn machine() -> Settings {
 
 /// Runs the greeter on the machine.
 pub fn run() -> ExitCode {
+    // The compositor's connection is taken first, on the process's one
+    // thread, before GTK or anything else opens a descriptor.
+    let socket = connection::handed();
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, "atomos-greeter") {
         return ExitCode::from(status);
     }
-    // The compositor's connection is taken before GTK opens anything, so
-    // that its number is still the compositor's.
-    let socket = std::env::var(connection::VARIABLE)
-        .map_err(|_| connection::Error::Unset)
-        .and_then(|value| connection::taken(&value));
     translate_from(Path::new(LOCALE_DIRECTORY));
     match socket {
         Ok(socket) => serve(machine(), socket, ended_by_signal()),

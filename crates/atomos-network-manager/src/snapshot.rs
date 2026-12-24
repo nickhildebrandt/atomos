@@ -34,8 +34,10 @@ use std::net::{IpAddr, Ipv4Addr};
 use std::os::fd::{AsFd as _, OwnedFd};
 use std::str::FromStr;
 
+use atomos_journal::Priority;
 use atomos_network_plan::{InterfaceName, Prefix};
 use atomos_syscall::fs::{MemfdFlags, SealFlags};
+use atomos_syscall::io::Inheritance;
 use atomos_syscall::net::SocketAddrUnix;
 use serde::{Deserialize, Serialize};
 
@@ -230,7 +232,7 @@ pub fn layers(model: &Model) -> Result<Layers, Error> {
 pub fn sealed(bytes: &[u8]) -> Result<OwnedFd, io::Error> {
     let memfd = atomos_syscall::fs::memfd_create(
         c"atomos-network-manager-model",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?;
     let mut file = File::from(memfd);
     file.write_all(bytes)?;
@@ -412,35 +414,24 @@ pub fn lineage() -> Result<String, io::Error> {
 }
 
 /// The descriptors systemd handed in at the start, by their names, as
-/// `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES` say them
-/// (`sd_listen_fds_with_names(3)`); none where they name another process or
-/// no count; unknown -- none, where they could not be taken: what systemd
-/// holds is then not known ([`Store::at`]).
-#[must_use]
+/// `atomos_syscall::io::take_inherited` took them
+/// (`sd_listen_fds_with_names(3)`); unknown -- none, said in `journal` --
+/// where they could not be taken: what systemd holds is then not known
+/// ([`Store::at`]).
 pub fn inherited(
-    pid: Option<&str>,
-    count: Option<&str>,
-    names: Option<&str>,
-    ours: i32,
+    taken: Result<Vec<(String, OwnedFd)>, Inheritance>,
+    journal: &mut dyn atomos_journal::Journal,
 ) -> Option<Vec<(String, OwnedFd)>> {
-    let ours = ours.to_string();
-    if pid != Some(ours.as_str()) {
-        return Some(Vec::new());
-    }
-    let Some(count) = count.and_then(|count| count.parse::<usize>().ok()) else {
-        return Some(Vec::new());
-    };
-    let descriptors = atomos_syscall::io::take_inherited(count).ok()?;
-    let names: Vec<String> = names
-        .unwrap_or_default()
-        .split(':')
-        .map(str::to_owned)
-        .collect();
-    Some(
-        descriptors
-            .into_iter()
-            .enumerate()
-            .map(|(index, descriptor)| (names.get(index).cloned().unwrap_or_default(), descriptor))
-            .collect(),
-    )
+    taken
+        .inspect_err(|error| {
+            crate::program::say(
+                journal,
+                Priority::Warning,
+                format!(
+                    "what systemd handed it could not be taken, and what it keeps is not known: {}",
+                    atomos_error::said(error)
+                ),
+            );
+        })
+        .ok()
 }

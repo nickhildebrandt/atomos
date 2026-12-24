@@ -16,6 +16,9 @@ use atomos_journal::Priority;
 use atomos_location::program::{IDLE, Places, handed, run, say};
 
 fn main() -> ExitCode {
+    // What systemd handed, first, on the process's one thread, before any
+    // library runs (`take_inherited`).
+    let inherited = atomos_syscall::io::take_inherited(&[]);
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
         return ExitCode::from(status);
@@ -32,12 +35,19 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    // systemd's socket first, before the program opens any descriptor of
-    // its own (`take_inherited`).
-    let listener = handed(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::process::id(),
-    );
+    let listener = match inherited {
+        Ok(mut inherited) => handed(inherited.listening()),
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format!(
+                    "what systemd handed it could not be taken: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
+    };
     ExitCode::from(run(listener, &Places::machine(), IDLE, journal))
 }
