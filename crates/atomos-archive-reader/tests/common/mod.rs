@@ -136,7 +136,8 @@ pub(crate) fn created(target: &Path, format: Format, paths: &[PathBuf]) {
         &Limits::default(),
         &Control::new(),
     )
-    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .additions;
     writing::create(
         target,
         format,
