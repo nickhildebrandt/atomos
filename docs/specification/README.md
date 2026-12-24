@@ -44,6 +44,7 @@ source that owes them named in the inventory.
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
 | CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | -- | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
+| ARG | The one reader of command lines: getopt_long beneath a command tree declared as data, its help, completion and surface | `REQ-ARG-<n>` | [arguments.md](arguments.md) | `atomos-arguments` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | -- | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
 | IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
@@ -152,6 +153,15 @@ at the rates that measurement assumes.
 | crates/atomos-archive/src/limits.rs | major | M4.80 | the bounds against archive bombs; a bound missed exhausts a reader's memory, visibly |
 | crates/atomos-archive/src/tar/ | critical | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads every Debian package's data.tar and every OCI layer into an image and writes atomos's packages, so a misread member ships a file other than the signed package's |
 | crates/atomos-archive/src/zip/ | major | [0135](../decisions/0135-tar-and-zip-are-atomos-s-own.md); M4.80 | reads OSV's all.zip, OpenRaster files and a person's ZIP archives from outside; a misread fails visibly |
+| crates/atomos-arguments/ | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); D-20261223-0659-4 | the one reader of command lines |
+| crates/atomos-arguments/src/completion.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
+| crates/atomos-arguments/src/grammar.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
+| crates/atomos-arguments/src/help.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
+| crates/atomos-arguments/src/lib.rs | major | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | the crate's root and its modules, no code of its own |
+| crates/atomos-arguments/src/reader.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
+| crates/atomos-arguments/src/scan.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
+| crates/atomos-arguments/src/surface.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
+| crates/atomos-arguments/src/value.rs | critical | [0071](../decisions/0071-the-command-reference-from-the-grammar.md); REQ-ARG-1 to REQ-ARG-14 | a word read otherwise than GNU's programs read it is a command run otherwise than meant (REQ-ARG's level) |
 | crates/atomos-brake/ | major | [0097](../decisions/0097-the-velocity-brake.md) | the velocity brake over security-critical acts; its exposition fails visibly |
 | crates/atomos-brake/src/approval.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-96; REQ-UPDATE-97; REQ-UPDATE-99 | administrators' signed approvals release blocked acts; a forged or misread approval lets a mass of security-critical acts pass |
 | crates/atomos-brake/src/class.rs | critical | [0097](../decisions/0097-the-velocity-brake.md); REQ-UPDATE-96; REQ-LOGIN-120 | the closed catalogue of classes and their default limits; a class missed or mis-weighted is never braked |
