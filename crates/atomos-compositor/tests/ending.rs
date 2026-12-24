@@ -93,8 +93,8 @@ fn a_display_server() -> Serving {
     let socket = ListeningSocketSource::bind_free(&runtime).expect("the socket bound");
     let path = runtime.join(socket.name());
     let signals = session::signals().expect("the signals");
-    let (event_loop, listening) =
-        session::event_loop(&mut session, socket, signals).expect("its loop");
+    let event_loop = session::event_loop(&mut session, signals).expect("its loop");
+    let listening = session::listen(&event_loop.handle(), socket).expect("its socket listened on");
     Serving {
         session,
         event_loop,
@@ -124,7 +124,7 @@ fn the_end_said(mut serving: Serving, bus: &Bus) -> (Vec<(Priority, String)>, st
     ending::end(
         &mut serving.session,
         &mut serving.event_loop,
-        serving.listening,
+        Some(serving.listening),
         Some(bus.address()),
         |priority, line| said.push((priority, line.to_owned())),
     )

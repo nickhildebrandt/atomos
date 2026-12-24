@@ -56,6 +56,7 @@ mod user_daemon;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::num::NonZeroU8;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
 use atomos_config::schema::Config;
@@ -163,6 +164,15 @@ pub struct Service {
     /// For a [`Kind::Notify`] service alone, which says it is alive over the
     /// same socket it says it is ready on.
     pub watchdog: Option<String>,
+    /// How many descriptors systemd keeps for it across a restart, in its
+    /// file descriptor store (`FileDescriptorStoreMax=`): what the program
+    /// hands systemd over `sd_notify` (`FDSTORE=1`) is handed back to the
+    /// program systemd starts in its place -- a crash's restart, or one
+    /// asked for -- and let go once the unit has stopped for good. Its main
+    /// process alone may then tell systemd (`NotifyAccess=main`), whatever
+    /// its [`Kind`]. What a restart must know of the run before it: the
+    /// compositor's lock, which a crash must never undo.
+    pub kept_descriptors: Option<NonZeroU8>,
     /// How it is told to stop.
     pub stopped: Stopped,
     /// The directory it starts in, if it cares.
@@ -1273,6 +1283,7 @@ impl Service {
             leaves_nothing: None,
             restart: Restart::OnFailure,
             watchdog: None,
+            kept_descriptors: None,
             stopped: Stopped::AsAnything,
             working_directory: None,
             environment: BTreeMap::new(),
@@ -1696,6 +1707,12 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
     if let Some(watchdog) = &service.watchdog {
         let _ = writeln!(out, "WatchdogSec={watchdog}");
+    }
+    if let Some(kept) = service.kept_descriptors {
+        let _ = writeln!(out, "FileDescriptorStoreMax={kept}");
+        // Written whatever the kind: the store is told by the main process
+        // alone, said where it is kept, not left to a kind's default.
+        let _ = writeln!(out, "NotifyAccess=main");
     }
     let stopping: &[&str] = match service.stopped {
         Stopped::AsAnything => &[],

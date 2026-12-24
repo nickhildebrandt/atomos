@@ -28,7 +28,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 
 use common::desktop::{active, held};
-use common::world::{Guest, Window, World, background};
+use common::world::{Guest, Window, World, background, interfaces};
 
 /// The kernel's key numbers the test presses.
 const KEY_ESC: u32 = 1;
@@ -604,17 +604,6 @@ const PUBLIC_GLOBALS: [&str; 13] = [
     "zwp_primary_selection_device_manager_v1",
     "zwp_text_input_manager_v3",
 ];
-
-/// The interfaces of the globals `told` was shown, sorted.
-fn interfaces(told: &common::world::Told) -> Vec<String> {
-    let mut seen: Vec<String> = told
-        .globals
-        .iter()
-        .map(|(_, interface, _)| interface.clone())
-        .collect();
-    seen.sort();
-    seen
-}
 
 #[test]
 fn a_connection_not_inserted_as_a_component_of_the_shell_is_never_served_atomos_shell_v1() {
