@@ -26,7 +26,7 @@
 //! the image with the vault it needs.
 
 use atomos_config::layers::Layer;
-use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, Protocol, SETTINGS, UNIT};
+use atomos_config::schema::dyndns::{CREDENTIAL, PROGRAM, SETTINGS, UNIT};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
 use atomos_modulekit::build::Build;
@@ -98,13 +98,9 @@ impl Module for Dyndns {
             return Ok(Vec::new());
         };
         let protocol = dyndns.protocol.value;
-        let (account, secret) = match protocol {
-            Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
-            Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
-        };
-        let (Some(account), Some(secret)) = (account, secret) else {
-            return Ok(Vec::new());
-        };
+        // The account and secret the protocol takes, settled as the file
+        // was read.
+        let (account, secret) = (&dyndns.account, &dyndns.secret);
         let unit = format!("{}/{UNIT}", systemd::DIRECTORY);
         let mut step = systemd::presets::deciding(Step::new(
             ID,

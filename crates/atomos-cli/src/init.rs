@@ -1055,6 +1055,77 @@ mod tests {
         );
     }
 
+    /// Init writes what it makes or says where it could not
+    /// (the module's words). Technique: partition of the ways a write fails
+    /// -- a directory with no path, one it may read and not write, a
+    /// `.gitignore` it may read and not replace. Oracle: the error's own
+    /// first line names the place, as every refusal of init does.
+    #[test]
+    fn a_project_init_cannot_write_says_where() {
+        use std::os::unix::fs::PermissionsExt as _;
+
+        let output = atomos_output::Output::new(false);
+        let empty = super::init(
+            Some(Path::new("")),
+            (Some("ada"), Some("ada@example.org"), None),
+            (Some(false), None),
+            true,
+            &output,
+        )
+        .unwrap_err();
+        assert_eq!(empty.to_string(), "finding ");
+
+        // Root may write anywhere, its permissions or not: what follows only
+        // where this is not root.
+        if atomos_syscall::process::geteuid().is_root() {
+            return;
+        }
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-init-unwritten-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let office = temporary.path().join("office");
+        std::fs::create_dir(&office).unwrap();
+        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let refused = super::init(
+            Some(&office),
+            (Some("ada"), Some("ada@example.org"), None),
+            (Some(false), None),
+            true,
+            &output,
+        )
+        .unwrap_err();
+        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            refused.to_string(),
+            format!(
+                "writing {} and {}",
+                office.join("atomos.project.yaml").display(),
+                office.join("office.atomos.yaml").display()
+            )
+        );
+        assert_eq!(
+            std::fs::read_dir(&office).unwrap().count(),
+            0,
+            "nothing made"
+        );
+
+        // A `.gitignore` that reads, in a directory it cannot be replaced in.
+        std::fs::write(office.join(".gitignore"), "target/\n").unwrap();
+        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o500)).unwrap();
+        let unreplaced = ignored(&office, &["/keys/".to_owned()]).unwrap_err();
+        std::fs::set_permissions(&office, std::fs::Permissions::from_mode(0o700)).unwrap();
+        assert_eq!(
+            unreplaced.to_string(),
+            format!("writing {}", office.join(".gitignore").display())
+        );
+        assert_eq!(
+            std::fs::read_to_string(office.join(".gitignore")).unwrap(),
+            "target/\n",
+            "left as it was"
+        );
+    }
+
     #[test]
     fn the_pcr_policy_key_is_made_once_and_kept_after() {
         // Decision 0065: init makes the first machine's, so that no build

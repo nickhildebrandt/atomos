@@ -1394,3 +1394,143 @@ fn every_unit_of_roots_runs_in_a_pid_namespace_of_its_own_or_says_why_not_which_
     };
     assert_eq!(unit, path);
 }
+
+#[test]
+fn the_pools_step_names_every_dataset_it_mounts_the_journal_among_them() {
+    // Invariant of `Config::datasets`: the declared datasets, and the
+    // journal on the pool that holds the machine's state -- so the step
+    // always mounts something (a pool with no dataset is refused, and the
+    // journal is there besides) and says what, in that order.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let config = common::alone(INSTALLED);
+    let steps = atomos_modules::storage::Storage
+        .steps(&config, &Generated::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let summaries: Vec<&str> = steps.iter().map(|step| step.summary.as_str()).collect();
+    assert!(
+        summaries.iter().any(|summary| summary.starts_with(
+            "Create and import the pools system and mount /var/www, /srv, /var/lib/metrics, \
+             /var/log/journal"
+        )),
+        "{summaries:?}"
+    );
+}
+
+#[test]
+fn a_mount_without_a_filesystem_to_find_is_planned_as_none() {
+    // The schema refuses a mount with neither `uuid` nor `label`; one made
+    // in a program without its reader is no unit, never one of nothing.
+    // Partition: a mount by label beside one with neither.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let mut config = common::alone(
+        "target: vm\nmounts:\n  - path: /srv/cache\n    label: cache\n  - path: \
+         /var/lib/builds\n    label: scratch\n",
+    );
+    let unfound = config
+        .mounts
+        .iter_mut()
+        .find(|mount| mount.path.value == "/var/lib/builds")
+        .expect("the second mount");
+    unfound.label = None;
+    let steps = atomos_modules::storage::Storage
+        .steps(&config, &Generated::default())
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let found: Vec<&String> = steps
+        .iter()
+        .flat_map(|step| step.inputs.keys())
+        .filter(|key| key.starts_with("found:"))
+        .collect();
+    assert_eq!(found, ["found:/srv/cache"]);
+}
+
+/// Run the storage module's step of `inputs` on `image`, which a test has
+/// made ready first.
+fn run_storage_on(
+    mut image: atomos_modulekit::rootfs::Rootfs,
+    inputs: &[(&str, &str)],
+) -> Result<(), atomos_modulekit::module::Error> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let mut step = Step::new(
+        atomos_modules::storage::ID,
+        "mount what is there",
+        atomos_modulekit::limit::Limit::minutes(1),
+    );
+    for (key, value) in inputs {
+        step = step.with(*key, *value);
+    }
+    atomos_modules::storage::Storage.run(
+        &step,
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Recording::default(),
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    )
+}
+
+/// The stand-in image with a directory where the unit `unit` goes, which
+/// the tree refuses to turn into a file.
+fn a_directory_at_the_unit(unit: &str) -> atomos_modulekit::rootfs::Rootfs {
+    let mut image = common::image();
+    image
+        .directory(
+            &format!("/etc/systemd/system/{unit}"),
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory");
+    image
+}
+
+#[test]
+fn a_unit_or_table_the_tree_cannot_hold_fails_the_build_by_its_path() {
+    // Partition of what the module writes: a found filesystem's mount, a
+    // dataset's mount, and the keyring's table, each where the tree holds
+    // something it will not replace. Oracle: the module's contract, the
+    // tree's refusal under the path or the part being written.
+    let found = [("found:/srv/cache", "/dev/disk/by-label/cache\n")];
+    run_storage_on(common::image(), &found)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = run_storage_on(a_directory_at_the_unit("srv-cache.mount"), &found)
+        .expect_err("a directory at the unit");
+    let said = atomos_error::said(&refused);
+    assert!(
+        said.contains("/etc/systemd/system/srv-cache.mount"),
+        "{said}"
+    );
+
+    let dataset = [
+        ("pool:data", "plain 1 single internal"),
+        ("arc", "50"),
+        ("mount:/srv", "data\nsrv\n0\nplain\nThe dataset srv"),
+    ];
+    run_storage_on(common::image(), &dataset)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = run_storage_on(a_directory_at_the_unit("srv.mount"), &dataset)
+        .expect_err("a directory at the unit");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains("/etc/systemd/system/srv.mount"), "{said}");
+
+    let encrypted = [
+        ("pool:data", "encrypted 1 single internal"),
+        ("arc", "50"),
+        ("mount:/srv", "data\nsrv\n0\npool\nThe dataset srv"),
+    ];
+    run_storage_on(common::image(), &encrypted)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut image = common::image();
+    image
+        .write("/etc/atomos/credentials.d", b"a file\n", 0o644)
+        .expect("written");
+    let refused = run_storage_on(image, &encrypted).expect_err("no table's directory");
+    assert_eq!(
+        refused.to_string(),
+        "storage: its part of the keyring's table"
+    );
+}

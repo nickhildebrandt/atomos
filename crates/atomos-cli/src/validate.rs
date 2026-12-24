@@ -10,24 +10,33 @@ use atomos_output::{Output, Summary};
 use crate::reading::{self, Place, Reading};
 
 /// The steps whose limit is an hour or more, each with its place in the
-/// plan, its module, its limit and why it is that long. What a step installs
-/// is added to its limit when it is built, from the archive's index, which
-/// validating does not read: these are the limits the modules declare.
+/// plan, its module, its limit and why it is that long, in a section of
+/// `summary` of their own -- none where there are none. What a step
+/// installs is added to its limit when it is built, from the archive's
+/// index, which validating does not read: these are the limits the modules
+/// declare.
 fn long_limits<'a>(
+    summary: &mut Summary,
     steps: impl Iterator<Item = (&'a str, &'a str, atomos_modulekit::limit::Limit)>,
-) -> Vec<[String; 4]> {
-    steps
+) {
+    let mut long = steps
         .enumerate()
-        .filter_map(|(index, (module, summary, limit))| {
+        .filter_map(|(index, (module, step, limit))| {
             let why = limit.why()?;
             Some([
-                format!("{}. {summary}", index + 1),
+                format!("{}. {step}", index + 1),
                 module.to_owned(),
                 limit.to_string(),
                 why.to_owned(),
             ])
         })
-        .collect()
+        .peekable();
+    if long.peek().is_some() {
+        summary.section("Long limits");
+        for row in long {
+            summary.row(row);
+        }
+    }
 }
 
 /// Check every machine `config` names -- one, or a project's -- and, for
@@ -223,8 +232,8 @@ pub(crate) fn validate(
     // What the configuration binds itself is bound here as the build binds it,
     // so that its claims and its plan are the build's; what it leaves is the
     // installer's or a settings file's, which validating has neither of.
-    if let Some(settings) = crate::machine::settings_for(&display, &read.config, None)? {
-        crate::machine::bind(&mut read.config, &settings, false)
+    if let Some(settings) = &read.own {
+        crate::machine::bind(&mut read.config, settings, false)
             .with_context(|| format!("{display} on the sockets it names"))?;
     }
     let config = &read.config;
@@ -293,19 +302,16 @@ pub(crate) fn validate(
 
     // Always, as the count of steps is: a limit of an hour or more is
     // justified where it is set, and read here (decision 0051).
-    let long = long_limits(plan.steps.iter().map(|planned| {
-        (
-            planned.module.word(),
-            planned.step.summary.as_str(),
-            planned.step.limit,
-        )
-    }));
-    if !long.is_empty() {
-        summary.section("Long limits");
-        for row in long {
-            summary.row(row);
-        }
-    }
+    long_limits(
+        &mut summary,
+        plan.steps.iter().map(|planned| {
+            (
+                planned.module.word(),
+                planned.step.summary.as_str(),
+                planned.step.limit,
+            )
+        }),
+    );
 
     if show_expectations {
         listed(&mut summary, &claims);
@@ -455,20 +461,21 @@ mod tests {
                 Limit::long(2 * 3600, "a toolchain built from source"),
             ),
         ];
-        let listed = long_limits(steps.into_iter());
-        assert_eq!(
-            listed,
-            vec![[
-                "2. Build the toolchain".to_owned(),
-                "toolchain".to_owned(),
-                "2 h 0 min".to_owned(),
-                "a toolchain built from source".to_owned(),
-            ]]
-        );
-        assert_eq!(
-            long_limits(steps[..1].iter().copied()),
-            Vec::<[String; 4]>::new()
-        );
+        let mut listed = Summary::new("Configuration valid");
+        long_limits(&mut listed, steps.into_iter());
+        let mut expected = Summary::new("Configuration valid");
+        expected.section("Long limits");
+        expected.row([
+            "2. Build the toolchain",
+            "toolchain",
+            "2 h 0 min",
+            "a toolchain built from source",
+        ]);
+        assert_eq!(listed, expected);
+        // None long: no section, not an empty one.
+        let mut short = Summary::new("Configuration valid");
+        long_limits(&mut short, steps[..1].iter().copied());
+        assert_eq!(short, Summary::new("Configuration valid"));
     }
 
     #[test]

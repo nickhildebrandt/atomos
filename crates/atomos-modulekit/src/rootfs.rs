@@ -954,26 +954,53 @@ impl Rootfs {
     /// As [`Self::write`].
     pub fn remove(&mut self, path: &str) -> Result<usize, Error> {
         let key = self.reachable(path)?;
+        let mut doomed = BTreeSet::new();
+        self.with_contents(&key, &mut doomed);
+        Ok(self.take_out(&doomed))
+    }
+
+    /// Take out every entry whose key `taken` picks, with everything under
+    /// it, and answer how many entries went: [`Self::remove`] for what is
+    /// found by looking at every key -- a read of all of the image, as
+    /// [`Self::entries`] is. Nothing to refuse: every key the image holds is
+    /// one it can reach.
+    pub fn remove_where(&mut self, taken: impl Fn(&str) -> bool) -> usize {
+        self.looking().everything = true;
+        let mut doomed = BTreeSet::new();
+        for key in self.entries.keys().filter(|key| taken(key)) {
+            self.with_contents(key, &mut doomed);
+        }
+        self.take_out(&doomed)
+    }
+
+    /// `key` and everything under it, as far as the image holds them, added
+    /// to `doomed`.
+    fn with_contents(&self, key: &str, doomed: &mut BTreeSet<String>) {
         let under = format!("{key}/");
         // The path itself, and then everything from `key/` on: not one scan
         // from `key`, because a sibling such as `doc-base` sorts between `doc`
         // and `doc/`, and a scan that stopped at it would leave the contents.
-        let doomed: Vec<String> = self
-            .entries
-            .get_key_value(&key)
-            .into_iter()
-            .chain(
-                self.entries
-                    .range(under.clone()..)
-                    .take_while(|(path, _)| path.starts_with(&under)),
-            )
-            .map(|(path, _)| path.clone())
-            .collect();
-        for path in &doomed {
+        doomed.extend(
+            self.entries
+                .get_key_value(key)
+                .into_iter()
+                .chain(
+                    self.entries
+                        .range(under.clone()..)
+                        .take_while(|(path, _)| path.starts_with(&under)),
+                )
+                .map(|(path, _)| path.clone()),
+        );
+    }
+
+    /// Take `doomed` out of the image, each a write of the step's, and
+    /// answer how many went.
+    fn take_out(&mut self, doomed: &BTreeSet<String>) -> usize {
+        for path in doomed {
             self.entries.remove(path);
             self.wrote(path);
         }
-        Ok(doomed.len())
+        doomed.len()
     }
 
     /// Check that every directory above a path is one, and turn the path into

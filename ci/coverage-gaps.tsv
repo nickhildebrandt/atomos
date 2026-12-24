@@ -9,16 +9,12 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	76
-crates/atomos-cli/src/device.rs	72
-crates/atomos-cli/src/init.rs	3
-crates/atomos-cli/src/install/mod.rs	79
-crates/atomos-cli/src/machine.rs	15
-crates/atomos-cli/src/material.rs	7
-crates/atomos-cli/src/peers.rs	1
-crates/atomos-cli/src/placing.rs	1
-crates/atomos-cli/src/program.rs	48
-crates/atomos-cli/src/reading.rs	8
+crates/atomos-cli/src/build.rs	51	open: M0.383, until 2027-01-31: a build that runs through to its image and summary, which the QEMU acceptance tests run; the watchdog ending an overrunning stage; a record whose commit the build states; a configuration's own sockets refused past the schema
+crates/atomos-cli/src/device.rs	54	open: M0.383, until 2027-01-31: writing whole disks as root (admission, shared and measured devices), a sector size only a block device answers, a boot-disk-sized device and a person typing the confirmation, which the QEMU installer test reaches
+crates/atomos-cli/src/install/mod.rs	18	open: M0.383, until 2027-01-31: a finished build installed by root onto device targets and confirmed by a person, which the QEMU installer test reaches
+crates/atomos-cli/src/material.rs	2	open: M0.383, until 2027-01-31: a lock the kernel refuses and the metadata of a file just opened
+crates/atomos-cli/src/placing.rs	1	open: M0.383, until 2027-01-31: a write cut short by a full disk
+crates/atomos-cli/src/program.rs	46	open: M0.383, until 2027-01-31: a build of a machine run through to its end and `atomos test <machine>`, which the QEMU tests reach
 crates/atomos-cli/src/testing/booting.rs	354
 crates/atomos-cli/src/testing/breaking.rs	168
 crates/atomos-cli/src/testing/building.rs	44
@@ -31,71 +27,47 @@ crates/atomos-cli/src/testing/report.rs	2
 crates/atomos-cli/src/testing/running.rs	133
 crates/atomos-cli/src/testing/switch.rs	8
 crates/atomos-cli/src/testing/telling.rs	32
-crates/atomos-cli/src/validate.rs	5
-crates/atomos-cli/src/vault/mod.rs	20
-crates/atomos-config/src/expectations/wire/mod.rs	4
-crates/atomos-config/src/project/links.rs	4
-crates/atomos-config/src/project/mod.rs	4
-crates/atomos-config/src/schema/units.rs	23
-crates/atomos-cryptography/src/tls/mod.rs	1
-crates/atomos-dyndns/src/address.rs	4
-crates/atomos-dyndns/src/main.rs	35
-crates/atomos-dyndns/src/settings.rs	1
-crates/atomos-dyndns/src/tsig.rs	1
-crates/atomos-dyndns/src/update.rs	3
-crates/atomos-engine/src/audit.rs	1
+crates/atomos-cli/src/validate.rs	1	open: M0.383, until 2027-01-31: a plan the engine cannot derive and own sockets refused past the schema
+crates/atomos-cli/src/vault/mod.rs	3	open: M0.383, until 2027-01-31: the passphrase asked of a person for a QEMU test machine, and an entry whose seal holds but which does not open
+crates/atomos-config/src/project/mod.rs	1	open: M0.383, until 2027-01-31: an error arm `Config::validate`'s error type keeps, removed by narrowing it
+crates/atomos-dyndns/src/tsig.rs	1	open: M0.383, until 2027-01-31: OpenSSL refusing HMAC signing with a valid key
+crates/atomos-dyndns/src/update.rs	2	open: M0.383, until 2027-01-31: a DNS message past 65,535 bytes, which bounded names cannot make: an encoder in atomos-dns that cannot fail for them
 crates/atomos-engine/src/deliver.rs	2
-crates/atomos-engine/src/images.rs	24
-crates/atomos-engine/src/material.rs	19
-crates/atomos-engine/src/openpgp/packet.rs	1
-crates/atomos-engine/src/peers.rs	1
-crates/atomos-engine/src/rescue.rs	3
-crates/atomos-engine/src/sandbox/kept.rs	1
-crates/atomos-engine/src/sandbox/mod.rs	162
-crates/atomos-engine/src/secure_boot.rs	16
-crates/atomos-engine/src/watchdog.rs	3
-crates/atomos-engine/src/world.rs	6
+crates/atomos-engine/src/images.rs	21	open: M0.383, until 2027-01-31: a registry answering over a trust root of the test's own, which atomos-oci's client takes from no caller yet
+crates/atomos-engine/src/material.rs	13	open: M0.383, until 2027-01-31: OpenSSL or the randomness failing, and an Ed25519 key of another length, which a fixed-size accessor in atomos-cryptography makes unrepresentable
+crates/atomos-engine/src/sandbox/coverage.rs	2	open: M0.383, until 2027-01-31: what only a measured build does when its record cannot be placed
+crates/atomos-engine/src/sandbox/mod.rs	38	open: M0.383, until 2027-01-31: the kernel refusing inside the namespace (an interrupted wait, a mapping refused after the warden's, a mount AppArmor refuses), trace-level lines and a reader thread's panic
+crates/atomos-engine/src/secure_boot.rs	7	open: M0.383, until 2027-01-31: OpenSSL failing to sign, and a PKCS #7 signature past u32
+crates/atomos-engine/src/watchdog.rs	3	open: M0.383, until 2027-01-31: a process reaped or reparented between two reads of /proc, and a child ID outside Pid's range, which a Pid-typed walk makes unrepresentable
+crates/atomos-engine/src/world.rs	6	open: M0.383, until 2027-01-31: OpenSSL failing to issue the test world's certificate, or to read back the one it has just written (develop's Hashed::read)
 crates/atomos-hardware-harness/src/input.rs	6	open: M22.102, the two calls the injector makes of a uinput device the kernel made -- an event sent, the device's name in sysfs read -- which only root with /dev/uinput reaches: the guest's latency suites run them in QEMU; everything the injector decides and sends is covered through its recording emitter, and the laptop ran them (measurement 0184)
-crates/atomos-image/src/authenticode.rs	2
-crates/atomos-jinja/src/compiler/ast.rs	2
-crates/atomos-jinja/src/compiler/codegen.rs	10
-crates/atomos-jinja/src/compiler/instructions.rs	1
-crates/atomos-jinja/src/compiler/lexer.rs	3
-crates/atomos-jinja/src/compiler/parser.rs	2
-crates/atomos-jinja/src/filters.rs	3
-crates/atomos-jinja/src/json.rs	3
-crates/atomos-jinja/src/output.rs	1
-crates/atomos-jinja/src/printf.rs	3
-crates/atomos-jinja/src/textwrap.rs	1
-crates/atomos-jinja/src/value/argtypes.rs	4
-crates/atomos-jinja/src/value/merge_object.rs	7
-crates/atomos-jinja/src/value/mod.rs	18
-crates/atomos-jinja/src/value/namespace_object.rs	1
-crates/atomos-jinja/src/value/object.rs	8
-crates/atomos-jinja/src/value/ops.rs	14
-crates/atomos-jinja/src/vm/context.rs	6
-crates/atomos-jinja/src/vm/loop_object.rs	8
-crates/atomos-jinja/src/vm/mod.rs	5
-crates/atomos-jinja/src/vm/state.rs	7
-crates/atomos-keyring/src/give.rs	1
-crates/atomos-keyring/src/main.rs	104
-crates/atomos-keyring/src/runtime.rs	9
+crates/atomos-jinja/src/compiler/ast.rs	2	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/compiler/codegen.rs	10	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/compiler/instructions.rs	1	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/compiler/lexer.rs	3	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/compiler/parser.rs	2	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/filters.rs	3	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/json.rs	3	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/output.rs	1	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/printf.rs	3	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/textwrap.rs	1	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/value/argtypes.rs	4	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/value/merge_object.rs	7	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/value/mod.rs	18	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/value/namespace_object.rs	1	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/value/object.rs	8	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/value/ops.rs	14	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/vm/context.rs	6	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/vm/loop_object.rs	8	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/vm/mod.rs	5	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-jinja/src/vm/state.rs	7	open: M0.392, until 2027-01-31: after jinjasound, whose rewrite of the engine moves these lines; its unreachable arms M3.235 makes unrepresentable
+crates/atomos-keyring/src/main.rs	10	open: M0.383, until 2027-01-31: the keyring holding the open vault for as long as the machine runs, with and without NetworkManager's table, which a QEMU test of the keyring reaches
+crates/atomos-keyring/src/runtime.rs	6	open: M0.383, until 2027-01-31: OpenSSL's randomness or AES-GCM failing as the runtime vault is made or written: atomos-vault taking those as fatal removes them
 crates/atomos-keyring/src/watch.rs	1
-crates/atomos-modulekit/src/build.rs	7
-crates/atomos-modules/src/dyndns.rs	4
-crates/atomos-modules/src/files.rs	7
-crates/atomos-modules/src/identity.rs	2
-crates/atomos-modules/src/kernel/mod.rs	2
-crates/atomos-modules/src/kiosk.rs	1
-crates/atomos-modules/src/networkmanager.rs	1
-crates/atomos-modules/src/ssh.rs	2
-crates/atomos-modules/src/storage.rs	5
-crates/atomos-modules/src/trust/mod.rs	1
-crates/atomos-output/src/board.rs	7
-crates/atomos-output/src/lib.rs	10
-crates/atomos-output/src/route.rs	11
-crates/atomos-output/src/summary.rs	2
-crates/atomos-provider-simulator/src/lib.rs	3
+crates/atomos-modules/src/networkmanager.rs	1	open: M0.383, until 2027-01-31: rendering a fixed template that cannot fail
+crates/atomos-modules/src/trust/mod.rs	1	open: M0.383, until 2027-01-31: a root's file the tree refuses to take away, which a key the image itself lists is not: Rootfs::remove's refusal of a path it cannot reach, gone once the stale roots are taken away by keys alone
+crates/atomos-output/src/lib.rs	1	open: M0.383, until 2027-01-31: the reader of standard output gone, which a test of a program writing into a closed pipe reaches
+crates/atomos-provider-simulator/src/lib.rs	3	open: M0.383, until 2027-01-31: a socket the kernel will not duplicate, and the world's side of a silent line, after machinelaunch moves the simulator into the product
 crates/atomos-qemu/src/monitor.rs	5
 crates/atomos-search-feed/src/main.rs	2	open: M22.55, the program's success, which needs the mark of a whole file system that only the first user namespace's root may make, claimed on the image
 crates/atomos-syscall/src/raw/usb.rs	3	open: M22.260, the count of bytes a bulk transfer in or out and a control transfer out return once the kernel made them, which only a USB device reaches: the usbredir device in QEMU runs them; every request number, structure and refusal before the call is held by atomos-syscall's tests against the kernel
@@ -130,7 +102,6 @@ crates/atomos-testkit/src/pairwise.rs	1
 crates/atomos-testkit/src/qemu/mod.rs	36
 crates/atomos-testkit/src/screen.rs	1
 crates/atomos-testkit/src/served.rs	3
-crates/atomos-tui/src/lib.rs	29
+crates/atomos-tui/src/lib.rs	3	open: M0.383, until 2027-01-31: a terminal that refuses its echo being turned off, which only a background process group of its own session meets
 crates/atomos-usb/src/device.rs	27	open: M22.260, an interface claimed and set, and its transfers and soft reset, which only a USB device reaches: the usbredir device in QEMU and the LiDE 400 on the test laptop run them; the node opened, a claim and a reset refused by the kernel, and everything the channel decides over a pipe are covered
-crates/atomos-vault/src/format.rs	3
-crates/atomos-vault/src/lib.rs	2
+crates/atomos-vault/src/lib.rs	2	open: M0.383, until 2027-01-31: OpenSSL refusing HKDF with a valid key

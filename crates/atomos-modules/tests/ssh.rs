@@ -2342,3 +2342,59 @@ fn a_new_certificate_or_a_key_revoked_is_a_new_plan() {
         "an authority trusted through a transition is built again"
     );
 }
+
+/// The server's step as the plan gives it -- keeping the host key in the
+/// vault where `kept` -- run on `image` with what openssh-server leaves.
+fn server_on(image: &mut Rootfs, kept: bool) -> Result<(), atomos_modulekit::module::Error> {
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    let step = atomos_modules::systemd::Failed::Said
+        .carry(Step::new(
+            atomos_modules::ssh::ID,
+            "install the ssh server",
+            atomos_modulekit::limit::Limit::minutes(1),
+        ))
+        .installs(["openssh-server"]);
+    let step = if kept {
+        step.with("host_key", "kept in the vault")
+    } else {
+        step.installs(atomos_modules::systemd::TPM_STACK.iter().copied())
+    };
+    atomos_modules::ssh::Ssh.run(
+        &step,
+        &mut Build {
+            image,
+            sources: &common::nothing_to_read(),
+            sandbox: &OpensshPackaging::default(),
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    )
+}
+
+#[test]
+fn a_host_key_part_the_tree_cannot_hold_fails_the_build_by_its_path() {
+    // Partition of what the server's step writes of the host key: the
+    // keygen unit's drop-in, where a directory is, and the keyring's table,
+    // where /etc/atomos/credentials.d is a file. Oracle: the module's
+    // contract, the tree's refusal under the path or the part written.
+    let mut image = common::image();
+    server_on(&mut image, true).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(image.exists(TABLE), "written where the tree holds it");
+
+    let mut blocked = common::image();
+    blocked
+        .directory(MAKES, 0o755, Owner::ROOT)
+        .expect("a directory");
+    let refused = server_on(&mut blocked, false).expect_err("a directory at the drop-in");
+    let said = atomos_error::said(&refused);
+    assert!(said.contains(MAKES), "{said}");
+
+    let mut blocked = common::image();
+    blocked
+        .write("/etc/atomos/credentials.d", b"a file\n", 0o644)
+        .expect("written");
+    let refused = server_on(&mut blocked, true).expect_err("no table's directory");
+    assert_eq!(refused.to_string(), "ssh: the table of the host key");
+}

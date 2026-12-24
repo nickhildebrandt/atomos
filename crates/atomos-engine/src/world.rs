@@ -306,19 +306,23 @@ pub fn authority_looked_up_as() -> Result<String, Error> {
 ///
 /// [`Error`] where OpenSSL could not make the key or the certificate.
 pub fn authority() -> Result<String, Error> {
+    pem_of(&certified_authority()?)
+}
+
+/// The test world's authority's certificate, as [`authority`] writes it.
+fn certified_authority() -> Result<Certificate, Error> {
     let key = clock_key()?;
     let public = key
         .public()
         .map_err(failed("reading the world's authority's key"))?;
-    let certificate = profile::issue(
+    profile::issue(
         &Profile::WorldAuthority { name: AUTHORITY },
         &public,
         Issuer::Itself(&key),
         AUTHORITY_FROM,
         AUTHORITY_TO,
     )
-    .map_err(failed("certifying the world's authority"))?;
-    pem_of(&certificate)
+    .map_err(failed("certifying the world's authority"))
 }
 
 /// The certificate the world's servers serve with, and its key: for every
@@ -330,8 +334,7 @@ fn clock(now: SystemTime, clocks: &[String]) -> Result<String, Error> {
         return Ok(String::new());
     }
     let signer = clock_key()?;
-    let issued_by = Certificate::read_pem(authority()?.as_bytes())
-        .map_err(failed("reading the world's authority"))?;
+    let issued_by = certified_authority()?;
     let key = PrivateKey::generate(Kind::Ed25519).map_err(failed("making the clock's key"))?;
     let since = |moment: SystemTime| {
         i64::try_from(

@@ -27,7 +27,7 @@ use serde::Deserialize;
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
 use crate::schema::networks::{
-    Addressing, Dhcp, Fixed, Internet, Isolation, Network, Pppoe, Role, Wifi,
+    Addressing, Dhcp, Fixed, Internet, Isolation, Network, Pppoe, Range, Role, Wifi,
 };
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
@@ -670,6 +670,9 @@ pub fn read_with(path: &str, source: &str, scope: &Scope<'_>) -> Result<Project,
     let (mut project, used): (Project, _) = crate::substitution::read(path, source, scope)?;
     project.used = used;
     project.ends = last_line(source);
+    for link in &mut project.links {
+        link.settle(path)?;
+    }
     project.check(path)?;
     crate::nothing_written(path, source)?;
     // After the check, which knows a pair by its name: everything after
@@ -979,12 +982,9 @@ impl Project {
                 "names a place machines are at",
             )?;
             // The machine's checks, said of the field as this file writes it.
-            let site_s = |error: Error| match error {
-                Error::Invalid(mut invalid) => {
-                    invalid.field = format!("sites.{}", invalid.field);
-                    Error::Invalid(invalid)
-                }
-                other => other,
+            let site_s = |mut invalid: Box<crate::error::Invalid>| {
+                invalid.field = format!("sites.{}", invalid.field);
+                Error::Invalid(invalid)
             };
             crate::schema::system::validate_timezone(path, &site.timezone).map_err(site_s)?;
             if let Some(country) = &site.country {
@@ -2267,43 +2267,32 @@ fn a_host_of(
     declared: &ProjectNetwork,
     path: &str,
     written: &Spanned<String>,
-    (octets, length): ([u8; 4], u8),
+    range: Range,
 ) -> Result<(), Error> {
     let Ok(address) = written.value.parse::<std::net::Ipv4Addr>() else {
         return Ok(());
     };
-    let mask = crate::schema::networks::mask(length);
-    let network = u32::from_be_bytes(octets) & mask;
-    let host = u32::from(address);
-    let broadcast = network | !mask;
-    // A /31 has two hosts and neither address is the network's; a /32 one.
-    let edges = length < 31 && (host == network || host == broadcast);
-    if host & mask == network && !edges {
+    if range.holds_as_host(address) {
         return Ok(());
     }
-    let range = declared
+    let declared_range = declared
         .range
         .as_ref()
         .map_or("", |range| range.value.as_str());
-    let (first, last) = if length < 31 {
-        (network + 1, broadcast - 1)
-    } else {
-        (network, broadcast)
-    };
     Err(refused(
         path,
         at(written),
         "networks.address",
         (
-            if edges {
+            if range.holds(address) {
                 "the range's own address or its broadcast address, which no host holds"
             } else {
                 "an address outside the network's range"
             },
             &format!(
-                "a host of {range}, written alone: {} to {}",
-                std::net::Ipv4Addr::from(first),
-                std::net::Ipv4Addr::from(last)
+                "a host of {declared_range}, written alone: {} to {}",
+                range.first_host(),
+                range.last_host()
             ),
         ),
         format!("{:?} on {:?}", written.value, declared.name.value),
@@ -2326,17 +2315,18 @@ fn address(
     if let Some(session) = &attachment.pppoe {
         return dialled(path, attachment, session, many);
     }
+    // A range the project's check refused never gets here
+    // ([`crate::schema::networks::a_range`]).
     let range = declared
         .range
         .as_ref()
-        .and_then(|range| range.value.parse::<Fixed>().ok());
+        .and_then(|range| Range::read(&range.value));
     let Some(written) = &attachment.address else {
         return Ok(match range {
             Some(range) if attachment.provides() => {
-                let first = u32::from(range.host()).wrapping_add(1);
                 let defined = declared.range.as_ref().unwrap_or(&declared.name).defined;
                 Spanned::new(
-                    Addressing::Fixed(range.with_host(std::net::Ipv4Addr::from(first))),
+                    Addressing::Fixed(range.with_host(range.first_host())),
                     defined,
                 )
             }
@@ -2383,7 +2373,7 @@ fn address(
             "the project says the network's range once",
         )),
         (text, Some(range)) => {
-            a_host_of(declared, path, written, range.cidr())?;
+            a_host_of(declared, path, written, range)?;
             let host = crate::schema::networks::parse_octets(text).ok_or_else(|| {
                 crate::schema::networks::unreadable_address(
                     path,

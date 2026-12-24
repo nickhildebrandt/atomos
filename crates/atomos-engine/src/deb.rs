@@ -178,7 +178,7 @@ pub(crate) mod tests {
 
     /// These members in a POSIX tar, under `./`, as `dpkg-deb` writes them:
     /// a link's contents are where it points.
-    fn tar(members: &[Written<'_>]) -> Vec<u8> {
+    pub(crate) fn tar(members: &[Written<'_>]) -> Vec<u8> {
         let mut tar = Vec::new();
         for (name, flag, mode, (user, group), written) in members {
             let mut block = [0u8; 512];

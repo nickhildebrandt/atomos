@@ -931,6 +931,33 @@ pub(crate) mod tests {
         assert!(!said.contains("certificate verify failed"), "{said}");
     }
 
+    /// A name OpenSSL cannot be given -- one holding a NUL -- fails the
+    /// session's setup, before the handshake: said as OpenSSL's refusal
+    /// for that host, and not one byte written to the stream (equivalence
+    /// class: the setup refused; the oracle is atomos-openssl's words for a
+    /// NUL and the stream left as it was).
+    #[test]
+    fn a_name_openssl_cannot_be_given_is_refused_before_the_handshake() {
+        let temporary = directory("unset");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let client = Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the root"))
+            .expect("a client");
+        let mut stream = std::io::Cursor::new(Vec::new());
+        let refused = client
+            .connect("registry\0.test", &mut stream)
+            .map(|_| ())
+            .expect_err("a NUL");
+        assert!(
+            matches!(&refused, Error::Unmet { host, why }
+                if host == "registry\0.test"
+                    && why.contains("a string given to OpenSSL holds a NUL byte")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(stream.into_inner(), Vec::<u8>::new());
+    }
+
     /// A file of roots: the test's own root, made in `at`.
     fn rooted(at: &Path) -> trust::Store {
         certificates(at, "registry.test");

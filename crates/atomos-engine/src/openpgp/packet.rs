@@ -34,7 +34,7 @@ pub(super) fn packets(mut bytes: &[u8]) -> Result<Vec<Packet<'_>>, Error> {
             let length = match first & 0x03 {
                 0 => usize::from(reader.u8()?),
                 1 => usize::from(reader.u16()?),
-                2 => to_usize(reader.u32()?)?,
+                2 => to_usize(reader.u32()?),
                 _ => {
                     return Err(Error::Malformed(
                         "a packet of indeterminate length".to_owned(),
@@ -62,16 +62,20 @@ pub(super) fn new_length(reader: &mut Reader<'_>) -> Result<usize, Error> {
             let second = reader.u8()?;
             Ok(((usize::from(first) - 192) << 8) + usize::from(second) + 192)
         }
-        255 => to_usize(reader.u32()?),
+        255 => Ok(to_usize(reader.u32()?)),
         _ => Err(Error::Malformed(
             "a packet in parts, which no key or signature is".to_owned(),
         )),
     }
 }
 
-fn to_usize(value: u32) -> Result<usize, Error> {
-    usize::try_from(value)
-        .map_err(|_| Error::Malformed("a length past the address space".to_owned()))
+/// Every target atomos builds for addresses at least 32 bits, which the
+/// build holds it to: a four-octet length is an index as it stands.
+const _: () = assert!(usize::BITS >= u32::BITS);
+
+/// A four-octet length as the index it is: a widening.
+const fn to_usize(value: u32) -> usize {
+    value as usize
 }
 
 /// Reading a packet's body from the front, every read checked against what

@@ -583,6 +583,17 @@ fn manual(directory: &Path) -> Result<(), Error> {
          dated by that commit's day: build it with ATOMOS_COMMIT and ATOMOS_COMMIT_DATE stated, \
          as ci/revision.py computes them (decision 0068)",
     )?;
+    pages_into(directory, date)
+}
+
+/// The manual pages of every command, dated `date`, written into
+/// `directory`, which is there: one file per page, named as `man` looks
+/// for it.
+///
+/// # Errors
+///
+/// `directory` is no directory, or a page cannot be written.
+fn pages_into(directory: &Path, date: &str) -> Result<(), Error> {
     anyhow::ensure!(
         directory.is_dir(),
         "writing the manual pages into {}: it is no directory",
@@ -824,11 +835,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                         record: from_record.as_ref(),
                         lock: lock::Taken::of(*locked),
                     },
-                    if *for_a_test {
-                        Wanted::ATest(testd)
-                    } else {
-                        Wanted::WhatShips
-                    },
+                    Wanted::asked(*for_a_test, testd),
                     (recording.as_ref(), leave_out),
                     &asking,
                     output,
@@ -972,6 +979,18 @@ pub(crate) enum Wanted<'a> {
     ATest(Option<&'a PathBuf>),
 }
 
+impl<'a> Wanted<'a> {
+    /// What `atomos build` is asked for: with `--test`, the image and then
+    /// its test, with the daemon `testd` names; without, the image alone.
+    fn asked(for_a_test: bool, testd: Option<&'a PathBuf>) -> Self {
+        if for_a_test {
+            Self::ATest(testd)
+        } else {
+            Self::WhatShips
+        }
+    }
+}
+
 /// What becomes PID 1 inside the image.
 pub(crate) fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>, Error> {
     shipped_program(named, atomos_programs::INIT.name)
@@ -1015,11 +1034,11 @@ pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<
 fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf, Error> {
     match named {
         Some(named) => Ok(named.clone()),
-        None => std::env::current_exe()
+        // The program's own path is absolute, so the name it ends in is
+        // the program's and the directory before it the one it is in.
+        None => Ok(std::env::current_exe()
             .with_context(|| format!("finding this program, to look for {program} beside it"))?
-            .parent()
-            .map(|beside| beside.join(program))
-            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory")),
+            .with_file_name(program)),
     }
 }
 
@@ -1144,10 +1163,80 @@ mod tests {
     //! What this program reads and refuses itself: the init it puts inside
     //! an image, and the commands and caches it is handed.
 
-    use super::{built, cache_root, cache_under, shipped_program};
+    use super::{Wanted, built, cache_root, cache_under, pages_into, shipped_program};
     use crate::command_line::arguments::a_cache_size;
 
-    /// Requirement: a shipped program is checked before it goes into an
+    /// `atomos build --test` builds the image and then tests
+    /// it, with the daemon `--testd` names; without `--test` only the image
+    /// that ships is built (Q-185). Technique: partition by `--test`.
+    /// Oracle: `Wanted`'s documentation.
+    #[test]
+    fn a_build_is_asked_for_its_test_only_with_test() {
+        let daemon = std::path::PathBuf::from("/opt/atomos-testd");
+        assert!(matches!(
+            Wanted::asked(true, Some(&daemon)),
+            Wanted::ATest(Some(named)) if *named == daemon
+        ));
+        assert!(matches!(Wanted::asked(true, None), Wanted::ATest(None)));
+        assert!(matches!(Wanted::asked(false, None), Wanted::WhatShips));
+    }
+
+    /// `atomos manual` writes every command's page, dated by
+    /// the day it is given, into a directory that is there (decision 0071).
+    /// Technique: partition of the place -- a directory, a file, a page's
+    /// name taken by a directory. Oracle: `man::pages` for the same grammar,
+    /// version and day, byte for byte; the refusals name the place.
+    #[test]
+    fn the_manual_pages_are_written_whole_into_a_directory_or_refused_naming_where() {
+        let directory = tempfile::Builder::new()
+            .prefix("atomos-manual-pages-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let at = directory.path();
+        let pages = crate::man::pages(
+            &crate::command_line::command(),
+            env!("CARGO_PKG_VERSION"),
+            "2026-12-24",
+        );
+        let written_into = at.join("pages");
+        std::fs::create_dir(&written_into).expect("made");
+        pages_into(&written_into, "2026-12-24").expect("written");
+        for (name, page) in &pages {
+            assert_eq!(
+                &std::fs::read(written_into.join(name)).expect("written"),
+                page,
+                "{name}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_dir(&written_into).expect("listed").count(),
+            pages.len()
+        );
+        // A file is no directory to write them into.
+        let file = at.join("a-file");
+        std::fs::write(&file, "").expect("written");
+        assert_eq!(
+            pages_into(&file, "2026-12-24")
+                .expect_err("no directory")
+                .to_string(),
+            format!(
+                "writing the manual pages into {}: it is no directory",
+                file.display()
+            )
+        );
+        // A page whose name a directory has taken is not written over it.
+        let taken = at.join("taken");
+        let (first, _) = pages.first_key_value().expect("a page");
+        std::fs::create_dir_all(taken.join(first)).expect("made");
+        assert_eq!(
+            pages_into(&taken, "2026-12-24")
+                .expect_err("taken")
+                .to_string(),
+            format!("writing the manual page {}", taken.join(first).display())
+        );
+    }
+
+    /// A shipped program is checked before it goes into an
     /// image, as `shipped_program`'s documentation says, since it would
     /// otherwise fail at boot on another machine with no shell. Equivalence
     /// partition: a file that is not a program at all -- a script -- is

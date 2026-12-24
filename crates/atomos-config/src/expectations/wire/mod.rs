@@ -490,27 +490,21 @@ fn held_to(out: &mut String, floor: &atomos_hardware::requirements::Level) {
 /// The line for the provider a domain kept by `dyndns` is kept with.
 fn kept_with(out: &mut String, config: &Config) {
     if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
-        let (account, secret) = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
-            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
-        };
-        if let (Some(account), Some(secret)) = (account, secret) {
-            world_line(
-                out,
-                Kind::Dyndns,
-                &[
-                    dyndns.protocol.value.word(),
-                    &dyndns.server.value,
-                    &domain.value,
-                    &account.value,
-                    secret.value.entry(),
-                    dyndns
-                        .address_from
-                        .as_ref()
-                        .map_or("-", |from| from.value.as_str()),
-                ],
-            );
-        }
+        world_line(
+            out,
+            Kind::Dyndns,
+            &[
+                dyndns.protocol.value.word(),
+                &dyndns.server.value,
+                &domain.value,
+                &dyndns.account.value,
+                dyndns.secret.value.entry(),
+                dyndns
+                    .address_from
+                    .as_ref()
+                    .map_or("-", |from| from.value.as_str()),
+            ],
+        );
     }
 }
 

@@ -781,27 +781,22 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
         .collect();
     let cores = std::thread::available_parallelism().map_or(1, std::num::NonZero::get);
     let share = files.len().div_ceil(cores).max(1);
+    let mut found: Vec<Option<&String>> = vec![None; files.len().div_ceil(share)];
+    // Each share answers in its own place. A share that panicked is not one
+    // that found nothing: the scope, which joins every share, panics with it.
     std::thread::scope(|scope| {
-        let found: Vec<_> = files
-            .chunks(share)
-            .map(|files| {
-                scope.spawn(crate::threads::inherited(move || {
-                    files
-                        .iter()
-                        .find(|(_, contents)| holds_a_private_key(contents))
-                        .map(|(path, _)| *path)
-                }))
-            })
-            .collect();
-        // The shares are in path order, so the first that found one has the
-        // first there is. A share that panicked is not one that found
-        // nothing, so its panic goes on.
-        found.into_iter().find_map(|share| {
-            share
-                .join()
-                .unwrap_or_else(|panic| std::panic::resume_unwind(panic))
-        })
-    })
+        for (answer, files) in found.iter_mut().zip(files.chunks(share)) {
+            scope.spawn(crate::threads::inherited(move || {
+                *answer = files
+                    .iter()
+                    .find(|(_, contents)| holds_a_private_key(contents))
+                    .map(|(path, _)| *path);
+            }));
+        }
+    });
+    // The shares are in path order, so the first that found one has the
+    // first there is.
+    found.into_iter().flatten().next()
 }
 
 /// The ids the image's file of `database` -- `etc/passwd`, `etc/group` --

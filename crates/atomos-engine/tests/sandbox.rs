@@ -155,6 +155,14 @@ const TESTS: &[(&str, Test)] = &[
         "a program that is not there is said to be not there",
         not_there,
     ),
+    (
+        "a record of what was staged that does not read stops the run, saying why",
+        a_record_that_does_not_read,
+    ),
+    (
+        "a helper gone between two runs refuses the second, naming it",
+        a_helper_gone,
+    ),
     ("a machine that can run it says it is ready", ready),
     ("two builds at once keep their trees apart", side_by_side),
     (
@@ -183,6 +191,11 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a sandbox that ends before it has a namespace is heard of as it ends, saying how",
         stopped_before_its_namespace,
+    ),
+    (
+        "a run during which the layer below the programs changed keeps nothing, naming the \
+         change",
+        the_layer_below_changed,
     ),
     (
         "the programs see their own processes and nothing of the machine's",
@@ -1336,7 +1349,7 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
     let directory = work.display().to_string();
     let running = std::sync::atomic::AtomicBool::new(true);
     std::thread::scope(|scope| {
-        let watching = scope.spawn(|| hold(&directory, carried, &running));
+        let watching = scope.spawn(|| hold(&directory, carried, &running, &|| {}));
         let ran = sandbox.ran(
             with_a_shell(),
             &[vec![
@@ -1364,14 +1377,20 @@ fn seen_while_held(work: &Path, carried: &str) -> Seen {
 }
 
 /// Read every process this test started until the program carrying
-/// `carried` is held at its pipe, then once more, and let it go.
+/// `carried` is held at its pipe, then once more, do `while_held`, and let
+/// it go.
 ///
 /// A program not yet there, or not yet at its pipe, is asked for again: the
 /// program cannot end before this lets it, so nothing here waits against a
 /// clock. A watcher that fails lets the program go too, as its end of the
 /// pipe closes. A run that ends without the program having been held is a
 /// failure, said by the run or by the missing pipe's having been read.
-fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool) -> Seen {
+fn hold(
+    directory: &str,
+    carried: &str,
+    running: &std::sync::atomic::AtomicBool,
+    while_held: &dyn Fn(),
+) -> Seen {
     use std::io::Write as _;
 
     let mut carrying = Vec::new();
@@ -1403,6 +1422,7 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
                 Ok(pipe) => {
                     let (parts, still) = read(processes());
                     assert_eq!(still, Some(program), "the program, held, is running");
+                    while_held();
                     std::fs::File::from(pipe)
                         .write_all(b"go\n")
                         .expect("the program let go");
@@ -1424,6 +1444,52 @@ fn hold(directory: &str, carried: &str, running: &std::sync::atomic::AtomicBool)
         std::thread::sleep(std::time::Duration::from_millis(10));
     }
     panic!("the run ended without its program having been held");
+}
+
+/// A run during which the layer below the programs changed keeps nothing,
+/// and says the first name that changed (M15.6). What the
+/// programs did is trusted only where the layer they ran on stayed as it
+/// was. Technique: state transition -- a file laid in the tree on disk
+/// while the program is held mid-run. Oracle: the tree on disk before and
+/// after the run, which the test changed by one name.
+fn the_layer_below_changed(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let own = directories(work);
+    assert_eq!(own.len(), 1, "a sandbox makes one directory");
+    let laid = own[0].join("root").join("base").join("laid-from-outside");
+    let carried = carried_in(work);
+    let directory = work.display().to_string();
+    let running = std::sync::atomic::AtomicBool::new(true);
+    let ran = std::thread::scope(|scope| {
+        let watching = scope.spawn(|| {
+            hold(&directory, &carried, &running, &|| {
+                std::fs::write(&laid, b"not the image's").expect("laid below the programs");
+            })
+        });
+        let ran = sandbox.ran(
+            with_a_shell(),
+            &[vec![
+                "/usr/bin/busybox".to_owned(),
+                "sh".to_owned(),
+                "-c".to_owned(),
+                format!("mkfifo {HELD} && read -r go < {HELD} && touch /made"),
+                carried.clone(),
+            ]],
+            &path_only(),
+        );
+        running.store(false, std::sync::atomic::Ordering::Release);
+        watching
+            .join()
+            .unwrap_or_else(|failed| std::panic::resume_unwind(failed));
+        ran
+    });
+    match ran {
+        Err(sandbox::Error::LowerLayerChanged { difference }) => {
+            assert!(difference.contains("laid-from-outside"), "{difference}");
+        }
+        Err(other) => panic!("another failure: {}", atomos_error::said(&other)),
+        Ok(_) => panic!("a run whose layer below changed was kept"),
+    }
 }
 
 /// Every process this test started, and theirs, and its command line, a
@@ -2153,6 +2219,54 @@ fn not_there(work: &Path) {
     assert!(said.contains("/usr/bin/not-in-this-image"), "{said}");
     assert!(said.contains("could not be started"), "{said}");
     assert!(!said.contains("stopped before"), "{said}");
+}
+
+/// What the build leaves the inside to bring the tree on disk up to date
+/// by, where it does not read, stops the run before anything runs, saying
+/// what the system said. A run whose inside cannot read what
+/// the build left it is no run. Technique: equivalence partition of the
+/// record (a file, or something no read takes -- a directory). Oracle:
+/// read(2) on a directory, `EISDIR`.
+fn a_record_that_does_not_read(work: &Path) {
+    let sandbox = sandbox_in(work);
+    let own = directories(work);
+    assert_eq!(own.len(), 1, "a sandbox makes one directory");
+    std::fs::create_dir(own[0].join("sync")).expect("a directory where the record goes");
+    let Err(error) = sandbox.ran(with_a_shell(), &shell("true"), &path_only()) else {
+        panic!("a run whose record of what was staged does not read ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(said.contains("Is a directory"), "{said}");
+    assert!(said.contains("stopped before it ran"), "{said}");
+}
+
+/// A sandbox whose helper is gone by its second run -- its warden started
+/// at the first, from the helper as it was then -- refuses that run, naming
+/// the helper, and runs nothing. What cannot be started is said
+/// by the name it was given. Technique: state transition (a run, the helper
+/// taken away, a run). Oracle: execve(2), `ENOENT` for a path that names
+/// nothing.
+fn a_helper_gone(work: &Path) {
+    let helper = work.join("helper");
+    std::os::unix::fs::symlink(std::env::current_exe().expect("this binary"), &helper)
+        .expect("a link to this binary");
+    // Beside the link rather than with it: a file among the sandboxes'
+    // directories is one the layout before Q-077 left, and taken away.
+    let sandbox = Sandbox::with_helper(work.join("sandboxes"), pool_of(work), &helper, SENTINEL)
+        .expect("a sandbox of its own");
+    let tree = sandbox
+        .ran(with_a_shell(), &shell("true"), &path_only())
+        .expect("the first run");
+    std::fs::remove_file(&helper).expect("the helper taken away");
+    let Err(error) = sandbox.ran(tree, &shell("echo ran > /ran"), &path_only()) else {
+        panic!("a run whose helper is gone ran");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains(&format!("{} could not be started", helper.display())),
+        "{said}"
+    );
+    assert!(said.contains("No such file or directory"), "{said}");
 }
 
 /// This machine runs the sandbox (the harness skips otherwise), so it says it

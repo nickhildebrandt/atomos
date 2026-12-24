@@ -101,6 +101,47 @@ fn a_class_s_file_is_refused_a_card_s_hardware_address() {
     .expect("a slot");
 }
 
+/// Round 15, rule 4 as the oracle, its second partition: a bond's socket is
+/// a card as a network's is, so a hardware address among a class's bond's
+/// sockets is one device's card and refused at that line, as `bonds.sockets`.
+#[test]
+fn a_class_s_bond_is_refused_a_card_s_hardware_address() {
+    let bonded = |sockets: &str| {
+        format!(
+            "networks:\n  - network: lan\n    role: consumer\n    socket: bond0\n    tagged: \
+             false\nbonds:\n  - name: bond0\n    mode: active-backup\n    sockets: [{sockets}]\n"
+        )
+    };
+    let refused = super::refused(office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", &bonded("pci-0000:00:10.0, \"52:54:00:00:36:02\"")),
+    ]));
+    assert_eq!(
+        (
+            refused.field.as_str(),
+            refused.problem.as_str(),
+            refused.found.as_str(),
+            refused.location.line
+        ),
+        (
+            "bonds.sockets",
+            "a card's hardware address on a class",
+            "\"52:54:00:00:36:02\"",
+            9
+        )
+    );
+    // Slots every device of the class has.
+    office(&[
+        ("gw", ROUTER),
+        ("files", SERVER),
+        ("desk", DESK),
+        ("kiosk", &bonded("pci-0000:00:10.0, pci-0000:00:11.0")),
+    ])
+    .expect("slots");
+}
+
 #[test]
 fn a_class_s_device_claims_to_be_told_apart_from_another_of_its_class() {
     let machines = office(&[

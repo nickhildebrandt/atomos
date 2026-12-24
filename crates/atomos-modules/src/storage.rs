@@ -422,16 +422,14 @@ fn pools(config: &Config) -> Option<Step> {
         .iter()
         .map(|pool| pool.name.value.as_str())
         .collect();
+    // Never nothing to mount: the pool that holds the machine's state holds
+    // its journal (`Config::datasets`).
     let mut step = Step::new(
         ID,
         format!(
             "Create and import the pools {} and mount {}",
             names.join(", "),
-            if paths.is_empty() {
-                "nothing".to_owned()
-            } else {
-                paths.join(", ")
-            }
+            paths.join(", ")
         ),
         crate::limits::WRITES,
     )
@@ -2669,7 +2667,7 @@ esac
         (image, mount)
     }
 
-    /// Requirement: Q-128 -- the runtime vault is the dataset
+    /// Q-128 -- the runtime vault is the dataset
     /// `<pool>/atomos-keyring`, mounted once its pool is imported, with the
     /// local filesystems, executing nothing, and never waiting for a key the
     /// vault itself derives: the keyring it is for gives those. Technique:
@@ -2720,7 +2718,7 @@ esac
         }
     }
 
-    /// Requirement: Q-399 -- on an encrypted pool the runtime vault's dataset
+    /// Q-399 -- on an encrypted pool the runtime vault's dataset
     /// is opened with the early key, so its mount waits for the unit that
     /// loads it as well as the import. Technique: equivalence partitioning --
     /// an encrypted pool -- and error guessing: a runtime vault said without

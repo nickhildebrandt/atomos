@@ -721,3 +721,4 @@ crates/atomos-keyring/src/watch.rs	Duration::from_millis(50)	how far ahead of th
 crates/atomos-keyring/src/watch.rs	Duration::from_millis(45)	the least the wait for a timer set 50 ms ahead lasts on the monotonic clock: 50 ms less what the kernel's slewing of the wall clock may take from it, with room
 crates/atomos-qemu/src/serial.rs	Duration::from_millis(30)	the deadline a wait on the log is given that nothing written or said ends before it: the wait is to last it and say the deadline
 crates/atomos-testkit/src/blocked.rs	Duration::from_millis(20)	how long a thread that never waits in the call asked for is looked at: the look is to last it and say no
+crates/atomos-dyndns/src/main.rs	Duration::from_mins(5)	a source's period, handed to the loop, which waits it out as it says

@@ -234,6 +234,42 @@ fn a_sibling_whose_name_goes_on_does_not_stop_the_removal_half_way() {
     assert!(rootfs.exists("/usr/share/doc.d/x"));
 }
 
+#[test]
+fn what_a_test_of_its_keys_picks_goes_with_everything_under_it_and_is_the_step_s_write() {
+    // `remove_where` is `remove` for every key a test picks. Partition: a
+    // file picked, a directory picked with what is under it though the test
+    // does not pick that, and a sibling the test does not pick; oracle:
+    // `remove`'s contract, each taken entry a change of the step's.
+    let mut rootfs = given(&[
+        ("boot", Entry::directory(0o755)),
+        ("boot/initrd.img-6.12", Entry::file("initramfs", 0o644)),
+        ("boot/initrd.img-6.13", Entry::directory(0o755)),
+        ("boot/initrd.img-6.13/inside", Entry::file("x", 0o644)),
+        ("boot/vmlinuz-6.12", Entry::file("kernel", 0o644)),
+    ]);
+    let record = rootfs.recorded();
+    let taken = rootfs
+        .remove_where(|key| key.starts_with("boot/initrd.img-6.1") && !key.contains("inside"));
+    assert_eq!(taken, 3, "the file, the directory, and the one under it");
+    assert_eq!(
+        rootfs.entries().keys().collect::<Vec<_>>(),
+        ["boot", "boot/vmlinuz-6.12"]
+    );
+    assert_eq!(
+        record
+            .take_changes(&mut rootfs)
+            .expect("in its record's custody")
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [
+            "boot/initrd.img-6.12",
+            "boot/initrd.img-6.13",
+            "boot/initrd.img-6.13/inside"
+        ]
+    );
+    assert_eq!(rootfs.remove_where(|key| key.starts_with("boot/initrd")), 0);
+}
+
 /// A tree of a few entries, none of them a change: what a step is given.
 fn given(entries: &[(&str, Entry)]) -> Rootfs {
     Rootfs::seeded(

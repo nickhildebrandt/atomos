@@ -86,7 +86,12 @@ impl Asking {
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
-        if self.yes && std::io::stdin().is_terminal() {
+        self.ready_on(std::io::stdin().is_terminal(), answers)
+    }
+
+    /// [`Self::ready`], standard input a terminal or not as `terminal` says.
+    fn ready_on(&self, terminal: bool, answers: &[&str]) -> Result<(), Error> {
+        if self.yes && terminal {
             anyhow::bail!(
                 "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
                  each, in that order -- and standard input is this terminal. Pipe them in",
@@ -161,7 +166,8 @@ fn key_file_from(
         return Ok(PathBuf::from(named));
     }
     let home = given(home).context(
-        "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set          ATOMOS_ADMIN_KEY to its file",
+        "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set \
+         ATOMOS_ADMIN_KEY to its file",
     )?;
     Ok(Path::new(&home).join(".ssh/id_atomos"))
 }
@@ -1404,8 +1410,17 @@ pub(crate) fn rename(
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", &format!("{from} is {to} now")]);
-    // Where it is still referred to: the project's file and every one of its
-    // machines', each of which may name the entry.
+    for change in to_change(config, (from, to)) {
+        summary.row(["To change", &change]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Where `vault:<from>` is still referred to once the entry is called `to`:
+/// in the project's file `config` and in every one of its machines', each
+/// file said once, with the lines it names the entry on.
+fn to_change(config: &Path, (from, to): (&str, &str)) -> Vec<String> {
     let mut files = vec![config.to_owned()];
     for place in crate::reading::places(Some(config)).unwrap_or_default() {
         if let crate::reading::Place::Machine { file, .. } = place
@@ -1414,6 +1429,7 @@ pub(crate) fn rename(
             files.push(file);
         }
     }
+    let mut said = Vec::new();
     for file in files {
         let referenced = std::fs::read_to_string(&file)
             .unwrap_or_default()
@@ -1428,18 +1444,14 @@ pub(crate) fn rename(
             .map(|(index, _)| (index + 1).to_string())
             .collect::<Vec<_>>();
         if !referenced.is_empty() {
-            summary.row([
-                "To change",
-                &format!(
-                    "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
-                    referenced.join(", "),
-                    file.display()
-                ),
-            ]);
+            said.push(format!(
+                "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
+                referenced.join(", "),
+                file.display()
+            ));
         }
     }
-    output.summary(&summary);
-    Ok(())
+    said
 }
 
 /// Refused where the vault of `config`, which `holds` an entry by its name,

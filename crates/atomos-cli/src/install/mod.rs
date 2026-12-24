@@ -73,7 +73,8 @@ struct Target {
 ///
 /// # Errors
 ///
-/// As [`install`], or a configuration that names more than one machine.
+/// As [`install`], or a configuration that names more than one machine, or
+/// no machine of a project.
 pub(crate) fn command(
     asked: &crate::command_line::arguments::Command,
     yes: bool,
@@ -109,15 +110,14 @@ pub(crate) fn command(
             places.len()
         );
     };
+    let reading::Place::Machine { project, name, .. } = place else {
+        anyhow::bail!(
+            "{} is no machine of a project: an installation is of a project's machine",
+            place.file().display()
+        );
+    };
     // The build's files beside what the disks are written from, not in the
     // working directory: what is installed is the disks.
-    let name = match place {
-        reading::Place::Machine { name, .. } => name.clone(),
-        reading::Place::File(file) => file.file_stem().map_or_else(
-            || "machine".to_owned(),
-            |stem| stem.to_string_lossy().into_owned(),
-        ),
-    };
     let into = written_beside(cache.as_ref())?.join(name);
     let asked = Where {
         output: Some(&into),
@@ -146,7 +146,7 @@ pub(crate) fn command(
             self::beside::finished(prepared, &built, (yes, &spools), output)
         }
         None => install(
-            place,
+            (place, project, name),
             &asked,
             (disks, yes, *for_another_machine, *sector_size),
             given.as_deref(),
@@ -218,11 +218,12 @@ pub(crate) fn image(
     Ok(made.uki)
 }
 
-/// Install the machine `place` describes, bound by the settings at
-/// `settings`, onto its disks -- found by their serials, or as `named` names
-/// them (`<serial>=<path>`) -- from the finished build at `given`, verified
-/// already, or one built here; for `another` machine where the command
-/// says so, whose hardware is not held to the image here ([`destination`]).
+/// Install the machine `place` describes -- `name`, of the project whose
+/// file is `project` -- bound by the settings at `settings`, onto its disks
+/// -- found by their serials, or as `named` names them (`<serial>=<path>`)
+/// -- from the finished build at `given`, verified already, or one built
+/// here; for `another` machine where the command says so, whose hardware is
+/// not held to the image here ([`destination`]).
 ///
 /// # Errors
 ///
@@ -230,18 +231,12 @@ pub(crate) fn image(
 /// that fails, a disk not found, too small, or not confirmed -- or what went
 /// wrong writing one.
 pub(crate) fn install(
-    place: &reading::Place,
+    (place, project, name): (&reading::Place, &Path, &str),
     asked: &Where<'_>,
     (named, yes, another, files): (&[String], bool, bool, Option<atomos_image::sector::Size>),
     given: Option<&Path>,
     output: &Output,
 ) -> Result<(), Error> {
-    let reading::Place::Machine { project, name, .. } = place else {
-        anyhow::bail!(
-            "{} is no machine of a project: an installation is of a project's machine",
-            place.file().display()
-        );
-    };
     let (config, _) = reading::assembled(project, name)?;
     // A virtual machine's disk is written into a file by the installer,
     // never installed onto disks (decision 0141): one way for each.
@@ -263,7 +258,7 @@ pub(crate) fn install(
     // Every disk admitted before the build, which takes minutes, and before
     // anything is asked: a refusal of any one comes while nothing has been
     // written, and what was admitted is what is written.
-    let (targets, disks) = disks_of(&settings, &named, files)?;
+    let (targets, disks) = disks_of(&settings, (&named, Path::new(BY_ID)), files)?;
     // A run that would stop to ask, with nobody there to answer, is refused
     // now too (§6b).
     if targets.iter().any(|target| target.device) && !yes && !atomos_tui::attended() {
@@ -949,7 +944,8 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
 }
 
 /// Each disk the settings put a pool on, named by `--disk` or found among
-/// the disks attached by its serial, admitted to be written over whole
+/// the disks attached by its serial -- in `by_id`, as [`found`] finds it --
+/// admitted to be written over whole
 /// ([`crate::admission::WholeDiskExclusive`]) -- every one before any is
 /// written, and before the build -- with what it is, read as it was
 /// admitted: where it is, how large and of which sectors, a file's `files`,
@@ -963,7 +959,7 @@ fn named_disks(named: &[String]) -> Result<BTreeMap<String, PathBuf>, Error> {
 /// with it -- each while nothing has been written.
 fn disks_of(
     settings: &atomos_settings::Settings,
-    named: &BTreeMap<String, PathBuf>,
+    (named, by_id): (&BTreeMap<String, PathBuf>, &Path),
     files: Option<atomos_image::sector::Size>,
 ) -> Result<(Vec<Target>, Vec<Disk<Device>>), Error> {
     if settings.pools.is_empty() {
@@ -979,7 +975,7 @@ fn disks_of(
         for (member, serial) in (1..).zip(&pool.disks) {
             let path = match named.get(serial) {
                 Some(path) => path.clone(),
-                None => self::found(serial)?,
+                None => self::found(by_id, serial)?,
             };
             let disk = crate::admission::Found::at(&path)
                 .with_context(|| format!("the disk {serial} of the pool {}", pool.pool))?;
@@ -1026,12 +1022,14 @@ fn disks_of(
 }
 
 /// The disk whose serial is `serial`, among those attached: the one entry of
-/// `/dev/disk/by-id` that ends in it and is a whole disk.
-fn found(serial: &str) -> Result<PathBuf, Error> {
-    let entries = std::fs::read_dir(BY_ID).with_context(|| {
+/// `by_id` -- [`BY_ID`], where the kernel's devices are named by what they
+/// are -- that ends in it and is a whole disk.
+fn found(by_id: &Path, serial: &str) -> Result<PathBuf, Error> {
+    let entries = std::fs::read_dir(by_id).with_context(|| {
         format!(
-            "{BY_ID} cannot be read, so no disk is found by its serial: \
-                                 name it with --disk {serial}=<path>"
+            "{} cannot be read, so no disk is found by its serial: name it with --disk \
+             {serial}=<path>",
+            by_id.display()
         )
     })?;
     let mut found: Vec<PathBuf> = entries
@@ -1170,6 +1168,8 @@ fn gibibytes(bytes: u64) -> String {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeMap;
+
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Machine, Target, fresh_machine_id, laid_out, named_disks, raw_at};
@@ -2467,6 +2467,315 @@ mod tests {
             twice.to_string().contains("twice"),
             "{}",
             atomos_error::said(twice.as_ref())
+        );
+    }
+
+    #[test]
+    fn a_disk_is_found_by_its_serial_as_the_one_whole_disk_named_so() {
+        // Partition of the names in the directory of the devices by what
+        // they are: one whole disk, a partition of it, two names of one
+        // disk, two disks of one serial, a name whose device is gone, none,
+        // and no directory at all. Oracle: the disk is the one whole disk
+        // whose name ends in the serial; anything else is said, with --disk
+        // as the way to name it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let by_id = at.join("by-id");
+        std::fs::create_dir_all(&by_id).expect("made");
+        let disk = |name: &str| {
+            let path = at.join(name);
+            std::fs::write(&path, b"a disk").expect("written");
+            path.canonicalize().expect("there")
+        };
+        let named = |name: &str, to: &std::path::Path| {
+            std::os::unix::fs::symlink(to, by_id.join(name)).expect("a link");
+        };
+        let first = disk("sda");
+        named("ata-Disk_S1", &first);
+        named("ata-Disk_S1-part1", &disk("sda1"));
+        let second = disk("nvme0n1");
+        named("nvme-Fast_S3", &second);
+        named("nvme-Fast_S3_1", &second);
+        named("nvme-eui.S3", &second);
+        named("wwn-Fast_S3", &second);
+        let (one, other) = (disk("sdb"), disk("sdc"));
+        named("scsi-One_S4", &one);
+        named("scsi-Two_S4", &other);
+        named("ata-Gone_S5", &at.join("gone"));
+        assert_eq!(super::found(&by_id, "S1").expect("one"), first);
+        assert_eq!(
+            super::found(&by_id, "S3").expect("one by two names"),
+            second
+        );
+        let two = atomos_error::said(super::found(&by_id, "S4").expect_err("two").as_ref());
+        assert_eq!(
+            two,
+            format!(
+                "2 disks have the serial S4: {}, {}",
+                one.display(),
+                other.display()
+            )
+        );
+        for serial in ["S5", "S6"] {
+            let none = atomos_error::said(super::found(&by_id, serial).expect_err("none").as_ref());
+            assert_eq!(
+                none,
+                format!(
+                    "no disk attached has the serial {serial}: name it with --disk \
+                     {serial}=<path>"
+                )
+            );
+        }
+        let unread = atomos_error::said(
+            super::found(&at.join("missing"), "S1")
+                .expect_err("no directory")
+                .as_ref(),
+        );
+        assert!(
+            unread.starts_with(&format!(
+                "{} cannot be read, so no disk is found by its serial: name it with --disk \
+                 S1=<path>",
+                at.join("missing").display()
+            )),
+            "{unread}"
+        );
+    }
+
+    #[test]
+    fn the_disks_of_an_installation_are_its_pools_found_by_their_serials() {
+        // Partition of the settings: no pool on a disk, refused -- an
+        // installation is its disks -- and a pool's disk not named by
+        // --disk, found by its serial and admitted as what it is: here a
+        // file of a disk's size, its member and pool said with it.
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        let by_id = at.join("by-id");
+        std::fs::create_dir_all(&by_id).expect("made");
+        let none = atomos_settings::Settings::read("hostname: gw\n").expect("settings");
+        let refused = atomos_error::said(
+            super::disks_of(&none, (&BTreeMap::new(), &by_id), None)
+                .map(drop)
+                .expect_err("no pool")
+                .as_ref(),
+        );
+        assert_eq!(
+            refused,
+            "the settings put no pool on a disk: an installation is its disks, each a pool's"
+        );
+        let disk = at.join("disk.raw");
+        std::fs::File::create(&disk)
+            .and_then(|file| file.set_len(64 << 30))
+            .expect("a disk");
+        std::os::unix::fs::symlink(&disk, by_id.join("ata-Disk_S1")).expect("a link");
+        let pooled = atomos_settings::Settings::read(
+            "hostname: gw\npools:\n  - pool: data\n    disks: [S1]\n",
+        )
+        .expect("settings");
+        let (targets, disks) =
+            super::disks_of(&pooled, (&BTreeMap::new(), &by_id), None).expect("found");
+        assert_eq!((targets.len(), disks.len()), (1, 1));
+        let target = &targets[0];
+        assert_eq!(
+            (
+                target.pool.as_str(),
+                target.member,
+                target.serial.as_str(),
+                target.path.clone(),
+                target.bytes,
+                target.device
+            ),
+            (
+                "data",
+                1,
+                "S1",
+                disk.canonicalize().expect("there"),
+                64 << 30,
+                false
+            )
+        );
+    }
+
+    /// `atomos install` of the machine `config` names, bound by `settings`,
+    /// from the finished build `image` where one is given -- with nothing
+    /// else said, and under the cache `cache`.
+    fn an_installation(
+        config: std::path::PathBuf,
+        settings: std::path::PathBuf,
+        cache: std::path::PathBuf,
+        image: Option<std::path::PathBuf>,
+    ) -> crate::command_line::arguments::Command {
+        crate::command_line::arguments::Command::Install {
+            config: Some(config),
+            settings,
+            disks: Vec::new(),
+            programs: Vec::new(),
+            manual: None,
+            desktop: None,
+            cache: Some(cache),
+            keys: None,
+            beside: None,
+            for_another_machine: false,
+            image,
+            sector_size: None,
+        }
+    }
+
+    #[test]
+    fn an_installation_is_of_one_machine_and_of_its_finished_build_as_recorded() {
+        // Partition of what it is given: a project of two machines, refused
+        // as more than one -- a disk is one machine's -- and one machine's
+        // finished build whose record is not beside it, refused before
+        // anything is written: a finished build is installed only as its
+        // record names it (decision 0067's record, read as it is held).
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        for (file, text) in FINISHED {
+            std::fs::write(at.join(file), text).expect("written");
+        }
+        atomos_config::recommended::write(at).expect("its choices written");
+        let output = atomos_output::Output::new(false);
+        let both = an_installation(
+            at.join(atomos_config::project::FILE),
+            at.join("gw.settings.yaml"),
+            at.join("cache"),
+            None,
+        );
+        let refused = atomos_error::said(
+            super::command(&both, true, &output)
+                .expect_err("two machines")
+                .as_ref(),
+        );
+        assert_eq!(
+            refused,
+            "an installation is of one machine, and this names 2: name the machine"
+        );
+        let uki = at.join("gw.efi");
+        let unrecorded = an_installation(
+            at.join("gw.atomos.yaml"),
+            at.join("gw.settings.yaml"),
+            at.join("cache"),
+            Some(uki.clone()),
+        );
+        let refused = atomos_error::said(
+            super::command(&unrecorded, true, &output)
+                .expect_err("no record")
+                .as_ref(),
+        );
+        assert!(
+            refused.starts_with(&format!(
+                "reading {}, the record its build wrote beside {}: a finished build is installed \
+                 only as its record names it",
+                at.join("gw.manifest.json").display(),
+                uki.display()
+            )),
+            "{refused}"
+        );
+    }
+
+    #[test]
+    fn a_disk_too_small_for_its_layout_is_said_by_its_path_its_serial_and_its_pool() {
+        // Boundary below the least a boot disk is (decision 0061): a gibibyte
+        // holds no ESP and two slots. Oracle: the refusal names the disk as
+        // the settings and the command name it, before anything is written.
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+             name: srv\n        path: /srv\n",
+        )
+        .expect("parses");
+        let small = Target {
+            pool: "data".to_owned(),
+            member: 1,
+            partition: atomos_image::gpt::Guid::from_bytes([3; 16]),
+            serial: "S1".to_owned(),
+            path: std::path::PathBuf::from("/srv/images/small.raw"),
+            bytes: 1 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
+            device: false,
+            numbers: (0, 0),
+            said: String::new(),
+        };
+        let refused = laid_out(&config, (b"a uki", &[]), None, &[small], "gw")
+            .map(drop)
+            .expect_err("too small");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with("/srv/images/small.raw (S1, of the pool data): "),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn a_disk_that_reads_back_as_no_disk_is_said_by_its_path() {
+        // Partition of what is read back through what was written: no disk
+        // at all, here a few bytes. Oracle: every disk is read back (§7), and
+        // one that does not read is said by where it is.
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("disk.raw");
+        std::fs::write(&path, b"no disk").expect("written");
+        let target = Target {
+            pool: "data".to_owned(),
+            member: 1,
+            partition: atomos_image::gpt::Guid::from_bytes([3; 16]),
+            serial: "S1".to_owned(),
+            path: path.clone(),
+            bytes: 7,
+            sector: atomos_image::sector::Size::Bytes512,
+            device: false,
+            numbers: (0, 0),
+            said: String::new(),
+        };
+        let file = std::fs::File::open(&path).expect("opened");
+        let refused = super::read_back(
+            &[target],
+            vec![file],
+            b"a uki",
+            "gw",
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("no disk");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(
+            said.starts_with(&format!("reading {} back: ", path.display())),
+            "{said}"
+        );
+    }
+
+    #[test]
+    fn every_disk_to_be_written_over_is_said_by_name_when_it_is_confirmed() {
+        // Q-139: before a disk is written over, every one is said -- where
+        // it is, what it is as a person recognises it, its serial and its
+        // pool -- and the machine's name is what confirms it. Asked of a
+        // person alone: with nobody there, the question is refused as it
+        // was put, and --yes named as the way to confirm it in advance.
+        if atomos_tui::attended() {
+            return;
+        }
+        let disk = |path: &str, serial: &str, member: u32| Target {
+            pool: "data".to_owned(),
+            member,
+            partition: atomos_image::gpt::Guid::from_bytes([3; 16]),
+            serial: serial.to_owned(),
+            path: std::path::PathBuf::from(path),
+            bytes: 64 << 30,
+            sector: atomos_image::sector::Size::Bytes512,
+            device: true,
+            numbers: (8, 0),
+            said: format!("{serial}: a test's, 64.0 GiB, removable"),
+        };
+        let refused = super::confirmed(
+            "gw",
+            &[disk("/dev/sdx", "S1", 1), disk("/dev/sdy", "S2", 2)],
+            &atomos_output::Output::new(false),
+        )
+        .expect_err("nobody there");
+        assert_eq!(
+            atomos_error::said(refused.as_ref()),
+            "Everything on /dev/sdx (S1: a test's, 64.0 GiB, removable), the disk S1 of the pool \
+             data; /dev/sdy (S2: a test's, 64.0 GiB, removable), the disk S2 of the pool data \
+             will be overwritten to install gw. has to be confirmed by a person, and there is no \
+             terminal to ask one on: --yes confirms it in advance"
         );
     }
 
