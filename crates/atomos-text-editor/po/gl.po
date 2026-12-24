@@ -279,15 +279,6 @@ msgstr "Coincidir só coa _palabra enteira"
 msgid "Clear Entry"
 msgstr "Limpar entrada"
 
-msgid "Open a Document"
-msgstr "Abrir un documento"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Crea un novo documento (Ctrl+N) ou abra un existente (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Now ficheiro baleiro"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menú principal"
 
 msgid "Document Properties"
 msgstr "Propiedades do documento"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Abrir un documento"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Crea un novo documento (Ctrl+N) ou abra un existente (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Now ficheiro baleiro"
 
 msgid "_New Window"
 msgstr "_Nova xanela"

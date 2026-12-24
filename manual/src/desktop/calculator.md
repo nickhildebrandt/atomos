@@ -69,11 +69,12 @@ calculation of the window with the newest at the top: the result in bold,
 and the expression under it. The **History** button in the header bar, or
 F9, shows and hides it. Where the window is wide enough, the history sits
 beside the buttons and stays open; Calculator remembers whether you hid
-it there. In a narrower window the history opens over the buttons and
-closes again once you have used a row. In the narrowest window the button
-leaves the header bar, and F9 or a swipe from the window's edge opens the
-history. The Conversion view has no display to reuse a result in, and so
-no history.
+it there. In a narrower window the history opens over the buttons, and in
+a narrow one it rises from the bottom as a sheet; either way it starts
+hidden, and closes again once you have used a row, with Escape, or when
+you click the dimmed buttons. In the narrowest window the button leaves
+the header bar, and F9 opens the history. The Conversion view has no
+display to reuse a result in, and so no history.
 
 - **Reuse a result**: click a row, or move to it and press Enter or
   Space. Its result goes into the display at the cursor, so that you

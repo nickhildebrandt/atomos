@@ -53,8 +53,9 @@ the search as a regular expression. Ctrl+I goes to a line by its number.
 
 ## The document's properties
 
-**Properties**, or F9, opens a panel beside the text with the file's name
-and location, and settings of this document alone:
+**Document Properties** in the header bar, or Alt+Return, opens a panel
+beside the text with the file's name and location, and settings of this
+document alone:
 
 - **Document Type**, which chooses the syntax highlighting.
 - **Encoding**, the character set the file is read and saved in.
@@ -66,6 +67,22 @@ and location, and settings of this document alone:
 A file the encoding chosen cannot read in full is shown with a bar that
 says so; choose another encoding there. Highlighting is off for a file of
 1 MiB or more, so that a large file stays fast.
+
+## Open a folder
+
+**Open Folder** in the open button's list, or Shift+Ctrl+O, shows a folder
+as a tree in a pane at the start of the window -- the left, or the right
+in a right-to-left language; clicking a file opens it. The button at
+the start of the header bar, or F9, shows and hides the pane while the
+window has a folder.
+
+Where the window is wide enough, the folder and the properties sit beside
+the text. The properties go by the room the folder leaves them: in a
+window less than about 1000 pixels wide, showing the folder moves them
+over the text, and hiding it brings them back beside it. In a narrower
+window both open over the text, and in a narrow one they rise from the
+bottom as a sheet, one at a time; there they start hidden, and close with
+Escape, clicking the dimmed text, or once the folder has opened a file.
 
 ## Settings that come with the file
 
@@ -130,12 +147,14 @@ the top to reach the header bar and its button that leaves it.
 | Ctrl+0 | Resets the zoom |
 | Ctrl+T | Opens a new document |
 | Ctrl+O | Chooses a file to open |
+| Shift+Ctrl+O | Chooses a folder to show |
 | Ctrl+K | Finds a recent document by name |
 | Ctrl+S | Saves |
 | Shift+Ctrl+S | Saves under another name |
 | Ctrl+P | Prints |
 | Ctrl+W | Closes the document's tab |
-| F9 | Shows the document's properties |
+| F9 | Shows or hides the folder |
+| Alt+Return | Shows or hides the document's properties |
 | Ctrl+C | Copies the selected text |
 | Ctrl+X | Cuts the selected text |
 | Ctrl+V | Pastes |

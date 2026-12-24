@@ -279,15 +279,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr "Ūkui"
 
-msgid "Open a Document"
-msgstr ""
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr ""
-
 msgid "Document Modified"
 msgstr ""
 
@@ -307,6 +298,18 @@ msgid "Main Menu"
 msgstr "Tahua Matua"
 
 msgid "Document Properties"
+msgstr ""
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr ""
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
 msgstr ""
 
 msgid "_New Window"
