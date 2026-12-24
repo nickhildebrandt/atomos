@@ -235,9 +235,9 @@ crates/atomos-config/src/expectations/firewall.rs	replace && with || in echoes	3
 crates/atomos-config/src/expectations/firewall.rs	replace echoes -> Vec<Expectation> with vec![]	1	854:5	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/firewall.rs	replace match guard answered with false in echoes	1	869:26	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/firewall.rs	replace match guard answered with true in echoes	1	869:26	2026-12-10	7a39c678
-crates/atomos-config/src/expectations/hardening.rs	replace == with != in confined	1	420:36	2026-12-10	7a39c678
-crates/atomos-config/src/expectations/hardening.rs	replace == with != in confined_under	1	359:58	2026-12-10	7a39c678
-crates/atomos-config/src/expectations/hardening.rs	replace == with != in running	1	380:58	2026-12-10	7a39c678
+crates/atomos-config/src/expectations/hardening/mod.rs	replace == with != in confined	1	420:36	2026-12-10	7a39c678
+crates/atomos-config/src/expectations/hardening/mod.rs	replace == with != in confined_under	1	359:58	2026-12-10	7a39c678
+crates/atomos-config/src/expectations/hardening/mod.rs	replace == with != in running	1	380:58	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/journal.rs	replace == with != in where_kept	1	231:31	2026-12-10	7a39c678
 crates/atomos-config/src/expectations/mod.rs	delete match arm "1" in reassigned	1	970:9	2026-12-09	eb867982
 crates/atomos-config/src/expectations/mod.rs	delete match arm "3" in reassigned	1	971:9	2026-12-09	eb867982

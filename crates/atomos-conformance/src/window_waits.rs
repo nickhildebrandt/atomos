@@ -287,7 +287,7 @@ mod tests {
                 "crates/atomos-alpha/tests/window.rs:3:20: a deadline on the clock in a window \
                  test, which a loaded machine's run queue spends before the app has run; wait by \
                  atomos_desktop_testkit::main_loop, or bound a wait off the main loop by \
-                 atomos_testkit::own_time::Within (\u{a7}5d rule 44 deadlines)"
+                 atomos_testkit::own_time::Within (C-WAITS-1, \u{a7}5d rule 44 deadlines)"
             ]
         );
     }

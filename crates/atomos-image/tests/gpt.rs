@@ -1224,6 +1224,7 @@ fn a_said_table() -> impl proptest::strategy::Strategy<Value = Said> {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_table_read_holds_disjoint_partitions_inside_its_usable_sectors(
         (usable, entries) in proptest::prop_oneof![a_laid_table(), a_said_table()],
