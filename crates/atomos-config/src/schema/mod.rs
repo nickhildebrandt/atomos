@@ -59,6 +59,7 @@ pub mod weekly_time;
 pub mod wireguard;
 pub mod workloads;
 
+use atomos_network_plan::beside_the_wire;
 use atomos_yaml::Spanned;
 
 use crate::error::{Error, Location};
@@ -253,6 +254,13 @@ pub struct Config {
     /// a card of its own (roadmap M11.8; [`atomos_settings::hardware_address`]).
     /// Never in the file; none for any other machine.
     pub derived_settings: Option<atomos_settings::Settings>,
+
+    /// What owns the machine's links, addresses and routes
+    /// ([`crate::machine::Subsystem::of`]): never in the file -- NetworkManager
+    /// as a configuration is assembled, the atomos Network Manager only
+    /// where `atomos test`'s world asks for its preview (decision 0338), set
+    /// before anything of the build reads it.
+    pub subsystem: crate::machine::Subsystem,
 
     /// Where the values a machine of a project takes from the project were
     /// written there, each with the field it is: never in a file, recorded as
@@ -763,7 +771,7 @@ impl Config {
 
     /// The interface an access's tunnel is (Q-132): the network's own, for a
     /// network of the VPN's own; for a network with a wire, the one beside
-    /// the wire's ([`networks::beside_the_wire`]).
+    /// the wire's ([`beside_the_wire`]).
     #[must_use]
     pub fn tunnel_of(&self, access: &wireguard::WireGuard) -> String {
         let network = &access.network.value;
@@ -774,7 +782,7 @@ impl Config {
         if own {
             network.clone()
         } else {
-            networks::beside_the_wire(network)
+            beside_the_wire(network)
         }
     }
 
@@ -789,7 +797,7 @@ impl Config {
             .wireguard
             .iter()
             .any(|access| access.network.value == network.name.value);
-        (joined && !self.is_tunnel(network)).then(|| networks::beside_the_wire(&network.name.value))
+        (joined && !self.is_tunnel(network)).then(|| beside_the_wire(&network.name.value))
     }
 
     /// Every `WireGuard` tunnel's interface on this machine: each access's

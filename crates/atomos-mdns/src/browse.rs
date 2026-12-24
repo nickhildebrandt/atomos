@@ -2163,6 +2163,7 @@ mod tests {
                 medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
+                permanent_address: None,
             }
         }
 

@@ -12,8 +12,11 @@ description = "The atomos Network Manager (decision 0121): the one writer of a m
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-carried = false
 domain = "network"
+# Only a test image's preview carries it (decision 0338), until the switch
+# lays it in every image (roadmap M21.27): no ordinary image carries it,
+# and a program one carries waits for it, never needs it (C-SHIPPING-1).
+preview = { decision = "0338", until = "M21.27" }
 role = "service"
 serves = ["NetworkManager"]
 

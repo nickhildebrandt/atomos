@@ -68,7 +68,6 @@
 //!
 //! [§5a]: ../../../CONTRIBUTING.md
 
-use atomos_composition::ResourceKind;
 use atomos_config::layers::Layer;
 use atomos_error::said;
 use atomos_modulekit::build::Build;
@@ -202,16 +201,6 @@ pub(crate) const DIALS: systemd::Daemon<'static> = systemd::Daemon {
 /// Where the settings that are about the machine go.
 const CONFIGURATION: &str = "/etc/NetworkManager/conf.d/90-atomos.conf";
 
-/// The file of `modprobe.d` the bonding driver is told in to make no bond
-/// of its own.
-///
-/// The kernel's `bonding` module makes `max_bonds` bonds when it loads, one
-/// by default, and it loads with the first bond made over netlink: a `bond0`
-/// nobody declared, or one that stands in the way of a network that is
-/// called `bond0`. A module option rather than a command at boot: the module
-/// reads it when it loads, and nothing has to run to apply it (§14b).
-const BONDING: &str = "90-atomos-bonding";
-
 /// Who ends up writing `/etc/resolv.conf` on this machine.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Resolution {
@@ -276,17 +265,7 @@ pub fn own_the_interfaces(
     // network (decision 0152 §7): a passphrase nobody types keeps no network
     // down (Q-499). A network it had no secret for is activated again as an
     // agent registers.
-    systemfile::install_kernel(
-        build.image,
-        crate::networks::ID,
-        (ResourceKind::KernelModule, BONDING),
-        "a bond is made when a network declares one, never when the bonding driver loads",
-        &[systemfile::options(
-            crate::networks::ID,
-            "bonding",
-            "max_bonds=0",
-        )?],
-    )?;
+    crate::subsystem::no_bond_of_its_own(build)?;
 
     systemfile::install(
         build.image,

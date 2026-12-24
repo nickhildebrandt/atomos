@@ -27,6 +27,10 @@ use crate::{
     scan, ssh_hosts, testing, together, validate, vault,
 };
 
+/// The atomos Network Manager's preview, which only a test's arguments
+/// make (decision 0338).
+pub use crate::testing::Preview;
+
 /// The command `cli` names, run, every word said through `output`: the
 /// status `atomos` exits with.
 pub fn run(cli: &Cli, output: &Output) -> ExitCode {
@@ -498,11 +502,12 @@ impl Testing<'_> {
             None => (beside.as_path(), None),
         };
         let tested = match wanted {
-            Wanted::ATest => testing::after_a_build(
+            Wanted::ATest(preview) => testing::after_a_build(
                 &made.uki,
                 (place.file(), place.home()),
                 &testing::Asked {
                     memory: None,
+                    preview,
                     recording,
                     declared: testing::Declared::at(place),
                     vault: Some(carried),
@@ -589,6 +594,7 @@ fn tested(
     let recording = testing::recording(report, *coverage)?;
     let asked = testing::Asked {
         memory: *memory,
+        preview: testing::Preview::of(arguments),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
         vault: vault.as_deref(),
@@ -881,7 +887,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                 keys: keys.as_ref(),
             };
             let wanted = if *for_a_test {
-                Wanted::ATest
+                Wanted::ATest(None)
             } else {
                 Wanted::WhatShips
             };
@@ -982,8 +988,23 @@ pub(crate) enum Wanted {
     /// The image.
     WhatShips,
     /// The image, then its test -- with the daemon a test lays over it, from
-    /// where atomos's programs are.
-    ATest,
+    /// where atomos's programs are, and the atomos Network Manager in place
+    /// of NetworkManager where the test asks for its preview
+    /// ([`testing::Preview`], decision 0338).
+    ATest(Option<testing::Preview>),
+}
+
+impl Wanted {
+    /// What owns the image's interfaces: the atomos Network Manager where a
+    /// test asks for its preview, NetworkManager everywhere else.
+    pub(crate) const fn subsystem(self) -> atomos_config::machine::Subsystem {
+        match self {
+            Self::ATest(Some(_)) => atomos_config::machine::Subsystem::AtomosNetworkManager,
+            Self::ATest(None) | Self::WhatShips => {
+                atomos_config::machine::Subsystem::NetworkManager
+            }
+        }
+    }
 }
 
 #[cfg(test)]
@@ -1147,6 +1168,37 @@ mod tests {
         let place = crate::reading::Place::File(std::path::PathBuf::from("gw.atomos.yaml"));
         (testing.tested(crate::assignment::Assigned::unbound(&place), &made))
             .expect("nothing to test");
+    }
+
+    #[test]
+    fn a_build_s_subsystem_is_the_atomos_network_manager_only_where_a_test_asks_its_preview() {
+        // Requirement: decision 0338 items 1 and 2 -- the one choice follows
+        // what the build was asked: the preview only by a test that asks for
+        // it. Technique: partition over what is wanted. Oracle: the
+        // decision's words.
+        use atomos_config::machine::Subsystem;
+        let arguments = |words: &[&str]| {
+            let mut line = vec!["atomos", "test", "gw.atomos.yaml"];
+            line.extend_from_slice(words);
+            match <crate::command_line::arguments::Cli as clap::Parser>::parse_from(line).command {
+                crate::command_line::arguments::Command::Test(arguments) => arguments,
+                other => panic!("a test, not {other:?}"),
+            }
+        };
+        let previewed = arguments(&["--network-manager-preview"]);
+        let asked = crate::testing::Preview::of(&previewed);
+        assert_eq!(
+            super::Wanted::ATest(asked).subsystem(),
+            Subsystem::AtomosNetworkManager
+        );
+        assert_eq!(
+            super::Wanted::ATest(None).subsystem(),
+            Subsystem::NetworkManager
+        );
+        assert_eq!(
+            super::Wanted::WhatShips.subsystem(),
+            Subsystem::NetworkManager
+        );
     }
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
