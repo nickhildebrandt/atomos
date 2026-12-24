@@ -974,9 +974,10 @@ mod tests {
             tree.insert("ci/oracles.tsv", "");
             // The core's list, which the core's rule finds absent otherwise.
             tree.insert("ci/core-paths.tsv", "crates/atomos-ci/src/any.rs\tthe case's\n");
-            // The long files' and the own binaries' lists of exceptions,
-            // which their rules find absent otherwise.
+            // The long files', the temporary code's and the own binaries'
+            // lists of exceptions, which their rules find absent otherwise.
             tree.insert("ci/long-files.tsv", "");
+            tree.insert("ci/temporary-code.tsv", "");
             tree.insert("ci/own-binaries.tsv", "");
             tree.insert("ci/macros.tsv", "# none\n");
             tree.insert("ci/digests.tsv", "");
