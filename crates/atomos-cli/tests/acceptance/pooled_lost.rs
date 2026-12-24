@@ -192,7 +192,7 @@ pub(crate) fn holds_what_needs_a_dataset_its_pool_lost(at: &Path) {
     drop(machine);
     let again = at.join("after-the-loss");
     std::fs::create_dir_all(&again).expect("a directory for the start after the loss");
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let (machine, port) = pooled_started_as(at, &again, &own, (None, &[]));
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     every_claim_it_makes_about_itself(&said, &LOST_SRV, 20);

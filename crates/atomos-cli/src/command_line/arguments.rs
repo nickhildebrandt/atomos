@@ -36,10 +36,11 @@ pub struct Cli {
     /// Nobody is there to ask: every confirmation counts as given, and every
     /// answer comes from an argument, a file or standard input. What a run
     /// without a person would lack is said before the first step. Writing
-    /// over a device a person would confirm by typing its name takes that
-    /// name as the value, `--yes=sdc`: given for another disk, or not given,
-    /// nothing is written. Locking an infrastructure machine is confirmed
-    /// by its name the same way, `--yes=gw`.
+    /// over a device, or deleting a machine's vault, which a person would
+    /// confirm by typing its name, takes that name as the value,
+    /// `--yes=sdc`: given for another, or not given, nothing is changed.
+    /// Locking an infrastructure machine is confirmed by its name the same
+    /// way, `--yes=gw`.
     #[arg(
         short,
         long,
@@ -60,7 +61,7 @@ impl Cli {
     }
 
     /// The name `--yes` was given, which confirms writing over the device of
-    /// that name.
+    /// that name, or deleting the vault of the machine of that name.
     #[must_use]
     pub fn yes_to(&self) -> Option<&str> {
         self.yes.as_ref().and_then(Option::as_deref)
@@ -1160,6 +1161,9 @@ pub enum Secrets {
         words: Vec<String>,
     },
     /// Open the vault and every entry in it, and say whether each opens.
+    ///
+    /// Every compartment too: a machine's keeps its passphrase and its vault
+    /// together, and the vault opens with the passphrase.
     Verify {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none
@@ -1175,14 +1179,21 @@ pub enum Secrets {
     Show {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or an entry of a compartment
+        /// after the compartment's name: `machines/<machine>/passphrase`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
         /// Print it.
         #[arg(long)]
         reveal: bool,
     },
-    /// Destroy an entry and the secret it holds.
+    /// Destroy an entry and the secret it holds, or a machine's compartment.
+    ///
+    /// `machines/<machine>` destroys the machine's own vault and its
+    /// passphrase, and its witness beside the project: the next build makes
+    /// them anew, for the machine to be installed anew, whose pools and
+    /// backups made before open with the old vault alone. Confirmed by typing
+    /// the machine's name, or with `--yes=<machine>`.
     ///
     /// The project may be left out where the working directory is one's: a
     /// configuration is always a machine of a project (Q-271).
@@ -1190,11 +1201,15 @@ pub enum Secrets {
     Delete {
         /// The project whose secrets these are, or one of its machines' --
         /// left out where the working directory is a project's -- and the entry's
-        /// name, as `vault:<entry>` writes it.
+        /// name, as `vault:<entry>` writes it, or a compartment's,
+        /// `machines/<machine>`.
         #[arg(num_args = 1..=2, required = true, value_names = ["CONFIG", "ENTRY"], hide = true)]
         words: Vec<String>,
     },
     /// Show what is in a vault. No passphrase: the names are in the clear.
+    ///
+    /// Each entry's name and each compartment's, `machines/<machine>`,
+    /// without what it holds.
     List {
         /// The project whose secrets these are -- by its file, its directory or
         /// one of its machines' -- the one in the working directory where none
@@ -1726,7 +1741,9 @@ pub struct TestArguments {
     /// For an image whose vault opens at boot: the vault it was built
     /// with, which the test opens a copy of under a passphrase of its own
     /// -- the vault's own is asked for. A configuration's is the one
-    /// beside it.
+    /// beside it; a machine of a project's is the one its project's vault
+    /// keeps, which `atomos vault show <project>
+    /// machines/<machine>/vault --reveal` prints.
     #[arg(long)]
     pub vault: Option<PathBuf>,
 

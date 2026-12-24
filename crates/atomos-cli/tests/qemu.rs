@@ -327,7 +327,7 @@ use acceptance::building::{
     shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
-    host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
+    host_keys_at, kept_in_its_project, machine_own, said_times, vault_secret, with_ssh_forwarded,
 };
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
@@ -583,7 +583,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // Handed its own passphrase as a file's path alone, and built with the
     // project's typed: neither, nor the ISP's password, said on its
     // console.
-    let own = vault_secret(&at.join("office"), "passphrase_gw01");
+    let own = vault_secret(&at.join("office"), "machines/gw01/passphrase");
     assert!(
         ![own.as_str(), PASSPHRASE, "the ISP's password"]
             .iter()
@@ -1785,7 +1785,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
         .enumerate()
         .map(|(index, (_, mac, slot, _))| card(mac, Some(*slot), wire(&prober_at, index, false)))
         .collect();
-    let own = vault_secret(&gateway_at, "passphrase_gateway");
+    let (vault, own) = machine_own(&gateway_at, "gateway");
     let mut gateway = Machine::start(
         &enrolled_firmware(&gateway_at.join("keys"), &gateway_at),
         &gateway_at,
@@ -1800,7 +1800,7 @@ fn a_prober_asks_a_gateway_what_only_its_networks_can_answer() {
                 // (D-20261224-0120).
                 credentials: vec![
                     credential("atomos.vault", &own),
-                    setup_credential(&gateway_at, &own),
+                    setup_credential(&gateway_at, &vault, &own),
                 ],
                 // Asked on its line what each part of it held, once the
                 // prober asked everything.

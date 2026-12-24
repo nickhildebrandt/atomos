@@ -27,7 +27,7 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{it_handed_over, reported, tail};
 use crate::acceptance::building::{built_answering, enrolled_firmware, its_lock_list};
-use crate::acceptance::kept::vault_secret;
+use crate::acceptance::kept::machine_own;
 use crate::acceptance::router::{router_building, the_router, the_router_s_project};
 use crate::acceptance::threats::guarding_gateway_s_project;
 use crate::acceptance::vaulted::{PASSPHRASE, named};
@@ -85,12 +85,12 @@ fn a_router_asks_the_real_quad9_over_tls() {
     let at = workspace();
     let (project, settings) = the_router_s_project(&at);
     router_building(&at, &project, &settings);
-    let own = vault_secret(&project, "passphrase_router");
+    let (vault, own) = machine_own(&project, "router");
     let in_the_real_world = named(IN_THE_REAL_WORLD);
     let router = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,
-        &the_router(&at, &own, user_network(), &in_the_real_world),
+        &the_router(&at, (&vault, &own), user_network(), &in_the_real_world),
     );
     let said = plain(&router.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert!(
