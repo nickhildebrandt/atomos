@@ -1438,7 +1438,13 @@ format, one word list per language, one reader, one ceremony, each code
 opening only its own thing, in place of the project's key's own encoding
 in the vault and of every code a later block would have worded by itself
 ([decision 0060](docs/decisions/0060-the-administrators-keys.md), as
-amended that day).
+amended that day);
+and [decision 0349](docs/decisions/0349-the-project-ledger.md), which made
+IR-15's one statement form -- canonical lines, a namespace per kind, the
+signature list -- a leaf every ledger's reader and verifier depends on, and
+the project ledger -- its kinds, verification at a position and the rights
+folded from it -- a crate of its own, which the command line, the
+Management Server and a device judge a project's acts by alike.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1558,6 +1564,8 @@ can test.
 | `atomos-kiosk-options` | What a kiosk's configuration hands its compositor, in the one form both take: the administrator's key chord -- modifiers held and a function key pressed with them -- read and written, and the longest the screen may stay lit before it blanks |
 | `atomos-brake` | The velocity brake (decision 0097): security-critical acts counted per actor and class over an hour and a day from the executor's chained ledger, alerted at half a limit and blocked at it, and released or planned by approvals administrators sign |
 | `atomos-ledger` | The one append-only log engine (decision 0307): entries and their Merkle tree as C2SP tiles under write-once keys, the head a C2SP checkpoint signed by RFC 10073's composite and moved by compare and swap, RFC 9162's inclusion and consistency proofs, and a log's anchor in the TPM |
+| `atomos-statement` | The one statement form of every atomos ledger (IR-15, decision 0349): canonical bytes under a namespace per kind, the signature list of the update manifest's form, a statement named by its SHA-512, and the one reader and verifier of each |
+| `atomos-project-ledger` | The project ledger (Q-491, decision 0349): the project's acts as entries of a log of the one engine, a closed catalogue of kinds, verification at a position as a pure function of the ledger, the administrators' rights folded from it, and a replica that refuses a rollback and a fork |
 | `atomos-replication` | The decisions of atomos's own replication of the volumes that do not replicate themselves (decision 0127): the fencing token, the node agent's Lease held on the boot clock with its self-fence, the takeover and the drain's handover, whom a copy is pulled from and how, the snapshots' thinning grid and the interval a recovery point asks; model-checked against every fault of three machines |
 | `atomos-pgwire` | PostgreSQL's frontend and backend protocol as the atomos pooler speaks it (decision 0158): the messages of protocols 3.0 and 3.2 read and written without any input or output, the startup packets and cancel keys, and the SQL a client sends lexed and classified by what it leaves behind in a session |
 | `atomos-pooler` | The atomos pooler for PostgreSQL (decision 0158): sessions lent a server connection a transaction at a time, their settings and prepared statements carried to the next, state that cannot be carried pinned by what the classifier and the database's catalogue say, and the fence that resolves a commit in flight when its primary failed |
@@ -1777,6 +1785,19 @@ inherited from the workspace, each by the crate it is:
   0307). `atomos-update` holds the brake's ledger to its anchor in the TPM
   by its protocol (`anchor`), the machine's reading of the brake unit's
   files the first instance of its `Anchor`.
+- `atomos-statement` depends on `atomos-cryptography`, whose SHA-512
+  names a statement, on `atomos-vault`, whose reader of keys and signatures
+  reads and checks its signature list -- the update manifest's and the
+  brake's approval's -- and on nothing from the build side: every ledger's
+  executor, on the target or beside it, reads and verifies statements with
+  it (decision 0349).
+- `atomos-project-ledger` depends on `atomos-statement`, whose form every
+  entry is, on `atomos-ledger`, whose log keeps the entries, on
+  `atomos-vault`, whose catalogue of rights and keys' days its verification
+  reads, and on `atomos-brake`, whose one rule of four eyes it asks; it does
+  nothing from the build side, so that the command line, the Management
+  Server and a device verify a project's acts by one function (decision
+  0349).
 - `atomos-replication` depends on nothing of this project. It decides and
   does nothing -- no process, no file, no clock read, no Kubernetes client
   -- so that the node agent that holds a Lease, the program a copy is
