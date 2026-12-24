@@ -160,8 +160,7 @@ fn what_a_machine_takes_is_decided_and_said_with_the_consent_s_line() {
     assert_eq!(
         desk.decided,
         "both vendors' processor microcode, loaded early; the general firmware; the firmware of \
-         intel_graphics, audio; hardware video decoding through VA-API and VDPAU, H.264 and HEVC \
-         among it"
+         intel_graphics, audio; hardware video decoding through VA-API, H.264 and HEVC among it"
     );
     // A virtual machine with a graphics card passed through takes that
     // card's firmware and decoding, and no microcode.
@@ -171,8 +170,8 @@ fn what_a_machine_takes_is_decided_and_said_with_the_consent_s_line() {
     );
     assert_eq!(
         passed.decided,
-        "the firmware of amd_graphics; hardware video decoding through VA-API and VDPAU, H.264 \
-         and HEVC among it"
+        "the firmware of amd_graphics; hardware video decoding through VA-API, H.264 and HEVC \
+         among it"
     );
     let none = decided(
         &without("sites:\n  - name: here\n    timezone: Europe/Vienna\n"),
@@ -242,9 +241,9 @@ fn a_real_machine_of_a_project_that_takes_nothing_proprietary_is_told_what_it_go
     // In the warning's own words: what goes, and what stays.
     assert_eq!(
         said[3],
-        "hardware video decoding through VA-API and VDPAU: Debian builds Mesa's and Intel's \
-         drivers for both with H.264, HEVC and VC-1 in them, so none is installed, and the \
-         graphics card decodes no video through either, AV1 and VP9 included -- while Mesa's \
+        "hardware video decoding through VA-API: Debian builds Mesa's and Intel's drivers for \
+         it with H.264, HEVC and VC-1 in them, so none is installed, and the graphics card \
+         decodes no video through it, AV1 and VP9 included -- while Mesa's \
          Vulkan drivers, which the category needs, still decode H.264 and H.265 through Vulkan \
          Video, which Debian builds into them, and Mesa's shared library, which OpenGL needs, \
          carries the same decoders, which no interface reaches without the VA-API and VDPAU \

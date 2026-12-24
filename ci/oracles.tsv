@@ -59,6 +59,7 @@ atomos-modules	apt-cache network	filter: what_a_project_without_consent_takes	Th
 atomos-modules	apt-cache network	filter: a_kiosk_carries_codecs	As above: Debian's records of a kiosk's codecs.
 atomos-modules	apt-cache network	filter: every_package_of_the_media_stack	As above: the media stack's packages.
 atomos-modules	apt-cache network	filter: the_media_stack_s_closure	As above: the media stack's closure.
+atomos-modules	apt-get apt-cache network	filter: every_x11_member_of_an_image	What of X11 an image carries, each member with the package of the image that needs it, read from Debian's index of the image's sources (roadmap M3.255).
 atomos-modules	apt-get network	filter: an_index_apt_could_not_fetch_whole	And an index apt could not fetch whole, failed as unfetched with apt's reason: a mirror that refuses, no network asked.
 atomos-modules	uname	filter: debian_s_kernel_has_no_blocked_module_built_in	The module blocklist held to the running Debian kernel's own modules.builtin and modules.dep, under /lib/modules/$(uname -r).
 atomos-modules	/usr/sbin/modprobe	filter: modprobe_reads_every_file	And every modprobe.d file atomos writes, line by line as written: kmod drops a backslash, which garbled the ARC's (stage 3).

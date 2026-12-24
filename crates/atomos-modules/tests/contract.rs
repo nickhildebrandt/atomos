@@ -178,6 +178,7 @@ const ROWS: &[Row] = &[
         claims: Claimed::Ids(&["hardware:"]),
         oracle: Tests(&[
             "every_package_a_category_names_is_a_package_debian_has",
+            "every_x11_member_of_an_image_is_needed_by_a_library_of_it",
             "systemd_analyze_scores_every_hardened_daemon_under_its_ceiling",
         ]),
         scenario: Tests(&["a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for"]),
