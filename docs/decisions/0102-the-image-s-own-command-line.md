@@ -99,7 +99,9 @@ installer writes its own boot entry, without load options, first.
   start already, and PCR 12 keeps every sealed secret shut.~~
   (superseded 2026-12-24, see the [amendment](#amendment-2026-12-24-d-20261224-1352))
 - **The claim `hardening:kernel/command_line`**, on every machine: each
-  word of `KERNEL_COMMAND_LINE` is the last of its name on `/proc/cmdline`.
+  word of `kernel_command_line` -- the words that harden the kernel, as
+  the image's configuration decides them -- is the last of its name on
+  `/proc/cmdline`.
   The claims of measurement 0063 ask what the kernel made of each word and
   never read the line; this one asks that nothing after a word took it
   back, and is the only claim of the two words no kernel reports

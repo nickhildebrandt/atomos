@@ -87,7 +87,7 @@
 //! the image tree's test holds it.
 
 use super::{AddedUnit, Breaker, Check, Expectation, Level, Origin, Section, Why};
-use crate::schema::desktop::{BROWSER, MANUAL, SESSION, pages};
+use crate::schema::desktop::{BROWSER, MANUAL, PERSON_DEVICES, SESSION, pages, person_devices};
 use crate::schema::{Config, FileCopy};
 
 /// What the kernel's command line of a machine with a desktop session says
@@ -305,6 +305,19 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         },
     });
     out.push(favoured_dynamic_modifications(origin()));
+    // The devices of the person's own work, at the seat (Q-575): the rules
+    // as written; what they do -- a virtual machine under KVM from the
+    // terminal -- is left to the workflow suite (M4.79's "Left").
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "desktop:person_devices".to_owned(),
+        level: Level::Two,
+        origin: origin(),
+        check: Check::FileEquals {
+            path: PERSON_DEVICES.to_owned(),
+            content: person_devices().trim().to_owned(),
+        },
+    });
     out
 }
 

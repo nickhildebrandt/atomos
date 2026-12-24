@@ -154,6 +154,12 @@ impl Desktop {
         self.run("ada", script)
     }
 
+    /// Whether `script`, run by `ada`, ended with 0, and what it said: for
+    /// a script whose failure the caller judges itself.
+    pub(crate) fn tried_as_ada(&self, script: &str) -> (bool, String) {
+        logged_in_as("ada", self.port, &self.key, script)
+    }
+
     /// What `script` says, run by root.
     pub(crate) fn as_root(&self, script: &str) -> String {
         self.run("root", script)

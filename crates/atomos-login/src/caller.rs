@@ -55,7 +55,11 @@
 //!   judged: the pidfd names the process that connected, and it is
 //!   judged only where it is still there after.
 //! - *A trace of the login screen* by another process of its account is
-//!   refused by the kernel (`kernel.yama.ptrace_scope=2`), as before.
+//!   refused by the kernel, as before: Yama's ptrace scope is 1 on a
+//!   machine with a desktop session (Q-577), where a process traces only
+//!   its own descendants or one that named it its tracer, and the login
+//!   screen is started by the system's service manager, with no process
+//!   of its account among its ancestors.
 //! - *A second greeter session on the seat* is never opened: the login
 //!   screen's unit opens no session (no `PAMName=`); the greeter's session
 //!   is its compositor's, the one unit with `PAMName=atomos-greeter`.

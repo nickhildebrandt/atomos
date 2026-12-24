@@ -23,7 +23,6 @@
 //! 2026-12-29: the two traces differ by the stub's one write of `0x3` and
 //! what follows from it).
 
-use atomos_config::expectations::KERNEL_COMMAND_LINE;
 use atomos_qemu::machine::{self, Bus, Event, Iommu, Traced};
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
@@ -168,7 +167,8 @@ fn every_device_is_translated_and_the_stub_keeps_a_bridged_device_from_memory() 
     // port behind which the disk is among them, and the port found by the
     // kernel with its bus master bit cleared, which the firmware had set to
     // read the disk.
-    let (said, port) = booted_bridged_with(&parts, &at.join("kept"), KERNEL_COMMAND_LINE);
+    let line = super::hardening();
+    let (said, port) = booted_bridged_with(&parts, &at.join("kept"), &line);
     assert_eq!(reported(&said).get("iommus"), Some(&"dmar0"), "{said}");
     let found = domains(&said);
     assert!(
@@ -197,7 +197,7 @@ fn every_device_is_translated_and_the_stub_keeps_a_bridged_device_from_memory() 
     // The breaker: every device let through, and the stub's word left out.
     // Every group is one-to-one, and the kernel finds the port as the
     // firmware left it, able to reach memory.
-    let broken: Vec<&str> = KERNEL_COMMAND_LINE
+    let broken: Vec<&str> = line
         .iter()
         .copied()
         .filter(|word| *word != "efi=disable_early_pci_dma")
@@ -209,7 +209,7 @@ fn every_device_is_translated_and_the_stub_keeps_a_bridged_device_from_memory() 
             }
         })
         .collect();
-    assert_eq!(broken.len(), KERNEL_COMMAND_LINE.len() - 1);
+    assert_eq!(broken.len(), line.len() - 1);
     let (said, port) = booted_bridged_with(&parts, &at.join("broken"), &broken);
     let found = domains(&said);
     assert!(!found.is_empty(), "{said}");

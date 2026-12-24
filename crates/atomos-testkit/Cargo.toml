@@ -228,8 +228,10 @@ atomos-archive-decoder = { features = ["xz"], workspace = true }
 # (archreview-r28, R28-3).
 atomos-attestation = { workspace = true }
 # The configuration of the machine whose finished build a guest installs,
-# read as the build reads it, for what its record says the image needs.
-atomos-config = { workspace = true }
+# read as the build reads it, for what its record says the image needs; and
+# the recommended configuration of a machine that declares nothing, whose
+# kernel command line a test's UKI carries.
+atomos-config = { features = ["recommended"], workspace = true }
 # The relationships an index's package names, as every reader of Debian's
 # formats reads them (decision 0273): the kernel the metapackage depends on.
 atomos-debian = { workspace = true }

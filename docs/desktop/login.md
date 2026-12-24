@@ -179,8 +179,11 @@ greeter's compositor runs in that session's scope, not in the greeter's
 unit, and is no greeter to the daemon. What the leader's check gave stays
 given: the kernel names the peer by its pidfd, the process must be alive
 once judged, and no other process of the account can reach the greeter's
-(`kernel.yama.ptrace_scope=2`: only a process holding `CAP_SYS_PTRACE`
-attaches to another, and none of the account's holds it).
+(Yama's ptrace scope, 1 on a machine with a desktop session, Q-577: a
+process without `CAP_SYS_PTRACE` attaches only to its own descendants or
+to one that named it its tracer; none of the account's holds the
+capability, and the greeter is started by the system's service manager,
+with no process of the account among its ancestors).
 No second greeter: the unit is one, and the system manager runs it once.
 
 The lock screen keeps the leader's check: its compositor connects and

@@ -17,7 +17,7 @@
 
 use atomos_config::expectations::{
     CONTROL_GROUP_FILE_SYSTEM, CONTROL_GROUP_HIERARCHY, DESKTOP_COMMAND_LINE,
-    FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, KERNEL_COMMAND_LINE,
+    FAVOURED_DYNAMIC_MODIFICATIONS, FAVOURED_MOUNT_OPTION, kernel_command_line,
 };
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine;
@@ -92,12 +92,18 @@ fn the_hierarchy_favours_dynamic_modifications_where_the_desktop_s_line_asks_it_
     let at = workspace();
     let parts = Parts::fetched();
 
-    // A desktop machine's line: every word that hardens the kernel, and
-    // the desktop's own.
-    let desktop: Vec<&str> = KERNEL_COMMAND_LINE
-        .iter()
-        .chain(DESKTOP_COMMAND_LINE)
-        .copied()
+    // A desktop machine's line: every word that hardens its kernel, as its
+    // configuration decides them, and the desktop's own.
+    let configured = atomos_config::recommended::alone(
+        "gw.atomos.yaml",
+        "gw",
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+         users: [ada]\n",
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let desktop: Vec<&str> = kernel_command_line(&configured)
+        .into_iter()
+        .chain(DESKTOP_COMMAND_LINE.iter().copied())
         .collect();
     assert!(desktop.contains(&FAVOURED_DYNAMIC_MODIFICATIONS));
     assert!(holds_with(&parts, &at.join("favoured"), &desktop));

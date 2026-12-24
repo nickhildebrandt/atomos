@@ -5,16 +5,18 @@
 //! no later word on the line took one back (decision 0102).
 
 use super::{
-    A_32_BIT_PROGRAM, Breaker, Check, Expectation, KERNEL_COMMAND_LINE, Level, Origin, Why, reports,
+    A_32_BIT_PROGRAM, Breaker, Check, Expectation, Level, Origin, Why, kernel_command_line,
+    of_the_scope, reports,
 };
+use crate::schema::Config;
 
-/// Whether the running kernel took each word of [`KERNEL_COMMAND_LINE`]
+/// Whether the running kernel took each word of [`kernel_command_line`]
 /// beyond the two [`modules`](super::modules) asks: asked of what it
 /// reports, what it said as it booted or what it does -- never of
 /// `/proc/cmdline` alone, which holds a word the kernel did not understand
 /// as faithfully as one it did. And, of `/proc/cmdline`, that each word is
 /// the last of its name there ([`LAST_ON_THE_LINE`], decision 0102).
-pub(super) fn command_line() -> Vec<Expectation> {
+pub(super) fn command_line(config: &Config) -> Vec<Expectation> {
     let said = |start: &str, needle: &str| Check::CommandOutputContains {
         argv: vec![
             "journalctl".to_owned(),
@@ -77,27 +79,10 @@ pub(super) fn command_line() -> Vec<Expectation> {
             said("iommu: DMA domain TLB invalidation policy: ", "strict mode"),
         ),
         devices_translated(),
-        // `dd` writes one byte through its shell's memory file into the first
-        // page the shell mapped read-only -- its program's header -- which
-        // only a forced write reaches. The kernel refuses it as an I/O error;
-        // Debian's own kernel lets it through.
-        kernel_claim(
-            "proc_mem",
-            Level::Three,
-            Check::CommandOutputContains {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
-                     of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
-                        .to_owned(),
-                ],
-                needle: "Input/output error".to_owned(),
-            },
-        ),
+        proc_mem(config),
     ];
     out.push(ia32());
-    out.push(the_line_as_a_whole());
+    out.push(the_line_as_a_whole(config));
     out.extend(kfence());
     out
 }
@@ -116,6 +101,40 @@ fn kernel_claim(facet: &str, level: Level, check: Check) -> Expectation {
         level,
         origin: Origin::defaulted("hardening"),
         check,
+    }
+}
+
+/// That nobody but a process's own tracer forces a write through its
+/// memory file, `/proc/<pid>/mem`, into what it mapped read-only -- the
+/// word of `proc_mem.force_override` the scope decides
+/// ([`PtraceScope::forced_writes`](crate::expectations::PtraceScope::forced_writes), measurement 0063's amendment of
+/// 2026-12-24), placed where the scope was decided.
+///
+/// `dd` writes one byte through its shell's memory file into the first page
+/// the shell mapped read-only -- its program's header -- which only a forced
+/// write reaches. The kernel refuses it as an I/O error under both words, as
+/// `dd` does not trace its shell; Debian's own kernel lets it through. What
+/// only `ptrace` allows, a tracer's write, needs a tracer, which an image
+/// does not carry: the workflow suite's debugger proves it (M4.79), and the
+/// claim of the line as a whole ([`the_line_as_a_whole`]) asks that the
+/// scope's own word is the one the kernel was given.
+fn proc_mem(config: &Config) -> Expectation {
+    Expectation {
+        origin: of_the_scope(config),
+        ..kernel_claim(
+            "proc_mem",
+            Level::Three,
+            Check::CommandOutputContains {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    "line=$(grep -m1 ' r--p ' /proc/$$/maps) && printf '\\0' | LC_ALL=C dd \
+                     of=/proc/$$/mem bs=1 seek=$((0x${line%%-*})) conv=notrunc status=none 2>&1"
+                        .to_owned(),
+                ],
+                needle: "Input/output error".to_owned(),
+            },
+        )
     }
 }
 
@@ -167,7 +186,7 @@ fn kfence() -> [Expectation; 2] {
     ]
 }
 
-/// That each word of [`KERNEL_COMMAND_LINE`] is the last of its name on
+/// That each word of [`kernel_command_line`] is the last of its name on
 /// `/proc/cmdline` ([`LAST_ON_THE_LINE`], decision 0102).
 ///
 /// Verifies: STD-SEC-37, class P. That the running line is the image's own,
@@ -175,7 +194,7 @@ fn kfence() -> [Expectation; 2] {
 /// from the copy the signed UKI carries (decision 0102), and the QEMU tests'
 /// of `atomos-testkit` that boot a UKI under Secure Boot and read the line
 /// back.
-fn the_line_as_a_whole() -> Expectation {
+fn the_line_as_a_whole(config: &Config) -> Expectation {
     Expectation {
         breaker: Breaker::Unbreakable(
             Why::SetAtStart,
@@ -188,7 +207,7 @@ fn the_line_as_a_whole() -> Expectation {
         check: Check::CommandSucceeds {
             argv: ["sh", "-c", LAST_ON_THE_LINE, "/proc/cmdline"]
                 .into_iter()
-                .chain(KERNEL_COMMAND_LINE.iter().copied())
+                .chain(kernel_command_line(config))
                 .map(str::to_owned)
                 .collect(),
         },
@@ -250,5 +269,5 @@ const LAST_ON_THE_LINE: &str = "set -f; [ -r \"$0\" ] || exit 2; \
      says $want\"; failed=1; }; done; exit $failed";
 
 /// How often KFENCE samples an allocation, in milliseconds: the word of
-/// [`KERNEL_COMMAND_LINE`] a breaker sets back.
+/// [`KERNEL_COMMAND_LINE`](super::KERNEL_COMMAND_LINE) a breaker sets back.
 const KFENCE_INTERVAL: &str = "100";

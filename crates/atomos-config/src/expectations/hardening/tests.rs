@@ -14,7 +14,7 @@ use super::{
     UNPROFILED, confined_daemons, confinement_of, enforced_among, enforced_on, pattern_matches,
     scan_service, setting_claimed, under_its_ceiling,
 };
-use crate::expectations::kernel_settings::kernel_settings;
+use crate::expectations::kernel_settings::{PtraceScope, kernel_settings};
 
 /// Verifies: REQ-SEC-234. Technique: exhaustive. Oracle: specification.
 #[test]
@@ -27,8 +27,11 @@ fn each_kernel_setting_is_written_as_systemd_sysctl_reads_it_and_claimed_under_i
     // roles. Oracle: sysctl.d(5)'s line form and the row's own fields.
     let origin = Origin::defaulted("hardening");
     let mut ids = std::collections::BTreeSet::new();
-    for forwards in [false, true] {
-        for setting in kernel_settings(forwards) {
+    for (forwards, scope) in [
+        (false, PtraceScope::Administrators),
+        (true, PtraceScope::Descendants),
+    ] {
+        for setting in kernel_settings(forwards, scope) {
             let (key, value) = setting.parameter();
             let key = key.as_str();
             match setting {

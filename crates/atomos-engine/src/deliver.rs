@@ -62,8 +62,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::expectations::{
-    CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE,
-    MEMORY_COMMAND_LINE,
+    CLUSTER_COMMAND_LINE, CRASH_STORE, DESKTOP_COMMAND_LINE, MEMORY_COMMAND_LINE,
 };
 use atomos_config::layers::PID_MAX;
 use atomos_config::schema::KEYGEN;
@@ -395,11 +394,13 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// and every service running, where 80 % left it none and the kernel killed
 /// NetworkManager and the clock (Q-229, measurement 0052).
 ///
-/// What follows it hardens the kernel ([`KERNEL_COMMAND_LINE`]): the three
-/// that decide which modules may load (§12) -- module loading stays open,
-/// because hot-plug has to work, and only a **signed** module loads, Debian
-/// signing every module it builds, and of those none the blocklist names
-/// (`module_blacklist=`) -- and what the Kernel Self-Protection Project
+/// What follows it hardens the kernel ([`Booted::hardening`], the words
+/// [`atomos_config::expectations::kernel_command_line`] gives the image's
+/// configuration): the three that decide which modules may load (§12) --
+/// module loading stays open, because hot-plug has to work, and only a
+/// **signed** module loads, Debian signing every module it builds, and of
+/// those none the blocklist names (`module_blacklist=`) -- and what the
+/// Kernel Self-Protection Project
 /// recommends that an atomos machine can afford (measurement 0063). The list
 /// is the claims', which ask the running kernel rather than read this line.
 const UPPER_SIZE: &str = "atomos.upper_size=50%";
@@ -472,7 +473,7 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let desktop = DESKTOP_COMMAND_LINE.iter().filter(|_| booted.desktop);
     let cluster = CLUSTER_COMMAND_LINE.iter().filter(|_| booted.cluster);
-    let every = KERNEL_COMMAND_LINE.iter().chain(MEMORY_COMMAND_LINE);
+    let every = booted.hardening.iter().chain(MEMORY_COMMAND_LINE);
     for word in every.chain(desktop).chain(cluster) {
         line.push(' ');
         line.push_str(word);
@@ -511,6 +512,10 @@ pub struct Booted<'a> {
     /// Its system in its slot, by its verity
     /// ([`atomos_image::verity::Verity::cmdline`]).
     pub verity: &'a str,
+    /// The words that harden its kernel, as
+    /// [`atomos_config::expectations::kernel_command_line`] gives them for
+    /// its configuration.
+    pub hardening: &'a [&'a str],
 }
 
 /// Settings that must be built in, because no module carries them and
@@ -1108,7 +1113,9 @@ pub struct Testable<'a> {
 
 /// The file a machine is started from, not yet signed for Secure Boot: the
 /// kernel, an initramfs with the init and the drivers it needs, the command
-/// line naming the system in its slot by `verity` (decision 0061), and its
+/// line naming the system in its slot by `verity` (decision 0061) and
+/// hardening its kernel by the words `hardening`
+/// ([`atomos_config::expectations::kernel_command_line`]), and its
 /// PCR policy signed with `policy` -- the public half in `.pcrpkey`, PCR 11
 /// as the stub will measure this image signed for each moment of the boot a
 /// secret sealed to the key opens at, in `.pcrsig` (decision 0065).
@@ -1656,9 +1663,24 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
     use super::{
-        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, KERNEL_COMMAND_LINE,
-        MEMORY_COMMAND_LINE, Unmet, cmdline, directory, file, needed, setup_release,
+        Booted, CLUSTER_COMMAND_LINE, DESKTOP_COMMAND_LINE, MEMORY_COMMAND_LINE, Unmet, cmdline,
+        directory, file, needed, setup_release,
     };
+
+    /// The words that harden the kernel of a machine with a desktop session
+    /// (`desktop`) or of one without, as the build gives them
+    /// ([`atomos_config::expectations::kernel_command_line`]).
+    fn hardening(desktop: bool) -> Vec<&'static str> {
+        let source = if desktop {
+            crate::desktop::tests::DESKTOP
+        } else {
+            ""
+        };
+        atomos_config::expectations::kernel_command_line(
+            &atomos_config::recommended::alone("gw.atomos.yaml", "gw", source)
+                .expect("the fixture reads"),
+        )
+    }
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
     /// A program reached by a link searches its `$ORIGIN` where it really is,
@@ -1718,12 +1740,14 @@ mod tests {
         // image's own -- the hardening's and its memory's -- and name none
         // of the hardening's parameters, so that neither takes a word of
         // the hardening back.
+        let hardening = hardening(true);
         let words = |desktop: bool| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
                 desktop,
                 cluster: false,
                 verity: "roothash=0",
+                hardening: &hardening,
             };
             cmdline(booted, false)
                 .split(' ')
@@ -1749,7 +1773,11 @@ mod tests {
                 .map_or(word, |(name, _)| name)
                 .to_owned()
         };
-        let hardening: Vec<String> = KERNEL_COMMAND_LINE.iter().map(|word| name(word)).collect();
+        let hardening: Vec<String> = hardening
+            .iter()
+            .chain(&self::hardening(false))
+            .map(|word| name(word))
+            .collect();
         let named: Vec<String> = DESKTOP_COMMAND_LINE.iter().map(|word| name(word)).collect();
         assert_eq!(named, ["fbcon", "cgroup_favordynmods"]);
         assert_eq!(
@@ -1766,12 +1794,14 @@ mod tests {
         // a machine of no cluster keeps every controller its kernel has.
         // The word comes right after every image's own, and nothing else of
         // the line differs.
+        let hardening = hardening(false);
         let words = |cluster: bool| -> Vec<String> {
             let booted = Booted {
                 virtual_machine: false,
                 desktop: false,
                 cluster,
                 verity: "roothash=0",
+                hardening: &hardening,
             };
             cmdline(booted, false)
                 .split(' ')
@@ -1807,7 +1837,6 @@ mod tests {
         // asked them for -- the words right after the hardening's, once
         // each, as the kernel reads the last of a name.
         assert_eq!(MEMORY_COMMAND_LINE, ["transparent_hugepage=madvise"]);
-        let last = KERNEL_COMMAND_LINE.last().expect("a word");
         let name = |word: &str| {
             word.split_once('=')
                 .map_or(word, |(name, _)| name)
@@ -1816,14 +1845,18 @@ mod tests {
         // Each of the four ways a line differs, on or off, in every
         // combination: a bit of `case` each.
         for case in 0_u8..16 {
+            let desktop = case & 2 != 0;
+            let hardening = hardening(desktop);
             let booted = Booted {
                 virtual_machine: case & 1 != 0,
-                desktop: case & 2 != 0,
+                desktop,
                 cluster: case & 4 != 0,
                 verity: "roothash=0",
+                hardening: &hardening,
             };
             let line = cmdline(booted, case & 8 != 0);
             let words: Vec<&str> = line.split(' ').collect();
+            let last = hardening.last().expect("a word");
             let at = words
                 .iter()
                 .position(|said| said == last)
@@ -1859,11 +1892,15 @@ mod tests {
             parity_blocks: u64::MAX / 4096,
         }
         .cmdline();
+        // A desktop session's hardening: of the two words the ptrace scope
+        // decides, the longer.
+        let hardening = hardening(true);
         let booted = Booted {
             virtual_machine: true,
             desktop: true,
             cluster: true,
             verity: &widest,
+            hardening: &hardening,
         };
         let line = super::setup_line(cmdline(booted, true).as_bytes());
         assert!(line.len() < 2048, "{} bytes", line.len());

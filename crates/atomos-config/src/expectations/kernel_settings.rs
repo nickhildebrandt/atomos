@@ -7,6 +7,8 @@
 //! (archreview-r5 R5-6: written twice, the two had drifted, and one key was
 //! written that no claim read).
 
+use crate::schema::Config;
+
 /// Where the hardening module writes [`kernel_settings`] (`atomos-modules`).
 /// The number puts it after a distribution's own files, which is where a
 /// system's own answer belongs.
@@ -63,7 +65,8 @@ impl KernelSetting {
 }
 
 /// Settings that hold on every image, whatever it is for; [`kernel_settings`]
-/// adds [`forwarding`]. The hardening claims are derived from its rows.
+/// adds [`ptrace`] and [`forwarding`]. The hardening claims are derived from
+/// its rows.
 pub(super) const ALWAYS: &[KernelSetting] = &[
     // Somebody flooding half-open connections does not get to fill the table.
     held("syncookies", "net.ipv4.tcp_syncookies", "1"),
@@ -135,9 +138,6 @@ pub(super) const ALWAYS: &[KernelSetting] = &[
         "net.ipv4.icmp_ignore_bogus_error_responses",
         "1",
     ),
-    // Only a process with the right to may trace another (Yama's mode 2): a
-    // service that is taken over cannot read the memory of the next one.
-    held("ptrace", "kernel.yama.ptrace_scope", "2"),
     // A program that crashes leaves no copy of its memory behind: not a core
     // file beside it -- a file of its own (§12d), with whatever secret it
     // held -- and not one of a program that changed its user. The kernel says
@@ -205,19 +205,109 @@ pub const fn forwarding(forwards: bool) -> KernelSetting {
     held("ip_forward", FORWARDING, if forwards { "1" } else { "0" })
 }
 
-/// Every kernel setting an image holds: what every image holds, and
-/// [`forwarding`] last. The hardening module's file holds them in the order
-/// of their keys, as every kernel parameter's file is written.
-pub fn kernel_settings(forwards: bool) -> impl Iterator<Item = KernelSetting> {
+/// Yama's ptrace scope, the one kernel setting of the hardening the image's
+/// contents decide (Q-577): who may trace a process, and with it read its
+/// memory through `/proc/<pid>/mem` (the kernel's
+/// `Documentation/admin-guide/LSM/Yama.rst`).
+pub const PTRACE_SCOPE: &str = "kernel.yama.ptrace_scope";
+
+/// The ptrace scope an image runs with: a function of what it contains,
+/// decided here alone -- the hardening module writes it and the claim holds
+/// the machine to it.
+///
+/// Scope 2 refuses `PTRACE_TRACEME` too, so that under it `gdb ./prog`,
+/// `strace` and `rr` fail even on what they start themselves; where a person
+/// runs programs of their own from a terminal of a desktop session, that
+/// contradicts the terminal's rule (Q-575: programs started from a terminal
+/// may do everything the person may). Scope 1 keeps what a debugger needs --
+/// a process traces what it started -- and refuses a stranger: no program of
+/// the person's session attaches to one it did not start, and every secret
+/// holder of the session is undumpable besides (Q-577). Everywhere else
+/// nothing of a person's traces anything, and scope 2 stays: a service that
+/// is taken over cannot read the memory of the next one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PtraceScope {
+    /// Scope 1: a process traces its own descendants alone, or one that
+    /// named it its tracer (`PR_SET_PTRACER`), unless it holds
+    /// `CAP_SYS_PTRACE`.
+    Descendants,
+    /// Scope 2: only a process with `CAP_SYS_PTRACE` traces another.
+    Administrators,
+}
+
+impl PtraceScope {
+    /// The scope of the image `config` describes: [`Self::Descendants`]
+    /// where it configures a desktop session, [`Self::Administrators`]
+    /// everywhere else -- a kiosk's one page included, which has no
+    /// terminal.
+    #[must_use]
+    pub const fn of(config: &Config) -> Self {
+        if config.desktop.is_some() {
+            Self::Descendants
+        } else {
+            Self::Administrators
+        }
+    }
+
+    /// The word of the kernel's command line that goes with it: who may
+    /// write through `/proc/<pid>/mem` to what a process mapped read-only
+    /// -- a debugger's privilege, and a way past a process's protection of
+    /// its own code. Under scope 2, nobody: nothing of a person's debugs
+    /// there. Under scope 1, the process's own tracer alone: a debugger
+    /// writes its breakpoints into the code of the program it traces --
+    /// GDB through that file, and with `never` it inserts none, said as
+    /// `Cannot insert breakpoint` (the workflow suite, M4.79) -- and no
+    /// process that is not tracing it writes there, as under `never`.
+    #[must_use]
+    pub const fn forced_writes(self) -> &'static str {
+        match self {
+            Self::Descendants => "proc_mem.force_override=ptrace",
+            Self::Administrators => "proc_mem.force_override=never",
+        }
+    }
+
+    /// The value `sysctl` reads and writes for it.
+    #[must_use]
+    pub const fn value(self) -> &'static str {
+        match self {
+            Self::Descendants => "1",
+            Self::Administrators => "2",
+        }
+    }
+
+    /// The scope `value` stands for, as [`Self::value`] writes it: none for
+    /// a value atomos never sets -- 0, which lets any process of an account
+    /// trace any other of it, or 3, which no reboot undoes.
+    #[must_use]
+    pub fn of_value(value: &str) -> Option<Self> {
+        [Self::Descendants, Self::Administrators]
+            .into_iter()
+            .find(|scope| scope.value() == value)
+    }
+}
+
+/// The row of Yama's ptrace scope, held at the value `scope` gives it
+/// ([`PtraceScope::of`]): the one row besides [`forwarding`] that what an
+/// image contains decides.
+#[must_use]
+pub const fn ptrace(scope: PtraceScope) -> KernelSetting {
+    held("ptrace", PTRACE_SCOPE, scope.value())
+}
+
+/// Every kernel setting an image holds: what every image holds, then
+/// [`ptrace`] at `scope`, and [`forwarding`] last. The hardening module's
+/// file holds them in the order of their keys, as every kernel parameter's
+/// file is written.
+pub fn kernel_settings(forwards: bool, scope: PtraceScope) -> impl Iterator<Item = KernelSetting> {
     ALWAYS
         .iter()
         .copied()
-        .chain(std::iter::once(forwarding(forwards)))
+        .chain([ptrace(scope), forwarding(forwards)])
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{ALWAYS, FORWARDING, KernelSetting, kernel_settings};
+    use super::{ALWAYS, FORWARDING, KernelSetting, PTRACE_SCOPE, PtraceScope, kernel_settings};
 
     /// Verifies: REQ-SEC-234. Technique: partition. Oracle: specification.
     #[test]
@@ -227,23 +317,57 @@ mod tests {
         // the one setting a router's file and another machine's differ in.
         // Technique: the two roles side by side. Oracle: the table and
         // the role.
-        let lines = |forwards| {
-            kernel_settings(forwards)
-                .map(KernelSetting::parameter)
-                .map(|(key, value)| format!("{key} = {value}"))
-                .collect::<Vec<_>>()
-        };
-        let (consumer, router) = (lines(false), lines(true));
-        let differing: Vec<(&String, &String)> = consumer
-            .iter()
-            .zip(&router)
-            .filter(|(one, other)| one != other)
-            .collect();
+        let (consumer, router) = (
+            lines(false, PtraceScope::Administrators),
+            lines(true, PtraceScope::Administrators),
+        );
         assert_eq!(
-            differing,
+            differing(&consumer, &router),
             [(&format!("{FORWARDING} = 0"), &format!("{FORWARDING} = 1"))]
         );
-        assert_eq!(consumer.len(), ALWAYS.len() + 1);
+        assert_eq!(consumer.len(), ALWAYS.len() + 2);
         assert_eq!(router.last(), Some(&format!("{FORWARDING} = 1")));
+    }
+
+    /// Verifies: REQ-SEC-234. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_ptrace_scope_is_the_only_row_a_desktop_session_changes() {
+        // Requirement (Q-577; the hardening module's page): Yama's scope
+        // is in the table under either scope, 2 where no desktop session
+        // is configured and 1 where one is, and no other row differs
+        // between the two. Technique: the two scopes side by side.
+        // Oracle: the table and Yama.rst's values.
+        let (elsewhere, desktop) = (
+            lines(false, PtraceScope::Administrators),
+            lines(false, PtraceScope::Descendants),
+        );
+        assert_eq!(
+            differing(&elsewhere, &desktop),
+            [(
+                &format!("{PTRACE_SCOPE} = 2"),
+                &format!("{PTRACE_SCOPE} = 1")
+            )]
+        );
+        for scope in [PtraceScope::Descendants, PtraceScope::Administrators] {
+            assert_eq!(PtraceScope::of_value(scope.value()), Some(scope));
+        }
+        assert_eq!(PtraceScope::of_value("0"), None);
+        assert_eq!(PtraceScope::of_value("3"), None);
+    }
+
+    /// The table's lines, as the hardening module writes them.
+    fn lines(forwards: bool, scope: PtraceScope) -> Vec<String> {
+        kernel_settings(forwards, scope)
+            .map(KernelSetting::parameter)
+            .map(|(key, value)| format!("{key} = {value}"))
+            .collect()
+    }
+
+    /// The lines that differ between two tables of one length, side by side.
+    fn differing<'a>(one: &'a [String], other: &'a [String]) -> Vec<(&'a String, &'a String)> {
+        one.iter()
+            .zip(other)
+            .filter(|(one, other)| one != other)
+            .collect()
     }
 }
