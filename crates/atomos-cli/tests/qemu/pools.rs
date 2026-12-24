@@ -35,7 +35,7 @@ use crate::acceptance::building::{
     signing_keys, started_from,
 };
 use crate::acceptance::device_vault_lost::never_makes_anew_a_device_vault_it_lost;
-use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, with_ssh_forwarded};
+use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, machine_own, with_ssh_forwarded};
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::natives::keeps_an_update_on_trial_whose_pool_lost_a_dataset;
@@ -90,7 +90,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let (vault, own) = machine_own(&at, "kept");
     let file = its_raw_disk(&at);
 
     let boot = |name: &str, last: bool| {
@@ -109,7 +109,7 @@ fn an_encrypted_pool_opens_its_early_datasets_before_its_vault_and_the_rest_afte
                     // start (D-20261224-0120).
                     credentials: vec![
                         credential("atomos.vault", &own),
-                        setup_credential(&at, &own),
+                        setup_credential(&at, &vault, &own),
                     ],
                     ..described(&workspace)
                 },

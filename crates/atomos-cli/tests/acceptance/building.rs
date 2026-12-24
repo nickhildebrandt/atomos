@@ -273,10 +273,11 @@ pub(crate) fn its_vault_opens(source: &Path) -> Option<atomos_config::schema::va
 /// that vault's passphrase as Setup derives it ([`staged_unlock_key`]), kept
 /// in a file of the test's own -- its path alone on QEMU's command line.
 pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
+    let office = at.join("office");
     staged_unlock_key(
         &at.join("setup.credential"),
-        &at.join("keys"),
-        &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
+        &super::kept::machine_vault(&office, "gw01"),
+        &super::kept::vault_secret(&office, "machines/gw01/passphrase"),
     )
 }
 
@@ -1095,34 +1096,37 @@ pub(crate) fn signed_with((project, keys): (&Path, &Path), fitted: &[u8]) -> Vec
 /// image's key that passphrase gives (D-20261224-0120), and the test stands
 /// in for that installation at the machine's first start. The image's key
 /// as [`staged_unlock_key`] stages it, in `setup.credential` in `at`, from
-/// the machine's vault its build kept in `keys` there: handed at every
-/// start, as a machine is handed what it is, and used at the first alone.
-pub(crate) fn setup_credential(at: &Path, own: &str) -> atomos_qemu::machine::Credential {
-    staged_unlock_key(&at.join("setup.credential"), &at.join("keys"), own)
+/// the machine's own vault its build carried, `vault`, which the
+/// project's vault keeps in the machine's compartment
+/// ([`super::kept::machine_vault`]): handed at every start, as a machine is
+/// handed what it is, and used at the first alone.
+pub(crate) fn setup_credential(
+    at: &Path,
+    vault: &str,
+    own: &str,
+) -> atomos_qemu::machine::Credential {
+    staged_unlock_key(&at.join("setup.credential"), vault, own)
 }
 
 /// What the test's stand-in for atomos Setup is handed for a machine whose
 /// vault opens at boot (decision 0258, as amended 2026-12-23): the unlock
-/// key its own vault -- kept in `keys` by its build -- gives under
+/// key its own vault, `vault` as its build carried it, gives under
 /// `passphrase`, derived here as Setup derives it, written into `file` anew,
 /// a file of the test's own read by this user alone, as a binary credential
 /// -- its bytes in base64, as systemd reads them -- and only its path on
 /// QEMU's command line. The installation derives nothing from a passphrase.
 pub(crate) fn staged_unlock_key(
     file: &Path,
-    keys: &Path,
+    vault: &str,
     passphrase: &str,
 ) -> atomos_qemu::machine::Credential {
     use std::io::Write as _;
     use std::os::unix::fs::OpenOptionsExt as _;
-    let own = keys.join("vault");
-    let written =
-        std::fs::read_to_string(&own).unwrap_or_else(|why| panic!("{}: {why}", own.display()));
     let unlock = atomos_vault::UnlockKey::derived(
-        &written,
+        vault,
         &atomos_secret::SecretBox::from(passphrase.to_owned()),
     )
-    .unwrap_or_else(|why| panic!("the unlock key of {}: {why}", own.display()));
+    .unwrap_or_else(|why| panic!("the unlock key of the machine's own vault: {why}"));
     if let Err(why) = std::fs::remove_file(file)
         && why.kind() != std::io::ErrorKind::NotFound
     {
@@ -1664,10 +1668,9 @@ pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
 /// every file of it, each its own. What a build reads there is an input of
 /// the image's bytes. Two builds of one machine sign with one db key and one
 /// PCR policy key -- what a build signs is part of its bytes (the UKI, the
-/// loader, the modules it builds) -- and carry one vault of the machine's
-/// own, `vault`, from whose master key the key of the machine's state on its
-/// pool is derived, and which a build seals again only where what it holds
-/// changed: two keys, or two vaults, are two images.
+/// loader, the modules it builds): two keys are two images. The vault of the
+/// machine's own the image carries is its project's vault's, in the
+/// machine's compartment (Q-489), which two builds of one project share.
 pub(crate) fn the_keys_of(first: &Path, second: &Path) {
     crate::common::copied(&first.join("keys"), &second.join("keys"));
 }

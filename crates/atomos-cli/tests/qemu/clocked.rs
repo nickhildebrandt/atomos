@@ -77,7 +77,7 @@ use crate::acceptance::building::{
     on_what_it_needs, setup_credential, signing_keys, started_from, wire,
 };
 use crate::acceptance::entries;
-use crate::acceptance::kept::{vault_secret, with_ssh_forwarded};
+use crate::acceptance::kept::{machine_own, with_ssh_forwarded};
 use crate::acceptance::login::written_as;
 use crate::acceptance::pooled::{as_root, started_on_its_pool};
 use crate::acceptance::prober::{standing, the_prober_built};
@@ -1346,7 +1346,7 @@ fn saved_machine(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
 ) -> (Machine, u16) {
-    let own = vault_secret(at, "passphrase_saved");
+    let (vault, own) = machine_own(at, "saved");
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -1363,7 +1363,10 @@ fn saved_machine(
                 // Beside its passphrase, the image's key the stand-in for
                 // atomos Setup installs its vault with at the first start
                 // (D-20261224-0120).
-                credentials: vec![credential("atomos.vault", &own), setup_credential(at, &own)],
+                credentials: vec![
+                    credential("atomos.vault", &own),
+                    setup_credential(at, &vault, &own),
+                ],
                 ports: vec![asked(workspace)],
                 // Its TPM as it was left, in `at`: started where all three
                 // are.
@@ -2070,7 +2073,7 @@ fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -
 /// floor of one that runs the Management Plane): the machine, and the port
 /// to its SSH.
 fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
-    let own = vault_secret(at, "passphrase_saved");
+    let (vault, own) = machine_own(at, "saved");
     with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
             memory: machine::mebibytes(2048),
@@ -2087,7 +2090,10 @@ fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (
             // Beside its passphrase, the image's key the stand-in for atomos
             // Setup installs its vault with at the first start
             // (D-20261224-0120).
-            credentials: vec![credential("atomos.vault", &own), setup_credential(at, &own)],
+            credentials: vec![
+                credential("atomos.vault", &own),
+                setup_credential(at, &vault, &own),
+            ],
             ports: vec![asked(at)],
             start: machine::Start::Held,
             ..described(at)
