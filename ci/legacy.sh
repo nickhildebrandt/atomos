@@ -1642,6 +1642,13 @@ check_dependency_direction() {
         # every program has, and an error said whole -- nothing from the
         # build side, no GLib.
         "atomos-portal: atomos-dbus atomos-error atomos-journal atomos-palette atomos-peer atomos-syscall atomos-syscall-process atomos-version"
+        # The document store (decision 0334): the session's bus it serves
+        # on, the unit a caller runs in read by its pidfd, the kernel's
+        # descriptors, user namespace and mount interface its views are
+        # reached and mounted by, the journal and the version every program
+        # has, and an error said whole -- nothing from the build side, no
+        # GLib, no libfuse.
+        "atomos-document-store: atomos-dbus atomos-error atomos-journal atomos-peer atomos-syscall atomos-syscall-process atomos-version"
         # A person's own Secret Service (decision 0242): the seal and the
         # API's transfer from the one cryptography crate, the session bus
         # and its own peers' connections through atomos-dbus, the caller
@@ -6876,7 +6883,7 @@ check_one_way_of_speaking() {
     # and a helper's one line, that it could not confine itself and ends
     # (decision 0139), in the one file that lays its layers -- a helper
     # links no GTK, so not the kit's.
-    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
+    local exempt='^crates/atomos-(output|tui|init|testd|keyring|dyndns|document-store|login|pools|update|feeds|ingress|network-manager|node|wake|clocks-alarms|location|power|scand|console-host|search-feed|portal|forecasts|settingsd|secret-service)/|^crates/atomos-desktop-kit/src/journal\.rs$|^crates/atomos-confinement/src/layers/mod\.rs$'
     # The compositor is a program inside an image too, which the unit that
     # runs it reads; its journal lines are written in one file, as the kit's.
     exempt="$exempt|^crates/atomos-compositor/src/journal\\.rs\$"

@@ -226,6 +226,15 @@ mod tests {
             // logind's switch asks polkit, which no image ships until polkit
             // 128 ships (roadmap M22.15, decision 0244).
             "vt_activate",
+            // the kernel's mount interface, by which the document store
+            // mounts each app's view in a user namespace of its own and an
+            // app's sandbox helper attaches it (decision 0334): a file
+            // system's context opened and configured, mounted detached, and
+            // the mount moved into place.
+            "fsopen",
+            "fsconfig",
+            "fsmount",
+            "move_mount",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment).

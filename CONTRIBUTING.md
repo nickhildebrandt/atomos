@@ -771,6 +771,12 @@ and [decision 0227](docs/decisions/0227-the-portal-front-end-is-atomos-s-own.md)
 which made the portal front end atomos's own, `atomos-portal`: one program
 on the person's bus that tells each caller by the unit it runs in, and
 serves the person's settings without GLib;
+and [decision 0334](docs/decisions/0334-the-document-store.md), which
+made the document store a program of its own beside it,
+`atomos-document-store`: a file a confined app was given seen in a FUSE
+view of that app's alone, mounted with no privilege and handed to the
+app's sandbox helper, so that a file system that hangs stalls the views
+and never a portal;
 and the owner's shell layout of 2026-12-20 with Q-641 of 2026-12-21, which
 made the shell's top bar, overview and window switcher processes of their
 own the compositor starts -- a model and a program, as every app of the
@@ -909,6 +915,7 @@ can test.
 | `atomos-dbus` | The D-Bus protocol as atomos speaks it: types and signatures, marshalling and validation in both byte orders, messages, names, match rules, SASL EXTERNAL and bus addresses, and a synchronous client for the programs that link no GLib (decision 0150) |
 | `atomos-bus` | atomos's own D-Bus broker, its core: one bus's connections, names and their queues, match rules, every message routed and checked in full, the bus's own interface, file descriptors, monitoring and credentials (decision 0228); who may own which name, and each connection's budget (decision 0240) |
 | `atomos-portal` | atomos's own portal front end (decision 0227): org.freedesktop.portal.Desktop on the person's session bus, each caller told by the unit it runs in, the Settings portal read from dconf without GLib and the Trash portal by descriptor |
+| `atomos-document-store` | atomos's own document store (decision 0334): org.freedesktop.portal.Documents on the person's session bus, each file a confined app was given seen in a FUSE file system of that app's alone, mounted by the store in a user namespace of its own with no setuid fusermount3 |
 | `atomos-confinement` | The confinement of the atomos Desktop's helpers: a helper started with an explicit map of descriptors, the layers it confines itself by before its work -- limits, no new privileges, a Landlock domain without paths and a seccomp allow-list -- and the trace its allow-list is made from |
 | `atomos-mdns` | DNS-SD over multicast DNS, asked once (decision 0224): a question for a service sent as a legacy-unicast query from a port of its own (RFC 6762 section 6.7), the answers read -- PTR, SRV, TXT, A, AAAA -- and the instances they describe, bounded in number, size and rate, with no listener left behind |
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
@@ -973,7 +980,7 @@ inherited from the workspace, each by the crate it is:
 - `atomos-modules` depends on `atomos-modulekit`, never the other way round.
 - `atomos-init`, `atomos-pools`, `atomos-update`, `atomos-feeds`, `atomos-ingress`,
   `atomos-wake`, `atomos-peer`, `atomos-location`, `atomos-portal`,
-  `atomos-settingsd`,
+  `atomos-document-store`, `atomos-settingsd`,
   `atomos-scand`, `atomos-escl`, `atomos-mdns`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
   `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
@@ -1057,6 +1064,17 @@ inherited from the workspace, each by the crate it is:
   the person's in `session.slice`, and links no GLib: it reads dconf's
   databases and the compiled schemas itself. None of the atomos Desktop's
   GTK crates is its, and it starts no program.
+- `atomos-document-store` depends on `atomos-dbus`, the session's bus it
+  serves on and asks who a caller is, on `atomos-peer`, which reads the
+  unit a caller's pidfd runs in, on `atomos-syscall` and
+  `atomos-syscall-process`, whose descriptors, `openat2`, user namespace
+  and `fsopen`/`fsmount` reach a document's file and mount an app's view
+  and whose error number a FUSE reply carries, on `atomos-error`, which
+  says an error whole, and on `atomos-journal` and `atomos-version`, as
+  every program of atomos does; of the libraries, on `bitflags` for its
+  permissions (decision 0334). It runs on the target, a service of the
+  person's beside the portal front end, links no GLib and no libfuse, and
+  holds no capability outside a user namespace of its own.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-varlink`, over which it serves the forecasts, on
   `atomos-peer`, by which it names who connected (decision 0216), on
@@ -2086,7 +2104,7 @@ only shrinks: four files that read another crate's source as source), and a
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: archive, config, confinement, cryptography,
-    dns, dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
+    dns, document-store, dyndns, engine, escl, hardware, image, init, keyring, location, mdns,
     modulekit, modules, oci, peer, permissions, portal, pppoe, qemu, scan, scand,
     secret, testkit. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may

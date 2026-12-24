@@ -396,6 +396,58 @@ impl Connection {
             .cloned()
             .ok_or(Error::Unexpected { method: "Get" })
     }
+
+    /// Who `sender` is, as the bus says it (`GetConnectionCredentials`):
+    /// its user and a pidfd of its process, which names that process
+    /// whatever reuses its number. A service tells its caller by these
+    /// (decision 0216), never by a process number alone, which may be
+    /// another's by the time it is read.
+    ///
+    /// # Errors
+    ///
+    /// As [`Connection::call`]; [`Error::Unexpected`] for an answer that
+    /// names no user or no pidfd -- a bus that hands over no pidfd tells
+    /// nothing a caller can be judged by.
+    pub fn credentials(&mut self, sender: &str, within: Duration) -> Result<Credentials, Error> {
+        let mut answer = self.call(
+            &driver("GetConnectionCredentials", vec![sender.into()])?,
+            within,
+        )?;
+        let fds = answer.take_fds();
+        Credentials::read(answer.body()?, fds).ok_or(Error::Unexpected {
+            method: "GetConnectionCredentials",
+        })
+    }
+}
+
+/// Who a connection is, as the bus says it: [`Connection::credentials`].
+#[derive(Debug)]
+pub struct Credentials {
+    /// Its user.
+    pub uid: u32,
+    /// A pidfd of its process.
+    pub process: OwnedFd,
+}
+
+impl Credentials {
+    /// What the answer `body` to `GetConnectionCredentials` says, its
+    /// process the descriptor of `fds` it names: none where it names no
+    /// user, or no process the answer carries.
+    fn read(body: &[Value], fds: Vec<OwnedFd>) -> Option<Self> {
+        let Some(Value::Array(credentials)) = body.first() else {
+            return None;
+        };
+        let inner = |key| credentials.entry(key).and_then(Value::variant);
+        let (Some(Value::Uint32(uid)), Some(Value::UnixFd(index))) =
+            (inner("UnixUserID"), inner("ProcessFD"))
+        else {
+            return None;
+        };
+        let process = usize::try_from(*index)
+            .ok()
+            .and_then(|index| fds.into_iter().nth(index))?;
+        Some(Self { uid: *uid, process })
+    }
 }
 
 impl Wire {
@@ -806,7 +858,9 @@ mod tests {
 
     use atomos_syscall_process::Errno;
 
-    use super::{Deadline, Error, Wire, peer_closed};
+    use super::{Credentials, Deadline, Error, Wire, peer_closed};
+    use crate::signature::Type;
+    use crate::value::{Array, Value};
 
     /// A wire on one end of a stream, and the peer's end.
     fn wire_and_peer() -> (Wire, UnixStream) {
@@ -818,6 +872,33 @@ mod tests {
     /// A wait an answer is given.
     fn soon() -> Deadline {
         Deadline::after(atomos_testkit::timeout::Timeout::Answer.duration())
+    }
+
+    #[test]
+    fn credentials_name_a_process_the_answer_carries_or_none() {
+        // Technique: partition by what the answer names. Oracle: the D-Bus
+        // specification's `GetConnectionCredentials`.
+        let answer = |index| {
+            let entries = vec![
+                (
+                    Value::from("UnixUserID"),
+                    Value::Variant(Box::new(Value::Uint32(1000))),
+                ),
+                (
+                    Value::from("ProcessFD"),
+                    Value::Variant(Box::new(Value::UnixFd(index))),
+                ),
+            ];
+            vec![Value::Array(
+                Array::dictionary(Type::String, Type::Variant, entries).expect("a dictionary"),
+            )]
+        };
+        let (descriptor, _) = UnixStream::pair().expect("a pair of sockets");
+        let told = Credentials::read(&answer(0), vec![OwnedFd::from(descriptor)]);
+        assert_eq!(told.map(|told| told.uid), Some(1000));
+        // A descriptor the answer names and does not carry.
+        assert!(Credentials::read(&answer(1), Vec::new()).is_none());
+        assert!(Credentials::read(&[], Vec::new()).is_none());
     }
 
     #[test]

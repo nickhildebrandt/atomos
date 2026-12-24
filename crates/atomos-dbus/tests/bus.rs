@@ -106,6 +106,39 @@ fn call(member: &str, body: Vec<Value>) -> Message {
 }
 
 #[test]
+fn the_bus_names_a_connection_s_user_and_hands_over_a_pidfd_of_its_process() {
+    let bus = Bus::start("dbus");
+    let asked = connected(&bus);
+    let mut asking = connected(&bus);
+    let credentials = asking
+        .credentials(asked.unique_name().as_ref(), PATIENCE)
+        .expect("told");
+    // The oracle: the kernel's own word for this process -- the owner of
+    // its /proc directory, and the process a pidfd's fdinfo names.
+    let process = std::fs::metadata("/proc/self").expect("read");
+    assert_eq!(
+        credentials.uid,
+        std::os::unix::fs::MetadataExt::uid(&process)
+    );
+    let fdinfo = std::fs::read_to_string(format!(
+        "/proc/self/fdinfo/{}",
+        std::os::fd::AsRawFd::as_raw_fd(&credentials.process)
+    ))
+    .expect("read");
+    assert!(
+        fdinfo
+            .lines()
+            .any(|line| line == format!("Pid:\t{}", std::process::id())),
+        "{fdinfo}"
+    );
+    // Somebody the bus does not know is refused as the bus refuses it.
+    assert!(matches!(
+        asking.credentials(":1.9999", PATIENCE),
+        Err(Error::Refused { .. })
+    ));
+}
+
+#[test]
 fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     let bus = Bus::start("dbus");
     let mut first = connected(&bus);
