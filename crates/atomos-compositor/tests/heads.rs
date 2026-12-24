@@ -22,8 +22,9 @@
 mod common;
 
 use std::rc::Rc;
+use std::sync::mpsc;
 
-use atomos_compositor::capture::{self, Asked, FLASH_US, Picture};
+use atomos_compositor::capture::{self, Asked, Delivery, FLASH_US, Picture};
 use atomos_compositor::desktop::{
     ANIMATION_US, Desktop, Drawn, Mode, RETIRED_FOR, SUSPEND_AFTER_US, Side, Snap, Suspension,
 };
@@ -35,6 +36,8 @@ use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
+use atomos_syscall::event::{PollFd, PollFlags, poll};
+use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::output::Scale;
@@ -358,6 +361,32 @@ fn pixel_of(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
     pixel(&picture.pixels, picture.width, x, y)
 }
 
+/// The picture `asked` of `world`'s screen at `at_us`, once the GPU read
+/// it back: the session's read backs' descriptor waited for, as the loop
+/// waits for it, each step taken on, at most as long as a thread's answer
+/// is waited for.
+fn taken_picture(world: &mut World<Pair>, asked: Asked, at_us: i64) -> Picture {
+    let (to, pictures) = mpsc::channel();
+    let ticket = world
+        .session
+        .capture(asked, at_us, Delivery { to, wake: None })
+        .expect("a capture started");
+    let start = std::time::Instant::now();
+    loop {
+        world.session.read_back();
+        if let Ok((taken, picture)) = pictures.try_recv() {
+            assert_eq!(taken, ticket);
+            return picture.expect("a picture read back");
+        }
+        let left = Timeout::Answer.duration().saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "no picture read back");
+        // The descriptor is the event: waited for as long as is left.
+        let readbacks = world.session.readbacks();
+        let mut asked = [PollFd::new(&readbacks, PollFlags::IN)];
+        poll(&mut asked, Some(&Timespec::from(left))).expect("polled");
+    }
+}
+
 /// The area of the window `world`'s desktop shows first.
 fn first_window(world: &World<Pair>) -> Rectangle<Logical> {
     let desktop = world.session.desktop();
@@ -473,16 +502,14 @@ fn a_picture_of_the_screen_holds_every_monitor_side_by_side() {
     assert_eq!(first_window(&world).location, Point::new(460, 105));
     let now = world.now_us();
     // The whole screen: both monitors, 320 wide each, side by side.
-    let whole = world
-        .session
-        .capture(
-            Asked {
-                area: None,
-                cursor: false,
-            },
-            now,
-        )
-        .expect("a picture of the screen");
+    let whole = taken_picture(
+        &mut world,
+        Asked {
+            area: None,
+            cursor: false,
+        },
+        now,
+    );
     assert_eq!((whole.width, whole.height), (640, 240));
     assert_eq!(whole.pixels.len(), 640 * 240 * 4);
     // The window on the right monitor, where the desktop placed it, and
@@ -501,16 +528,14 @@ fn a_picture_of_the_screen_holds_every_monitor_side_by_side() {
     // An area of the right monitor is told in the screen's logical pixels, once
     // the first picture's flash has ended.
     let after = flash_out(&mut world, now);
-    let area = world
-        .session
-        .capture(
-            Asked {
-                area: Some(Rectangle::new(Point::new(460, 105), Size::new(40, 30))),
-                cursor: false,
-            },
-            after,
-        )
-        .expect("a picture of the window's area");
+    let area = taken_picture(
+        &mut world,
+        Asked {
+            area: Some(Rectangle::new(Point::new(460, 105), Size::new(40, 30))),
+            cursor: false,
+        },
+        after,
+    );
     assert_eq!((area.width, area.height), (40, 30));
     assert!(blue(pixel_of(&area, 0, 0)), "{:?}", pixel_of(&area, 0, 0));
     assert!(
@@ -526,6 +551,10 @@ fn a_picture_of_the_screen_holds_every_monitor_side_by_side() {
                 cursor: false,
             },
             after,
+            Delivery {
+                to: mpsc::channel().0,
+                wake: None,
+            },
         ),
         Err(capture::Error::Outside { .. })
     ));
@@ -686,16 +715,14 @@ fn pictured_at_the_highest_scale(world: &mut World<Pair>) {
     let now = world.now_us();
     let window_area = Some(Rectangle::new(Point::new(390, 55), Size::new(40, 30)));
     let picture = |world: &mut World<Pair>, area, at_us| {
-        world
-            .session
-            .capture(
-                Asked {
-                    area,
-                    cursor: false,
-                },
-                at_us,
-            )
-            .expect("a picture")
+        taken_picture(
+            world,
+            Asked {
+                area,
+                cursor: false,
+            },
+            at_us,
+        )
     };
     let window_picture = picture(world, window_area, now);
     assert_eq!((window_picture.width, window_picture.height), (80, 60));
@@ -734,16 +761,16 @@ fn an_area_beside_a_wide_monitor_is_drawn_in_a_framebuffer_of_its_own_size() {
         world.session.desktop().areas()[1].location,
         Point::new(9000, 0)
     );
-    let picture = world
-        .session
-        .capture(
-            Asked {
-                area: Some(Rectangle::new(Point::new(9010, 10), Size::new(10, 10))),
-                cursor: false,
-            },
-            world.now_us(),
-        )
-        .expect("a picture of the area");
+    let now = world.now_us();
+    let picture = taken_picture(
+        &mut world,
+        Asked {
+            area: Some(Rectangle::new(Point::new(9010, 10), Size::new(10, 10))),
+            cursor: false,
+        },
+        now,
+    );
+
     assert_eq!((picture.width, picture.height), (20, 20));
     for (x, y) in [(0, 0), (19, 19)] {
         let shown = pixel_of(&picture, x, y);
@@ -1389,16 +1416,15 @@ fn a_kiosk_s_program_fills_the_primary_monitor_and_the_other_shows_the_backgroun
         world.session.desktop().windows()[0].location,
         Some(Point::new(0, 0))
     );
-    let whole = world
-        .session
-        .capture(
-            Asked {
-                area: None,
-                cursor: false,
-            },
-            world.now_us(),
-        )
-        .expect("a picture of the screen");
+    let at_us = world.now_us();
+    let whole = taken_picture(
+        &mut world,
+        Asked {
+            area: None,
+            cursor: false,
+        },
+        at_us,
+    );
     let green = |[red, green, blue, _]: [u8; 4]| red < 0x10 && green > 0xf0 && blue < 0x10;
     assert!(
         green(pixel_of(&whole, 160, 120)),

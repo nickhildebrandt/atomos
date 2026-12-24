@@ -55,15 +55,17 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::net::UnixStream;
 use std::rc::Rc;
+use std::sync::mpsc;
 use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::{self, BUS, Connection, REPLY_TIMEOUT};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_event_loop::{Generic, LoopHandle, Ping, PostAction, Received, make_ping};
+use atomos_graphics::Ticket;
 use atomos_journal::Priority;
 use atomos_namespace::ReverseDomainName;
 
-use crate::capture::{self, Asked, Picture};
+use crate::capture::{self, Asked, Delivery, Picture, Taken};
 use crate::interfaces::callers::{Callers, Judged};
 use crate::session::{self, Screen, Session};
 
@@ -263,6 +265,16 @@ pub struct Interfaces {
     connection: Connection,
     callers: Callers,
     judging: BTreeMap<NonZeroU32, Judging>,
+    /// The captures started whose pixels the GPU has still to read back:
+    /// each call, how long its judgment took, and when it was started.
+    capturing: BTreeMap<Ticket, (Message, Duration, i64)>,
+    /// What wakes the loop's next turn of the interfaces once a capture's
+    /// pixels are read back, once they are in the loop ([`register`]).
+    woken: Option<Ping>,
+    /// Where the session delivers the captures' pictures, and where they
+    /// are taken from: once the interfaces end, a picture still on its way
+    /// is dropped with the send that fails.
+    delivered: (mpsc::Sender<Taken>, mpsc::Receiver<Taken>),
     said: Vec<(Priority, String)>,
 }
 
@@ -294,6 +306,9 @@ impl Interfaces {
             connection,
             callers,
             judging: BTreeMap::new(),
+            capturing: BTreeMap::new(),
+            woken: None,
+            delivered: mpsc::channel(),
             said: Vec::new(),
         })
     }
@@ -364,8 +379,9 @@ impl Interfaces {
         Ok(served)
     }
 
-    /// Answers `call`, judged in `judged_in`, with what was taken, or why
-    /// nothing was.
+    /// Answers `call`, judged in `judged_in`, with what was taken -- its
+    /// pixels read back in `read_in`, from the capture's start to the turn
+    /// that took them, where it was started -- or why nothing was.
     ///
     /// # Errors
     ///
@@ -374,9 +390,12 @@ impl Interfaces {
         &mut self,
         call: &Message,
         judged_in: Duration,
+        read_in: Option<Duration>,
         taken: Result<Picture, capture::Error>,
     ) -> Result<(), Error> {
         let sender = sender_of(call);
+        let read =
+            read_in.map_or_default(|read_in| format!(", read back in {}", milliseconds(read_in)));
         let handed = taken.map_err(Unanswered::Taken).and_then(|picture| {
             screenshot::answer(call, &picture)
                 .map(|answer| (answer, picture.width, picture.height))
@@ -387,7 +406,7 @@ impl Interfaces {
                 self.said.push((
                     Priority::Info,
                     format!(
-                        "took a picture of {width}x{height} for {sender}, judged in {}",
+                        "took a picture of {width}x{height} for {sender}, judged in {}{read}",
                         milliseconds(judged_in)
                     ),
                 ));
@@ -398,7 +417,7 @@ impl Interfaces {
                 self.said.push((
                     Priority::Notice,
                     format!(
-                        "took no picture for {sender}, judged in {}: {why}",
+                        "took no picture for {sender}, judged in {}{read}: {why}",
                         milliseconds(judged_in)
                     ),
                 ));
@@ -409,7 +428,10 @@ impl Interfaces {
     }
 
     /// Reads what the bus sent and runs every call judged on `session`,
-    /// at `now_us`.
+    /// at `now_us`; answers each capture whose pixels the GPU read back
+    /// since. A capture started is answered at the turn after its read back,
+    /// which the session's read backs' descriptor brings ([`register`]):
+    /// the compositor's thread never waits for the GPU's copy.
     ///
     /// # Errors
     ///
@@ -421,8 +443,31 @@ impl Interfaces {
             judged_in,
         } in self.read(now_us)?
         {
-            let taken = session.capture(asked, now_us);
-            self.answer(&call, judged_in, taken)?;
+            let delivery = Delivery {
+                to: self.delivered.0.clone(),
+                wake: self.woken.clone(),
+            };
+            match session.capture(asked, now_us, delivery) {
+                Ok(ticket) => {
+                    self.capturing.insert(ticket, (call, judged_in, now_us));
+                }
+                Err(refused) => self.answer(&call, judged_in, None, Err(refused))?,
+            }
+        }
+        session.read_back();
+        let read_back: Vec<_> = self
+            .delivered
+            .1
+            .try_iter()
+            .filter_map(|(ticket, taken)| {
+                self.capturing
+                    .remove(&ticket)
+                    .map(|(call, judged_in, started_us)| (call, judged_in, started_us, taken))
+            })
+            .collect();
+        for (call, judged_in, started_us, taken) in read_back {
+            let read_in = between(started_us, now_us);
+            self.answer(&call, judged_in, Some(read_in), taken)?;
         }
         Ok(())
     }
@@ -689,11 +734,15 @@ fn served_as_opened<S: Screen + 'static>(
 
 /// Serves `interfaces` in the loop of `handle`: what the bus sends is read
 /// when its socket says so, or when a turn left messages read and waiting,
-/// the calls judged run on the session, and every line said through `say`.
+/// the calls judged run on the session, each capture answered at the turn
+/// its pixels' read back brings -- the session pings the interfaces then
+/// -- and every line said through `say`.
 /// A bus that fails ends the interfaces, not the compositor: it is said,
 /// the connection closed, and both sources leave the loop -- the socket's
-/// at once, the ping's at the next turn, its last [`Ping`] dropped -- and
-/// with them everything of the interfaces, `say` too. No source holds the
+/// at once, the ping's at the next turn, its last [`Ping`] dropped, or,
+/// where a capture is still read back, once the session dropped the
+/// capture's (its picture dropped as it is delivered, nobody taking it) --
+/// and with them everything of the interfaces, `say` too. No source holds the
 /// loop's handle, so that nothing of the interfaces outlives them.
 ///
 /// The interfaces are handed to the turn only once both sources are in the
@@ -729,6 +778,10 @@ pub fn register<S: Screen + 'static>(
     })?;
     // What came while the name was taken may wait read already.
     again.ping();
+    // A capture's read back wakes the next turn by the same ping, which
+    // the session holds until the GPU is done.
+    let mut interfaces = interfaces;
+    interfaces.woken = Some(again.clone());
     turn.borrow_mut().serving = Some((interfaces, again));
     Ok(())
 }
