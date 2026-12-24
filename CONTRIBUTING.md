@@ -7823,7 +7823,16 @@ seed's budget the `fuzz` stage measures, and writes the survivors
 each row a task, and no count of them a figure) and each job's last good
 run (`ci/continuous-jobs.tsv`). Those tables are the interface the finds
 are read by; a job whose last good run is old has stopped, whatever it
-found.
+found. **A long-running job without a good run in the last 24 hours is
+warned of by name (C-CONTINUOUS-1, a budget):** `cargo xtask continuous
+watch <repository> <revision>` says each of the router's jobs' last good
+run and its age from the table at that commit, read by its one reader --
+whose header and rows refuse a table of another form, so that an older
+program never reads a newer table unsaid -- and ends 4 where it warned
+of any. It fails no gate, for no block's change can mend a job's age: it
+runs beside the gates, wherever the project's state is read. The jobs of
+times that keep a snapshot are judged by `cargo xtask schedule check
+<job>`, the one way.
 
 A stage is **not** a way to postpone a failing check. A block whose stage 1
 passes and whose stage 2 does not is a broken block; stage 2 is where that

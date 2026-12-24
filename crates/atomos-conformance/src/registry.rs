@@ -41,10 +41,12 @@ use crate::{CHANGE_RULES, RULES};
 /// decision 0264's conditions of the composition model, each by its id in
 /// its table, which `atomos-composition` holds by construction -- the
 /// eleventh, the finished image's accounts and groups what the composition
-/// meets, `atomos_engine::derived` before packing; and two of
+/// meets, `atomos_engine::derived` before packing; two of
 /// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
 /// examples, run as the pages show them (C-DOCS-2), and every build ending
-/// with what its image needs (C-DOCS-4).
+/// with what its image needs (C-DOCS-4); and the watch over the CI's
+/// long-running jobs, which `atomos-ci`'s `continuous watch` holds
+/// (C-CONTINUOUS-1).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -57,6 +59,7 @@ pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-9",
     "C-COMPOSITION-10",
     "C-COMPOSITION-11",
+    "C-CONTINUOUS-1",
     "C-DOCS-2",
     "C-DOCS-4",
 ];
