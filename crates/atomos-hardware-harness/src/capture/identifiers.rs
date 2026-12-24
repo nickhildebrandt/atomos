@@ -48,7 +48,7 @@ const SUPPLICANT: &str = "fi.w1.wpa_supplicant1";
 /// `wpa_supplicant`'s root object.
 const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
 
-/// How long the supplicant is given to answer.
+/// How long the bus and the supplicant are given to answer, on a machine.
 const ANSWER: Duration = Duration::from_secs(2);
 
 /// The UIDs of people, as systemd counts them (decision 0122): Debian's
@@ -169,12 +169,16 @@ impl Gathered {
 /// Every identifier of `machine`.
 #[must_use]
 pub fn gathered(machine: &Machine) -> Gathered {
-    gathered_through(machine, |path| {
-        std::fs::OpenOptions::new()
-            .read(true)
-            .write(true)
-            .open(path)
-    })
+    gathered_through(machine, resource_manager)
+}
+
+/// The TPM's device at `path`, opened as the kernel's resource manager is
+/// used: read and written.
+fn resource_manager(path: &Path) -> Result<std::fs::File, std::io::Error> {
+    std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(path)
 }
 
 /// Every identifier of `machine`, its TPM's device opened by `open`: the
@@ -182,6 +186,18 @@ pub fn gathered(machine: &Machine) -> Gathered {
 pub fn gathered_through<D: Read + Write>(
     machine: &Machine,
     open: impl FnOnce(&Path) -> Result<D, std::io::Error>,
+) -> Gathered {
+    gathered_within(machine, open, ANSWER)
+}
+
+/// [`gathered_through`], the bus and the supplicant given `patience` for
+/// each answer: [`ANSWER`] on a machine; a test's own bound in a test,
+/// whose supplicant is a thread of the test's that a loaded test host may
+/// leave unrun for longer than a machine's supplicant takes.
+fn gathered_within<D: Read + Write>(
+    machine: &Machine,
+    open: impl FnOnce(&Path) -> Result<D, std::io::Error>,
+    patience: Duration,
 ) -> Gathered {
     let mut gathered = Gathered::default();
     firmware(machine, &mut gathered);
@@ -197,7 +213,7 @@ pub fn gathered_through<D: Read + Write>(
     keys(machine, &mut gathered, open);
     names(machine, &mut gathered);
     people(machine, &mut gathered);
-    wifi(machine, &mut gathered);
+    wifi(machine, &mut gathered, patience);
     devices(machine, &mut gathered);
     gathered
 }
@@ -610,7 +626,7 @@ fn people(machine: &Machine, gathered: &mut Gathered) {
 /// Every Wi-Fi network's name and access point's address
 /// `wpa_supplicant` knows: its configured networks, and what its scans
 /// found, neighbours' among them.
-fn wifi(machine: &Machine, gathered: &mut Gathered) {
+fn wifi(machine: &Machine, gathered: &mut Gathered, patience: Duration) {
     let interfaces: Vec<String> = gathered
         .names(machine, Kind::Mac, "/sys/class/net")
         .into_iter()
@@ -624,10 +640,10 @@ fn wifi(machine: &Machine, gathered: &mut Gathered) {
         return;
     }
     let address = format!("unix:path={}", machine.path(BUS).display());
-    let asked = Connection::open(&address, ANSWER).and_then(|mut bus| {
+    let asked = Connection::open(&address, patience).and_then(|mut bus| {
         let mut found = Vec::new();
         for interface in &interfaces {
-            found.extend(supplicant(&mut bus, interface)?);
+            found.extend(supplicant(&mut bus, interface, patience)?);
         }
         Ok(found)
     });
@@ -644,16 +660,18 @@ fn wifi(machine: &Machine, gathered: &mut Gathered) {
 
 /// What the supplicant on `bus` knows of `interface`: its networks' names
 /// and the names and addresses of the access points its scans found; none
-/// where it does not know the interface.
+/// where it does not know the interface. Each answer is waited for
+/// `patience`.
 fn supplicant(
     bus: &mut Connection,
     interface: &str,
+    patience: Duration,
 ) -> Result<Vec<(Kind, Value)>, connection::Error> {
     let get = Message::method_call(SUPPLICANT_PATH, "GetInterface")
         .and_then(|get| get.with_interface(SUPPLICANT))
         .and_then(|get| get.with_destination(SUPPLICANT))
         .and_then(|get| get.with_body(vec![interface.into()]))?;
-    let path = match bus.call(&get, ANSWER) {
+    let path = match bus.call(&get, patience) {
         Ok(answer) => answer
             .body()?
             .first()
@@ -671,21 +689,21 @@ fn supplicant(
     };
     let mut found = Vec::new();
     let interface_name = format!("{SUPPLICANT}.Interface");
-    for bss in paths(&bus.property(SUPPLICANT, &path, &interface_name, "BSSs", ANSWER)?) {
+    for bss in paths(&bus.property(SUPPLICANT, &path, &interface_name, "BSSs", patience)?) {
         let bss_interface = format!("{SUPPLICANT}.BSS");
-        let ssid = bus.property(SUPPLICANT, &bss, &bss_interface, "SSID", ANSWER)?;
+        let ssid = bus.property(SUPPLICANT, &bss, &bss_interface, "SSID", patience)?;
         found.push((Kind::Ssid, network_name(&bytes_of(&ssid, "SSID")?)));
-        let bssid = bus.property(SUPPLICANT, &bss, &bss_interface, "BSSID", ANSWER)?;
+        let bssid = bus.property(SUPPLICANT, &bss, &bss_interface, "BSSID", patience)?;
         found.push((Kind::Bssid, Value::Bytes(bytes_of(&bssid, "BSSID")?)));
     }
-    for network in paths(&bus.property(SUPPLICANT, &path, &interface_name, "Networks", ANSWER)?) {
+    for network in paths(&bus.property(SUPPLICANT, &path, &interface_name, "Networks", patience)?) {
         let network_interface = format!("{SUPPLICANT}.Network");
         let properties = bus.property(
             SUPPLICANT,
             &network,
             &network_interface,
             "Properties",
-            ANSWER,
+            patience,
         )?;
         let items = properties.array().map_or(&[][..], |array| array.items());
         for item in items {
@@ -817,12 +835,16 @@ mod tests {
     use atomos_testkit::bus::Bus;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{BUS, SUPPLICANT, eui64, gathered, identifier, interface_identifier, properties};
+    use super::{
+        BUS, SUPPLICANT, eui64, gathered, gathered_within, identifier, interface_identifier,
+        properties, resource_manager,
+    };
     use crate::capture::privacy::{Check, Identifier, Kind, Value};
     use crate::capture::tpm;
     use crate::machine::Machine;
 
-    /// How long the test's supplicant waits for a question.
+    /// How long the test's supplicant waits for a question, and the
+    /// harness for each of its answers.
     const PATIENCE: Duration = Timeout::Answer.duration();
 
     /// The name the test's supplicant owns, `wpa_supplicant`'s (decision 0319).
@@ -1429,7 +1451,7 @@ mod tests {
             .expect("a path address");
         std::os::unix::fs::symlink(socket, machine.path(BUS)).expect("linked");
         let answering = supplicant(&bus, answer, questions);
-        let found = gathered(&machine);
+        let found = gathered_within(&machine, resource_manager, PATIENCE);
         answering.join().expect("answered");
         found
     }
