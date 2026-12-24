@@ -68,7 +68,7 @@ use atomos_brake::clock::{Reading, went_back};
 use atomos_brake::decision::{
     Act, Consent, Decided, Judgement, Stage, counted, judged, record, wanted,
 };
-use atomos_brake::ledger::{Acted, Cause, Ledger, Outcome, RECOVERY, Record, signers_said};
+use atomos_brake::ledger::{Cause, Ledger, Outcome, RECOVERY, Record, signers_said};
 use atomos_brake::limits::{Limits, Scope, Window};
 use atomos_ledger::anchor::{self, Anchor as _};
 use atomos_vault::administrator::{Administrator, Day};
@@ -166,16 +166,6 @@ pub fn set(asked: Result<bool, atomos_syscall_process::Errno>) -> bool {
     }
 }
 
-/// The version that runs, where an update wrote it: the ledger holds its
-/// publish.
-#[derive(Debug, Clone, Copy)]
-pub struct Ran<'a> {
-    /// The version.
-    pub version: &'a str,
-    /// Who signed its manifest.
-    pub signer: &'a str,
-}
-
 /// What the machine trusts now, and what it is.
 #[derive(Debug, Clone, Copy)]
 pub struct Trusting<'a> {
@@ -187,9 +177,6 @@ pub struct Trusting<'a> {
     pub today: Day,
     /// The clocks, now.
     pub now: Clocks,
-    /// The version that runs, where an update wrote it -- none where an
-    /// installation laid it.
-    pub ran: Option<Ran<'a>>,
 }
 
 /// What the brake decided of a publish.
@@ -428,11 +415,10 @@ pub fn braked(
         length: ledger.length(),
         anchor: anchor.as_ref().ok().copied(),
         now,
-        ran: trusting.ran,
     };
     let kept = Kept {
         unread: unread.map(|error| atomos_error::said(&error)),
-        epochs: epochs(&mut ledger, &sensing, keeping.anchor, trusting.ran)?,
+        epochs: epochs(&mut ledger, &sensing, keeping.anchor)?,
         unsensed: sensing.unsensed.clone(),
         unanchored: anchor.as_ref().err().map(|error| atomos_error::said(error)),
     };
@@ -509,22 +495,17 @@ pub fn braked(
 }
 
 /// The epochs `ledger` begins as of `sensing`, each appended and said: the
-/// TPM's clock gone back since its last entry; the ledger behind its
+/// TPM's clock gone back since its last entry, and the ledger behind its
 /// anchor in the TPM, `anchor`, as [`anchor::behind`] says -- unknown where
-/// the TPM did not answer -- and the publish of the version that runs,
-/// where an update wrote it, not held -- the ledger taken away or emptied
-/// on a machine without a TPM -- which is then carried into it, so that the
-/// next pass does not begin another.
+/// the TPM did not answer.
 ///
 /// # Errors
 ///
-/// As [`Ledger::append`]: a version that runs or a signer the ledger
-/// cannot name.
+/// As [`Ledger::append`].
 fn epochs(
     ledger: &mut Ledger,
     sensing: &Sensing,
     anchor: Option<anchor::Reading>,
-    ran: Option<Ran<'_>>,
 ) -> Result<Vec<Cause>, atomos_brake::ledger::Error> {
     let now = sensing.now;
     let mut begun = Vec::new();
@@ -537,32 +518,15 @@ fn epochs(
     if anchor.is_some_and(|count| anchor::behind(ledger.anchor(), count)) {
         begun.push(Cause::Anchor);
     }
-    let lost = ran.filter(|ran| !ledger.holds(Class::Publications, ran.version));
-    if lost.is_some() {
-        begun.push(Cause::Lost);
-    }
     for cause in &begun {
         ledger.append(now, Record::Broken(*cause))?;
-    }
-    if let Some(ran) = lost {
-        ledger.append(
-            now,
-            Record::Carried(Acted {
-                class: Class::Publications,
-                actor: ran.signer.to_owned(),
-                weight: 1,
-                objects: vec![ran.version.to_owned()],
-                statement: [0; 32],
-                outcome: Outcome::Executed,
-            }),
-        )?;
     }
     Ok(begun)
 }
 
 /// Where and how a pass keeps its ledger: on `esp`, where it changed
 /// since it had `length` entries, anchored as `anchor` says, compacted as
-/// of `now`, the publish of the version that `ran` carried.
+/// of `now`.
 struct Keeping<'a> {
     /// The ESP.
     esp: &'a Esp,
@@ -572,8 +536,6 @@ struct Keeping<'a> {
     anchor: Option<anchor::Reading>,
     /// Now.
     now: Reading,
-    /// The version that runs, where an update wrote it.
-    ran: Option<Ran<'a>>,
 }
 
 impl Keeping<'_> {
@@ -586,12 +548,7 @@ impl Keeping<'_> {
         if ledger.length() == self.length {
             return Ok(());
         }
-        ledger.compacted(&self.now, |acted| {
-            self.ran.is_some_and(|ran| {
-                acted.class == Class::Publications
-                    && acted.objects.iter().any(|object| object == ran.version)
-            })
-        })?;
+        ledger.compacted(&self.now)?;
         if let Some(count) = anchor::recorded(self.anchor) {
             ledger.append(self.now, Record::Anchored { count })?;
         }
@@ -769,7 +726,7 @@ mod tests {
     use atomos_brake::ledger::{Acted, KEPT, Ledger, Outcome, Record};
     use atomos_ledger::anchor::{self, BEGUN};
 
-    use super::{Keeping, Ran};
+    use super::Keeping;
     use crate::esp::Esp;
 
     const DAY: u64 = 86_400_000;
@@ -812,7 +769,7 @@ mod tests {
     }
 
     #[test]
-    fn a_full_ledger_is_kept_compacted_carrying_the_running_version_s_publish_and_anchored() {
+    fn a_full_ledger_is_kept_compacted_and_anchored() {
         let directory = tempfile::tempdir().expect("a directory");
         let esp = Esp::at(directory.path());
         let mut ledger = Ledger::default();
@@ -837,31 +794,25 @@ mod tests {
             length: read,
             anchor,
             now,
-            ran: Some(Ran {
-                version: "20261202T0000Z",
-                signer: "nick",
-            }),
         };
-        // Compacted: the publish of the version that runs carried forward,
-        // the one before it gone; and anchored one count above the TPM's.
+        // Compacted: the publishes a day old let go, the last kept, and
+        // anchored one count above the TPM's.
         let mut kept = ledger.clone();
         keeping(Some(anchor::Reading::Counted(4)))
             .keep(&mut kept)
             .expect("kept");
-        let carried: Vec<&Acted> = kept
+        let published: Vec<&str> = kept
             .entries()
             .iter()
             .filter_map(|entry| match &entry.record {
-                Record::Carried(acted) => Some(acted),
+                Record::Act(acted) => Some(acted.objects[0].as_str()),
                 _ => None,
             })
             .collect();
-        assert_eq!(
-            carried
-                .iter()
-                .map(|acted| acted.objects[0].as_str())
-                .collect::<Vec<_>>(),
-            ["20261202T0000Z"]
+        assert_eq!(published.last(), Some(&"20261204T0000Z"));
+        assert!(
+            published.iter().all(|version| *version >= "20261203T0000Z"),
+            "{published:?}"
         );
         assert!(kept.entries().len() <= KEPT + 2, "{}", kept.entries().len());
         assert_eq!(kept.anchor(), Some(5));

@@ -306,6 +306,18 @@ fn every_claim_about_identity_is_a_line_something_writes() {
                     format!("{pretty}\n")
                 );
             }
+            // The link the root carries, which the module writes through.
+            Check::SymlinkTargetEndsWith { path, suffix } => {
+                let entry = image.entry(path).expect("the link is there");
+                let atomos_modulekit::rootfs::Content::Symlink(target) = &entry.content else {
+                    panic!("{path} is not a link: {:?}", entry.content);
+                };
+                assert!(
+                    target.ends_with(suffix.as_str()),
+                    "{} claims {suffix:?}",
+                    claim.id
+                );
+            }
             other => panic!("{} is a claim of another kind: {other:?}", claim.id),
         }
         seen.push(claim.id);
@@ -318,6 +330,7 @@ fn every_claim_about_identity_is_a_line_something_writes() {
             "identity:hostnamectl",
             "identity:issue",
             "identity:pretty_hostname",
+            "identity:os_release",
         ]
     );
 }

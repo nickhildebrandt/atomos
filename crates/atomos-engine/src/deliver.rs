@@ -85,6 +85,60 @@ const MODULES: &str = "usr/lib/modules/";
 /// What the image says it is, which the boot menu reads out of the UKI.
 const OS_RELEASE: &str = "/usr/lib/os-release";
 
+/// The field of `os-release` the version is in: what systemd-boot ranks an
+/// entry by and names it with, and what the running system and the updater
+/// read the version from (decision 0078, amended 2026-12-23).
+pub const IMAGE_VERSION: &str = "IMAGE_VERSION";
+
+/// The field of `os-release` the digest of the image's declaration is in:
+/// `atomos_brake::declaration::FIELD`, which the writer holds an update's
+/// declaration to -- taken away from every image that states none, so that
+/// no image carries a digest of another build's.
+pub const DECLARATION: &str = "ATOMOS_DECLARATION_SHA256";
+
+/// The image's `os-release` as the `identity` module wrote it, with its
+/// `version` stated as `IMAGE_VERSION=` and, for a machine that takes
+/// updates, its `declaration` line -- the digest of what it declares of
+/// whom its machine trusts and how it brakes, written by
+/// `atomos_brake::declaration::Declaration::release_line` -- after every
+/// other line, each replacing every line of its key -- a declaration
+/// inherited taken away where none is stated. The build states them
+/// once its inputs' moment is known, before anything reads the file: the
+/// UKI's `.osrel` is made from it ([`ingredients`]), so the version and the
+/// declaration are in the bytes Secure Boot's signature covers, and in the
+/// root dm-verity verifies.
+///
+/// # Errors
+///
+/// What the root refused.
+pub fn stated(
+    rootfs: &mut Rootfs,
+    version: &str,
+    declaration: Option<&str>,
+) -> Result<(), atomos_modulekit::rootfs::Error> {
+    let stating: Vec<String> = std::iter::once(format!("{IMAGE_VERSION}={version}"))
+        .chain(declaration.map(str::to_owned))
+        .collect();
+    let keys = [IMAGE_VERSION, DECLARATION];
+    let inherited = rootfs.read(OS_RELEASE).map_or_else(String::new, |bytes| {
+        String::from_utf8_lossy(bytes).into_owned()
+    });
+    let mut text = String::with_capacity(inherited.len() + 128);
+    for line in inherited.lines() {
+        let key = line.split_once('=').map(|(key, _)| key.trim());
+        if key.is_some_and(|key| keys.contains(&key)) {
+            continue;
+        }
+        text.push_str(line);
+        text.push('\n');
+    }
+    for line in &stating {
+        text.push_str(line);
+        text.push('\n');
+    }
+    rootfs.write(OS_RELEASE, text.as_bytes(), 0o644)
+}
+
 /// Where a test's parts are, in the archive written after the image's own:
 /// the paths below it are the root's, and `atomos-init` lays them over the
 /// root before it enters it -- its `boot::TEST_LAYER` (Q-184).
@@ -131,10 +185,6 @@ pub fn setup_line(line: &[u8]) -> Vec<u8> {
     .concat()
 }
 
-/// The fields systemd-boot takes an entry's version from, the first that
-/// is there (`bootspec_pick_name_version_sort_key`, systemd 257).
-const RANKED: [&[u8]; 4] = [b"IMAGE_VERSION", b"VERSION", b"VERSION_ID", b"BUILD_ID"];
-
 /// The key of an `os-release` line, `release`'s: what goes before its `=`,
 /// without the blanks around it.
 fn key_of(line: &[u8]) -> &[u8] {
@@ -142,34 +192,6 @@ fn key_of(line: &[u8]) -> &[u8] {
         .next()
         .unwrap_or_default()
         .trim_ascii()
-}
-
-/// The UKI's `os-release`, its `.osrel`, which the boot menu names an entry
-/// by: the image's own, `release`, without the fields systemd-boot takes an
-/// entry's version from: `IMAGE_VERSION`, `VERSION`, `VERSION_ID` and
-/// `BUILD_ID`.
-///
-/// systemd-boot ranks two entries of one sort key by their versions before
-/// their names (`boot_entry_compare`), and an atomos image's version is its
-/// moment, said by the UKI's name alone, never by its bytes (Q-325): so
-/// every version's UKI says no version, the newest name is started first
-/// (decision 0067), and two entries of one name are told apart by their
-/// files' names, which are their moments. `VERSION_ID`, the release of
-/// atomos that built the image, stays in the image's own file (M24.56): in
-/// the UKI it would rank an image of a later release above a later image of
-/// an earlier one.
-///
-/// Public for the QEMU tests that lay a UKI out as a build does: the
-/// `os-release` they hand [`signed_for`] is the one a build hands it.
-#[must_use]
-pub fn menu_release(release: &[u8]) -> Vec<u8> {
-    let mut said = Vec::with_capacity(release.len());
-    for line in release.split_inclusive(|byte| *byte == b'\n') {
-        if !RANKED.contains(&key_of(line)) {
-            said.extend_from_slice(line);
-        }
-    }
-    said
 }
 
 /// atomos Setup's `os-release`, the `.osrel` of its profile: the image's
@@ -657,8 +679,12 @@ pub struct Ingredients {
     /// `boot::MODULE_DIRECTORY`, with the `modules.dep`,
     /// `modules.softdep` and `modules.alias` of them.
     modules: Vec<(String, Vec<u8>)>,
-    /// What the image says it is, as the boot menu is to read it
-    /// ([`menu_release`]).
+    /// What the image says it is, its version and declaration among it as
+    /// the build stamped them ([`stated`]): the UKI's `.osrel`, the same
+    /// bytes as the verified root's `/usr/lib/os-release`, which the boot
+    /// menu names and ranks an entry by -- its `IMAGE_VERSION`, the first
+    /// field systemd-boot takes a version from (decision 0078, amended
+    /// 2026-12-23).
     os_release: Vec<u8>,
     /// Each vendor's microcode, as the early loader names it.
     microcode: Vec<(&'static str, Vec<u8>)>,
@@ -736,12 +762,13 @@ pub fn ingredients(
             "the `kernel` module installs systemd-boot-efi for it",
         )?
         .to_vec(),
-        os_release: menu_release(read(
+        os_release: read(
             rootfs,
             OS_RELEASE,
             "os-release",
             "the `identity` module writes it, and the boot menu reads it out of the image",
-        )?),
+        )?
+        .to_vec(),
         modules: initramfs_modules(rootfs, &tree, version)?,
         microcode: if microcode {
             early_microcode(rootfs)?
@@ -2494,7 +2521,7 @@ mod tests {
 
     use super::{
         Aired, Booted, KEYRING_HELD_BACK, SCREEN_COMMAND_LINE, cmdline, directory, followed,
-        menu_release, needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
+        needed, setup_release, stands_in_for_setup, tests_drop_ins, update_said,
     };
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
@@ -2571,6 +2598,39 @@ mod tests {
             .filter(|said| !SCREEN_COMMAND_LINE.contains(&said.as_str()))
             .collect();
         assert_eq!(rest, unseen);
+    }
+
+    #[test]
+    fn the_version_and_the_declaration_are_stated_after_what_identity_wrote() {
+        // Decision 0078, amended 2026-12-23: one line of each, after every
+        // line the identity module wrote, replacing one of its key; and no
+        // declaration where the machine takes no updates.
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        rootfs
+            .write(
+                super::OS_RELEASE,
+                b"NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261101T0000Z\n",
+                0o644,
+            )
+            .expect("written");
+        let declaration = format!("ATOMOS_DECLARATION_SHA256={}", "ab".repeat(32));
+        super::stated(&mut rootfs, "20261223T0640Z", Some(&declaration)).expect("stated");
+        let said = |rootfs: &atomos_modulekit::rootfs::Rootfs| {
+            String::from_utf8_lossy(rootfs.read(super::OS_RELEASE).expect("there")).into_owned()
+        };
+        assert_eq!(
+            said(&rootfs),
+            format!("NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261223T0640Z\n{declaration}\n")
+        );
+        // Stated again, as a build from a later state does: the version its
+        // own, and no declaration of another build's where it states none.
+        super::stated(&mut rootfs, "20261224T0000Z", None).expect("stated");
+        assert_eq!(
+            said(&rootfs),
+            "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION=20261224T0000Z\n"
+        );
+        // The field the writer reads the digest from, one name.
+        assert_eq!(super::DECLARATION, atomos_brake::declaration::FIELD);
     }
 
     #[test]
@@ -2755,65 +2815,6 @@ mod tests {
         for unlock in [Some(Unlock::Hypervisor), Some(Unlock::Passphrase), None] {
             assert!(!stands_in_for_setup(unlock), "{unlock:?}");
         }
-    }
-
-    /// A line of the menu's os-release(5): each of the four fields
-    /// systemd-boot ranks by, others beside them, a comment and an empty line.
-    fn release_line() -> impl proptest::strategy::Strategy<Value = String> {
-        use proptest::prelude::*;
-        prop_oneof![
-            Just("IMAGE_VERSION=20261223T0409Z\n".to_owned()),
-            Just("VERSION=\"0.1.0\"\n".to_owned()),
-            Just("VERSION_ID=0.1.0\n".to_owned()),
-            Just(" BUILD_ID = 7\n".to_owned()),
-            Just("NAME=\"atomos\"\n".to_owned()),
-            Just("ID=atomos\n".to_owned()),
-            Just("PRETTY_NAME=\"atomos 0.1.0\"\n".to_owned()),
-            Just("IMAGE_ID=gw01\n".to_owned()),
-            Just("VERSION_CODENAME=none\n".to_owned()),
-            Just("# VERSION_ID=in a comment\n".to_owned()),
-            Just("\n".to_owned()),
-        ]
-    }
-
-    proptest::proptest! {
-        #![proptest_config(atomos_testkit::properties::configuration())]
-
-        /// Requirement: Q-325 and decision 0067 -- the newest UKI's name is
-        /// started first, as no UKI says a version systemd-boot ranks by --
-        /// with M24.56's `VERSION_ID` in the image's own file. Technique:
-        /// property over every arrangement of the four ranked fields among
-        /// others. Oracle: systemd 257's `bootspec_pick_name_version_sort_key`,
-        /// which takes the version from `IMAGE_VERSION`, `VERSION`, `VERSION_ID`
-        /// or `BUILD_ID` alone.
-        #[test]
-        fn the_menu_s_release_says_no_version_and_keeps_every_other_line(
-            lines in proptest::collection::vec(release_line(), 0..12),
-        ) {
-            let release = lines.concat();
-            let said = String::from_utf8(menu_release(release.as_bytes())).expect("text");
-            let kept: String = lines
-                .iter()
-                .filter(|line| {
-                    !["IMAGE_VERSION", "VERSION", "VERSION_ID", "BUILD_ID"]
-                        .contains(&line.split('=').next().unwrap_or_default().trim())
-                })
-                .map(String::as_str)
-                .collect();
-            proptest::prop_assert_eq!(said, kept);
-        }
-    }
-
-    #[test]
-    fn the_menu_s_release_of_an_atomos_image_names_it_and_ranks_by_nothing() {
-        // As the identity module writes it, header and all.
-        let image = b"# Written by atomos: what the system is.\nNAME=\"atomos\"\nID=atomos\n\
-                      VERSION_ID=0.1.0\nPRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n";
-        assert_eq!(
-            String::from_utf8(menu_release(image)).expect("text"),
-            "# Written by atomos: what the system is.\nNAME=\"atomos\"\nID=atomos\n\
-             PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n"
-        );
     }
 
     #[test]

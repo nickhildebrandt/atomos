@@ -45,6 +45,7 @@ fn a_minimal_file_still_makes_claims() {
         "identity:named",
         "identity:hostnamectl",
         "identity:issue",
+        "identity:os_release",
     ] {
         assert!(ids.contains(expected), "missing {expected} from {ids:?}");
     }

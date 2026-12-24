@@ -950,18 +950,20 @@ mod tests {
         // the writer's question of the clock answered, under a timeout the
         // daemon waits out.
         // The minimum the TPM holds, the day of the version that runs,
-        // broken by a version of the epoch's day bound over os-release.
+        // broken by a version of the day before the epoch bound over the
+        // image's os-release.
         let floor = claimed(&claims, "updates:floor");
         assert_eq!(floor.id, "updates:floor");
         let Breaker::Commands { breaks, mends } = &floor.breaker else {
             panic!("{:?}", floor.breaker);
         };
         assert!(
-            breaks.contains("IMAGE_VERSION=20260101T0000Z")
-                && breaks.contains("mount --bind /run/atomos-broken-os-release /etc/os-release"),
+            breaks.contains("IMAGE_VERSION=20251231T0000Z")
+                && breaks
+                    .contains("mount --bind /run/atomos-broken-os-release /usr/lib/os-release"),
             "{breaks}"
         );
-        assert!(mends.starts_with("umount /etc/os-release"), "{mends}");
+        assert!(mends.starts_with("umount /usr/lib/os-release"), "{mends}");
         // Every check of the boot's assessment ordered before the target,
         // broken by a requirement of a unit that orders nothing by itself.
         let ordered = claimed(&claims, "updates:checks_ordered");

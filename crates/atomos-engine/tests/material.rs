@@ -302,7 +302,6 @@ fn what_a_build_is_handed_prints_its_programs_by_size_and_no_key() {
     let delivery = atomos_engine::build::Delivery {
         init: &[0u8; 4096],
         programs: &programs,
-        prover: None,
         manual: None,
         desktop: None,
         crates: &atomos_engine::sbom::crates::Lists::new(),

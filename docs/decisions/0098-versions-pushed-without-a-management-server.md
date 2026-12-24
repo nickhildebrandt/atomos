@@ -49,7 +49,7 @@ exactly two ways, an installer stick working in both:
    builds and rolls out; the machines fetch.
 2. **Without one**, `atomos publish` builds here and pushes each image to
    its machine, hop by hop along the update chain, each hop waited for
-   until the machine shows it proven and marked good, and the right
+   until the machine shows it marked good, and the right
    machine checked twice.
 
 Administrators never use Git themselves; `atomos publish` carries it. The
@@ -183,9 +183,9 @@ assessment](../../manual/src/concepts/updates-and-boot-assessment.md#pushed-hop-
   the version, on trial. `atomos publish` asks for its report every
   quarter of a minute, for an hour at most -- a start, a trial window of a
   quarter of an hour, and a start again where it falls back -- and pushes
-  the next hop only once the report shows that version, proven and marked
+  the next hop only once the report shows that version, marked
   good. A machine that was away, or seen on trial with the version, and
-  then runs another version, proven and marked good, fell back: said, and
+  then runs another version, marked good, fell back: said, and
   nothing after it pushed.
 - **Cut off and run again.** A run ended at any point is run again and
   goes on where the machine is: a hop the machine settled on is not pushed

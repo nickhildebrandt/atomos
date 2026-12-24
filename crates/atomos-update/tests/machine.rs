@@ -140,13 +140,70 @@ fn the_free_slot_is_found_by_udev_s_links_and_the_slots_are_linked_by_where_they
     assert!(matches!(updater.root_hash(), Err(Error::Read { .. })));
 }
 
+/// Requirement: decision 0078, amended 2026-12-23 -- the version a machine
+/// runs is the one its image says in `/usr/lib/os-release`, on the root
+/// dm-verity verifies, and never a name anything else gives it: not
+/// `/etc/os-release`, not the name of a UKI on the ESP. Technique: the
+/// version as the build writes it, quoted, and beside another version said
+/// in `/etc/os-release` and in the names of the UKIs on the ESP. Oracle:
+/// decision 0078 and `os-release(5)`.
+#[test]
+fn the_version_that_runs_is_the_one_its_image_says() {
+    let machine = Machine::new(None);
+    let updater = machine.updater();
+    assert_eq!(updater.version().expect("said"), RUNNING);
+    // Quoted, as os-release(5) allows.
+    machine.says(&format!("NAME=atomos\nIMAGE_VERSION=\"{RUNNING}\"\n"));
+    assert_eq!(updater.version().expect("said"), RUNNING);
+    // `/etc/os-release` saying another version is not what is read.
+    machine.write("etc/os-release", "IMAGE_VERSION=20261213T1200Z\n");
+    assert_eq!(updater.version().expect("said"), RUNNING);
+    // Nor the name of a UKI on the ESP: the UKI that runs renamed to a
+    // newer version's name, counted or not, or none there at all.
+    let linux = machine.path("efi/EFI/Linux");
+    for renamed in [
+        Some("atomos_20261213T1200Z.efi".to_owned()),
+        Some("atomos_20261213t1200z+2-1.efi".to_owned()),
+        Some(format!("atomos_{RUNNING}+x.efi")),
+        None,
+    ] {
+        for entry in std::fs::read_dir(&linux).expect("listed") {
+            let path = entry.expect("an entry").path();
+            if path.extension().is_some_and(|ending| ending == "efi") {
+                std::fs::remove_file(path).expect("taken away");
+            }
+        }
+        if let Some(name) = &renamed {
+            machine.write(&format!("efi/EFI/Linux/{name}"), common::running_uki());
+        }
+        assert_eq!(updater.version().expect("said"), RUNNING, "{renamed:?}");
+    }
+}
+
 #[test]
 fn a_machine_that_says_no_version_or_carries_no_settings_is_said() {
     let machine = Machine::new(None);
-    machine.write("etc/os-release", "NAME=atomos\n");
     let updater = machine.updater();
-    assert!(matches!(updater.version(), Err(Error::Unversioned)));
-    std::fs::remove_file(machine.path("etc/os-release")).expect("removed");
+    // No version, one not written as a version is, or one in other case
+    // than the build writes it: none, whatever `/etc/os-release` says.
+    machine.write("etc/os-release", format!("IMAGE_VERSION={RUNNING}\n"));
+    for said in [
+        "NAME=atomos\n",
+        "IMAGE_VERSION=\n",
+        "IMAGE_VERSION=latest\n",
+        "IMAGE_VERSION=20261201t0800z\n",
+    ] {
+        machine.says(said);
+        let unversioned = updater.version().expect_err("no version");
+        assert!(matches!(unversioned, Error::Unversioned), "{said:?}");
+        assert!(
+            atomos_error::said(&unversioned)
+                .starts_with("/usr/lib/os-release says no IMAGE_VERSION written as a version is"),
+            "{}",
+            atomos_error::said(&unversioned)
+        );
+    }
+    std::fs::remove_file(machine.path(atomos_update::release::FILE)).expect("removed");
     assert!(matches!(updater.version(), Err(Error::Read { .. })));
     machine.write(atomos_update::settings::FILE, "colour blue\n");
     assert!(matches!(updater.settings(), Err(Error::Settings(_))));
@@ -295,4 +352,70 @@ fn a_table_with_one_slot_is_no_disk_to_update() {
             .expect("written");
     });
     assert!(why.contains("does not hold two slots"), "{why}");
+}
+
+/// Requirement: decision 0078 (check 5, amended 2026-12-23) -- the root
+/// hash the running system was verified against is the one the identifier
+/// of the verified root's device names, as the kernel shows it; one that
+/// names none is said with where it was read and why.
+/// Technique: partitions of what the kernel may show -- none, another
+/// subsystem's, atomos's with no digest, in capitals, cut, lengthened, not
+/// one line -- and the device not there. Oracle: decision 0078 and
+/// `atomos_init::verity::identifier`.
+#[test]
+fn an_identifier_of_the_system_that_booted_that_names_no_root_hash_is_said() {
+    let machine = Machine::new(None);
+    let identified = common::IDENTIFIED;
+    let running = hex::encode(common::RUNNING_ROOT);
+    let atomos = atomos_init::verity::identifier::PREFIX;
+    // Not the identifier atomos-init makes the verified root with: refused,
+    // never guessed.
+    for shown in [
+        String::new(),
+        "\n".to_owned(),
+        format!("{atomos}{running}"),
+        format!("CRYPT-VERITY-{running}\n"),
+        format!("{running}\n"),
+        // Capitals, which atomos-init never writes.
+        format!("{atomos}{}\n", "AB".repeat(32)),
+        format!("{atomos}{}\n", &running[2..]),
+        format!("{atomos}{running}00\n"),
+        format!("{atomos}{running}\n\n"),
+    ] {
+        machine.write(identified, &shown);
+        let unrooted = machine.updater().root_hash().expect_err("no root hash");
+        assert!(
+            matches!(&unrooted, Error::Unrooted { path, .. } if path.ends_with(identified)),
+            "{shown:?}: {unrooted:?}"
+        );
+        let said = atomos_error::said(&unrooted);
+        assert!(
+            said.contains("names no root hash as atomos-init makes the verified root"),
+            "{said}"
+        );
+        // And why, the identifier's own reason after it.
+        let error = atomos_init::verity::identifier::read(&shown).expect_err("refused");
+        assert!(said.ends_with(&error.to_string()), "{said}");
+    }
+    // Shown as atomos-init makes it: the root hash it names.
+    machine.write(identified, format!("{atomos}{running}\n"));
+    assert_eq!(
+        machine.updater().root_hash().expect("named"),
+        common::RUNNING_ROOT
+    );
+    // None shown at all -- a kernel too old to show it, or a sandbox
+    // without `/sys`: said as the file that does not read.
+    std::fs::remove_file(machine.path(identified)).expect("taken away");
+    assert!(matches!(
+        machine.updater().root_hash(),
+        Err(Error::Read { .. })
+    ));
+    // No verified root at all: no slot, and nothing it was verified against.
+    std::fs::remove_dir_all(machine.path("sys/class/block/dm-0")).expect("taken away");
+    let slotless = machine.updater().root_hash().expect_err("no verified root");
+    assert!(
+        atomos_error::said(&slotless).starts_with("the kernel shows no verified root, \"root\""),
+        "{}",
+        atomos_error::said(&slotless)
+    );
 }
