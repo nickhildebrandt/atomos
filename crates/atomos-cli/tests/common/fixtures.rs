@@ -72,7 +72,7 @@ pub(crate) struct Form {
 }
 
 /// Every fixture as a test changes it before it builds it.
-pub(crate) const FORMS: [Form; 9] = [
+pub(crate) const FORMS: [Form; 11] = [
     Form {
         name: "kept, its pool encrypted",
         fixture: "kept",
@@ -135,6 +135,20 @@ pub(crate) const FORMS: [Form; 9] = [
         machine: Some(("bounded.atomos.yaml", bounded_updated_by_stick)),
         project: None,
         acknowledges: BY_STICK,
+    },
+    Form {
+        name: "the backed-up files machine, administered on a network of its own",
+        fixture: "backup",
+        machine: Some(("files.atomos.yaml", files_administered)),
+        project: Some(backed_up_administered),
+        acknowledges: ROOT_READS_FILES,
+    },
+    Form {
+        name: "the backed-up keeper, its vault opened by its hypervisor",
+        fixture: "backup",
+        machine: Some(("keeper.atomos.yaml", keeper_opened_by_its_hypervisor)),
+        project: Some(backed_up_administered),
+        acknowledges: &[],
     },
 ];
 
@@ -304,6 +318,62 @@ pub(crate) fn flipped_sealed(fixture: &str) -> String {
 pub(crate) fn flipped_project_wired(project: &str) -> String {
     format!("{project}{}", WIRED.0)
 }
+
+/// The network the backed-up project's `files` is administered on, as its
+/// project declares it -- QEMU's user network, whose range it is, the
+/// internet not behind it -- and `files`' card on it, in a slot of its own
+/// beside its card on `lab`.
+const ADMINISTERED: (&str, &str) = (
+    "  - name: admin\n    range: 10.0.2.0/24\n    internet: none\n",
+    "  - network: admin\n    socket: pci-0000:00:11.0\n    tagged: false\n",
+);
+
+/// The backed-up project's `files` administered on [`ADMINISTERED`]'s
+/// network: the versions its administrator publishes reach its receiver
+/// there, and root reaches it there over SSH by a key its build makes --
+/// what a test of its restore reads and writes its data by, beside
+/// everything the restore itself says (M10.43).
+pub(crate) fn files_administered(fixture: &str) -> String {
+    let wired = edited(
+        fixture,
+        "    tagged: false\n\npools:\n",
+        &format!("    tagged: false\n{}\npools:\n", ADMINISTERED.1),
+    );
+    edited(
+        &wired,
+        "updates:\n  reachable_from: [lab]\n",
+        "updates:\n  reachable_from: [admin]\nssh:\n  reachable_from: [admin]\n  users:\n    - \
+         user: root\n      keys: [generate]\n",
+    )
+}
+
+/// The backed-up project, declaring [`ADMINISTERED`]'s network beside
+/// `lab`.
+pub(crate) fn backed_up_administered(project: &str) -> String {
+    edited(
+        project,
+        "    internet: none\n\nproprietary:",
+        &format!("    internet: none\n{}\nproprietary:", ADMINISTERED.0),
+    )
+}
+
+/// The backed-up project's hub, `keeper`, its vault opened by its
+/// hypervisor rather than by a passphrase typed at its console: what a test
+/// that boots it beside `files` hands it, as it hands `files` its own.
+pub(crate) fn keeper_opened_by_its_hypervisor(fixture: &str) -> String {
+    edited(
+        fixture,
+        "vault:\n  unlock: passphrase\n",
+        "vault:\n  unlock: hypervisor\n",
+    )
+}
+
+/// What [`files_administered`] raises, and why its test builds it anyway.
+pub(crate) const ROOT_READS_FILES: &[Acknowledged] = &[Acknowledged {
+    warning: "root-over-ssh",
+    because: "the test reads and writes the data a restore puts back as root, with the key its \
+              build made",
+}];
 
 /// The bounded machine of a project that admits administrators, whose
 /// versions it then takes signed (decision 0098): booted from its first
