@@ -400,6 +400,16 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         Timeout::Boot.duration() * 2,
     ));
     let said = after_staging(&started);
+    // Its round ended within that: what the claims below are read from is
+    // the daemon's whole answer, never what it had said when the patience
+    // ran out (2026-12-24: the round of a machine whose clock nothing sets
+    // ran past it, and the claims asked by then held all the same).
+    assert!(
+        said.contains("TESTD summary"),
+        "the daemon's round did not end within {:?}:\n{}",
+        Timeout::Boot.duration() * 2,
+        tail(said)
+    );
 
     it_handed_over(said);
     the_system_came_up(said);

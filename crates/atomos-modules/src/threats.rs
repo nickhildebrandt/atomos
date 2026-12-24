@@ -15,8 +15,9 @@
 //!   keeps in `/var/lib/atomos-feeds`: they outlive each run (§12b).
 //! - **Its units**, through the unit module and so under the baseline: the
 //!   fetcher, with the internet and nothing it may write but its zones and
-//!   its requests, started at boot and every quarter of an hour by its
-//!   timer, and again after one, two, four and eight minutes where it could
+//!   its requests, started as the machine's timers start -- once its clock
+//!   is known, holding no target of the boot -- and every quarter of an hour
+//!   by its timer, and again after one, two, four and eight minutes where it could
 //!   not reach a publisher ([`atomos_feeds::program::RETRY`]); and the
 //!   loader, a user of the moment in Unbound's group and the fetcher's
 //!   with nothing but local sockets, which tells the resolver to read the
@@ -471,12 +472,16 @@ fn protected_of(step: &Step, feeds: &[Feed]) -> Result<Protected, Error> {
 
 /// The fetcher's unit and its timer, given each credential of `given` from
 /// its vault entry -- abuse.ch's key, the collection's credentials -- and
-/// after the resolver where it serves one its zones (`resolving`).
+/// after the resolver where it serves one its zones (`resolving`). Started
+/// with the timers as the machine starts ([`systemd::First::WithTheTimers`]):
+/// once the clock its TLS judges certificates by is set, or the time
+/// service's waiter gave up on it, and never a target of the boot held for
+/// it.
 fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) -> Result<(), Error> {
     let mut fetcher = Service {
-        // Up once it was executed, not once it ended: the boot does not
-        // wait for the world, and a run that asks to be started again is
-        // no failed start (decision 0089).
+        // Up once it was executed, not once it ended: its start job does
+        // not wait for the world, and a run that asks to be started again
+        // is no failed start (decision 0089).
         kind: Kind::Exec,
         // Its zones and lists, kept; and its requests to the loaders, each
         // in its group to take one away, until the machine stops: a boot
@@ -512,7 +517,6 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
         .in_layer(Layer::Agent)
         .running(&[PROGRAM, "fetch"])
         .reaching(Network::Internet)
-        .wanted_by("multi-user.target")
     };
     if resolving {
         fetcher.after.push(unbound::UNIT.to_owned());
@@ -542,15 +546,15 @@ fn fetcher(build: &mut Build<'_>, given: &[(&str, &String)], resolving: bool) ->
             .after
             .push(atomos_config::schema::vault::KEYRING_UNIT.to_owned());
     }
-    systemd::install(build.image, ID, &fetcher)?;
     systemd::timer(
         build.image,
         ID,
         &systemd::Timer {
-            service: FETCHER,
+            service: &fetcher,
             description: "Fetch the threat feeds every quarter of an hour",
             calendar: EVERY,
             spread: SPREAD,
+            first: systemd::First::WithTheTimers,
         },
     )?;
     Ok(())

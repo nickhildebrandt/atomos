@@ -63,7 +63,7 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
-use crate::systemd::{self, ClockAccess, Kind, Restart, Root, Service, Timer, User};
+use crate::systemd::{self, ClockAccess, First, Kind, Restart, Root, Service, Timer, User};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -257,16 +257,16 @@ impl Module for Journal {
                     .to_owned(),
             },
         )?;
-        systemd::install(build.image, ID, &retention(keep, keeper, !pool.is_empty()))?;
         systemd::timer(
             build.image,
             ID,
             &Timer {
-                service: RETENTION,
+                service: &retention(keep, keeper, !pool.is_empty()),
                 description: "Keep the journal for the security evidence's period by the clock \
                               the time service set, every hour",
                 calendar: RETAINED_EVERY,
                 spread: RETAINED_SPREAD,
+                first: First::AtItsDate,
             },
         )
     }
