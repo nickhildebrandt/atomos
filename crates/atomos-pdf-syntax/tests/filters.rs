@@ -1155,6 +1155,7 @@ const FILTERS: [&str; 7] = [
 ];
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-7. Technique: property-based (metamorphic).
     /// Oracle: metamorphic relation (each encoder written here from its
     /// section of ISO 32000-2, and zlib's through flate2, decodes back to

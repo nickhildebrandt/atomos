@@ -1436,6 +1436,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // decision 0099: the record a machine's hardware is
         // left in for the updater's writer is read back as it was written,
         // each disk with whether it is on NVMe. Technique: property.

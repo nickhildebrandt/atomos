@@ -684,6 +684,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_a_person_wrote_in_agents_md_is_kept_whole_and_atomos_s_part_added_once(
             lines in proptest::collection::vec("[^\n\r]{0,30}", 0..7),

@@ -1140,6 +1140,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_component_comes_to_know_the_state_whatever_changed_and_however_little_it_took(
                 initial in prop::collection::vec((1..=12_u32, 0..4_usize), 0..12),

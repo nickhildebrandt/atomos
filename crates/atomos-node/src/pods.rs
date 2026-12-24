@@ -576,6 +576,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_network_read_back_from_what_it_says_is_itself(address: u32, length in 0_u8..=32) {
             let read = Network::read(&format!("{}/{length}", std::net::Ipv4Addr::from(address)))

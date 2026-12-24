@@ -353,6 +353,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Requirement: a rewrite in one pass leaves the text and every mark
         /// as the same edits made one at a time leave them. Technique:
         /// differential property over texts, marks of both gravities and

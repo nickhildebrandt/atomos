@@ -307,6 +307,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-MIGRATIONS-3. Technique: property. Oracle: relation.
         #[test]
         fn generations_are_ordered_as_their_numbers_are(

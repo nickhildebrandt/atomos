@@ -250,6 +250,7 @@ dependencies = [
 name = "atomos-budget"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "proptest",
  "thiserror",
 ]
@@ -1549,6 +1550,7 @@ name = "atomos-label-colour"
 version = "0.1.0"
 dependencies = [
  "atomos-palette",
+ "atomos-testkit",
  "proptest",
 ]
 
@@ -1722,6 +1724,7 @@ dependencies = [
  "atomos-error",
  "atomos-graph",
  "atomos-programs",
+ "atomos-testkit",
  "proptest",
  "tempfile",
  "thiserror",
@@ -1812,6 +1815,7 @@ dependencies = [
 name = "atomos-namespace"
 version = "0.1.0"
 dependencies = [
+ "atomos-testkit",
  "proptest",
 ]
 

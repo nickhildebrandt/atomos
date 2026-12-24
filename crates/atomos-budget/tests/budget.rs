@@ -328,6 +328,7 @@ fn at_or_below(parents: &[Option<usize>], account: usize, ancestor: usize) -> bo
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-14. Technique: property-based (invariant). Oracle: invariant (every account's drawn bytes are the sum of the live reservations at or below it, never past its limit, and zero once all are dropped).
     #[test]
     fn no_sequence_of_reservations_draws_past_any_limit(

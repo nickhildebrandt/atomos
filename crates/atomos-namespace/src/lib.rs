@@ -639,6 +639,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NAMESPACE-2. Technique: property, every suffix of
         /// the grammar. Oracle: invariant, the name is the namespace and the
         /// suffix.

@@ -404,6 +404,7 @@ fn a_long_sequence_stops_where_the_output_does() {
 // --- what any text and any value come to --------------------------------
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn text_with_no_opening_brace_renders_as_itself(
         text in "[a-zA-Z0-9 .,:;=#%}\\n\\t/_-]{0,200}",

@@ -778,6 +778,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn unanswered_means_a_ping_went_unanswered_for_the_whole_bound(
             events in proptest::collection::vec(
