@@ -9,8 +9,19 @@
 //! home dataset, or from a group of the person's own for any other home
 //! ([`Source`]); a home neither can follow is walked at the start alone,
 //! and said to be. Events lost walk the home whole again, beside the index
-//! held, as at the start. Every wait is `poll(2)`'s, on the changes and on
-//! the descriptor that ends the follower, never a sleep.
+//! held, as at the start. Every wait is `poll(2)`'s, on the changes, on the
+//! asks to catch up and on the descriptor that ends the follower, never a
+//! sleep.
+//!
+//! **Caught up** ([`CatchingUp`]): a caller that has just changed the home
+//! -- a file saved, then searched for -- asks the service to catch up with
+//! it (`CatchUp` on the bus, [`crate::serving`]), and is answered once the
+//! follower has read its changes after the ask and taken in every one that
+//! waited, until a reading takes in none. The kernel queues a change in the
+//! call that makes it, so every change made before the ask is then in the
+//! index; the caller waits for that answer, and never asks the search again
+//! and again. The ask carries nothing but its number, and the answer
+//! nothing at all: no name of the home is told.
 //!
 //! **Kept** (decision 0205, point 7): once the walk is done, then
 //! [`KEPT_AFTER`] after the first change since the file was last written,
@@ -19,15 +30,18 @@
 //! tenth of a second (measurement 0151), under the read lock, so that the
 //! index answers while it is written.
 
+use std::fs::File;
+use std::io::Write as _;
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{PoisonError, RwLock};
 use std::time::{Duration, Instant};
 
 use atomos_journal::Priority;
 use atomos_search_feed::client::{Feed, Granted};
-use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
@@ -41,6 +55,91 @@ use crate::store;
 /// the machine's power gone -- loses at most is walked again at the next
 /// start anyway.
 pub const KEPT_AFTER: Duration = Duration::from_secs(300);
+
+/// The asks that the index catch up with the home: made by the thread that
+/// serves the bus, met by the follower, each side woken by an
+/// `eventfd(2)` it waits on beside the rest. An ask is a number, the asks
+/// made before it and itself; the follower meets every ask made before it
+/// read the changes it then took in.
+#[derive(Debug)]
+pub struct CatchingUp {
+    /// Readable while an ask waits for the follower.
+    asked: File,
+    /// Readable once the follower met asks.
+    met: File,
+    /// The asks made so far.
+    made: AtomicU64,
+    /// The asks met so far: every one whose number is at most this.
+    caught_up: AtomicU64,
+}
+
+impl CatchingUp {
+    /// No ask made, and none met.
+    ///
+    /// # Errors
+    ///
+    /// What the kernel answered.
+    pub fn new() -> Result<Self, Errno> {
+        let woken = || -> Result<File, Errno> {
+            atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
+                .map(File::from)
+        };
+        Ok(Self {
+            asked: woken()?,
+            met: woken()?,
+            made: AtomicU64::new(0),
+            caught_up: AtomicU64::new(0),
+        })
+    }
+
+    /// An ask made, and the follower woken: its number, met once
+    /// [`Self::met`] reaches it.
+    pub fn ask(&self) -> u64 {
+        let number = self.made.fetch_add(1, Ordering::SeqCst) + 1;
+        woken(&self.asked);
+        number
+    }
+
+    /// The asks met so far, the descriptor that told it emptied: every one
+    /// whose number is at most this.
+    pub fn met(&self) -> u64 {
+        emptied(&self.met);
+        self.caught_up.load(Ordering::SeqCst)
+    }
+
+    /// The asks made so far, read by the follower before it reads the
+    /// changes, the descriptor that told it emptied.
+    fn asks(&self) -> u64 {
+        emptied(&self.asked);
+        self.made.load(Ordering::SeqCst)
+    }
+
+    /// The asks up to `asks` met, and whoever waits for them woken.
+    fn caught_up(&self, asks: u64) {
+        self.caught_up.fetch_max(asks, Ordering::SeqCst);
+        woken(&self.met);
+    }
+}
+
+impl AsFd for CatchingUp {
+    /// Readable once the follower met asks, until [`CatchingUp::met`] is
+    /// read.
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.met.as_fd()
+    }
+}
+
+/// `eventfd` written once, so that whoever waits on it wakes. A write the
+/// kernel refuses -- its counter full, after 2^64 - 2 writes nobody read --
+/// leaves it readable all the same.
+fn woken(eventfd: &File) {
+    let _ = (&*eventfd).write_all(&1_u64.to_ne_bytes());
+}
+
+/// `eventfd` read to nought, where anything was written to it.
+fn emptied(eventfd: &File) {
+    let _ = atomos_syscall::io::read(eventfd.as_fd(), &mut [0_u8; 8]);
+}
 
 /// Where a home's changes come from.
 #[derive(Debug)]
@@ -141,7 +240,9 @@ pub type Say<'a> = &'a (dyn Fn(Priority, &str) + Sync);
 /// there is one -- and kept at `kept`, `kept_after` after the first change
 /// since it was last written ([`KEPT_AFTER`]), until `stop` is readable:
 /// the file written once more, with the changes that wait then, where
-/// anything changed since.
+/// anything changed since. Each ask of `catching_up` is met once the walk
+/// is done and every change that waited after the ask is taken in; a home
+/// with no source is caught up with by its walk.
 ///
 /// # Errors
 ///
@@ -151,6 +252,7 @@ pub fn follow(
     index: &RwLock<Index>,
     mut source: Option<Source>,
     stop: BorrowedFd<'_>,
+    catching_up: &CatchingUp,
     kept: &Path,
     kept_after: Duration,
     say: Say<'_>,
@@ -167,7 +269,7 @@ pub fn follow(
         let due = changed_since.map(|first| first + kept_after);
         let readable = match source.as_mut() {
             Some(source) if std::mem::take(&mut unasked) => Readable::Changes(source),
-            source => waited(source, stop, due)?,
+            source => waited(source, stop, catching_up.asked.as_fd(), due)?,
         };
         match readable {
             Readable::Stop => {
@@ -189,28 +291,29 @@ pub fn follow(
                 changed_since = None;
             }
             Readable::Changes(source) => {
-                let followed = index
-                    .write()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .follow(source);
-                let followed = match followed {
-                    Ok(followed) => followed,
-                    Err(error) => break Err(Error::Followed(error)),
+                if let Err(error) = taken_in(index, source, &mut unmarked, &mut changed_since, say)
+                {
+                    break Err(error);
+                }
+            }
+            Readable::Asked(source) => {
+                // Read before the changes are: every ask made by then is
+                // met by what is read after.
+                let asks = catching_up.asks();
+                let caught = match source {
+                    Some(source) => loop {
+                        match taken_in(index, source, &mut unmarked, &mut changed_since, say) {
+                            Ok(0) => break Ok(()),
+                            Ok(_) => {}
+                            Err(error) => break Err(error),
+                        }
+                    },
+                    None => Ok(()),
                 };
-                if followed.lost {
-                    say(
-                        Priority::Notice,
-                        "the kernel's queue of changes overflowed: the home is walked again",
-                    );
-                    walked_whole(index, say, "walked again");
-                    unmarked = 0;
+                if let Err(error) = caught {
+                    break Err(error);
                 }
-                // An answer of nothing -- the first ask's, where nothing
-                // changed during the walk -- changes nothing to keep.
-                if followed.events > 0 {
-                    changed_since.get_or_insert_with(Instant::now);
-                }
-                unmarked = said_unmarked(index, unmarked, say);
+                catching_up.caught_up(asks);
             }
         }
     };
@@ -220,26 +323,66 @@ pub fn follow(
     ended
 }
 
+/// What `source` holds taken into `index`: every change that waits
+/// applied, or the home walked again where changes were lost; `unmarked`
+/// and `changed_since` brought up to date, as the follower keeps them. How
+/// many changes were applied -- none after a walk, which took in all of
+/// them.
+fn taken_in(
+    index: &RwLock<Index>,
+    source: &mut Source,
+    unmarked: &mut usize,
+    changed_since: &mut Option<Instant>,
+    say: Say<'_>,
+) -> Result<usize, Error> {
+    let followed = index
+        .write()
+        .unwrap_or_else(PoisonError::into_inner)
+        .follow(source)
+        .map_err(Error::Followed)?;
+    if followed.lost {
+        say(
+            Priority::Notice,
+            "the kernel's queue of changes overflowed: the home is walked again",
+        );
+        walked_whole(index, say, "walked again");
+        *unmarked = 0;
+    }
+    // An answer of nothing -- the first ask's, where nothing changed
+    // during the walk -- changes nothing to keep.
+    if followed.events > 0 {
+        changed_since.get_or_insert_with(Instant::now);
+    }
+    *unmarked = said_unmarked(index, *unmarked, say);
+    Ok(if followed.lost { 0 } else { followed.events })
+}
+
 /// What became readable.
 enum Readable<'a> {
     /// The changes, of this source.
     Changes(&'a mut Source),
+    /// An ask to catch up, with the changes where there are any.
+    Asked(Option<&'a mut Source>),
     /// The follower is to end.
     Stop,
     /// Nothing, and the file is due.
     Due,
 }
 
-/// Waits until `changes` -- where there are any -- or `stop` is readable,
-/// or `due` passed: which, `stop` before the changes. A signal makes it
-/// wait again for what is left.
+/// Waits until `changes` -- where there are any -- `asked` or `stop` is
+/// readable, or `due` passed: which, `stop` before an ask and an ask before
+/// the changes. A signal makes it wait again for what is left.
 fn waited<'a>(
     changes: Option<&'a mut Source>,
     stop: BorrowedFd<'_>,
+    asked: BorrowedFd<'_>,
     due: Option<Instant>,
 ) -> Result<Readable<'a>, Error> {
     let readable = {
-        let mut ready = vec![PollFd::new(&stop, PollFlags::IN)];
+        let mut ready = vec![
+            PollFd::new(&stop, PollFlags::IN),
+            PollFd::new(&asked, PollFlags::IN),
+        ];
         ready.extend(
             changes
                 .as_deref()
@@ -256,11 +399,12 @@ fn waited<'a>(
             atomos_syscall::event::poll(&mut ready, left.as_ref())
         })
         .map_err(Error::Waited)?;
-        (readable > 0).then(|| ready[0].revents().is_empty())
+        (readable > 0).then(|| (ready[0].revents().is_empty(), ready[1].revents().is_empty()))
     };
     Ok(match (readable, changes) {
         (None, _) => Readable::Due,
-        (Some(true), Some(changes)) => Readable::Changes(changes),
+        (Some((true, false)), changes) => Readable::Asked(changes),
+        (Some((true, true)), Some(changes)) => Readable::Changes(changes),
         (Some(_), _) => Readable::Stop,
     })
 }

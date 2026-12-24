@@ -14,7 +14,8 @@
 //! the last session, so that a search is answered at once, takes its name
 //! on the bus, and then walks and follows the home on a thread of its own
 //! ([`atomos_search::follower`]) while it answers
-//! ([`atomos_search::serving`]). `SIGTERM`, the session's end, writes the
+//! ([`atomos_search::serving`]), the follower asked by the serving thread to
+//! catch up where a caller waits for that. `SIGTERM`, the session's end, writes the
 //! index once more and ends it; a failure ends it with its reason in the
 //! journal, and the person's service manager starts it again.
 
@@ -107,9 +108,9 @@ enum Error {
     /// The signals of the session's end could not be taken.
     #[error("the signals of the session's end could not be taken")]
     Signals(#[source] Errno),
-    /// The descriptors that end the threads could not be made.
-    #[error("the descriptors that end the service's threads could not be made")]
-    Stops(#[source] Errno),
+    /// The descriptors the threads are woken by could not be made.
+    #[error("the descriptors the service's threads are woken by could not be made")]
+    Descriptors(#[source] Errno),
     /// The session bus could not be reached.
     #[error("the session bus could not be reached")]
     Bus(#[from] connection::Error),
@@ -176,8 +177,9 @@ fn served() -> Result<(), Error> {
             home_path.display()
         ),
     );
-    let stop = serving::stop().map_err(Error::Stops)?;
-    let ended = serving::stop().map_err(Error::Stops)?;
+    let stop = serving::stop().map_err(Error::Descriptors)?;
+    let ended = serving::stop().map_err(Error::Descriptors)?;
+    let catching_up = follower::CatchingUp::new().map_err(Error::Descriptors)?;
     // The follower's end, read once the scope has joined it -- a panic of
     // it the scope's own.
     let mut followed = Ok(());
@@ -188,6 +190,7 @@ fn served() -> Result<(), Error> {
                 &index,
                 source,
                 stop.as_fd(),
+                &catching_up,
                 &kept,
                 follower::KEPT_AFTER,
                 &say,
@@ -199,6 +202,7 @@ fn served() -> Result<(), Error> {
             &mut connection,
             &index,
             &home_path,
+            &catching_up,
             &[signals.as_fd(), ended.as_fd()],
         );
         let told = serving::stopped(&stop).map_err(Error::Told);

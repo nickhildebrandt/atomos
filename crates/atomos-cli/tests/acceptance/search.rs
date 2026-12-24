@@ -5,14 +5,13 @@
 //! home -- no home dataset on this image -- refused the privileged feed
 //! and followed by the service's own marks, and a file made in the home
 //! after the walk found by the shell's search, asked on the person's
-//! session bus as the shell asks it.
+//! session bus as the shell asks it once the service says its index caught
+//! up with the home.
 
 #![expect(
     clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
-
-use std::time::{Duration, Instant};
 
 use atomos_testkit::timeout::Timeout;
 
@@ -24,6 +23,12 @@ const SERVICE: &str = "_SYSTEMD_USER_UNIT=atomos-search.service";
 /// The shell's call of the provider, for the terms after it.
 const SEARCHED: &str = "busctl --user call de.ts13.atomos.Search /de/ts13/atomos/Search \
                         org.gnome.Shell.SearchProvider2 GetInitialResultSet as 1";
+
+/// The service's own call that answers once its index has taken in every
+/// change of the home made before it (`atomos_search::interface::CATCH_UP`),
+/// for `busctl` after its options.
+const CAUGHT_UP: &str = "call de.ts13.atomos.Search /de/ts13/atomos/Search \
+                         de.ts13.atomos.Search.Index1 CatchUp";
 
 /// What the feed's service answers a home that is no home dataset atomos
 /// made, by the image's layout: a directory of a file system that holds
@@ -69,25 +74,22 @@ pub(crate) fn the_home_is_refused_the_feed_and_followed_by_its_own_marks(desktop
 
 /// The claim: a file `ada` makes in the home after the walk is found by
 /// the shell's search, by its name folded (`Caf\u{e9}` typed `cafe`), its
-/// identifier its file's URI. The service applies a change as it reads
-/// it and says nothing of each: the search is asked again until it names
-/// the file, within the bound of an answer.
+/// identifier its file's URI. The service says no name of the home: in one
+/// login, after the file is made, the service is asked to catch up -- it
+/// answers once it has read the home's changes after the call and taken
+/// in every one that waited, which the kernel queued as the file was made
+/// -- and then the search is asked once.
 pub(crate) fn a_file_made_in_the_home_is_found_by_the_shell_s_search(desktop: &Desktop) {
-    desktop.as_ada("mkdir -p ~/Documents && : > ~/Documents/Caf\u{e9}-claim-24.odt");
     let wanted = "file:///home/ada/Documents/Caf%C3%A9-claim-24.odt";
-    let until = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let found = desktop.as_ada(&format!("{SEARCHED} cafe-claim"));
-        if found.contains(wanted) {
-            println!("search: {found}");
-            break;
-        }
-        assert!(
-            Instant::now() < until,
-            "not found within {:?}: {found}\n{}",
-            Timeout::Answer.duration(),
-            desktop.journal(SERVICE)
-        );
-        std::thread::sleep(Duration::from_millis(200));
-    }
+    let found = desktop.as_ada(&format!(
+        "mkdir -p ~/Documents && : > ~/Documents/Caf\u{e9}-claim-24.odt && \
+         busctl --user --timeout={}s {CAUGHT_UP} && {SEARCHED} cafe-claim",
+        Timeout::Answer.duration().as_secs()
+    ));
+    println!("search: {found}");
+    assert!(
+        found.contains(wanted),
+        "not found once the index caught up: {found}\n{}",
+        desktop.journal(SERVICE)
+    );
 }

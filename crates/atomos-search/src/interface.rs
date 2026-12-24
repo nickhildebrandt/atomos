@@ -20,6 +20,12 @@
 //! `LaunchSearch` is Files' action [`SEARCH`], a window of the home
 //! searching for the terms. Neither waits for Files: the bus starts it
 //! where it does not run.
+//!
+//! **The service's own.** Beside GNOME's interface, the object has one of
+//! atomos's, [`INDEX`], whose one method [`CATCH_UP`] takes nothing and
+//! answers nothing, once the index has taken in every change of the home
+//! made before the call ([`crate::follower::CatchingUp`]): what a caller
+//! that has just changed the home waits on before it searches.
 
 use atomos_dbus::message::{self, Flags, Message};
 use atomos_dbus::signature::Type;
@@ -36,6 +42,13 @@ pub const PATH: &str = "/de/ts13/atomos/Search";
 
 /// The interface the shell asks: GNOME's, decision 0262.
 pub const INTERFACE: &str = "org.gnome.Shell.SearchProvider2";
+
+/// The service's own interface: its index.
+pub const INDEX: &str = "de.ts13.atomos.Search.Index1";
+
+/// Its method that answers once the index has taken in every change of the
+/// home made before the call.
+pub const CATCH_UP: &str = "CatchUp";
 
 /// What the object says of itself (`Introspect`).
 pub const INTROSPECTION: &str = include_str!("../data/de.ts13.atomos.Search.xml");

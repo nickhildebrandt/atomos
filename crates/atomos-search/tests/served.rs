@@ -21,10 +21,10 @@ use std::sync::{Arc, RwLock};
 use atomos_dbus::message::{Flags, Kind, Message};
 use atomos_dbus::value::Value;
 use atomos_journal::Priority;
-use atomos_search::follower::{self, Source};
+use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
-use atomos_search::interface::{FILES, NAME, PATH, TERMS};
+use atomos_search::interface::{CATCH_UP, FILES, INDEX, NAME, PATH, TERMS};
 use atomos_search::names::Names;
 use atomos_search::{serving, store};
 use atomos_testkit::bus::Bus;
@@ -50,7 +50,8 @@ fn walked(path: &Path) -> Arc<RwLock<Index>> {
 }
 
 /// The provider served on `bus` from `index` of `home` on a thread, until
-/// the stop handed back is written; the thread's end.
+/// the stop handed back is written; the thread's end. No follower runs:
+/// a call to catch up waits for ever.
 fn served(
     bus: &Bus,
     index: &Arc<RwLock<Index>>,
@@ -65,7 +66,14 @@ fn served(
     let theirs = stop.try_clone().expect("cloned");
     let (index, home) = (Arc::clone(index), home.to_path_buf());
     let serving = std::thread::spawn(move || {
-        serving::serve(&mut connection, &index, &home, &[theirs.as_fd()])
+        let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+        serving::serve(
+            &mut connection,
+            &index,
+            &home,
+            &catching_up,
+            &[theirs.as_fd()],
+        )
     });
     (stop, serving)
 }
@@ -497,7 +505,11 @@ fn queries_typed_over_are_given_up_and_the_last_one_answered_whole() {
 /// and a query past them is refused at once, not queued. Technique:
 /// boundary value -- the bound's searches and one more, sent while the
 /// index is held. Oracle: the one more refused with `LimitsExceeded`,
-/// the bound's answered once the index is let go.
+/// the bound's answered once the index is let go. The searches are of
+/// results' metas, which every one reads the index for: a result set
+/// typed over is answered without the index, so that the searcher, where
+/// it took the queries only after several came, would answer the stale
+/// ones at once and the bound be met by none.
 #[test]
 fn queries_past_the_searches_that_wait_are_refused() {
     let home = home();
@@ -506,11 +518,12 @@ fn queries_past_the_searches_that_wait_are_refused() {
     let (stop, serving) = served(&bus, &index, home.path());
     let mut shell = bus.connect();
     let held = index.write().expect("held");
+    let described = uri(home.path(), "cafe.txt");
     let serials: Vec<std::num::NonZeroU32> = (0..=serving::SEARCHES)
         .map(|_| {
             shell
                 .send(
-                    &asked("GetInitialResultSet", vec![strings(&["cafe"])]),
+                    &asked("GetResultMetas", vec![strings(&[&described])]),
                     Timeout::Answer.duration(),
                 )
                 .expect("sent")
@@ -529,7 +542,14 @@ fn queries_past_the_searches_that_wait_are_refused() {
             .iter()
             .all(|answer| answer.kind() == Kind::MethodReturn)
     );
-    assert_eq!(texts(&answers[serving::SEARCHES - 1]).len(), 2);
+    let last = &answers[serving::SEARCHES - 1];
+    assert_eq!(last.signature().to_string(), "aa{sv}");
+    assert_eq!(
+        last.body().expect("a body")[0]
+            .array()
+            .map(|metas| metas.items().len()),
+        Some(1)
+    );
     serving::stopped(&stop).expect("stopped");
     serving.join().expect("served").expect("ended as asked");
 }
@@ -567,6 +587,7 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
                 &index,
                 Some(Source::Own(group)),
                 stop.as_fd(),
+                &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 follower::KEPT_AFTER,
                 &say,
@@ -604,4 +625,165 @@ fn a_home_followed_by_its_own_marks_is_kept_with_what_changed_until_the_end() {
         0,
         "every directory marked"
     );
+}
+
+/// A call of the service's own `member` with `body`, of its interface
+/// where `interface` says so.
+fn of_the_index(member: &str, interface: bool, body: Vec<Value>) -> Message {
+    let call = Message::method_call(PATH, member).expect("a call");
+    let call = if interface {
+        call.with_interface(INDEX).expect("an interface")
+    } else {
+        call
+    };
+    call.with_destination(NAME)
+        .and_then(|call| call.with_body(body))
+        .expect("a call")
+}
+
+/// Verifies: R21.6. Technique: scenario. Oracle: specification.
+///
+/// A file made in a home followed by the service's own marks is found by
+/// one search once a call to catch up is answered -- the caller waits on
+/// that answer, never on a search asked again (decision 0205, points 6
+/// and 8) -- with the interface named and without, as D-Bus lets a caller
+/// leave it out; the provider and the follower run as the program runs
+/// them, sharing what it catches up by.
+#[test]
+fn a_file_made_is_found_by_one_search_once_the_index_caught_up() {
+    let home = home();
+    let root = home.path();
+    let group = OwnGroup::new().expect("a group of the test's own");
+    let index = Arc::new(RwLock::new(Index::new(
+        Home::with_own_marks(opened(root), group.group()),
+        Names::new(),
+        2,
+    )));
+    let kept_in = tempfile::tempdir().expect("a cache");
+    let kept = kept_in.path().join("names");
+    let bus = Bus::start("search-caught-up");
+    let mut connection = bus.connect();
+    serving::named(&mut connection).expect("the name taken");
+    let (stop, ended) = (
+        serving::stop().expect("a stop"),
+        serving::stop().expect("a stop"),
+    );
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+    let say = |_: Priority, _: &str| {};
+    std::thread::scope(|scope| {
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                Some(Source::Own(group)),
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                follower::KEPT_AFTER,
+                &say,
+            )
+        });
+        let serving = scope.spawn(|| {
+            serving::serve(
+                &mut connection,
+                &index,
+                root,
+                &catching_up,
+                &[ended.as_fd()],
+            )
+        });
+        let mut shell = bus.connect();
+        for (made, interface) in [("first-made.txt", true), ("second-made.txt", false)] {
+            fs::write(root.join(made), b"").expect("made");
+            let caught = shell
+                .call(
+                    &of_the_index(CATCH_UP, interface, Vec::new()),
+                    Timeout::Answer.duration(),
+                )
+                .expect("caught up");
+            assert_eq!(caught.signature().to_string(), "", "nothing answered");
+            let found = shell
+                .call(
+                    &asked("GetInitialResultSet", vec![strings(&[made])]),
+                    Timeout::Answer.duration(),
+                )
+                .expect("answered");
+            assert_eq!(texts(&found), [uri(root, made)]);
+        }
+        serving::stopped(&ended).expect("stopped");
+        serving.join().expect("served").expect("ended as asked");
+        serving::stopped(&stop).expect("stopped");
+        following.join().expect("followed").expect("ended as asked");
+    });
+}
+
+/// Verifies: R18.2. Technique: boundary-value. Oracle: specification.
+///
+/// What callers make the service hold is bounded, and its own interface
+/// read strictly (decision 0262, point 7): at most `serving::CATCHING_UP`
+/// calls to catch up wait for the follower, and one more is refused at
+/// once; a call with arguments, and a method the interface has not, are
+/// refused with the standard errors; a call that asks for no answer is
+/// given none, and waits for nothing; and `Introspect` names the
+/// interface.
+#[test]
+fn calls_to_catch_up_past_the_bound_or_of_another_shape_are_refused() {
+    let home = home();
+    let index = walked(home.path());
+    let bus = Bus::start("search-catching-up");
+    let (stop, serving) = served(&bus, &index, home.path());
+    let mut shell = bus.connect();
+    let described = shell
+        .call(
+            &Message::method_call(PATH, "Introspect")
+                .and_then(|call| call.with_interface("org.freedesktop.DBus.Introspectable"))
+                .and_then(|call| call.with_destination(NAME))
+                .expect("a call"),
+            Timeout::Answer.duration(),
+        )
+        .expect("answered");
+    assert!(
+        described.body().expect("a body")[0]
+            .string()
+            .is_some_and(|xml| xml.contains(&format!("<interface name=\"{INDEX}\">")))
+    );
+    for (call, named) in [
+        (
+            of_the_index(CATCH_UP, true, vec![strings(&["a"])]),
+            "InvalidArgs",
+        ),
+        (of_the_index("Forget", true, Vec::new()), "UnknownMethod"),
+    ] {
+        let said = atomos_error::said(
+            &shell
+                .call(&call, Timeout::Answer.duration())
+                .expect_err("refused"),
+        );
+        assert!(said.contains(named), "{named}: {said}");
+    }
+    // Quiet, it is no call that waits: the bound's calls are all made after
+    // it, and the next answer that comes is the one past the bound's.
+    shell
+        .send(
+            &of_the_index(CATCH_UP, true, Vec::new()).with_flags(Flags::NO_REPLY_EXPECTED),
+            Timeout::Answer.duration(),
+        )
+        .expect("sent");
+    let serials: Vec<std::num::NonZeroU32> = (0..=serving::CATCHING_UP)
+        .map(|_| {
+            shell
+                .send(
+                    &of_the_index(CATCH_UP, true, Vec::new()),
+                    Timeout::Answer.duration(),
+                )
+                .expect("sent")
+        })
+        .collect();
+    let refused = next_of(&mut shell, Kind::Error);
+    assert_eq!(refused.reply_serial(), serials.last().copied());
+    assert_eq!(
+        refused.error_name().map(ToString::to_string).as_deref(),
+        Some("org.freedesktop.DBus.Error.LimitsExceeded")
+    );
+    serving::stopped(&stop).expect("stopped");
+    serving.join().expect("served").expect("ended as asked");
 }
