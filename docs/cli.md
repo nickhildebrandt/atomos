@@ -1635,36 +1635,71 @@ Debian's packages, in the package path's sandbox, until the own base replaces
 them (M24.29): under `no_new_privs`, such a step builds from the cache, and
 one the cache does not hold is refused as a package step is.
 
-**Ubuntu.** Ubuntu, from 24.04 on, lets an
-unconfined program make a user namespace but takes every capability in it
-away, unless the program's own AppArmor profile allows it with `userns`
-(`kernel.apparmor_restrict_unprivileged_userns = 1`). atomos ships that
-profile, [`packaging/apparmor/atomos`](../packaging/apparmor/atomos): it allows
-the user namespace and nothing else, and it covers atomos where a system-wide
-install puts it, `/usr/local/bin/atomos` or `/usr/bin/atomos`. Installed once,
-as root:
+**Ubuntu.** Ubuntu, from 23.10 on, lends an unprivileged program a user
+namespace only where its own AppArmor profile allows it one
+(`kernel.apparmor_restrict_unprivileged_userns = 1`); an unconfined program
+gets one with no capability in it. atomos ships the profiles,
+[`packaging/apparmor/atomos`](../packaging/apparmor/atomos), which an
+administrator installs once, as root:
 
 ```sh
 install -m 0644 packaging/apparmor/atomos /etc/apparmor.d/atomos
 apparmor_parser -r /etc/apparmor.d/atomos
 ```
 
-It is the way Ubuntu supports, and the one its own packages take for programs
-with a sandbox of their own. The file holds a second profile,
-`atomos-sandboxed`, for what atomos runs in the sandbox: Debian's maintainer
-scripts. Before the first of them starts, atomos asks for them to run under
-it. That profile has no `userns`, no `mount`, and none of the capabilities
-that reach the kernel's own code. The permission is atomos's, then, and not
-the programs' it runs. Installing the profile still means any user who can
-run the installed atomos can make a user namespace through it, and atomos
-then runs Debian's scripts in it. The trade-off is weighed in [the sandbox's
-security analysis](build/sandbox-security.md) (R5). A copy of atomos that anybody can write, under a
-home directory, is deliberately not covered: a profile that let any program of
-that name make user namespaces would undo the restriction for every user of
-the machine. Turning the restriction off for the whole machine
-(`sysctl kernel.apparmor_restrict_unprivileged_userns=0`) also works, and is
-not recommended for the same reason. A build on such a machine without the
-profile is refused before anything starts, and the refusal says this.
+They attach to atomos where root alone writes it -- `/usr/local/bin/atomos`,
+`/usr/bin/atomos`, `/usr/lib/atomos/atomos`, where the release's package
+puts it -- and to no other copy. Three profiles, one for each part
+(roadmap M15.117, REQ-SEC-11):
+
+- **`atomos`**, the command line: everything the person may do, and no user
+  namespace. Code a person loads into it -- `LD_PRELOAD`, `LD_AUDIT` -- runs
+  as this profile, and is refused the namespace as the person is; so is a
+  tracer's, for as long as it traces the command line.
+- **`atomos//sandbox`**, the sandbox: atomos starting itself again, and that
+  alone, moves into it, the kernel marking the start `AT_SECURE` so that the
+  C library drops `LD_PRELOAD`, `LD_AUDIT` and the rest of its unsafe
+  environment on the way. It may make the namespace, the sandbox's mounts in
+  it -- its overlay, `/proc`, a tmpfs, `/dev`'s pseudo-terminals, the build's
+  directories bound in -- and use the capabilities the sandbox uses there.
+  Since whoever has the command line start atomos chooses its arguments --
+  a variable's command can -- atomos refuses, under this profile, anything
+  but the inside of a sandbox, before it reads its arguments: not even
+  `--version` is answered there.
+- **`atomos-sandboxed`**, stacked on it for every program the build runs in
+  the sandbox, Debian's maintainer scripts: no namespace, no mount, none of
+  the capabilities that reach the kernel's own code. atomos asks for it
+  before the first of them starts, and a sandbox under a profile shipped
+  before this one is refused, saying how to install the current one.
+
+Installing the profiles still means that any user who can run atomos can
+make a user namespace through it: atomos's sandbox makes one for every
+build, with the overlay, `/proc`, tmpfs, devpts and bind mounts in it, over a
+tree of what the person's configuration names -- the kernel's code behind
+them is in reach of every such user, as it is on a machine without the
+restriction. That trade-off is weighed in [the sandbox's security
+analysis](build/sandbox-security.md) (R5).
+
+What a profile cannot stop is said in the file and in R5: above all, a
+tracer that is itself unconfined, a person's own debugger, follows atomos
+through the exec into its sandbox -- AppArmor checks no profile's rules
+against an unconfined tracer -- and is lent what the sandbox is, and no
+more. A tracer that attaches to a running sandbox is refused by the part
+that makes the namespace and by its warden, which make themselves
+undumpable; the parts started inside the namespace let it in, as the kernel
+lets the namespace's owner trace them. Both are an open residual the owner
+has not accepted. And where an administrator
+has set `kernel.apparmor_restrict_unprivileged_unconfined` to 0 (Ubuntu sets
+it 1), anybody can change to the sandbox's profile with `aa-exec`, as to any
+of Ubuntu's own profiles that allow `userns`. A copy of atomos that anybody
+can write, under a home directory, is deliberately not covered: a profile
+that let any program of that name make user namespaces would undo the
+restriction for every user of the machine, and a build by such a copy is
+refused before anything starts, saying this. Turning the restriction off for
+the whole machine (`sysctl kernel.apparmor_restrict_unprivileged_userns=0`)
+also works, and is not recommended for the same reason. Where the file is
+kept once atomos is installed without a package (`atomos self install
+--machine`) is not decided yet; its text depends on no place.
 
 **Other machines.** Until 1.0, Debian 13 (trixie) on amd64 is the one build
 machine atomos supports and tests, and the one its release is a package for
@@ -1685,7 +1720,7 @@ before a build starts, with the setting that does it:
 | What | Where | Said as |
 | --- | --- | --- |
 | `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | hardened kernels, some distributions' defaults | the setting, which is a `sysctl` |
-| AppArmor's restriction | Ubuntu 24.04 on | the profile above |
+| AppArmor's restriction | Ubuntu 23.10 on (24.04 LTS on) | the profile above |
 | no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above; a package step only |
 | `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
 
