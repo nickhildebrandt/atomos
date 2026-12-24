@@ -14,6 +14,8 @@
 //! entries before anything else, and hides a password the person had made
 //! visible: what was typed outlives no state of the model
 //! (`atomos_greeter_model::conversation`, whose every change is a screen).
+//! [`Prompt::empty`] is that one emptying alone, for what is typed to go
+//! while the screen stays: a window told it is suspended.
 //!
 //! **A secret is kept, not copied.** The password entry types into a
 //! [`PasswordBuffer`]: what the person types is kept in memory that
@@ -134,9 +136,7 @@ impl Prompt {
     pub fn show(&self, screen: &Screen, worded: &dyn Fn(&Shown) -> String) {
         let imp = self.imp();
         // Nothing typed outlives the state it was typed in.
-        imp.password.set_text("");
-        imp.visible.set_text("");
-        self.hidden_text().set_visibility(false);
+        self.empty();
         match &screen.person {
             Some(person) => {
                 let name = person.to_string();
@@ -199,6 +199,18 @@ impl Prompt {
         } else {
             imp.message.remove_css_class("login-dialog-message-warning");
         }
+    }
+
+    /// Both entries emptied -- the password buffer's bytes wiped -- and a
+    /// password the person had made visible hidden again: what every
+    /// screen does first ([`Prompt::show`]), and what a program does where
+    /// what is typed is to go while its screen stays, its window told it is
+    /// suspended.
+    pub fn empty(&self) {
+        let imp = self.imp();
+        imp.password.set_text("");
+        imp.visible.set_text("");
+        self.hidden_text().set_visibility(false);
     }
 
     /// `give` lent what is typed in the entry shown: the answer, which the

@@ -4,7 +4,9 @@
 //! it connected itself and in the greeter's role, handed the login
 //! daemon's connection; the session stopping when the greeter ends, with
 //! the greeter's status -- each with a program of the test's own standing
-//! in for the greeter (roadmap M22.17, `docs/desktop/login.md`).
+//! in for the greeter (roadmap M22.17, `docs/desktop/login.md`); and the
+//! greeter's window, suspended in the dark, shown again only as it draws
+//! after its return.
 
 mod common;
 
@@ -13,7 +15,9 @@ use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::time::Instant;
 
+use atomos_compositor::capture::Asked;
 use atomos_compositor::headless::Headless;
+use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{self, Session, SessionLocations};
 use atomos_compositor::shell::greeter::{Ended, Greeter};
 use atomos_compositor::time::Monotonic;
@@ -21,10 +25,19 @@ use atomos_event_loop::EventLoop;
 use atomos_syscall::process::ChildStatus;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
+use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base::XdgWmBase;
+use wayland_client::protocol::wl_compositor::WlCompositor;
 
+use common::captures::taken_picture;
 use common::keyboard::us;
 use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
-use common::world::{World, heard, interfaces, keys, pressed_together, stepped_headless};
+use common::returns::{
+    dark_until_suspended_and_lit, darkening_session, lit, shown_full, told_suspended,
+    withheld_until_it_draws,
+};
+use common::world::{
+    World, background, heard, interfaces, keys, last_configure, pressed_together, stepped_headless,
+};
 
 const KEY_ESC: u32 = 1;
 const KEY_TAB: u32 = 15;
@@ -37,6 +50,12 @@ const KEY_UP: u32 = 103;
 const KEY_LEFTMETA: u32 = 125;
 const BTN_LEFT: u32 = 0x110;
 const GREY: u32 = 0xff80_8080;
+const RED: u32 = 0xffff_0000;
+const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
+const GREEN: u32 = 0xff00_ff00;
+const GREEN_READ: [u8; 4] = [0, 0xff, 0, 0xff];
+const BLUE: u32 = 0xff00_00ff;
+const BLUE_READ: [u8; 4] = [0, 0, 0xff, 0xff];
 
 /// A program at `directory/greeter` that runs `body` as a shell script.
 fn greeter(directory: &Path, body: &str) -> PathBuf {
@@ -309,4 +328,154 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
         logind.calls(),
         world.session.take_said()
     );
+}
+
+/// Verifies: R22.29. Technique: state-transition. Oracle: specification --
+/// the greeter's old picture, a password half typed in it, is never shown
+/// on a return (`desktop::occlusion`, "Drawn anew").
+#[test]
+fn a_greeter_suspended_in_the_dark_is_shown_again_only_as_it_draws_after_its_return() {
+    // State transitions: shown -- dark, hidden, told it is suspended --
+    // lit, told it is not, withheld: its place the background from the
+    // first frame, however long it draws nothing -- its first buffer since
+    // shown.
+    let (session, clock) = darkening_session();
+    let mut world = World::greeter(session, clock);
+    let (window, size) = shown_full(&mut world, RED);
+    assert_eq!(world.pixel(160, 120), RED_READ);
+    dark_until_suspended_and_lit(&mut world);
+    withheld_until_it_draws(&mut world, &window, size, RED_READ);
+}
+
+/// Verifies: R22.29. Technique: state-transition. Oracle: specification --
+/// a greeter's window the dark fell on before any frame read its buffer is
+/// seen on its return all the same: told it is not suspended, and shown as
+/// it draws (`desktop::occlusion`, "Drawn anew"). Found by the greeter's
+/// own suspension test, its window mapped a few milliseconds before the
+/// dark: it stayed suspended, its buffer never read, so never seen.
+#[test]
+fn a_greeter_darkened_before_a_frame_drew_it_is_told_on_its_return_that_it_is_not_suspended() {
+    // State transitions: configured -- mapped, unread -- dark at once,
+    // before the frame its buffer asks for -- told it is suspended -- lit,
+    // told it is not, withheld -- its first buffer since: shown.
+    let (session, clock) = darkening_session();
+    let mut world = World::greeter(session, clock);
+    let window = world.window();
+    let (width, height, _) = last_configure(&world);
+    let drawn_before = world.session.statistics().drawn();
+    let buffer = world.buffer(width, height, RED);
+    window.surface.attach(Some(&buffer), 0, 0);
+    window.surface.damage_buffer(0, 0, width, height);
+    window.surface.commit();
+    let now = world.now_us();
+    world.session.set_kiosk(
+        Kiosk {
+            administrator_key: None,
+            blank_after_us: Some(1),
+        },
+        now,
+    );
+    world.until_session(Session::is_blanked, "the screen dark");
+    world.until(told_suspended, "the window told it is suspended");
+    assert_eq!(
+        world.session.statistics().drawn(),
+        drawn_before,
+        "no frame drew it before the dark"
+    );
+    lit(&mut world);
+    // Its buffer, read for what is seen, reaches no picture: neither the
+    // first frame after the return nor a capture of the screen holds a
+    // pixel of it.
+    let first = world.session.screen().read().expect("the screen read back");
+    let (first, _) = first.as_chunks::<4>();
+    assert!(
+        first.iter().all(|pixel| *pixel != RED_READ),
+        "the first frame after the return shows the withheld window"
+    );
+    let now = world.now_us();
+    let picture = taken_picture(
+        &mut world,
+        Asked {
+            area: None,
+            cursor: false,
+        },
+        now,
+    );
+    let (pixels, _) = picture.pixels.as_chunks::<4>();
+    assert!(
+        pixels.iter().all(|pixel| *pixel != RED_READ),
+        "a capture shows the withheld window"
+    );
+    // The capture's flash drawn out, the screen held to the rule as long
+    // as the window draws nothing.
+    world.until_session(
+        |session| session.desktop().flash().is_none() && !session.desktop().is_damaged(),
+        "the capture's flash drawn out",
+    );
+    withheld_until_it_draws(&mut world, &window, (width, height), RED_READ);
+}
+
+/// Verifies: R22.29. Technique: state-transition. Oracle: specification --
+/// a window withheld on its return is withheld whole: its popup with it,
+/// and no picture of it in the overview (`desktop::occlusion`, "Drawn
+/// anew").
+#[test]
+fn a_greeter_withheld_on_its_return_hides_its_popup_and_is_no_picture_in_the_overview() {
+    // State transitions: shown with a popup -- dark, told it is suspended
+    // -- lit, withheld: the popup's place the background too, and the
+    // overview opened and closed shows nothing of either -- its first
+    // buffer since: shown, its popup with it.
+    let (session, clock) = darkening_session();
+    let mut world = World::greeter(session, clock);
+    let (window, (width, height)) = shown_full(&mut world, RED);
+    let compositor: WlCompositor = world.bind("wl_compositor", 6);
+    let wm_base: XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    // A popup of 20 by 20 centred on (30, 30) of the window.
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(20, 20);
+    positioner.set_anchor_rect(20, 20, 20, 20);
+    let surface = compositor.create_surface(&handle, ());
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let _popup = xdg_surface.get_popup(Some(&window.xdg_surface), &positioner, &handle, ());
+    surface.commit();
+    world.until(|told| told.placed.is_some(), "the popup configured");
+    xdg_surface.ack_configure(world.told.configure.expect("a configure"));
+    world.show(&surface, 20, 20, BLUE);
+    assert_eq!(world.pixel(30, 30), BLUE_READ);
+    dark_until_suspended_and_lit(&mut world);
+    assert_eq!(world.pixel(30, 30), background(), "the popup withheld");
+    assert_eq!(world.pixel(160, 120), background(), "the window withheld");
+    // The overview opened, its passage run to its end, and closed again:
+    // neither is a picture in it.
+    for shown in [true, false] {
+        world.session.desktop_mut().set_overview(shown);
+        // The passage starts with the frame after it is asked for, and
+        // runs on from frame to frame to its end.
+        world.until_session(
+            |session| {
+                let desktop = session.desktop();
+                let progress = desktop.overview_progress();
+                let ended = if shown {
+                    progress >= 1.0
+                } else {
+                    progress <= 0.0
+                };
+                ended && !desktop.is_damaged() && !desktop.is_animating()
+            },
+            "the overview's passage at its end, drawn",
+        );
+        let pixels = world.session.screen().read().expect("the screen read back");
+        let (pixels, _) = pixels.as_chunks::<4>();
+        assert!(
+            pixels
+                .iter()
+                .all(|pixel| *pixel != RED_READ && *pixel != BLUE_READ),
+            "a withheld window or its popup drawn, the overview {shown}"
+        );
+    }
+    // Its first buffer since its return: shown, and its popup with it.
+    world.show(&window.surface, width, height, GREEN);
+    assert_eq!(world.pixel(160, 120), GREEN_READ);
+    assert_eq!(world.pixel(30, 30), BLUE_READ);
 }

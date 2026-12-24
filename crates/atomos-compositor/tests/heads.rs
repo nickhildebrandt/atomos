@@ -36,8 +36,6 @@ use atomos_compositor::paint::View;
 use atomos_compositor::session::{Drawing, Error, Flip, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_journal::Priority;
-use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::output::Scale;
@@ -46,6 +44,7 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 use wayland_client::protocol::wl_output;
 
+use common::captures::taken_picture;
 use common::clock::{START_US, Stepped};
 use common::devices::{FakeDevices, Queued};
 use common::keyboard::us;
@@ -359,32 +358,6 @@ fn clock_states(world: &World<Pair>) -> Vec<atomos_compositor::frame_clock::Stat
 /// The pixel at `x`, `y` of `picture`, as RGBA.
 fn pixel_of(picture: &Picture, x: u32, y: u32) -> [u8; 4] {
     pixel(&picture.pixels, picture.width, x, y)
-}
-
-/// The picture `asked` of `world`'s screen at `at_us`, once the GPU read
-/// it back: the session's read backs' descriptor waited for, as the loop
-/// waits for it, each step taken on, at most as long as a thread's answer
-/// is waited for.
-fn taken_picture(world: &mut World<Pair>, asked: Asked, at_us: i64) -> Picture {
-    let (to, pictures) = mpsc::channel();
-    let ticket = world
-        .session
-        .capture(asked, at_us, Delivery { to, wake: None })
-        .expect("a capture started");
-    let start = std::time::Instant::now();
-    loop {
-        world.session.read_back();
-        if let Ok((taken, picture)) = pictures.try_recv() {
-            assert_eq!(taken, ticket);
-            return picture.expect("a picture read back");
-        }
-        let left = Timeout::Answer.duration().saturating_sub(start.elapsed());
-        assert!(!left.is_zero(), "no picture read back");
-        // The descriptor is the event: waited for as long as is left.
-        let readbacks = world.session.readbacks();
-        let mut asked = [PollFd::new(&readbacks, PollFlags::IN)];
-        poll(&mut asked, Some(&Timespec::from(left))).expect("polled");
-    }
 }
 
 /// The area of the window `world`'s desktop shows first.

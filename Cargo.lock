@@ -1231,11 +1231,14 @@ dependencies = [
 name = "atomos-greeter"
 version = "0.1.0"
 dependencies = [
+ "atomos-compositor",
  "atomos-dbus",
  "atomos-desktop-kit",
  "atomos-desktop-testkit",
  "atomos-error",
+ "atomos-event-loop",
  "atomos-gettext",
+ "atomos-graphics",
  "atomos-greeter-model",
  "atomos-journal",
  "atomos-login",
@@ -1247,6 +1250,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-varlink",
  "atomos-version",
+ "atomos-wayland",
  "gio",
  "glib",
  "glib-unix",

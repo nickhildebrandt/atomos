@@ -39,8 +39,10 @@ pub(super) struct Gone {
 impl Gone {
     /// `window` going: the shell is told it closed, and again of it if it
     /// is shown again, under the same number; it no longer takes a place
-    /// it was given; and it starts anew as to its suspension, its next
-    /// first configure without the state.
+    /// it was given; and it starts anew as to its suspension and its next
+    /// first configure without the state. A window withheld stays so: its
+    /// first buffer shows it, as it shows any window withheld and not
+    /// suspended ([`Desktop::committed_drawn`]).
     pub(super) fn of(window: &mut Window) -> Self {
         let gone = Self {
             window: window.toplevel.wl_surface().id(),
