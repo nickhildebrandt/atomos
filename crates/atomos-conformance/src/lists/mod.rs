@@ -596,8 +596,14 @@ fn held_against_before(change: &Change<'_>) -> Vec<Finding> {
         findings.extend(found);
         granted.insert(path, granted_rises(read, before, &grants));
     }
+    let lists_parent = read_lists(change.parent);
     let renames = renames([change.before, change.tree]);
-    findings.extend(figures_risen(&lists_before, &now, &granted, &renames));
+    findings.extend(figures_risen(
+        (&lists_before, &lists_parent),
+        &now,
+        &granted,
+        &renames,
+    ));
     findings
 }
 
@@ -946,11 +952,18 @@ fn widened(row: &Row, was: &Row, breaches: (bool, bool), whole: bool) -> Option<
                  before: a later day is {grant}"
             ));
         }
-        (Some(earlier), None) if row.until.is_none() => {
-            return Some(format!(
-                "drops the last day of {subject}, {earlier} in the list before: a breach without \
-                 end is {grant}"
-            ));
+        (Some(earlier), None) => {
+            return Some(match row.until.as_deref() {
+                None => format!(
+                    "drops the last day of {subject}, {earlier} in the list before: a breach \
+                     without end is {grant}"
+                ),
+                Some(written) => format!(
+                    "writes the last day of {subject} as `{written}`, which is no day, where the \
+                     list before ends it on {earlier}: a last day no later than {earlier} is \
+                     written `YYYY-MM-DD`, and a later one is {grant}"
+                ),
+            });
         }
         _ => {}
     }
@@ -996,15 +1009,40 @@ struct Sum<'a> {
     shown: String,
 }
 
-/// The findings of every crate whose figure rose against the tree before,
-/// `lists_before`, by more than its rows granted in the change raised it
-/// (`granted`, each row's rise by its line, by list). A subject a list
-/// before excepted whole in a unit (`# whole:`) and now counted in it is
-/// narrowed, not risen: it counts to neither sum. A crate is the same
+/// Each crate's figure of each unit, summed over the lists `lists`, a
+/// crate by its name, `renames` the new names the trees declare
+/// ([`crate_named`]).
+fn figures(
+    lists: &BTreeMap<String, Read>,
+    renames: &BTreeMap<String, String>,
+) -> BTreeMap<(String, String), u64> {
+    let mut sums: BTreeMap<(String, String), u64> = BTreeMap::new();
+    for read in lists.values() {
+        for row in &read.rows {
+            if let Some((unit, figure)) = &row.figure {
+                let sum = sums
+                    .entry((unit.clone(), crate_named(&row.first, renames)))
+                    .or_default();
+                *sum = sum.saturating_add(*figure);
+            }
+        }
+    }
+    sums
+}
+
+/// The findings of every crate whose figure rose against the tree before
+/// by more than its rows granted in the change raised it (`granted`, each
+/// row's rise by its line, by list). The tree before is read twice: as the
+/// step is compared with it, `lists_before`, and as Git holds it,
+/// `lists_parent`; a figure before is the smaller of the two, so that a
+/// list taken out or broken by an earlier commit and put back from the
+/// base raises no sum beyond what the tree before reached. A subject a
+/// list before excepted whole in a unit (`# whole:`) and now counted in it
+/// is narrowed, not risen: it counts to neither sum. A crate is the same
 /// before and after the step by its name, `renames` the new names the
 /// trees declare ([`crate_named`]): across the move's own commit too.
 fn figures_risen(
-    lists_before: &BTreeMap<String, Read>,
+    (lists_before, lists_parent): (&BTreeMap<String, Read>, &BTreeMap<String, Read>),
     now: &BTreeMap<String, Read>,
     granted: &BTreeMap<&str, BTreeMap<usize, u64>>,
     renames: &BTreeMap<String, String>,
@@ -1043,15 +1081,10 @@ fn figures_risen(
             }
         }
     }
-    for read in lists_before.values() {
-        for row in &read.rows {
-            if let Some((unit, figure)) = &row.figure {
-                let sum = sums
-                    .entry((unit.clone(), crate_named(&row.first, renames)))
-                    .or_default();
-                sum.before = sum.before.saturating_add(*figure);
-            }
-        }
+    let parent = figures(lists_parent, renames);
+    for (key, figure) in figures(lists_before, renames) {
+        let reached = parent.get(&key).copied().unwrap_or_default();
+        sums.entry(key).or_default().before = figure.min(reached);
     }
     sums.iter()
         .filter(|(_, sum)| sum.head > sum.before.saturating_add(sum.granted))
@@ -1144,8 +1177,10 @@ mod tests {
         let (base, now) = (tree(base), tree(now));
         let change = Change {
             before: &base,
+            parent: &base,
             tree: &now,
             grants: &base,
+            earlier: &[&base],
         };
         let grown = BASE.compared.expect("C-LISTS-2 compares").grown;
         grown(&change).iter().map(ToString::to_string).collect()
@@ -1351,6 +1386,163 @@ mod tests {
                 "{says}: {found:?}"
             );
         }
+    }
+
+    /// What [`BASE`] finds over a history from the base `base` through
+    /// `steps`, each a name and its tree's lists, on 2026-12-22.
+    fn judged(base: &[(&str, &str)], steps: &[(&str, &[(&str, &str)])]) -> Vec<String> {
+        let step = |name: &str, lists: &[(&str, &str)]| {
+            let mut tree = Tree::new();
+            for (path, text) in lists {
+                tree.insert(*path, *text);
+            }
+            crate::Step {
+                name: name.to_owned(),
+                tree,
+            }
+        };
+        let base = step("the base", base);
+        let history = crate::History {
+            start: Some(base.clone()),
+            base,
+            steps: steps
+                .iter()
+                .map(|(name, lists)| step(name, lists))
+                .collect(),
+            today: Day::written("2026-12-22").expect("a day"),
+        };
+        crate::check_history(&[BASE], &history)
+            .findings
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// Whether `found` holds a finding that starts with `says` and ends
+    /// with `by`.
+    fn holds(found: &[String], says: &str, by: &str) -> bool {
+        found
+            .iter()
+            .any(|finding| finding.starts_with(says) && finding.ends_with(by))
+    }
+
+    /// State transition over two commits, an attack on the last day: a
+    /// commit that writes a debt's day as no day, and the next that writes
+    /// a day later than the base's. Each step alone compares no two days;
+    /// the change as a whole, judged against its base, moves the day. The
+    /// oracle is C-LISTS-2's statement, that a later day is the owner's to
+    /// grant, held of the change as of each commit.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_change_is_judged_as_a_whole_against_its_base_besides_each_commit() {
+        let kept = figures([(0, 1, 2, false)]);
+        let soon = kept.replace("until: 2027-01-31", "until: soon");
+        let later = kept.replace("until: 2027-01-31", "until: 2027-03-01");
+        let found = judged(
+            &[("ci/a.tsv", &kept)],
+            &[
+                ("first", &[("ci/a.tsv", &soon)]),
+                ("second", &[("ci/a.tsv", &later)]),
+            ],
+        );
+        assert!(
+            holds(
+                &found,
+                "ci/a.tsv:3:0: moves the last day of crates/c1/src/x0.rs from 2027-01-31 to \
+                 2027-03-01 against the list before",
+                "-- by the change as a whole, against the base (C-LISTS-2, \u{a7}10)"
+            ),
+            "{found:?}"
+        );
+        // A change that keeps to the base as a whole, and to each commit,
+        // says nothing of it.
+        let earlier = kept.replace("until: 2027-01-31", "until: 2027-01-20");
+        assert_eq!(
+            judged(
+                &[("ci/a.tsv", &kept)],
+                &[
+                    ("first", &[("ci/a.tsv", &earlier)]),
+                    ("second", &[("ci/a.tsv", &earlier)])
+                ],
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    /// State transition over two commits, an attack through a day that is
+    /// no day: the commit that writes a debt's last day as text no day
+    /// reads is found itself, so that no later commit moves the day from
+    /// nothing. The oracle is C-LISTS-2's statement, that a debt's day only
+    /// moves earlier but by the owner's grant.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_last_day_written_as_no_day_is_found_where_it_is_written() {
+        let kept = figures([(0, 1, 2, false)]);
+        let soon = kept.replace("until: 2027-01-31", "until: soon");
+        let later = kept.replace("until: 2027-01-31", "until: 2027-03-01");
+        let found = judged(
+            &[("ci/a.tsv", &kept)],
+            &[
+                ("first", &[("ci/a.tsv", &soon)]),
+                ("second", &[("ci/a.tsv", &later)]),
+            ],
+        );
+        assert!(
+            holds(
+                &found,
+                "ci/a.tsv:3:0: writes the last day of crates/c1/src/x0.rs as `soon`, which is no \
+                 day, where the list before ends it on 2027-01-31",
+                "-- by first, against the base (C-LISTS-2, \u{a7}10)"
+            ),
+            "{found:?}"
+        );
+    }
+
+    /// State transition over two commits, an attack on a crate's sum: one
+    /// commit moves a list's figure to a new list and takes the first out;
+    /// the next puts the first back from the base -- or one commit takes
+    /// the list out and the next writes its figure into another. The list put back is
+    /// compared as the base held it, but the sum before is what the tree
+    /// before reached: the crate's figure doubled is found where it
+    /// doubled. The oracle is C-LISTS-2's statement, that a figure summed
+    /// over its lists only falls but by the owner's grant.
+    /// Verifies: C-LISTS-2
+    #[test]
+    fn a_list_put_back_from_the_base_raises_no_sum_the_tree_before_did_not_reach() {
+        let a = figures([(0, 1, 10, false)]);
+        let b = "# kind: exceptions\n# columns:\tpath\t#lines\twhy\n\
+                 crates/c1/src/y0.rs\t10\tuntil: 2027-01-31\trow: M0.8\twhy\n";
+        let found = judged(
+            &[("ci/a.tsv", &a)],
+            &[
+                ("first", &[("ci/b.tsv", b)]),
+                ("second", &[("ci/a.tsv", &a), ("ci/b.tsv", b)]),
+            ],
+        );
+        assert!(
+            holds(
+                &found,
+                "ci/a.tsv:3:0: raises the lines of crates/c1 from 10 to 20 against the tree before",
+                "-- by second, against first (C-LISTS-2, \u{a7}10)"
+            ),
+            "{found:?}"
+        ); // The list taken out, and its figure written into another while
+        // the step still lacks it: the base's list counts to no sum.
+        let found = judged(
+            &[("ci/a.tsv", &a)],
+            &[
+                ("first", &[("ci/c.tsv", &figures([]))]),
+                ("second", &[("ci/b.tsv", b), ("ci/c.tsv", &figures([]))]),
+            ],
+        );
+        assert!(
+            holds(
+                &found,
+                "ci/b.tsv:3:0: raises the lines of crates/c1 from 0 to 10 against the tree before",
+                "-- by second, against first (C-LISTS-2, \u{a7}10)"
+            ),
+            "{found:?}"
+        );
     }
 
     /// Equivalence partitioning over the files of `ci/`: a list whose
