@@ -49,7 +49,7 @@ use super::booted::{
 use super::building::{
     Starting, around, built_answering, enrolled_firmware, output, setup_credential, signing_keys,
 };
-use super::kept::{said_times, vault_secret, with_ssh_forwarded};
+use super::kept::{machine_own, said_times, with_ssh_forwarded};
 use super::pooled::held::held_off_its_pool;
 use super::pooled::{RESTARTING, as_root, started_between};
 use super::vaulted::{PASSPHRASE, admitted};
@@ -159,7 +159,7 @@ impl Start {
 ///
 /// Where its console never says `said`, or the reboot is not done.
 pub(crate) fn stopped_once_it_says(
-    (at, disk, own, physical): (&Path, &Path, &str, u32),
+    (at, disk, (vault, own), physical): (&Path, &Path, (&str, &str), u32),
     members: &[PathBuf],
     name: &str,
     said: &str,
@@ -177,7 +177,7 @@ pub(crate) fn stopped_once_it_says(
                 // The image's key, which the stand-in for atomos Setup
                 // installs its vault with where this start is the disk's
                 // first (D-20261224-0120).
-                credentials: vec![setup_credential(at, own)],
+                credentials: vec![setup_credential(at, vault, own)],
                 ports: vec![asked(&workspace)],
                 // An installation's, whose console is its screen.
                 ..atomos_testkit::qemu::described_with_a_harness_line(&workspace)
@@ -206,7 +206,7 @@ pub(crate) fn stopped_once_it_says(
 /// typed its own passphrase, `own`, on its own serial line once the agent
 /// there asks; every claim answered once; root logged in.
 pub(crate) fn started(
-    machine: (&Path, &Path, &str, u32),
+    machine: (&Path, &Path, (&str, &str), u32),
     members: &[PathBuf],
     name: &str,
     failing_here: &[&str],
@@ -220,7 +220,7 @@ pub(crate) fn started(
 /// open and the SSH server held ([`held_off_its_pool`],
 /// D-20261225-0413-3), so that the start is read at its console alone.
 pub(crate) fn started_off_its_pool(
-    machine: (&Path, &Path, &str, u32),
+    machine: (&Path, &Path, (&str, &str), u32),
     members: &[PathBuf],
     name: &str,
     failing_here: &[&str],
@@ -235,7 +235,7 @@ pub(crate) fn started_off_its_pool(
 /// [`started`] to its first summary, what it said kept: root not yet
 /// logged in.
 fn booted(
-    (at, disk, own, physical): (&Path, &Path, &str, u32),
+    (at, disk, (vault, own), physical): (&Path, &Path, (&str, &str), u32),
     members: &[PathBuf],
     name: &str,
     failing_here: &[&str],
@@ -254,7 +254,7 @@ fn booted(
                 // image's key alone, which the stand-in for atomos Setup
                 // installs its vault with at the disk's first start
                 // (D-20261224-0120).
-                credentials: std::iter::once(setup_credential(at, own))
+                credentials: std::iter::once(setup_credential(at, vault, own))
                     .chain(failing(failing_here))
                     .collect(),
                 ports: vec![asked(&workspace)],
@@ -302,11 +302,13 @@ pub(crate) fn typed_once_read(machine: &Machine, line: &str) {
 }
 
 /// The machine installed on a mirror of two disks, built in `at`: its boot
-/// disk laid around its UKI, its pool's two members, and its own
-/// passphrase, which its vault opens by.
+/// disk laid around its UKI, its pool's two members, its vault as its
+/// compartment of the project's vault holds it, and its own passphrase,
+/// which its vault opens by.
 pub(crate) struct MirrorLaid {
     pub(crate) disk: PathBuf,
     pub(crate) members: Vec<PathBuf>,
+    pub(crate) vault: String,
     pub(crate) own: String,
 }
 
@@ -325,7 +327,7 @@ pub(crate) fn mirror_laid(at: &Path) -> MirrorLaid {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_mirrored");
+    let (vault, own) = machine_own(at, "mirrored");
     let members = pool_disks(at, POOL, 2);
     let disk = at.join("mirrored.qcow2");
     around(
@@ -334,7 +336,12 @@ pub(crate) fn mirror_laid(at: &Path) -> MirrorLaid {
         pool_listed(POOL, 2).as_bytes(),
         Starting::Built(&output(at, "efi")),
     );
-    MirrorLaid { disk, members, own }
+    MirrorLaid {
+        disk,
+        members,
+        vault,
+        own,
+    }
 }
 
 /// The machine built in `at` on a mirror of two disks, and started
@@ -344,8 +351,18 @@ pub(crate) fn mirror_laid(at: &Path) -> MirrorLaid {
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
-    let MirrorLaid { disk, members, own } = mirror_laid(at);
-    let machine = (at, disk.as_path(), own.as_str(), machine::BLOCK);
+    let MirrorLaid {
+        disk,
+        members,
+        vault,
+        own,
+    } = mirror_laid(at);
+    let machine = (
+        at,
+        disk.as_path(),
+        (vault.as_str(), own.as_str()),
+        machine::BLOCK,
+    );
 
     let mut whole = started(machine, &members, "whole", &[]);
     whole.evidence("created");

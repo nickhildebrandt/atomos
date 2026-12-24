@@ -19,7 +19,7 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::building::{built_answering, its_raw_disk};
-use super::kept::vault_secret;
+use super::kept::{machine_vault, vault_secret};
 use super::login::logged_in_as;
 use super::vaulted::{PASSPHRASE, admitted};
 use crate::common::fixtures::edited;
@@ -102,12 +102,15 @@ pub(crate) fn another_project_s_root() -> String {
 }
 
 /// What a build of the shipping machine leaves a test: the machine's own
-/// passphrase, which its hypervisor is handed, its project's root, which a
+/// passphrase, which its hypervisor is handed, and its own vault, which the
+/// stand-in for atomos Setup derives its unlock key from, its project's root, which a
 /// receiver asks the machine's certificate to be issued by, and the
 /// receiver's own certificate, which the project's CA issued.
 pub(crate) struct Built {
     /// The machine's passphrase.
     pub(crate) own: String,
+    /// The machine's own vault, as its images carry it.
+    pub(crate) vault: String,
     /// The root of the project's internal CA, PEM.
     pub(crate) roots: String,
     /// The receiver's certificate, the chain above it and its key, PEM: of
@@ -145,7 +148,7 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
         &[PASSPHRASE],
     );
     its_raw_disk(at);
-    let own = vault_secret(at, "passphrase_shipped");
+    let own = vault_secret(at, "machines/shipped/passphrase");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let keys = at.join("atomos.project.keys");
     let issued = std::fs::read_to_string(keys.join("telemetry-shipped.crt"))
@@ -162,6 +165,7 @@ pub(crate) fn shipping_built(at: &Path, port: u16) -> Built {
         .expect("the receiver's certificate");
     Built {
         own,
+        vault: machine_vault(at, "shipped"),
         roots: std::fs::read_to_string(keys.join("ca-root.crt"))
             .expect("the internal CA's root, which the build made"),
         receiver: (

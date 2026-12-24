@@ -34,7 +34,7 @@ use super::building::{
 };
 use super::desktop::{as_ada, as_ada_until, every_app_stopped, its_hardware, settled};
 use super::desktop_apps::{UnitState, unit_states};
-use super::kept::{vault_secret, with_ssh_forwarded};
+use super::kept::{machine_own, with_ssh_forwarded};
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY};
 use super::pooled::as_root;
 use super::vaulted::{PASSPHRASE, admitted};
@@ -112,7 +112,7 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
         &[PASSPHRASE],
     );
     its_raw_disk(at);
-    let own = vault_secret(at, "passphrase_bounded");
+    let (vault, own) = machine_own(at, "bounded");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -123,7 +123,10 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
                 // Beside its passphrase, the image's key the stand-in for
                 // atomos Setup installs its vault with at the first start
                 // (D-20261224-0120).
-                credentials: vec![credential("atomos.vault", &own), setup_credential(at, &own)],
+                credentials: vec![
+                    credential("atomos.vault", &own),
+                    setup_credential(at, &vault, &own),
+                ],
                 ..its_hardware(at, network)
             },
         )
