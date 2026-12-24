@@ -287,6 +287,51 @@ the unit as each way of opening writes it, offline, in the mechanism stage.
 | `hardening:confined/atomos-keyring.service` | L3 | `systemd-analyze security --threshold=12 atomos-keyring.service` passes on the running machine |
 | `hardening:running/atomos-keyring.service` | L3 | `systemctl show --property=ActiveState` says `ActiveState=active` |
 
+## A secret reaches only its consumer
+
+What the keyring gives, it gives to the one process the build named for it
+([decision 0032](../decisions/0032-networkmanager-asks-the-keyring.md),
+[decision 0033](../decisions/0033-the-runtime-vault.md)), and nowhere else:
+not into the journal, not onto the console, not onto a disk. A secret there
+is one every reader of it has, and cannot be taken back. That is an absence,
+and the absence is the property, so it is observed on a booted machine rather
+than argued: a security invariant of class S ([decision
+0279](../decisions/0279-the-rules-and-checks-of-the-test-strategy.md)).
+
+The vaulted machine's acceptance test,
+`a_virtual_machine_opens_its_vault_from_its_hypervisor`, searches four places
+for every secret its vault holds -- each entry of the vault the image carries,
+opened with the machine's own passphrase, with that passphrase and the
+administrator's -- each as its bytes, in base64 wherever it lies against the
+encoding's groups of three bytes in what was encoded, and in hexadecimal of
+either case; each place as it is and with its line ends taken out, so that
+base64 wrapped into lines, as PEM writes it at 64 characters and MIME at 76,
+is seen across them; and for a control beside them that must be found there:
+
+| Place | How it is read | Its control |
+| --- | --- | --- |
+| The console | What the machine said from power-on | The machine ID `atomos-init` says |
+| The boot's journal | `journalctl --boot --output=export` as root over SSH: every field of every record, the command lines (`_CMDLINE`) among them | The keyring's record of giving NetworkManager the PPPoE password |
+| The disk the machine left | Its overlay over what the build wrote, the machine powered off, read whole as `qemu-img` reads it, where it holds data -- on this machine, which keeps its state in memory, the ESP and the build's layout | The machine ID, which `atomos-init` keeps on the ESP |
+| The system its image carries | Every file of the squashfs, read whole by `unsquashfs -pf`: the squashfs compresses what a search of its bytes would miss | The carried vault's line of the password's entry, whose name it keeps in the clear |
+
+A control not found fails the test: a place read as empty is no pass, as in
+the Secret Service's test ([decision
+0242](../decisions/0242-atomos-s-own-secret-service.md)). A secret found is
+said by its entry's name and its form, never by its value; the search
+itself -- a needle across two reads, every stretch of a disk's data past its
+holes, base64 across a line's end, the message of a secret found -- is
+proven on files of the test's own. Outside what it
+sees: a form only the consumer derives (a key it decodes from base64); a
+secret split by a hole's edge on the disk, which only zeros would border;
+the
+keys the keyring derives and hands nobody (the runtime vault's); what the
+machine makes as it runs and the keyring keeps (its SSH host key, in the
+runtime vault, in memory on this machine); and the consumer's memory, which
+is where a secret given is meant to be. Its requirements are REQ-VAULT-66,
+REQ-VAULT-73 and REQ-VAULT-132, which the vault's page of the specification
+defines once that page lands (roadmap M4.161 lands after it).
+
 ## Related
 
 - [the vault at boot](../planning/the-vault-at-boot.md) — how it came to be

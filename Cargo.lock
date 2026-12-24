@@ -560,6 +560,7 @@ dependencies = [
  "clap_complete",
  "clap_mangen",
  "hex",
+ "memchr",
  "proptest",
  "pulldown-cmark",
  "roff",
