@@ -460,3 +460,17 @@ fails it.
   (the coordinator's ruling of 2026-12-23): a cold build directory, not
   the change, decides its cost. It is provisional; roadmap M0.213 ends
   it. A stage that compiles nothing fails.
+
+**Amended 2026-12-24** (block obsoleterule, roadmap M0.292; the
+coordinator's ruling on finding 2 of its review): `ci/obsolete.tsv`, the
+tests of what is on its way out (CONTRIBUTING §9; the owner,
+D-20261224-0210), is a list of exceptions as every other: each row it
+gains cites the owner's own grant of it, which C-LISTS-2 holds against
+the base, and section 5's grant is given once, for what it comes with.
+Whether the owner grants such rows by his rule in advance is his open
+question Q-657, not a reading of his words. The contract stage's job
+`contract/obsolete` holds each row's conditions besides: the decision by
+its own entry in the base's register and the removing row on the base's
+paper, a last day at most 14 days after the row's first commit, and no
+test of security, safety, a critical requirement or no known class
+(section 1's registry).

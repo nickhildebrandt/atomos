@@ -518,6 +518,12 @@ impl Fixture {
                 "ci/bench-accepted.tsv",
                 "# No slowdown accepted.\n# kind: data\n# columns:\tscenario\tfactor\tbase\twhy\trow\n",
             ),
+            // The tests on their way out, none: a run reads the list before
+            // its jobs, and one not in the index is never taken as empty.
+            (
+                "ci/obsolete.tsv",
+                "# Nothing on its way out.\n# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+            ),
             // What the repository's rules ask of every tree besides: the
             // registry of generated files, naming the two locks the deps
             // fixture writes, and the documentation's two entries, every
@@ -870,14 +876,17 @@ fn stages_that_pass_end_in_nought_and_are_kept_under_the_tier_that_runs_them() {
         "contract-legacy.log",
         "contract-cryptography.log",
         "contract-suites.log",
+        "contract-obsolete.log",
     ] {
         assert!(runs[0].join(file).is_file(), "{file}");
     }
-    // Four jobs, each started and ended: clippy's, and the contract stage's
-    // three -- the shell script's checks, the cryptography audit and the
-    // test targets' suites.
+    // Five jobs, each started and ended: clippy's, and the contract stage's
+    // four -- the shell script's checks, the cryptography audit, the test
+    // targets' suites and the tests on their way out. The fixture's list is
+    // empty: no line says a test left out.
     let events = std::fs::read_to_string(runs[0].join("events.jsonl")).expect("read");
-    assert_eq!(events.lines().count(), 8, "{events}");
+    assert_eq!(events.lines().count(), 10, "{events}");
+    assert!(!events.contains(r#""event":"left out""#), "{events}");
     assert!(events.contains(r#""outcome":"passed""#), "{events}");
     // Each job's end says what it spent of the processor.
     for ended in events
@@ -1558,6 +1567,8 @@ fn a_job_is_handed_the_caller_s_inputs_and_the_driver_s_own_and_nothing_else() {
             "ATOMOS_CI_HISTORY",
             "ATOMOS_CI_JOB_CORES",
             "ATOMOS_CI_KEPT",
+            "ATOMOS_CI_LEFT_OUT",
+            "ATOMOS_CI_LEFT_OUT_ROWS",
             "ATOMOS_CI_PART",
             "ATOMOS_CI_RECORDS",
             "ATOMOS_CI_RUN",
