@@ -165,6 +165,10 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// systemd's credentials a hypervisor or the firmware hands a machine, none
+// of them taken (decision 0337).
+#[path = "qemu/from_outside.rs"]
+mod from_outside;
 
 use std::path::Path;
 

@@ -8,9 +8,9 @@ use std::fmt::Write as _;
 use std::path::Path;
 
 use super::{
-    Accelerator, BLOCK, Card, Credential, Disk, Error, Format, Forward, HANDED_PATH_LENGTH,
-    HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot, SANDBOX, Serial,
-    Slots, Start, Written,
+    Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Error, Format, Forward,
+    HANDED_PATH_LENGTH, HANDED_UNDER, Handed, Identity, Machine, Network, Place, Processor, Reboot,
+    SANDBOX, Serial, Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -112,16 +112,7 @@ impl Machine {
             told.extend(handed.told()?);
         }
         for credential in &self.credentials {
-            told.extend([
-                "-smbios".to_owned(),
-                match credential {
-                    Credential::File(file) => format!("type=11,path={}", quoted(file)?),
-                    Credential::Value { name, value } => format!(
-                        "type=11,value=io.systemd.credential:{}",
-                        escaped(&format!("{name}={value}"))
-                    ),
-                },
-            ]);
+            told.extend(credential.told()?);
         }
         told.extend(self.devices(&slots)?);
         Ok(told)
@@ -431,6 +422,48 @@ impl Handed {
                 quoted(&self.file)?
             ),
         ])
+    }
+}
+
+impl Credential {
+    /// What QEMU is told of it: an SMBIOS table of type 11, or a file of its
+    /// firmware configuration.
+    ///
+    /// # Errors
+    ///
+    /// Its file's path is no UTF-8; or, handed through the firmware
+    /// configuration, its name is empty, holds a `/`, or is longer than the
+    /// firmware configuration leaves it.
+    fn told(&self) -> Result<[String; 2], Error> {
+        Ok(match self {
+            Self::File(file) => [
+                "-smbios".to_owned(),
+                format!("type=11,path={}", quoted(file)?),
+            ],
+            Self::Value { name, value } => [
+                "-smbios".to_owned(),
+                format!(
+                    "type=11,value=io.systemd.credential:{}",
+                    escaped(&format!("{name}={value}"))
+                ),
+            ],
+            Self::Configured { name, value } => {
+                if name.is_empty()
+                    || name.contains('/')
+                    || CREDENTIALS_UNDER.len() + name.len() > HANDED_PATH_LENGTH
+                {
+                    return Err(Error::CredentialName { name: name.clone() });
+                }
+                [
+                    "-fw_cfg".to_owned(),
+                    format!(
+                        "name={CREDENTIALS_UNDER}{},string={}",
+                        escaped(name),
+                        escaped(value)
+                    ),
+                ]
+            }
+        })
     }
 }
 
