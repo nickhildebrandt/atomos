@@ -45,7 +45,7 @@ use super::Exceptions;
 use crate::gtk::is_invoked;
 use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, unread};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraphs.
 const PARAGRAPH: &str = "\u{a7}5d rules 14 and 15";
@@ -139,6 +139,7 @@ pub(crate) const RULE: Rule = Rule {
     // 01-standardslanguage's. Ported as it is, with the script's findings.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

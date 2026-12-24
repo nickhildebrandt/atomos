@@ -41,7 +41,7 @@ use super::sources;
 use crate::syntax::{is_punct, is_test_function_attribute, place, unraw, within_crate};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}5d rules 20 and 29";
@@ -61,6 +61,7 @@ pub(crate) const RULE: Rule = Rule {
     // writes, matched against it.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &[CRATES],
     check,
     breakers: &[
