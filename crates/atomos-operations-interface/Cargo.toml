@@ -1,0 +1,18 @@
+[package]
+name = "atomos-operations-interface"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "What the operations service and the notification server share (decision 0335): the call by which the service asks the person about work that waits for them, recorded once as its bytes, the vector the service's tests hold its call to and the server's tests take as their input"
+
+[package.metadata.atomos]
+domain = "desktop/session/operations"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[lints]
+workspace = true
