@@ -32,6 +32,14 @@ library carries the cases we will never hit, and the bugs that live in them.
 
 **atomos writes squashfs itself, in Rust, with no C dependency.**
 
+> **Amended 2026-12-24** (recordsconform): the container's writer is
+> atomos's own Rust, but the image is not written without C: from the next
+> day on the compressor is libzstd, linked rather than rewritten
+> ([decision 0008](0008-link-libzstd.md)), and since
+> [decision 0039](0039-linked-against-debian.md) Debian's, linked
+> dynamically. Requirement 6 below and the consequences say so already;
+> the title's and this line's "no C" stand for the writer alone.
+
 Requirements on the implementation:
 
 1. **Correctness is proven by round-trip, not by inspection.** Unpacking our
@@ -99,7 +107,7 @@ oracle.
 | `mksquashfs` as an external tool (decision 0004) | Works and is correct, but keeps a C binary as a host dependency; the reason it was chosen was the absence of a third option, not enthusiasm |
 | `backhand` | Silently writes wrong contents, cannot express xattrs or hard links, and its zstd is C. Measurement 0001 |
 | Fork and fix `backhand` | Inherits a general-purpose design and its bug surface, and the xattr and hard-link gaps are structural in its `NodeHeader`, not local defects |
-| Ship gzip and avoid the compressor question | Costs 7.67 % image size, and image size is the expensive resource here |
+| Ship gzip and avoid the compressor question | Costs 7.67 % image size, and image size is the expensive resource here. **Amended 2026-12-24** (recordsconform): it was so while the system lay in the UKI and was read from memory; since [decision 0061](0061-the-system-on-partitions-of-its-own.md) it is read from a slot of 8 GiB, and an image's size is disk and download, not memory. [Measurement 0196](../measurements/0196-the-system-read-from-its-slot.md) measured the packing again from the slot: zstd's level and the stored initramfs hold, squashfs's block size of 128 KiB does not, 64 KiB reading a missed page markedly faster for a few per cent more image |
 
 ## Consequences
 

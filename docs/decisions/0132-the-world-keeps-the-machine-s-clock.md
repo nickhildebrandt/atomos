@@ -1,7 +1,10 @@
 # 0132 -- The world keeps the machine's clock
 
 **Date:** 2026-12-20 · **Status:** amended; accepted 2026-12-20, the builder's (the
-brief named the direction, Q-533 logs it) · **Measured by:**
+brief named the direction, Q-533 logs it) · **Amended by:** Q-632 (the
+owner, voice, 2026-12-20 ~22:53, and again 2026-12-22 19:59,
+D-20261222-1959: no chrony anywhere, the test world included; tests judge
+against the standard and a known true time; noted 2026-12-24) · **Measured by:**
 [0120](../measurements/0120-the-world-keeps-the-machine-s-clock.md) ·
 [the prober](../boot/testd.md#the-worlds-clock), [the long
 run](../planning/the-long-run.md) · **Amended by:**
@@ -19,6 +22,23 @@ run](../planning/the-long-run.md) · **Amended by:**
 > port asked alone (`port-open`) is still asked by connecting, one socket.
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony:** chrony is in no image and no test. The world's time servers are `atomos-time serve`, the program a router serves its networks' clock with, which the test daemon starts in each namespace as a transient service and socket of systemd's, serving a record the daemon writes (synchronised, stratum 1, the true clock's kind as its reference). The prober runs no keeper of its own clock: the daemon holds it to the harness's answer on the virtual clock, as decided here, and to the hypervisor's clock, `/dev/ptp_kvm`, on the real one -- set at every request `serve-time` hands on and every second besides, and marked synchronised -- so the wait for the prober's chrony before the machine boots (`chronyc waitsync`, `chronyc makestep`) is gone with it. The relay and the harness's port stay as decided here ([the daemon](../boot/testd.md#the-worlds-clock)).
+
+> **Amended 2026-12-24** (recordsconform; Q-632, the owner, voice,
+> 2026-12-20 ~22:53, owner register N01565; restated 2026-12-22 19:59,
+> D-20261222-1959): **no chrony anywhere, the test world included.** What
+> items 2 and 3 and the paragraph on the real clock give chronyd -- the
+> world's NTS servers, and the prober's own clock, stopped on the virtual
+> clock and following its hypervisor on the real one -- the owner took
+> away: chrony leaves the prober as it leaves the machine, and the
+> coordinator's answer that kept it on the prober as a reference was
+> withdrawn the same evening of 12-22. A test judges a machine's time
+> against the standard (RFC 5905, RFC 8915) and a known true time -- on
+> the virtual clock, the world's clock item 1 keeps -- never against
+> another implementation, whose faults it would copy. The test world's
+> NTS server becomes atomos's own time service on that true clock (roadmap
+> M5.133 and M5.155, block timeserver); until it lands the prober runs
+> what is described below. Item 1, the world keeping the machine's clock,
+> and items 4 to 6 are untouched by it.
 
 ## Context
 
