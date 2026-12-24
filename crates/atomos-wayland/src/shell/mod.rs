@@ -498,8 +498,6 @@ impl ShellState {
     #[must_use]
     pub const fn told_close_dialog(&self) -> u32 {
         self.state.close_dialog
-        }
-        waiting
     }
 
     /// `changed` is stale for every component bound.

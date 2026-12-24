@@ -373,7 +373,7 @@ pub const BONDS: Place = Place {
     keeper: Keeper::Bluetooth,
     path: "/var/lib/bluetooth",
     dataset: "atomos-bluetooth",
-    unit: "bluetooth.service",
+    unit: Some("bluetooth.service"),
     // bluetoothd runs as a user of its own, whose bonds they are.
     user: crate::schema::hardware::BLUETOOTH_ACCOUNT,
     group: crate::schema::hardware::BLUETOOTH_ACCOUNT,
@@ -396,6 +396,9 @@ pub const BONDS: Place = Place {
     // Debian's unit names it in `StateDirectory=`: bluetoothd starts on its
     // bonds or not at all.
     reach: Reach::Required,
+    // A pairing lost is made again wherever its person is, where anybody
+    // near may be the one that answers: somebody left unprotected.
+    loss: Loss::Holding,
 };
 
 /// Every place of the model, in the order a machine's are said.

@@ -69,7 +69,7 @@ use atomos_dbus::connection::Connection;
 use crate::timeout::Timeout;
 
 pub use scripted::{Client, Scripted};
-pub use service::{Answerer, Call, Outbox, Service, answer, refusal};
+pub use service::{Answerer, Call, Outbox, Record, Service, answer, refusal};
 
 /// The variable a D-Bus client -- libdbus, sd-bus, GIO -- finds the
 /// machine's system bus by.

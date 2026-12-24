@@ -1185,7 +1185,6 @@ fn unit(person: &str, uid: Option<u32>) -> Service {
         screen: Screen::NodesFromLogind,
     });
     service.person_bus = bus;
-    });
     service
         .directories
         .runtime

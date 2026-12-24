@@ -12,15 +12,22 @@ use atomos_dbus::connection::{Connection, Error};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::{ReverseDomainName, name};
 use atomos_testkit::bus::{Bus, Call, Configuration, Service, answer, refusal};
 use atomos_testkit::changed::Changed;
 use atomos_testkit::timeout::Timeout;
 
-/// A call of `member` on `org.example.Service`'s `/`, with `body`.
+/// The name the tests' service owns, and the interface it answers.
+const SERVICE: ReverseDomainName = name!("Example");
+
+/// A second name, which a stand-in that fails to own it says.
+const OTHER: ReverseDomainName = name!("Other");
+
+/// A call of `member` on [`SERVICE`]'s `/`, with `body`.
 fn call(member: &str, body: Vec<Value>) -> Message {
     Message::method_call("/", member)
-        .and_then(|call| call.with_interface("org.example.Service"))
-        .and_then(|call| call.with_destination("org.example.Service"))
+        .and_then(|call| call.with_interface(SERVICE.word()))
+        .and_then(|call| call.with_destination(SERVICE.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call")
 }
@@ -38,7 +45,7 @@ fn echoing(asked: &Message) -> Vec<Message> {
             "Permission denied",
         )],
         Some("Ahead") => vec![
-            Message::signal("/", "org.example.Service", "Before")
+            Message::signal("/", SERVICE.word(), "Before")
                 .and_then(|signal| signal.with_destination(asked.sender().expect("a sender")))
                 .expect("a signal"),
             answer(asked, Vec::new()),
@@ -61,12 +68,12 @@ fn next(client: &mut Connection) -> Message {
     }
 }
 
-/// The system bus of these tests, `org.example.Service` its only owned
+/// The system bus of these tests, [`SERVICE`] its only owned
 /// name.
 fn service_bus() -> Bus {
     Bus::configured(
         "service-test",
-        Configuration::system().owning("org.example.Service"),
+        Configuration::system().owning(SERVICE.word()),
     )
 }
 
@@ -77,7 +84,7 @@ fn service_bus() -> Bus {
 #[test]
 fn each_call_is_kept_and_answered_as_the_answerer_says() {
     let bus = service_bus();
-    let service = Service::start(&bus, &["org.example.Service"], echoing);
+    let service = Service::start(&bus, &[SERVICE], echoing);
     let mut client = bus.connect();
     let patience = Timeout::Answer.duration();
     let echoed = client
@@ -113,7 +120,7 @@ fn each_call_is_kept_and_answered_as_the_answerer_says() {
         Some(&Call {
             sender: me,
             path: "/".to_owned(),
-            interface: Some("org.example.Service".to_owned()),
+            interface: Some(SERVICE.word().to_owned()),
             member: "Never".to_owned(),
             body: Vec::new(),
         })
@@ -130,7 +137,7 @@ fn a_wait_on_a_stand_in_ends_as_it_tells_what_it_did() {
     let bus = service_bus();
     let changed = Changed::new();
     let heard = std::sync::Arc::new(std::sync::Mutex::new(0_usize));
-    let service = Service::telling(&bus, &["org.example.Service"], &changed, echoing, {
+    let service = Service::telling(&bus, &[SERVICE], &changed, echoing, {
         let heard = std::sync::Arc::clone(&heard);
         move |signal: &Message| {
             // The bus's word that the very name is the stand-in's: not
@@ -141,7 +148,7 @@ fn a_wait_on_a_stand_in_ends_as_it_tells_what_it_did() {
                     .ok()
                     .and_then(|body| body.first()?.string().map(ToOwned::to_owned))
                     .as_deref()
-                    == Some("org.example.Service")
+                    == Some(SERVICE.word())
             {
                 *heard.lock().expect("heard") += 1;
             }
@@ -173,12 +180,12 @@ fn a_wait_on_a_stand_in_ends_as_it_tells_what_it_did() {
 #[test]
 fn a_signal_goes_out_in_order_and_a_name_let_go_is_free() {
     let bus = service_bus();
-    let service = Service::start(&bus, &["org.example.Service"], echoing);
+    let service = Service::start(&bus, &[SERVICE], echoing);
     let mut client = bus.connect();
     let patience = Timeout::Answer.duration();
     let rule = MatchRule::new()
         .kind(Kind::Signal)
-        .interface("org.example.Service")
+        .interface(SERVICE.word())
         .expect("a rule");
     client.add_match(&rule, patience).expect("matched");
     let owners = MatchRule::new()
@@ -186,17 +193,15 @@ fn a_signal_goes_out_in_order_and_a_name_let_go_is_free() {
         .member("NameOwnerChanged")
         .expect("a rule");
     client.add_match(&owners, patience).expect("matched");
-    service.send(Message::signal("/", "org.example.Service", "Said").expect("a signal"));
-    service.release("org.example.Service");
+    service.send(Message::signal("/", SERVICE.word(), "Said").expect("a signal"));
+    service.release(SERVICE.word());
     let said = next(&mut client);
     assert_eq!(said.member().map(AsRef::as_ref), Some("Said"));
     let gone = next(&mut client);
     assert_eq!(gone.member().map(AsRef::as_ref), Some("NameOwnerChanged"));
     assert_eq!(gone.body().expect("its body")[2], Value::from(""));
     assert_eq!(
-        client
-            .name_owner("org.example.Service", patience)
-            .expect("asked"),
+        client.name_owner(SERVICE.word(), patience).expect("asked"),
         None
     );
 }
@@ -209,9 +214,9 @@ fn a_signal_goes_out_in_order_and_a_name_let_go_is_free() {
 #[test]
 fn a_stand_in_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
     let bus = service_bus();
-    let first = Service::start(&bus, &["org.example.Service"], echoing);
+    let first = Service::start(&bus, &[SERVICE], echoing);
     std::thread::scope(|scope| {
-        let second = scope.spawn(|| Service::start(&bus, &["org.example.Service"], echoing));
+        let second = scope.spawn(|| Service::start(&bus, &[SERVICE], echoing));
         // The second asks while the first holds the name.
         let mut watcher = bus.connect();
         let asked = std::time::Instant::now();
@@ -224,7 +229,7 @@ fn a_stand_in_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
                     &Message::method_call("/org/freedesktop/DBus", "ListQueuedOwners")
                         .and_then(|call| call.with_interface("org.freedesktop.DBus"))
                         .and_then(|call| call.with_destination("org.freedesktop.DBus"))
-                        .and_then(|call| call.with_body(vec!["org.example.Service".into()]))
+                        .and_then(|call| call.with_body(vec![SERVICE.word().into()]))
                         .expect("a call"),
                     Timeout::Answer.duration(),
                 )
@@ -264,16 +269,16 @@ fn a_stand_in_started_while_the_last_one_holds_its_name_takes_it_once_let_go() {
 #[test]
 fn a_stand_in_outlives_its_bus_and_is_refused_a_name_not_its_own() {
     let mut bus = service_bus();
-    let service = Service::start(&bus, &["org.example.Service"], echoing);
+    let service = Service::start(&bus, &[SERVICE], echoing);
     bus.stop();
     drop(service);
     let bus = service_bus();
     let refused = std::panic::catch_unwind(|| {
-        let _ = Service::start(&bus, &["org.example.Other"], echoing);
+        let _ = Service::start(&bus, &[OTHER], echoing);
     })
     .expect_err("refused");
     let said = refused.downcast_ref::<String>().expect("the panic's words");
-    assert!(said.contains("org.example.Other"), "{said}");
+    assert!(said.contains(OTHER.word()), "{said}");
     let _ = Connection::open(bus.address(), Timeout::Answer.duration()).expect("the bus lives");
 }
 
@@ -286,7 +291,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
     let bus = service_bus();
     let service = Service::hearing(
         &bus,
-        &["org.example.Service"],
+        &[SERVICE],
         |asked: &Message| {
             // Asked to listen: a match rule of the bus's -- whose
             // answer comes back to the stand-in, and is let be -- then
@@ -303,7 +308,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
         |heard: &Message| {
             (heard.member().map(AsRef::as_ref) == Some("Ping"))
                 .then(|| {
-                    Message::signal("/", "org.example.Service", "Pong")
+                    Message::signal("/", SERVICE.word(), "Pong")
                         .and_then(|pong| pong.with_body(heard.body().expect("its body").to_vec()))
                         .expect("a signal")
                 })
@@ -330,9 +335,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
     assert_eq!(answered.body().expect("its body"), [5_u32.into()]);
     let outbox = service.outbox();
     std::thread::spawn(move || {
-        assert!(
-            outbox.send(Message::signal("/", "org.example.Service", "Pong").expect("a signal"))
-        );
+        assert!(outbox.send(Message::signal("/", SERVICE.word(), "Pong").expect("a signal")));
     })
     .join()
     .expect("handed");
@@ -349,7 +352,7 @@ fn a_stand_in_hears_what_it_matched_and_sends_what_another_thread_hands_it() {
 #[test]
 fn an_answerer_s_failure_fails_the_test_with_its_words() {
     let bus = service_bus();
-    let mut service = Service::start(&bus, &["org.example.Service"], |_: &Message| {
+    let mut service = Service::start(&bus, &[SERVICE], |_: &Message| {
         panic!("the answerer failed")
     });
     let mut client = bus.connect();
@@ -359,5 +362,5 @@ fn an_answerer_s_failure_fails_the_test_with_its_words() {
         .expect_err("the answerer's panic");
     assert_eq!(stopped.downcast_ref::<&str>(), Some(&"the answerer failed"));
     // The thread joined: nothing takes a word any more.
-    assert!(!outbox.send(Message::signal("/", "org.example.Service", "Late").expect("a signal")));
+    assert!(!outbox.send(Message::signal("/", SERVICE.word(), "Late").expect("a signal")));
 }

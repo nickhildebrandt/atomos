@@ -21,7 +21,7 @@ const HEAD: &str = "| Identifier | Class | What it says |";
 
 /// Whether the run writes the page's table instead of comparing with it.
 fn blessing() -> bool {
-    std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1")
+    atomos_testkit::golden::Mode::asked().blesses()
 }
 
 /// The table's rows as the crate says them, one a code, in `Code::ALL`'s

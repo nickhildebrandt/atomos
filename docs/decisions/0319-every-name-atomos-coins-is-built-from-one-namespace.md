@@ -67,10 +67,14 @@ made by `ReverseDomainName::atomos`, within `de.ts13.atomos` (`name!`), or
 by `ReverseDomainName::standard`, which names the standard and holds the
 name to its namespace: the Varlink specification's `org.varlink`,
 freedesktop.org's `org.freedesktop`, GTK's `org.gtk`, dconf's `ca.desrt`,
-wpa_supplicant's `fi.w1` and BlueZ's `org.bluez` (added by foldk for the
+wpa_supplicant's `fi.w1`, BlueZ's `org.bluez` (added by foldk for the
 Bluetooth service's tests; a standard's namespace is itself a name of the
 standard's, as BlueZ's service owns `org.bluez`, where atomos's own never
-is) -- each a standard or the project that
+is) and GNOME's `org.gnome` (added by foldtrain3, the coordinator's ruling
+of 2026-12-24: a foreign standard's name, taken only for an interface
+foreign software calls by that name -- apps ask `org.gnome.SessionManager`
+to hold off the session's end -- under which atomos never coins a name;
+its names are listed, `Standard::names`, and any other is refused) -- each a standard or the project that
 defines an interface atomos implements or speaks to, added when atomos
 first serves or asks for one of its names. Both check the name as it is
 made: within its namespace, at most 255 bytes, every element a letter or
