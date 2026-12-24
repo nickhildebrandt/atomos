@@ -1627,7 +1627,13 @@ makes; one made before can be given one with `usermod --add-subuids
 agent's session, a container run with `no-new-privileges` -- `newuidmap`
 cannot map the range: a build there runs every step from the cache, and one
 that would run a package's programs is refused, saying why. A machine
-without any of them is told so by name.
+without any of them is told so by name. A recipe's own sandbox -- the
+compile of OpenZFS's module or the XDP program -- needs none of the three: it
+maps the person building alone, and runs under `no_new_privs` too (roadmap
+M24.6). The toolchain it compiles with is still laid from
+Debian's packages, in the package path's sandbox, until the own base replaces
+them (M24.29): under `no_new_privs`, such a step builds from the cache, and
+one the cache does not hold is refused as a package step is.
 
 **Ubuntu.** Ubuntu, from 24.04 on, lets an
 unconfined program make a user namespace but takes every capability in it
@@ -1680,7 +1686,7 @@ before a build starts, with the setting that does it:
 | --- | --- | --- |
 | `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | hardened kernels, some distributions' defaults | the setting, which is a `sysctl` |
 | AppArmor's restriction | Ubuntu 24.04 on | the profile above |
-| no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above |
+| no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above; a package step only |
 | `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
 
 What can only be seen when it happens is named where a namespace is refused:

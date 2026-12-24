@@ -202,6 +202,8 @@ impl Facility for StandIn {
         Ok([module, b"~Module signature appended~\n"].concat())
     }
 
+    /// Its recipes are never built here -- what is asked to be built was
+    /// built already -- so its sandbox builds none.
     fn environment(&self) -> &dyn Sandbox {
         &Nothing
     }

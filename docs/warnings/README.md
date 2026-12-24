@@ -385,6 +385,7 @@ rather than left to answer nothing:
 | [`zone-unknown-to-the-bundled-tzdata`](zone-unknown-to-the-bundled-tzdata.md) | configuration sense | A timezone is not one the bundled tzdata has | information | -- |
 | [`resolver-silent-from-here`](resolver-silent-from-here.md) | the run | A resolver did not answer the machine the check ran on | information | -- |
 | [`no-vault-to-check-against`](no-vault-to-check-against.md) | the run | The secrets' names are checked against no vault | information | -- |
+| [`sandbox-leftover`](sandbox-leftover.md) | the run | What a killed build left beside the sandbox could not be taken away | operational | -- |
 | [`not-kept`](not-kept.md) | the run | Something built was not kept in the cache | information | -- |
 | [`not-pruned`](not-pruned.md) | the run | A version the publication store no longer keeps could not be taken away | information | -- |
 | [`record-of-a-dirty-build`](record-of-a-dirty-build.md) | the run | The record was built by an atomos whose tree was not its commit | operational | -- |

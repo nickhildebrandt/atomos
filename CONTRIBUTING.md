@@ -465,20 +465,25 @@ sources -- built for its first recipe, OpenZFS ([§15.11](#15-exceptions),
 [decision 0056](docs/decisions/0056-the-build-sandbox-a-central-facility.md)).
 
 **What a grant of the build sandbox runs is a type, not a list.** A program
-runs in the build sandbox only through `Sandbox::run` or `Sandbox::ask`
-(`atomos_modulekit::sandbox`), and each takes nothing of what to run but a
-`Grant` -- the commands and their variables are the grant's -- which no crate
-but `atomos-modulekit` can make: it makes one at two doors alone. `dpkg`, the
-package module's, runs the image's `/usr/bin/dpkg` with one of a closed set of
-what it is asked (`Dpkg`: an install of packages named by their absolute
-paths, with options it fixes, or an audit) and nothing else (§15.5); the
-facility's `run` and `ask` run the commands they are given in the tree they
-are given, under the build facility's grant (§15.11). So the type holds
-*what* a grant runs: no crate makes a grant of commands of its own (a
-`compile_fail` doc test holds it), and a sandbox that passes on the grant it
-is given passes on its commands and no others -- it may only date them,
-`Grant::dated` -- and the engine's says in the build's log under whose grant
-each program ran. It does not yet hold *who* calls a door: both doors are
+runs in the build sandbox only through `Sandbox::run`, `Sandbox::ask` or
+`Sandbox::build` (`atomos_modulekit::sandbox`), and each takes nothing of
+what to run but a `Grant` -- the commands and their variables are the
+grant's -- which no crate but `atomos-modulekit` can make: it makes one at
+two doors alone. `dpkg`, the package module's, runs the image's
+`/usr/bin/dpkg` with one of a closed set of what it is asked (`Dpkg`: an
+install of packages named by their absolute paths, with options it fixes, or
+an audit) and nothing else (§15.5); the facility's `run` and `ask` run the
+commands they are given in the tree they are given, and its `build` builds a
+recipe by them, under the build facility's grant (§15.11). A recipe
+(`atomos_modulekit::facility::Recipe`) is only what a build runs over -- its
+root, its sources, its declared owners and modes -- never a program: its
+commands are a grant's like any other. So the type holds *what* a grant
+runs: no crate makes a grant of commands of its own, nor hands a sandbox a
+recipe's commands past the facility's door (`compile_fail` doc tests hold
+both), and a sandbox that passes on the grant it is given passes on its
+commands and no others -- it may only date them, `Grant::dated` -- and the
+engine's says in the build's log under whose grant each program ran, a
+recipe's too. It does not yet hold *who* calls a door: both doors are
 public, so any module could call `dpkg` for any package, or the facility's
 `run` with any commands on any tree, the image's too. Until the doors are
 closed to their two holders by the compiler (roadmap M15.105, the
@@ -9690,9 +9695,11 @@ Namespaces are entered from inside the binary; `unshare(2)` is called
 directly, and the shell-out to the `unshare` *command* that the design
 originally specified is gone.
 
-**The namespace maps a range of subordinate ids** ([decision
+**The package path's namespace maps a range of subordinate ids** ([decision
 0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md), Q-375,
-roadmap M15.20 and M15.23): 0 is the person building, and 1 to 65535 the
+roadmap M15.20 and M15.23) -- dpkg's, the facility's Debian environment and
+the image programs' cargo build until the exit's stage B5 (M24.29); a
+recipe's is below: 0 is the person building, and 1 to 65535 the
 range `/etc/subuid` and `/etc/subgid` give them, mapped through `newuidmap`
 and `newgidmap` (§15's exception 4), so that dpkg and the maintainer scripts
 meet real ids and the kernel answers for them. Nothing is intercepted and
@@ -9702,6 +9709,17 @@ the range cannot be mapped -- `no_new_privs` set, a helper missing, no
 range -- no program runs: a step that would run one is refused before the
 tree is written out, naming the cause and the fix, and a build there succeeds
 only from cache hits. There is no fallback.
+
+**A recipe's sandbox maps one id** (roadmap M24.6, 0055 as
+amended 2026-12-23): the build facility builds a recipe in a namespace that
+maps the person building, as root, and no other id, written by the build
+itself for a namespace it owns -- no helper, so under `no_new_privs` too.
+Its root, the toolchain, is bound read-only without set-ID files or
+devices; its sources are in `/build`; `/out` is the one directory that comes
+back, every path root's but what the recipe declares
+(`atomos_modulekit::facility::Declared`), and an undeclared set-ID bit or a
+file capability refuses the build. The range of subordinate ids above is
+the package path's alone, and leaves with it (M24.29).
 
 **A build composes; it runs nothing.** What runs in the sandbox is what
 installing a package runs -- its maintainer scripts -- and what a step that
@@ -9878,7 +9896,12 @@ when apt left:
    0050](docs/decisions/0050-owners-as-data.md)), **granted again on
    2026-12-12** (Q-375, [decision
    0055](docs/decisions/0055-packages-extracted-and-installed-by-dpkg.md)), and
-   built: the owners emulation 0050 brought is gone (§14).
+   built: the owners emulation 0050 brought is gone (§14). **Narrowed
+   2026-12-23** (roadmap M24.6): for the package path alone -- dpkg
+   and what it runs, the build facility's Debian environment laid by it,
+   and the image programs' cargo build until it is a recipe (M24.4) --
+   which the exit's stage B5 removes (M24.29); a recipe of the build
+   facility maps the builder's own id with no helper.
 
 5. **The package module may invoke `dpkg`** — and what it runs, which is
    the maintainer scripts the packages carry — under the four conditions in
@@ -10006,9 +10029,11 @@ when apt left:
       step, the extractor resolving them; so it is held to exactly the
       packages, versions and checksums the verified indexes named for it.
     - **The commands** are the recipe's, fixed in the code: no shell, no
-      network, under subordinate ids, the step's time limit.
-    - **What leaves it** is what the recipe takes from its declared output
-      directory; the build tree is removed inside the sandbox first.
+      network, in a namespace of the builder's own id with the environment
+      read-only (2026-12-23, M24.6), the step's time limit.
+    - **What leaves it** is its output directory, `/out`, every path root's
+      but what the recipe declares; the build directory and `/tmp` are
+      taken away with the rest.
     - **No private key enters it**: what is signed is signed outside, by
       the engine, with the machine's db key.
     - **The result is kept** under a key of the recipe's code, its source,
@@ -10059,7 +10084,8 @@ when apt left:
     project signs, under the key atomos carries and pins by the SHA-256 of
     its key packet (Q-283);
     cargo run once with fixed arguments, `--locked --offline`, under
-    subordinate ids and never as the machine's root; and the programs alone
+    the package path's subordinate ids (a recipe from M24.4 on) and never
+    as the machine's root; and the programs alone
     leaving it, each held to what the environment holds for every library
     it links ([the image programs](docs/build/programs.md)).
 

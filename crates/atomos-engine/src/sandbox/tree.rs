@@ -85,13 +85,13 @@ impl Manifest {
         let mut entries = Vec::new();
         let mut at = 0usize;
 
-        let take = |at: &mut usize, count: usize| -> io::Result<&[u8]> {
+        let take = |at: &mut usize, count: usize| -> Result<&[u8], io::Error> {
             let end = at.checked_add(count).ok_or_else(truncated)?;
             let slice = bytes.get(*at..end).ok_or_else(truncated)?;
             *at = end;
             Ok(slice)
         };
-        let length = |at: &mut usize| -> io::Result<usize> {
+        let length = |at: &mut usize| -> Result<usize, io::Error> {
             let raw = take(at, 8)?;
             let value = u64::from_le_bytes(raw.try_into().unwrap_or_default());
             usize::try_from(value).map_err(|_| truncated())
@@ -397,6 +397,25 @@ const OPAQUE: &str = "user.overlay.opaque";
 /// [`io::Error`] from the first path that could not be read, naming it -- or
 /// that is something an image cannot carry.
 pub fn read_upper(upper: &Path, lower: &Path) -> Result<Changes, io::Error> {
+    read_layer(upper, Some(lower))
+}
+
+/// Read a recipe's output directory back as a tree: every path in it, where
+/// the image has it.
+///
+/// Not an overlay's layer: nothing in it is a whiteout or marks a directory
+/// opaque, so a character device numbered 0, 0 is refused as every device
+/// node is, and no attribute hides anything.
+///
+/// # Errors
+///
+/// As [`read_upper`].
+pub(super) fn read_output(output: &Path) -> Result<Rootfs, io::Error> {
+    read_layer(output, None).map(|changes| changes.kept)
+}
+
+/// [`read_upper`], over the layer `lower` lies under, or a directory alone.
+fn read_layer(upper: &Path, lower: Option<&Path>) -> Result<Changes, io::Error> {
     // Every path first, and then read in path order -- the order the image
     // keeps them in -- so that of two names for one inode the file is the one
     // that sorts first, and the hard link never names something that comes
@@ -416,12 +435,14 @@ pub fn read_upper(upper: &Path, lower: &Path) -> Result<Changes, io::Error> {
             };
             let path = child.path();
             let metadata = path.symlink_metadata().map_err(at(&relative))?;
-            if whiteout(&metadata) {
+            if lower.is_some() && whiteout(&metadata) {
                 gone.push(relative);
                 continue;
             }
             if metadata.is_dir() {
-                if opaque(&path).map_err(at(&relative))? {
+                if let Some(lower) = lower
+                    && opaque(&path).map_err(at(&relative))?
+                {
                     hidden(&path, &lower.join(&relative), &relative, &mut gone)?;
                 }
                 pending.push((relative.clone(), path.clone()));
@@ -530,6 +551,41 @@ fn hidden(
         }
     }
     Ok(())
+}
+
+/// A path of the manifest, and the mode it is given.
+type Moded<'a> = (&'a String, u32);
+
+/// Give what [`materialise`] wrote the modes the manifest says, as whoever
+/// is running: the builder, who owns all of it and needs no namespace to set
+/// a mode. Owners and attributes stay as they are -- a recipe's root is the
+/// builder's alone, read-only to its programs (roadmap M24.6).
+///
+/// What is not a directory first, on every core; then the directories,
+/// deepest first, so that one the manifest makes read-only is so only once
+/// nothing more is put in it.
+///
+/// # Errors
+///
+/// [`io::Error`] from the first path whose mode could not be set, naming it.
+pub(super) fn give_modes(root: &Path, manifest: &Manifest) -> Result<(), io::Error> {
+    // A link has no mode of its own, and setting one would follow it.
+    let (directories, rest): (Vec<Moded<'_>>, Vec<Moded<'_>>) = manifest
+        .entries
+        .iter()
+        .filter_map(|belongs| belongs.mode.map(|mode| (&belongs.path, mode)))
+        .partition(|(path, _)| {
+            root.join(path)
+                .symlink_metadata()
+                .is_ok_and(|found| found.is_dir())
+        });
+    let moded = |(path, mode): &Moded<'_>| {
+        fs::set_permissions(root.join(path), fs::Permissions::from_mode(*mode)).map_err(at(path))
+    };
+    on_every_core(&rest, moded)
+        .into_iter()
+        .collect::<Result<(), io::Error>>()?;
+    directories.iter().rev().try_for_each(moded)
 }
 
 /// An error, said about the image path it happened at: a tree is a hundred

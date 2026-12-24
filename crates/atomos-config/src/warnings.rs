@@ -512,6 +512,13 @@ entries! {
     /// against none: `atomos vault init` makes one.
     NO_VAULT_TO_CHECK_AGAINST = "no-vault-to-check-against", Build, Information, Configuration, None,
         "The secrets' names are checked against no vault";
+    /// A directory a killed build left beside the build sandbox, which this
+    /// build could not take away: files under subordinate ids, which only
+    /// the package path's sandbox removes, where that sandbox cannot run --
+    /// under `no_new_privs` (roadmap M24.6). Left where it is, and
+    /// the build goes on.
+    SANDBOX_LEFTOVER = "sandbox-leftover", Build, Operational, Operation, None,
+        "What a killed build left beside the sandbox could not be taken away";
     /// Something built was not kept in the cache: the next build makes it
     /// again.
     NOT_KEPT = "not-kept", Build, Information, Operation, None,

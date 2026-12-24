@@ -955,6 +955,16 @@ impl atomos_modulekit::module::Module for Recipe {
         facility
             .ask(&mut tree, &["true".to_owned()], &quiet)
             .expect("asked");
+        // A recipe's commands are a grant's like any other: built through
+        // the facility's door, under its holder, dated as a run is.
+        let recipe = atomos_modulekit::facility::Recipe {
+            root: &tree,
+            sources: &[],
+            declared: &std::collections::BTreeMap::new(),
+        };
+        facility
+            .build(&recipe, &[vec!["make".to_owned()]], &quiet)
+            .expect("built");
         let environment = facility.environment();
         environment.fetch(&[]).expect("nothing to fetch");
         environment.running(&mut |_| {});
@@ -987,6 +997,20 @@ impl atomos_modulekit::sandbox::Sandbox for Asked {
             environment.get("SOURCE_DATE_EPOCH")
         ));
         Ok(())
+    }
+
+    fn build(
+        &self,
+        _: &atomos_modulekit::facility::Recipe<'_>,
+        grant: &atomos_modulekit::sandbox::Grant,
+    ) -> Result<Rootfs, atomos_modulekit::sandbox::Refusal> {
+        say(format!(
+            "built by {} under {:?} dated {:?}",
+            grant.commands().concat().join(" "),
+            grant.holder(),
+            grant.variables().get("SOURCE_DATE_EPOCH")
+        ));
+        Ok(Rootfs::new())
     }
 }
 
@@ -1099,6 +1123,7 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
             "again: Kept, the same: true",
             "signed: Ok(true)",
             "ran true under BuildFacility dated Some(\"1796256000\")",
+            "built by make under BuildFacility dated Some(\"1796256000\")",
             "environment: None None true",
         ]
     );

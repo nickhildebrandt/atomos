@@ -121,6 +121,63 @@ fn a_configuration_becomes_a_filesystem_of_what_its_steps_wrote() {
     );
 }
 
+/// A sandbox that runs nothing and says one leftover beside it, as the
+/// engine's says what a killed build left that it could not take away.
+struct LeavingOne;
+
+impl atomos_modulekit::sandbox::Sandbox for LeavingOne {
+    fn run(
+        &self,
+        _: &mut atomos_modulekit::rootfs::Rootfs,
+        _: &atomos_modulekit::sandbox::Grant,
+    ) -> Result<(), atomos_modulekit::sandbox::Refusal> {
+        Ok(())
+    }
+
+    fn left_behind(&self) -> Vec<atomos_config::warnings::Warning> {
+        vec![atomos_config::warnings::Warning::new(
+            &atomos_config::warnings::SANDBOX_LEFTOVER,
+            "/var/tmp/atomos-sandbox/killed-1 is left where it is",
+        )]
+    }
+}
+
+/// What the sandbox left beside it is said with the build's warnings, and
+/// the build goes on (requirement M24.6 and the coordinator's ruling of
+/// 2026-12-23 on the review's finding 1: a leftover under `no_new_privs`
+/// never refuses a build, and never goes unsaid; technique: example;
+/// oracle: the warning the sandbox gave, among the build's).
+#[test]
+fn what_the_sandbox_left_beside_it_is_said_with_the_build_s_warnings() {
+    let config = atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
+    let registry = Registry::new(vec![Box::new(Sentinel)], |_| {
+        atomos_modulekit::registry::Derived::new(1, false)
+    })
+    .expect("one module");
+    let built = build::assemble(
+        (&config, &registry, &Sources::new(".")),
+        (
+            &LeavingOne,
+            &atomos_engine::secure_boot::Signer::of_a_test_run().expect("a key of the run's own"),
+        ),
+        &Cache::none(),
+        &material::Given::new(),
+        &atomos_engine::progress::Silent,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(built.report.ran, ["mark the image gw"], "the build went on");
+    let left: Vec<&str> = built
+        .warnings
+        .iter()
+        .filter(|warning| warning.id() == "sandbox-leftover")
+        .map(|warning| warning.text.as_str())
+        .collect();
+    assert_eq!(
+        left,
+        ["/var/tmp/atomos-sandbox/killed-1 is left where it is"]
+    );
+}
+
 #[test]
 fn two_builds_of_one_configuration_pack_to_the_same_bytes() {
     // §13's headline promise, tested on the whole pipeline rather than on its
