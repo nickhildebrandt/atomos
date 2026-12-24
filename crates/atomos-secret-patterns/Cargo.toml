@@ -1,0 +1,21 @@
+[package]
+name = "atomos-secret-patterns"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld"
+
+[dependencies]
+# The scan's expressions, each written as Python's `re` matched it, the
+# look-arounds the crate lacks as tests of the character beside a match.
+regex = { workspace = true }
+
+[dev-dependencies]
+# Any bytes scanned, and whatever is withheld scanned again: nothing found.
+proptest = { workspace = true }
+
+[lints]
+workspace = true

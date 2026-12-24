@@ -506,6 +506,7 @@ impl Machine {
         answered: fn(&str) -> Option<&str>,
         patience: Duration,
     ) -> String {
+        let _told = crate::evidence::told(&self.serial, line);
         let from = self.said().len();
         std::io::Write::write_all(
             self.asked
@@ -560,7 +561,9 @@ impl Machine {
     ///
     /// When QEMU cannot be asked.
     pub fn reset(&self) -> Result<(), monitor::Error> {
-        monitor::reset(&self.qmp)
+        monitor::reset(&self.qmp)?;
+        crate::evidence::reset(&self.serial);
+        Ok(())
     }
 
     /// What its screen shows now.
@@ -618,8 +621,9 @@ impl Machine {
     ///
     /// When QEMU cannot be asked, or the machine has not stopped in time.
     pub fn power_off(&mut self, patience: Duration) -> Result<String, Unstopped> {
+        let _shutting_down = crate::evidence::shutting_down(&self.serial);
         monitor::power_button(&self.qmp)?;
-        let said = self.finished(patience);
+        let said = self.ended_within(patience);
         match self.guest.try_wait() {
             Ok(Some(_)) => Ok(said),
             _ => Err(Unstopped::Running { patience }),
@@ -665,8 +669,27 @@ impl Machine {
     /// is something the caller has to be able to show.
     #[must_use]
     pub fn finished(&mut self, patience: Duration) -> String {
-        // QEMU's end waited for on its pidfd, until the patience is spent.
-        let _ = crate::processes::ended_within(self.guest.id(), patience);
+        let _waiting = crate::evidence::waiting(&self.serial);
+        self.ended_within(patience)
+    }
+
+    /// [`Self::finished`], heard by the test's record as it ends.
+    fn ended_within(&mut self, patience: Duration) -> String {
+        // QEMU's end waited for on its pidfd a slice at a time, until the
+        // patience is spent; between the slices what it said is heard by
+        // the test's record, so that a phase it says it reached -- a
+        // restart, the test daemon's first line -- is dated near when it
+        // said so, not at the wait's end.
+        let deadline = Instant::now() + patience;
+        loop {
+            let left = deadline.saturating_duration_since(Instant::now());
+            let ended = crate::processes::ended_within(self.guest.id(), left.min(HEARD_EVERY))
+                .unwrap_or(true);
+            crate::evidence::heard(&self.serial);
+            if ended || left.is_zero() {
+                break;
+            }
+        }
         if matches!(self.guest.try_wait(), Ok(Some(_)) | Err(_)) {
             // Its TPM with it, so that the next machine of the same
             // workspace finds the TPM's state unlocked.
@@ -694,9 +717,11 @@ impl Machine {
     /// and return all it said.
     #[must_use]
     pub fn until_asked(&self, prompt: &str, or_any: &[&str], patience: Duration) -> String {
+        let _waiting = crate::evidence::waiting(&self.serial);
         let deadline = Instant::now() + patience;
         loop {
             let said = self.said();
+            crate::evidence::heard(&self.serial);
             let asked = plain(&said).ends_with(prompt);
             if asked
                 || or_any
@@ -738,12 +763,14 @@ impl Machine {
     /// and is not waited for; nor is one that halted, `reboot: System halted`.
     #[must_use]
     pub fn waiting_for(&self, patience: Duration, enough: impl Fn(&str) -> bool) -> String {
+        let _waiting = crate::evidence::waiting(&self.serial);
         let deadline = Instant::now() + patience;
         loop {
             // Asked before it is read: what QEMU said before it ended is all
             // in the file, and nothing more is coming.
             let ended = crate::listening::ended(self.pid());
             let said = self.said();
+            crate::evidence::heard(&self.serial);
             let whole = whole_lines(&said);
             if enough(whole) {
                 return whole.to_owned();
@@ -762,6 +789,10 @@ impl Machine {
         }
     }
 }
+
+/// How often a wait for a machine's end hears what it said, for the
+/// test's record: the grain its phases are dated by.
+const HEARD_EVERY: Duration = Duration::from_millis(200);
 
 /// What Linux says last when the machine halts rather than powers off --
 /// `systemctl halt`, or a unit's `FailureAction=halt` -- after which nothing
@@ -1067,7 +1098,7 @@ pub fn plain(said: &str) -> String {
 #[track_caller]
 pub fn workspace() -> Workspace {
     let under = Path::new(WORKSPACES);
-    if under.is_dir() {
+    let workspace = if under.is_dir() {
         workspace_in(under)
     } else {
         #[expect(
@@ -1077,7 +1108,14 @@ pub fn workspace() -> Workspace {
                       temporary directory, never in Cargo's target directory (§10)"
         )]
         workspace_in(&std::env::temp_dir())
-    }
+    };
+    // Recorded from now on, its record kept whether it passes or fails
+    // ([`crate::evidence`]); a test that cannot keep one fails here, before
+    // it has spent anything.
+    let test = std::thread::current();
+    let said = |unkept| panic!("{}", atomos_error::said(&unkept));
+    crate::evidence::begin(test.name().unwrap_or_default(), &workspace).unwrap_or_else(said);
+    workspace
 }
 
 /// [`workspace`] in the directory `under`.
@@ -1329,7 +1367,9 @@ fn fnv1a<const N: usize>(parts: [&str; N]) -> u64 {
 /// A test's directory, taken away when the test passes and kept when it
 /// fails -- which is when somebody looks at what is in it. A gigabyte a test
 /// left behind on every passing run filled a temporary directory that is
-/// memory.
+/// memory. What a passed test's machines said and what its time went to are
+/// kept all the same, in its record ([`crate::evidence`]), before the
+/// directory is taken away.
 #[derive(Debug)]
 pub struct Workspace {
     path: PathBuf,
@@ -1372,9 +1412,19 @@ impl Workspace {
 
 impl Drop for Workspace {
     fn drop(&mut self) {
-        if !std::thread::panicking() {
-            let _ = std::fs::remove_dir_all(&self.path);
-            let _ = std::fs::remove_file(&self.named);
+        // The test's record first, from its consoles here: kept whether it
+        // passed or failed ([`crate::evidence`]). A passed test whose record
+        // could not be kept fails for it, its workspace kept as every failed
+        // test's is; one that failed already says it beside its own failure.
+        let passed = !std::thread::panicking();
+        match crate::evidence::end(passed) {
+            Err(unkept) if passed => panic!("{}", atomos_error::said(&unkept)),
+            Err(unkept) => atomos_output::Output::new(false).error(&atomos_error::said(&unkept)),
+            Ok(()) if passed => {
+                let _ = std::fs::remove_dir_all(&self.path);
+                let _ = std::fs::remove_file(&self.named);
+            }
+            Ok(()) => {}
         }
     }
 }
@@ -1394,6 +1444,10 @@ struct Prepared {
     testd: Option<(PathBuf, PathBuf)>,
     qmp: PathBuf,
     directory: Directory,
+    /// Its start, a phase of the test's record ([`crate::evidence`]) for
+    /// as long as the harness's own work of starting it lasts: what is
+    /// left of this when the rest is taken into the machine.
+    _starting: crate::evidence::Marked,
 }
 
 /// [`Prepared`], of `described`.
@@ -1435,6 +1489,7 @@ fn prepared(described: &machine::Machine) -> Prepared {
         .port(TESTD_PORT)
         .map(|port| addressed(&port.socket));
     let (_, qmp) = addressed(&described.monitor);
+    let starting = crate::evidence::started(&serial, &described.directory);
     Prepared {
         arguments,
         serial,
@@ -1442,6 +1497,7 @@ fn prepared(described: &machine::Machine) -> Prepared {
         testd,
         qmp,
         directory,
+        _starting: starting,
     }
 }
 
@@ -1516,6 +1572,203 @@ mod tests {
     /// module's own file may carry.
     mod called {
         include!("called.rs");
+    }
+
+    /// The names of the phases on `test`'s own track of the timeline in
+    /// `record`, in order: what no phase names and the test whole left
+    /// out.
+    fn phases_in(record: &Path, test: &str) -> Vec<String> {
+        let written = std::fs::read_to_string(record.join("timeline.json")).expect("the timeline");
+        let read: serde_json::Value =
+            serde_json::from_str(&format!("{written}\n]")).expect("a JSON array once closed");
+        let events = read.as_array().expect("an array");
+        let track = events
+            .iter()
+            .find(|event| event["ph"] == "M" && event["args"]["name"] == test)
+            .map(|event| event["tid"].clone())
+            .expect("the test's track");
+        events
+            .iter()
+            .filter(|event| event["ph"] == "X" && event["tid"] == track)
+            .filter(|event| event["cat"] != "other" && event["cat"] != "route")
+            .map(|event| {
+                format!(
+                    "{}: {}",
+                    event["cat"].as_str().expect("a phase"),
+                    event["name"].as_str().expect("a name")
+                )
+            })
+            .collect()
+    }
+
+    /// A QMP of the test's own at `socket`, answering `connections`
+    /// connections one after another as QEMU does -- greeted, the
+    /// negotiation and one command each answered -- and what it was asked.
+    fn answering(socket: &Path, connections: usize) -> std::thread::JoinHandle<Vec<String>> {
+        let listener = std::os::unix::net::UnixListener::bind(socket).expect("a socket");
+        std::thread::spawn(move || {
+            let mut asked = Vec::new();
+            for _ in 0..connections {
+                let (stream, _) = listener.accept().expect("connected");
+                let mut writer = stream.try_clone().expect("cloned");
+                let mut reader = std::io::BufReader::new(stream);
+                writeln!(
+                    writer,
+                    r#"{{"QMP": {{"version": {{}}, "capabilities": []}}}}"#
+                )
+                .expect("greeted");
+                for _ in 0..2 {
+                    let mut line = String::new();
+                    reader.read_line(&mut line).expect("asked");
+                    asked.push(line.trim().to_owned());
+                    writeln!(writer, r#"{{"return": {{}}}}"#).expect("answered");
+                }
+            }
+            asked
+        })
+    }
+
+    #[test]
+    fn a_machine_s_start_waits_buttons_and_questions_are_its_test_s_phases() {
+        // Technique: state transition, through every way the harness
+        // drives a machine: prepared to start, waited for at a prompt and
+        // to its end, reset, powered off and asked again. Oracle: the
+        // record's phases (crate::evidence) in the order the machine went
+        // through them, and QMP's commands for its buttons.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let workspace = temporary.path().join("workspace");
+        std::fs::create_dir(&workspace).expect("made");
+        let record = temporary.path().join("record");
+        let test = "qemu::machine";
+        crate::evidence::begin_in(test, &workspace, &record, crate::evidence::Bounds::KEPT)
+            .expect("begun");
+        drop(prepared(&described(&workspace)));
+        let mut machine = ended_before_its_line(
+            &workspace,
+            "TESTD round 1 starts\nTESTD ok a \nTESTD summary 1 ok\nlogin: ",
+        );
+        let patience = crate::timeout::Timeout::Answer.duration();
+        assert!(
+            machine
+                .until_asked("login: ", &[], patience)
+                .ends_with("login: ")
+        );
+        assert!(
+            machine
+                .finished(patience)
+                .starts_with("TESTD round 1 starts")
+        );
+        let qemu = answering(&machine.qmp, 2);
+        machine.reset().expect("reset");
+        machine.power_off(patience).expect("powered off");
+        let qmp_capabilities = r#"{"execute":"qmp_capabilities"}"#;
+        assert_eq!(
+            qemu.join().expect("answered"),
+            [
+                qmp_capabilities,
+                r#"{"execute":"system_reset"}"#,
+                qmp_capabilities,
+                r#"{"execute":"system_powerdown"}"#
+            ]
+        );
+        // The daemon's side of its line: asked, it answers a round.
+        let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        machine.asked = Some(ours);
+        let serial = machine.serial.clone();
+        let daemon = std::thread::spawn(move || {
+            let mut asked = String::new();
+            std::io::BufReader::new(theirs)
+                .read_line(&mut asked)
+                .expect("asked");
+            let mut console = std::fs::OpenOptions::new()
+                .append(true)
+                .open(serial)
+                .expect("the console");
+            console
+                .write_all(b"\nTESTD round 2 starts\nTESTD summary 2 ok\n")
+                .expect("answered");
+            asked
+        });
+        assert_eq!(
+            machine.ask_again(patience),
+            "TESTD round 2 starts\nTESTD summary 2 ok\n"
+        );
+        assert_eq!(daemon.join().expect("asked"), "ask\n");
+        crate::evidence::end(true).expect("kept");
+        assert_eq!(
+            phases_in(&record, test),
+            [
+                "start: start 1 of the machine",
+                "start: start 1 of the machine",
+                "asked-inside: claims of start 1 of the machine",
+                "asked-inside: asked of the machine",
+                "shutdown: shutdown of the machine",
+                "asked-inside: ask told the daemon of the machine",
+            ]
+        );
+    }
+
+    #[test]
+    fn a_test_s_workspace_is_recorded_and_its_record_kept_when_it_passes() {
+        // Technique: example, the workspace a test takes. Oracle: the
+        // record's place (crate::evidence's, held to examples of each
+        // layout of Cargo's there), and the workspace's rule -- a passed
+        // test's directory taken away, its record kept.
+        let test = "qemu::tests::a_test_s_workspace_is_recorded_and_its_record_kept_when_it_passes";
+        let at = super::workspace();
+        let path = at.to_path_buf();
+        drop(at);
+        assert!(!path.exists(), "a passed test's workspace taken away");
+        let program = std::env::current_exe().expect("this program");
+        let (record, _) =
+            crate::evidence::placed(std::env::var_os(crate::evidence::RECORDS), &program, test)
+                .expect("placed");
+        assert!(
+            record.join("timeline.json").is_file(),
+            "{}",
+            record.display()
+        );
+        std::fs::remove_dir_all(&record).expect("taken away");
+    }
+
+    #[test]
+    fn a_record_that_cannot_be_kept_fails_a_passed_test_and_is_said_beside_a_failed_one() {
+        // Technique: fault injection, a record whose consoles' directory a
+        // file stands in the place of. Oracle: §6a, nothing silent -- a
+        // passed test fails for it, its workspace kept as a failed test's
+        // is; a failed test fails for its own reason.
+        let under = tempfile::tempdir().expect("a directory of the test's own");
+        let record = under.path().join("record");
+        let begun = |at: &Path| {
+            crate::evidence::begin_in("qemu::unkept", at, &record, crate::evidence::Bounds::KEPT)
+                .expect("begun");
+            std::fs::write(record.join("consoles"), "a file in its place").expect("written");
+        };
+        let kept = std::cell::RefCell::new(None);
+        // The cell is read only after the unwinding, which leaves nothing
+        // in it half written.
+        let passed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let at = super::workspace_in(under.path());
+            kept.replace(Some(at.to_path_buf()));
+            begun(&at);
+        }))
+        .expect_err("failed for its record");
+        let said = passed
+            .downcast_ref::<String>()
+            .map_or_default(String::clone);
+        assert!(
+            said.contains("the test's record could not be kept"),
+            "{said}"
+        );
+        let kept = kept.take().expect("its path");
+        assert!(kept.is_dir(), "kept as a failed test's");
+        let failed = std::panic::catch_unwind(|| {
+            let at = super::workspace_in(under.path());
+            begun(&at);
+            panic!("a claim did not hold");
+        })
+        .expect_err("failed");
+        assert_eq!(failed.downcast_ref::<&str>(), Some(&"a claim did not hold"));
     }
 
     #[test]

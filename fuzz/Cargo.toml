@@ -271,6 +271,9 @@ atomos-secret-service = { path = "../crates/atomos-secret-service" }
 # The secret a target hands what it reads, as the programs hold one
 # (`dial_pppoe`, `read_dns_answer`).
 atomos-secret = { path = "../crates/atomos-secret" }
+# A file as the secrets stage reads it, and the list of findings a test
+# holds on purpose (`scan_secrets`, decision 0059).
+atomos-secret-patterns = { path = "../crates/atomos-secret-patterns" }
 atomos-settings = { path = "../crates/atomos-settings" }
 # The settings daemon's readers: a backlight's files, the power service's
 # reply, logind's inhibitor words and a call on the session bus

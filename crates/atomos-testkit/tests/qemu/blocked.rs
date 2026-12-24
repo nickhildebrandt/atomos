@@ -94,8 +94,8 @@ fn booted_with(parts: &Parts, at: &std::path::Path, words: &[&str]) -> String {
 
 #[test]
 fn a_blocked_module_is_refused_by_the_kernel_by_its_name_and_loads_where_the_line_leaves_it_out() {
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
 
     // The image's line: every word that hardens the kernel, the
     // blocklist's among them.

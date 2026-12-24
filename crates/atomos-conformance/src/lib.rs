@@ -21,9 +21,11 @@
 //! one tree, each of one stage's set ([`Set`]); [`CHANGE_RULES`] every rule over a
 //! change, which reads the tree against its base and the day of the run. Each
 //! rule lives in a module, whose documentation says what it holds and why,
-//! and `docs/ci.md` says what each stage's rules hold. Beside them stand three
-//! checks the driver calls itself, being no rule over one tree: [`commits`],
-//! [`secret_scan`] and [`cryptography`].
+//! and `docs/ci.md` says what each stage's rules hold. Beside them stand two
+//! checks the driver calls itself, being no rule over one tree: [`commits`]
+//! and [`cryptography`]. The `secrets` stage's scan, which reads every version
+//! of a file the history since the base wrote, is `atomos-secret-patterns`', a
+//! crate of its own, since the test kit's records are withheld by it too.
 
 #![forbid(unsafe_code)]
 
@@ -75,7 +77,6 @@ pub mod quarantine;
 mod records;
 mod rustdoc;
 mod search;
-pub mod secret_scan;
 mod secrets;
 pub mod specification;
 mod starters;
