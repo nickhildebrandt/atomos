@@ -162,7 +162,9 @@ struct Fixture {
 impl Fixture {
     /// A repository whose list of tools is `tools`, its files staged: with
     /// the workspace and fuzz targets' project the deps fixture writes, which
-    /// the contract stage's job of the test targets asks cargo for.
+    /// the contract stage's job of the test targets asks cargo for, and the
+    /// character database and width table the lint stage's rule of \u{a7}6b
+    /// reads.
     fn new(tools: &str) -> Self {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let fixture = Self { directory };
@@ -215,6 +217,27 @@ impl Fixture {
         ] {
             fixture.write(path, text);
         }
+        // A character database of no line, and the width table it makes.
+        let database = atomos_conformance::character_database::FILES.map(|file| {
+            let header = if file == "emoji-data.txt" {
+                "# emoji-data.txt\n# Version: 18.0\n".to_owned()
+            } else {
+                format!("# {}-18.0.0.txt\n", file.trim_end_matches(".txt"))
+            };
+            fixture.write(
+                &format!(
+                    "{}{file}",
+                    atomos_conformance::character_database::DIRECTORY
+                ),
+                &header,
+            );
+            header
+        });
+        let table = atomos_conformance::character_database::generated(
+            database.each_ref().map(String::as_str),
+        )
+        .expect("a table");
+        fixture.write(atomos_conformance::character_database::TABLE, &table);
         // A repository first: the deps fixture writes its resolved features
         // with the driver, which asks Git for the repository's root.
         fixture.git(&["init", "-q"]);
@@ -959,6 +982,86 @@ fn the_repository_s_rules_fail_a_staged_file_that_breaks_them_and_an_index_with_
             "the rule (C-PROCESS-2, \u{a7}3 starters) read no file: none of crates/, fuzz/ is in \
              the index"
         ),
+        "{said:?}"
+    );
+}
+
+/// Verifies: REQ-OUT-4. Technique: scenario, fault injection (the
+/// Unicode Character Database's files fetched as published, one of them
+/// not, and no directory named). Oracle: reference (each file's SHA-256 as
+/// published computed apart), and specification (the exit codes of §10).
+#[test]
+fn the_unicode_task_takes_in_the_files_published_and_refuses_another() {
+    let fixture = Fixture::new(TOOLS);
+    let published = [
+        (
+            "DerivedGeneralCategory.txt",
+            "e7ad384f5372545c476607113ccfdfb571138c3afcf12cfe2b776d657127b355",
+        ),
+        (
+            "EastAsianWidth.txt",
+            "6f23975a40fff969436716226adb44cab06cf0d58b2f6843b98c5a717a3bf9a7",
+        ),
+        (
+            "emoji-data.txt",
+            "97a8e90c76e4f5524ea3169718cea2773d25704a346785454650a87a1c087d2b",
+        ),
+        (
+            "HangulSyllableType.txt",
+            "8cf21479e5697bf1728aef490837d6f4186ce60d2fe4e06dd2a18271211374f0",
+        ),
+        (
+            "DerivedCoreProperties.txt",
+            "118bc71874a665d9223ce7d5e5d4c0f87615bfcc274e562fe9e51c06fd315ee6",
+        ),
+    ];
+    let directory = atomos_conformance::character_database::DIRECTORY;
+    let fetched = fixture.directory.path().join("fetched");
+    std::fs::create_dir_all(&fetched).expect("made");
+    let mut record = String::new();
+    for (file, digest) in published {
+        let _ = writeln!(
+            record,
+            "{file}\thttps://www.unicode.org/Public/18.0.0/ucd/{file}\t{digest}\tstale"
+        );
+        std::fs::copy(
+            fixture.root().join(directory).join(file),
+            fetched.join(file),
+        )
+        .expect("fetched");
+    }
+    fixture.write(&format!("{directory}sources.tsv"), &record);
+    let fetched_path = fetched.to_str().expect("a UTF-8 path");
+    let said = fixture.xtask(&["unicode", fetched_path], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(
+        said.all()
+            .contains(&format!("written {directory}sources.tsv")),
+        "{said:?}"
+    );
+    let held = std::fs::read_to_string(fixture.root().join(directory).join("sources.tsv"))
+        .expect("the record");
+    assert!(
+        !held.contains("stale"),
+        "every held digest recorded: {held}"
+    );
+    std::fs::write(
+        fetched.join("EastAsianWidth.txt"),
+        "# EastAsianWidth-17.0.0.txt\n",
+    )
+    .expect("written");
+    let said = fixture.xtask(&["unicode", fetched_path], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains("EastAsianWidth.txt is not the file Unicode published"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["unicode"], &[]);
+    assert_eq!(said.code, Some(3), "{said:?}");
+    assert!(
+        said.all()
+            .contains("usage: cargo xtask unicode <directory>"),
         "{said:?}"
     );
 }

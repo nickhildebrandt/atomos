@@ -1,0 +1,16 @@
+# The files of the Unicode Character Database the width table of src/columns/table.rs is
+# generated from (archreview R26-9, REQ-OUT-4), Unicode 18.0.0's: each fetched by hand on
+# 2026-12-24 from where the second column says, its SHA-256 as published in the third, and
+# taken in by `cargo xtask unicode <directory>`, which checks each against that digest before
+# it writes the file as the tree holds it and records its SHA-256 as held in the fourth;
+# tests/sources.rs holds the files to the fourth. A file is held byte for byte as Unicode
+# publishes it, the two digests one, but for emoji-data.txt, whose comments after its lines'
+# data show each emoji with the joiners and variation selectors CONTRIBUTING section 1 keeps out
+# of the tree: they are removed with the white space before them
+# (atomos_conformance::character_database::held), the data and every comment line as published.
+# Tab-separated: the file, where Unicode publishes it, its SHA-256 as published, as held.
+DerivedCoreProperties.txt	https://www.unicode.org/Public/18.0.0/ucd/DerivedCoreProperties.txt	09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9	09c928886a178fcafd93c29e4bd59073a058e5a100b716d425cb563ab50f68c9
+DerivedGeneralCategory.txt	https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt	d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94	d6b151d2d40ee9b1876d26f417980f45ffae47b6055ccf7203cb31f07a030f94
+EastAsianWidth.txt	https://www.unicode.org/Public/18.0.0/ucd/EastAsianWidth.txt	a0cf29eacd00cfcaec4381c6b7c281685f18dbb4e7ff82b4076ccb342ca839aa	a0cf29eacd00cfcaec4381c6b7c281685f18dbb4e7ff82b4076ccb342ca839aa
+emoji-data.txt	https://www.unicode.org/Public/18.0.0/ucd/emoji/emoji-data.txt	80d00f8e616a0ef27fd6b8de3b758c06383b5d917e2977709578e68baf733bf1	d082a3a822c84aaaff863b2ef87416e51187a97d70908e00e39cdccda91fddac
+HangulSyllableType.txt	https://www.unicode.org/Public/18.0.0/ucd/HangulSyllableType.txt	0468ce5e735a6e3f0e9d12ec006410e86cedc515c34706704c756808a6cf740e	0468ce5e735a6e3f0e9d12ec006410e86cedc515c34706704c756808a6cf740e

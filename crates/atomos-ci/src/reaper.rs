@@ -235,8 +235,8 @@ fn reaped_all() -> bool {
 /// The process `pid`'s name, ID and command line, as the kernel says them
 /// (`/proc/<pid>/comm` and `cmdline`), so that the job that left it is
 /// found: `sleep (4242: sleep 600)`, its command line cut at [`LINE`]
-/// characters and without control characters; `? (4242)` where it ended
-/// before it was read.
+/// characters, which the display shows escaped as it shows every text;
+/// `? (4242)` where it ended before it was read.
 fn name_of(pid: Pid) -> String {
     let id = pid.as_raw_nonzero();
     let name = std::fs::read_to_string(format!("/proc/{id}/comm")).unwrap_or_default();
@@ -248,7 +248,6 @@ fn name_of(pid: Pid) -> String {
         .collect::<Vec<_>>()
         .join(" ")
         .chars()
-        .filter(|character| !character.is_control())
         .take(LINE)
         .collect();
     let name = if name.is_empty() { "?" } else { name };
@@ -352,7 +351,7 @@ mod tests {
             "{named}"
         );
         // A command line longer than is said, cut, and a control character
-        // in it left out.
+        // in it kept, which the display escapes as it escapes every text.
         let long = format!("a\x1b{}", "b".repeat(super::LINE));
         let mut child = atomos_testkit::run::command("/bin/sh")
             .args(["-c", "echo; read _", &long])
@@ -370,7 +369,7 @@ mod tests {
         let said = name_of(Pid::from_child(child.id()).expect("an ID"));
         drop(child.stdin.take());
         child.wait().expect("ended");
-        let line = format!("/bin/sh -c echo; read _ a{}", "b".repeat(super::LINE));
+        let line = format!("/bin/sh -c echo; read _ {long}");
         let cut: String = line.chars().take(super::LINE).collect();
         assert_eq!(said, format!("sh ({}: {cut})", child.id()));
         // Above every pid_max the kernel allows: no such process.

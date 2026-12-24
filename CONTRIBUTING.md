@@ -1356,6 +1356,7 @@ can test.
 | `atomos-jsonpath` | RFC 9535 JSONPath over a JSON value: a query read and held to its type system, the nodes it selects with their Normalized Paths within a bounded amount of work, and RFC 9485 I-Regexp matched in linear time |
 | `atomos-code-coverage` | Code coverage of the software a project brings: line, function, branch and condition counts by source file, read from LCOV's tracefile and V8's coverage, joined, and written as LCOV and as Cobertura's XML |
 | `atomos-output` | How every atomos tool shows what it does: the route, its steps, the log and the summary (§6b) |
+| `atomos-terminal-text` | Text as a terminal shows it: what others wrote, as its bytes, classified and escaped so that it cannot drive the terminal, and the columns every character takes, from a table generated from the Unicode Character Database |
 | `atomos-catalogue` | The shape of the catalogue of findings and the one severity (§6a, decision 0154): the leaf beneath atomos-output every diagnostic is said as an entry of |
 | `atomos-tui` | Everything an atomos tool asks a person: a secret, a confirmation, and the installer's screens (§6b) |
 | `atomos-https` | One HTTPS client over atomos-cryptography's TLS, with the machine's own trust store and no list of roots compiled in (Q-237): what `atomos-oci`, `atomos-dyndns`, `atomos-node`, `atomos-scan` and `atomos-forecasts` ask over |
@@ -2090,6 +2091,12 @@ inherited from the workspace, each by the crate it is:
   `atomos-version` (decision 0242). It runs on the target in a person's session; it shares
   nothing with `atomos-keyring` and `atomos-vault`, the root keyring kept
   apart.
+- `atomos-terminal-text` depends on nothing of this project: what of a
+  text a terminal must never be handed, its one escaped form and the
+  columns of every character are pure, a table generated from the Unicode
+  Character Database's files the crate holds (archreview R26-9), so that
+  every crate that shows another's text -- `atomos-output`, the planned
+  core commands' quoting -- shares one classification and one width.
 - `atomos-catalogue` depends on nothing of this project: the shape of an
   entry of the catalogue of findings and the one severity (decision 0154,
   roadmap M3.114), which `atomos-config` declares its entries in and
@@ -2100,8 +2107,9 @@ inherited from the workspace, each by the crate it is:
 - `atomos-output` depends on nothing of this project but
   `atomos-syscall-process`, the terminal's size, `atomos-error`, a leaf
   of nothing, which says a command's timeline that could not be written
-  whole (rule 39), and `atomos-catalogue`, the entries it says findings
-  by; `atomos-tui` on the first too,
+  whole (rule 39), `atomos-catalogue`, the entries it says findings by,
+  and `atomos-terminal-text`, through which it escapes and measures every
+  text it is handed; `atomos-tui` on the first too,
   the terminal's echo, on `atomos-syscall`, which reads a typed line a byte
   at a time, and on `atomos-secret`, a leaf on nothing of this project,
   whose `SecretBox` a typed secret is kept in, the one secret type of
@@ -3381,7 +3389,7 @@ and a test of it to compare every row with the source (class T).
     cryptography, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, migrate, migrate-simulator, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, test-image, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, http, jinja,
-    network-pppoe, output, provider-simulator, settings, template. A crate may
+    network-pppoe, output, provider-simulator, settings, template, terminal-text. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
     private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
     server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
@@ -4898,7 +4906,8 @@ warning does: a refusal is an entry of the same catalogue, of the kind
 ## §6b The command line speaks one way
 
 Four rules, set by the owner as fixed parts of this contract (2026-10-10),
-and the written standard of the `atomos` command line that completes them
+the fifth, how another's text is shown (archreview R26-9, 2026-12-24), and
+the written standard of the `atomos` command line that completes them
 (2026-12-13, 2026-12-16). They hold for **every** atomos tool and command —
 building an image, writing one to a disk, checking a settings file,
 installing a machine — not for one of them.
@@ -4950,6 +4959,43 @@ journal of the process, whose one file writes text on standard error where
 no journald listens (decision 0256), and answers on its command line
 through GApplication's own `print_literal`, which the session's terminal
 shows.
+
+### Another's text is shown escaped, and measured by one table
+
+**What another wrote reaches the terminal only escaped** (archreview R26-9). A
+program's output, a file's name, a peer's answer, a logged line's message and
+fields: `atomos-output` escapes every text it is handed where it enters -- a
+title, a step, a label, an outcome, a summary's cell, relayed output as its
+bytes, a logged field kept as typed data -- before it lays it out and colours
+it, never where it writes, so that nothing but the display's own colours and
+drawing acts on the terminal. What must never reach a terminal raw is one
+classification, `atomos-terminal-text`'s `Control` -- the C0 and C1 controls,
+DELETE, the bidirectional formatting characters -- with the bytes that are no
+part of well-formed UTF-8, and it is shown in one form, `Foreign::escaped`,
+injective and keeping line feeds; a value among others on a line is
+`Foreign::quoted`. A display path of its own -- a command quoting a name in
+another style -- builds on the same crate's pieces, and never filters or
+escapes by a rule of its own. atomos's own words pass the same escape: a
+note naming `C:\temp` shows `C:\\temp`, its backslash doubled because `\t`
+would read as a tab's escape -- and a backslash is doubled only where it
+would. The specification is `docs/specification/output.md` (REQ-OUT-1 to 5).
+
+**How wide a text is comes from one table**, `atomos-terminal-text`'s
+`columns` and `width`, generated from the Unicode Character Database of the
+tree's one Unicode version (decision 0205) by the rules glibc's `wcwidth(3)`
+follows, and never narrower than a terminal draws: no hand-written width
+table, and no second Unicode version. The database's files are taken in by
+`cargo xtask unicode <directory>` from where they were fetched by hand,
+checked against their published SHA-256 first; the table is written by
+`cargo xtask ci --fix`, never by hand.
+
+**Enforcement:** the lint stage's rule of this section
+(`atomos_conformance::character_database`) fails a width table that is not,
+byte for byte, what the files beside it make, and files that do not read or
+are of two versions; `atomos-terminal-text`'s tests hold every file to its
+recorded SHA-256, and the columns to glibc's table over every Unicode scalar
+value; `atomos-output`'s property test hands the display any bytes through
+every entry and finds nothing that acts.
 
 ### One switch for detail
 
@@ -7091,7 +7137,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file starting a transient unit and one naming its method (C-PROCESS-3, §3 transient units), no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, the screen lock no key switches off (the desktop's rulebook, R22.61), no conflict's marker (C-COMMIT-1, §9), the width table the Unicode Character Database's files make (C-UNICODE-1, §6b), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

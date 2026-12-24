@@ -141,4 +141,5 @@ pub mod task;
 pub mod times;
 pub mod toolchain;
 pub mod tools;
+pub mod unicode;
 pub mod verdict;

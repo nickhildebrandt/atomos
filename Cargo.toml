@@ -169,6 +169,7 @@ members = [
     "crates/atomos-syscall-process",
     "crates/atomos-frametrace",
     "crates/atomos-matching",
+    "crates/atomos-terminal-text",
     "crates/atomos-search",
     "crates/atomos-search-feed",
     "crates/atomos-portal",
@@ -533,6 +534,7 @@ atomos-login-client = { path = "crates/atomos-login-client", version = "0.1.0" }
 atomos-password-policy = { path = "crates/atomos-password-policy", version = "0.1.0" }
 atomos-matching = { path = "crates/atomos-matching", version = "0.1.0" }
 atomos-search = { path = "crates/atomos-search", version = "0.1.0" }
+atomos-terminal-text = { path = "crates/atomos-terminal-text", version = "0.1.0" }
 atomos-search-feed = { path = "crates/atomos-search-feed", version = "0.1.0" }
 atomos-modulekit = { path = "crates/atomos-modulekit", version = "0.1.0" }
 atomos-modules = { path = "crates/atomos-modules", version = "0.1.0" }
