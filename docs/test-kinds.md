@@ -251,3 +251,4 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-cbor | yes | yes | yes | yes |
 | atomos-security-documents | yes | yes | yes | yes |
 | atomos-recovery | yes | yes | yes | yes |
+| atomos-statistics | yes | yes | yes | no -- it reads no text and no bytes: its inputs are numbers, each refused where it is not finite, and its properties and simulations are its tests (decision 0343) |

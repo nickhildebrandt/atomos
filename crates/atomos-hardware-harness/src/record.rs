@@ -31,6 +31,11 @@ pub enum Verdict {
     Invalid,
     /// Measured and kept for the trend, with no bound to hold it to yet.
     Recorded,
+    /// Measured, and its samples decide its bound neither way at the
+    /// confidence it is held to: neither a pass nor a failure, but a run
+    /// to be made again, whose evidence `cargo xtask hardware` combines
+    /// with this one's (decision 0343).
+    Undecided,
 }
 
 impl Verdict {
@@ -43,6 +48,7 @@ impl Verdict {
             Self::Unmet => "unmet",
             Self::Invalid => "invalid",
             Self::Recorded => "recorded",
+            Self::Undecided => "undecided",
         }
     }
 }
@@ -166,14 +172,14 @@ impl Record {
 }
 
 /// What the program ends with, given the verdicts it said: 1 where a claim
-/// failed, else 75 (`EX_TEMPFAIL`) where one was invalid -- the run is to
-/// be made again -- else 0. An unmet claim is said and does not fail the
-/// run.
+/// failed, else 75 (`EX_TEMPFAIL`) where one was invalid or undecided --
+/// the run is to be made again -- else 0. An unmet claim is said and does
+/// not fail the run.
 #[must_use]
 pub fn status(verdicts: &[Verdict]) -> u8 {
     if verdicts.contains(&Verdict::Failed) {
         1
-    } else if verdicts.contains(&Verdict::Invalid) {
+    } else if verdicts.contains(&Verdict::Invalid) || verdicts.contains(&Verdict::Undecided) {
         75
     } else {
         0
@@ -212,6 +218,7 @@ mod tests {
             Verdict::Unmet,
             Verdict::Invalid,
             Verdict::Recorded,
+            Verdict::Undecided,
         ] {
             let written = serde_json::to_string(&verdict).expect("a word");
             assert_eq!(written, format!("\"{}\"", verdict.word()));
@@ -275,12 +282,16 @@ mod tests {
             0
         );
         assert_eq!(status(&[Verdict::Held, Verdict::Invalid]), 75);
+        assert_eq!(status(&[Verdict::Held, Verdict::Undecided]), 75);
+        assert_eq!(status(&[Verdict::Undecided, Verdict::Failed]), 1);
         assert_eq!(status(&[Verdict::Invalid, Verdict::Failed]), 1);
     }
 
     /// `cargo xtask hardware` reads records by its own copy of the format,
     /// held to `data/records.jsonl`:
-    /// lines the program wrote on the test laptop, one of each verdict. Each
+    /// lines the program wrote on the test laptop, one of each verdict --
+    /// but `undecided`'s, written by hand in this writer's form until the
+    /// laptop's next run of a latency claim writes one (stage 3). Each
     /// is one this writer writes byte for byte, of a claim the program asks,
     /// so the two copies of the format cannot part unnoticed.
     #[test]
@@ -304,7 +315,8 @@ mod tests {
                 Verdict::Failed,
                 Verdict::Unmet,
                 Verdict::Invalid,
-                Verdict::Recorded
+                Verdict::Recorded,
+                Verdict::Undecided
             ]
         );
     }

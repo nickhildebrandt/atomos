@@ -31,9 +31,11 @@
 //!   timeline (`ATOMOS_TIMINGS`, [`timeline`]): every step's time, summed by
 //!   phase.
 //! - **The verdict**, per scenario, on processor time: the shift between
-//!   the versions and its exact 99 % interval ([`statistics`]); slower
-//!   where the whole interval is above the scenario's least change (3 %,
-//!   10 % for a run of seconds). Processor time alone gates: on a shared
+//!   the versions and its exact 99 % interval
+//!   ([`atomos_statistics::compared`]); slower where the whole interval is
+//!   above the scenario's least change (3 %, 10 % for a run of seconds),
+//!   the same only where it lies wholly within it either way, and
+//!   undecided where it reaches past it. Processor time alone gates: on a shared
 //!   machine the wall time varies with the others' load far more than any
 //!   change resolves (measurement 0191), and is said beside it with its
 //!   own interval. A scenario slower is measured again, as many rounds
@@ -68,7 +70,6 @@ pub mod archive;
 pub mod host;
 pub mod operator;
 pub mod scenario;
-pub mod statistics;
 pub mod timeline;
 
 use std::fmt::Write as _;
@@ -78,10 +79,10 @@ use std::process::ExitCode;
 use std::time::Duration;
 
 use atomos_output::{Output, Summary};
+use atomos_statistics::{Level, Sample, Verdict, compared};
 
 use crate::process::{self, Program};
 use scenario::{Lock, Rounds, Scenario, Start};
-use statistics::{Verdict, compared, median_of};
 
 /// What `cargo xtask bench help` says.
 pub const USAGE: &str = "\
@@ -112,7 +113,7 @@ exit: 0 none slower, 1 slower in processor time twice or a candidate's run faile
 ";
 
 /// The confidence of every interval.
-pub const CONFIDENCE: f64 = 0.99;
+pub const CONFIDENCE: Level = Level::percent::<99>();
 
 /// The longest a run may take before it is ended and failed: an hour, as
 /// the effect stage gives an acceptance test it never measured.
@@ -122,7 +123,7 @@ const DEADLINE: Duration = Duration::from_secs(3600);
 /// versions take turns going first (A B, then B A), and an even count lets
 /// each go first as often, so that a load that rises or falls over the
 /// scenario weighs on both alike. From six -- five are the fewest that give
-/// 99 % ([`statistics`]), six the fewest even -- to fifty, the most whose
+/// 99 % ([`atomos_statistics::compared`]), six the fewest even -- to fifty, the most whose
 /// arrangements a `u128` counts (C(100, 50) is some 1e29) and the bench
 /// computes in a moment.
 const ROUNDS: std::ops::RangeInclusive<usize> = 6..=50;
@@ -1532,7 +1533,7 @@ fn judged(
             [0, 1].map(|index| runs[index].iter().map(of).collect::<Vec<f64>>());
         // None where a run took nought, which only a program that waits and
         // does nothing takes of the processor: said, not judged.
-        let shift = compared(&before, &candidate, CONFIDENCE);
+        let shift = compared(&before, &candidate, CONFIDENCE).ok();
         let verdict = shift.map(|shift| shift.verdict(scenario.least));
         // Accepted where the interval does not lie above the accepted
         // factor beyond the least change: the factor the list allows, and
@@ -1555,10 +1556,7 @@ fn judged(
             (true, _) => "held",
         };
         let word = verdict.map_or("unjudged", Verdict::word);
-        let (before_median, candidate_median) = (
-            median_of(&before).unwrap_or_default(),
-            median_of(&candidate).unwrap_or_default(),
-        );
+        let (before_median, candidate_median) = (median(&before), median(&candidate));
         let interval = shift.map_or(String::from("-\t-\t-\t-"), |shift| {
             format!(
                 "{:.4}\t{:.4}\t{:.4}\t{:.4}",
@@ -1602,15 +1600,21 @@ fn judged(
         format!(
             "others kept {:.1} threads busy (median; {:.1} to {:.1}), load average {:.1} at \
              the runs' starts",
-            median_of(&others).unwrap_or_default(),
+            median(&others),
             others.iter().copied().fold(f64::INFINITY, f64::min),
             others.iter().copied().fold(0.0, f64::max),
-            median_of(&loads).unwrap_or_default()
+            median(&loads)
         ),
     ]);
     phases_said(runs, &mut summary);
     output.summary(&summary);
     came
+}
+
+/// The median of `values`, as every measure is said
+/// ([`atomos_statistics::Sample::median`]): nought of none.
+fn median(values: &[f64]) -> f64 {
+    Sample::new(values).map_or(0.0, |sample| sample.median())
 }
 
 /// Each phase's median time for both versions, and the factor between
@@ -1645,13 +1649,13 @@ fn phases_said(runs: &[Vec<Measurement>; 2], summary: &mut Summary) {
                 .collect::<Vec<f64>>()
         });
         let factor = compared(&before, &candidate, CONFIDENCE).map_or_else(
-            || "-".to_owned(),
+            |_| "-".to_owned(),
             |shift| format!("\u{d7}{:.3}", shift.factor),
         );
         summary.row([
             name,
-            format!("{:.2} s", median_of(&before).unwrap_or_default()),
-            format!("{:.2} s", median_of(&candidate).unwrap_or_default()),
+            format!("{:.2} s", median(&before)),
+            format!("{:.2} s", median(&candidate)),
             factor,
         ]);
     }

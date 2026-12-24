@@ -207,6 +207,7 @@ workspace	atomos-shell-model 0.1.0	-
 workspace	atomos-signer 0.1.0	-
 workspace	atomos-sound-recorder 0.1.0	-
 workspace	atomos-sound-recorder-model 0.1.0	-
+workspace	atomos-statistics 0.1.0	-
 workspace	atomos-syscall 0.1.0	-
 workspace	atomos-syscall-process 0.1.0	-
 workspace	atomos-system-monitor 0.1.0	-
@@ -759,6 +760,7 @@ workspace-tests	atomos-shell-model 0.1.0	-
 workspace-tests	atomos-signer 0.1.0	-
 workspace-tests	atomos-sound-recorder 0.1.0	-
 workspace-tests	atomos-sound-recorder-model 0.1.0	-
+workspace-tests	atomos-statistics 0.1.0	-
 workspace-tests	atomos-syscall 0.1.0	-
 workspace-tests	atomos-syscall-process 0.1.0	-
 workspace-tests	atomos-system-monitor 0.1.0	-
