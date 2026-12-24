@@ -268,12 +268,12 @@ mod tests {
         )
         .expect("added");
         drop(writer);
-        // Waited for, never only looked at: a child another test forks
-        // meanwhile holds a copy of the writer, and the hang-up comes as
-        // that child ends -- at the latest when `forked` kills it, so as
-        // long as that.
+        // Waited for, never only looked at: a child another test starts
+        // meanwhile holds a copy of the writer from its fork until it
+        // executes its program, which closes it -- every descriptor here is
+        // closed on `exec` -- and the hang-up comes then.
         let mut events = Events::with_capacity(1);
-        let within = Timespec::from(crate::raw::process::FORKED_WITHIN);
+        let within = Timespec::from(atomos_testkit::timeout::Timeout::Answer.duration());
         assert_eq!(super::wait(&epoll, &mut events, Some(&within)), Ok(1));
         let told = events.iter().next().expect("one event");
         assert_eq!(

@@ -195,7 +195,7 @@ mod tests {
     #[test]
     fn a_file_is_no_terminal() {
         let file = std::fs::File::open("/proc/self/status").expect("a file");
-        let not = Errno::from_raw_os_error(libc::ENOTTY);
+        let not = Errno::NOTTY;
         assert_eq!(super::tcgetattr(&file).map(drop), Err(not));
         assert_eq!(super::tcgetwinsize(&file).map(drop), Err(not));
         let (side, _controller) = terminal();

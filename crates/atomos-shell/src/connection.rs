@@ -469,7 +469,7 @@ fn buffer(
 ) -> Result<WlBuffer, std::io::Error> {
     let memory = atomos_syscall::fs::memfd_create(
         "atomos-shell-caption",
-        atomos_syscall::fs::MemfdFlags::CLOEXEC,
+        atomos_syscall::fs::MemfdFlags::empty(),
     )
     .map_err(std::io::Error::from)?;
     let mut file = std::fs::File::from(memory);

@@ -249,7 +249,7 @@ fn the_program_with_a_socket_named_but_not_handed_says_so_and_ends() {
     let said = String::from_utf8_lossy(&out.stderr);
     assert!(
         said.starts_with(
-            "<3>atomos-settingsd: the daemon could not start: WAYLAND_SOCKET=wayland-0 names no socket"
+            "<3>atomos-settingsd: the daemon could not start: the compositor's connection (WAYLAND_SOCKET) could not be taken: WAYLAND_SOCKET=\"wayland-0\" names no descriptor a process is handed"
         ),
         "{said}"
     );

@@ -170,15 +170,16 @@ impl Handed {
 }
 
 /// The record among the descriptors handed back at the start, `inherited`
-/// as the one reader of `LISTEN_PID`, `LISTEN_FDS` and `LISTEN_FDNAMES`
-/// (`atomos_journal::notify::inherited`) took them. The descriptor named
-/// [`NAME`] is read and kept ([`Handed::read`]); any other is closed. Where
-/// they could not be taken and none was the record, that is said, and the
-/// start is a first one.
+/// as `atomos_syscall::io::take_inherited`, the one reader of `LISTEN_PID`,
+/// `LISTEN_FDS` and `LISTEN_FDNAMES`, took them, named as
+/// `atomos_journal::notify::inherited` says them from `LISTEN_FDNAMES` read
+/// before the take, which removes it. The descriptor named [`NAME`] is read
+/// and kept ([`Handed::read`]); any other is closed. Where they could not be
+/// taken and none was the record, that is said, and the start is a first
+/// one.
 ///
-/// The caller takes them, once: the taking is the whole process's, under a
-/// guard that refuses any other while one is under way and every one after
-/// one has taken them. This reads only what it is handed.
+/// The caller takes them, once, on the process's one thread: every taking
+/// after the first is refused. This reads only what it is handed.
 ///
 /// # Errors
 ///
@@ -326,7 +327,7 @@ impl Record {
 fn stored(socket: &str) -> Result<File, io::Error> {
     let file = File::from(atomos_syscall::fs::memfd_create(
         c"atomos-compositor-lock",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?);
     file.write_all_at(&[UNLOCKED], 0)?;
     atomos_syscall::fs::fcntl_add_seals(
@@ -347,7 +348,7 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use atomos_journal::notify::NotTaken;
-    use atomos_syscall_process::Errno;
+    use atomos_syscall::io::Inheritance;
     use proptest::prelude::*;
 
     use super::{Handed, LOCKED, NAME, Start, UNLOCKED, Unkept};
@@ -389,11 +390,12 @@ mod tests {
         );
     }
 
-    /// What could not be taken, its names `names`.
+    /// What could not be taken, its names `names`: descriptor 1002 was not
+    /// open.
     fn not_taken(names: &[&str]) -> NotTaken {
         NotTaken {
             names: names.iter().map(|name| (*name).to_owned()).collect(),
-            error: io::Error::from(Errno::BADF),
+            error: Inheritance::Closed { number: 1002 },
         }
     }
 
@@ -436,22 +438,20 @@ mod tests {
         let unkept =
             super::handed(Err(not_taken(&["other", NAME]))).expect_err("no session served");
         assert!(matches!(unkept, Unkept::Taken(_)), "{unkept:?}");
-        assert!(
-            atomos_error::said(&unkept).starts_with(
-                "the lock's record systemd handed back could not be taken; the session is not \
-                 served without it: the descriptors systemd handed in could not be taken: "
-            ),
-            "{}",
-            atomos_error::said(&unkept)
+        assert_eq!(
+            atomos_error::said(&unkept),
+            "the lock's record systemd handed back could not be taken; the session is not \
+             served without it: the descriptors systemd handed in could not be taken: \
+             descriptor 1002 is not open"
         );
         let handed = super::handed(Err(not_taken(&["other"]))).expect("a first start");
         assert_eq!(handed.start(), Start::First);
         assert!(handed.file.is_none());
         let (priority, line) = handed.said().expect("said");
         assert_eq!(priority, atomos_journal::Priority::Warning);
-        assert!(
-            line.starts_with("the descriptors systemd handed in could not be taken: "),
-            "{line}"
+        assert_eq!(
+            line,
+            "the descriptors systemd handed in could not be taken: descriptor 1002 is not open"
         );
     }
 

@@ -56,12 +56,11 @@ bitflags! {
         /// `EFD_NONBLOCK`: a read of a counter at nought answers
         /// [`Errno::AGAIN`] rather than waiting.
         const NONBLOCK = libc::EFD_NONBLOCK as u32;
-        /// `EFD_CLOEXEC`: closed when the process executes a program.
-        const CLOEXEC = libc::EFD_CLOEXEC as u32;
     }
 }
 
-/// `eventfd(2)`: a counter of 64 bits on a descriptor, starting at
+/// `eventfd(2)`: a counter of 64 bits on a descriptor -- closed when the process executes a program, whatever `flags` say
+/// (`EFD_CLOEXEC`) --, starting at
 /// `initial`. A write of eight bytes adds their number to it, in the
 /// machine's byte order; a read of eight answers it and sets it to nought;
 /// the descriptor is readable while it is not nought.
@@ -71,7 +70,7 @@ bitflags! {
 /// What the kernel answered: [`Errno::MFILE`] where the process has no
 /// descriptor left.
 pub fn eventfd(initial: u32, flags: EventfdFlags) -> Result<OwnedFd, Errno> {
-    raw::event::eventfd(initial, flags.bits().cast_signed())
+    raw::event::eventfd(initial, flags.bits().cast_signed() | libc::EFD_CLOEXEC)
 }
 
 /// One descriptor waited for, `struct pollfd`, borrowed for as long as the
@@ -136,11 +135,7 @@ mod tests {
     fn an_eventfd_counts_what_is_written_and_is_ready_until_it_is_read() {
         use std::io::{Read as _, Write as _};
 
-        let counter = super::eventfd(
-            2,
-            super::EventfdFlags::NONBLOCK | super::EventfdFlags::CLOEXEC,
-        )
-        .expect("an eventfd");
+        let counter = super::eventfd(2, super::EventfdFlags::NONBLOCK).expect("an eventfd");
         let mut file = std::fs::File::from(counter);
         let none = Timespec {
             tv_sec: 0,
