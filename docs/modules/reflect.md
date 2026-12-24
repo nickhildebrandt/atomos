@@ -54,9 +54,9 @@ What the build writes for it, where anything is reflected:
   `/usr/lib/atomos/atomos-reflect <mdns|ssdp> /usr/lib/atomos/reflect/table.json`.
 
 The program is one atomos ships beside the `atomos` binary in a release, or
-named with `atomos build --reflect` ([the CLI](../../manual/src/reference/commands.md)); the build puts it
-into the image where this module writes its units, and refuses a build that
-needs it and was handed none.
+in the directory `atomos build --programs` names ([the CLI](../../manual/src/reference/commands.md)); the
+build puts it into the image where this module writes its units, and refuses
+a build that needs it and was handed none.
 
 ## Parameters
 

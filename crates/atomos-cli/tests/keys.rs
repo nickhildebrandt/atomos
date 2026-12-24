@@ -99,16 +99,18 @@ fn a_build_without_the_machine_s_pcr_policy_key_is_refused_and_makes_none() {
     )
     .expect("a machine");
     atomos_config::recommended::write(&at).expect("its choices written");
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins(
+        &at,
+        &["atomos-init", "atomos-time", "atomos-setup", "atomos-power"],
+    );
     let keys = at.join("atomos.project.keys/gw");
     common::signing_keys(&keys);
     let policy = keys.join("pcr-policy.key");
     std::fs::remove_file(&policy).expect("lost");
     let build = |more: &[&str]| {
-        let mut arguments = vec!["build".to_owned()];
-        arguments.extend(more.iter().map(|more| (*more).to_owned()));
-        arguments.extend(common::released::stood_in("build", "program", &[]));
-        arguments.extend(["--cache".to_owned(), "cache".to_owned()]);
+        let mut arguments = vec!["build"];
+        arguments.extend_from_slice(more);
+        arguments.extend(["--programs", programs.as_str(), "--cache", "cache"]);
         run(&at, &arguments, &[])
     };
     let (ok, said) = build(&["gw.atomos.yaml"]);
