@@ -133,6 +133,12 @@ impl Protocol for Primary {
         source.cancelled();
     }
 
+    /// `cancelled`: the protocol's one word for a source that is no
+    /// longer valid, in its one version.
+    fn refused(source: &ZwpPrimarySelectionSourceV1) {
+        source.cancelled();
+    }
+
     fn offers(source: &ZwpPrimarySelectionSourceV1, mime_type: &str) -> bool {
         source
             .data::<PrimarySourceData>()
