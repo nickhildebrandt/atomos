@@ -13,24 +13,52 @@
 //! full-tunnel VPN takes every route would ask the tunnel, which carries no
 //! multicast; one docked, on Ethernet and Wi-Fi, would ask one of its two
 //! networks; and a network of IPv6 alone would never be asked. So every
-//! query is sent once out of each card that is up, running and carries
-//! multicast, but the loopback -- the list the kernel gives at the start of
-//! the browse, of the browse's network namespace -- to [`MULTICAST`] by
-//! IPv4 and to [`MULTICAST_V6`] by IPv6, each out of its card
+//! query is sent once out of each card of the browse's network namespace
+//! that carries multicast to a network and transmits -- a frame sent out
+//! of it leaves it, as the one rule of atomos says
+//! ([`atomos_netlink::route::KernelLink::transmits`]) --, to [`MULTICAST`]
+//! by IPv4 and to [`MULTICAST_V6`] by IPv6, each out of its card
 //! (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`) and with the hop limit RFC
-//! 6762 section 11 asks of every mDNS packet. A send that fails on one card
-//! or for one family -- a card without an address of the family, one gone
-//! since the list was read -- is passed over and counted
-//! ([`Found::unsent`]); a query that reached no card at all ends the browse
-//! ([`Unasked::Unsent`]). [`Browse::to`] asks one address instead, and
-//! [`Browse::on`] the groups out of some cards alone, at a port of a test's
-//! choosing.
+//! 6762 section 11 asks of every mDNS packet.
+//!
+//! **A card that comes up is asked when it can be.** The kernel lists the
+//! cards at the start of the browse and announces each change of one after
+//! it, on a route netlink socket the browse joins before it lists them. A
+//! card just brought up -- up, its carrier on -- has no queue its frames
+//! leave by until the kernel's link watch has written its state, and says
+//! `IFF_RUNNING` before that: a query sent out of it then is dropped, and
+//! its send succeeds. So a card is asked once it transmits, at the start or
+//! whenever an announcement says it came to, within the browse's window:
+//! every question the browse has asked, asked out of it in turn. The link
+//! watch writes a card's state before it gives the card its queue, both
+//! under the routing lock, which a browse -- without `CAP_NET_ADMIN` --
+//! cannot take to wait them out; a listing read between the two says a
+//! card transmits whose queue is still to come. The kernel announces the
+//! card only once it has its queue, so a card is asked once more when the
+//! first announcement of it read after it was asked says it transmits:
+//! once, not on every announcement, a query asked twice being harmless
+//! (RFC 6762 section 5.2). While a card is coming up
+//! ([`atomos_netlink::route::KernelLink::coming_up`]) the browse does not
+//! end for quiet, and where no card transmits yet but one is coming up, it
+//! waits for that one rather than end unasked; where none came to transmit
+//! by the end of its window, it says so ([`Unasked::Unready`]).
+//!
+//! A send that fails on one card or for one family -- a card without an
+//! address of the family, one gone since the list was read -- is passed
+//! over and counted ([`Found::unsent`]); a query that reached none of the
+//! cards it was sent out of ends the browse ([`Unasked::Unsent`]), unless
+//! it was a card's that came later and others were asked. [`Browse::to`]
+//! asks one address instead, and [`Browse::on`] the groups out of some
+//! cards alone, at a port of a test's choosing: neither lists or watches a
+//! card.
 //!
 //! Nothing listens before or after: the browse's two sockets, one of IPv4
 //! and one of IPv6 where the machine has IPv6, each on an ephemeral port
 //! of its own, join no group, are made for the browse and closed when
-//! [`Browse::run`] returns (SC-2). They do not wait for a receive: the
-//! browse waits for either by poll(2), until its next deadline, a signal
+//! [`Browse::run`] returns (SC-2); so are its two route netlink sockets,
+//! one asking the kernel for its cards and one hearing its announcements of
+//! them, which reach nothing beyond the machine. None waits for a receive:
+//! the browse waits for any by poll(2), until its next deadline, a signal
 //! never ending the wait sooner. Every bound of SC-15 is held here: at most
 //! [`INSTANCES_KEPT`] instances, a TXT record of at most [`text::LONGEST`]
 //! bytes (one longer refuses its instance), at most [`QUERIES_A_SECOND`]
@@ -59,7 +87,7 @@ use std::collections::btree_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::io::ErrorKind;
 use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV4, SocketAddrV6, UdpSocket};
-use std::os::fd::AsFd;
+use std::os::fd::OwnedFd;
 use std::sync::{Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 
@@ -68,13 +96,14 @@ use atomos_dns::message::{
     CLASS_IN, Data, Flag, Message, Question, TYPE_A, TYPE_AAAA, TYPE_PTR, TYPE_SRV, TYPE_TXT,
 };
 use atomos_dns::name::Name;
+use atomos_netlink::route::{self, KernelLink, LINK_ANNOUNCEMENTS};
+use atomos_netlink::{Answer, Heard, LinkMessage, Requests, RouteNetlinkMessage};
 use atomos_syscall::event::{self, PollFd, PollFlags};
 use atomos_syscall::fs::{self, OFlags};
-use atomos_syscall::net::netdevice;
-use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
+use atomos_syscall::net::netlink::{self, SocketAddrNetlink};
+use atomos_syscall::net::{self, AddressFamily, RecvFlags, SocketType, Waiting, sockopt};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags};
 
 use crate::message;
 use crate::text::{self, Text};
@@ -122,6 +151,9 @@ const PACE: Duration = Duration::from_secs(1);
 /// The hop limit of a query, as RFC 6762 section 11 asks of every mDNS
 /// packet.
 const HOP_LIMIT: u32 = 255;
+/// The most the kernel puts in one datagram of a dump (`netlink_dump`,
+/// `SKB_WITH_OVERHEAD(32768)`).
+const DUMP_DATAGRAM: usize = 32 * 1024;
 
 /// The queries every browse of this process has sent in the last
 /// [`PACE`]: the scan service browses once for each caller, and the bound
@@ -179,10 +211,16 @@ pub enum Unasked {
         /// What the kernel said.
         source: std::io::Error,
     },
-    /// No card is up, running and carries multicast, but the loopback:
-    /// there is no network to ask.
-    #[error("no network card that carries multicast is up")]
+    /// No card that carries multicast to a network transmits, and none is
+    /// coming up -- at the start, or by the end of the window, where none
+    /// came to transmit: there is no network to ask.
+    #[error("no network: no card carries multicast to one")]
     Unreachable,
+    /// No card that carries multicast to a network came to transmit within
+    /// the window, and one is still coming up: the network is not ready
+    /// yet.
+    #[error("the network is not ready yet: a card is still coming up")]
+    Unready,
     /// No randomness for a query's identifier.
     #[error("no identifier could be drawn for a query")]
     Unavailable {
@@ -213,6 +251,18 @@ pub enum Unasked {
     },
 }
 
+impl Unasked {
+    /// The cards not listed, for what the kernel said.
+    fn unlisted(source: std::io::Error) -> Self {
+        Self::Unlisted { source }
+    }
+
+    /// No answer received, for what the kernel said.
+    fn unheard(source: std::io::Error) -> Self {
+        Self::Unheard { source }
+    }
+}
+
 /// A browse for the instances of some services.
 #[derive(Debug, Clone)]
 pub struct Browse {
@@ -225,8 +275,8 @@ pub struct Browse {
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Asked {
     /// The mDNS groups, at `port`, out of the cards of `interfaces` by
-    /// index -- of every card that is up, running and carries multicast,
-    /// but the loopback, where it names none.
+    /// index -- of every card that carries multicast to a network and
+    /// transmits, as it comes to, where it names none.
     Groups {
         interfaces: Option<Vec<u32>>,
         port: u16,
@@ -241,6 +291,17 @@ enum Asked {
 struct Destination {
     address: SocketAddr,
     interface: Option<u32>,
+}
+
+/// A query to send: its questions, where each datagram of it goes, and
+/// whether those were every place the browse asked when it was made -- a
+/// query that reaches none of them ends the browse; one of a card that came
+/// later and reaches nothing is passed over, the others asked.
+#[derive(Debug, Clone, PartialEq, Eq)]
+struct Pending {
+    questions: Vec<Question>,
+    to: Vec<Destination>,
+    everywhere: bool,
 }
 
 /// A query on its way to every destination, one at a time as the pace
@@ -320,68 +381,62 @@ impl Browse {
     /// # Errors
     ///
     /// [`Unasked`] where the sockets could not be made or the cards listed,
-    /// no card can be asked, no identifier drawn, a query not written or
-    /// sent anywhere, or a socket failed while the browse waited.
+    /// no card can be asked -- none there, or none come to transmit within
+    /// the window while one is still coming up --, no identifier drawn, a
+    /// query not written or sent anywhere, or a socket failed while the
+    /// browse waited.
     pub fn run(&self) -> Result<Found, Unasked> {
         let sockets = Sockets::made().map_err(|source| Unasked::Unbound { source })?;
-        let destinations = self.destinations(|| multicasting(&sockets.four))?;
-        if destinations.is_empty() {
+        let mut watching = match self.asked {
+            Asked::Groups {
+                interfaces: None,
+                port,
+            } => Some(Watching::started(port)?),
+            _ => None,
+        };
+        let listed = watching.as_ref().map_or_else(Vec::new, |watching| {
+            watching.joined.asked_on.iter().copied().collect()
+        });
+        let destinations = self.destinations(&listed);
+        if destinations.is_empty() && !watching.as_ref().is_some_and(|watching| watching.coming) {
             return Err(Unasked::Unreachable);
         }
         let deadline = Instant::now() + self.window;
-        let mut asking = Asking::new(&self.services);
+        let mut asking = Asking::new(&self.services, &destinations);
         let mut outgoing: Option<Outgoing> = None;
         let mut unsent = 0;
         let mut datagram = vec![0; LONGEST_DATAGRAM + 1];
         loop {
             let now = Instant::now();
-            if now >= deadline || asking.ended(now) {
+            let quiet =
+                asking.quiet_from(watching.as_ref().is_some_and(|watching| watching.coming));
+            if now >= deadline || quiet.is_some_and(|at| now >= at) {
                 break;
             }
-            let mut wake = asking.quiet_from().map_or(deadline, |at| at.min(deadline));
-            if let Some(batch) = asking.pending.front() {
+            let mut wake = quiet.map_or(deadline, |at| at.min(deadline));
+            if !asking.pending.is_empty() {
                 match pace().claimed(now) {
                     None => {
-                        let mut query = if let Some(query) = outgoing.take() {
-                            query
-                        } else {
-                            let id = identifier(&asking.sent, random::public_array::<2>)?;
-                            asking.sent.insert(id);
-                            Outgoing {
-                                bytes: message::query(id, batch)?,
-                                next: 0,
-                                reached: false,
-                                failure: None,
-                            }
-                        };
-                        match sockets.sent(&query.bytes, destinations[query.next]) {
-                            Ok(()) => query.reached = true,
-                            Err(error) => {
-                                unsent += 1;
-                                query.failure = Some(error);
-                            }
-                        }
-                        query.next += 1;
-                        if query.next < destinations.len() {
-                            outgoing = Some(query);
-                        } else if !query.reached
-                            && let Some(source) = query.failure
-                        {
-                            return Err(Unasked::Unsent { source });
-                        } else {
-                            asking.pending.pop_front();
-                        }
+                        unsent += sent_on(&sockets, &mut asking, &mut outgoing)?;
                         continue;
                     }
                     Some(at) => wake = wake.min(at),
                 }
             }
             sockets
-                .waited(wake)
-                .map_err(|source| Unasked::Unheard { source })?;
+                .waited(
+                    wake,
+                    watching
+                        .as_ref()
+                        .map(|watching| &watching.cards.announcements),
+                )
+                .map_err(Unasked::unheard)?;
+            if let Some(watching) = watching.as_mut() {
+                watching.heard(&mut asking)?;
+            }
             for socket in sockets.listening() {
                 if let Some((length, from)) =
-                    received(socket, &mut datagram).map_err(|source| Unasked::Unheard { source })?
+                    received(socket, &mut datagram).map_err(Unasked::unheard)?
                 {
                     match self.answer(&datagram[..length], from, &asking) {
                         Some(message) => asking.heard(&message, Instant::now()),
@@ -390,53 +445,41 @@ impl Browse {
                 }
             }
         }
-        Ok(Found {
-            instances: asking.said.instances(),
-            passed_over: asking.passed_over,
-            unsent,
-        })
+        ended(
+            Found {
+                instances: asking.said.instances(),
+                passed_over: asking.passed_over,
+                unsent,
+            },
+            !asking.destinations.is_empty(),
+            watching.as_ref().is_some_and(|watching| watching.coming),
+        )
     }
 
     /// Where each query goes: the one address asked; or each group, IPv4's
     /// and IPv6's, out of each card asked on -- those named, or those
-    /// `listed` says, [`Unasked::Unlisted`] where it could not say.
-    fn destinations(
-        &self,
-        listed: impl FnOnce() -> Result<Vec<u32>, Errno>,
-    ) -> Result<Vec<Destination>, Unasked> {
+    /// `listed`.
+    fn destinations(&self, listed: &[u32]) -> Vec<Destination> {
         let (interfaces, port) = match &self.asked {
             Asked::Alone(address) => {
-                return Ok(vec![Destination {
+                return vec![Destination {
                     address: *address,
                     interface: None,
-                }]);
+                }];
             }
             Asked::Groups {
                 interfaces: Some(named),
                 port,
-            } => (named.clone(), *port),
+            } => (named.as_slice(), *port),
             Asked::Groups {
                 interfaces: None,
                 port,
-            } => {
-                let listed = listed().map_err(|source| Unasked::Unlisted {
-                    source: source.into(),
-                })?;
-                (listed, *port)
-            }
+            } => (listed, *port),
         };
-        Ok(interfaces
-            .into_iter()
-            .flat_map(|interface| {
-                [MULTICAST, MULTICAST_V6].map(|mut group| {
-                    group.set_port(port);
-                    Destination {
-                        address: group,
-                        interface: Some(interface),
-                    }
-                })
-            })
-            .collect())
+        interfaces
+            .iter()
+            .flat_map(|interface| out_of(*interface, port))
+            .collect()
     }
 
     /// The message `datagram` from `from` is, where it is an answer to take:
@@ -505,13 +548,19 @@ impl Sockets {
             .collect()
     }
 
-    /// The sockets waited for until a datagram is on one, or `until` has
-    /// passed, a signal never ending the wait sooner.
-    fn waited(&self, until: Instant) -> Result<(), std::io::Error> {
+    /// The sockets waited for -- and `announcements`, where the browse
+    /// hears the kernel's of its cards -- until a datagram is on one, or
+    /// `until` has passed, a signal never ending the wait sooner.
+    fn waited(
+        &self,
+        until: Instant,
+        announcements: Option<&OwnedFd>,
+    ) -> Result<(), std::io::Error> {
         let sockets = self.listening();
         let mut waited: Vec<PollFd<'_>> = sockets
             .iter()
             .map(|socket| PollFd::new(*socket, PollFlags::IN))
+            .chain(announcements.map(|socket| PollFd::new(socket, PollFlags::IN)))
             .collect();
         waited_out(until, |left| {
             event::poll(&mut waited, Some(&timespec(left)))
@@ -538,22 +587,312 @@ fn bound(family: AddressFamily) -> Result<UdpSocket, Errno> {
     Ok(UdpSocket::from(socket))
 }
 
-/// The cards a browse asks on, by index: each that is up, running and
-/// carries multicast, but a loopback, which reaches only this machine. A
-/// full-tunnel VPN's card carries no multicast -- it has no
-/// `IFF_MULTICAST` -- and a card gone between the list and its flags is
-/// passed over.
-fn multicasting(socket: &impl AsFd) -> Result<Vec<u32>, Errno> {
-    let wanted = InterfaceFlags::UP | InterfaceFlags::RUNNING | InterfaceFlags::MULTICAST;
-    Ok(netdevice::interfaces()?
-        .into_iter()
-        .filter(|interface| {
-            interface_flags(socket, &interface.name).is_ok_and(|flags| {
-                flags.contains(wanted) && !flags.contains(InterfaceFlags::LOOPBACK)
-            })
+/// One datagram of the query at the front of `asking`'s sent to its next
+/// destination, the query begun in `outgoing` where none is under way:
+/// how many datagrams could not be sent, nought or one. A query is done
+/// once each of its destinations was tried, and leaves the queue.
+///
+/// # Errors
+///
+/// [`Unasked`] where no identifier could be drawn or the query written,
+/// or where a query sent everywhere the browse asked reached none of it.
+fn sent_on(
+    sockets: &Sockets,
+    asking: &mut Asking,
+    outgoing: &mut Option<Outgoing>,
+) -> Result<usize, Unasked> {
+    let Some(query) = asking.pending.front() else {
+        return Ok(0);
+    };
+    let mut sending = if let Some(sending) = outgoing.take() {
+        sending
+    } else {
+        let id = identifier(&asking.sent, random::public_array::<2>)?;
+        asking.sent.insert(id);
+        Outgoing {
+            bytes: message::query(id, &query.questions)?,
+            next: 0,
+            reached: false,
+            failure: None,
+        }
+    };
+    let unsent = match sockets.sent(&sending.bytes, query.to[sending.next]) {
+        Ok(()) => {
+            sending.reached = true;
+            0
+        }
+        Err(error) => {
+            sending.failure = Some(error);
+            1
+        }
+    };
+    sending.next += 1;
+    if sending.next < query.to.len() {
+        *outgoing = Some(sending);
+    } else if query.everywhere
+        && !sending.reached
+        && let Some(source) = sending.failure
+    {
+        return Err(Unasked::Unsent { source });
+    } else {
+        asking.pending.pop_front();
+    }
+    Ok(unsent)
+}
+
+/// The cards of a browse of every card, watched while it runs: the kernel
+/// asked and heard ([`Cards`]), the port the groups are asked at, each card
+/// asked on so far, and whether one is coming up.
+#[derive(Debug)]
+struct Watching {
+    cards: Cards,
+    port: u16,
+    joined: Joined,
+    coming: bool,
+}
+
+impl Watching {
+    /// The cards watched from the start of a browse at `port`, and listed:
+    /// those that transmit are the first asked on.
+    fn started(port: u16) -> Result<Self, Unasked> {
+        let mut cards = Cards::watched().map_err(Unasked::unlisted)?;
+        let listed = cards.listed().map_err(Unasked::unlisted)?;
+        let mut joined = Joined::default();
+        joined.listed(&listed.ready);
+        Ok(Self {
+            cards,
+            port,
+            joined,
+            coming: listed.coming,
         })
-        .map(|interface| interface.index)
-        .collect())
+    }
+
+    /// What the kernel announced since the last wait, read: each card asked
+    /// on whose first announcement since says it transmits asked once
+    /// more; and where it announced anything, the cards listed again, and
+    /// each that came to transmit joined to where `asking`'s queries go.
+    fn heard(&mut self, asking: &mut Asking) -> Result<(), Unasked> {
+        let announced = self.cards.announced();
+        if !announced.came {
+            return Ok(());
+        }
+        for index in self.joined.announced(&announced.links) {
+            asking.again(&out_of(index, self.port));
+        }
+        let listed = relisted(self.cards.listed(), self.coming)?;
+        self.coming = listed.coming;
+        for index in self.joined.listed(&listed.ready) {
+            asking.joined(&out_of(index, self.port));
+        }
+        Ok(())
+    }
+}
+
+/// The cards a browse of every card asks on, by index, and those of them
+/// whose first announcement since they were asked is still to be read.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Joined {
+    asked_on: BTreeSet<u32>,
+    unannounced: BTreeSet<u32>,
+}
+
+impl Joined {
+    /// Of the cards a listing says are `ready`, those not asked on before:
+    /// asked on from now, their first announcement awaited.
+    fn listed(&mut self, ready: &[u32]) -> Vec<u32> {
+        let mut new = Vec::new();
+        for &index in ready {
+            if self.asked_on.insert(index) {
+                self.unannounced.insert(index);
+                new.push(index);
+            }
+        }
+        new
+    }
+
+    /// Of the cards the kernel announced as `links` say them, those asked
+    /// on whose first announcement since this is, and says they transmit:
+    /// to be asked once more, their queue now given. Any later announcement
+    /// of them asks nothing.
+    fn announced(&mut self, links: &[KernelLink]) -> Vec<u32> {
+        let mut again = Vec::new();
+        for link in links {
+            if self.unannounced.remove(&link.index) && link.multicast && link.transmits() {
+                again.push(link.index);
+            }
+        }
+        again
+    }
+}
+
+/// How a browse ends once its window passed or it fell quiet: with what it
+/// `found`, where it was asked anywhere (`asked`); where it was asked
+/// nowhere, the network not ready yet where a card is still `coming` up,
+/// and none there otherwise.
+fn ended(found: Found, asked: bool, coming: bool) -> Result<Found, Unasked> {
+    match (asked, coming) {
+        (true, _) => Ok(found),
+        (false, true) => Err(Unasked::Unready),
+        (false, false) => Err(Unasked::Unreachable),
+    }
+}
+
+/// A listing of the cards while a browse runs, as the browse takes it: the
+/// cards it says; where the kernel changed them during every dump of it --
+/// a storm, whose announcements, queued while it was dumped, list them
+/// again at the next wait -- no card new, and one still `coming` up where
+/// one was, the browse going on with the cards it asks on meanwhile
+/// ([`atomos_netlink::DUMPS`]); and its end where the kernel could not be
+/// asked.
+fn relisted(listing: Result<Listed, std::io::Error>, coming: bool) -> Result<Listed, Unasked> {
+    match listing {
+        Ok(listed) => Ok(listed),
+        Err(storm)
+            if storm.get_ref().is_some_and(
+                <dyn std::error::Error + Send + Sync>::is::<atomos_netlink::Interrupted>,
+            ) =>
+        {
+            Ok(Listed {
+                ready: Vec::new(),
+                coming,
+            })
+        }
+        Err(source) => Err(Unasked::unlisted(source)),
+    }
+}
+
+/// Where a query goes out of the card `interface`: each group, IPv4's and
+/// IPv6's, at `port`.
+fn out_of(interface: u32, port: u16) -> Vec<Destination> {
+    [MULTICAST, MULTICAST_V6]
+        .map(|mut group| {
+            group.set_port(port);
+            Destination {
+                address: group,
+                interface: Some(interface),
+            }
+        })
+        .to_vec()
+}
+
+/// The cards of the browse's network namespace, as the kernel says them:
+/// a route netlink socket that asks for them, and one that hears the
+/// kernel's announcements of their changes, joined before the first ask so
+/// that no change falls between the two.
+#[derive(Debug)]
+struct Cards {
+    /// The kernel's announcements of links, read without a wait.
+    announcements: OwnedFd,
+    /// Where the cards are asked for.
+    kernel: OwnedFd,
+    /// The asks' numbers.
+    requests: Requests,
+    /// What one datagram of either socket is read into.
+    datagram: Vec<u8>,
+}
+
+/// What the kernel announced since its announcements were last read:
+/// whether anything came -- a datagram, or the word that some were lost --
+/// and each link it announced, as it said it.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Announced {
+    came: bool,
+    links: Vec<KernelLink>,
+}
+
+/// What a listing of the cards says: those a browse asks on, by index --
+/// each that carries multicast to a network and transmits -- and whether
+/// one that carries multicast is coming up.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Listed {
+    ready: Vec<u32>,
+    coming: bool,
+}
+
+impl Listed {
+    /// What `links` say.
+    fn of(links: &[KernelLink]) -> Self {
+        Self {
+            ready: links
+                .iter()
+                .filter(|link| link.multicast && link.transmits())
+                .map(|link| link.index)
+                .collect(),
+            coming: links.iter().any(|link| link.multicast && link.coming_up()),
+        }
+    }
+}
+
+impl Cards {
+    /// The two sockets, the announcements of links joined.
+    fn watched() -> Result<Self, std::io::Error> {
+        let announcements = netlink::socket(netlink::ROUTE, Waiting::Returns)?;
+        net::bind(
+            &announcements,
+            &SocketAddrNetlink::new(0, LINK_ANNOUNCEMENTS),
+        )?;
+        Ok(Self {
+            announcements,
+            kernel: netlink::socket(netlink::ROUTE, Waiting::Blocks)?,
+            requests: Requests::default(),
+            datagram: vec![0; DUMP_DATAGRAM],
+        })
+    }
+
+    /// The cards as the kernel says them now, asked again where it changed
+    /// them while it said them ([`atomos_netlink::redumped`]).
+    fn listed(&mut self) -> Result<Listed, std::io::Error> {
+        let links = atomos_netlink::redumped(|| self.dumped())?;
+        Ok(Listed::of(&links))
+    }
+
+    /// One dump of every link, and the answer it was read by. The kernel
+    /// queues the first part of a dump within the `sendto` that asks for it
+    /// and each further part within the receive before it, so no receive
+    /// waits for more than the kernel queued.
+    fn dumped(&mut self) -> Result<(Vec<KernelLink>, Answer), std::io::Error> {
+        let request = self.requests.framed(
+            RouteNetlinkMessage::GetLink(LinkMessage::default()),
+            netlink_packet_core::NLM_F_DUMP,
+        );
+        net::sendto(&self.kernel, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
+        let mut answer = request.answer();
+        let mut links = Vec::new();
+        loop {
+            let (length, _) = net::recv(&self.kernel, &mut self.datagram, RecvFlags::empty())?;
+            let heard = answer
+                .read(&self.datagram[..length], |message| {
+                    links.extend(route::link_in(&message));
+                })
+                .map_err(std::io::Error::from)?;
+            if heard != Heard::Continues {
+                return Ok((links, answer));
+            }
+        }
+    }
+
+    /// What the kernel announced since this was last asked: every
+    /// announcement waiting read away, each a reason to list the cards
+    /// again, and the links it says. One that cannot be read, or the word
+    /// that some were lost (`ENOBUFS`), is still a reason; whatever else
+    /// the socket says ends the reading, and the next wait reads on.
+    fn announced(&mut self) -> Announced {
+        let mut announced = Announced::default();
+        loop {
+            match net::recv(&self.announcements, &mut self.datagram, RecvFlags::DONTWAIT) {
+                Ok((length, _)) => {
+                    announced.came = true;
+                    let _ = Answer::announcements().read(&self.datagram[..length], |message| {
+                        announced.links.extend(route::link_in(&message));
+                    });
+                }
+                Err(error) => {
+                    announced.came |= error == Errno::NOBUFS;
+                    return announced;
+                }
+            }
+        }
+    }
 }
 
 /// `wait` given what is left until `until`, and given it again where a
@@ -606,8 +945,11 @@ struct Asking {
     open: bool,
     /// Every question asked or to be asked.
     asked: BTreeSet<Question>,
+    /// Every place a query goes: each group out of each card asked on so
+    /// far, or the one address asked.
+    destinations: Vec<Destination>,
     /// The queries still to send.
-    pending: VecDeque<Vec<Question>>,
+    pending: VecDeque<Pending>,
     /// The identifiers of the queries sent.
     sent: BTreeSet<u16>,
     /// How many datagrams were passed over.
@@ -616,22 +958,60 @@ struct Asking {
 
 impl Asking {
     /// A browse for `services` that has heard nothing: the question for
-    /// each service's instances to send.
-    fn new(services: &[Name]) -> Self {
+    /// each service's instances to send to every one of `destinations` --
+    /// none yet where no card transmits, the questions waiting for the
+    /// first that comes to ([`Asking::joined`]).
+    fn new(services: &[Name], destinations: &[Destination]) -> Self {
         let asked: BTreeSet<Question> = services
             .iter()
             .map(|service| question(service, TYPE_PTR))
             .collect();
-        Self {
+        let mut asking = Self {
             said: Said::new(services),
             kept: 0,
             last: None,
             open: false,
-            pending: batches(asked.iter().cloned()).into(),
-            asked,
+            asked: BTreeSet::new(),
+            destinations: Vec::new(),
+            pending: VecDeque::new(),
             sent: BTreeSet::new(),
             passed_over: 0,
+        };
+        asking.asked = asked;
+        asking.joined(destinations);
+        asking
+    }
+
+    /// `places`, a card that came to transmit, joined to where queries go:
+    /// every question asked so far, asked there in turn.
+    fn joined(&mut self, places: &[Destination]) {
+        if places.is_empty() {
+            return;
         }
+        self.destinations.extend(places.iter().copied());
+        let everywhere = self.destinations.len() == places.len();
+        self.queued(places, everywhere);
+    }
+
+    /// `places`, a card asked on already, asked every question asked so
+    /// far once more: where its first asking may have gone out before its
+    /// queue was given. A query that reaches none of it ends nothing.
+    fn again(&mut self, places: &[Destination]) {
+        self.queued(places, false);
+    }
+
+    /// Every question asked so far, queued for `places`; `everywhere`
+    /// where they are all the browse asks on.
+    fn queued(&mut self, places: &[Destination], everywhere: bool) {
+        self.pending.extend(
+            batches(self.asked.iter().cloned())
+                .into_iter()
+                .map(|questions| Pending {
+                    questions,
+                    to: places.to_vec(),
+                    everywhere,
+                }),
+        );
     }
 
     /// `message` kept, heard `at`: what it says gathered, and the questions
@@ -646,22 +1026,25 @@ impl Asking {
             .into_iter()
             .filter(|question| self.asked.insert(question.clone()))
             .collect();
-        self.pending.extend(batches(new));
+        let to = self.destinations.clone();
+        self.pending
+            .extend(batches(new).into_iter().map(|questions| Pending {
+                questions,
+                to: to.clone(),
+                everywhere: true,
+            }));
     }
 
     /// When the browse may end for quiet, if nothing more comes: a
     /// [`QUIET`] spell after its last answer, where nothing is left to
-    /// send or ask; none before an answer, or while something is.
-    fn quiet_from(&self) -> Option<Instant> {
-        if self.open || !self.pending.is_empty() {
+    /// send or ask; none before an answer, while something is, or while a
+    /// card is `coming` up, which is asked once it transmits, within the
+    /// window.
+    fn quiet_from(&self, coming: bool) -> Option<Instant> {
+        if coming || self.open || !self.pending.is_empty() {
             return None;
         }
         self.last.map(|last| last + QUIET)
-    }
-
-    /// Whether the browse has ended for quiet by `now`.
-    fn ended(&self, now: Instant) -> bool {
-        self.quiet_from().is_some_and(|at| now >= at)
     }
 }
 
@@ -1040,10 +1423,11 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        ANSWERS_KEPT, Asked, Asking, Browse, Destination, HEADER, INSTANCES_KEPT, LONGEST_DATAGRAM,
-        LONGEST_QUERY, MULTICAST, MULTICAST_V6, PACE, PORT, Pace, QUERIES_A_SECOND, QUIET, Sockets,
-        Unasked, WINDOW, batches, bound, identifier, instances, missing, multicasting, on_link,
-        question, received, timespec, waited_out,
+        ANSWERS_KEPT, Asked, Asking, Browse, Cards, Destination, Found, HEADER, INSTANCES_KEPT,
+        Joined, LONGEST_DATAGRAM, LONGEST_QUERY, Listed, MULTICAST, MULTICAST_V6, PACE, PORT, Pace,
+        Pending, QUERIES_A_SECOND, QUIET, Sockets, Unasked, WINDOW, batches, bound, ended,
+        identifier, instances, missing, on_link, out_of, question, received, relisted, sent_on,
+        timespec, waited_out,
     };
 
     /// `text` as a name, which it is.
@@ -1470,14 +1854,12 @@ mod tests {
         use std::net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr};
 
         use atomos_syscall::net::AddressFamily;
-        use atomos_syscall::net::netdevice;
         use atomos_syscall_process::Errno;
-        use atomos_syscall_process::netdevice::{InterfaceFlags, interface_flags};
 
         use super::{
-            ANSWERS_KEPT, Asked, Asking, Browse, Destination, LONGEST_DATAGRAM, MULTICAST,
-            MULTICAST_V6, Message, PORT, Sockets, Unasked, WINDOW, bound, identifier, multicasting,
-            on_link, received, responding, timespec, uscan, waited_out,
+            ANSWERS_KEPT, Asked, Asking, Browse, Cards, Destination, LONGEST_DATAGRAM, Listed,
+            MULTICAST, MULTICAST_V6, Message, PORT, Sockets, Unasked, WINDOW, bound, identifier,
+            on_link, received, relisted, responding, sent_on, timespec, uscan, waited_out,
         };
 
         /// The groups of the browse of every card.
@@ -1516,68 +1898,157 @@ mod tests {
                 interface: Some(interface),
             };
             assert_eq!(
-                browse.destinations(|| Ok(vec![2, 3])).ok(),
-                Some(vec![
+                browse.destinations(&[2, 3]),
+                [
                     out(MULTICAST, 2),
                     out(MULTICAST_V6, 2),
                     out(MULTICAST, 3),
                     out(MULTICAST_V6, 3),
-                ])
-            );
-            let unlisted = browse.destinations(|| Err(Errno::NOBUFS));
-            assert!(
-                matches!(
-                    &unlisted,
-                    Err(Unasked::Unlisted { source })
-                        if source.raw_os_error() == Some(Errno::NOBUFS.raw_os_error())
-                ),
-                "{unlisted:?}"
+                ]
             );
             // Cards named are asked on alone, at the port named: what a list
-            // would say is never asked for.
-            let unasked = || Err(Errno::NOBUFS);
+            // says is never asked.
             let chosen = browse.clone().on(vec![1], 4711);
             assert_eq!(
-                chosen.destinations(unasked).ok(),
-                Some(vec![
+                chosen.destinations(&[2, 3]),
+                [
                     out(SocketAddr::from((Ipv4Addr::new(224, 0, 0, 251), 4711)), 1),
                     out(
                         SocketAddr::from((Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 0xfb), 4711)),
                         1
                     ),
-                ])
+                ]
             );
-            assert_eq!(
-                browse
-                    .clone()
-                    .on(Vec::new(), 4711)
-                    .destinations(unasked)
-                    .ok(),
-                Some(Vec::new())
-            );
+            assert_eq!(browse.clone().on(Vec::new(), 4711).destinations(&[2]), []);
             let loopback = SocketAddr::from((Ipv6Addr::LOCALHOST, 4711));
             assert_eq!(
-                browse.to(loopback).destinations(unasked).ok(),
-                Some(vec![Destination {
+                browse.to(loopback).destinations(&[2]),
+                [Destination {
                     address: loopback,
                     interface: None
-                }])
+                }]
             );
         }
 
+        /// Verifies: REQ-NETLINK-9. Technique: partition. Oracle:
+        /// specification. A listing while a browse runs is taken as it is
+        /// said; one the kernel changed during every dump leaves the cards
+        /// as they were -- none new, one coming up still so -- its
+        /// announcements listing them again at the next wait; one the
+        /// kernel could not be asked for ends the browse.
         #[test]
-        fn the_cards_asked_on_are_up_running_and_multicast_and_no_loopback() {
-            let socket = bound(AddressFamily::INET).expect("a socket");
-            let asked = multicasting(&socket).expect("listed");
-            let listed = netdevice::interfaces().expect("listed");
-            for card in listed {
-                let flags = interface_flags(&socket, &card.name).expect("its flags");
-                let wanted = flags.contains(
-                    InterfaceFlags::UP | InterfaceFlags::RUNNING | InterfaceFlags::MULTICAST,
-                ) && !flags.contains(InterfaceFlags::LOOPBACK);
-                assert_eq!(asked.contains(&card.index), wanted, "{card:?}: {flags:?}");
+        fn a_listing_while_a_browse_runs_is_taken_passed_over_in_a_storm_or_its_end() {
+            let listed = Listed {
+                ready: vec![2],
+                coming: true,
+            };
+            assert_eq!(relisted(Ok(listed.clone()), false).expect("taken"), listed);
+            for coming in [false, true] {
+                let storm = std::io::Error::from(atomos_netlink::Interrupted);
+                assert_eq!(
+                    relisted(Err(storm), coming).expect("passed over"),
+                    Listed {
+                        ready: Vec::new(),
+                        coming
+                    },
+                    "no card new, and coming as it was"
+                );
             }
-            assert!(!asked.contains(&1), "the loopback is never asked on");
+            let refused = std::io::Error::from_raw_os_error(Errno::NOBUFS.raw_os_error());
+            let ended =
+                relisted(Err(refused), false).expect_err("a listing refused ends the browse");
+            assert!(matches!(ended, Unasked::Unlisted { .. }), "{ended:?}");
+            assert_eq!(ended.to_string(), "the network cards could not be listed");
+            let source = std::error::Error::source(&ended).expect("what the kernel said");
+            assert_eq!(
+                source.to_string(),
+                std::io::Error::from_raw_os_error(Errno::NOBUFS.raw_os_error()).to_string()
+            );
+        }
+
+        /// Verifies: REQ-NETLINK-9. Technique: scenario. Oracle: observation.
+        /// The cards a browse asks on are those `sysfs` -- another reader
+        /// than the browse's -- says carry multicast and can send: each
+        /// asked on is up, its carrier on, its `operstate` up or unknown,
+        /// never the loopback; and each up, carrying multicast, its carrier
+        /// on and its `operstate` up is asked on. Whether a card unknown
+        /// sends is its kind's to say, which `sysfs` does not. A card gone,
+        /// or listed otherwise before and after `sysfs` was read, is passed
+        /// over: the machine's network is shared with whatever else runs on
+        /// it.
+        #[test]
+        fn the_cards_asked_on_are_those_that_carry_multicast_and_transmit_as_sysfs_says() {
+            let listing = || {
+                Cards::watched()
+                    .and_then(|mut cards| cards.listed())
+                    .expect("listed")
+                    .ready
+            };
+            let before = listing();
+            let read = |card: &std::path::Path, file: &str| {
+                std::fs::read_to_string(card.join(file)).map(|text| text.trim().to_owned())
+            };
+            // A card as `sysfs` says it: its index, flags, carrier and state;
+            // the carrier of a card down reads as `EINVAL`, said as none.
+            let said = |card: &std::path::Path| -> std::io::Result<(u32, u32, String, String)> {
+                let index = read(card, "ifindex")?
+                    .parse()
+                    .map_err(std::io::Error::other)?;
+                let flags = u32::from_str_radix(read(card, "flags")?.trim_start_matches("0x"), 16)
+                    .map_err(std::io::Error::other)?;
+                let carrier = read(card, "carrier").unwrap_or_default();
+                Ok((index, flags, carrier, read(card, "operstate")?))
+            };
+            let cards: Vec<_> = std::fs::read_dir("/sys/class/net")
+                .expect("the cards in sysfs")
+                .filter_map(|entry| {
+                    let card = entry.expect("a card").path();
+                    said(&card).ok().map(|said| (card, said))
+                })
+                .collect();
+            let after = listing();
+            // IFF_UP, IFF_LOOPBACK and IFF_MULTICAST (`if.h`).
+            let (up, loopback, multicast) = (0x1, 0x8, 0x1000);
+            for (card, (index, flags, carrier, state)) in &cards {
+                let sends = flags & (up | loopback | multicast) == up | multicast && carrier == "1";
+                match (before.contains(index), after.contains(index)) {
+                    (true, true) => {
+                        assert!(sends, "{card:?}: {flags:#x}, carrier {carrier}");
+                        assert!(state == "up" || state == "unknown", "{card:?}: {state}");
+                    }
+                    (false, false) => {
+                        assert!(
+                            !(sends && state == "up"),
+                            "{card:?} transmits, not asked on"
+                        );
+                    }
+                    // Changed while it was read: passed over.
+                    _ => {}
+                }
+            }
+            assert!(!before.contains(&1), "the loopback is never asked on");
+            assert!(
+                cards.iter().any(|(_, (index, ..))| *index == 1),
+                "sysfs says the cards"
+            );
+        }
+
+        /// Verifies: REQ-NETLINK-9. Technique: boundary. Oracle:
+        /// specification. A browse no card transmits for yet has nothing
+        /// pending: nothing is sent, and no identifier drawn.
+        #[test]
+        fn a_browse_with_nothing_pending_sends_nothing() {
+            let sockets = Sockets {
+                four: bound(AddressFamily::INET).expect("a socket"),
+                six: Err(Errno::ACCESS),
+            };
+            let mut asking = Asking::new(&[uscan()], &[]);
+            let mut outgoing = None;
+            assert_eq!(
+                sent_on(&sockets, &mut asking, &mut outgoing).expect("nothing to send"),
+                0
+            );
+            assert!(outgoing.is_none() && asking.sent.is_empty());
         }
 
         #[test]
@@ -1595,7 +2066,7 @@ mod tests {
             // Nothing came, and the wait ends at once: no socket is ready.
             assert_eq!(sockets.listening().len(), 1, "IPv4's alone");
             sockets
-                .waited(std::time::Instant::now())
+                .waited(std::time::Instant::now(), None)
                 .expect("waited for nothing");
             let mut datagram = [0; 16];
             assert!(
@@ -1635,7 +2106,7 @@ mod tests {
         fn an_answer_is_taken_from_a_responder_on_the_link_alone_and_within_the_bounds() {
             let browse = Browse::new(vec![uscan()], WINDOW);
             let services = [uscan()];
-            let mut asking = Asking::new(&services);
+            let mut asking = Asking::new(&services, &[]);
             asking.sent.insert(7);
             let answer = Message {
                 id: 7,
@@ -1725,38 +2196,216 @@ mod tests {
     mod waiting {
         use std::time::Instant;
 
-        use atomos_dns::message::{TYPE_SRV, TYPE_TXT};
+        use atomos_dns::message::{TYPE_PTR, TYPE_SRV, TYPE_TXT};
+        use atomos_netlink::OperationalState;
+        use atomos_netlink::route::{KernelKind, KernelLink};
 
-        use super::{Asking, Data, QUIET, complete, instance, question, record, response, uscan};
+        use super::{
+            Asking, Data, Found, Joined, Pending, QUIET, Unasked, complete, ended, instance,
+            out_of, question, record, response, uscan,
+        };
+
+        /// A wire's end of `index` that carries multicast, up and its
+        /// carrier on, in `state`.
+        fn card(index: u32, state: OperationalState) -> KernelLink {
+            KernelLink {
+                index,
+                name: format!("card{index}"),
+                kind: KernelKind::Veth,
+                master: None,
+                parent: None,
+                up: true,
+                carrier: true,
+                state,
+                multicast: true,
+                promote_secondaries: None,
+            }
+        }
+
+        /// Verifies: REQ-NETLINK-9. Technique: scenario. Oracle:
+        /// specification. The order forced: a listing read between the
+        /// link watch writing a card's state and giving its queue says the
+        /// card transmits, and it is asked; the announcement the kernel
+        /// sends once the queue is given says so again, and the card is
+        /// asked once more -- once: a later announcement asks nothing, nor
+        /// one of a card never asked, nor a first one that says the card
+        /// does not transmit (whose next listing asks it as any card).
+        #[test]
+        fn a_card_listed_before_its_queue_was_given_is_asked_once_more_at_its_announcement() {
+            let mut joined = Joined::default();
+            assert_eq!(joined.listed(&[3]), [3], "the listing in between asks it");
+            assert_eq!(joined.listed(&[3]), Vec::<u32>::new(), "asked on already");
+            let up = card(3, OperationalState::Up);
+            assert_eq!(
+                joined.announced(std::slice::from_ref(&up)),
+                [3],
+                "asked once more"
+            );
+            assert_eq!(
+                joined.announced(&[up]),
+                Vec::<u32>::new(),
+                "once, not again"
+            );
+            assert_eq!(joined.listed(&[3, 4]), [4]);
+            assert_eq!(
+                joined.announced(&[
+                    card(4, OperationalState::Unknown),
+                    card(5, OperationalState::Up)
+                ]),
+                Vec::<u32>::new(),
+                "card 4 announced as not yet transmitting, card 5 never asked"
+            );
+            assert_eq!(
+                joined.announced(&[card(4, OperationalState::Up)]),
+                Vec::<u32>::new()
+            );
+            let mut quiet = card(6, OperationalState::Up);
+            quiet.multicast = false;
+            joined.listed(&[6]);
+            assert_eq!(
+                joined.announced(&[quiet]),
+                Vec::<u32>::new(),
+                "no multicast"
+            );
+            // Asked once more: every question so far, out of that card,
+            // where it was asked before; a reach of none there ends
+            // nothing.
+            let services = [uscan()];
+            let mut asking = Asking::new(&services, &out_of(3, 5353));
+            asking.pending.clear();
+            asking.again(&out_of(3, 5353));
+            assert_eq!(
+                asking.pending.iter().collect::<Vec<_>>(),
+                [&Pending {
+                    questions: vec![question(&uscan(), atomos_dns::message::TYPE_PTR)],
+                    to: out_of(3, 5353),
+                    everywhere: false,
+                }]
+            );
+            assert_eq!(asking.destinations, out_of(3, 5353), "no card added");
+        }
+
+        /// Verifies: REQ-NETLINK-9. Technique: decision-table. Oracle:
+        /// specification. A browse ends with what it found where it asked
+        /// anywhere; where it asked nowhere, the network is not ready yet
+        /// while a card is coming up, and there is none otherwise.
+        #[test]
+        fn a_browse_asked_nowhere_says_whether_its_network_is_coming() {
+            let found = || Found {
+                instances: Vec::new(),
+                passed_over: 1,
+                unsent: 2,
+            };
+            for coming in [false, true] {
+                assert_eq!(ended(found(), true, coming).expect("asked").passed_over, 1);
+            }
+            let unready = ended(found(), false, true).expect_err("not ready");
+            assert!(matches!(unready, Unasked::Unready), "{unready:?}");
+            assert_eq!(
+                unready.to_string(),
+                "the network is not ready yet: a card is still coming up"
+            );
+            let none = ended(found(), false, false).expect_err("no network");
+            assert!(matches!(none, Unasked::Unreachable), "{none:?}");
+            assert_eq!(
+                none.to_string(),
+                "no network: no card carries multicast to one"
+            );
+        }
 
         #[test]
         fn a_browse_is_quiet_only_after_an_answer_with_nothing_left_to_ask() {
             let services = [uscan()];
-            let mut asking = Asking::new(&services);
+            let mut asking = Asking::new(&services, &out_of(2, 5353));
             assert_eq!(asking.pending.len(), 1, "the first question");
-            assert_eq!(asking.quiet_from(), None, "nothing heard yet");
+            assert_eq!(asking.quiet_from(false), None, "nothing heard yet");
             asking.pending.clear();
-            assert_eq!(asking.quiet_from(), None, "still nothing heard");
+            assert_eq!(asking.quiet_from(false), None, "still nothing heard");
             let at = Instant::now();
             let named = response(vec![record(&uscan(), Data::Pointer(instance("Canon")))]);
             asking.heard(&named, at);
             assert_eq!(
                 asking.pending.front().cloned(),
-                Some(vec![
-                    question(&instance("Canon"), TYPE_TXT),
-                    question(&instance("Canon"), TYPE_SRV),
-                ])
+                Some(Pending {
+                    questions: vec![
+                        question(&instance("Canon"), TYPE_TXT),
+                        question(&instance("Canon"), TYPE_SRV),
+                    ],
+                    to: out_of(2, 5353),
+                    everywhere: true,
+                })
             );
             asking.heard(&named, at);
             assert_eq!(asking.pending.len(), 1, "each question once");
             asking.pending.clear();
-            assert_eq!(asking.quiet_from(), None, "a question open");
+            assert_eq!(asking.quiet_from(false), None, "a question open");
             let later = at + QUIET / 2;
             asking.heard(&response(complete("Canon", "canon.local", 7)), later);
             assert_eq!(asking.kept, 3);
-            assert_eq!(asking.quiet_from(), Some(later + QUIET));
-            assert!(!asking.ended(later + QUIET / 2));
-            assert!(asking.ended(later + QUIET));
+            assert_eq!(asking.quiet_from(false), Some(later + QUIET));
+            assert_eq!(asking.quiet_from(true), None, "a card coming up");
+        }
+
+        /// Verifies: REQ-NETLINK-9. Technique: scenario. Oracle: specification.
+        /// A browse no card transmits for yet asks nothing; the first card
+        /// that comes to is asked the services' questions, as everywhere the
+        /// browse asks; a card after it is asked every question asked so
+        /// far, the follow-ups among them, as one of several -- and the
+        /// follow-ups of answers after it go out of both.
+        #[test]
+        fn a_card_that_comes_to_transmit_is_asked_every_question_asked_so_far() {
+            let services = [uscan()];
+            let mut asking = Asking::new(&services, &[]);
+            assert!(asking.pending.is_empty(), "no card to ask on");
+            asking.joined(&[]);
+            assert!(asking.pending.is_empty(), "nothing joined");
+            asking.joined(&out_of(2, 5353));
+            let first = Pending {
+                questions: vec![question(&uscan(), TYPE_PTR)],
+                to: out_of(2, 5353),
+                everywhere: true,
+            };
+            assert_eq!(asking.pending.iter().collect::<Vec<_>>(), [&first]);
+            asking.pending.clear();
+            let named = response(vec![record(&uscan(), Data::Pointer(instance("Canon")))]);
+            asking.heard(&named, Instant::now());
+            asking.pending.clear();
+            asking.joined(&out_of(3, 5353));
+            let mut questions = vec![
+                question(&uscan(), TYPE_PTR),
+                question(&instance("Canon"), TYPE_TXT),
+                question(&instance("Canon"), TYPE_SRV),
+            ];
+            questions.sort();
+            assert_eq!(
+                asking.pending.iter().collect::<Vec<_>>(),
+                [&Pending {
+                    questions,
+                    to: out_of(3, 5353),
+                    everywhere: false,
+                }]
+            );
+            asking.pending.clear();
+            let canon = response(vec![record(
+                &instance("Canon"),
+                Data::Service {
+                    priority: 0,
+                    weight: 0,
+                    port: 443,
+                    target: "canon.local".parse().expect("a name"),
+                },
+            )]);
+            asking.heard(&canon, Instant::now());
+            let everywhere: Vec<_> = out_of(2, 5353).into_iter().chain(out_of(3, 5353)).collect();
+            assert!(
+                !asking.pending.is_empty()
+                    && asking
+                        .pending
+                        .iter()
+                        .all(|query| query.to == everywhere && query.everywhere),
+                "{:?}",
+                asking.pending
+            );
         }
     }
 

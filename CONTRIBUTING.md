@@ -3767,9 +3767,18 @@ again to write it (`atomos_syscall_process::file::openat2`,
     (`Screen::now_us`), stepped by the test, so that a frame's lateness is
     the code's and never the machine's. A window test binary records each
     test's start and end beside its run, so that a crash names the test it
-    ended and the run prints `FAILED:` with its name. The
-    `flakes` stage of stage 3 runs the tests under varied threads, zones,
-    umasks and networks, beside each other (§10; the flake hunt,
+    ended and the run prints `FAILED:` with its name. A frame a test sends
+    out of a network card it brought up leaves only once the card transmits
+    (`atomos_testkit::card::transmitting`, the one rule of
+    `atomos_netlink::route::KernelLink::transmits`, REQ-NETLINK-9), never as
+    soon as it says `IFF_RUNNING`: a wire's end brought up first is given
+    the queue its frames leave by when the kernel's link watch writes its
+    state, a moment after it reads as running, and a frame sent before is
+    dropped while its send succeeds. A script whose wires are in the test's
+    own network asks for its cards on a line of its own
+    (`echo 'transmitting: a b'; read -r _`, `atomos_testkit::card::scripted`).
+    The `flakes` stage of stage 3 runs the tests under varied threads,
+    zones, umasks and networks, beside each other (§10; the flake hunt,
     [measurement 0154](docs/measurements/0154-the-flake-hunt.md)).
     **A pause is refused by construction** (C-TEST-44, roadmap M0.170):
     clippy's `disallowed-methods` (`clippy.toml`) refuses

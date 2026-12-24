@@ -78,6 +78,8 @@
 //! consoles, kept whether it passed or failed.
 //! And the configuration every property test runs by, its failing cases
 //! kept beside the test that finds them again: [`properties`].
+//! And a network [`card`] of a test's own namespace, waited for until a
+//! frame sent out of it leaves it, and the cards a test makes there.
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -87,6 +89,7 @@
 pub mod accepting;
 pub mod budget;
 pub mod bus;
+pub mod card;
 pub mod case;
 pub mod changed;
 pub mod contention;

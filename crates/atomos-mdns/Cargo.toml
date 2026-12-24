@@ -15,24 +15,38 @@ description = "DNS-SD over multicast DNS, asked once (decision 0224): a question
 harness = false
 name = "admission"
 
+# A card that comes up while a browse runs, in a network of the test
+# process's own: its `main` enters it before any thread is made.
+[[test]]
+harness = false
+name = "coming"
+
 [dependencies]
 # A query's identifier, drawn from the one generator of public randomness.
 atomos-cryptography = { workspace = true }
 # DNS's wire format, read and written once (decision 0271).
 atomos-dns = { workspace = true }
+# The cards a browse asks on, as the kernel says them and announces their
+# changes, read by the one netlink layer, and whether each transmits by the
+# one rule of atomos (decision 0312, REQ-NETLINK-9).
+atomos-netlink = { workspace = true }
 # The network cards a query goes out of, each named to its socket
-# (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`), the hop limit of IPv6, and the
-# wait for an answer on both sockets at once (poll(2)).
+# (`IP_MULTICAST_IF`, `IPV6_MULTICAST_IF`), the hop limit of IPv6, the
+# route netlink sockets the cards are asked and heard on, and the wait for
+# an answer or an announcement on all of them at once (poll(2)).
 atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's ID and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The dump's flag, netlink's own (decision 0121).
+netlink-packet-core = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# How long a test waits before it fails (§5d rule 35).
+# How long a test waits before it fails (§5d rule 35), and the cards of a
+# network of a test's own it makes and brings up (`tests/coming.rs`).
 atomos-testkit = { workspace = true }
 # The reader held to any datagram, and a message written read back as itself
 # (§7: every parser boundary); the afl target is
