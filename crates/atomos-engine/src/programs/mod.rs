@@ -1445,9 +1445,22 @@ mod tests {
             use std::os::unix::fs::PermissionsExt as _;
             std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o500))
                 .expect("read-only");
+            let log = atomos_testkit::heard::listen();
             assert!(
                 held(&cache, &download, "https://c/crate", &sha256, 64).is_ok(),
                 "not kept is no failure"
+            );
+            // Said, with why, every cause under it (§5d rule 39).
+            let heard = log.heard();
+            assert!(
+                heard
+                    .iter()
+                    .any(|(level, line)| *level == tracing::Level::INFO
+                        && line.starts_with(
+                            "https://c/crate: not kept, so fetched again next time: "
+                        )
+                        && line.contains("Permission denied")),
+                "{heard:?}"
             );
             std::fs::set_permissions(&blobs, std::fs::Permissions::from_mode(0o700))
                 .expect("its own again, to be removed");

@@ -782,12 +782,12 @@ fn first_holding_a_private_key(image: &Rootfs) -> Option<&String> {
         let found: Vec<_> = files
             .chunks(share)
             .map(|files| {
-                scope.spawn(move || {
+                scope.spawn(crate::threads::inherited(move || {
                     files
                         .iter()
                         .find(|(_, contents)| holds_a_private_key(contents))
                         .map(|(path, _)| *path)
-                })
+                }))
             })
             .collect();
         // The shares are in path order, so the first that found one has the
