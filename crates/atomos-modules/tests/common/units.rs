@@ -4,7 +4,7 @@
 //! share.
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Service};
+use atomos_modules::systemd::{self, First, Kind, Restart, Service, Timer};
 
 /// The directives of a rendered unit, by name, with the last value winning —
 /// which is how systemd reads a file where one appears twice.
@@ -62,3 +62,25 @@ pub(crate) const PACKAGED_KEYGEN: &str = "[Unit]\n\
     [Service]\n\
     Type=oneshot\n\
     ExecStart=/usr/bin/ssh-keygen -A\n";
+
+/// The module the units here are enabled for, as the unit builder's own.
+pub(crate) const BUILDER: atomos_modulekit::module::ModuleId = atomos_modules::systemd::ID;
+
+/// The oneshot `thing`, which a timer starts.
+pub(crate) fn timed() -> Service {
+    let mut service = Service::new("thing", "Do the thing").running(&["/usr/bin/true"]);
+    service.kind = Kind::Oneshot;
+    service.restart = Restart::Never;
+    service
+}
+
+/// A timer for `service`, monthly, at its date alone.
+pub(crate) fn monthly(service: &Service) -> Timer<'_> {
+    Timer {
+        service,
+        description: "Do the thing every month",
+        calendar: "monthly",
+        spread: "1d",
+        first: First::AtItsDate,
+    }
+}
