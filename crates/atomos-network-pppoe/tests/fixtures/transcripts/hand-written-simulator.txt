@@ -1,0 +1,156 @@
+# The sessions of every scripted provider, as develop 7f8c2a9a2b's provider
+# simulator -- its LCP and IPCP written by hand -- had them with the client,
+# recorded on 2026-12-24 before M21.34 moved it onto the shared automaton:
+# the oracle of end_to_end.rs's differential test, never written by the code
+# it tests. Lines beginning with "#" are this note.
+== PAP, PAP Refused, then EAP-MD5
+concentrator: PADI
+concentrator: PADR: session 1
+concentrator: LCP request
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.2
+concentrator: hung up session 1
+concentrator: PADI
+concentrator: PADR: session 2
+concentrator: LCP request
+concentrator: LCP declined EAP-MD5
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.3
+client: discovered session 1 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.2, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+client: Withdrawn
+client: ended: Terminated { message: "" }, dialled again true
+client: discovered session 2 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.3, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+== PAP, PAP Acknowledged, then as it settled
+concentrator: PADI
+concentrator: PADR: session 1
+concentrator: LCP request
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.2
+concentrator: hung up session 1
+concentrator: PADI
+concentrator: PADR: session 2
+concentrator: LCP request
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.3
+client: discovered session 1 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.2, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+client: Withdrawn
+client: ended: Terminated { message: "" }, dialled again true
+client: discovered session 2 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.3, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+== CHAP, PAP Refused, then PAP
+concentrator: PADI
+concentrator: PADR: session 1
+concentrator: LCP request
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.2
+concentrator: hung up session 1
+concentrator: PADI
+concentrator: PADR: session 2
+concentrator: LCP request
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.3
+client: discovered session 1 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.2, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+client: Withdrawn
+client: ended: Terminated { message: "" }, dialled again true
+client: discovered session 2 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.3, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+== MS-CHAPv1, PAP Refused, then CHAP
+concentrator: PADI
+concentrator: PADR: session 1
+concentrator: LCP request
+concentrator: LCP declined MS-CHAPv1
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.2
+concentrator: hung up session 1
+concentrator: PADI
+concentrator: PADR: session 2
+concentrator: LCP request
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.3
+client: discovered session 1 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.2, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+client: Withdrawn
+client: ended: Terminated { message: "" }, dialled again true
+client: discovered session 2 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.3, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+== EAP-MD5, PAP Refused, then MS-CHAPv1
+concentrator: PADI
+concentrator: PADR: session 1
+concentrator: LCP request
+concentrator: LCP declined EAP-MD5
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.2
+concentrator: hung up session 1
+concentrator: PADI
+concentrator: PADR: session 2
+concentrator: LCP request
+concentrator: LCP declined MS-CHAPv1
+concentrator: LCP asked for CHAP instead
+concentrator: LCP acknowledged
+concentrator: CHAP challenged
+concentrator: CHAP accepted
+concentrator: IPCP acknowledged
+concentrator: IPCP up, the machine at 203.0.113.3
+client: discovered session 1 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.2, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })
+client: Withdrawn
+client: ended: Terminated { message: "" }, dialled again true
+client: discovered session 2 of "atomos-test", larger payload false
+client: Link { mru: 1492, mtu: 1492 }
+client: Authenticated { method: Some(ChapMd5), message: "welcome" }
+client: Ipv4(Ipv4 { local: 203.0.113.3, peer: Some(203.0.113.1), name_servers: [203.0.113.254, 203.0.113.254] })

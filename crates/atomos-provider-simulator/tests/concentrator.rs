@@ -158,16 +158,45 @@ impl Place {
     }
 }
 
-/// Up: discovery, the account and the password, and IPCP as the provider
-/// wants it.
+/// What a control packet's `frame` carries after its header: its options.
+fn carried(frame: &[u8]) -> &[u8] {
+    let length = usize::from(u16::from_be_bytes([frame[24], frame[25]]));
+    &frame[26..22 + length]
+}
+
+/// Up, as a machine brings a session up -- each layer in its turn, as RFC
+/// 1661 section 3 orders them: discovery; LCP, the machine's request and
+/// the provider's acknowledged, which asks for PAP; the account and the
+/// password; and IPCP, the provider's request and the machine's
+/// acknowledged, the machine's asking for what the provider hands out.
 fn bring_up(machine: &Card) {
     machine.send(&ethernet([0xff; 6], CARD, 0x8863, &pppoe(0x19, 0, &[])));
     let confirmed = machine.until(|frame| frame[12..14] == [0x88, 0x63]);
     assert_eq!(confirmed[15], 0x65, "PADS");
+    machine.send(&session(&ppp(0xc021, 1, 1, &[5, 6, 1, 2, 3, 4])));
+    let (mut acknowledged, mut asked) = (false, None);
+    while !acknowledged || asked.is_none() {
+        let frame = machine.until(|frame| frame[20..22] == [0xc0, 0x21]);
+        match frame[22] {
+            1 => asked = Some(frame),
+            2 => acknowledged = true,
+            other => panic!("LCP's code {other} where a request and an Ack belong"),
+        }
+    }
+    let asked = asked.expect("the provider's LCP request");
+    assert_eq!(&carried(&asked)[..4], &[3, 4, 0xc0, 0x23], "PAP asked for");
+    machine.send(&session(&ppp(0xc021, 2, asked[23], carried(&asked))));
     let pap = [&[6][..], b"atomos", &[18], b"the ISP's password"].concat();
     machine.send(&session(&ppp(0xc023, 1, 1, &pap)));
     let accepted = machine.until(|frame| frame[20..22] == [0xc0, 0x23]);
     assert_eq!(accepted[22], 2, "PAP accepted");
+    let told = machine.until(|frame| frame[20..22] == [0x80, 0x21] && frame[22] == 1);
+    assert_eq!(
+        carried(&told),
+        [&[3, 6][..], &PROVIDER.octets()].concat(),
+        "the provider's own address"
+    );
+    machine.send(&session(&ppp(0x8021, 2, told[23], carried(&told))));
     let ipcp = [
         &[3, 6][..],
         &MACHINE.octets(),
@@ -182,6 +211,10 @@ fn bring_up(machine: &Card) {
     assert_eq!(taken[23], 2, "IPCP acknowledged");
 }
 
+/// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
+/// A session brought up as a machine brings one up carries IPv4 out to the
+/// world beyond and back into the session, the concentrator answering for
+/// the machine's address, and its sockets go with it.
 #[test]
 fn a_session_carries_ip_to_the_world_beyond_and_back() {
     let place = Place::new("beyond");
@@ -249,6 +282,43 @@ fn a_session_carries_ip_to_the_world_beyond_and_back() {
     );
 }
 
+/// Verifies: REQ-PPPOE-10. Technique: state-transition. Oracle: specification.
+/// Down a dead line, nothing the world beyond sends reaches the machine;
+/// once the line is back, the same packet does.
+#[test]
+fn down_a_dead_line_nothing_the_world_sends_reaches_the_machine_until_it_is_back() {
+    let place = Place::new("deadworld");
+    let at = place.path();
+    let concentrator = Concentrator::start(&at, terms(true)).expect("started");
+    let machine = Card::of(&place, concentrator.card());
+    let world = Card::of(&place, concentrator.beyond().expect("a world beyond"));
+    bring_up(&machine);
+    // The concentrator's card toward the world, as it answers for the
+    // machine's address.
+    world.send(&ethernet(
+        [0xff; 6],
+        WORLD,
+        0x0806,
+        &arp(1, WORLD, BEYOND.octets(), [0; 6], MACHINE.octets()),
+    ));
+    let answered = world.until(|frame| frame[12..14] == [0x08, 0x06] && frame[21] == 2);
+    let theirs: [u8; 6] = answered[22..28].try_into().expect("six bytes");
+    let back = ethernet(theirs, WORLD, 0x0800, &ipv4([9, 9, 9, 9], MACHINE.octets()));
+
+    concentrator.go_silent();
+    world.send(&back);
+    assert!(machine.silent(), "nothing down a dead line");
+    // Back: the same packet carried into the session.
+    concentrator.speak_again();
+    world.send(&back);
+    let into = machine.until(|frame| frame[20..22] == [0x00, 0x21]);
+    assert_eq!(&into[22..], &back[14..]);
+    drop(concentrator);
+}
+
+/// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
+/// Without a world beyond, a session comes up all the same and carries
+/// nothing, and the concentrator says nothing of the account.
 #[test]
 fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     let place = Place::new("alone");
@@ -282,6 +352,9 @@ fn without_a_world_beyond_the_session_comes_up_and_carries_nothing() {
     drop(concentrator);
 }
 
+/// Verifies: REQ-PPPOE-10. Technique: scenario. Oracle: specification.
+/// A provider that hangs up tells LCP and ends the session on the
+/// machine's wire; a dead line answers nothing until it is back.
 #[test]
 fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_back() {
     let place = Place::new("ugly");
@@ -330,6 +403,9 @@ fn a_provider_that_hangs_up_says_so_and_a_dead_line_answers_nothing_until_it_is_
     drop(concentrator);
 }
 
+/// Verifies: REQ-PPPOE-10, REQ-PPPOE-1. Technique: scenario. Oracle: specification.
+/// A provider that hangs up asking for another method asks the next
+/// session for it first, on the wire as its RFC names it.
 #[test]
 fn a_provider_that_hangs_up_asking_for_another_method_asks_the_next_session_for_it_first() {
     // The session after asks MS-CHAPv1 first, on the wire as RFC 2433 names
@@ -374,6 +450,8 @@ fn socket_left(at: &Path) -> bool {
         .any(|name| at.join(name).exists())
 }
 
+/// Verifies: REQ-PPPOE-11. Technique: fault-injection. Oracle: specification.
+/// A concentrator whose directory is not there is not started, saying so.
 #[test]
 fn a_concentrator_whose_directory_is_not_there_is_not_started() {
     let place = Place::new("missing");
@@ -382,6 +460,9 @@ fn a_concentrator_whose_directory_is_not_there_is_not_started() {
     assert_eq!(refused.kind(), std::io::ErrorKind::NotFound);
 }
 
+/// Verifies: REQ-PPPOE-11. Technique: fault-injection. Oracle: specification.
+/// A concentrator whose end toward the world cannot be bound is not
+/// started, saying so; without a world beyond, its machine's end alone is.
 #[test]
 fn a_concentrator_whose_end_toward_the_world_cannot_be_bound_is_not_started() {
     let place = Place::new("blocked");
