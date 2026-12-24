@@ -977,13 +977,12 @@ mod tests {
     const FAILED: &str = "ssh.service loaded failed failed";
 
     /// `PATH` with `programs` first: the stand-ins a test gives a claim in
-    /// place of the machine's own (CONTRIBUTING §7).
+    /// place of the machine's own (CONTRIBUTING §7); then an image's own
+    /// directories, where the environment the claim runs in is laid over
+    /// the machine's (decision 0077) -- never a directory of the person's
+    /// the overlay does not cover.
     fn first_on_the_path(programs: &Path) -> String {
-        format!(
-            "{}:{}",
-            programs.display(),
-            std::env::var("PATH").unwrap_or_default()
-        )
+        format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", programs.display())
     }
 
     /// What the claim of `half` -- `updates:floor` or `updates:recorded`
@@ -1231,7 +1230,7 @@ mod tests {
             seconds,
             unset,
         });
-        let out = atomos_testkit::run::command(&argv[0])
+        let out = atomos_testkit::run::pinned(&argv[0])
             .args(&argv[1..])
             .env("PATH", first_on_the_path(&programs))
             .output()
@@ -1333,7 +1332,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn the_floor_claim_holds_where_the_counter_is_the_day_of_the_version_that_runs() {
         // 2026-12-13 is the 347th day of 2026: the count 347, and the
         // record beside the counter the same -- each claim holding its own
@@ -1405,7 +1404,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep, tail and sleep, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned timeout, bash, sh, date, od, tr, cat, grep, tail and sleep, and the mechanism stage runs it"]
     fn the_floor_claim_asks_until_the_raise_ended_or_its_wait_passed_and_judges_once_more() {
         // The counter a day short until the raise raises it: the claim
         // judges by the raise's state as the stand-in systemd says it,
@@ -1501,7 +1500,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned timeout, bash, sh, date, od, tr, cat, grep and tail, and the mechanism stage runs it"]
     fn a_minimum_nothing_could_raise_holds_where_it_is_still_as_read_at_boot() {
         // Nothing the machine reaches can set its clock: the raise's wait
         // says the clock is not set, and it raises nothing (decision 0078:
@@ -1690,7 +1689,7 @@ mod tests {
             ),
             0o755,
         );
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", super::CHECKS_ORDERED])
             .env("PATH", first_on_the_path(directory.path()))
             .output()
@@ -1702,7 +1701,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs sh, od, tr, cp, touch and rm, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned sh, od, tr, cp, touch and rm, and the mechanism stage runs it"]
     fn the_record_s_breaker_writes_it_a_day_lower_and_its_mend_writes_it_back() {
         // The review of 2026-12-16 (finding 5): `updates:recorded` broken
         // by the record one day lower, and mended by what it held. The
@@ -1754,7 +1753,7 @@ mod tests {
                 .replace(super::NAMED_AGAIN, &format!("rm {}", renamed.display()))
         };
         let ran = |command: &str| {
-            let out = atomos_testkit::run::command("sh")
+            let out = atomos_testkit::run::pinned("sh")
                 .args(["-c", &here(command)])
                 .output()
                 .expect("sh runs");
@@ -1776,7 +1775,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_ordering_claim_holds_where_the_target_is_after_every_check() {
         assert_eq!(
             ordered_asked(
@@ -1822,7 +1821,7 @@ mod tests {
         }
         answers.push_str("*) echo \"asked $*\" >&2; exit 1;;\nesac\n");
         atomos_testkit::executable::write(&systemctl, answers, 0o755);
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &checks_fall_back_asked()])
             .env("PATH", first_on_the_path(directory.path()))
             .output()
@@ -1834,7 +1833,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
     fn the_fall_back_claim_holds_where_every_check_starts_the_fallback_for_good() {
         let fallback = "atomos-update-fallback.service";
         let floor = ("atomos-update-floor.service", fallback, "no", "normal");
@@ -1962,7 +1961,7 @@ mod tests {
             esp: &text(&esp),
             seconds: 2,
         });
-        let out = atomos_testkit::run::command(&argv[0])
+        let out = atomos_testkit::run::pinned(&argv[0])
             .args(&argv[1..])
             .env("PATH", first_on_the_path(at))
             .output()
@@ -1973,7 +1972,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_asks_until_its_wait_passed_on_the_boot_clock_and_once_more_after() {
         let named = format!("atomos_{VERSION}.efi");
         // Still counted at every question: asked again until the wait of
@@ -2001,7 +2000,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_holds_where_the_boot_is_good_or_clean_and_its_uki_is_named_for_it() {
         let named = format!("atomos_{VERSION}.efi");
         // Installed, which nothing counted: clean.
@@ -2014,7 +2013,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, timeout, sh, head, wc, sed, ls, tr and sleep, and the mechanism stage runs it"]
     fn the_blessed_claim_says_which_state_or_file_it_found_where_it_does_not_hold() {
         let named = format!("atomos_{VERSION}.efi");
         let counted = format!("atomos_{VERSION}+2-1.efi");
@@ -2074,7 +2073,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, cat, tail and tr, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, cat, tail and tr, and the mechanism stage runs it"]
     fn the_entry_started_is_the_version_named_in_whatever_case_it_is_given() {
         // systemd-boot names the entry in small letters; the version is
         // written in capitals. The entry of another version, or of none,
@@ -2088,7 +2087,7 @@ mod tests {
                 variable.extend_from_slice(&unit.to_le_bytes());
             }
             std::fs::write(&file, variable).expect("written");
-            atomos_testkit::run::command("bash")
+            atomos_testkit::run::pinned("bash")
                 .args(["-c", &super::selected(&path)])
                 .env("IMAGE_VERSION", version)
                 .status()
@@ -2111,7 +2110,7 @@ mod tests {
         }
         // What does not hold, said: the entry started beside the version.
         held("atomos_20261213t0900z.efi", "20261214T0900Z");
-        let said = atomos_testkit::run::command("bash")
+        let said = atomos_testkit::run::pinned("bash")
             .args(["-c", &super::selected(&path)])
             .env("IMAGE_VERSION", "20261214T0900Z")
             .output()
@@ -2123,7 +2122,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, cat, tail and tr, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, cat, tail and tr, and the mechanism stage runs it"]
     fn a_firmware_variable_is_read_whole_and_cut_in_a_pipe() {
         // efivarfs refuses a seek (Linux 6.12, `ESPIPE`): `tail` handed the
         // file seeks past its four bytes of attributes and fails, as
@@ -2142,7 +2141,7 @@ mod tests {
             script.starts_with(&format!("cat \"{path}\" | ")),
             "{script}"
         );
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &script])
             .output()
             .expect("bash runs");
@@ -2176,7 +2175,7 @@ mod tests {
             std::fs::write(esp.join("loader/loader.conf"), conf).expect("written");
         }
         let text = |path: &Path| path.display().to_string();
-        let out = atomos_testkit::run::command("bash")
+        let out = atomos_testkit::run::pinned("bash")
             .args(["-c", &super::unpinned(&text(&efivars), &text(&esp))])
             .output()
             .expect("bash runs");
@@ -2186,7 +2185,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs bash, tail, tr, sed and grep, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, tail, tr, sed and grep, and the mechanism stage runs it"]
     fn the_unpinned_claim_fails_where_the_boot_loader_is_told_to_start_an_entry() {
         // Nothing named, or the newest version by itself: holds.
         for (variables, conf) in [

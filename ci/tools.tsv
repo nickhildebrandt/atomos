@@ -66,14 +66,13 @@ package	valgrind	-	tests	memcheck, which the graphics crate's foreign calls run 
 package	xkb-data	-	tests	XKB's data, which the compositor's keymaps are compiled from (block D-3)
 package	weston	-	tests	the headless compositor the atomos Desktop's UI tests draw on (decision 0104)
 package	locales	-	tests	glibc's UTF-8 character map, whose width table atomos-terminal-text's columns are held to (archreview R26-9)
-package	dbus-daemon	-	tests	Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165)
+package	dbus-daemon	-	tests	the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165); the differential tests of atomos-bus ask Debian's pinned (decision 0077)
 package	dbus-bin	-	tests	dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165)
 package	strace	-	tests	what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165)
 package	fonts-dejavu-core	-	tests	the one font family the UI tests' reference pictures are drawn in (decision 0104)
 package	adwaita-icon-theme	-	tests	the icons the UI tests' reference pictures show (decision 0104)
 package	gettext	-	tests	msgfmt, the oracle of atomos-gettext (decision 0105)
 package	libglib2.0-bin	-	tests,bench	glib-compile-schemas, the oracle of a compiled schema fixture (decision 0104)
-package	dconf-gsettings-backend	-	tests	gsettings over GLib's dconf back end, the oracle of every setting the portal reads from a person's dconf database (decision 0227)
 package	libxml2-utils	-	tests	xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156)
 package	cups-ipp-utils	-	tests	ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image
 package	cups-client	-	tests	lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image
@@ -84,12 +83,11 @@ package	gstreamer1.0-plugins-good	-	tests	FLAC, MP3 and level, which the Sound R
 package	gstreamer1.0-pulseaudio	-	tests	the PulseAudio protocol's source, which records on the image as on the host (decision 0111)
 package	gstreamer1.0-gtk4	-	tests	GTK's paintable sink, which every viewfinder of the Camera draws through (decision 0223)
 package	gstreamer1.0-pipewire	-	tests	PipeWire's GStreamer elements, the device provider and the source the Camera reaches its cameras by (decision 0223)
+package	dosfstools	-	tests	mkfs.fat and fsck.fat, which a test of atomos-init's FAT32 asks about a rename cut short; the oracles ask Debian's pinned (decision 0077)
+package	mtools	-	tests	mtype, with which a test of atomos-init's FAT32 reads back a rename cut short; the oracles ask Debian's pinned (decision 0077)
 package	gstreamer1.0-plugins-bad	-	tests	SVT-AV1's encoder, the AV1 and H.264 parsers and libaom's AV1 decoder, which the Camera's tests record and play a video of every encoder the machine has with (decision 0330)
 package	gstreamer1.0-libav	-	tests	FFmpeg's AAC encoder, the sound of H.264's MP4, which the Camera's tests record (decision 0330)
 package	pipewire	-	tests	PipeWire's daemon, pw-link, pw-cli and pw-dump, which the Camera's window test of the PipeWire path, the Settings' Sound tests, the Sound Recorder's window test of the socket-started server and atomos-pipewire's daemon tests start on a runtime directory of their own -- the Settings' and the Sound Recorder's with the daemon's PulseAudio module (decision 0241), not the pipewire-pulse package; atomos-pipewire's with two sockets of their own, its oracle group (pipewire, pw-dump, pw-cli) reading back the registry and the permissions it set (decision 0332) --; where the setup brings it, its user units are masked (decision 0223)
-package	dosfstools	-	tests	mkfs.fat and fsck.fat, the oracles of atomos's own FAT32 (atomos-init)
-package	fdisk	-	tests	sfdisk, the oracle of the partition tables atomos writes (atomos-image)
-package	mtools	-	tests	mdir and mtype, which read back the ESP atomos writes (atomos-image)
 package	efibootmgr	-	tests	efibootdump, which reads back the firmware's boot entry atomos writes beside another system (decision 0061)
 package	iperf3	-	tests	the network's throughput, measured by the network oracles
 package	netsniff-ng	-	tests	trafgen, the floods the firewall's oracles send
@@ -99,7 +97,7 @@ package	tshark	-	tests	the packets the network oracles dissect
 package	nghttp2-client	-	tests	nghttp, the HTTP/2 client of the ingress oracles
 package	hyperfine	-	tests	the start-up times the desktop's measurements compare
 package	linux-perf	-	tests	perf, which the measurements profile with
-package	openssh-client	-	mechanism,effect	ssh and ssh-keygen: the admin key's oracle (ssh-keygen), the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263)
+package	openssh-client	-	effect	ssh: the acceptance tests' connection to a machine under test, and cargo xtask hardware, which copies the hardware harness to the test laptop over ssh and starts it there (decision 0263); the oracles ask Debian's pinned (decision 0077)
 package	ssh-audit	-	tests	the SSH server's algorithms, held to the policy by an oracle
 package	bind9-utils	-	tests	dig and delv, the resolver's oracles
 package	wireguard-tools	-	tests	wg, the WireGuard oracles' peer
@@ -107,12 +105,11 @@ package	python3-virt-firmware	-	tests,effect	the reader of OVMF's variable store
 package	python3-mpmath	-	mechanism	mpmath, the arbitrary-precision library independent of MPFR and MPC that atomos-multiprecision's correct rounding is held to (tests/rounding.rs)
 package	protobuf-compiler	-	tests	protoc, the oracle of the OpenTelemetry requests atomos-node writes (decision 0122)
 package	ovmf	-	tests,effect,measurements,readme,bench	the firmware built for Secure Boot every machine a test starts boots on (decision 0063)
-package	chromium	-	tests,docbuild	the kiosk's browser, the kiosk module's oracle (Q-109), and the browser the manual's width, colours and diagrams are checked in (Q-503)
+package	chromium	-	docbuild	the browser the manual's width, colours and diagrams are checked in (Q-503); the kiosk module's oracle asks Debian's pinned (decision 0077)
 package	swtpm	-	tests,effect,measurements,readme,bench	the TPM of every machine a test starts, which atomos-testkit's unit tests start too (decision 0063)
 package	swtpm-tools	-	tests,effect,measurements,readme,bench	swtpm_setup, which manufactures a machine's TPM as a PC's (decision 0063, Q-343)
-package	tpm2-tools	-	tests	the TPM's oracle for the signed PCR policy of an image (decision 0065)
+package	tpm2-tools	-	effect	what an acceptance test seeds a machine's TPM with before the machine first starts; the oracles ask Debian's pinned (decision 0077)
 package	openssl	-	tests,bench	OpenSSL's command, with which the release's signer signs and its lane verifies, and their tests make keys of their own (decision 0115); and the signing keys of the examples' machines the bench builds, made as `atomos init` makes them (roadmap M15.49)
-package	systemd-boot-efi	-	tests	Debian's stub, which the signed PCR policy is held to (decision 0065)
 package	socat	-	tests,effect,measurements	the dyndns oracle's TLS client, and the relay of a machine's connection to the test's update server (decision 0067)
 package	busybox-static	-	tests	the root the build sandbox's tests and the policy's run in (atomos-engine's tests/sandbox.rs, atomos-modules' tests/policy.rs), which holds no library: this package's /usr/bin/busybox is linked statically, as the preflight checks; Debian's busybox, linked dynamically, would replace it
 package	publicsuffix	-	tests	the Public Suffix List, whose suffixes atomos-dhcp refuses as search domains, read by its tests as an image reads it (decision 0137)

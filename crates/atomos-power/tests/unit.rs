@@ -120,7 +120,7 @@ fn it_holds_no_capability_and_speaks_over_unix_and_netlink_sockets_alone() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_the_unit() {
     let directory = tempfile::Builder::new()
         .prefix("atomos-power-unit-")

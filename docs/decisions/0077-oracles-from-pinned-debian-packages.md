@@ -52,8 +52,9 @@ where they cannot be had.**
   archive, or from snapshot.debian.org at the list's state once the archive
   has moved on, held to its size and SHA-256, and unpacked by the engine's
   own extractor into `target/oracles/<digest of the list>`. No maintainer
-  script runs, nothing is set-user-ID, and an unchanged list is laid out
-  once. Everything is the engine's -- the upstream signature check, the
+  script runs -- the one alternative a claim runs by name, `awk`, is made
+  as mawk's script makes it (the last bullet) -- nothing is set-user-ID,
+  and an unchanged list is laid out once. Everything is the engine's -- the upstream signature check, the
   resolver, the snapshot lookup, the extractor -- so no program is run for
   it (§3).
 - **Laid over** (`atomos_testkit::oracle::laid_over`): a test runs its
@@ -83,7 +84,8 @@ where they cannot be had.**
 ## Consequences
 
 - About 200 MB in the target directory per lock list, laid out in seconds
-  from a warm cache of the archive's files.
+  from a warm cache of the archive's files (1.3 GB since 2026-12-24, as
+  the last bullet says).
 - The lock list moves with Debian's point releases only when `pin` is run;
   a moved archive falls back to snapshot.debian.org, so an old list stays
   reproducible.
@@ -101,3 +103,52 @@ where they cannot be had.**
   machine's, and a build machine that had it hid a pin that was missing.
   `tar` and `gzip` are essential and in the environment anyway; they are
   named because the oracle asks them.
+- Every other program of an image the oracles asked of the build machine
+  joined on 2026-12-24 (roadmap M0.246), for the second reason above: each
+  was asked at whatever version that machine had. The list was derived
+  from the oracle groups' own tools, each mapped to its Debian package,
+  and every package an image installs moved: systemd (journald and
+  journalctl, systemd-analyze, the manager's test mode, systemd-tmpfiles,
+  systemd-escape, varlinkctl, busctl, systemd-creds, systemd-measure),
+  udev's link files and systemd-boot-efi's stub, tpm2-tools, OpenSSH's
+  client and server, kmod, WireGuard's tools and ping,
+  ca-certificates, the console's keymap tools, Chromium, GLib's gdbus and
+  gsettings over dconf, cryptsetup's veritysetup, Python with the GLib and
+  Pango the Text Editor's reference calls, and what the essential set
+  holds -- the shells and the tools an image's claims run, OpenSSL, the C
+  library's locales and host ID, tzdata, base-files' release and
+  base-passwd's lists. What reads and writes another system's disks moved
+  with them, by the owner's word of 2026-12-23: dosfstools, which no image
+  ships, mtools, fdisk's sfdisk and partx, and btrfs-progs. The claims an
+  image's updates make -- the rollback floor's, the boot entry started and
+  a firmware variable read whole -- and every claim's shell and tools are
+  the image's too. Each package an oracle asks is named in
+  `ci/oracles/packages`, though another named one pulls it in today, so
+  that a pin that loses the dependency fails where the list says why. A
+  test asks one through `atomos_testkit::run::pinned` (`pinned_orphanless`
+  for a daemon it keeps, `oracle::words` for a command line it hands on):
+  the program run in a user and mount namespace with the environment laid
+  over the machine's, as the person who runs the test -- mapped back in a
+  user namespace of its own beneath the one that mounts, since systemd's
+  test mode refuses to run as root -- and refused where the environment
+  does not hold it, so that the machine's can never be asked in its place;
+  `oracle::path` names a file or a directory of it a test reads rather
+  than runs. Each package a program or a file of which says its version is
+  held to the version the lock list pins, and each file that says none to
+  be the environment's by its bytes
+  (`the_pinned_programs_report_the_versions_the_lock_list_pins`). The
+  machine keeps what no image runs: the tools a test builds its world with
+  (`unshare`, `nsenter`, `timeout`, `mount`, and the Python scripts that
+  drive a test), stand-ins for hardware and firmware (swtpm, efibootdump,
+  sbverify, qemu-img), other systems' tools (a device's wg-quick, BIND's
+  tools and socat for a provider, a prober's curl and nmap, sqv and gpgv
+  for apt), references for programs atomos replaced (GNOME Calculator,
+  Jinja2, protoc, squashfs-tools, mandoc), and build tools (msgfmt, GLib's
+  compilers, clang, readelf). The environment is laid out without
+  maintainer scripts but for the one alternative a claim runs by its name:
+  `awk`, linked through `/etc/alternatives` to the environment's mawk, as
+  mawk's own script links it. One of an image's files stays the machine's,
+  as the environment has no package database: fontconfig's maintainer
+  script, which a claim reads from dpkg's own directory. The environment
+  grew from 267 packages and 158 MiB of packages to 418 and 330 MiB, laid
+  out in 24 s into 1.3 GB on a build VM; Chromium is 118 MiB of it.

@@ -5,7 +5,7 @@
 //! Every structural claim here is checked twice: once against what this writer
 //! meant, and once — in the tests marked `#[ignore]`, which the `mechanism` stage
 //! runs — against `mtools`, which is an implementation of FAT written by somebody
-//! else. A boot sector whose numbers disagree with each other is a filesystem
+//! else, and `fsck.fat`: Debian's, pinned (decision 0077). A boot sector whose numbers disagree with each other is a filesystem
 //! some firmware mounts and others do not, and that is not a fault worth finding
 //! on a machine.
 
@@ -48,14 +48,16 @@ fn image_file(name: &str, image: &[u8]) -> Written {
     Written(file)
 }
 
+/// The pinned mtools program `arguments[0]`, asked with the rest: what it
+/// said, on either stream, where it succeeded.
 fn mtools(arguments: &[&str]) -> String {
-    let produced = atomos_testkit::run::command(arguments[0])
+    let produced = atomos_testkit::run::pinned(arguments[0])
         .args(&arguments[1..])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
         .unwrap_or_else(|error| {
             panic!(
-                "{} could not be run: {}",
+                "unshare could not be run for {}: {}",
                 arguments[0],
                 atomos_error::said(&error)
             )
@@ -402,7 +404,7 @@ fn two_names_that_differ_only_in_case_are_one_name_asked_for_twice() {
 }
 
 #[test]
-#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_long_names_beside_their_aliases() {
     // Decision 0061: each version's UKI under `EFI/Linux/`, which takes a
     // long name, two of them sharing the first six letters of their alias,
@@ -445,11 +447,11 @@ fn mtools_reads_long_names_beside_their_aliases() {
         ("atomos_20261209T0130Z.efi", &first),
         ("atomos_20261210T0800Z+3-0.efi", &second),
     ] {
-        let produced = atomos_testkit::run::command("mtype")
+        let produced = atomos_testkit::run::pinned("mtype")
             .args(["-i", &path, &format!("::/EFI/Linux/{name}")])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
-            .expect("mtype");
+            .expect("unshare runs");
         assert!(produced.status.success(), "{name}");
         assert_eq!(&produced.stdout, contents, "{name}");
     }
@@ -521,7 +523,7 @@ fn one_path_asked_for_twice_is_refused() {
 // --- what somebody else's implementation reads ------------------------
 
 #[test]
-#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
     let uki = b"MZ, and then two hundred megabytes of kernel in the real thing";
     let at = image_file("mdir", &esp(uki));
@@ -541,17 +543,17 @@ fn mtools_reads_the_filesystem_and_finds_the_path_firmware_looks_for() {
     );
 
     // And the file itself, byte for byte, read back by somebody else's code.
-    let produced = atomos_testkit::run::command("mtype")
+    let produced = atomos_testkit::run::pinned("mtype")
         .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
-        .expect("mtype");
+        .expect("unshare runs");
     assert!(produced.status.success());
     assert_eq!(produced.stdout, uki);
 }
 
 #[test]
-#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
     // 507 MiB is the smallest of the sizes -- then every 513 MiB, among them
     // sizes an ESP grows to around a large UKI -- where the table was sized
@@ -574,7 +576,7 @@ fn mtools_reads_a_volume_whose_last_cluster_once_had_no_table_entry() {
 }
 
 #[test]
-#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_walks_a_tree_this_writer_made() {
     // More than one file and more than one directory, because a single file in a
     // single chain is the case that works by accident.
@@ -623,19 +625,19 @@ fn mtools_walks_a_tree_this_writer_made() {
         );
     }
 
-    let produced = atomos_testkit::run::command("mtype")
+    let produced = atomos_testkit::run::pinned("mtype")
         .args(["-i", &path, "::/EFI/ATOMOS/TARGET"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
-        .expect("mtype");
+        .expect("unshare runs");
     assert_eq!(produced.stdout, b"vm\n");
 
     // And the file whose chain crosses a cluster boundary, byte for byte.
-    let produced = atomos_testkit::run::command("mtype")
+    let produced = atomos_testkit::run::pinned("mtype")
         .args(["-i", &path, "::/README.TXT"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
-        .expect("mtype");
+        .expect("unshare runs");
     assert_eq!(produced.stdout, vec![b'R'; 10 * 1024]);
 }
 
@@ -643,8 +645,8 @@ fn mtools_walks_a_tree_this_writer_made() {
 
 /// FAT32 read as its specification says, written here rather than shared
 /// with the writer: what the two agree on is then the format and not a
-/// mistake they share. `mtools` asks the same of the volume where it is
-/// installed; this asks it in every run.
+/// mistake they share. The pinned `mtools` asks the same of the volume where
+/// the oracles' environment is laid out; this asks it in every run.
 struct Reading<'a> {
     image: &'a [u8],
     sector: usize,
@@ -1141,7 +1143,7 @@ fn a_volume_of_4096_byte_sectors_below_fat32_s_floor_is_refused() {
 }
 
 #[test]
-#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn mtools_reads_a_volume_of_4096_byte_sectors() {
     let uki = b"MZ, and then two hundred megabytes of kernel in the real thing";
     let at = image_file("mdir-4096", &large_esp(uki));
@@ -1151,17 +1153,17 @@ fn mtools_reads_a_volume_of_4096_byte_sectors() {
     assert!(information.contains("sector size: 4096"), "{information}");
     let listing = mtools(&["mdir", "-i", &path, "::/EFI/BOOT"]);
     assert!(listing.contains("BOOTX64  EFI"), "{listing}");
-    let produced = atomos_testkit::run::command("mtype")
+    let produced = atomos_testkit::run::pinned("mtype")
         .args(["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"])
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
-        .expect("mtype");
+        .expect("unshare runs");
     assert!(produced.status.success());
     assert_eq!(produced.stdout, uki);
 }
 
 #[test]
-#[ignore = "an oracle: needs fsck.fat, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned fsck.fat, and the mechanism stage runs it"]
 fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
     // Another's checker of the whole volume -- boot sector, its backup,
     // the information sector, both tables and every chain -- reading, never
@@ -1187,11 +1189,11 @@ fn fsck_fat_finds_a_volume_of_either_sector_size_clean() {
         // for a fault of its own kind, not of the sector size.
         image[71..82].copy_from_slice(b"NO NAME    ");
         let at = image_file("fsck", &image);
-        let checked = atomos_testkit::run::command("/usr/sbin/fsck.fat")
+        let checked = atomos_testkit::run::pinned("/usr/sbin/fsck.fat")
             .args(["-n", "-v"])
             .arg(&*at)
             .output()
-            .expect("fsck.fat runs");
+            .expect("unshare runs");
         let said = format!(
             "{}{}",
             String::from_utf8_lossy(&checked.stdout),

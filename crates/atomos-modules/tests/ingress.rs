@@ -204,13 +204,14 @@ fn compiled(directory: &std::path::Path) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "an oracle: needs Debian 13's udev, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned udev, and the mechanism stage runs it"]
 fn every_link_file_a_card_matches_has_the_vlan_offload_s_drop_in() {
     // udev applies the first link file that matches an interface and no
     // other, so the drop-in must stand beside every one a card can match:
-    // each that asks no virtual kind (`Kind=`) of the interface.
-    let shipped = std::path::Path::new("/usr/lib/systemd/network");
-    let mut matching: Vec<String> = std::fs::read_dir(shipped)
+    // each that asks no virtual kind (`Kind=`) of the interface -- of the
+    // image's udev, Debian's pinned (decision 0077).
+    let shipped = atomos_testkit::oracle::path("/usr/lib/systemd/network");
+    let mut matching: Vec<String> = std::fs::read_dir(&shipped)
         .expect("udev's link files")
         .map(|entry| {
             entry
@@ -263,7 +264,7 @@ fn clang_compiles_the_program_the_module_builds_to_the_same_bytes_twice() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
     // The ceilings the booted machine is held to
     // (`hardening:confined/<unit>`), asked of the units as the build writes
@@ -287,7 +288,7 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
         ("atomos-ingress@lan.service", INGRESS_ATTACH_EXPOSURE),
         ("atomos-ingress-clients.service", INGRESS_CLIENTS_EXPOSURE),
     ] {
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .arg("security")
             .arg("--offline=true")
             .arg(format!("--root={}", root.display()))
@@ -295,7 +296,7 @@ fn systemd_analyze_scores_the_packet_filter_s_units_under_their_ceilings() {
             .arg(unit)
             .env("LANG", "C")
             .output()
-            .expect("systemd-analyze runs");
+            .expect("unshare runs");
         let said = String::from_utf8_lossy(&out.stdout);
         let score = said
             .lines()

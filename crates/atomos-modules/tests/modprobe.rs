@@ -94,7 +94,8 @@ fn no_modprobe_d_file_atomos_writes_holds_what_kmod_or_a_shell_would_change() {
     assert!(said(garbled).all(|line| line.contains(['\\', '$'])));
 }
 
-/// What `modprobe --showconfig` says of `text`, read as its only file.
+/// What `modprobe --showconfig` says of `text`, read as its only file: the
+/// image's modprobe, Debian's pinned (decision 0077).
 fn configuration_read(text: &str) -> String {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-modprobe-")
@@ -102,7 +103,7 @@ fn configuration_read(text: &str) -> String {
         .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a file of the test's own");
     std::fs::write(temporary.path(), text).expect("a file for modprobe to read");
-    let out = atomos_testkit::run::command("/usr/sbin/modprobe")
+    let out = atomos_testkit::run::pinned("/usr/sbin/modprobe")
         .arg(format!("--config={}", temporary.path().display()))
         .arg("--showconfig")
         .output()
@@ -117,7 +118,7 @@ fn configuration_read(text: &str) -> String {
 
 /// kmod's own reader says back every line of every file, as it was written.
 #[test]
-#[ignore = "an oracle: needs modprobe, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned modprobe, and the mechanism stage runs it"]
 fn modprobe_reads_every_file_atomos_writes_for_it_as_written() {
     for (name, text) in written() {
         let read_back = configuration_read(&text);

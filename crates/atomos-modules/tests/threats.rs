@@ -752,7 +752,7 @@ fn unbound_refuses_what_a_feed_lists_and_lets_through_what_is_allowed() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
     // The ceilings the booted machine is held to
     // (`hardening:confined/atomos-feeds.service` and its loader's), asked
@@ -774,7 +774,7 @@ fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
             ("atomos-feeds.service", THREATS_EXPOSURE),
             ("atomos-feeds-load.service", THREATS_LOADER_EXPOSURE),
         ] {
-            let out = atomos_testkit::run::command("systemd-analyze")
+            let out = atomos_testkit::run::pinned("systemd-analyze")
                 .arg("security")
                 .arg("--offline=true")
                 .arg(format!("--root={}", root.display()))
@@ -782,7 +782,7 @@ fn systemd_analyze_scores_the_fetcher_and_the_loader_under_their_ceilings() {
                 .arg(unit)
                 .env("LANG", "C")
                 .output()
-                .expect("systemd-analyze runs");
+                .expect("unshare runs");
             let said = String::from_utf8_lossy(&out.stdout);
             let score = said
                 .lines()

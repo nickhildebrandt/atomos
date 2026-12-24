@@ -10,20 +10,36 @@ use atomos_image::fat;
 use atomos_init::esp::medium::Medium;
 use atomos_init::esp::shared::{Error, Shared};
 
-/// What `program` wrote to its standard output, run with `arguments` --
+/// What the machine's `program` wrote to its standard output, run with
+/// `arguments`, as [`output_of`] runs it.
+fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
+    output_of(atomos_testkit::run::command(program), arguments)
+}
+
+/// What the pinned `program` -- Debian's, laid over the machine's in a
+/// namespace of its own (decision 0077) -- wrote to its standard output, run
+/// with `arguments`, as [`output_of`] runs it.
+fn pinned(program: &str, arguments: &[&str]) -> Vec<u8> {
+    output_of(atomos_testkit::run::pinned(program), arguments)
+}
+
+/// What `command` wrote to its standard output, run with `arguments` --
 /// mtools told not to second-guess the geometry of a volume it is pointed
 /// into; the test fails, saying what it said, where it refused.
-fn ran(program: &str, arguments: &[&str]) -> Vec<u8> {
-    let produced = atomos_testkit::run::command(program)
+fn output_of(mut command: std::process::Command, arguments: &[&str]) -> Vec<u8> {
+    let produced = command
         .args(arguments)
         .env("MTOOLS_SKIP_CHECK", "1")
         .output()
         .unwrap_or_else(|error| {
-            panic!("{program} could not be run: {}", atomos_error::said(&error))
+            panic!(
+                "{command:?} could not be run: {}",
+                atomos_error::said(&error)
+            )
         });
     assert!(
         produced.status.success(),
-        "{program} {arguments:?}: {}{}",
+        "{command:?}: {}{}",
         String::from_utf8_lossy(&produced.stdout),
         String::from_utf8_lossy(&produced.stderr)
     );
@@ -672,27 +688,28 @@ fn a_directory_longer_than_fat_lets_one_be_is_refused_before_it_is_read() {
 }
 
 #[test]
-#[ignore = "an oracle: needs mkfs.fat, fsck.fat and mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mkfs.fat, fsck.fat and mtools, and the mechanism stage runs it"]
 fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_whole() {
     // An ESP as another system's installer makes one -- mkfs.fat's, with a
     // directory of a long name and a file of the other system's -- and
     // atomos's files put on it: fsck.fat finds nothing wrong, mtools reads
-    // what was put and the other system's file as it was.
+    // what was put and the other system's file as it was. dosfstools and
+    // mtools are Debian's, pinned (decision 0077).
     let directory = tempfile::tempdir().expect("a directory");
     let image = directory.path().join("esp.img");
     let path = image.to_string_lossy().into_owned();
     let file = File::create(&image).expect("made");
     file.set_len(BYTES).expect("sized");
     drop(file);
-    ran("/usr/sbin/mkfs.fat", &["-F", "32", "-n", "ESP", &path]);
+    pinned("/usr/sbin/mkfs.fat", &["-F", "32", "-n", "ESP", &path]);
     let theirs = directory.path().join("theirs.efi");
     std::fs::write(&theirs, vec![0x33; 70_000]).expect("written");
     let theirs = theirs.to_string_lossy().into_owned();
-    ran(
+    pinned(
         "mmd",
         &["-i", &path, "::/EFI", "::/EFI/atomos", "::/EFI/Microsoft"],
     );
-    ran(
+    pinned(
         "mcopy",
         &["-i", &path, &theirs, "::/EFI/Microsoft/bootmgfw.efi"],
     );
@@ -733,40 +750,40 @@ fn an_esp_mkfs_fat_made_takes_atomos_s_files_and_fsck_fat_and_mtools_find_it_who
     // Clean, the information sector's free count and hint among it: fsck.fat
     // says nothing of either where they are the table's.
     let said =
-        String::from_utf8_lossy(&ran("/usr/sbin/fsck.fat", &["-n", "-v", &path])).into_owned();
+        String::from_utf8_lossy(&pinned("/usr/sbin/fsck.fat", &["-n", "-v", &path])).into_owned();
     assert!(!said.contains("Free cluster summary"), "{said}");
     assert!(
         !said.contains("orphan") && !said.contains("Orphan"),
         "{said}"
     );
     assert_eq!(
-        ran("mtype", &["-i", &path, "::/EFI/atomos/atomos.efi"]),
+        pinned("mtype", &["-i", &path, "::/EFI/atomos/atomos.efi"]),
         uki[..1000]
     );
     assert_eq!(
-        ran("mtype", &["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"]),
+        pinned("mtype", &["-i", &path, "::/EFI/BOOT/BOOTX64.EFI"]),
         uki[..5000]
     );
     assert_eq!(
-        ran("mtype", &["-i", &path, "::/EFI/atomos/previous.efi"]),
+        pinned("mtype", &["-i", &path, "::/EFI/atomos/previous.efi"]),
         uki
     );
     assert_eq!(
-        ran("mtype", &["-i", &path, &format!("::/{version}")]),
+        pinned("mtype", &["-i", &path, &format!("::/{version}")]),
         uki[..5000]
     );
     assert_eq!(
-        ran("mtype", &["-i", &path, &format!("::/{next}")]),
+        pinned("mtype", &["-i", &path, &format!("::/{next}")]),
         uki[..3000]
     );
     let listing =
-        String::from_utf8_lossy(&ran("mdir", &["-i", &path, "::/EFI/Linux"])).into_owned();
+        String::from_utf8_lossy(&pinned("mdir", &["-i", &path, "::/EFI/Linux"])).into_owned();
     assert!(
         listing.contains("atomos_20261209T0130Z+3-0.efi"),
         "{listing}"
     );
     assert_eq!(
-        ran("mtype", &["-i", &path, "::/EFI/Microsoft/bootmgfw.efi"]),
+        pinned("mtype", &["-i", &path, "::/EFI/Microsoft/bootmgfw.efi"]),
         vec![0x33; 70_000]
     );
 }
