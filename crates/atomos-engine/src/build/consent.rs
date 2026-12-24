@@ -30,11 +30,11 @@ use std::collections::BTreeMap;
 
 use atomos_config::schema::Config;
 use atomos_modulekit::module::ModuleId;
+use atomos_modulekit::packages::Chosen;
 
 use crate::index::{Catalogue, Entry};
 use crate::manifest::Package;
 use crate::plan::Plan;
-use crate::resolve::Universe;
 
 /// One package only the project's consent takes, with why and what asks
 /// for it.
@@ -98,7 +98,7 @@ fn why(name: &str, entry: Option<&Entry>) -> Option<String> {
 /// What asks for `name` among `among`, each a package and its index entry:
 /// those whose `Pre-Depends` or `Depends` name it, by the names the index
 /// writes -- and `step`, where one installs it.
-fn asked<'a>(
+pub(super) fn asked<'a>(
     name: &str,
     among: impl Iterator<Item = (&'a str, &'a Entry)>,
     step: Option<ModuleId>,
@@ -138,12 +138,11 @@ fn asked<'a>(
 pub(super) fn ahead(
     config: &Config,
     plan: &Plan,
-    (catalogue, universe): (&Catalogue, &Universe<'_>),
+    (catalogue, planned): (&Catalogue, &[(Chosen, usize)]),
 ) -> Result<(), Refusal> {
     if atomos_config::proprietary::taken(config) {
         return Ok(());
     }
-    let planned = crate::supply::planned(plan, (catalogue, universe));
     let entries: Vec<(&str, &Entry)> = planned
         .iter()
         .filter_map(|(one, _)| {
@@ -153,7 +152,7 @@ pub(super) fn ahead(
         })
         .collect();
     let mut refused = BTreeMap::new();
-    for (one, index) in &planned {
+    for (one, index) in planned {
         let entry = catalogue.entry(&one.name, &one.version, &one.architecture);
         if let Some(why) = why(&one.name, entry) {
             let step = plan.steps.get(*index).map(|planned| planned.module);
@@ -226,25 +225,10 @@ fn refusal(config: &Config, refused: BTreeMap<String, Refused>) -> Result<(), Re
 
 #[cfg(test)]
 mod tests {
-    use atomos_modulekit::module::ModuleId;
-    use atomos_modulekit::step::Step;
-
     use super::{Refusal, ahead, held};
+    use crate::build::tests::fixtures::{package, plan, planned, row};
     use crate::index::{Catalogue, Component};
-    use crate::keys::Key;
     use crate::manifest::Package;
-    use crate::plan::{Plan, Planned};
-    use crate::resolve::Universe;
-
-    /// A row of an index's table: the package, its version, its source and
-    /// what it depends on.
-    fn row(name: &str, source: &str, depends: &str) -> String {
-        format!(
-            "{name}\t1\tamd64\t{:064x}\tpool/x/{name}_1_amd64.deb\t10\t10\t\t{depends}\t\tno\t\
-             optional\t{source}\t\t\n",
-            name.len()
-        )
-    }
 
     /// The indexes of three components: `main`'s, with a codec of a named
     /// source, Mesa's VA-API driver among Mesa's, and what needs them;
@@ -284,20 +268,6 @@ mod tests {
             "target: installation\n",
         )
         .expect("the machine assembles")
-    }
-
-    fn package(name: &str) -> Package {
-        Package {
-            name: name.to_owned(),
-            version: "1".to_owned(),
-            architecture: "amd64".to_owned(),
-            sha256: None,
-            url: None,
-            built_from: None,
-            source: None,
-            built_using: Vec::new(),
-            static_built_using: Vec::new(),
-        }
     }
 
     /// Every package [`catalogue`] names, installed -- and one atomos
@@ -395,22 +365,9 @@ mod tests {
     #[test]
     fn what_a_step_would_install_is_refused_before_it_runs_with_the_step_that_asks() {
         let catalogue = catalogue();
-        let universe = Universe::of(&catalogue);
-        let mut step = Step::new(
-            ModuleId::new("packages"),
-            "a step",
-            atomos_modulekit::limit::Limit::minutes(1),
-        );
-        step.installs = vec!["player".to_owned()];
-        let plan = Plan {
-            steps: vec![Planned {
-                step,
-                module: ModuleId::new("packages"),
-                key: Key::root(),
-                installs: true,
-            }],
-        };
-        let Err(refusal) = ahead(&project(false), &plan, (&catalogue, &universe)) else {
+        let player = plan("packages", &["player"]);
+        let chosen = planned(&player, &catalogue);
+        let Err(refusal) = ahead(&project(false), &player, (&catalogue, &chosen)) else {
             panic!("a codec would have gone in");
         };
         let said: Vec<(&str, &str)> = refusal
@@ -425,9 +382,15 @@ mod tests {
                 "needed by player, installed by the packages step"
             )]
         );
-        assert!(ahead(&project(true), &plan, (&catalogue, &universe)).is_ok());
-        let mut free = plan.clone();
-        free.steps[0].step.installs = vec!["bash".to_owned()];
-        assert!(ahead(&project(false), &free, (&catalogue, &universe)).is_ok());
+        assert!(ahead(&project(true), &player, (&catalogue, &chosen)).is_ok());
+        let free = plan("packages", &["bash"]);
+        assert!(
+            ahead(
+                &project(false),
+                &free,
+                (&catalogue, &planned(&free, &catalogue))
+            )
+            .is_ok()
+        );
     }
 }
