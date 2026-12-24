@@ -281,6 +281,7 @@ dependencies = [
  "atomos-syscall-process",
  "hex",
  "thiserror",
+ "zstd",
 ]
 
 [[package]]
