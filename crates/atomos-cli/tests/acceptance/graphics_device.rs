@@ -14,6 +14,11 @@
 //! global names. A file of mode 0444 without `ioctl` or `mmap`, which the
 //! kernel's lockdown leaves readable.
 
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
 use std::path::Path;
 use std::time::{Duration, Instant};
 
@@ -132,6 +137,10 @@ fn held_once(port: u16, root: &Path, what: &str, done: impl Fn(&Held) -> bool) -
             return held;
         }
         assert!(Instant::now() < deadline, "never {what}: {held:?}");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the cards' holders asked over ssh every 500 ms until they hold what the test waits for; the event it should wait on instead: the compositor's line of the card taken or let go, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }
@@ -223,6 +232,10 @@ fn held_journal(port: u16, root: &Path, script: &str) -> String {
             return said;
         }
         assert!(Instant::now() < deadline, "never in the journal: {script}");
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "debt (ci/pauses.tsv): the journal read over ssh every 500 ms until the lines asked are there; the event it should wait on instead: the lines, watched on the serial console as said_times waits"
+        )]
         std::thread::sleep(Duration::from_millis(500));
     }
 }

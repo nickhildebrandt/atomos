@@ -539,11 +539,13 @@ mod tests {
             Instruction::give(Action::Unsupported),
             Instruction::give(Action::Allow),
         ];
+        // A descriptor of the test's own, opened before the filter is laid.
+        let null = std::fs::File::open("/dev/null").expect("/dev/null");
         let answers = std::thread::spawn(move || {
             crate::thread::set_no_new_privs(true).expect("set");
             seccomp_set_mode_filter(&filter).expect("installed");
-            let copied = crate::io::dup(std::io::stderr()).map(drop);
-            let flags = crate::fs::fcntl_getfl(std::io::stderr()).map(drop);
+            let copied = crate::io::dup(&null).map(drop);
+            let flags = crate::fs::fcntl_getfl(&null).map(drop);
             (copied, flags)
         })
         .join()

@@ -447,6 +447,10 @@ const CHORD_PICTURES: usize = 60;
 /// compositor and program, and the compositor says the refusal in the
 /// journal. That the chord reaches the administrator's console is
 /// 07-authority's claim, once the authority answers.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
 pub(crate) fn the_administrator_s_refused_key_leaves_the_screen_alone(
     kiosk: &OneProgram,
     before: &Running,
