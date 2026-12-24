@@ -87,10 +87,14 @@ pub const ESP: u64 = 1 << 30;
 /// A slot for the system image: eight gibibytes (decision 0061). The largest
 /// system atomos can plausibly build -- a GNOME desktop, an office suite,
 /// every firmware, NVIDIA's driver and CUDA, developer tools -- packs to
-/// about five ([measurement 0092]); the rest is the margin for the images of
-/// Debian releases to come, which are not smaller.
+/// about five at 128 KiB blocks ([measurement 0092]: 5.0 GiB, 6.5 on the
+/// most pessimistic ratio, 6.8 with every recommend), and the 64 KiB blocks
+/// of [`crate::squashfs::BLOCK_SIZE`] make an image 1.9 to 3.6 % larger
+/// ([measurement 0196]): 5.2, 6.7 and 7.0 GiB at most; the rest is the
+/// margin for the images of Debian releases to come, which are not smaller.
 ///
 /// [measurement 0092]: ../../../docs/measurements/0092-erofs-or-squashfs.md
+/// [measurement 0196]: ../../../docs/measurements/0196-the-system-read-from-its-slot.md
 pub const SYSTEM: u64 = 8 << 30;
 
 /// A slot's verity partition: room for the hash tree of a full [`SYSTEM`]

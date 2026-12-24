@@ -16,6 +16,11 @@ machines: [measurement 0196](0196-the-system-read-from-its-slot.md). There
 3.6 % more image, and 256 KiB reads 1.1 to 1.6 times slower; the RAM this record
 weighed is now a slot's disk. Its numbers stand for the tree they were
 taken on; its conclusion is put to the owner again there.
+**Amended 2026-12-24:** decided: **64 KiB** (D-20261222-2056-14,
+[Q-024](../QUESTIONS.md)). This record is the reasoning for an image held
+in RAM, which decision 0061 ended; the block size is 0196's, and a
+program's start to readiness at 64 against 128 KiB is [measurement
+0350](0350-a-program-s-start-to-readiness-by-block-size.md).
 
 ---
 

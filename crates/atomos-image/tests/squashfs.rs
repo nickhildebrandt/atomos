@@ -1119,7 +1119,13 @@ fn the_reference_implementation_accepts_the_superblock() {
     let report = unsquashfs(&["-s", image.to_str().unwrap()]);
     assert!(report.contains("valid SQUASHFS 4:0 superblock"), "{report}");
     assert!(report.contains("Compression zstd"), "{report}");
-    assert!(report.contains("Block size 131072"), "{report}");
+    assert!(
+        report.contains(&format!("Block size {BLOCK_SIZE}\n")),
+        "{report}"
+    );
+    // The size decided, apart from the constant, so that the constant
+    // changed without a decision fails here: 64 KiB (Q-024).
+    assert!(report.contains("Block size 65536\n"), "{report}");
     assert!(
         report.contains("not exportable"),
         "the export table is absent and the flag must say so: {report}"
@@ -1459,7 +1465,8 @@ fn theirs(items: &[Item], at: &Path) -> PathBuf {
     let made = atomos_testkit::run::command("mksquashfs")
         .arg(&tree)
         .arg(&image)
-        .args(["-comp", "zstd", "-Xcompression-level", "15", "-b", "131072"])
+        .args(["-comp", "zstd", "-Xcompression-level", "15", "-b"])
+        .arg(BLOCK_SIZE.to_string())
         .args(["-noappend", "-no-progress", "-quiet", "-no-exports"])
         // The root as ours writes it, which a pseudo definition does not reach.
         .args(["-root-mode", "755", "-root-uid", "0", "-root-gid", "0"])
