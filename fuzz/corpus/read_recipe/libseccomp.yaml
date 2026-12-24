@@ -1,0 +1,159 @@
+# libseccomp 2.6.2: the seccomp filter library, libseccomp.so.2.
+# Consumers (TSV needed_by, checked): systemd's SystemCallFilter= --
+# systemd v263 finds it by pkg-config at build time (meson.build:1261-1268
+# @v263, option `seccomp`) and loads it by dlopen() at run time (NEWS@v263,
+# CHANGES WITH 260: "libacl, libblkid, libseccomp, libselinux are loaded
+# via dlopen()"). man-db is "its group". OpenSSH's seccomp sandbox writes
+# its own BPF and does not link it.
+# Built without the Python bindings (no Python on an image:
+# D-20261213-0000-4).
+#
+# FORMAT GAP: --disable-static (libtool's LT_INIT, configure.ac:59;
+# m4/ltoptions.m4:214-247) is wanted and was passed in the evidence build,
+# but cannot be written: libtool records it in no conditional, definition
+# or summary line of config.log, and the format refuses an autotools
+# switch without one. Without it the install adds /usr/lib/libseccomp.a,
+# which the outputs below therefore declare.
+# FORMAT GAP: scmp_sys_resolver (tools/Makefile.am:23, bin_PROGRAMS) and
+# the manual pages (doc/Makefile.am:19-) are installed with no switch to
+# leave them out; no consumer needs the program, and the documentation is
+# on the web only (D-20261223-0309). The format has no part for
+# "installed, shipped by none": they are listed under development.
+# Host tool: configure stops without gperf (configure.ac:126-129: "please
+# install gperf"), although the release ships src/syscalls.perf.c
+# generated and the build did not run gperf (evidence). gperf belongs in
+# the line's toolchain (M24.5); the evidence build used GNU gperf 3.3,
+# signature verified, built into the scratch directory.
+# Check: `make check` runs the release's regression suite in C mode
+# (tests/regression); with every type named (below) the live tests too,
+# unprivileged: 8027 passed, 0 failed, 35 skipped ("architecture
+# difference"). The bpf-valgrind tests need valgrind on the build host
+# (else they are skipped): a check-time host tool, like gperf.
+name: libseccomp
+version: 2.6.2
+tag: v2.6.2
+# released: 2026-11-20T20:25:33Z (the field baseindex adds)
+licence:
+  expression: LGPL-2.1-only
+  verified_in: [LICENSE:1-2, "src/api.c:10-12"]
+source:
+  url: https://github.com/seccomp/libseccomp/releases/download/v2.6.2/libseccomp-2.6.2.tar.gz
+  sha256: 6b845d352c6d7887d8d134c43d86850d40f5dcee11ad1675c18197ae4d869d42
+  size: 660276
+  signature:
+    url: https://github.com/seccomp/libseccomp/releases/download/v2.6.2/libseccomp-2.6.2.tar.gz.asc
+    over: file
+    key:
+      file: libseccomp.asc
+      sha256: cbc708f9bd48a01c44d2886d0ed4c12e4c61764d833a6f7e8f72b7cde5c139a4
+watch:
+  github: seccomp/libseccomp
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      - disable: python
+        verified_in: [configure.ac:111-124]
+        reason: {decision: D-20261213-0000-4}
+        conditional: ENABLE_PYTHON
+# The regression suite skips its live tests (real filters loaded into the
+# test process) unless a test type is named (tests/regression:895-902,
+# 1188); naming every type the release has runs them all.
+check:
+  command: [make, check, "LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live"]
+outputs:
+  runtime:
+    - file: /usr/lib/libseccomp.so.2.6.2
+      mode: "0644"
+    - link: /usr/lib/libseccomp.so.2
+      target: libseccomp.so.2.6.2
+  development:
+    - file: /usr/include/seccomp.h
+      mode: "0644"
+    - file: /usr/include/seccomp-syscalls.h
+      mode: "0644"
+    - link: /usr/lib/libseccomp.so
+      target: libseccomp.so.2.6.2
+    - file: /usr/lib/pkgconfig/libseccomp.pc
+      mode: "0644"
+    # The FORMAT GAP above: built because --disable-static cannot be held.
+    - file: /usr/lib/libseccomp.a
+      mode: "0644"
+    # libtool's archive: installed, no switch leaves it out.
+    - file: /usr/lib/libseccomp.la
+      mode: "0644"
+    # FORMAT GAP (above): shipped by none.
+    - file: /usr/bin/scmp_sys_resolver
+      mode: "0755"
+    - file: /usr/share/man/man1/scmp_sys_resolver.1
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_api_get.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_api_set.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_arch_add.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_arch_exist.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_arch_native.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_arch_remove.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_arch_resolve_name.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_attr_get.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_attr_set.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_export_bpf.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_export_bpf_mem.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_export_pfc.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_init.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_load.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_merge.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_notify_alloc.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_notify_fd.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_notify_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_notify_id_valid.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_notify_receive.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_notify_respond.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_precompute.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_release.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_reset.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_rule_add.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_rule_add_array.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_rule_add_exact.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_rule_add_exact_array.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_syscall_priority.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_syscall_resolve_name.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_syscall_resolve_name_arch.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_syscall_resolve_name_rewrite.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_syscall_resolve_num_arch.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_transaction_start.3
+      mode: "0644"
+    - file: /usr/share/man/man3/seccomp_version.3
+      mode: "0644"

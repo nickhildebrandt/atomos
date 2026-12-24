@@ -1,0 +1,130 @@
+# Expat 2.11.0, the XML parser library libexpat.so.1 (roadmap M24.18, the
+# core libraries). Consumers (debianexit-recipes.tsv needed_by, checked):
+# fontconfig (its xml-backend), Mesa's xmlconfig, Chromium (links the
+# system libexpat on Linux), wayland-scanner on the build host. D-Bus and
+# Python, Debian's other users, are gone.
+#
+# Built with GNU Autotools, the project's primary build system: its README
+# says the CMake build "is still *experimental* and may replace the primary
+# build system based on GNU Autotools at some point" (README.md:247-250).
+#
+# xmlwf, the command-line checker, is not built (--without-xmlwf): no
+# consumer needs it. The examples are not built; the tests are, since the
+# check runs them (they are never installed). The hash salt comes from
+# glibc's arc4random_buf alone, which configure is told to require
+# (--with-arc4random-buf fails configure where it is missing,
+# configure.ac:257-288): every other entropy source is a `check` default
+# decided by the build host, so each is a switch that turns it off, and
+# xmlparse.c takes arc4random_buf first anyway (lib/xmlparse.c:1149-1151).
+# DTD, general entities and namespaces stay on, as upstream defines them
+# unconditionally (configure.ac:421-426) -- fontconfig and Mesa need them.
+#
+# FORMAT GAP (reported, not in the switches): `--disable-static`. libtool's
+# LT_INIT (configure.ac:120) records whether a static archive is built in
+# no automake conditional, no config.h definition and no summary line, so
+# the switch cannot name a symbol and the format refuses it. The evidence
+# build passed it (no libexpat.a was installed); the plan cannot, so its
+# install adds /usr/lib/libexpat.a, which the outputs below declare. What
+# it would take: a fourth autotools symbol, libtool's own `checking whether
+# to build static libraries... no` result (config.log, configure:15165 at
+# this release), or a libtool kind of record.
+#
+# The signing key expires on 2026-12-28 (four days after this recipe):
+# the verifier must decide whether a signature made before the expiry is
+# still held to it (question for the coordinator).
+name: expat
+version: 2.11.0
+tag: R_2_11_0
+# released: 2026-11-23T17:57:48Z (the field baseindex adds)
+licence:
+  expression: MIT
+  verified_in: [COPYING:1-21]
+source:
+  url: https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz
+  sha256: 61e7614b602201c28a189dafee78f5bceaee192bbde46a930752ff09cf5542fa
+  size: 559812
+  signature:
+    url: https://github.com/libexpat/libexpat/releases/download/R_2_11_0/expat-2.11.0.tar.xz.asc
+    over: file
+    key:
+      file: expat.asc
+      sha256: 0c7c540cd80c8d7e79beb6a9e6090f818aa1d3cacbc94ff2cbff0540efd94d7b
+watch:
+  github: libexpat/libexpat
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      - without: xmlwf
+        verified_in: [configure.ac:211-215]
+        reason: {row: M24.18}
+        conditional: WITH_XMLWF
+      - without: examples
+        verified_in: [configure.ac:217-221]
+        reason: {row: M24.18}
+        conditional: WITH_EXAMPLES
+      - with: tests
+        verified_in: [configure.ac:223-230, Makefile.am:43-45, tests/Makefile.am:39-40]
+        reason: {row: M24.18}
+        conditional: WITH_TESTS
+      - without: docbook
+        verified_in: [configure.ac:467-505]
+        reason: {decision: D-20261223-0309}
+        conditional: WITH_DISTRIBUTABLE_MANPAGE
+      - with: arc4random-buf
+        verified_in: [configure.ac:257-288, lib/xmlparse.c:1149-1151]
+        reason: {row: M24.18}
+        define: HAVE_ARC4RANDOM_BUF
+      - without: arc4random
+        verified_in: [configure.ac:249-255, configure.ac:288-305]
+        reason: {row: M24.18}
+        define: HAVE_ARC4RANDOM
+      - without: getentropy
+        verified_in: [configure.ac:312-348]
+        reason: {row: M24.18}
+        define: HAVE_GETENTROPY
+      - without: getrandom
+        verified_in: [configure.ac:354-377]
+        reason: {row: M24.18}
+        define: HAVE_GETRANDOM
+      - without: sys-getrandom
+        verified_in: [configure.ac:379-405]
+        reason: {row: M24.18}
+        define: HAVE_SYSCALL_GETRANDOM
+      - without: dev-urandom
+        verified_in: [configure.ac:431-442]
+        reason: {row: M24.18}
+        define: XML_DEV_URANDOM
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libexpat.so.1.14.0
+      mode: "0644"
+    - link: /usr/lib/libexpat.so.1
+      target: libexpat.so.1.14.0
+  development:
+    - file: /usr/include/expat.h
+      mode: "0644"
+    - file: /usr/include/expat_config.h
+      mode: "0644"
+    - file: /usr/include/expat_external.h
+      mode: "0644"
+    - link: /usr/lib/libexpat.so
+      target: libexpat.so.1.14.0
+    # The FORMAT GAP above: built because --disable-static cannot be held.
+    - file: /usr/lib/libexpat.a
+      mode: "0644"
+    # libtool's archive: the install leaves it and no switch omits it.
+    - file: /usr/lib/libexpat.la
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/expat.pc
+      mode: "0644"
+    - directory: /usr/lib/cmake/expat-2.11.0
+    # Installed unconditionally, lib/Makefile.am:105-110 (no switch omits
+    # them); never shipped, documentation being on the web only
+    # (D-20261223-0309).
+    - file: /usr/share/doc/expat/AUTHORS
+      mode: "0644"
+    - file: /usr/share/doc/expat/changelog
+      mode: "0644"

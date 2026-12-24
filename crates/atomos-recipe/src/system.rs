@@ -372,8 +372,9 @@ pub enum Build {
     Cmake(Switches),
     /// A Makefile configured by the project's own script.
     Make(Make),
-    /// `cargo build`, with the crates its lock pins and a C library linked
-    /// from its archive.
+    /// `cargo build`, with the crates its lock pins -- or, for a C library,
+    /// `cargo rustc --lib --crate-type staticlib` and the library linked
+    /// from that archive.
     Cargo(Cargo),
     /// The Linux kernel's Kconfig and Makefile.
     Kernel(Switches),
@@ -529,7 +530,8 @@ impl Crate {
     }
 }
 
-/// A shared C library linked from a static archive.
+/// A shared C library linked from the static archive cargo makes of the
+/// package's library.
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct Library {
@@ -537,8 +539,10 @@ pub struct Library {
     pub archive: Word,
     /// The library's soname.
     pub soname: Word,
-    /// The symbol versions' script, in the release.
-    pub version_script: Word,
+    /// The symbols' version script, in the release, where the project has
+    /// one: zlib's interface versions its symbols, bzip2's does not.
+    #[serde(default)]
+    pub version_script: Option<Word>,
     /// Where the project's documentation says to link it so.
     pub verified_in: Citations,
 }

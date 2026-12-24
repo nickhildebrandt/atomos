@@ -23,8 +23,10 @@
 //!   protection, by the cryptography standard of 2026-12-13 -- so it is
 //!   proven once, whenever a source is pinned, and recorded: the archive
 //!   unpacked, `git init -q && git add -A -f && git write-tree` in it, gives
-//!   the recipe's `tree`, which `git rev-parse <tag>^{tree}` gives in the
-//!   project's repository. The bump of a pin (M24.12) proves it again for
+//!   the recipe's `tree`, which `git archive <tag> | tar -x` and the same
+//!   `git write-tree` give in the project's repository -- the commit's own
+//!   tree where nothing is marked `export-ignore` and no submodule is left
+//!   out. The bump of a pin (M24.12) proves it again for
 //!   every new one; the build proves the signature and the pin.
 //! - **`unsigned`**: the project publishes no signature; the pin is
 //!   atomos's own checksum, and the recipe says why, so that nobody takes
@@ -119,8 +121,9 @@ pub struct Tag {
     pub object: GitObject,
     /// The commit it names, which the tag object must name.
     pub commit: GitObject,
-    /// The commit's tree, which the archive unpacked was proven to be
-    /// when the source was pinned.
+    /// The tree of the tag's `git archive` export, which the archive
+    /// unpacked was proven to be when the source was pinned: the commit's
+    /// own tree where nothing is export-ignored or a submodule.
     pub tree: GitObject,
     /// The key that signs the tag.
     pub key: Key,
