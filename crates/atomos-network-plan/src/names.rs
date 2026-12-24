@@ -68,6 +68,44 @@ impl fmt::Display for InterfaceName {
     }
 }
 
+/// The name of a link the plan makes for a network: the network's name and
+/// `suffix`, the name shortened rather than the suffix, so that the whole
+/// fits the kernel's fifteen bytes and still says what it is. The schema,
+/// the settings and the plan name every such link by it (roadmap M21.1).
+#[must_use]
+pub fn derived(network: &str, suffix: &str) -> String {
+    let room = InterfaceName::LONGEST.saturating_sub(suffix.len());
+    let cut = network
+        .char_indices()
+        .nth(room)
+        .map_or(network, |(at, _)| &network[..at]);
+    format!("{cut}{suffix}")
+}
+
+/// The name of the port a `PPPoE` network's session runs over (Q-112): the
+/// network's name and `_port`.
+#[must_use]
+pub fn pppoe_port(network: &str) -> String {
+    derived(network, "_port")
+}
+
+/// The name of the VLAN device a tagged `PPPoE` network's session runs over
+/// (Q-121): the network's name and `_vlan`.
+#[must_use]
+pub fn pppoe_vlan(network: &str) -> String {
+    derived(network, "_vlan")
+}
+
+/// The name of the `WireGuard` interface beside a network with a wire, which
+/// an access's peers are on (Q-132): the network's name and `-wg`. No
+/// network's name ends in it, so that it is never another network's; two
+/// networks whose names shorten alike are refused by the configuration's
+/// check.
+#[must_use]
+pub fn beside_the_wire(network: &str) -> String {
+    derived(network, "-wg")
+}
+
 /// A VLAN id, 1 to 4094: IEEE 802.1Q reserves 0 for a frame that carries
 /// a priority and no VLAN, and 4095 for the implementation's own use.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -159,7 +197,33 @@ impl From<SecretReference> for String {
 
 #[cfg(test)]
 mod tests {
-    use super::{InterfaceName, SecretReference, VlanId};
+    use super::{
+        InterfaceName, SecretReference, VlanId, beside_the_wire, derived, pppoe_port, pppoe_vlan,
+    };
+
+    #[test]
+    fn a_derived_name_keeps_its_suffix_and_the_kernel_s_fifteen_bytes() {
+        // Boundary values: a name that fits, one a byte too long, and one
+        // far too long, each cut before its suffix and never after it.
+        assert_eq!(pppoe_port("external"), "external_port");
+        assert_eq!(pppoe_vlan("external"), "external_vlan");
+        assert_eq!(beside_the_wire("office"), "office-wg");
+        assert_eq!(pppoe_port("a_very_long_net"), "a_very_lon_port");
+        assert_eq!(beside_the_wire("abcdefghijklm"), "abcdefghijkl-wg");
+        assert_eq!(derived("abcdefghijk", "_0"), "abcdefghijk_0");
+        for network in ["x", "exactly_ten", "a_very_long_net", "fifteen_letters"] {
+            for named in [
+                pppoe_port(network),
+                pppoe_vlan(network),
+                beside_the_wire(network),
+            ] {
+                assert!(
+                    InterfaceName::try_from(named.clone()).is_ok(),
+                    "{named} is a link's name"
+                );
+            }
+        }
+    }
 
     #[test]
     fn a_link_s_name_is_held_to_the_kernel_s_rules() {
