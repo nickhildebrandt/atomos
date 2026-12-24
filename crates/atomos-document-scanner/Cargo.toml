@@ -54,6 +54,9 @@ gtk = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The desktop entry's messages, read by the one reader of desktop entries
+# (decision 0342), for the template.
+atomos-desktop-entry = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }

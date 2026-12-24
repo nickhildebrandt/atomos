@@ -302,9 +302,9 @@ atomos-test-world = { path = "../crates/atomos-test-world" }
 # The head of an HTTP answer as the TLS checker reads it (`read_https_head`),
 # a TCP segment as the prober reads it off a wire (`read_tcp_segment`),
 # DNS messages on a stream as the world's resolvers read them
-# (`read_dns_frames`), and a desktop session's key files and manual pages
-# as its claims read them (`read_key_file`, `read_manual_page`): the test
-# daemon's library, which holds those alone.
+# (`read_dns_frames`), and a desktop session's manual pages as its claims
+# read them (`read_manual_page`): the test daemon's library, which holds
+# those alone.
 atomos-testd = { path = "../crates/atomos-testd" }
 # The kernel's socket diagnostics, as a test's server's port is proven by
 # them (`read_socket_diagnostics`), and a leak search memcheck answers, as
@@ -523,6 +523,11 @@ atomos-yaml = { path = "../crates/atomos-yaml" }
 # A line of the account databases, read as passwd(5) and as group(5) and
 # written back (`read_accounts_line`, decision 0290).
 atomos-accounts = { path = "../crates/atomos-accounts" }
+# A key file and a desktop entry, read as GLib reads them and written back
+# (`read_key_file`), and a desktop entry's command line, read, prefixed and
+# expanded (`read_exec_line`): the one reader of the format (decision
+# 0342).
+atomos-desktop-entry = { path = "../crates/atomos-desktop-entry" }
 # The gzip a scan's feed is kept in, which its readers read through: Debian's
 # zlib, as the workspace takes it.
 flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
@@ -796,6 +801,10 @@ path = "targets/read_tcp_segment.rs"
 [[bin]]
 name = "read_key_file"
 path = "targets/read_key_file.rs"
+
+[[bin]]
+name = "read_exec_line"
+path = "targets/read_exec_line.rs"
 
 [[bin]]
 name = "read_manual_page"

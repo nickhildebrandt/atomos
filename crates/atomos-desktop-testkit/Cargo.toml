@@ -24,6 +24,10 @@ adw = { workspace = true }
 # The one launcher of D-Bus activation, by which the check asks an app
 # as a launcher does (decision 0239).
 atomos-activation = { workspace = true }
+# An app's desktop entry, read by the one reader of the format (decision
+# 0342): the keys its activation is held to and the messages its template
+# takes.
+atomos-desktop-entry = { workspace = true }
 # What an app is, and the keys, widths and smallest size the rulebook
 # gives every app, which the conformance check holds an app to (§23).
 atomos-desktop-kit = { workspace = true }
@@ -54,7 +58,8 @@ thiserror = { workspace = true }
 
 [dev-dependencies]
 # What a directory's listing decides, held the same in every order the
-# listing may come in (§5d rule 41).
+# listing may come in (§5d rule 41), and any key file and command line
+# read alike by `atomos-desktop-entry` and by GLib (decision 0342).
 proptest = { workspace = true }
 
 [lints]

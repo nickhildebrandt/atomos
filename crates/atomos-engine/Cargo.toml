@@ -57,6 +57,10 @@ atomos-cryptography = { workspace = true }
 # and release files, relationships, the order of versions, dpkg's status
 # and a package's members.
 atomos-debian = { workspace = true }
+# An image's desktop entries read as GIO reads them, by the one reader of
+# the format (decision 0342): the media types each names, which the MIME
+# cache lists, and the commands the audit of makeshifts follows.
+atomos-desktop-entry = { workspace = true }
 # The test world's names: DNSSEC's canonical order and form (decision 0271).
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }

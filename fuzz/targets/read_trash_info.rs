@@ -28,7 +28,7 @@ fn exercise(data: &[u8]) {
                 0,
                 "a date is to the second"
             );
-            let written = info.text();
+            let written = info.text().expect("a path and a date are written");
             assert_eq!(
                 Info::read(&written).ok(),
                 Some(info),

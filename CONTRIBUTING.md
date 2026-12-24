@@ -1153,7 +1153,13 @@ and [decision 0322](docs/decisions/0322-cbor-read-and-written-once.md),
 which made CBOR -- definite lengths read strictly within what a caller
 admits, and one writer in RFC 8949's deterministic form and CTAP2's
 canonical form -- one leaf, `atomos-cbor`, before the attestation, ACME,
-WebAuthn and the passkey store each wrote a reader of their own.
+WebAuthn and the passkey store each wrote a reader of their own;
+and [decision 0342](docs/decisions/0342-one-reader-of-desktop-entries.md),
+which made the freedesktop.org key file -- a desktop entry, a
+`mimeapps.list`, a trash's information file -- and the command line of an
+entry's `Exec` one leaf, `atomos-desktop-entry`, in place of seven readers
+the build, its audit, the manual's build, the test daemon, the desktop's
+harness, the Document Scanner and Files held apart and that disagreed.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1338,6 +1344,7 @@ can test.
 | `atomos-openraster` | OpenRaster, the image editor's project file: the layer stack, the layers' PNG framing and the SVG subset of its editable drawings, read strictly under stated limits and written byte for byte the same from the same project, through atomos's own ZIP |
 | `atomos-xml` | The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with |
 | `atomos-accounts` | The one reader of the account databases' lines: an entry of passwd(5) and of group(5) read into its fields and written back, and the system accounts sysusers.d(5) declares with the four databases they make, as text, without input or output |
+| `atomos-desktop-entry` | The one reader of the Desktop Entry Specification's files and the one tokenizer of their command lines: a key file read as GLib reads it and written back, a desktop entry held to the specification, and Exec read, expanded and prefixed without a shell |
 | `atomos-camera-model` | The Camera's model, without a screen: GNOME Camera's choice of a camera and its mode, the pictures' and videos' names and profiles, their orientation and the states of capture ported |
 | `atomos-camera` | The Camera of the atomos Desktop: GNOME Camera ported to Rust on GTK 4, libadwaita and GStreamer, reaching the camera through the Camera portal and PipeWire |
 | `atomos-matching` | How every list, filter and search of the atomos Desktop matches what a person types: one folding of case, accents and compatibility forms, the words of a text, and one score for a fuzzy or a contained match, the same for every source |
@@ -1499,8 +1506,10 @@ inherited from the workspace, each by the crate it is:
   whose descriptors, `openat2` and `renameat2` move a file to the trash and
   whose error number they fail with, on `atomos-error`, which says
   an error whole, on `atomos-palette`, whose libadwaita accent colours it
-  tells apps the person's accent in, and on `atomos-journal` and
-  `atomos-version`, as every program of atomos does; of the libraries, on
+  tells apps the person's accent in, on `atomos-desktop-entry`, the one
+  writer of a trashed file's record (decision 0342), and on
+  `atomos-journal` and `atomos-version`, as every program of atomos does;
+  of the libraries, on
   `hex`, which escapes a path, and `jiff`, the local time a trashed file's
   record says (decision 0227). It runs on the target, a user service of
   the person's in `session.slice`, and links no GLib: it reads dconf's
@@ -1847,6 +1856,15 @@ inherited from the workspace, each by the crate it is:
   configuration's check against base-passwd, a service and the test
   daemon on a machine, and a desktop model without a screen read the
   same lines by one code.
+- `atomos-desktop-entry` depends on nothing of this project ([decision
+  0342](docs/decisions/0342-one-reader-of-desktop-entries.md)): it reads
+  a key file, a desktop entry and an `Exec` line as text, opens no file
+  and starts no program, so that the build reading an image's tree and
+  auditing it, the manual's build, the test daemon on a machine, the
+  desktop's harness and Files' model read the same files by one code, and
+  the build's MIME cache, the desktop module's entry, the portal's and
+  Files' trash records are written by one. It links no GLib: the desktop's
+  harness, which does, holds it to GLib as an oracle test.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
@@ -2332,7 +2350,8 @@ inherited from the workspace, each by the crate it is:
   environment (decision 0074), on `atomos-removal`, by which it takes
   an earlier list's tree away whole (§5d rule 41), and on
   `atomos-gettext`, by which it writes the desktop's message catalogues and
-  merges them into each app's desktop entry (decision 0105), and on
+  merges them into each app's desktop entry (decision 0105), the entry read
+  and written back by `atomos-desktop-entry` (decision 0342), and on
   `atomos-jinja`, the template engine the website's pages are rendered with
   (decision 0030, §8b), and on `atomos-wayland-scanner` and
   `atomos-archive`, by which it generates the Wayland protocols' code and
@@ -2565,8 +2584,9 @@ inherited from the workspace, each by the crate it is:
   is, and is only ever a development dependency (§5d rule 3); it depends on
   `atomos-desktop-kit`, whose program, common keys, widths and smallest
   size its conformance check holds an app to, on `atomos-activation`, by
-  which it asks an app as a launcher does, on `atomos-gettext`, whose MO
-  files it hands a test, on `atomos-error`, which says the errors its
+  which it asks an app as a launcher does, on `atomos-desktop-entry`, by
+  which it reads an app's desktop entry (decision 0342), on
+  `atomos-gettext`, whose MO files it hands a test, on `atomos-error`, which says the errors its
   checks find, on `atomos-label-colour`, whose colours it measures as
   drawn against libadwaita's, and on `atomos-testkit`, whose timeouts it
   waits by. Every
@@ -2812,6 +2832,12 @@ atomos:
   because the Management Server can itself sit behind an intercepting
   proxy.
 - **No patchwork**: nothing that nobody can administer or develop.
+- **One reader per format, and GLib's in GLib's processes** (the owner,
+  2026-12-23 03:09): a format is read by one crate of atomos's, and a
+  program that links GLib reads what GLib reads for it -- D-Bus by GDBus
+  (decision 0150), a desktop entry, `mimeapps.list` and an entry's launch
+  by GIO (decision 0342) -- through GLib alone, never by a reader of its
+  own beside it.
 
 ### The architecture rules
 
@@ -3091,7 +3117,7 @@ and a test of it to compare every row with the source (class T).
     once, at the root, with a comment saying why (`atomos_config::Spanned`).
     A crate whose modules are its vocabulary has `pub` modules and at its root
     only what `lib.rs` defines: accounts, archive, config, confinement,
-    cryptography, dns, dyndns, engine, escl, hardware, image, init,
+    cryptography, desktop-entry, dns, dyndns, engine, escl, hardware, image, init,
     kernel-modules, keyring, location, mdns, modulekit, modules, netlink,
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: cbor, jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may

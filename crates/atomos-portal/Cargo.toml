@@ -19,6 +19,9 @@ role = "service"
 # The session's bus: atomos's own synchronous client and codec (decision
 # 0150).
 atomos-dbus = { workspace = true }
+# The trash's record, written by the one writer of the freedesktop.org key
+# file (decision 0342).
+atomos-desktop-entry = { workspace = true }
 # An error said whole, its causes under it (§5d rule 39).
 atomos-error = { workspace = true }
 # Its journal lines' priorities (§5d rule 27).
