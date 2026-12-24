@@ -85,12 +85,9 @@ pub const POSITION: Message = Message::new("Playback position");
 /// A recording the player could not play (new in the port: upstream
 /// said nothing).
 pub const PLAYBACK_FAILED: Message = Message::new("The recording could not be played");
-/// The option `--version` (upstream's, which it did not translate).
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
 
-/// The shortcuts dialog's first section.
-pub const SECTION_GENERAL: Message = Message::in_context(SHORTCUTS, "General");
-/// Its second.
+/// The shortcuts dialog's section of a recording, after the kit's General
+/// section, which the recorder's own general keys join.
 pub const SECTION_RECORDING: Message = Message::in_context(SHORTCUTS, "Recording");
 /// `recorder.start`.
 pub const SHORTCUT_RECORD: Message = Message::in_context(SHORTCUTS, "Record");
@@ -101,18 +98,6 @@ pub const SHORTCUT_STOP: Message = Message::in_context(SHORTCUTS, "Stop Recordin
 pub const SHORTCUT_PLAY_PAUSE: Message = Message::in_context(SHORTCUTS, "Play / Pause / Resume");
 /// Delete: `recorder.cancel` and `recording.delete`.
 pub const SHORTCUT_DELETE: Message = Message::in_context(SHORTCUTS, "Delete");
-/// F10, the main menu.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Open menu");
-/// `app.preferences` (new in the port: upstream has no preferences).
-pub const SHORTCUT_PREFERENCES: Message = Message::in_context(SHORTCUTS, "Show Preferences");
-/// `app.shortcuts`.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Keyboard shortcuts");
-/// `app.help` (new in the port: upstream has no help).
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// `window.close` (new in the port: upstream's dialog did not show it).
-pub const SHORTCUT_CLOSE_WINDOW: Message = Message::in_context(SHORTCUTS, "Close Window");
-/// `app.quit`.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
 /// `recording.seek-backward`.
 pub const SHORTCUT_SEEK_BACKWARD: Message = Message::in_context(SHORTCUTS, "Seek Backward");
 /// `recording.seek-forward`.
@@ -161,18 +146,10 @@ pub fn all() -> Vec<Message> {
         PLAYBACK_RUNS,
         POSITION,
         PLAYBACK_FAILED,
-        OPTION_VERSION,
-        SECTION_GENERAL,
         SHORTCUT_RECORD,
         SHORTCUT_STOP,
         SHORTCUT_PLAY_PAUSE,
         SHORTCUT_DELETE,
-        SHORTCUT_MENU,
-        SHORTCUT_PREFERENCES,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_HELP,
-        SHORTCUT_CLOSE_WINDOW,
-        SHORTCUT_QUIT,
         SECTION_RECORDING,
         SHORTCUT_SEEK_BACKWARD,
         SHORTCUT_SEEK_FORWARD,

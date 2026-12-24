@@ -348,6 +348,41 @@ msgstr ""
 " Gheyret Kenji <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "پۈتۈكنى ياپىدۇ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -568,9 +603,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
-
 msgid "Reset Zoom"
 msgstr "چوڭلۇقىنى ئەسلىگە قايتۇر"
 
@@ -698,10 +730,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "پۈتۈكنى ياپىدۇ"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "ھەممىنى چاپلاش تاختىسىغا كۆچۈر"
 
@@ -764,10 +792,6 @@ msgstr "پۈتۈكنى ئاتى بويىچە ئىزدە"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "ئىزدە/ئالماشتۇر"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ئادەتتىكى"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -846,10 +870,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ئالدىنقى بۇيرۇقنى قايتىلا"
 
@@ -896,18 +916,6 @@ msgstr "نۆۋەتتىكى قۇرنى تاللا"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "تاللاش"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسىنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "مايىللىقنى كۆرسەت"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

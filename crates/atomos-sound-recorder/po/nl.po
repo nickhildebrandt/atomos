@@ -203,6 +203,41 @@ msgstr ""
 "Nathan Follens\n"
 "Meer info over Gnome-NL"
 
+msgid "Print version information and exit"
+msgstr "Versieinformatie tonen en afsluiten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Algemeen"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sneltoetsen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hulp tonen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu openen"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Voorkeuren tonen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Venster sluiten"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabblad sluiten"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afsluiten"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -356,13 +391,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Algemeen"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Opnemen"
@@ -378,30 +406,6 @@ msgstr "Afspelen / pauzeren / hervatten"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Verwijderen"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Menu openen"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Sneltoetsen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afsluiten"
 
 msgctxt "shortcut window"
 msgid "Recording"

@@ -1980,6 +1980,41 @@ msgstr ""
 "Tomas Kuliavas\n"
 "Gediminas Paulauskas"
 
+msgid "Print version information and exit"
+msgstr "Rodyti leidimo versiją"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Užverti programą"
+
 msgid "_Preferences"
 msgstr "_Nuostatos"
 
@@ -2133,9 +2168,6 @@ msgstr "Išspręsti lygtį"
 msgid "Start with given equation"
 msgstr "Pradėti lygtimi"
 
-msgid "Show release version"
-msgstr "Rodyti leidimo versiją"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Kampų vienetai: %s"
@@ -2214,19 +2246,11 @@ msgid "Defined Variables"
 msgstr "Apibrėžti kintamieji"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Esmė"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Atverti naują langą"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2240,26 +2264,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Užverti programą"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Atverti meniu"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Rodyti nuostatas"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klaviatūros trumpiniai"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

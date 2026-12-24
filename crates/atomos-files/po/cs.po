@@ -157,6 +157,41 @@ msgstr ""
 "Dagobert Janota <janotadag@gmail.com>\n"
 "Patrik Sivek <patriksivek@gnome.org>"
 
+msgid "Print version information and exit"
+msgstr "Zobrazit verzi programu."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno či kartu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr "_Předvolby"
 
@@ -266,9 +301,6 @@ msgstr "Přístup k souborům a jejich správa"
 
 msgid "_About Files"
 msgstr "O _aplikaci Soubory"
-
-msgid "Show the version of the program."
-msgstr "Zobrazit verzi programu."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -483,10 +515,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikace"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Akce"
 
@@ -609,26 +637,6 @@ msgstr "Prohledávat aktuální složku"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nové okno"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Zavřít okno či kartu"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Klávesové zkratky"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončit"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Název souboru nemůže obsahovat „/“"

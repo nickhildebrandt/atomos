@@ -1971,6 +1971,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Fabio Tomat,"
 
+msgid "Print version information and exit"
+msgstr "Mostre il numar di version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Vierç menù"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
 msgid "_Preferences"
 msgstr "_Preferencis"
 
@@ -2120,9 +2155,6 @@ msgstr "Risolf la ecuazion dade"
 msgid "Start with given equation"
 msgstr "Tache cun la ecuazion dade"
 
-msgid "Show release version"
-msgstr "Mostre il numar di version"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unitât angolâr: %s"
@@ -2200,19 +2232,11 @@ msgid "Defined Variables"
 msgstr "Variabilis definidis"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Gjenerâl"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Vierç un gnûf barcon"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2226,26 +2250,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostre jutori"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Vierç menù"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Mostre preferencis"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Scurtis di tastiere"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

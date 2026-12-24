@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Fabio Tomat, 2023"
 
+msgid "Print version information and exit"
+msgstr "Scrîf informazions di version e jes"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
 msgid "_Preferences"
 msgstr "_Preferencis"
 
@@ -303,9 +338,6 @@ msgstr "Nissun caratar stabilît"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Configure la cartele di lavôr"
 
@@ -342,18 +374,6 @@ msgid "New Window"
 msgstr "Gnûf barcon"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminâl"
 
@@ -388,10 +408,6 @@ msgstr "Schedis"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Gnove schede"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Siere la schede"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

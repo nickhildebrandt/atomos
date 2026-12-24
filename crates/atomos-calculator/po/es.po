@@ -1975,6 +1975,41 @@ msgstr ""
 "Francisco Javier F. Serrador, 2006\n"
 "Germán Poo-Caamaño, 2003"
 
+msgid "Print version information and exit"
+msgstr "Mostrar el número de versión"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajos del teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir de la aplicación"
+
 msgid "_Preferences"
 msgstr "Prefere_ncias"
 
@@ -2124,9 +2159,6 @@ msgstr "Resolver la ecuación dada"
 msgid "Start with given equation"
 msgstr "Empezar con la ecuación dada"
 
-msgid "Show release version"
-msgstr "Mostrar el número de versión"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unidades de ángulo: %s"
@@ -2204,19 +2236,11 @@ msgid "Defined Variables"
 msgstr "Variables definidas"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Abrir una ventana nueva"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2230,26 +2254,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Salir de la aplicación"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostrar la ayuda"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Mostrar las preferencias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atajos del teclado"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

@@ -347,6 +347,41 @@ msgstr ""
 "Dušan Kazik <prescott66@gmail.com>\n"
 "Jose Riha <jose1711@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Vypísať informácie o verzii a skončiť"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Zobraziť klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomocníka"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavrieť dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -572,9 +607,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Vypísať informácie o verzii a skončiť"
-
 msgid "Reset Zoom"
 msgstr "Obnoví priblíženie"
 
@@ -702,10 +734,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zavrieť dokument"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopírovať všetko do schránky"
 
@@ -768,10 +796,6 @@ msgstr "Hľadať dokument podľa názvu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Nájsť/Nahradiť"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Všeobecné"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -850,10 +874,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Zopakovať predchádzajúci príkaz"
 
@@ -900,18 +920,6 @@ msgstr "Vybrať aktuálny riadok"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Výbery"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Zobraziť pomocníka"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Zobraziť klávesové skratky"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Zobraziť predvoľby"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

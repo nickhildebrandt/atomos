@@ -152,6 +152,41 @@ msgstr ""
 "Skicka synpunkter på översättningen till\n"
 "<tp-sv@listor.tp-sv.se>."
 
+msgid "Print version information and exit"
+msgstr "Visa programmets version."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kortkommandon"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster eller flik"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr "_Inställningar"
 
@@ -257,9 +292,6 @@ msgstr "Kom åt och organisera filer"
 
 msgid "_About Files"
 msgstr "_Om Filer"
-
-msgid "Show the version of the program."
-msgstr "Visa programmets version."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -466,10 +498,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Program"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Åtgärder"
 
@@ -592,26 +620,6 @@ msgstr "Sök i aktuell mapp"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Nytt fönster"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Stäng fönster eller flik"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Kortkommandon"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avsluta"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Filnamn kan inte innehålla ”/”"

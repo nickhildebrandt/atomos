@@ -372,6 +372,41 @@ msgstr ""
 "Jinkyu Yi <jincreator@jincreator.net>\n"
 "DaeHyun Sung <sungdh86+git@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "버전 정보를 출력하고 나갑니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -481,27 +516,9 @@ msgstr "날씨 정보(_A)"
 msgid "Weather;Forecast;"
 msgstr "날씨;예보;일기;Weather;Forecast;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
-msgstr "끝내기"
 
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr ""

@@ -24,6 +24,48 @@ Dialog AdwDialog [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
+                                          Label GtkLabel "Keyboard Shortcuts" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+?" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Show Help" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "F1" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Main Menu" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "F10" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Show Preferences" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+," [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Close Tab" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+W" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
+                                          Label GtkLabel "Quit" [named]
+                                        Generic GtkBox
+                                          Generic GtkBox
+                                            Label GtkLabel "Ctrl+Q" [named]
+                                    ListItem AdwActionRow [named] [described]
+                                      Generic GtkBox
+                                        Generic GtkBox
                                           Label GtkLabel "Open a New Window" [named]
                                         Generic GtkBox
                                           Generic GtkBox
@@ -35,13 +77,6 @@ Dialog AdwDialog [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+T" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Close Current Tab" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "Ctrl+W" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox
@@ -63,41 +98,6 @@ Dialog AdwDialog [named]
                                         Generic GtkBox
                                           Generic GtkBox
                                             Label GtkLabel "Ctrl+Page Up" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Quit the Application" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "Ctrl+Q" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Show Help" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "F1" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Open Menu" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "F10" [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Show Preferences" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "Ctrl+," [named]
-                                    ListItem AdwActionRow [named] [described]
-                                      Generic GtkBox
-                                        Generic GtkBox
-                                          Label GtkLabel "Keyboard Shortcuts" [named]
-                                        Generic GtkBox
-                                          Generic GtkBox
-                                            Label GtkLabel "Ctrl+?" [named]
                                     ListItem AdwActionRow [named] [described]
                                       Generic GtkBox
                                         Generic GtkBox

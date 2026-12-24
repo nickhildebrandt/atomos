@@ -73,8 +73,6 @@ atomos-syscall-process = { workspace = true }
 # the countdowns' deadlines on the time since boot, which goes on while the
 # machine sleeps -- the desktop's one system clock (decision 0331).
 atomos-system-clock = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

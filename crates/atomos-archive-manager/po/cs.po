@@ -217,6 +217,41 @@ msgstr ""
 "Adrian Guniš\n"
 "Marek Černocký"
 
+msgid "Print version information and exit"
+msgstr "Zobrazit verzi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavní nabídka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -359,9 +394,6 @@ msgstr "Vytvořit cílovou složku bez dotazu na potvrzení"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Použít oznamovací systém k informování o dokončení operace"
-
-msgid "Show version"
-msgstr "Zobrazit verzi"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -668,26 +700,6 @@ msgstr "_Otevřít archiv"
 
 msgid "Archive not found"
 msgstr "Archiv nebyl nalezen."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Obecné"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klávesové zkratky"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zavřít okno"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončit"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -219,6 +219,41 @@ msgstr ""
 "Dingzhong Chen, 2018, 2019\n"
 "lumingzh, 2023-2026"
 
+msgid "Print version information and exit"
+msgstr "显示版本"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规信息"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,9 +388,6 @@ msgstr "不请求确认就创建目标文件夹"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "使用通知系统来提示操作完成"
-
-msgid "Show version"
-msgstr "显示版本"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -658,26 +690,6 @@ msgstr "打开归档文件(_O)"
 
 msgid "Archive not found"
 msgstr "未找到归档"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "常规信息"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "显示帮助"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "键盘快捷键"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "关闭窗口"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "退出"
 
 msgctxt "shortcut window"
 msgid "Archive"

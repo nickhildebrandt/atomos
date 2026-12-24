@@ -221,6 +221,41 @@ msgstr ""
 "  antisa\n"
 "  gogo"
 
+msgid "Print version information and exit"
+msgstr "Prikaži inačicu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -363,9 +398,6 @@ msgstr "Stvori odredišnu mapu bez potvrđivanja"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Koristi sustav obavijesti za obavijest o završetku radnje"
-
-msgid "Show version"
-msgstr "Prikaži inačicu"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -672,26 +704,6 @@ msgstr "_Otvori arhivu"
 
 msgid "Archive not found"
 msgstr "Arhiva nije pronađena"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Općenito"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Prikaži priručnik"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Prečaci tipkovnice"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Zatvori prozor"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zatvori"
 
 msgctxt "shortcut window"
 msgid "Archive"

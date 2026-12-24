@@ -527,6 +527,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ໃສ່ຊື່ຜູ້ແປພາສາລາວຢູ່ບ່ອນນີ້"
 
+msgid "Print version information and exit"
+msgstr "ສະແດງຂໍ້ມູນເວີຊັນ ແລະ ອອກ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ທົ່ວໄປ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ປຸ່ມລັດແປ້ນພິມ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ເປີດເມນູ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ສະແດງການຕັ້ງຄ່າ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ປິດແຖບ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ອອກ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -631,9 +666,6 @@ msgstr "ໂມງສຳລັບເວລາໂລກ, ພ້ອມໂມງປ�
 
 msgid "_About Clocks"
 msgstr "_ກ່ຽວກັບໂມງ"
-
-msgid "Print version information and exit"
-msgstr "ສະແດງຂໍ້ມູນເວີຊັນ ແລະ ອອກ"
 
 msgid "Edit Timer"
 msgstr ""
@@ -777,30 +809,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ທົ່ວໄປ"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ສະແດງການຊ່ວຍເຫຼືອ"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "ເປີດເມນູ"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "ປຸ່ມລັດແປ້ນພິມ"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ອອກ"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

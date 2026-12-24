@@ -114,6 +114,41 @@ msgstr ""
 "Florentina Mușat\n"
 "Antonio Marin"
 
+msgid "Print version information and exit"
+msgstr "Afișează informații despre versiune și închide"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
 msgid "_Preferences"
 msgstr "_Preferințe"
 
@@ -311,9 +346,6 @@ msgstr "Niciun tip stabilit"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Stabilește dosarul de lucru"
 
@@ -350,18 +382,6 @@ msgid "New Window"
 msgstr "Fereastră nouă"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -396,10 +416,6 @@ msgstr "File"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Filă nouă"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Închide fila"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

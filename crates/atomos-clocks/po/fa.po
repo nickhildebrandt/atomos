@@ -534,6 +534,41 @@ msgstr ""
 "آرش موسوی\n"
 "دانیال بهزادی"
 
+msgid "Print version information and exit"
+msgstr "چاپ اطّلاعات نگارش و خروج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "گشودن فهرست"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "نمایش ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -642,9 +677,6 @@ msgstr "ساعت‌هایی برای زمان‌های جهانی، به همر�
 
 msgid "_About Clocks"
 msgstr "_دربارهٔ ساعت‌ها"
-
-msgid "Print version information and exit"
-msgstr "چاپ اطّلاعات نگارش و خروج"
 
 msgid "Edit Timer"
 msgstr ""
@@ -794,30 +826,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "عمومی"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "نمایش راهنما"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "گشودن فهرست"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "میان‌برهای صفحه‌کلید"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "خروج"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

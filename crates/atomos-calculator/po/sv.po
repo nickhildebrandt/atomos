@@ -1978,6 +1978,41 @@ msgstr ""
 "\n"
 "Skicka synpunkter på översättningen till."
 
+msgid "Print version information and exit"
+msgstr "Visa programvaruversion"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Öppna meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta programmet"
+
 msgid "_Preferences"
 msgstr "_Inställningar"
 
@@ -2127,9 +2162,6 @@ msgstr "Lös given ekvation"
 msgid "Start with given equation"
 msgstr "Börja med given ekvation"
 
-msgid "Show release version"
-msgstr "Visa programvaruversion"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Vinkelenhet: %s"
@@ -2207,19 +2239,11 @@ msgid "Defined Variables"
 msgstr "Definierade variabler"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Allmänt"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Öppna ett nytt fönster"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2233,26 +2257,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Avsluta programmet"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Öppna meny"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Visa inställningar"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Tangentbordsgenvägar"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

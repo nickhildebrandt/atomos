@@ -398,6 +398,41 @@ msgstr ""
 "Carmen Bianca BAKKER\n"
 "Victor Grousset/tuxayo"
 
+msgid "Print version information and exit"
+msgstr "Eligi versian informon kaj ĉesi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Helpo"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Malfermi menuon"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Agordoj"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr "_Agordoj"
 
@@ -503,9 +538,6 @@ msgstr "Montras aktualajn procezojn kaj sistemstaton"
 
 msgid "_About System Monitor"
 msgstr "_Pri Sistemmonitoro"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Montri la langeton de procezoj"
@@ -690,34 +722,6 @@ msgstr "Ŝalti al procezoj"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Ŝalti al dosiersistemoj"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Apliko"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Malfermi menuon"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Agordoj"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klavkombinoj"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Helpo"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Fermi fenestron"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ĉesi"
 
 msgid "Today %l∶%M %p"
 msgstr "Hodiaŭ %l:%M %p"

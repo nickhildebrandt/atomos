@@ -388,6 +388,41 @@ msgstr ""
 "Matej Urbančič <mateju@svn.gnome.org>\n"
 "Martin Srebotnjak <miles@filmsi.net>"
 
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -509,26 +544,8 @@ msgstr "_O Programu"
 msgid "Weather;Forecast;"
 msgstr "Weather;Forecast;vreme;napoved;ARSO;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

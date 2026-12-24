@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Emilio Sepúlveda"
 
+msgid "Print version information and exit"
+msgstr "Imprimer version de information e exir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vias breve de claviero"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Monstrar adjuta"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Aperir menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Clauder fenestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Clauder scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr ""
 
 msgid "_About Clocks"
 msgstr "_A proposito de Horologios"
-
-msgid "Print version information and exit"
-msgstr "Imprimer version de information e exir"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Monstrar adjuta"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Aperir menu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Vias breve de claviero"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quitar"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

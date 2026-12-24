@@ -148,6 +148,41 @@ msgstr ""
 "Борисав Живановић <borisavzivanovic@gmail.com>\n"
 "Превод на српски језик https://гном.срб"
 
+msgid "Print version information and exit"
+msgstr "Приказује издање програма."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Прикажи помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главни мени"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Прикажи поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор или језичак"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи"
+
 msgid "_Preferences"
 msgstr "_Поставке"
 
@@ -261,9 +296,6 @@ msgstr "Приступите датотекама и организујте их
 
 msgid "_About Files"
 msgstr "_О Датотекама"
-
-msgid "Show the version of the program."
-msgstr "Приказује издање програма."
 
 msgid "[URI…]"
 msgstr "[Путања…]"
@@ -486,10 +518,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Програм"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Радње"
 
@@ -612,26 +640,6 @@ msgstr "Претражи тренутну фасциклу"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Нови прозор"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Затвори прозор или језичак"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Пречице"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Прикажи помоћ"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Изађи"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Назив датотеке не сме да садржи знак „/“"

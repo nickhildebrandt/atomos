@@ -165,6 +165,41 @@ msgstr ""
 "Eni <enigma@petalmail.com>\n"
 "Luke Na <narukeu@outlook.com>"
 
+msgid "Print version information and exit"
+msgstr "显示程序的版本。"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "显示帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "显示首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口或标签页"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr "首选项(_P)"
 
@@ -266,9 +301,6 @@ msgstr "访问和组织文件"
 
 msgid "_About Files"
 msgstr "关于文件(_A)"
-
-msgid "Show the version of the program."
-msgstr "显示程序的版本。"
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -467,10 +499,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "应用"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "动作"
 
@@ -593,26 +621,6 @@ msgstr "搜索当前文件夹"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "新建窗口"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "关闭窗口或标签页"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "快捷键"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "显示帮助"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "退出"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "文件名中不能包含“/”"

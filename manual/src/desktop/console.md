@@ -144,8 +144,8 @@ dark style, with GNOME Console's palette.
 
 Every key a program in the terminal can read is left to it. Ctrl with a
 letter is a control character, so Console's own keys take Shift as well,
-and F1 is the program's own help key. **Help** in the main menu opens this
-page.
+and F1 is the program's own help key. Ctrl+F1 opens this page, as **Help**
+in the main menu does.
 
 ## The command line
 

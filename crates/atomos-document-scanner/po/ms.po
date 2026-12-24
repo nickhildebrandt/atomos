@@ -288,6 +288,41 @@ msgstr ""
 "abuyop\n"
 "Noor Azurah Anuar"
 
+msgid "Print version information and exit"
+msgstr "Papar versi keluaran"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Am"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Kekunci"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr "_Keutamaan"
 
@@ -396,9 +431,6 @@ msgstr ""
 
 msgid "_About Document Scanner"
 msgstr ""
-
-msgid "Show release version"
-msgstr "Papar versi keluaran"
 
 msgid "Searching for Scanners…"
 msgstr "Menggelintar pengimbas…"
@@ -530,10 +562,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Am"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Mengimbas"
 
@@ -544,26 +572,6 @@ msgstr "Pengubahsuaian dokumen"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Pengurusan Dokumen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Keluar"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -607,10 +615,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

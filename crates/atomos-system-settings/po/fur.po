@@ -373,6 +373,41 @@ msgstr "Scurte di tastiere"
 msgid "translator-credits"
 msgstr "Fabio Tomat <f.t.public@gmail.com>, 2025"
 
+msgid "Print version information and exit"
+msgstr "Mostre numar version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Gjenerâl"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtis di tastiere"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostre jutori"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principâl"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostre preferencis"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Siere barcon"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Siere la schede"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Jes"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -479,9 +514,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Impostazions di _Informazions"
 
-msgid "Display version number"
-msgstr "Mostre numar version"
-
 msgid "List possible panel names and exit"
 msgstr "Liste i nons dai panei disponibii e jes"
 
@@ -499,10 +531,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -511,27 +539,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

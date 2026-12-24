@@ -387,6 +387,41 @@ msgstr ""
 "Websted https://l10n.gnome.org/teams/da/\n"
 "E-mail <danskgruppen@groups.io>"
 
+msgid "Print version information and exit"
+msgstr "Vis versionsnummer"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -493,9 +528,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Om indstillinger"
 
-msgid "Display version number"
-msgstr "Vis versionsnummer"
-
 msgid "List possible panel names and exit"
 msgstr "Vis mulige panelnavne og afslut"
 
@@ -513,10 +545,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneler"
 
@@ -525,28 +553,12 @@ msgid "Search"
 msgstr "Søgning"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Afslut"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Gå tilbage til forrige panel"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Afbryd søgning"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

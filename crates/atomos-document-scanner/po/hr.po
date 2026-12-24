@@ -288,6 +288,41 @@ msgstr ""
 "Launchpad Contributions:\n"
 "  gogo https://launchpad.net/~trebelnik-stefina"
 
+msgid "Print version information and exit"
+msgstr "Prikaži inačicu izdanja"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr "_Osobitosti"
 
@@ -400,9 +435,6 @@ msgstr "Napravite digitalnu kopiju svojih fotografija i dokumenata"
 
 msgid "_About Document Scanner"
 msgstr "_O Skeneru dokumenta"
-
-msgid "Show release version"
-msgstr "Prikaži inačicu izdanja"
 
 msgid "Searching for Scanners…"
 msgstr "Pretraživanje skenera…"
@@ -534,10 +566,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Općenito"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skeniraj"
 
@@ -548,26 +576,6 @@ msgstr "Promjena dokumenta"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Upravljanje dokumentima"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zatvori"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -611,10 +619,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

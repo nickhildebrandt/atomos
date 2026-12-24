@@ -530,6 +530,41 @@ msgstr ""
 "Kallaya Songklang\n"
 "Aefgh Threenine"
 
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วจบการทำงาน"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัดแป้นพิมพ์"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เปิดเมนู"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -634,9 +669,6 @@ msgstr "นาฬิกาสำหรับเวลาทั่วโลก, �
 
 msgid "_About Clocks"
 msgstr "เ_กี่ยวกับ “นาฬิกา”"
-
-msgid "Print version information and exit"
-msgstr "แสดงข้อมูลรุ่นแล้วจบการทำงาน"
 
 msgid "Edit Timer"
 msgstr ""
@@ -780,30 +812,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "เปิดเมนู"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "ปุ่มลัดแป้นพิมพ์"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ออก"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

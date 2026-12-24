@@ -1985,6 +1985,41 @@ msgstr ""
 "  Shushi Kurose https://launchpad.net/~kurokuro\n"
 "  vbk https://launchpad.net/~vbkaisetsu"
 
+msgid "Print version information and exit"
+msgstr "リリースバージョンを表示する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカット"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メニューを開く"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "アプリケーションを終了する"
+
 msgid "_Preferences"
 msgstr "設定(_P)"
 
@@ -2130,9 +2165,6 @@ msgstr "与えられた式を解く"
 msgid "Start with given equation"
 msgstr "与えられた式が入力された状態で起動する"
 
-msgid "Show release version"
-msgstr "リリースバージョンを表示する"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "角度の単位: %s"
@@ -2209,19 +2241,11 @@ msgid "Defined Variables"
 msgstr "定義済み変数"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "全般"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "新しいウィンドウを開く"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2235,26 +2259,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "アプリケーションを終了する"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ヘルプを表示する"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "メニューを開く"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "設定を表示する"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "キーボードショートカット"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"
