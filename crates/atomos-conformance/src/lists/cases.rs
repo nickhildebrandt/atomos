@@ -44,6 +44,22 @@ const QUESTIONS_SELF_GRANTED: (&str, &str) = (
      | Q-9 | granted for `ci/a.tsv`, by the change itself |\n",
 );
 
+/// The owner's questions, one granting a row of the list of the tests of
+/// what is on its way out.
+const OBSOLETE_GRANTED: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    "| ID | Answer |\n|---|---|\n| Q-1 | granted for `ci/a.tsv` |\n\
+     | Q-7 | granted: the old path's test x of `ci/obsolete.tsv` |\n",
+);
+
+/// The list of the tests of what is on its way out, one row by its own
+/// grant.
+const OBSOLETE: (&str, &str) = (
+    "ci/obsolete.tsv",
+    "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+     test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n",
+);
+
 /// The breakers of [`super::ROWS`].
 pub(super) const ROWS_BREAKERS: &[Pair] = &[
     Pair {
@@ -490,6 +506,41 @@ const WHOLE: (&str, &str) = (
 /// The breakers of [`super::BASE`].
 pub(super) const BASE_BREAKERS: &[Pair] = &[
     Pair {
+        name: "a second row of the obsolete list under the grant its first row cites",
+        says: "test a/lib/a/y Q-1 is a breach the base's list had not",
+        base: &[OBSOLETE, OBSOLETE_GRANTED],
+        tree: &[
+            (
+                "ci/obsolete.tsv",
+                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+                 test\ta/lib/a/x\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n\
+                 test\ta/lib/a/y\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-7\twhy\n",
+            ),
+            OBSOLETE_GRANTED,
+        ],
+        today: TODAY,
+    },
+    Pair {
+        name: "a row of the obsolete list under a grant still open on the base",
+        says: "test a/lib/a/y Q-1 is a breach the base's list had not",
+        base: &[
+            (
+                "ci/obsolete.tsv",
+                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+            ),
+            (
+                "docs/QUESTIONS.md",
+                "| ID | Answer |\n|---|---|\n| Q-8 | **Open -- a grant for `ci/obsolete.tsv`** |\n",
+            ),
+        ],
+        tree: &[(
+            "ci/obsolete.tsv",
+            "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n\
+             test\ta/lib/a/y\tQ-1\tuntil: 2027-01-03\trow: M0.8\tgranted: Q-8\twhy\n",
+        )],
+        today: TODAY,
+    },
+    Pair {
         name: "an exception list grown without a grant",
         says: "b.rs is a breach the base's list had not",
         base: &[ONE_DEBT],
@@ -881,6 +932,19 @@ pub(super) const BASE_BREAKERS: &[Pair] = &[
 
 /// The passers of [`super::BASE`].
 pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "the obsolete list grown by a row of the owner's own grant",
+        says: "",
+        base: &[
+            (
+                "ci/obsolete.tsv",
+                "# kind: exceptions\n# columns:\tkind\tname\tdecision\twhy\n",
+            ),
+            OBSOLETE_GRANTED,
+        ],
+        tree: &[OBSOLETE, OBSOLETE_GRANTED],
+        today: TODAY,
+    },
     Pair {
         name: "a base that declares no list yet",
         says: "",

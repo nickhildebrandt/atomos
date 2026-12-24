@@ -13,7 +13,7 @@ use std::collections::BTreeMap;
 /// column is the third from its end. It is counted from the end, after an
 /// escaped bar (`\|`) inside a cell is taken out: an unescaped bar in the
 /// item's code span would shift every column counted from its start.
-pub(super) fn roadmap(text: &str) -> BTreeMap<String, String> {
+pub(crate) fn roadmap(text: &str) -> BTreeMap<String, String> {
     let mut rows = BTreeMap::new();
     for line in text.lines() {
         let line = line.replace("\\|", "");
@@ -36,7 +36,7 @@ pub(super) fn roadmap(text: &str) -> BTreeMap<String, String> {
 
 /// Whether `text` is a roadmap row's id: `M`, the milestone, a point and
 /// the item, in digits.
-pub(super) fn is_row(text: &str) -> bool {
+pub(crate) fn is_row(text: &str) -> bool {
     text.strip_prefix('M')
         .and_then(|rest| rest.split_once('.'))
         .is_some_and(|(milestone, item)| digits(milestone) && digits(item))

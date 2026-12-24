@@ -1,0 +1,3 @@
+# kind: exceptions
+# columns:	kind	name	decision	why
+case	a/lib/a/*	soon	until: x	why
