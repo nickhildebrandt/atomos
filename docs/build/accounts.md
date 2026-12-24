@@ -31,6 +31,38 @@ The build resolves the name in the image.
   refuses with the package that would have made it: `postgresql-common` creates
   it when it is installed, and nothing installed it.
 
+## What the build holds the image to
+
+Before anything is packed, the build holds the finished image's
+`/etc/passwd` and `/etc/group` to what its composition derives
+([decision 0264](../decisions/0264-one-composition-model-for-everything-an-image-ships.md),
+roadmap M15.108), in both directions: every account and group in them is one
+it derives, and every one it derives is in them.
+
+- **Debian's**: base-passwd's, and each name the packages' list gives a
+  package the image installs. A name one of whose makers is installed is
+  there; one none of whose makers is installed is not -- a package whose
+  scripts made a name its row does not give, or a list of an older release,
+  stops the build here rather than shipping an account nobody looked at.
+- **The configuration's**: each account `users` declares, with the group of
+  its own name; and each membership `users.groups` declares is there, and no
+  other.
+- **atomos's own**: the service accounts its modules make, each listed once
+  with the module that makes it (`atomos_config::accounts::ATOMOS`, and the
+  hub's numbered receiving accounts), with the group of its own name, where
+  that module ran in the build.
+
+Each name is one line of its file, whatever a second line says: the C
+library answers the first, and a tool the last, so a second `ada` with uid 0
+is a second root under a name the configuration declares. base-passwd's
+names keep the ids its table gives them -- `root` 0, `sudo` 27 -- and no
+other name holds one of those ids. A line that is no entry of its file is
+refused by its number, since the C library reads past it.
+
+A declared account under a name Debian's list gives a package the image
+installs is refused there too: the module needs Debian's account, and
+declares no second one (C-COMPOSITION-8).
+
 ## How the packages' list is made
 
 `python3 package-accounts.py trixie > package-accounts.tab`, with the network,

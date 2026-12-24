@@ -42,6 +42,10 @@ use serde::Deserialize;
 use super::at;
 use crate::error::Error;
 
+/// The account `wpa_supplicant` runs as where the machine has a wireless
+/// card (decision 0243, point 9): its own, not root.
+pub const SUPPLICANT_ACCOUNT: &str = "atomos-wpa-supplicant";
+
 /// A coarse category of hardware support.
 ///
 /// Ordered as the categories are declared here rather than as a file happens to

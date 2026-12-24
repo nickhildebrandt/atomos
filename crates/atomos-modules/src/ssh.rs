@@ -585,7 +585,8 @@ fn diagnosing(build: &mut Build<'_>, keys: &str) -> Result<(), Error> {
     let name = Principal::Diagnostics.account();
     account::install(
         build.image,
-        &Account::service(name).restricted_to(SSH_DIAGNOSTICS_PROGRAM),
+        &Account::service(&atomos_config::accounts::DIAGNOSTICS)
+            .restricted_to(SSH_DIAGNOSTICS_PROGRAM),
     )?;
     build
         .image

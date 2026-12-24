@@ -31,11 +31,14 @@
 //! - [`KernelModules`]: a kernel's modules, from the one reader of them, as
 //!   the derivations `kernel-dependency`, `softdep`, `weakdep` and
 //!   `firmware` (roadmap M15.71).
+//! - [`Composition::met`]: the interfaces a composition's components meet,
+//!   the query an artefact is held to what the graph derives by.
 
 #![forbid(unsafe_code)]
 
 mod accounts;
 mod kernel;
+mod met;
 mod namespace;
 mod node;
 mod number;
