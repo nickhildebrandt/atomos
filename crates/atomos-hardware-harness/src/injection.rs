@@ -938,16 +938,6 @@ fn watched(path: &Path) -> impl Fn(Errno) -> Error + '_ {
     }
 }
 
-/// A wait a signal ended ([`Errno::INTR`]) as one that heard nothing: the
-/// time left is waited again; any other answer of the kernel as it is.
-fn interrupted(source: Errno) -> Result<usize, Errno> {
-    if source == Errno::INTR {
-        Ok(0)
-    } else {
-        Err(source)
-    }
-}
-
 impl<M: Maker, P: Pace, T: Told> Timing for Hardware<'_, M, P, T> {
     fn so_far(&mut self) -> Result<String, Error> {
         Ok(self.tracefs.so_far()?)
@@ -1030,7 +1020,6 @@ impl<M: Maker, P: Pace, T: Told> Watching for Hardware<'_, M, P, T> {
             }
             let began = std::time::Instant::now();
             let ready = epoll::wait(&watch.epoll, &mut events, Some(&Timespec::from(left)))
-                .or_else(interrupted)
                 .map_err(&failed)?;
             if ready > 0 {
                 let mut bytes = vec![0_u8; 4_096];
@@ -1883,14 +1872,6 @@ mod tests {
             hardware.listed(Duration::ZERO),
             Err(Error::Unwatched)
         ));
-    }
-
-    /// A wait a signal ended heard nothing and is waited again; any other
-    /// answer of the kernel ends the listing as a fault of the watch.
-    #[test]
-    fn a_wait_a_signal_ended_heard_nothing_and_any_other_fault_is_said() {
-        assert_eq!(super::interrupted(Errno::INTR), Ok(0));
-        assert_eq!(super::interrupted(Errno::BADF), Err(Errno::BADF));
     }
 
     /// An inotify event as the kernel writes it: `mask`, and `name` padded
