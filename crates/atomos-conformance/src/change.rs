@@ -1,32 +1,124 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Rules over a change: the tree a commit holds against its base, the
-//! commit of `develop` the change starts from (decision 0279 §1).
+//! Rules over a change: what each commit of the change did to the tree
+//! before it, from the change's base -- the commit of `develop`, or of a
+//! line QA pinned, it starts from (decision 0279 §1 and §5;
+//! archreview-r47 R47-3).
 //!
 //! Some rules cannot be read off one tree: a list that may only shrink, a
 //! figure that may only fall, a last day that only the owner moves later.
-//! Such a rule is a [`ChangeRule`], handed a [`Change`] -- the base's tree
-//! and the change's, both read by the driver from Git's objects, and the
-//! day of the run -- and its cases are [`Pair`]s of trees, a breaker each
-//! that it must find and a passer each that it must pass, held by the same
-//! registry test as the rules over one tree.
+//! Such a rule is a [`ChangeRule`]. The driver reads the change as a
+//! [`History`] -- its base's tree, the tree before its first commit, each
+//! commit's tree in order and the index last, all from Git's objects --
+//! and [`check_history`] judges it, one way for every rule:
+//!
+//! - **commit by commit:** each step against the tree just before it
+//!   ([`Compared`]), so that a commit that grows a list is found even where
+//!   a later one of the same change shrinks it back, and a line of many
+//!   blocks is judged block by block, not by its sum;
+//! - **grants from the base:** what a step stands by is read in the
+//!   change's base, never in a step of the change itself, so that no commit
+//!   grants the next one (§15);
+//! - **no verdict without a base:** a step from a tree without what the
+//!   rule compares to one with it is judged by nothing, and fails -- but
+//!   for the one commit that introduced it, named in the rule;
+//! - **the last tree on the day:** what holds of the change's result on
+//!   the day of the run ([`ChangeRule::held`]) is judged once, of the last
+//!   step.
+//!
+//! A rule's cases are [`Pair`]s of trees, the base and one step, a breaker
+//! each that it must find and a passer each that it must pass, held by the
+//! same registry test as the rules over one tree.
 
 use crate::{Class, Day, Finding, Tree};
 
-/// A change: the tree the commit holds, its base's, and the day it is
-/// judged on.
+/// One step of a change: the tree a commit holds, or the index, against
+/// the tree just before it.
+#[derive(Debug, Clone, Copy)]
+pub struct Change<'a> {
+    /// The tree before the step: its commit's parent's, or `HEAD`'s for the
+    /// index -- what the change's base holds of the compared places where
+    /// that tree lost it or holds it unread ([`check_history`]).
+    pub before: &'a Tree,
+    /// The step's tree.
+    pub tree: &'a Tree,
+    /// The change's base, whose records hold the owner's grants: never a
+    /// tree of the change itself.
+    pub grants: &'a Tree,
+}
+
+/// A tree of a change, with what it is.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Change {
-    /// The base's tree: what `develop` held where the change starts.
-    pub base: Tree,
-    /// The change's tree: the index, or the commit being gated.
+pub struct Step {
+    /// What it is, as a verdict says it: a commit by its full hash, `the
+    /// index`, or a case's word.
+    pub name: String,
+    /// Its tree, under the places the rules read.
     pub tree: Tree,
+}
+
+/// A change as its commits made it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct History {
+    /// The change's base: where the change starts and where the owner's
+    /// grants are read.
+    pub base: Step,
+    /// The tree before the first step: the first commit's parent's -- the
+    /// base itself where the change is stacked on it. None at the history's
+    /// start, before a repository's first commit, where nothing was.
+    pub start: Option<Step>,
+    /// Each step in order: every commit after the start that changes a
+    /// place a rule compares ([`compared_places`]), and the index last. A
+    /// commit's tree, like the start's, holds the compared places; the
+    /// last step's every place the rules read, for what they hold of it on
+    /// the day.
+    pub steps: Vec<Step>,
     /// The day of the run, UTC.
     pub today: Day,
 }
 
+impl History {
+    /// The change's last tree: its last step's, else the start's, else the
+    /// base's.
+    #[must_use]
+    pub fn last(&self) -> &Tree {
+        self.steps
+            .last()
+            .or(self.start.as_ref())
+            .map_or(&self.base.tree, |step| &step.tree)
+    }
+}
+
+/// How a rule compares a step with the tree before it.
+#[derive(Debug, Clone, Copy)]
+pub struct Compared {
+    /// What it compares, as a finding of no verdict names it: a path, or a
+    /// place ending in `/`.
+    pub subject: &'static str,
+    /// The places it compares, as [`Tree::under`] takes them: a step that
+    /// changes none is passed by, and of each commit the driver reads these
+    /// alone. The owner's grants are read in the change's base, never here.
+    pub places: &'static [&'static str],
+    /// Whether a tree holds what it compares: a step from a tree without
+    /// it has nothing to be compared with.
+    pub present: fn(&Tree) -> bool,
+    /// Whether the file at a path of a tree reads as the rule reads it,
+    /// where the tree holds it: a compared file the tree before a step
+    /// holds unread is compared as the change's base holds it, as one that
+    /// tree lost is, so that a commit that breaks a list is no way past the
+    /// rule for the next one that mends it wider.
+    pub reads: fn(&Tree, &str) -> bool,
+    /// The one commit that introduced what it compares, by its full hash:
+    /// the only step from a tree without it to a tree with it that stands
+    /// without a verdict.
+    pub introduced: &'static str,
+    /// Every place of the step that breaks the rule against the tree
+    /// before it.
+    pub grown: fn(&Change<'_>) -> Vec<Finding>,
+}
+
 /// A change a rule is asked about by its own test: the files of the base
-/// and of the change written out in the rule's source, and the day.
+/// and of one step written out in the rule's source, and the day.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Pair {
     /// What the case is, as a sentence.
@@ -36,26 +128,33 @@ pub struct Pair {
     pub says: &'static str,
     /// The base's files: each path from the root, and its text.
     pub base: &'static [(&'static str, &'static str)],
-    /// The change's files, likewise.
+    /// The step's files, likewise.
     pub tree: &'static [(&'static str, &'static str)],
     /// The day of the run, `YYYY-MM-DD`.
     pub today: &'static str,
 }
 
 impl Pair {
-    /// The case as a change; none where its day is no day of the calendar.
+    /// The case as a history of one step, `the change`, on `the base`,
+    /// which is where the change starts; none where its day is no day of
+    /// the calendar.
     #[must_use]
-    pub fn change(&self) -> Option<Change> {
-        let tree = |files: &[(&str, &str)]| {
+    pub fn history(&self) -> Option<History> {
+        let step = |name: &str, files: &[(&str, &str)]| {
             let mut tree = Tree::new();
             for (path, text) in files {
                 tree.insert(*path, text.as_bytes());
             }
-            tree
+            Step {
+                name: name.to_owned(),
+                tree,
+            }
         };
-        Some(Change {
-            base: tree(self.base),
-            tree: tree(self.tree),
+        let base = step("the base", self.base);
+        Some(History {
+            start: Some(base.clone()),
+            base,
+            steps: vec![step("the change", self.tree)],
             today: Day::written(self.today)?,
         })
     }
@@ -74,10 +173,14 @@ pub struct ChangeRule {
     pub holds: &'static str,
     /// What kind of check it is.
     pub class: Class,
-    /// The places it reads, in both trees, as [`Tree::under`] takes them.
+    /// The places it reads, in every tree, as [`Tree::under`] takes them.
     pub places: &'static [&'static str],
-    /// The rule itself: every place in the change that breaks it.
-    pub check: fn(&Change) -> Vec<Finding>,
+    /// What it holds of each step against the tree before it, where it
+    /// compares.
+    pub compared: Option<Compared>,
+    /// What it holds of the change's last tree on the day of the run, where
+    /// it holds anything of it.
+    pub held: Option<fn(&Tree, Day) -> Vec<Finding>>,
     /// Changes that break it, each of which it must find.
     pub breakers: &'static [Pair],
     /// Changes that keep it, each of which it must pass.
@@ -92,14 +195,144 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::quarantine::SECURITY,
 ];
 
-/// Every place in `change` that breaks a rule of `rules`, in the order of
-/// their paths and places.
+/// What [`check_history`] found, and the introductions it let stand.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Judged {
+    /// Every place of the change that breaks a rule, in the order of their
+    /// paths and places, each once.
+    pub findings: Vec<Finding>,
+    /// Each step that stood without a verdict as the named introduction
+    /// of what a rule compares, said a line each.
+    pub introduced: Vec<String>,
+}
+
+/// Every place in `history` that breaks a rule of `rules`: each step of the
+/// change against the tree before it, the owner's grants read from its
+/// base, and the change's last tree on its day.
 #[must_use]
-pub fn check_change(rules: &[ChangeRule], change: &Change) -> Vec<Finding> {
-    let mut findings: Vec<Finding> = rules.iter().flat_map(|rule| (rule.check)(change)).collect();
-    findings.sort();
-    findings.dedup();
-    findings
+pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
+    let mut judged = Judged::default();
+    let mut before = history.start.as_ref();
+    for step in &history.steps {
+        if let Some(before) = before {
+            for rule in rules {
+                let Some(compared) = &rule.compared else {
+                    continue;
+                };
+                judge_step(
+                    rule,
+                    compared,
+                    before,
+                    step,
+                    &history.base.tree,
+                    &mut judged,
+                );
+            }
+        }
+        before = Some(step);
+    }
+    let last = history.last();
+    for rule in rules {
+        if let Some(held) = rule.held {
+            judged.findings.extend(held(last, history.today));
+        }
+    }
+    judged.findings.sort();
+    judged.findings.dedup();
+    judged
+}
+
+/// What `step` breaks of `rule` against `before`, by `compared`, the
+/// owner's grants read from the change's base, `base`, put into `judged`.
+/// What the base holds of the compared places and `before` lost or holds
+/// unread -- a list taken out or broken by an earlier commit of the change
+/// -- is compared as the base held it, so that taking a thing out, or
+/// breaking it, and putting it back wider is no way past the rule.
+fn judge_step(
+    rule: &ChangeRule,
+    compared: &Compared,
+    before: &Step,
+    step: &Step,
+    base: &Tree,
+    judged: &mut Judged,
+) {
+    let lost =
+        |path: &str| before.tree.file(path).is_none() || !(compared.reads)(&before.tree, path);
+    let restored;
+    let before_tree = if base.under(compared.places).any(|(path, _)| lost(path)) {
+        let mut tree = before.tree.clone();
+        for (path, bytes) in base.under(compared.places) {
+            if lost(path) {
+                tree.insert(path, bytes);
+            }
+        }
+        restored = tree;
+        &restored
+    } else {
+        &before.tree
+    };
+    if !(compared.present)(before_tree) {
+        if !(compared.present)(&step.tree) {
+            return;
+        }
+        if step.name == compared.introduced {
+            judged.introduced.push(format!(
+                "{}: {} introduces {}, judged by nothing before it as its introduction",
+                rule.id, step.name, compared.subject
+            ));
+        } else {
+            judged.findings.push(Finding {
+                path: compared.subject.to_owned(),
+                line: 0,
+                column: 0,
+                rule: rule.id,
+                message: format!(
+                    "no verdict: {} holds {}, and {} before it holds none to compare it with -- \
+                     only {} introduced it; judge the change from a base that holds it",
+                    step.name, compared.subject, before.name, compared.introduced
+                ),
+            });
+        }
+        return;
+    }
+    // A step that changes none of the compared places changes nothing.
+    if before_tree
+        .under(compared.places)
+        .eq(step.tree.under(compared.places))
+    {
+        return;
+    }
+    let change = Change {
+        before: before_tree,
+        tree: &step.tree,
+        grants: base,
+    };
+    judged.findings.extend(
+        (compared.grown)(&change)
+            .into_iter()
+            .map(|finding| Finding {
+                message: format!(
+                    "{} -- by {}, against {}",
+                    finding.message, step.name, before.name
+                ),
+                ..finding
+            }),
+    );
+}
+
+/// The places the rules of `rules` compare step by step, once each, in
+/// order: what the driver reads of each commit of a change and of the tree
+/// before its first.
+#[must_use]
+pub fn compared_places(rules: &[ChangeRule]) -> Vec<&'static str> {
+    let mut places: Vec<&'static str> = rules
+        .iter()
+        .filter_map(|rule| rule.compared.as_ref())
+        .flat_map(|compared| compared.places.iter().copied())
+        .collect();
+    places.sort_unstable();
+    places.dedup();
+    places
 }
 
 /// Every place `rules` read, once each, in order: what the driver reads
@@ -117,13 +350,17 @@ pub fn change_places(rules: &[ChangeRule]) -> Vec<&'static str> {
 
 #[cfg(test)]
 mod tests {
-    use super::{CHANGE_RULES, Change, ChangeRule, Pair, change_places, check_change};
-    use crate::{Class, Finding};
+    use super::{
+        CHANGE_RULES, Change, ChangeRule, Compared, History, Pair, Step, change_places,
+        check_history, compared_places,
+    };
+    use crate::{Class, Day, Finding, Tree};
 
     /// Test registry (decision 0279 §1): every rule over a change has a
     /// breaker it finds, only with its own id, and a passer it passes; its
-    /// cases write only what it reads. That its id is no other rule's the
-    /// crate holds when it compiles (`registry`).
+    /// cases write only what it reads; it compares or holds something, and
+    /// what it compares names its introduction by a full hash. That its id
+    /// is no other rule's the crate holds when it compiles (`registry`).
     /// Verifies: STD-TEST-03
     #[test]
     fn every_change_rule_has_a_breaker_it_finds_and_a_passer_it_passes() {
@@ -131,9 +368,26 @@ mod tests {
             assert!(!rule.breakers.is_empty(), "{}: no breaker", rule.id);
             assert!(!rule.passers.is_empty(), "{}: no passer", rule.id);
             assert!(!rule.places.is_empty(), "{}: reads nothing", rule.id);
+            assert!(
+                rule.compared.is_some() || rule.held.is_some(),
+                "{}: judges nothing",
+                rule.id
+            );
+            if let Some(compared) = &rule.compared {
+                assert!(
+                    compared.introduced.len() == 40
+                        && compared
+                            .introduced
+                            .bytes()
+                            .all(|byte| byte.is_ascii_hexdigit() && !byte.is_ascii_uppercase()),
+                    "{}: its introduction {} is no full hash",
+                    rule.id,
+                    compared.introduced
+                );
+            }
             for breaker in rule.breakers {
-                let change = breaker.change().expect("a breaker's day is a day");
-                let found = (rule.check)(&change);
+                let history = breaker.history().expect("a breaker's day is a day");
+                let found = check_history(&[*rule], &history).findings;
                 assert!(
                     !breaker.says.is_empty()
                         && found
@@ -160,9 +414,9 @@ mod tests {
                 }
             }
             for passer in rule.passers {
-                let change = passer.change().expect("a passer's day is a day");
+                let history = passer.history().expect("a passer's day is a day");
                 assert_eq!(
-                    (rule.check)(&change),
+                    check_history(&[*rule], &history).findings,
                     [],
                     "{}: the passer '{}' is found",
                     rule.id,
@@ -172,38 +426,343 @@ mod tests {
         }
     }
 
-    /// A rule that finds every file of the change's tree the base has not.
-    fn added(change: &Change) -> Vec<Finding> {
+    /// The commit that introduced `ours/` in the cases below.
+    const INTRODUCED: &str = "0123456789abcdef0123456789abcdef01234567";
+
+    /// Every file under `ours/` the step adds against the tree before it,
+    /// but one the base grants, `grants/<name>`; nothing where a file of
+    /// the tree before does not read.
+    fn added(change: &Change<'_>) -> Vec<Finding> {
+        if !change
+            .before
+            .under(&["ours/"])
+            .all(|(path, _)| reads(change.before, path))
+        {
+            return Vec::new();
+        }
         change
             .tree
             .under(&["ours/"])
-            .filter(|(path, _)| change.base.under(&[path]).next().is_none())
+            .filter(|(path, _)| change.before.file(path).is_none())
+            .filter(|(path, _)| {
+                change
+                    .grants
+                    .file(&path.replacen("ours/", "grants/", 1))
+                    .is_none()
+            })
             .map(|(path, _)| Finding {
                 path: path.to_owned(),
                 line: 0,
                 column: 0,
-                rule: "C-OURS-3",
+                rule: "C-0",
                 message: "added".to_owned(),
             })
             .collect()
     }
 
+    /// Whether `tree` holds anything under `ours/`.
+    fn ours(tree: &Tree) -> bool {
+        tree.holds_under("ours/")
+    }
+
+    /// Whether the file at `path` of `tree` reads: all but one that says
+    /// `unread`.
+    fn reads(tree: &Tree, path: &str) -> bool {
+        tree.file(path).is_some_and(|text| text != b"unread")
+    }
+
+    /// `ours/bad` in the last tree, on any day after 2026-12-22.
+    fn bad(tree: &Tree, today: Day) -> Vec<Finding> {
+        (tree.file("ours/bad").is_some() && Day::written("2026-12-22") < Some(today))
+            .then(|| Finding {
+                path: "ours/bad".to_owned(),
+                line: 0,
+                column: 0,
+                rule: "C-0",
+                message: "bad".to_owned(),
+            })
+            .into_iter()
+            .collect()
+    }
+
     const ADDED: ChangeRule = ChangeRule {
-        id: "C-OURS-3",
-        paragraph: "\u{a7}0",
-        holds: "no file added under ours/",
+        id: "C-0",
+        paragraph: "C-0",
+        holds: "no file added under ours/ but by the base's grant, and no ours/bad",
         class: Class::Budget,
-        places: &["ours/", "also/"],
-        check: added,
+        places: &["ours/", "grants/"],
+        compared: Some(Compared {
+            subject: "ours/",
+            places: &["ours/"],
+            present: ours,
+            reads,
+            introduced: INTRODUCED,
+            grown: added,
+        }),
+        held: Some(bad),
         breakers: &[],
         passers: &[],
     };
 
-    /// State transition: a file the base has is no finding, one it has not
-    /// is, once, in order; a case whose day is none is no change.
+    /// A step named `name` whose tree holds `files`, each empty.
+    fn step(name: &str, files: &[&str]) -> Step {
+        let mut tree = Tree::new();
+        for path in files {
+            tree.insert(*path, "");
+        }
+        Step {
+            name: name.to_owned(),
+            tree,
+        }
+    }
+
+    /// The history from `base`, its first commit's parent `start`, through
+    /// `steps`, on 2026-12-23.
+    fn history(base: Step, start: Option<Step>, steps: Vec<Step>) -> History {
+        History {
+            base,
+            start,
+            steps,
+            today: Day::written("2026-12-23").expect("a day"),
+        }
+    }
+
+    /// What [`check_history`] says of `history` by [`ADDED`], each finding
+    /// written out.
+    fn said(history: &History) -> Vec<String> {
+        check_history(&[ADDED, ADDED], history)
+            .findings
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// State transition over a line of commits: a commit in the middle that
+    /// adds a file and a later one that takes it out again -- the sum of
+    /// the line grows nothing, and the commit that grew is found all the
+    /// same, by its name and the tree it was judged against; the index
+    /// after the last commit is judged against it, each finding once. The
+    /// oracle is the rule's statement (archreview-r47 R47-3): a list only
+    /// shrinks against each commit's parent.
     /// Verifies: STD-TEST-03
     #[test]
-    fn the_findings_of_a_change_come_in_order_once_each() {
+    fn a_commit_that_grows_is_found_though_a_later_one_shrinks_it_back() {
+        let base = step("base", &["ours/kept"]);
+        let found = said(&history(
+            base.clone(),
+            Some(base),
+            vec![
+                step("first", &["ours/kept", "ours/b", "ours/a"]),
+                step("second", &["ours/kept", "ours/a"]),
+                step("the index", &["ours/kept", "ours/a"]),
+            ],
+        ));
+        assert_eq!(
+            found,
+            [
+                "ours/a:0:0: added -- by first, against base (C-0)",
+                "ours/b:0:0: added -- by first, against base (C-0)"
+            ]
+        );
+        // A step that changes none of the rule's places is passed by.
+        let base = step("base", &["ours/kept", "elsewhere"]);
+        assert_eq!(
+            said(&history(
+                base.clone(),
+                Some(base),
+                vec![step("the index", &["ours/kept"])]
+            )),
+            Vec::<String>::new()
+        );
+    }
+
+    /// State transition over a thing taken out and put back: a commit
+    /// that takes out what the base holds, and a later one that puts it
+    /// back wider, is judged against what the base held -- the part put
+    /// back is no growth, the part added is, and taking everything out and
+    /// putting it back is no step from nothing. The oracle is the rule's
+    /// statement (archreview-r47 R47-3): the list only shrinks against the
+    /// base and each commit.
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn what_a_commit_takes_out_and_a_later_puts_back_wider_is_judged_against_the_base() {
+        let base = step("base", &["ours/kept", "ours/gone"]);
+        assert_eq!(
+            said(&history(
+                base.clone(),
+                Some(base.clone()),
+                vec![
+                    step("first", &["ours/kept"]),
+                    step("second", &["ours/kept", "ours/gone", "ours/new"]),
+                ]
+            )),
+            ["ours/new:0:0: added -- by second, against first (C-0)"]
+        );
+        assert_eq!(
+            said(&history(
+                base.clone(),
+                Some(base),
+                vec![
+                    step("first", &["elsewhere"]),
+                    step("second", &["ours/kept", "ours/gone", "ours/new"]),
+                ]
+            )),
+            ["ours/new:0:0: added -- by second, against first (C-0)"]
+        );
+    }
+
+    /// State transition over a thing broken and mended: a commit that
+    /// leaves a file of the base unread, and a later one that mends it and
+    /// adds beside it, is judged against what the base held -- the rule
+    /// that reads nothing of an unread tree is not blinded by it. The
+    /// oracle is the rule's statement (archreview-r47 R47-3): the list only
+    /// shrinks against the base and each commit.
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn what_a_commit_leaves_unread_and_a_later_mends_wider_is_judged_against_the_base() {
+        let base = step("base", &["ours/kept"]);
+        let mut broken = step("first", &[]);
+        broken.tree.insert("ours/kept", "unread");
+        assert_eq!(
+            said(&history(
+                base.clone(),
+                Some(base.clone()),
+                vec![broken.clone(), step("second", &["ours/kept", "ours/new"])]
+            )),
+            ["ours/new:0:0: added -- by second, against first (C-0)"]
+        );
+        // Unread in the base as well: there is nothing to read it by.
+        let mut unread = base.clone();
+        unread.tree.insert("ours/kept", "unread");
+        assert_eq!(
+            said(&history(
+                unread.clone(),
+                Some(unread),
+                vec![broken, step("second", &["ours/kept", "ours/new"])]
+            )),
+            Vec::<String>::new()
+        );
+        assert!(reads(&base.tree, "ours/kept"));
+    }
+
+    /// Equivalence partitioning over where a grant stands: in the change's
+    /// base it lets the step stand; written by an earlier step of the change
+    /// itself it grants nothing. The oracle is §15 and decision 0279 §5,
+    /// that no block grants itself.
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn a_grant_stands_in_the_base_never_in_a_step_of_the_change() {
+        let granted = step("base", &["ours/kept", "grants/new"]);
+        assert_eq!(
+            said(&history(
+                granted.clone(),
+                Some(granted),
+                vec![step("first", &["ours/kept", "grants/new", "ours/new"])]
+            )),
+            Vec::<String>::new()
+        );
+        let base = step("base", &["ours/kept"]);
+        assert_eq!(
+            said(&history(
+                base.clone(),
+                Some(base),
+                vec![
+                    step("first", &["ours/kept", "grants/new"]),
+                    step("second", &["ours/kept", "grants/new", "ours/new"]),
+                ]
+            )),
+            ["ours/new:0:0: added -- by second, against first (C-0)"]
+        );
+    }
+
+    /// State transition at the subject's introduction: a step from a tree
+    /// without it to one with it is no verdict and fails, but for the
+    /// commit the rule names, which is said; at the history's start --
+    /// nothing before -- no step is compared, and a history of no step
+    /// holds its start, else its base, to the day. The oracle is the rule's
+    /// statement (archreview-r47 R47-3).
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn a_base_without_the_subject_gives_no_verdict_but_for_its_introduction() {
+        let without = step("old", &["elsewhere"]);
+        let found = said(&history(
+            without.clone(),
+            Some(without.clone()),
+            vec![
+                step("first", &["ours/a"]),
+                step("second", &["ours/a", "ours/b"]),
+            ],
+        ));
+        assert_eq!(
+            found,
+            [
+                format!(
+                    "ours/:0:0: no verdict: first holds ours/, and old before it holds none to \
+                 compare it with -- only {INTRODUCED} introduced it; judge the change from a base \
+                 that holds it (C-0)"
+                ),
+                "ours/b:0:0: added -- by second, against first (C-0)".to_owned()
+            ]
+        );
+        let judged = check_history(
+            &[ADDED],
+            &history(
+                without.clone(),
+                Some(without.clone()),
+                vec![
+                    step(INTRODUCED, &["ours/a"]),
+                    step("the index", &["ours/a"]),
+                ],
+            ),
+        );
+        assert_eq!(judged.findings, []);
+        assert_eq!(
+            judged.introduced,
+            [format!(
+                "C-0: {INTRODUCED} introduces ours/, judged by nothing before it as its \
+                 introduction"
+            )]
+        );
+        // Neither tree holds it: nothing to compare, nothing wrong.
+        assert_eq!(
+            said(&history(
+                without.clone(),
+                Some(without.clone()),
+                vec![step("first", &["other"])]
+            )),
+            Vec::<String>::new()
+        );
+        // The history's start: nothing before the first commit.
+        assert_eq!(
+            said(&history(
+                without.clone(),
+                None,
+                vec![step("first", &["ours/a"]), step("the index", &["ours/a"])]
+            )),
+            Vec::<String>::new()
+        );
+        // The last tree is held to the day: the last step's, else the
+        // start's, else the base's.
+        let bad = step("bad", &["ours/bad"]);
+        for history in [
+            history(without.clone(), None, vec![bad.clone()]),
+            history(without.clone(), Some(bad.clone()), Vec::new()),
+            history(bad.clone(), None, Vec::new()),
+        ] {
+            assert_eq!(said(&history), ["ours/bad:0:0: bad (C-0)"], "{history:?}");
+        }
+        assert_eq!(
+            said(&history(bad.clone(), Some(bad), vec![without])),
+            Vec::<String>::new()
+        );
+    }
+
+    /// Example over a case: a pair is a history of one step on its base,
+    /// which is where the change starts; a case whose day is none is no
+    /// history.
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn a_case_is_a_history_of_one_step_on_its_base() {
         let pair = Pair {
             name: "two added",
             says: "added",
@@ -211,30 +770,35 @@ mod tests {
             tree: &[("ours/kept", ""), ("ours/b", ""), ("ours/a", "")],
             today: "2026-12-22",
         };
-        let change = pair.change().expect("a day");
-        assert_eq!(change.today.to_string(), "2026-12-22");
-        let said: Vec<String> = check_change(&[ADDED, ADDED], &change)
-            .iter()
-            .map(ToString::to_string)
-            .collect();
+        let history = pair.history().expect("a day");
+        assert_eq!(history.today.to_string(), "2026-12-22");
+        assert_eq!(history.start.as_ref(), Some(&history.base));
+        assert_eq!(history.base.name, "the base");
+        assert_eq!(history.steps.len(), 1);
+        assert_eq!(history.steps[0].name, "the change");
+        assert_eq!(history.last().len(), 3);
         assert_eq!(
-            said,
+            said(&history),
             [
-                "ours/a:0:0: added (C-OURS-3)",
-                "ours/b:0:0: added (C-OURS-3)"
+                "ours/a:0:0: added -- by the change, against the base (C-0)",
+                "ours/b:0:0: added -- by the change, against the base (C-0)"
             ]
         );
-        assert_eq!(change_places(&[ADDED, ADDED]), ["also/", "ours/"]);
+        assert_eq!(change_places(&[ADDED, ADDED]), ["grants/", "ours/"]);
+        assert_eq!(compared_places(&[ADDED, ADDED]), ["ours/"]);
         assert_eq!(
             (ADDED.holds, ADDED.class),
-            ("no file added under ours/", Class::Budget)
+            (
+                "no file added under ours/ but by the base's grant, and no ours/bad",
+                Class::Budget
+            )
         );
         assert_eq!(
             Pair {
                 today: "2026-02-30",
                 ..pair
             }
-            .change(),
+            .history(),
             None
         );
     }

@@ -827,15 +827,20 @@ and why:
   0259](decisions/0259-the-test-strategy-requirements-traced-designed-judged.md)
   §14, CONTRIBUTING §7a rule 17). A renamed import, a glob, a macro's
   expansion and a function pointer are all the same call to Clippy.
-- **A change against its base.** The rules over a change (CONTRIBUTING
-  §10, C-LISTS-1 and C-LISTS-2) read the index and the base's commit from
-  Git's objects -- `ATOMOS_AFFECTED_BASE`, else where the branch parts
-  from `develop` (a block's commits, or QA's stack), else `HEAD` where the
-  tree has changes, else `HEAD~1` -- and the day of the run: a breach
-  added, a debt past its day or its day moved later, a figure that rises
-  fail but by the owner's grant, a settled question naming the list. Their
-  cases are pairs of trees, each breaker with what its finding says, held
-  by the same registry test.
+- **A change, commit by commit, from its base.** The rules over a change
+  (CONTRIBUTING §10, C-LISTS-1, C-LISTS-2 and C-QUARANTINE-1) read from
+  Git's objects the base's commit -- `ATOMOS_AFFECTED_BASE`, else where the
+  branch parts from `develop` (a block's commits, or QA's stack), else
+  `HEAD` where the tree has changes, else `HEAD~1` -- each commit after it
+  that changes a place they read, and the index, and judge each step
+  against the tree before it on the day of the run: a breach a commit adds,
+  a debt's day it moves later, a figure it raises fail but by the owner's
+  grant read in the base, though a later commit takes it back; a tree
+  before a step that holds no list gives no verdict and fails, but for the
+  list's named introduction, and so does one without the quarantine's
+  ledger. The verdict names the base and every step.
+  Their cases are pairs of trees, each breaker with what its finding says,
+  held by the same registry test.
 - **A rule says what the thing is.** Beside §15.15's, the conformance
   rules of stage 1 compute the form a file must have and compare (decision
   0286): `C-FORM-1` a member manifest's keys in the Rust Style Guide's

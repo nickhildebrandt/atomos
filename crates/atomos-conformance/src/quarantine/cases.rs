@@ -101,6 +101,10 @@ const LEDGER: (&str, &str) = (
     ledger!(entered!(cause!(), "2026-12-23")),
 );
 
+/// A ledger without a row: the base of a case whose change enters the
+/// quarantine's first test.
+const NO_ENTRY: (&str, &str) = ("ci/quarantine-entries.tsv", ledger!());
+
 /// The quarantine of the proven entry.
 const PROVEN: (&str, &str) = ("ci/quarantine.tsv", list!(proven!()));
 
@@ -110,7 +114,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a list that declares no kind",
         says: "declares no kind",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             ("ci/quarantine.tsv", "# columns:\tcrate\twhy\na\twhy\n"),
             LEDGER,
@@ -120,7 +124,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a list declared otherwise than the quarantine",
         says: "declares another list than the quarantine",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -134,7 +138,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row with an empty column",
         says: "has an empty column",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -147,7 +151,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a count that is no whole number",
         says: "`failed: three` is no whole number",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -168,7 +172,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a day of entry the calendar has not",
         says: "`entered: 2026-02-30` is no day of the calendar",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -189,7 +193,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a row without its condition",
         says: "has no `condition:` column: write `condition: <the condition it failed under>`",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -207,7 +211,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "one capture written twice",
         says: "`captured: gate-1.log gate-1.log` is not two captures",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -228,7 +232,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a program written as cargo's kind of target",
         says: "names the test program `bin/window`",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -246,7 +250,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a quarantine on a grant alone",
         says: "has no last day: a quarantine is a debt",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -264,7 +268,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a last day without the row that mends it",
         says: "names no roadmap row that mends it",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -282,7 +286,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a test that failed every run: broken, not flaky",
         says: "failed 41 of 41 runs: failing each time it is broken, not flaky",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -303,7 +307,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a test that never failed: no proof",
         says: "failed in none of its 41 runs: a quarantine stands on proof",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -324,7 +328,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "an owner that is no lane",
         says: "is owned by `Window flakes`, which is no lane",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -345,7 +349,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "an entry dated after today",
         says: "entered on 2026-12-24, after today, 2026-12-23",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -369,7 +373,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "an entry of eight days",
         says: "stands until 2026-12-30, more than 7 days after it entered on 2026-12-22",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -393,7 +397,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a signature not in its normal form",
         says: "is not in its normal form: write `src/window.rs:61: assertion failed: <n> windows`",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",
@@ -420,8 +424,16 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "an entry the ledger does not hold",
         says: "browser::tests::a_window_opens is in no row of the ledger",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[PROVEN, ("ci/quarantine-entries.tsv", ledger!())],
+        today: TODAY,
+    },
+    Pair {
+        name: "a ledger brought in from a base without one, by no introduction",
+        says: "no verdict: the change holds ci/quarantine-entries.tsv, and the base before it \
+               holds none",
+        base: &[],
+        tree: &[PROVEN, LEDGER],
         today: TODAY,
     },
     Pair {
@@ -434,7 +446,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a ledger declared as exceptions",
         says: "does not read as the ledger",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             PROVEN,
             (
@@ -446,8 +458,8 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     },
     Pair {
         name: "a row of the ledger taken off",
-        says: "the base's row of browser::tests::a_window_opens, entered 2026-12-01, is gone or \
-               changed: the ledger only grows",
+        says: "the row of browser::tests::a_window_opens entered 2026-12-01 that the ledger \
+               before holds is gone or changed: the ledger only grows",
         base: &[(
             "ci/quarantine-entries.tsv",
             ledger!(
@@ -461,7 +473,7 @@ pub(super) const PROOF_BREAKERS: &[Pair] = &[
     Pair {
         name: "a cause entered a second time",
         says: "entered the quarantine for the cause `src/window.rs:61: assertion failed: <n> \
-               windows` before, as the base's ledger says",
+               windows` before, as the ledger before says",
         base: &[(
             "ci/quarantine-entries.tsv",
             ledger!(entered!(cause!(), "2026-12-01")),
@@ -529,7 +541,7 @@ pub(super) const PROOF_PASSERS: &[Pair] = &[
     Pair {
         name: "an entry at its bounds: one run passed, seven days, its ledger row beside it",
         says: "",
-        base: &[],
+        base: &[NO_ENTRY],
         tree: &[
             (
                 "ci/quarantine.tsv",

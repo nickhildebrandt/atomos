@@ -6,9 +6,10 @@
 //! debts' days and rows, its grants, and the list against its base -- the
 //! input's text up to its first NUL the base's list, the rest the change's,
 //! or the whole input both. Whoever changes the checkout writes it. Whatever
-//! it is, the rules answer with findings, each in that list, and never stop.
+//! it is, the rules answer with findings, each in that list or, where the
+//! base declares none, in `ci/`, and never stop.
 
-use atomos_conformance::{CHANGE_RULES, Change, Day, Tree, check_change, lists};
+use atomos_conformance::{CHANGE_RULES, Day, History, Step, Tree, check_history, lists};
 
 /// The list the input is.
 const PATH: &str = "ci/fuzzed.tsv";
@@ -43,15 +44,23 @@ fn exercise(data: &[u8]) {
         None => (data, data),
     };
     let today = Day::from_unix_days(20_809);
-    let change = Change {
-        base: tree(base),
-        tree: tree(now),
+    let base = Step {
+        name: "the base".to_owned(),
+        tree: tree(base),
+    };
+    let history = History {
+        start: Some(base.clone()),
+        base,
+        steps: vec![Step {
+            name: "the change".to_owned(),
+            tree: tree(now),
+        }],
         today,
     };
-    for finding in check_change(CHANGE_RULES, &change) {
-        assert_eq!(finding.path, PATH, "{finding}");
+    for finding in check_history(CHANGE_RULES, &history).findings {
+        assert!(finding.path == PATH || finding.path == "ci/", "{finding}");
     }
-    for ending in lists::ending(&change.tree, today) {
+    for ending in lists::ending(history.last(), today) {
         assert!(ending.starts_with(PATH), "{ending}");
     }
 }
