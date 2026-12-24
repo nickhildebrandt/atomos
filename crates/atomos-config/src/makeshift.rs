@@ -447,6 +447,17 @@ pub enum Makeshift {
     /// OpenZFS's test suite, which the owner decided leaves the images (2026-12-20): an open debt,
     /// not an accepted member.
     ZfsTestSuite,
+    /// vim-runtime's `less.sh` macro, a shell script. Seed, found late: the office gateway's
+    /// image held it before the rule (2026-12-24).
+    VimMacros,
+    /// wpasupplicant's hooks for ifupdown, ifplugd and pm-utils, shell scripts no program of
+    /// atomos's runs. Seed, found late: the wireless machine's image held them before the rule
+    /// (2026-12-24).
+    WpaHooks,
+    /// alsa-utils' udev rule that notes an HD-audio card's analog output with a shell line,
+    /// which udev runs as every such card appears: work to replace (M4.165). Seed, found late:
+    /// the wireless machine's image held it before the rule (2026-12-24).
+    AlsaRestore,
 }
 
 impl Makeshift {
@@ -497,6 +508,9 @@ impl Makeshift {
         Self::UnrecipedExamples,
         Self::RootStoreExamples,
         Self::ZfsTestSuite,
+        Self::VimMacros,
+        Self::WpaHooks,
+        Self::AlsaRestore,
     ];
 
     /// What the member is.
@@ -548,6 +562,9 @@ impl Makeshift {
             Self::UnrecipedExamples => UNRECIPED_EXAMPLES,
             Self::RootStoreExamples => ROOT_STORE_EXAMPLES,
             Self::ZfsTestSuite => ZFS_TEST_SUITE,
+            Self::VimMacros => VIM_MACROS,
+            Self::WpaHooks => WPA_HOOKS,
+            Self::AlsaRestore => ALSA_RESTORE,
         }
     }
 }
@@ -1127,6 +1144,42 @@ const ZFS_TEST_SUITE: Record = Record {
     carriers: &["M19.44"],
 };
 
+/// The record of [`Makeshift::VimMacros`].
+const VIM_MACROS: Record = Record {
+    places: &["usr/share/vim/vim91/macros/less.sh"],
+    kinds: &[Kind::Script],
+    what: "vim-runtime's less.sh macro, a seed member found late (2026-12-24)",
+    until: "2027-01-15",
+    carriers: &["M24.21"],
+};
+
+/// The record of [`Makeshift::WpaHooks`].
+const WPA_HOOKS: Record = Record {
+    places: &[
+        "etc/ifplugd/action.d/action_wpa",
+        "etc/network/if-down.d/wpasupplicant",
+        "etc/network/if-post-down.d/wpasupplicant",
+        "etc/network/if-pre-up.d/wpasupplicant",
+        "etc/network/if-up.d/wpasupplicant",
+        "etc/wpa_supplicant/action_wpa.sh",
+        "etc/wpa_supplicant/ifupdown.sh",
+        "usr/lib/pm-utils/sleep.d/60_wpa_supplicant",
+    ],
+    kinds: &[Kind::Script],
+    what: "wpasupplicant's hooks for ifupdown, ifplugd and pm-utils, a seed member found late (2026-12-24)",
+    until: "2027-01-15",
+    carriers: &["M24.19"],
+};
+
+/// The record of [`Makeshift::AlsaRestore`].
+const ALSA_RESTORE: Record = Record {
+    places: &["usr/lib/udev/rules.d/90-alsa-restore.rules"],
+    kinds: &[Kind::Interpreted],
+    what: "alsa-utils' udev rule noting an HD-audio card's analog output in a shell line, run as each such card appears; a seed member found late (2026-12-24)",
+    until: "2027-01-15",
+    carriers: &["M4.165"],
+};
+
 #[cfg(test)]
 mod tests {
     //! The list's own reading: its patterns, its interpreters and its
@@ -1261,6 +1314,86 @@ mod tests {
             lines: Vec::new(),
         };
         assert_eq!(Makeshift::covering(&finding), Some(Makeshift::UpdateReboot));
+    }
+
+    #[test]
+    fn the_seed_found_late_covers_what_the_images_held_and_its_neighbours_not() {
+        // Technique: specification-based, the ten findings the effect run of
+        // 17becce470 named (the office gateway's and the wireless machine's
+        // images), each covered by its member in its kind alone; boundary:
+        // a file beside each, and another kind, covered by none.
+        let covered = |path: &str, kind: Kind| {
+            Makeshift::covering(&Finding {
+                path: path.to_owned(),
+                kind,
+                lines: Vec::new(),
+            })
+        };
+        for (path, kind, member) in [
+            (
+                "usr/share/vim/vim91/macros/less.sh",
+                Kind::Script,
+                Makeshift::VimMacros,
+            ),
+            (
+                "etc/ifplugd/action.d/action_wpa",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "etc/network/if-down.d/wpasupplicant",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "etc/network/if-post-down.d/wpasupplicant",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "etc/network/if-pre-up.d/wpasupplicant",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "etc/network/if-up.d/wpasupplicant",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "etc/wpa_supplicant/action_wpa.sh",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "etc/wpa_supplicant/ifupdown.sh",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "usr/lib/pm-utils/sleep.d/60_wpa_supplicant",
+                Kind::Script,
+                Makeshift::WpaHooks,
+            ),
+            (
+                "usr/lib/udev/rules.d/90-alsa-restore.rules",
+                Kind::Interpreted,
+                Makeshift::AlsaRestore,
+            ),
+        ] {
+            assert_eq!(covered(path, kind), Some(member), "{path}");
+            assert_eq!(covered(path, Kind::Privileged), None, "{path}");
+        }
+        for neighbour in [
+            "usr/share/vim/vim91/macros/other.sh",
+            "etc/network/if-up.d/other",
+            "etc/wpa_supplicant/other.sh",
+            "usr/lib/pm-utils/sleep.d/61_other",
+            "usr/lib/udev/rules.d/90-alsa-other.rules",
+        ] {
+            assert_eq!(covered(neighbour, Kind::Script), None, "{neighbour}");
+            assert_eq!(covered(neighbour, Kind::Interpreted), None, "{neighbour}");
+        }
     }
 
     #[test]

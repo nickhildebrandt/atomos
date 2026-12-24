@@ -16,8 +16,8 @@
 //! Each member ships for a short time only (the owner, D-20261223-0809-8
 //! and D-20261223-0824: "not months and really not several weeks"): its
 //! `until` is a day no later than the list's `LATEST`, and the day after
-//! it the lint set fails ([`held`]); [`NOTICE_DAYS`](crate::lists::NOTICE_DAYS)
-//! before, the driver says so ([`ending`]). A day later than the base's,
+//! it the lint set fails ([`held`]); [`NOTICE_DAYS`] before, the driver
+//! says so ([`ending`]). A day later than the base's,
 //! or a `LATEST` later than the base's, is a finding but by the owner's
 //! grant, as the lists' rule C-LISTS-2 takes it: the list cites a question
 //! in its `GRANTED` -- `pub const GRANTED: &[&str] = &["Q-<n>"];` -- that is
