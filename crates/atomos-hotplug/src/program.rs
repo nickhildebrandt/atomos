@@ -12,7 +12,7 @@
 
 use std::io::Write;
 use std::os::fd::{AsFd, OwnedFd};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_error::said;
@@ -24,6 +24,7 @@ use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
 use crate::kernel;
+use crate::opening;
 use crate::presence::Latch;
 use crate::presence::logind::Logind;
 use crate::say;
@@ -65,6 +66,65 @@ impl Announcements for kernel::Kernel {
     fn drained(&self) -> Result<bool, kernel::Error> {
         kernel::Kernel::drained(self)
     }
+}
+
+/// Where the kernel's modules are, below the root, by its release.
+const MODULES: &str = "usr/lib/modules";
+
+/// The service's runtime directory below the root, which its unit keeps
+/// until the machine stops.
+const RUNTIME: &str = "run/atomos-hotplug";
+
+/// The program started with `words` on the machine whose root is `root`
+/// (`/` on a machine): `open`, every gate opened ([`opening::open`]); or
+/// `serve [--seat <seat>]`, the service on the kernel's announcements,
+/// which `listen` opens, systemd told it is up on `notify`, the socket it
+/// named (`NOTIFY_SOCKET`). Its exit status: 2 where the words are none of
+/// these, said with its usage; 1 where the announcements cannot be
+/// listened to, where the service returned -- it does only where it cannot
+/// go on -- or where a switch refused to open; 0 where every gate opened.
+pub fn started<A: Announcements>(
+    words: &[&str],
+    root: &Path,
+    listen: impl FnOnce() -> Result<A, kernel::Error>,
+    notify: Option<&str>,
+    journal: &mut dyn Write,
+) -> u8 {
+    let sys = root.join("sys");
+    let runtime = root.join(RUNTIME);
+    let seat = match words {
+        ["open"] => return u8::from(!opening::open(&Bus::under(&sys), &runtime, journal)),
+        ["serve"] => None,
+        ["serve", "--seat", seat] => Some(*seat),
+        _ => {
+            say(
+                journal,
+                Priority::Error,
+                "it is run as `atomos-hotplug serve [--seat <seat>]` or `atomos-hotplug open`",
+            );
+            return 2;
+        }
+    };
+    let announcements = match listen() {
+        Ok(announcements) => announcements,
+        Err(error) => {
+            say(journal, Priority::Error, said(&error));
+            return 1;
+        }
+    };
+    let release =
+        std::fs::read_to_string(root.join("proc/sys/kernel/osrelease")).unwrap_or_default();
+    let bus = root.join(atomos_dbus::address::SYSTEM_BUS.trim_start_matches("unix:path=/"));
+    let places = Places {
+        sys,
+        runtime,
+        modules: root.join(MODULES).join(release.trim()),
+        bus: format!("unix:path={}", bus.display()),
+    };
+    // Nobody to tell where systemd did not start it.
+    let mut ready = || drop(atomos_journal::notify::notify(notify, "READY=1"));
+    serve(&places, seat, &announcements, &mut ready, journal);
+    1
 }
 
 /// The service run at `places` for the seat `seat`, where a person sits at
