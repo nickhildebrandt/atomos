@@ -709,6 +709,7 @@ fn check(check: &Check) -> Vec<String> {
             &bytes.to_string(),
             bound(*at_least),
         ),
+        Check::ArcLimits { share } => vec!["arc-limits".to_owned(), share.to_string()],
         Check::SymlinkTargetEndsWith { path, suffix } => two("symlink-ends-with", path, suffix),
         Check::PathIs { path, kind } => two("path-is", path, kind.word()),
         Check::FileMode { path, bits } => two("file-mode", path, &format!("{bits:o}")),
@@ -1253,6 +1254,13 @@ mod tests {
             let written = write(&[claim(check)]);
             assert!(written.contains(line), "{written}");
         }
+    }
+
+    #[test]
+    fn a_claim_about_the_arc_is_written_with_its_share() {
+        // Oracle: docs/boot/testd.md's kinds, as the daemon reads them.
+        let written = write(&[claim(Check::ArcLimits { share: 50 })]);
+        assert!(written.contains("\tarc-limits\t50\n"), "{written}");
     }
 
     #[test]

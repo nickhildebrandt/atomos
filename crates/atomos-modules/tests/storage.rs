@@ -521,8 +521,9 @@ fn a_pool_is_created_at_the_first_start_by_a_unit_of_its_own_and_never_forced() 
     );
     assert!(
         create.contains(
-            "create -o ashift=12 -o cachefile=none -O compression=lz4 -O atime=off -O xattr=sa \
-             -O acltype=posixacl -O mountpoint=legacy -O canmount=off system"
+            "create -o ashift=12 -o cachefile=none -o compatibility=openzfs-2.4 \
+             -O compression=lz4 -O atime=off -O xattr=sa -O acltype=posixacl \
+             -O mountpoint=legacy -O canmount=off system"
         ),
         "{create}"
     );
