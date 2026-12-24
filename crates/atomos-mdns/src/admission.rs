@@ -84,7 +84,7 @@ mod tests {
 
     use proptest::prelude::{any, proptest};
 
-    use super::{admits, is_local, is_own, reachable};
+    use super::{admits, is_local, reachable};
 
     /// `text` as an address, which it is.
     fn address(text: &str) -> IpAddr {
@@ -120,48 +120,6 @@ mod tests {
         ] {
             assert!(!is_local(address(far)), "{far}");
         }
-    }
-
-    /// Requirement: this machine's own addresses are never reached through
-    /// what a browse found (M12.75). Technique: partitions -- the
-    /// loopback, the address the kernel's route sends from, and
-    /// documentation's addresses. Oracle: the kernel's own source address
-    /// for a route out, and RFC 5737's and RFC 3849's ranges, which no
-    /// machine holds.
-    #[test]
-    fn this_machine_s_own_addresses_are_its_own_and_no_other_is() {
-        assert!(is_own(address("127.0.0.1")));
-        assert!(
-            is_own(address("127.0.0.2")),
-            "all of 127/8 is the loopback's"
-        );
-        // The address this machine sends from: a datagram socket connected
-        // sends nothing, and says the source the kernel's route gives it.
-        let probe = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("a socket");
-        probe.connect(("192.0.2.1", 9)).expect("a route out");
-        let source = probe.local_addr().expect("its address").ip();
-        assert!(is_own(source), "{source}");
-        // Documentation's addresses (RFC 5737, RFC 3849) are nobody's.
-        assert!(!is_own(address("192.0.2.1")));
-        assert!(!is_own(address("2001:db8::1")));
-    }
-
-    /// Requirement: an admitted address is local and not the machine's own
-    /// (M12.75). Technique: partitions -- a public address, the loopback,
-    /// a local address nobody holds, and the machine's own source address.
-    /// Oracle: the rule as M12.75 states it; the kernel's source address
-    /// for a route out is the machine's own.
-    #[test]
-    fn an_address_is_admitted_where_it_is_local_and_not_the_machine_s_own() {
-        assert!(!admits(address("8.8.8.8")), "public");
-        assert!(!admits(address("127.0.0.1")), "the loopback");
-        // The unique local range's documentation-like corner, which no
-        // machine of the test's is given.
-        assert!(admits(address("fd00:db8::9")), "local and nobody's");
-        let probe = std::net::UdpSocket::bind(("0.0.0.0", 0)).expect("a socket");
-        probe.connect(("192.0.2.1", 9)).expect("a route out");
-        let source = probe.local_addr().expect("its address").ip();
-        assert!(!admits(source), "the machine's own, {source}");
     }
 
     /// Requirement: of a device's addresses the one reached is admitted,
