@@ -2,7 +2,8 @@
 
 //! Every transcript the documentation beside the code shows is run, or
 //! named as one that is not (CONTRIBUTING.md §8): a block of a page of the
-//! brain, `docs/`, that begins with `$ atomos `, read by the reader of the
+//! brain, `docs/`, or of the website's sources, `site/` -- the transcripts
+//! its start page plays -- that begins with `$ atomos `, read by the reader of the
 //! manual's transcripts, `common::transcript`, and held by the one rule of
 //! `atomos_testkit::transcript` -- each `[..]` one field of its line, `...`
 //! on a line of its own lines left out, every other line whole and in
@@ -35,7 +36,7 @@
 //! - **Every command line is one the grammar takes**, run or not (CLI-071
 //!   of docs/cli/standard.md): each `$ atomos ...` line of a page of
 //!   `docs/` -- but the records, whose commands are what was decided,
-//!   measured or planned at the time -- of the manual, and of every
+//!   measured or planned at the time -- of `site/`, of the manual, and of every
 //!   command's help, read as a shell reads it and parsed by the grammar
 //!   the program parses with (`common::command_lines`).
 
@@ -104,6 +105,11 @@ const TESTS: &[Test] = &[
 /// again when one of them changes.
 const DOCS: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../docs");
 
+/// The website's sources, whose start page plays transcripts of its own
+/// (`site/terminals.md`), by the path ci/affected.py reads to run this test
+/// again when one of them changes.
+const SITE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../site");
+
 /// The manual, its pages and its guide to writing them, by the path
 /// ci/affected.py reads to run this test again when one of them changes.
 const MANUAL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/../../manual");
@@ -127,9 +133,12 @@ fn root() -> &'static Path {
         .expect("docs/ is in the repository")
 }
 
-/// Every page of the brain, `docs/`, as a path from the repository's root.
+/// Every page of the brain, `docs/`, and of the website's sources, `site/`,
+/// as a path from the repository's root.
 fn pages() -> Vec<PathBuf> {
-    pages_of(DOCS)
+    let mut pages = pages_of(DOCS);
+    pages.extend(pages_of(SITE));
+    pages
 }
 
 /// Every page beneath `place`, as a path from the repository's root.
