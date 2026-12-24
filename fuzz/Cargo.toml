@@ -95,8 +95,9 @@ atomos-cbor = { path = "../crates/atomos-cbor" }
 # deps stage reads (`read_deps_inputs`), the router's continuous
 # testing's results and the tables its finds are returned in
 # (`read_mutation_results`, `read_continuous_tables`), the bench's
-# timelines (`read_bench_timeline`), and a test job's log read for its
-# tests (`read_ci_test_log`, decision 0259 §9).
+# timelines (`read_bench_timeline`), a test job's log read for its
+# tests (`read_ci_test_log`, decision 0259 §9), and what the coverage
+# stage's settlement reads (`read_coverage`, measurement 0243).
 atomos-ci = { path = "../crates/atomos-ci" }
 # A person's software's coverage, LCOV's tracefile and V8's JSON, as the
 # coverage run of `atomos test` reads them (`read_lcov`, `read_v8_coverage`;
@@ -1984,6 +1985,10 @@ path = "targets/read_quarantine_list.rs"
 [[bin]]
 name = "read_ci_host"
 path = "targets/read_ci_host.rs"
+
+[[bin]]
+name = "read_coverage"
+path = "targets/read_coverage.rs"
 
 [[bin]]
 name = "read_release_statements"

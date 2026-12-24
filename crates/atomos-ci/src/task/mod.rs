@@ -49,9 +49,10 @@
 //!   exit codes; `adopted compare <root> <upstream> <release.sha256>` -- the
 //!   files adopted code follows held to an upstream release's, as whoever
 //!   reads a release asks it;
-//! - `cargo xtask conservation <run> <lcov> <tools>` -- a coverage run's
-//!   processes that ended inside a call, set apart ([`crate::conservation`]),
-//!   which the coverage stage starts;
+//! - `cargo xtask conservation <run>` -- a coverage run's profiles
+//!   settled: each process's counts of a function it never left set aside,
+//!   and a profile its process's end tore set apart
+//!   ([`crate::conservation`]), which the coverage stage starts;
 //! - `cargo xtask shares <shares> <run>` -- the measured machines' records
 //!   read off their shares into a coverage run, each whole
 //!   ([`crate::shares`]), which the coverage stage's machines start;
@@ -100,7 +101,7 @@ use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
+use std::sync::atomic::{AtomicI32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use atomos_output::{Output, Summary};
@@ -272,9 +273,9 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20 adopted compare <root> <upstream> <release.sha256>\n\
     \x20                    the files adopted code follows, held to an upstream release's\n\
     \x20                    as sha256sum writes them\n\
-    \x20 conservation <run> <lcov> <tools>\n\
-    \x20                    a coverage run's processes that ended inside a call, each evaluated\n\
-    \x20                    alone and set apart, their lines written to <lcov> (LLVM's tools in <tools>)\n\
+    \x20 conservation <run>\n\
+    \x20                    a coverage run's profiles settled: each process's counts of a function\n\
+    \x20                    it never left set aside (settled.tsv), each torn profile set apart\n\
     \x20 shares <shares> <run>\n\
     \x20                    the measured machines' records read off their shares into a coverage\n\
     \x20                    run, each whole, an empty one too, and each share removed\n\
@@ -1997,24 +1998,16 @@ fn suites(arguments: &[String]) -> ExitCode {
     ExitCode::SUCCESS
 }
 
-/// `cargo xtask conservation`: what it found, a line each, or why it could
-/// not evaluate the run.
+/// `cargo xtask conservation`: what the settlement found, a line each, or
+/// why it could not settle the run.
 fn conservation(arguments: &[String]) -> ExitCode {
-    let [run, out, tools] = arguments else {
-        usage_error(
-            "conservation takes a run's directory, the export to write and LLVM's tools' directory",
-        );
+    let [run] = arguments else {
+        usage_error("conservation takes a coverage run's directory");
         return ExitCode::from(USAGE);
     };
-    let tools = crate::conservation::Tools::in_directory(Path::new(tools));
-    // Its one stop, set by its own first failure; the coverage job's end
-    // reaches it as a signal, noted, which ends each tool it runs too.
-    let stop = Arc::new(AtomicBool::new(false));
-    let apart = crate::conservation::noted()
-        .and_then(|()| crate::conservation::apart(Path::new(run), Path::new(out), &tools, &stop));
-    match apart {
-        Ok(apart) => {
-            atomos_output::answer(&apart.said());
+    match crate::conservation::settle(Path::new(run)) {
+        Ok(settlement) => {
+            atomos_output::answer(&settlement.said());
             ExitCode::SUCCESS
         }
         Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
