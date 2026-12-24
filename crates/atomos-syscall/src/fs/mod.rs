@@ -149,6 +149,20 @@ pub struct Timestamps {
     pub last_modification: Timespec,
 }
 
+impl Timestamps {
+    /// `UTIME_NOW`: the moment of the call, which whoever may write the
+    /// file may set -- a moment named, only its owner.
+    pub const NOW: Timespec = Timespec {
+        tv_sec: 0,
+        tv_nsec: libc::UTIME_NOW,
+    };
+    /// `UTIME_OMIT`: left as it is.
+    pub const OMIT: Timespec = Timespec {
+        tv_sec: 0,
+        tv_nsec: libc::UTIME_OMIT,
+    };
+}
+
 /// `open(2)`: a file opened by its name.
 ///
 /// # Errors
@@ -450,6 +464,36 @@ mod tests {
             .map(drop),
             Err(Errno::NOENT)
         );
+    }
+
+    #[test]
+    fn a_time_left_is_kept_and_now_is_the_moment_of_the_call() {
+        // The kernel's own numbers (include/uapi/linux/stat.h).
+        assert_eq!(Timestamps::NOW.tv_nsec, (1 << 30) - 1);
+        assert_eq!(Timestamps::OMIT.tv_nsec, (1 << 30) - 2);
+        let directory = tempfile::tempdir().expect("a directory");
+        let path = directory.path().join("file");
+        std::fs::write(&path, b"x").expect("written");
+        let long_ago = Timespec {
+            tv_sec: 1_000_000_000,
+            tv_nsec: 0,
+        };
+        let set = |last_access, last_modification| {
+            let times = Timestamps {
+                last_access,
+                last_modification,
+            };
+            super::utimensat(CWD, &path, &times, AtFlags::empty())
+        };
+        set(long_ago, long_ago).expect("set");
+        let before = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .expect("after 1970")
+            .as_secs();
+        set(Timestamps::OMIT, Timestamps::NOW).expect("set");
+        let status = super::stat(&path).expect("asked");
+        assert_eq!(status.st_atime, 1_000_000_000);
+        assert!(u64::try_from(status.st_mtime).expect("after 1970") >= before);
     }
 
     #[test]
