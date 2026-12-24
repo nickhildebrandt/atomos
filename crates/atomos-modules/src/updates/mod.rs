@@ -92,6 +92,37 @@ const UPDATING: &[&str] = &["libssl3t64", "tpm2-tools"];
 /// What holds `boot-complete.target` back while any unit failed.
 const CHECK: &str = "systemd-boot-check-no-failures.service";
 
+/// [`CHECK`] as a check of the boot's assessment: systemd's own unit orders
+/// it after the default target, so that it judges every unit started
+/// before; it needs nothing more.
+const NO_FAILURE_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: CHECK,
+    prerequisites: &[],
+};
+
+/// The minimum's read as a check of the boot's assessment (decision 0078):
+/// it reads the TPM, and so waits for it ([`systemd::Prerequisite::Tpm`]).
+/// Judged at its first start, as every check is: a version below the
+/// minimum stays below it however often it is read. Its shell still waits
+/// today inside that start: it tries any failure again, a TPM that does
+/// not answer included, for up to a minute
+/// ([`atomos_image::floor::READ_PATIENCE`]). The change that takes the
+/// generated shell programs off images ends that wait (archreview-r1
+/// item 3).
+const FLOOR_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: FLOOR,
+    prerequisites: &[systemd::Prerequisite::Tpm],
+};
+
+/// The version's own networks as a check of the boot's assessment
+/// (REQ-UPDATE-247): its own unit orders it after NetworkManager and the
+/// system bus, all it asks, and it waits for each network within its own
+/// bound (`atomos_update::networks::PATIENCE`); it needs nothing more.
+const NETWORKS_CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: NETWORKS,
+    prerequisites: &[],
+};
+
 /// The units the packages' scripts may enable that this module decides:
 /// the check, required by `boot-complete.target`; the rest left off.
 const DECIDED: &[&str] = &[CHECK, "systemd-boot-update.service"];
@@ -244,7 +275,12 @@ impl Legacy for Updates {
             // none -- restarted, each run of up to 20 s, five seconds apart,
             // would never meet the start limit, and the version would wait
             // on trial for good (seen in QEMU on 2026-12-28).
-            return systemd::boot_verdict(build.image, ID, NETWORKS, Failed::declared(step)?);
+            return systemd::boot_check(
+                build.image,
+                ID,
+                &NETWORKS_CHECKED,
+                Failed::declared(step)?,
+            );
         }
         if let Some(pushed) = step.inputs.get(PUSHED) {
             return units_written(step, build, pushed == "pushed");
@@ -260,7 +296,12 @@ impl Legacy for Updates {
             "a version on trial is marked good only after a start in which no unit failed \
              (decision 0067)",
         )?;
-        systemd::boot_critical(build.image, ID, CHECK, Failed::declared(step)?)?;
+        systemd::boot_check(
+            build.image,
+            ID,
+            &NO_FAILURE_CHECKED,
+            Failed::declared(step)?,
+        )?;
         let (Some(settings), Some(administrators), Some(brake), Some(entries)) = (
             step.inputs.get("settings"),
             step.inputs.get("administrators"),
@@ -345,9 +386,9 @@ const CHECKER: &str = "checker";
 /// binds to a card ([`Config::checked_at_boot`]) named with its profile's
 /// uuid, as the profile the build wrote for the machine has it, and the
 /// unit made a check of the boot's assessment whose first verdict stands
-/// (`systemd::boot_verdict`): its failure falls back at once. None where no such network is, or
-/// the build binds no machine: an image an installer binds has no profile
-/// yet to name.
+/// ([`NETWORKS_CHECKED`]): its failure falls back at once. None where no
+/// such network is, or the build binds no machine: an image an installer
+/// binds has no profile yet to name.
 fn networks_step(config: &Config) -> Option<Step> {
     let machine = config.machine.as_ref()?;
     let named: Vec<String> = config
@@ -502,9 +543,7 @@ fn units_written(step: &Step, build: &mut Build<'_>, pushed: bool) -> Result<(),
         )?;
     }
     systemd::deadline(build.image, ID, &units::fallback_deadline())?;
-    // Its first verdict stands: a version below the minimum stays below it,
-    // and a restart would wait for the clock again, past any start limit.
-    systemd::boot_verdict(build.image, ID, FLOOR, Failed::declared(step)?)?;
+    systemd::boot_check(build.image, ID, &FLOOR_CHECKED, Failed::declared(step)?)?;
     systemd::carried(
         build.image,
         &Carried {
@@ -614,7 +653,7 @@ fn administrators(published: &Published) -> String {
 }
 
 /// The link that makes `boot-complete.target` require `unit`, as
-/// [`systemd::boot_critical`] makes it.
+/// [`systemd::boot_check`] makes it.
 fn requiring(unit: &str) -> String {
     format!("{DIRECTORY}/boot-complete.target.requires/{unit}")
 }
