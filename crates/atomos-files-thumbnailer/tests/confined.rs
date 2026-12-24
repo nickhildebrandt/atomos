@@ -8,7 +8,8 @@
 //! thumbnailer does, lays the layers it is told -- the thumbnailer's own
 //! (`atomos_files_thumbnailer::confine`), the same with a list of every call
 //! for the trace, or some of them -- and then does the thumbnailer's work
-//! (`atomos_files_thumbnailer::serve`) or an attack, says what came of it
+//! (`atomos_files_thumbnailer::work`) and, once that has ended, ends as the
+//! thumbnailer's program does; or it makes an attack, says what came of it
 //! on its channel and waits there until the test ends it. Each breaker runs
 //! its attack under the layer that refuses it and, as its control, without
 //! that layer, where it succeeds.
@@ -26,6 +27,7 @@ use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
 use std::path::PathBuf;
+use std::time::Duration;
 
 use atomos_confinement::launch::{Helper, Program};
 use atomos_confinement::layers::{
@@ -34,9 +36,10 @@ use atomos_confinement::layers::{
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_files_model::thumbnail::{self, Answer, Refusal, Request};
-use atomos_files_thumbnailer::{LIMITS, given, serve, system_calls};
+use atomos_files_thumbnailer::{LIMITS, given, system_calls, work};
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
@@ -61,6 +64,10 @@ fn main() {
         Trial::test(
             "the_list_is_the_trace_of_the_work",
             the_list_is_the_trace_of_the_work,
+        ),
+        Trial::test(
+            "the_probe_ends_its_work_as_the_thumbnailer_s_program_does",
+            the_probe_ends_its_work_as_the_thumbnailer_s_program_does,
         ),
         Trial::test(
             "landlock_refuses_the_helper_a_file_and_without_it_the_file_opens",
@@ -89,11 +96,13 @@ fn main() {
 /// The probe's work: `arguments` are the layers -- `helper` (the
 /// thumbnailer's own), `traced` (its limits, and a list of every call), or
 /// some of `limits`, `privileges`, `access` and `calls` (its list) -- and
-/// what to do: `work` (the thumbnailer's), `ready` (say so), `open` (a
+/// what to do: `work` (the thumbnailer's, ended as its program ends it),
+/// `ready` (say so), `open` (a
 /// file) or `spin` (until that many seconds of processor time are used, or
 /// until it is ended where no number is given; a size that is no number is
 /// refused at once, said as `unknown size`).
-/// Never returns: it waits on its channel until it is ended.
+/// Never returns: it waits on its channel until it is ended, or, its work
+/// ended, ends as the thumbnailer does.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     let Ok(mut given) = given() else {
@@ -102,9 +111,17 @@ fn probe(arguments: &[String]) -> ! {
     let said = match lay(argument(0)) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
+            // The thumbnailer's work and its end, as its program has them
+            // (`src/main.rs`): why the work ended is said on standard
+            // error, then its exit is a call off its list, at which its
+            // filter ends it -- told to the test as the thumbnailer's end,
+            // at once and with its cause, never waited out as one that
+            // hangs. Its descriptors are held to the exit, as the
+            // program holds them.
             "work" => {
-                serve(&mut given.image, &mut given.channel);
-                None
+                let mut given = Ok(given);
+                work(&mut given);
+                std::process::exit(0);
             }
             "ready" => Some("ok".to_owned()),
             "open" => Some(match std::fs::File::open("/etc/hostname") {
@@ -219,6 +236,7 @@ struct Started<'a> {
     theirs: &'a UnixStream,
     image: Option<&'a std::fs::File>,
     standard_error: std::io::Stderr,
+    said: Option<BorrowedFd<'a>>,
     environment: Vec<OsString>,
 }
 
@@ -239,14 +257,24 @@ impl<'a> Started<'a> {
             theirs,
             image,
             standard_error: std::io::stderr(),
+            said: None,
             environment: environment(),
+        }
+    }
+
+    /// The same, its standard error `said` in place of the test's own.
+    fn saying(self, said: BorrowedFd<'a>) -> Self {
+        Self {
+            said: Some(said),
+            ..self
         }
     }
 
     fn with<T>(&self, then: impl FnOnce(&Program<'_>) -> T) -> T {
         let environment: Vec<&OsStr> = self.environment.iter().map(OsString::as_os_str).collect();
+        let said = self.said.unwrap_or_else(|| self.standard_error.as_fd());
         let mut descriptors: Vec<(BorrowedFd<'_>, RawFd)> =
-            vec![(self.theirs.as_fd(), 1), (self.standard_error.as_fd(), 2)];
+            vec![(self.theirs.as_fd(), 1), (said, 2)];
         descriptors.extend(self.image.map(|image| (image.as_fd(), 0)));
         let binary = this_binary();
         then(&Program {
@@ -475,6 +503,66 @@ fn landlock_refuses_the_helper_a_file_and_without_it_the_file_opens() -> Result<
         return Err(format!("a file opened without Landlock: {said:?}").into());
     }
     Ok(())
+}
+
+/// How soon a thumbnailer whose work ended is ended by its filter: a tenth
+/// of the strictest timeout -- its end takes a line and a call, and a
+/// probe that waits on reaches the whole timeout.
+fn at_once() -> Duration {
+    Timeout::Answer.duration() / 10
+}
+
+/// The probe's work ends as the thumbnailer's program ends it: its answer
+/// cannot be written -- the test's end of the channel is shut for reading
+/// before the request goes, so the write is refused (`EPIPE`) whenever it
+/// comes -- so its work ends, it says why on its standard error, and its
+/// filter ends it at its exit. Asserted: ended by `SIGSYS` within
+/// [`at_once`], and the exact line of its cause. A probe that waited on
+/// after its work ended was told as one that hangs, the strictest timeout
+/// later and without a cause (picturehang, 2026-12-24).
+fn the_probe_ends_its_work_as_the_thumbnailer_s_program_does() -> Result<(), Failed> {
+    let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
+    let path = directory.path().join("image");
+    std::fs::write(&path, images::png(64, 48)).expect("the image written");
+    let image = std::fs::File::open(&path).expect("the image opened");
+    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
+    let (mut channel, theirs) = UnixStream::pair().expect("a channel");
+    let mut helper = Started::of(&["helper", "work"], &theirs, Some(&image))
+        .saying(standard_error.as_fd())
+        .with(Helper::start)
+        .map_err(|error| atomos_error::said(&error))?;
+    drop(standard_error);
+    drop(theirs);
+    channel
+        .shutdown(std::net::Shutdown::Read)
+        .map_err(|error| atomos_error::said(&error))?;
+    channel
+        .write_all(&Request::new(SIZE).expect("a size").bytes())
+        .expect("the request");
+    let ended = helper.wait_within(at_once());
+    if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
+        let _ = helper.end();
+        return Err(format!(
+            "a probe whose answer could not be written, within {:?}: {ended:?}",
+            at_once()
+        )
+        .into());
+    }
+    drop(helper);
+    let mut line = String::new();
+    said.read_to_string(&mut line).expect("its standard error");
+    let expected = format!(
+        "<3>the thumbnailer's work ended: {}\n",
+        std::io::Error::from(Errno::PIPE)
+    );
+    if line == expected {
+        Ok(())
+    } else {
+        Err(
+            format!("a probe whose answer could not be written said {line:?}, not {expected:?}")
+                .into(),
+        )
+    }
 }
 
 fn the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs()
