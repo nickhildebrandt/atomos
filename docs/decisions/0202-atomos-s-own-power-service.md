@@ -220,3 +220,55 @@ its QEMU claims, are the session's composition (sessioncompose, M12.50).
 Debian's kernel builds no `test_power`, so a QEMU claim uses a supply
 tree laid over `/sys/class/power_supply`, as M12.50 plans for the low
 battery.
+
+## Amended 2026-12-23: the person in front judged by their session (proposed by block admission, archreview-r4 R4-2, for the coordinator to accept)
+
+The departure recorded in the Decision -- the caller's user judged, "so the
+same user's SSH session may change the profile too", until a process's
+session can be said -- ends, as this decision foresaw: `atomos-peer`
+places a process in its session (decision 0216 as amended on 2026-12-23).
+
+- **Who may change the profile:** root, and a process of the person in
+  front of the machine (`MAY_CHANGE = [User(0), ActiveLocalSession]`): its
+  session, as polkitd places a subject -- the session whose scope holds
+  it, or for an app or service of the person's own manager their display
+  session --, in the foreground of a seat (`STATE=active`, `SEAT=`) and
+  opened at the machine (`REMOTE=0`). That is power-profiles-daemon's
+  `allow_active=yes`, `allow_any=no`, and stricter by `REMOTE=0`. The
+  person's SSH session, a job of cron's and a process of no session may
+  read and not change; so may a connection whose process has ended,
+  which nothing names any more. Anyone may still read. A unit the
+  person's SSH session starts in their own manager (`systemd-run --user`)
+  is placed as polkitd places it, in the display session, and may change
+  the profile while they sit in front -- as under power-profiles-daemon;
+  within one user the manager is a hurdle, not a boundary (decision
+  0216).
+- **Judged at each call that changes the profile** (`SetProfile`,
+  `HoldProfile`), and when a connection past the 64 is taken: who is in
+  front changes while a connection lasts. A connection holds its caller's
+  pidfd as long as it is open; a refusal is said in the journal with why.
+- **`seat.rs` is gone,** and with it the reading of
+  `/run/systemd/seats/seat0`: logind's state is read in `atomos-peer`
+  alone, as sd-login reads it (makeshift B3-29). The Alternative "asking
+  logind over D-Bus" and the Consequence "reading logind's seat file is a
+  stopgap" are superseded by this amendment: the lines read are sd-login's
+  own, of the systemd atomos builds, in one place.
+- **What it reads:** `/run/systemd/sessions`, `/run/systemd/users` and the
+  control groups' `cgroup.procs` below `user.slice`, all everyone's to
+  read; no `/proc`, so `ProtectProc=invisible` stays possible in its unit.
+- **A person's timer** runs in their own manager and is placed, as polkitd
+  places it, in their display session: while they sit in front it may
+  change the profile, as under power-profiles-daemon. Within one user the
+  group is a hurdle (decision 0216). The brief of block admission asked a
+  person's timer refused, and a unit the person's SSH session starts in
+  their own manager likewise; the coordinator ruled on 2026-12-23 (22:42)
+  for polkit's placement now, the fallback to the person's own manager
+  ending with it.
+- **The fallback ends with 12-appunits and sessionunits** (D-20261223-0822,
+  roadmap M22.314): once a person's apps and session services run as
+  system units in `user-<uid>-app.slice` (D-20261223-0720-3) and the
+  person's own manager goes, `admission::placed_session` places no unit of
+  that manager in the display session, and is taught the apps' slice
+  instead -- or System Settings would be refused a change. Then a person's
+  timer and a unit their SSH session starts with `systemd-run --user` are
+  refused, the two breakers the brief asked for (M22.314).

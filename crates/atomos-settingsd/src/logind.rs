@@ -4,10 +4,13 @@
 //! bus, and what it reads of their answers and signals (decision 0215):
 //! messages made and read, no connection of their own.
 //!
-//! - **Its session** is the person's graphical one: logind's `Display`
-//!   property of the person's user, as gnome-settings-daemon finds it --
-//!   the daemon runs as a user service, outside the session's scope, so
-//!   `GetSessionByPID` of its own process names none.
+//! - **Its session** is the person's graphical one, as logind's record of
+//!   the person names it (`DISPLAY=`, read by `atomos-peer`'s one reader of
+//!   logind's state, `atomos_peer::logind::display_of`, as
+//!   `sd_uid_get_display(3)` reads it) -- the daemon runs as a user
+//!   service, outside the session's scope, so `GetSessionByPID` of its own
+//!   process names none --, and its object the path logind gives a session
+//!   of that ID ([`session_path`]).
 //! - **The panel's brightness** is set through the session's
 //!   `SetBrightness`, which logind lets the session's owner call and
 //!   writes to the backlight's file as root; the daemon needs no write
@@ -55,14 +58,11 @@ pub const MANAGER_PATH: &str = "/org/freedesktop/login1";
 /// The manager's interface.
 pub const MANAGER: &str = "org.freedesktop.login1.Manager";
 
-/// A user's interface.
-pub const USER: &str = "org.freedesktop.login1.User";
-
 /// A session's interface.
 pub const SESSION: &str = "org.freedesktop.login1.Session";
 
-/// The path logind names where there is no session.
-pub const NO_SESSION: &str = "/";
+/// The path below which logind serves each session, by its ID.
+pub const SESSIONS_PATH: &str = "/org/freedesktop/login1/session";
 
 /// A call of `member` of `interface` on logind's object at `path`, with
 /// `body`.
@@ -82,23 +82,28 @@ pub fn call(
         .with_body(body)
 }
 
-/// The manager's `GetUser` of the person `uid`.
-///
-/// # Errors
-///
-/// None in practice: every name in it is fixed.
-pub fn user(uid: u32) -> Result<Message, message::Error> {
-    call(MANAGER_PATH, MANAGER, "GetUser", vec![uid.into()])
-}
-
-/// The path of the person's graphical session, out of the `Display`
-/// property's value: `None` where the person has none.
+/// The object logind serves session `id` at: [`SESSIONS_PATH`] and the
+/// ID as sd-bus escapes a label (`sd_bus_path_encode(3)`, systemd 263's
+/// `bus_label_escape()` in `src/basic/bus-label.c`): every byte but an
+/// ASCII letter, and but a digit after the first byte, as `_` and two
+/// lowercase hexadecimal digits; the empty ID as `_`.
 #[must_use]
-pub fn display(value: &Value) -> Option<String> {
-    let fields = value.fields()?;
-    let path = fields.get(1)?.object_path()?;
-    let path: &str = path;
-    (path != NO_SESSION).then(|| path.to_owned())
+pub fn session_path(id: &str) -> String {
+    if id.is_empty() {
+        return format!("{SESSIONS_PATH}/_");
+    }
+    let label: String = id
+        .bytes()
+        .enumerate()
+        .map(|(index, byte)| {
+            if byte.is_ascii_alphabetic() || (index > 0 && byte.is_ascii_digit()) {
+                char::from(byte).to_string()
+            } else {
+                format!("_{byte:02x}")
+            }
+        })
+        .collect();
+    format!("{SESSIONS_PATH}/{label}")
 }
 
 /// The session's `SetBrightness` of the backlight `name` to `level`.
@@ -344,8 +349,8 @@ mod tests {
     use atomos_dbus::value::{Array, Value};
 
     use super::{
-        BUS, Heard, LOGIND, MANAGER_PATH, Told, display, heard, held, list_inhibitors, lock,
-        owner_rule, rules, set_brightness, set_idle_hint, suspend, told, user, virtual_machine,
+        BUS, Heard, LOGIND, MANAGER_PATH, Told, heard, held, list_inhibitors, lock, owner_rule,
+        rules, session_path, set_brightness, set_idle_hint, suspend, told, virtual_machine,
     };
 
     /// The session the tests' signals are about.
@@ -375,7 +380,6 @@ mod tests {
     #[test]
     fn the_calls_name_logind_s_objects_and_arguments() {
         let cases = [
-            (user(1000), MANAGER_PATH, "GetUser", "u"),
             (
                 set_brightness(SESSION, "intel_backlight", 900),
                 SESSION,
@@ -412,16 +416,32 @@ mod tests {
         assert!(lock("no path").is_err());
     }
 
+    // Requirement: the daemon's session object is the one logind serves
+    // for the person's display session (roadmap M22.71; archreview-r17
+    // R17-21). Technique: equivalence classes of an ID's bytes; oracle:
+    // sd-bus's `bus_label_escape()` (systemd 263, src/basic/bus-label.c)
+    // and logind's own paths, as `busctl` lists them.
     #[test]
-    fn the_display_property_names_the_graphical_session_or_none() {
-        let path = |text: &str| {
-            Value::ObjectPath(atomos_dbus::names::ObjectPath::read(text).expect("a path"))
-        };
-        let display_of = |path: Value| display(&Value::Struct(vec!["2".into(), path]));
-        assert_eq!(display_of(path(SESSION)), Some(SESSION.to_owned()));
-        assert_eq!(display_of(path("/")), None);
-        assert_eq!(display(&Value::from("2")), None);
-        assert_eq!(display(&Value::Struct(vec!["2".into()])), None);
+    fn a_session_s_object_is_its_id_escaped_as_sd_bus_escapes_a_label() {
+        assert_eq!(session_path("c1"), "/org/freedesktop/login1/session/c1");
+        assert_eq!(session_path("1"), "/org/freedesktop/login1/session/_31");
+        assert_eq!(session_path("12"), "/org/freedesktop/login1/session/_312");
+        assert_eq!(session_path(""), "/org/freedesktop/login1/session/_");
+        assert_eq!(
+            session_path("a-b.c"),
+            "/org/freedesktop/login1/session/a_2db_2ec"
+        );
+        // Each is a path D-Bus takes.
+        for id in ["c1", "1", "", "a-b.c", "\u{e9}"] {
+            assert!(
+                atomos_dbus::names::ObjectPath::read(&session_path(id)).is_ok(),
+                "{id:?}"
+            );
+        }
+        assert_eq!(
+            session_path("\u{e9}"),
+            "/org/freedesktop/login1/session/_c3_a9"
+        );
     }
 
     /// `ListInhibitors`' answer of `inhibitors`: what, mode and uid each.

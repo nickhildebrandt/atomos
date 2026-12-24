@@ -87,17 +87,29 @@ fn the_power_service_s_own_states_reach_the_notices_and_the_interface() {
         ..Setup::laptop()
     });
     machine.journal.awaited("the power service at ");
-    // The service on the machine: at 15 % on battery, the seat the test's.
+    // The service on the machine: at 15 % on battery, the test's process
+    // in the person's session in front of the machine.
     let root = machine.directory.path().to_owned();
     let sysfs = root.join("sys");
     supplies(&sysfs, false, 7_500_000);
     let user = std::fs::metadata(&root).expect("the directory").uid();
-    write(&root, "seat0", &format!("IS_SEAT0=1\nACTIVE_UID={user}\n"));
+    let peers = atomos_testkit::peers::written(&root.join("peers"), (user, 0), &[], Some("active"));
+    atomos_testkit::peers::session(
+        &peers,
+        "c1",
+        user,
+        "CLASS=user\nSERVICE=atomos-desktop\nLEADER=7\nSTATE=active\nSEAT=seat0\nREMOTE=0\n",
+        &[std::process::id()],
+    );
     std::fs::create_dir_all(root.join("state")).expect("its state's directory");
     let places = Places {
         sysfs: sysfs.clone(),
         socket: root.join("power"),
-        seat: root.join("seat0"),
+        peers: atomos_peer::Roots {
+            groups: peers.groups,
+            users: peers.users,
+            sessions: peers.sessions,
+        },
         remembered: root.join("state/profile"),
         // No systemd manager: the empty battery is held longer than the
         // test waits, and nothing is powered off.

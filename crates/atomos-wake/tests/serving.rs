@@ -27,7 +27,7 @@ use atomos_syscall::time::{
 use atomos_testkit::peers::{own_uid, readable, waiting, written};
 use atomos_testkit::run::test_started;
 use atomos_testkit::timeout::Timeout;
-use atomos_wake::peer::UNIT;
+use atomos_wake::peer::{RULES, UNIT};
 use atomos_wake::protocol::{Answer, Request};
 use atomos_wake::serving::Broker;
 use atomos_wake::wakes::{CONNECTIONS_A_MINUTE, REQUESTS_A_MINUTE};
@@ -437,25 +437,37 @@ fn another_unit_another_person_s_service_or_a_person_not_logged_in_is_refused() 
         (
             impostor.clone(),
             Some("active"),
-            format!("process {pid} of user {uid} is in none of the units that may ask"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: not in \
+                 atomos-clocks-alarms.service"
+            ),
             (service_group(uid), Some("active")),
         ),
         (
             other.clone(),
             Some("active"),
-            format!("process {pid} of user {uid} is in none of the units that may ask"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: not in \
+                 atomos-clocks-alarms.service"
+            ),
             (service_group(uid), Some("active")),
         ),
         (
             service_group(uid),
             Some("lingering"),
-            format!("user {uid} is not logged in: logind says lingering"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: user {uid} is \
+                 not logged in: logind says lingering"
+            ),
             (service_group(uid), Some("active")),
         ),
         (
             service_group(uid),
             None,
-            format!("user {uid} is not logged in: logind says offline"),
+            format!(
+                "process {pid} of user {uid} is admitted by none of the rules: user {uid} is \
+                 not logged in: logind says offline"
+            ),
             (service_group(uid), Some("online")),
         ),
     ] {
@@ -498,7 +510,7 @@ fn a_process_that_connected_and_ended_is_refused_though_its_number_passes() {
     let roots = place.roots(uid, pid, &service_group(uid), Some("active"));
     // The control: by its number, the process is the alarm service, and
     // the table would hold its wake.
-    assert!(judged_process(uid, pid, &roots, &[UNIT]).is_ok());
+    assert!(judged_process(uid, pid, &roots, &RULES).is_ok());
     let mut broker = Broker::new(listener, roots, TimerfdClockId::Boottime);
     let mut journal = Vec::new();
     broker.serve_once(&mut journal).expect("judged");

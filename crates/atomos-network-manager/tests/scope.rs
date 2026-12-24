@@ -20,6 +20,15 @@ use atomos_network_manager::scope::{
 
 use common::{gateway, name, prefix};
 
+/// Who user `uid` is to `scopes`, what it may do, and whether it is
+/// listed: the row of the rule of [`Scopes::rules`] that admits it, as
+/// `atomos-peer` judges it -- by the user alone, nothing of a process read.
+fn scope(scopes: &Scopes, uid: u32) -> (String, Scope, bool) {
+    let rule = atomos_peer::judged_process(uid, 0, &atomos_peer::Roots::machine(), &scopes.rules())
+        .unwrap_or_else(|refusal| panic!("{}", atomos_error::said(&refusal)));
+    scopes.row(rule, uid)
+}
+
 /// The scope of `account` in the table.
 fn row(account: &str) -> Scope {
     ACCOUNTS
@@ -95,24 +104,42 @@ fn an_account_s_uid_is_the_third_field_of_its_line() {
 #[test]
 fn the_table_holds_the_accounts_the_image_has_by_their_uids() {
     let scopes = Scopes::of(PASSWD, ACCOUNTS);
+    // The rules, in their order: each account by its uid, root, anyone.
     assert_eq!(
-        scopes.scope(961),
-        ("atomos-firewall".to_owned(), row("atomos-firewall"))
+        scopes.rules(),
+        [
+            atomos_peer::Rule::User(961),
+            atomos_peer::Rule::User(962),
+            atomos_peer::Rule::User(963),
+            atomos_peer::Rule::User(0),
+            atomos_peer::Rule::AnyUser,
+        ]
     );
     assert_eq!(
-        scopes.scope(962),
-        ("atomos-kea-leases".to_owned(), row("atomos-kea-leases"))
+        scope(&scopes, 961),
+        ("atomos-firewall".to_owned(), row("atomos-firewall"), true)
     );
     assert_eq!(
-        scopes.scope(963),
-        ("atomos-node".to_owned(), row("atomos-node"))
+        scope(&scopes, 962),
+        (
+            "atomos-kea-leases".to_owned(),
+            row("atomos-kea-leases"),
+            true
+        )
+    );
+    assert_eq!(
+        scope(&scopes, 963),
+        ("atomos-node".to_owned(), row("atomos-node"), true)
     );
     // Root's uid is never a row's: an account of uid 0 is root.
-    assert_eq!(scopes.scope(0), ("root".to_owned(), ROOT));
+    assert_eq!(scope(&scopes, 0), ("root".to_owned(), ROOT, true));
     // Anyone else asks whether a network is configured, and nothing more.
-    assert_eq!(scopes.scope(1000), ("uid 1000".to_owned(), ANYONE));
+    assert_eq!(scope(&scopes, 1000), ("uid 1000".to_owned(), ANYONE, false));
     assert_eq!(Scopes::of("", ACCOUNTS), Scopes::default());
-    assert_eq!(Scopes::default().scope(961), ("uid 961".to_owned(), ANYONE));
+    assert_eq!(
+        scope(&Scopes::default(), 961),
+        ("uid 961".to_owned(), ANYONE, false)
+    );
 }
 
 #[test]
@@ -124,13 +151,16 @@ atomos-respond:x:961:961::/:/usr/sbin/nologin
 ";
     let scopes = Scopes::of(passwd, ACCOUNTS);
     // Whichever of them called, the uid cannot say.
-    assert_eq!(scopes.scope(961), ("uid 961".to_owned(), ANYONE));
-    assert!(!scopes.listed(961));
+    assert_eq!(scope(&scopes, 961), ("uid 961".to_owned(), ANYONE, false));
     assert!(!scopes.holds("atomos-firewall"));
     assert!(!scopes.holds("atomos-respond"));
     assert_eq!(
-        scopes.scope(962),
-        ("atomos-kea-leases".to_owned(), row("atomos-kea-leases"))
+        scope(&scopes, 962),
+        (
+            "atomos-kea-leases".to_owned(),
+            row("atomos-kea-leases"),
+            true
+        )
     );
     assert_eq!(
         scopes.shared(),

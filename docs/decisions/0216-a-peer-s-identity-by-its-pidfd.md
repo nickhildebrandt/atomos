@@ -203,3 +203,96 @@ service which subject asks: a mediator, itself a `Judged` caller, hands
 over the asker's pidfd, whose unit `unit::group` reads and
 `Placement::app` tells as an app's, a person's own unit or a terminal's
 program. It grants nothing by itself.
+
+## Amended 2026-12-23: one typed admission rule (proposed by block admission, archreview-r4 R4-2, for the coordinator to accept)
+
+The architecture review of 2026-12-22 (round 4, R4-2) counted twelve hand
+judges of "who may call what" across the services -- a uid table, a seat
+file, per-uid bounds, a unit, a session's leader --, each its own code.
+Point 2 above, "it decides no policy", left each service to write its
+judgment; they wrote it twelve ways.
+
+1. **Point 2 now reads: it decides policy by one typed rule.** A service
+   states who may ask as data -- a list of `Rule`s -- and one function,
+   `Caller::admitted`, judges it; the first rule that admits the caller is
+   the verdict, its index, and an `Admitted` caller (its user, the rule,
+   its process's number where a rule read it) is what the service's
+   handler takes. The kinds: `AnyUser`; `User(uid)` (root, an account of
+   the image's); `PersonUnit(UserUnit)` (a unit of the person's own
+   manager, the person logged in -- a hurdle, as above); `Session(kind,
+   Role)` (an open session of a class and PAM service, its `Leader` alone
+   or any `Member`); `ActiveLocalSession` (the person in front of the
+   machine, point 3 below). A rule of the user alone reads nothing of the
+   process, so a connection whose process ended still speaks for its user
+   (0136 point 6); a rule that reads the process judges it by its pidfd
+   and refuses it gone. The rules are ordered by what they admit: a rule
+   appended to a list takes no admission away, `AnyUser` admits whatever
+   any rule admits, a `Member` whatever a `Leader` does; a rule put first
+   takes none away either, but from a connection whose process ended,
+   which a rule that reads the process refuses (a property test holds
+   each, REQ-PEER-1 and REQ-PEER-2). The caller is borrowed, so that a service that judges each call
+   anew -- the power service, as who is in front changes while a
+   connection lasts -- holds its pidfd as long as the connection.
+2. **Who states their rule through it** (2026-12-23): the power service
+   (`[User(0), ActiveLocalSession]`, decision 0202 as amended), the
+   Network Manager (its table of decision 0136 point 6 as `User` rules of
+   its accounts, then root, then `AnyUser`; the rule's index is the row),
+   the wake broker and the location service (`PersonUnit`), the login
+   daemon (`[User(root), Session(greeter, Leader), Session(desktop,
+   Leader)]`) and the compositor's bus callers (`PersonUnit`, through
+   `admitted_pidfd`, the same judgment of a pidfd a bus hands over). The
+   scan service, the search feed and the forecast service admit every user
+   and keep what they are asked per user: `AnyUser`, stated by the type
+   they take, `User`, which opens nothing. `judged`, `judged_session` and
+   `judged_pidfd` are gone; `judged_process` takes rules, for a process
+   number a test names (the QEMU tests); `judged_session_process` takes
+   one kind, for the polkit agent's session.
+3. **The person in front, as polkitd places a subject.** One function,
+   `admission::placed_session`, places a process's control group in a
+   session as polkitd does (decision 0244, point 6): the session whose
+   scope it is, or for a unit of the person's own manager their display
+   session. The polkit agent places a subject by it; `ActiveLocalSession`
+   finds the process's group in the control groups' file system (below
+   `user-<uid>.slice`, at most 4,096 groups, no `/proc` read) and admits
+   it where that session is the person's, `STATE=active`, on a seat and
+   `REMOTE=0` -- polkit's `allow_active`, without the remote session
+   polkit lets pass where it has a seat. A person in front of no seat is
+   refused from their sessions' scopes and records alone, before any group
+   of their own manager is read, so that nobody makes a service read the
+   4,096 groups but the person in front (REQ-PEER-5). A group of the
+   manager that is no unit's -- a slice, the manager's own -- is no
+   session's.
+4. **logind's state is read here alone, exactly as sd-login reads it**
+   (makeshift B3-29; Nick, 2026-12-23 07:20, D-20261223-0720-2): a
+   person's `STATE=` and `DISPLAY=`, a session's `UID=`, `CLASS=`,
+   `SERVICE=`, `SCOPE=`, `LEADER=`, `STATE=`, `SEAT=` and `REMOTE=`, of
+   the systemd atomos builds (systemd 263, D-20261223-0720; each module's
+   documentation names `session_save()`, `user_save_internal()` and the
+   sd-login readers by file and line). The power service's seat file
+   reader is gone; the settings daemon finds the person's graphical
+   session by `logind::display_of` instead of logind's `Display` over the
+   bus (archreview-r17 R17-21), its other calls staying D-Bus. Point 3
+   (atomos-syscall alone) stands: logind over `org.freedesktop.login1`
+   would need a bus client here, which would amend it.
+- **`Polkit(action)`, one kind with its first service** (the coordinator's
+  ruling of 2026-12-23, 22:42, on the review of block admission): polkit's
+  authorisation of an action is polkitd's, over the system bus, with its
+  agent's prompt (decision 0244, Q-364). It is one kind of the rule, whose
+  verdict judges nothing itself and hands the action back to the service,
+  which asks polkitd through its own client; atomos-peer stays off the bus
+  (point 3). The kind is built with its first service, the Network
+  Manager's machine-wide changes (roadmap M21.31), not before.
+- **Not a kind of the rule:** a system unit's identity -- installed, not
+  transient, its fragment under `/usr` (R22.35) -- is the system manager's
+  to say over its bus, through 03-systemdclient's one typed client, beside
+  which its one function lives (archreview-r18 R18-24); until then the
+  keyring places its caller by `Caller::system_unit`, as point 3 of the
+  first amendment says. The signer's table of (unit, operation)
+  (`atomos_signer::admission`, sealerkey) is folded into this rule by
+  whichever block lands second.
+- **Alternatives:** a rule judged once at the connection for every service
+  (the power service would keep a person's admission after they switched
+  away); a session found by `/proc/<pid>/cgroup` (a system service under
+  `ProtectProc=invisible` sees no person's process); `Judged.pid` made
+  optional for the user's rules (every placement's caller would carry an
+  option that is never empty).

@@ -471,11 +471,15 @@ fn a_session_less_person_a_refusing_logind_or_a_name_held_end_the_start() {
         Machine::start(no_session).ended(),
         Error::NoSession
     ));
-    // The person neither logged in nor lingering: logind's own NoSuchUser.
+    // The person neither logged in nor lingering: logind keeps no record of
+    // them, and no display session is named.
     let mut no_user = Setup::laptop();
     no_user.said.logind.users.clear();
+    assert!(matches!(Machine::start(no_user).ended(), Error::NoSession));
+    let mut refusing = Setup::laptop();
+    refusing.said.refused = vec!["Active"];
     assert!(matches!(
-        Machine::start(no_user).ended(),
+        Machine::start(refusing).ended(),
         Error::Bus { bus: "system", .. }
     ));
     let taken = Setup {
@@ -620,7 +624,7 @@ fn logind_s_and_the_notification_server_s_refusals_are_said() {
 #[test]
 fn a_signal_sent_to_the_daemon_alone_is_no_word_of_logind_s() {
     let mut machine = laptop_serving();
-    let daemon = machine.logind.callers("GetUser")[0].clone();
+    let daemon = machine.logind.callers("ListInhibitors")[0].clone();
     // Any peer on the system bus may send the daemon a signal of its own,
     // saying what logind would: the session locked.
     let mut peer = machine.system.connect();
@@ -852,7 +856,7 @@ fn logind_unreadable_after_a_loss_locks_the_session() {
 #[test]
 fn a_stranger_saying_what_logind_would_is_not_heard() {
     let mut machine = laptop_serving();
-    let daemon = machine.logind.callers("GetUser")[0].clone();
+    let daemon = machine.logind.callers("ListInhibitors")[0].clone();
     let mut stranger = machine.system.connect();
     let unique = stranger.unique_name().to_string();
     // The bus's word that the stranger holds logind's name, sent by the
@@ -917,7 +921,7 @@ fn a_stranger_saying_what_logind_would_is_not_heard() {
 #[test]
 fn logind_saying_its_name_changed_hands_is_not_heard() {
     let machine = laptop_serving();
-    let daemon = machine.logind.callers("GetUser")[0].clone();
+    let daemon = machine.logind.callers("ListInhibitors")[0].clone();
     let gone = || {
         atomos_dbus::message::Message::signal(
             "/org/freedesktop/DBus",

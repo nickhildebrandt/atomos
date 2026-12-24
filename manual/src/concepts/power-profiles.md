@@ -152,11 +152,20 @@ standby power-off is to bring one (roadmap M22.16).
 Anyone on the machine may read the state, over the service's Varlink
 interface `de.ts13.atomos.Power`.
 
-Only root and the user in front of the machine may choose or hold a
-profile. Another user logged in over SSH, or a service, may not. GNOME
-judges the session itself, so there even the same user over SSH may not;
-atomos judges the user until its login service can say which session a
-program belongs to.
+Only root and the person in front of the machine may choose or hold a
+profile. The service judges the session of the program that asks, as GNOME
+does through polkit: the session must be the one shown on a seat, and it
+must have been opened at the machine, not from another one. So these may
+not change the profile:
+
+- another person logged in over SSH, and the same person over SSH;
+- a job of cron's, and a service of the system;
+- a program that has already ended by the time its request is read.
+
+An app or a service the person runs in their own session counts as theirs
+while they sit in front of the machine, as under polkit. A refusal is
+written to the journal with the reason, for example that the asking
+program's session was opened from another machine.
 
 The state says more than GNOME's quick settings do:
 

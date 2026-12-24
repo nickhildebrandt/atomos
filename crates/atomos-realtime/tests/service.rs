@@ -29,10 +29,10 @@ use atomos_syscall_process::process::Pid;
 use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::timeout::Timeout;
 
-use common::{Bus, Kept, PATIENCE, a_thread, answered, call};
+use common::{Bus, Kept, PATIENCE, a_thread, answered, call, desktop};
 
-/// The person at seat0's screen.
-const SEATED: &str = "STATE=active\nSEATS=seat0\nACTIVE_SEATS=seat0\n";
+/// The person at seat0's screen, their display session `c1`.
+const SEATED: &str = "STATE=active\nDISPLAY=c1\nSEATS=seat0\n";
 
 /// What a test stands the machine in by: the files that say this process
 /// is the sound server of the person at the screen, and the kernel's files
@@ -55,6 +55,8 @@ impl Machine {
             Some("active"),
         );
         std::fs::write(written.users.join(uid.to_string()), SEATED).expect("the person");
+        std::fs::write(written.sessions.join("c1"), desktop(uid, 7, "active"))
+            .expect("their session");
         let proc = directory.path().join("proc");
         let process = proc.join(pid.to_string());
         std::fs::create_dir_all(process.join("task").join(thread.to_string())).expect("the thread");
@@ -96,14 +98,8 @@ impl Machine {
     fn lead_the_session(&self) {
         let uid = own_uid();
         let pid = std::process::id();
-        std::fs::write(
-            self.roots.sessions.join("c1"),
-            format!(
-                "UID={uid}\nACTIVE=1\nSTATE=active\nCLASS=user\nSCOPE=session-c1.scope\n\
-                 SEAT=seat0\nSERVICE=atomos-desktop\nLEADER={pid}\n"
-            ),
-        )
-        .expect("a record");
+        std::fs::write(self.roots.sessions.join("c1"), desktop(uid, pid, "active"))
+            .expect("a record");
         let scope = self
             .roots
             .groups
@@ -475,7 +471,7 @@ fn a_call_not_granted_is_refused_and_said() {
             ))
         );
         // The person no longer at the screen.
-        std::fs::write(&person, "STATE=active\nACTIVE_SEATS=\n").expect("written");
+        std::fs::write(&person, "STATE=active\n").expect("written");
         assert_eq!(
             asked(vec![numbered.into(), 5_u32.into()]),
             denied(&format!("user {uid} is at no seat's screen"))
