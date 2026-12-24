@@ -76,7 +76,7 @@ nothing but a warning.
 | --- | --- | --- | --- |
 | The provider's dyndns2 update | `<server>?hostname=<domain>&myip=<address>`, the configuration's address, which has to be `https://` | TLS, the image's own trust store; the account's password from the keyring, never in a file | When the public address changes |
 | The public address, behind somebody else's NAT | `address_from`, which has to be `https://`; at most 1 KiB, an IPv4 address | TLS, as above | Every `every`, five minutes unless written |
-| The update of an RFC 2136 server | DNS over TLS (RFC 7858) to the server by its name, port 853 unless written | TLS, the image's own trust store, the certificate proving the server's name; the update signed with TSIG (HMAC-SHA256), the answer checked. The question that finds the zone first goes over the same TLS, unsigned | When the public address changes |
+| The update of an RFC 2136 server | DNS over TLS (RFC 7858) to the server by its name or its IPv4 address, port 853 unless written | TLS, the image's own trust store, the certificate proving the server's name as a DNS name or its address as an address name; the update signed with TSIG (HMAC-SHA256), the answer checked. The question that finds the zone first goes over the same TLS, unsigned | When the public address changes |
 
 ## What the machine runs, which atomos configures and does not fetch with
 

@@ -33,6 +33,7 @@ use std::time::Duration;
 use atomos_cryptography::tls::Uninterrupted;
 
 use crate::schema::Config;
+use crate::schema::dns::CLEAR_PORT;
 use crate::warnings::{self, Warning};
 
 /// How long to wait for a resolver before saying nothing came back.
@@ -93,7 +94,7 @@ fn resolvers_that_do_not_answer(config: &Config) -> Vec<Warning> {
                     resolver
                         .value
                         .parse::<IpAddr>()
-                        .is_ok_and(|address| answers(SocketAddr::new(address, PORT)))
+                        .is_ok_and(|address| answers(SocketAddr::new(address, CLEAR_PORT)))
                 })
             })
             .collect();
@@ -129,9 +130,6 @@ fn resolvers_that_do_not_answer(config: &Config) -> Vec<Warning> {
         })
         .collect()
 }
-
-/// Where a resolver listens.
-const PORT: u16 = 53;
 
 /// Whether something is listening where a resolver should be.
 ///
