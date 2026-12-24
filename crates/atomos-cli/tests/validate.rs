@@ -637,6 +637,122 @@ fn a_value_a_variable_put_in_is_refused_at_its_place_in_the_file() {
     );
 }
 
+/// A test's own directory, beneath the target's.
+fn own(prefix: &str) -> tempfile::TempDir {
+    tempfile::Builder::new()
+        .prefix(prefix)
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own")
+}
+
+/// Verifies: CONTRIBUTING §14b (every variable resolved once, and said with
+/// its value and its source).
+fn each_variable_is_said_with_its_value_and_where_it_came_from() {
+    // Technique: partition of a variable's sources -- a literal and a
+    // command's output. Oracle: the summary's Variables section as the
+    // resolution phase specifies it: the name, the value, `from` its
+    // source; and the description with both values substituted.
+    let temporary = own("atomos-cli-variables-");
+    let config = one_using(
+        temporary.path(),
+        "gw",
+        "variables:\n  - name: release\n    value: 2.4.1\n  - name: revision\n    command: \
+         [/bin/echo, abc123]\ndescription: \"gateway ${release} (${revision})\"\n",
+    );
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    let stdout = String::from_utf8_lossy(&out.stdout);
+    assert!(out.status.success(), "{stdout}");
+    let line = |words: &[&str]| {
+        stdout.lines().any(|line| {
+            let line: Vec<&str> = line
+                .trim_matches(|c: char| c == '\u{2502}' || c.is_whitespace())
+                .split_whitespace()
+                .collect();
+            line == words
+        })
+    };
+    assert!(
+        line(&["release", "2.4.1", "from", "a", "literal"]),
+        "{stdout}"
+    );
+    assert!(
+        line(&["revision", "abc123", "from", "/bin/echo", "abc123"]),
+        "{stdout}"
+    );
+    assert!(
+        line(&["Description", "gateway", "2.4.1", "(abc123)"]),
+        "{stdout}"
+    );
+}
+
+/// Verifies: CONTRIBUTING §6 (an error's shape), on the schema's rule that a
+/// locale names its codeset, UTF-8.
+fn a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected() {
+    // Technique: boundary -- a locale one part short of the form. Oracle:
+    // an error's specified shape (CONTRIBUTING §6): its identifier, file,
+    // line and column, the field, what was expected against what was
+    // found, and what to do; the route stopped at the step that failed.
+    let temporary = own("atomos-cli-codeset-");
+    let config = one(temporary.path(), "gw", "keyboard: de\nlocale: de_DE\n");
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    let at = format!("{}:2:9: locale: missing the codeset", config.display());
+    for said in [
+        format!("error[value-refused]: {at}"),
+        "expected: language_TERRITORY.UTF-8".to_owned(),
+        "found:    \"de_DE\"".to_owned(),
+        "a codeset is required, and it must be UTF-8".to_owned(),
+        "[2/6] Check schema and coherence".to_owned(),
+    ] {
+        assert!(stderr.contains(&said), "{said} is not said:\n{stderr}");
+    }
+}
+
+/// Verifies: Q-336 (a service is judged by what it speaks, never by a port).
+fn an_administration_interface_the_internet_reaches_holds_the_build_until_acknowledged() {
+    // Technique: partition of what a service reachable from the internet
+    // speaks -- ordinary pages and an administration interface. Oracle:
+    // the catalogue's judgement of `administration/<port>` and the held
+    // finding's specified form: the warning, the line it is at, and the
+    // acknowledgement to write, with its subject.
+    let temporary = own("atomos-cli-public-");
+    let config = one(
+        temporary.path(),
+        "web",
+        "networks:\n  - network: wan\nservices:\n  - name: pages\n    package: nginx\n    \
+         command: [/usr/sbin/nginx, -g, \"daemon off;\"]\n    speaks: [http, https, http3]\n    \
+         reachable_from: [wan]\n  - name: console\n    command: [/usr/bin/console, --listen, \
+         \"0.0.0.0:9090\"]\n    speaks: [administration/9090]\n    reachable_from: [wan]\n",
+    );
+    let out = atomos()
+        .args(["validate", config.to_str().expect("utf-8 path")])
+        .output()
+        .expect("run");
+    let stderr = String::from_utf8_lossy(&out.stderr);
+    assert!(!out.status.success(), "{stderr}");
+    for said in [
+        "error[finding-not-acknowledged]:",
+        "warning[reached-from-the-internet] holds the build until it is acknowledged",
+        "the service \"console\" speaks to the internet what has no business there",
+        "administration/9090 on tcp/9090",
+        "- warning: reached-from-the-internet",
+        "subject: service console",
+    ] {
+        assert!(stderr.contains(said), "{said} is not said:\n{stderr}");
+    }
+    assert!(
+        !stderr.contains("service pages"),
+        "pages are an ordinary public service: {stderr}"
+    );
+}
+
 fn the_plan_shows_the_beginning_of_each_key() {
     // The beginning, because that is what finds the whole key in the
     // manifest; a slice from the middle matches nothing there.
@@ -1554,6 +1670,18 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_value_a_variable_put_in_is_refused_at_its_place_in_the_file",
         body: a_value_a_variable_put_in_is_refused_at_its_place_in_the_file,
+    },
+    Test {
+        name: "each_variable_is_said_with_its_value_and_where_it_came_from",
+        body: each_variable_is_said_with_its_value_and_where_it_came_from,
+    },
+    Test {
+        name: "a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected",
+        body: a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected,
+    },
+    Test {
+        name: "an_administration_interface_the_internet_reaches_holds_the_build_until_acknowledged",
+        body: an_administration_interface_the_internet_reaches_holds_the_build_until_acknowledged,
     },
     Test {
         name: "the_plan_shows_the_beginning_of_each_key",

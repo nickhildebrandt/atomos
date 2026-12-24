@@ -110,7 +110,7 @@ later in the long run.
   clock long before the prober asks again -- the long run claims what the
   machine does with leases from a client of its own clock, not the
   prober's.
-- **Built: the disturbance `time`** ([`atomos test`](../cli.md#disturbing-it)),
+- **Built: the disturbance `time`** ([`atomos test`](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)),
   on a machine on the virtual clock alone: left to itself for 45 minutes of
   the host's, and asked every claim again. Its clock races ahead of the
   host's, and the world keeps it all along (decision 0132): before, a

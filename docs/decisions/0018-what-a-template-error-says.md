@@ -18,7 +18,7 @@ quoted and the names in scope listed, values included. The engine draws that
 only in a debug build — its default is `cfg!(debug_assertions)` — so the tests
 saw it and the binary that ships said `undefined value (in gw.yaml:6)` and
 nothing else: no column, and not which name. Meanwhile [the command
-line's](../cli.md) rule for the parser is that no line of the file is quoted,
+line's](../../manual/src/concepts/how-atomos-speaks.md#an-error) rule for the parser is that no line of the file is quoted,
 because one may be a secret written where a `vault:` reference belongs. The two
 documents disagreed, and each build profile followed a different one.
 

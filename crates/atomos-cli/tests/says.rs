@@ -464,7 +464,7 @@ fn with_verbose_everything_is_logged_between_the_steps() {
 
 fn a_timeline_asked_for_holds_every_step_and_one_that_cannot_be_made_stops_the_command() {
     // Technique: example, and fault injection for the file. Oracle:
-    // docs/cli.md "Its timeline" -- the Trace Event Format's complete
+    // the manual's "How atomos speaks", "The timeline" -- the Trace Event Format's complete
     // events, one a step of the route, named as the route names them, the
     // route itself a track and an event; a file that cannot be made stops
     // the command before its first step (roadmap M15.49).

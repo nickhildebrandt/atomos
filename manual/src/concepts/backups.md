@@ -136,10 +136,17 @@ from it, which is the risk this design accepts.
 ## Restoring
 
 A restore is ordered by the operator and carried out by the machine:
-`atomos restore` writes the order beside the machine's keys, and the
-machine's next image carries it. The order is exactly as authentic as the
-image -- signed and checked as an update is -- and no other way into the
-machine is opened for it.
+`atomos restore` writes the order beside the machine's keys, as
+`restore.order` in the machine's keys directory, and the machine's next
+image carries it -- built by `atomos build` and put on the machine by
+`atomos publish` or `atomos install`. The order is exactly as authentic as
+the image -- signed and checked as an update is -- and no other way into
+the machine is opened for it.
+
+An order names a moment at which the hub holds a backup of every dataset
+of the pool; the machine refuses a moment it does not, and says the moments
+the hub holds. A new order for a pool replaces the one before it. A restore
+waits while what an earlier restore replaced is still kept, unconfirmed.
 
 {{#diagram restore}}
 
@@ -153,7 +160,7 @@ signature holds; and that every file reads with the pool's key, which
 verifies every block's authentication code. Then it starts again. Early in
 that start, before the pool's key is loaded or anything of the pool is
 mounted, it puts each fetched dataset in the place of the live one, which it
-keeps aside, never mounted, as `atomos-replaced`.
+keeps aside, never mounted, as `<pool>/atomos-replaced`.
 
 What a restore replaced is kept until the operator confirms the restore,
 with `atomos restore --confirm` in a later image; nothing else destroys it.

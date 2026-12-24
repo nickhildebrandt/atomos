@@ -27,7 +27,7 @@ const EXAMPLES: &str = "../../examples";
 
 /// How an example is built from a checkout of it: the project, every
 /// machine in one command; or a machine whose image keeps no state, with
-/// the settings that bind its networks (docs/cli.md, `--settings`).
+/// the settings that bind its networks (`atomos build --settings`).
 #[derive(Debug, Clone, Copy)]
 enum Invocation {
     /// `atomos build` of the project: every machine of it, one after
@@ -176,8 +176,8 @@ fn checked_out(at: &Path, example: &str, kept: Option<&Path>) -> PathBuf {
 /// example takes, so that only what no root reaches would go.
 const CAP: &str = "1024GiB";
 
-/// The project's lock list, beside its file (docs/cli.md, "Taken from the
-/// lock list").
+/// The project's lock list, beside its file (the manual's "Debian
+/// underneath", "The lock list").
 const LOCK: &str = "atomos.project.lock";
 
 /// The project's keys, a directory a machine beside its file.

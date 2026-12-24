@@ -1,0 +1,524 @@
+---
+type: explanation
+area: installing
+---
+
+# How a machine is installed
+
+A build makes a machine's image and writes no disk. How a disk is laid out
+depends on the disk: its size, its sectors and what else it holds, and
+that is known only when the machine is delivered. So delivering is a step
+of its own, with a command of its own, and never part of a configuration.
+This page explains the ways an image reaches its machine, what each one
+writes, what is checked before a byte is written, and what `atomos doctor`
+checks of a machine.
+
+## Four ways to deliver an image
+
+- **An installer medium**, written by `atomos installer write`: a USB
+  stick or a disk that carries every machine of the project whose target
+  is an installation, each chosen from its boot menu.
+- **A virtual machine's disk**, written by the same command when you name
+  a virtual machine: one file that a hypervisor imports.
+- **An installation onto known disks**, written by `atomos install`: a
+  machine whose wiring is known in advance, written onto its own disks
+  from its settings file, without the installer's screens.
+- **An installation beside another system**, `atomos install --beside`: a
+  machine without a pool, written onto a disk that holds another system.
+
+atomos Setup, the installer every image carries, is to install a machine
+interactively from the installer medium. It is not built yet, so for now
+the medium starts the chosen machine's system and installs nothing.
+
+## Building and writing are two acts
+
+A disk is written from a finished build, never laid out during the build.
+A disk in other sectors, or a second disk of the same machine, is a second
+write of the same build, never a second build.
+
+Building and writing also need two different privileges. Writing a device
+needs root. Building needs the project's keys, which belong to the person
+who made them, and a build sandbox whose subordinate user and group IDs
+Debian gives to no root account. So root never builds:
+
+- Run as root, `atomos install` takes a finished build, `--image`, the
+  unified kernel image that `atomos build --settings` wrote. Without one it
+  is refused before it does anything else, and the message names both
+  steps: build the machine as yourself first, then install it as root.
+- As an ordinary user, you can build and install in one run onto a disk
+  that is a file. A device is refused, as only root writes one.
+- `atomos installer write` always takes finished builds, from the working
+  directory or the directory `--images` names.
+
+What `atomos install` builds is kept beside the build cache, in
+`atomos-install/`, and not in the working directory: what is installed is
+the disks.
+
+## One layout for every disk
+
+Every disk a machine runs from has the same layout, whether it is an
+installed machine's disk or a virtual machine's. The installer medium,
+which only carries machines, has a layout of its own, described in its
+section. A disk a machine runs from holds:
+
+- A protective MBR and a GUID Partition Table.
+- An EFI System Partition of one gibibyte, or larger where the unified
+  kernel image needs it. It holds systemd-boot, the unified kernel image
+  and the list of its pools' members, which a virtual machine's disk holds only
+  where the machine has pools. An installed machine's disk also holds the
+  machine's ID and a copy of its settings, which `atomos install` writes.
+- System slot A, with the system and its verity partition, as the build
+  wrote them and as the unified kernel image's command line names them.
+- System slot B, empty, for the first update.
+- A partition for each pool member, empty. The machine creates its pool on
+  these partitions at its first start.
+
+[Updates and boot assessment](updates-and-boot-assessment.md) explains the
+two slots, and [Image-based and stateless](image-based-and-stateless.md)
+what the pool keeps.
+
+### The pool's members
+
+Each pool member's partition is identified by a GUID drawn at random as it
+is written, so that nobody can foresee it. Every disk's EFI System
+Partition lists all members in `EFI/atomos/members.id`: each by its GUID,
+with what carries its disk as the kernel says it -- `external` for a disk
+on USB, an SD card, Thunderbolt, FireWire or a removable medium, and
+`internal` otherwise, a file included. The machine creates a pool on
+listed partitions alone, never on one that is merely marked as a member,
+and refuses a member it finds carried otherwise than the list says.
+
+A disk anybody can take out is installed only for a pool whose
+configuration says `external: true`. For any other pool it is refused
+before anything is written, as the machine would refuse the member.
+
+## The build is checked against its record
+
+Before a byte is written, every command that writes a disk checks the
+build it writes from:
+
+- The build record beside the unified kernel image is this machine's.
+- Every file the record names -- the unified kernel image, the system, its
+  verity partition and the boot loader -- is the file with the SHA-256 the
+  record gives.
+- The unified kernel image and the boot loader are signed by the project's
+  Secure Boot db key, their signatures checked as the firmware checks them.
+  The certificate is `secure-boot-db.crt` in the machine's keys directory,
+  or in the directory `--keys` names. Where `atomos install` finds no
+  certificate, it does not check the signatures, and says so.
+
+No private key and no vault is needed for this. The installer reads only
+the certificate.
+
+Each file is opened once, never through a symbolic link, and what is
+written is read through the file that was checked. A file put in its place
+afterwards is never read, and a file changed in place is refused: the
+system is hashed again as it is written.
+
+An installation never signs anything itself. The version a machine runs is
+inside its signed unified kernel image, as [The keys of a
+build](the-keys-of-a-build.md#the-version-inside-the-signed-image)
+explains, so nothing beside the image is laid onto a disk to prove it.
+
+## Laid out in the disk's own sectors
+
+A disk is laid out in its logical sectors, 512 bytes or 4096 bytes (a disk
+of native 4096-byte sectors, 4Kn). The partition table and the EFI System
+Partition's FAT are counted in them:
+
+- A device is laid out in the sectors the kernel reports for it. You
+  cannot set them, and `--sector-size` is refused for a device. A disk
+  whose sectors are neither 512 nor 4096 bytes, or whose sectors the
+  kernel does not report, is refused: no disk atomos lays out has them.
+- A file is laid out in 512-byte sectors, or in 4096-byte sectors where
+  `--sector-size 4096` says that the disk it is written onto later has
+  them, or that the hypervisor presents the disk in them.
+
+A file is laid out for a disk of exactly its size, with the backup of its
+partition table at its end, and the summary says so. Copied onto a larger
+stick later, the backup is no longer at the stick's end. So write a stick
+or a disk by naming its device: the layout is then made for the whole
+device.
+
+## Which disk is written
+
+A disk is written only once every check has passed, and a refusal always
+says that nothing has been written.
+
+`atomos installer write` takes its destination by the name the kernel
+gives the disk, such as `/dev/sdb`:
+
+- The destination is opened once, by its own name, never through a link,
+  and then asked what it is. A block device and a regular file are
+  written, through what was opened.
+- A link, such as a name under `/dev/disk/by-id/`, is refused, and the
+  message says where it leads.
+- Under `/dev`, only a device is written. A name there that the kernel has
+  not made a device of -- a stick that is not settled yet -- is refused,
+  and never made a file in memory. `/dev` is recognised by its file
+  system's device number, so `/dev` reached through a link or mounted
+  elsewhere counts as `/dev` too.
+- A file that is not there yet is made in the directory opened for it,
+  never through a link.
+
+`atomos install` finds its disks by their serials, as the settings file
+names them pool by pool, under `/dev/disk/by-id/`. `--disk
+<serial>=<path>` names a disk that is not attached: a device, or a file of
+the disk's size that you make that size first, for example with
+`truncate`. A pipeline uses such a file to install for a disk it does not
+have. Whatever name reached it, a disk is what was opened: a link in
+`/dev/disk/by-id/`, `/dev/disk/by-path/` or `/dev/mapper/` is measured, and
+read in sysfs, as the device it opens.
+
+A disk named for a serial is held to it, by the same rule a disk is found
+by, before anything is built or written. Its serials are read from what the
+kernel shows -- a virtio disk's own, a SATA or SAS disk's unit serial
+number (`vpd_pg80`), an NVMe controller's, a USB stick's -- and from udev's
+links in `/dev/disk/by-id/`, where `lsblk` finds its serial too, also of a
+SATA disk in a USB enclosure; each as udev writes it:
+
+- Where the kernel shows the disk's own serial, that decides. Another
+  serial than the one named is refused, and the message names the path,
+  both serials and udev's links: a typo in `--disk` never writes over
+  another disk.
+- Where the kernel shows none of the disk's own -- nothing, or the USB
+  bridge's serial of an enclosure -- a link of udev's that names the serial
+  identifies the disk.
+- A disk that nothing identifies -- a file standing for a disk, a disk that
+  reports no serial, one whose links name another serial -- is installed as
+  `--disk` names it. The confirmation says that no serial identifies it,
+  with every serial its bridge and udev's links show, and so does the
+  summary. Under `--yes`, where nobody reads that, such a disk that shows
+  any serial is refused instead.
+
+Either command refuses:
+
+- A device, when it does not run as root.
+- A partition, such as `/dev/sdb1`: a disk is written whole, with its own
+  partition table.
+- A disk that is mounted, or one of whose partitions is. The message names
+  where.
+- A disk that something else holds, such as swap, a RAID array or an LVM
+  volume group. The disk is opened for this program alone, and the kernel
+  refuses that while something holds it.
+- A disk too small for what it has to hold. The message names what the
+  disk holds and what it would need.
+- A file of the build that the disk is written from: writing it would
+  destroy what is read.
+
+`atomos install` admits every disk before it writes any, and before it
+builds: each is held to every rule at once, and one disk named for two
+pool members is refused. A refusal names the disk and its pool. What was
+admitted is what is written and read back, through the descriptor opened
+then and never by its name again, so nothing can take a disk between the
+check and the write. A file standing for a disk is never one under `/dev`,
+nor a FIFO.
+
+### Confirmed by its name
+
+Before a device is written over, the command shows what it is: its name as
+the kernel gives it, such as `sdb`, with its maker, model, size and serial
+and whether it is removable, as the kernel reports them under `/sys`. The
+serial is the disk's own, its controller's or that of the USB device that
+carries it, never that of a hub beyond that.
+
+`atomos installer write` asks you to type the disk's name in full.
+`atomos install` asks for the machine's name, and shows every disk by its
+path, its serial and what it is: a device by its name, maker, model, size
+and serial, a file by its size.
+Without a person, `--yes` confirms: for `installer write`, its value is the
+disk's name, `--yes=sdb`, and given for another disk, or without a name,
+nothing is written. `--yes` with a name is refused where a file is
+written, as a file has no name to confirm. With no terminal and no
+`--yes`, the command is refused before its first step.
+
+## Written past the page cache
+
+A device is written directly, past the page cache. What the image holds is
+written, and where it holds nothing within its partitions, the device is
+told to zero the range itself. A stick still holds whatever was on it
+before, and a disk that can zero a range does so without the zeroes
+crossing the bus. Between the last partition and the device's last
+mebibyte, on a stick larger than the medium, what was there is left: nothing
+reads it, and a stick that cannot zero a range would have every byte of it
+written. The last mebibyte is zeroed with the partition table's backup, so
+that no Linux software RAID (md) superblock or ZFS label of what the disk
+was before is found there later. The command ends by making sure that everything reached the
+device, so a stick you pull out when it says it is done has the image on
+it.
+
+A file is written sparse: the parts that hold something are written, and
+the rest is a hole the file system does not store.
+
+Either way, the disk is read back through what it was written through: the
+boot loader where the firmware looks, and the unified kernel image of every
+machine where its entry starts it.
+
+## The installer medium
+
+The installer medium carries every machine of the project whose target is
+an installation, in the project's order. Naming one machine names its
+project. A virtual machine is not on a medium, and a project of virtual
+machines alone has no medium: the command says to name one of them.
+
+The firmware starts one systemd-boot from the medium, so every machine's
+firmware has to trust it. Each machine trusts what the project's Secure
+Boot db key signed: `atomos init` makes that key pair once, and every
+machine of the project takes a copy of it. Machines whose db certificates
+differ are refused, and the message names them.
+
+The medium holds:
+
+- An EFI System Partition of one gibibyte, larger where the machines'
+  unified kernel images need it. It holds systemd-boot at the fallback
+  path, its `loader/loader.conf` and an entry for each machine,
+  `loader/entries/<machine>.conf`, titled by the machine and sorted in the
+  project's order. Each machine's unified kernel image is under
+  `EFI/atomos/<machine>/`.
+- Each machine's system and verity partition beside the EFI System
+  Partition, `medium-<n>` and `medium-<n>-verity`, each as large as it
+  needs to the mebibyte. They are copied from the build's files as the
+  medium is written, and never held in memory.
+
+A medium carries one version of each machine and no second slot: the
+versions a machine keeps are an installed machine's. systemd-boot shows
+its menu for ten seconds and starts the entry chosen, or the project's
+first machine where none is chosen.
+
+The summary names the project, each machine and its version, where the
+medium was written, the sectors it is laid out in, how it starts and how
+long it took.
+
+## A virtual machine's disk
+
+A hypervisor starts a virtual machine from a disk image it imports.
+Named for a virtual machine -- by its file, or by its name in the project's
+directory -- `atomos installer write` writes that disk, from the machine's
+finished build, never a medium.
+
+The disk is one image for every hypervisor: a raw disk, byte for byte,
+sparse, in a file named `.img` or `.raw`. Beside it, under the same name
+ending in `.vmdk`, the command writes a flat VMDK descriptor, a few lines
+of text through which VMware reads the same raw file. Keep and move the two
+files together.
+
+| Hypervisor | What it takes |
+| --- | --- |
+| QEMU, libvirt, Proxmox VE | The `.img` file, as it is; in Proxmox VE, with `qm disk import` |
+| VMware Workstation, Fusion | The `.vmdk` descriptor, beside the `.img` file |
+| VMware vSphere | Both files uploaded together, then copied into the datastore with `vmkfstools -i <name>.vmdk -d thin` |
+
+No VMware product has read such a descriptor yet, so VMware support is
+unverified. No hypervisor's own format is written, and Hyper-V is not
+supported.
+
+A virtual machine's disk goes into a file only: a hypervisor imports a
+file, so a device is refused. Any other name -- `.qcow2`, `.vmdk`, `.vhd` or
+none -- is refused before anything is read, and the message names the
+name to use instead. An installer medium, which is a raw disk too, is
+refused a file named for another format, such as `.qcow2`, `.vmdk`,
+`.vhd`, `.vhdx` or `.vdi`, which a hypervisor would read as no such disk.
+
+The command writes the descriptor only where nothing is, where an empty
+file is, or over a descriptor that names this disk alone, one an earlier
+write left. It refuses to write over a descriptor of another disk -- a
+VMware machine's own `.vmdk` beside its `-flat.vmdk`, say, or the
+descriptor a `.img` file left where a `.raw` file of the same name would
+put its own -- a link, the disk's own file under a second name, or a file
+of anything else.
+
+The disk is laid out in 512-byte sectors, as a hypervisor presents a
+virtual disk unless it is told otherwise. For a hypervisor that you tell
+to present the disk in 4096-byte sectors, such as QEMU with
+`logical_block_size=4096`, write it with `--sector-size 4096`. Neither file
+records the sector size: you tell the hypervisor separately, and it finds
+the partition table only where it presents the sectors the disk is laid
+out in.
+
+The disk is as large as the image requires a boot disk to be, in whole
+mebibytes, and the file holds only what is written. It has the layout of
+every disk of atomos, its pool members' partitions empty, for the machine to
+create its pools on at its first start. It is read back through the file:
+the unified kernel image on its EFI System Partition is the build's,
+systemd-boot starts it, and the list of members is the one drawn for it,
+each member a partition of its table. The descriptor is read back too.
+
+The summary, *Virtual machine's disk written*, names the machine and its
+version, the raw file, the descriptor beside it, the sectors it is laid
+out in and, for 4096, what the hypervisor has to be told, its size to the
+machine and what the file takes of the file system, each pool's partition
+and its size, and how long it took. `atomos test` starts the raw file as it
+was written, in either sector size. Given the descriptor, it says to give
+it the raw file.
+
+## Installing onto known disks
+
+`atomos install` installs a machine whose wiring is known in advance. Its
+settings file names the machine, binds each of its networks to a socket
+and says which disks, by their serials, make up each pool. The image is
+built as `atomos build --settings` builds it, bound to that one machine,
+and written one disk at a time. What the image carries of atomos's own is
+taken as a build takes it: each program by `--program`, and the manual and
+the desktop by `--manual` and `--desktop`, each beside the `atomos`
+program unless you name it ([What a build delivers](what-a-build-delivers.md#programs-of-atomoss-own)).
+
+- **Every disk of every pool** is written, each marked as its pool's member
+  by its number, its order among the pool's disks in the settings. The
+  settings give each pool exactly as many disks as its configuration
+  declares.
+- **The machine's ID** is made during the installation, the same on every
+  disk's EFI System Partition, as the firmware may start any of them.
+- **Each disk is held to what it must hold** before any is written: its
+  partition table, an EFI System Partition of one gibibyte, the two system
+  slots and the least a pool takes.
+- **Every disk is read back**: the unified kernel image on its EFI System
+  Partition, where the firmware looks, is the one built.
+- **A disk that is a file is given the build's record beside it**,
+  `<disk>.manifest.json`, once it is read back. `atomos test` holds an
+  installed disk to what its version keeps by it, as it holds a build's
+  image to the record beside it.
+
+A device of a class is installed the same way, with a settings file
+without a `hostname`. It is named at its start by its class and the
+machine ID written here, as [Projects, machines and
+settings](projects-machines-and-settings.md) explains, and the installation
+calls it by its class's name.
+
+A virtual machine is refused before anything is built: its disk is written
+by `atomos installer write`, one way for each kind of delivery.
+
+### The hardware the disks are for
+
+`atomos install` holds the machine to what the image needs of its hardware
+before it writes anything, as [Requirements](../overview/requirements.md)
+describes. It judges the machine it runs on, and that is the machine the
+disks are for only where every disk is a device fixed in it. Where a disk
+is a file, where a disk is carried by something anybody takes out -- USB,
+an SD card, Thunderbolt, FireWire, a removable medium -- or where
+`--for-another-machine` is given, the disks are another machine's. That
+machine's hardware is not judged here: the installation says so, and that
+the machine's updates and `atomos doctor` on it check it.
+
+Which socket each network is on, and which disk each pool is, come from
+the settings file and are never read from the machine that installs. Where
+that is not the machine the disks are for, or where a socket the settings
+name is not on it, the installation says so first, as the warning
+`hardware-selection-not-detected`: why, what to check on the machine before
+its first start -- each socket by its name, each pool's disk by its
+serial -- and that `atomos doctor` there says whether the machine carries
+the image.
+
+## A machine whose vault its TPM opens
+
+A machine whose vault its TPM opens is refused by `atomos install` and
+`atomos install --beside`, and on an installer medium by `atomos installer
+write`, before anything is built or written. Only atomos Setup seals the vault to the
+machine's TPM, as it installs the machine. Installed any other way, the
+machine would find no seal at its first start and stop at every start.
+Until Setup is built, `atomos validate` and `atomos build` say so of such a
+machine with the warning `unbuilt-tpm-staging`, and `atomos test` stands in
+for Setup.
+
+## Beside another system
+
+`atomos install --beside` installs a machine without a pool onto a disk
+that holds another system. The disk's EFI System Partition, of one
+gibibyte or more, is shared; the four partitions of the two system slots
+go into the disk's free space; and no other partition is moved, shrunk or
+written.
+
+The disk is admitted under its own rules: a whole disk, shared with the
+systems on it, whose other partitions may be mounted, and so never opened
+for this program alone. Its EFI System Partition is found once the disk's
+partition table says where it is, and is admitted before the build too:
+the partition the kernel lists there, recognised by the numbers of what was
+opened, with nothing of it mounted, opened for this program alone and
+written through that one descriptor.
+
+Everything that would refuse the installation is checked before a byte is
+written, including the room on the EFI System Partition, counted in
+clusters for every file atomos writes there:
+
+- The version's unified kernel image under `EFI/Linux/`.
+- systemd-boot under `EFI/atomos/`, and at the fallback path where atomos
+  owns it. There, what the fallback path held before is kept as
+  `EFI/atomos/previous.efi`, and the room of the one kept before it is
+  given back first.
+- The settings and the machine's ID.
+
+The disk is read and written past the page cache. Each file is put in
+place before what starts it, and a failure part-way is undone: every byte
+written over is put back, and the command says what was written and that
+it was undone.
+
+### The boot entry
+
+Where the fallback path belongs to the other system, the firmware needs a
+boot entry to start atomos. The installation writes one, named `atomos`,
+that names atomos's systemd-boot on the shared EFI System Partition,
+`\EFI\atomos\atomos.efi`, and puts it first in the firmware's `BootOrder`.
+It takes an existing entry that names that loader there, or else the first
+free `Boot####`. It writes the entry through efivarfs, last, once
+everything else reached the disk, and undoes it with the rest.
+
+It writes the entry only where this machine starts from the disk: its
+firmware started it from the disk's EFI System Partition, another of its
+entries names that partition, or its root is on the disk. A disk this
+machine does not start from, a machine that UEFI did not start and firmware
+variables that efivarfs does not show are refused, before the build. A
+disk that is a file, or one that `--for-another-machine` says is another
+machine's, is never written into this machine's firmware: the summary
+names the entry that the other machine's firmware needs.
+
+Under Secure Boot, the firmware's signature database has to hold the
+project's db certificate, or the installation is refused with the remedy:
+enrol the certificate in the firmware's setup, or turn Secure Boot off.
+With Secure Boot off, the summary says so.
+
+## What atomos doctor checks
+
+`atomos doctor` runs on a machine and holds its hardware to what an image
+needs, as the installer does before it writes and the machine's updater
+does before it writes a version: what they refuse, the doctor reports as
+missing. [Requirements](../overview/requirements.md) describes the
+dimensions and the two levels, the minimum and the recommended level.
+
+It reads the processor's capabilities as CPUID reports them, and everything
+else as the kernel reports it: the memory, the processors online, KVM, the
+IOMMU groups, the TPM, the firmware's `SecureBoot` and `SetupMode`
+variables, the disks fixed in the machine and the wired network ports. It
+reads the image's minimum and recommended level from the build record
+beside the unified kernel image that `--image` names. Without `--image`, it
+shows what the machine has and holds it to Secure Boot alone.
+
+Secure Boot is held whatever the image: a machine whose firmware has Secure
+Boot off, or is in setup mode, starts whatever it is given, and nothing
+holds it to the project's signed images. The doctor reports that as an
+error, `secure-boot-not-enforced`, with the remedy: turn Secure Boot on in
+the firmware's setup.
+
+Each dimension below the recommended level is the warning
+`below-recommended-*` of its dimension, which holds the installer until the
+machine's configuration acknowledges it. Where the configuration
+acknowledged it, the doctor shows it greyed, with the reason, as the build
+record carries both.
+
+The doctor exits with 4 where the machine falls short of the image's
+minimum or its firmware has Secure Boot off or in setup mode, and with 0
+otherwise. A firmware that has no Secure Boot at all, with no `SecureBoot`
+variable, raises no error and exits with 0, with or without `--image`. It
+exits with 1 where it could not read the hardware or the record, and with
+2 for a usage error.
+
+## Related
+
+- [Requirements](../overview/requirements.md)
+- [Image-based and stateless](image-based-and-stateless.md)
+- [Projects, machines and settings](projects-machines-and-settings.md)
+- [Updates and boot assessment](updates-and-boot-assessment.md)
+- [Trust and keys](trust-and-keys.md)
+- [How a PC starts](../foundations/boot/how-a-pc-starts.md)
+- [Write a boot medium](../guides/installing/write-a-boot-medium.md)
+- [Install on a machine](../guides/installing/install-on-a-machine.md)
+- [Install beside another system](../guides/installing/install-beside-another-system.md)
+- [Deliver a virtual machine](../guides/installing/deliver-a-virtual-machine.md)

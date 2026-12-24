@@ -264,7 +264,8 @@ pub const SENTINEL: &str = "__sandbox";
 /// Refused where this process runs under the profile `AppArmor` lends the
 /// sandbox the user namespace under and was asked for anything but the
 /// inside of a sandbox, [`SENTINEL`] (`inside`): asked by the command line
-/// before it does anything else (REQ-SEC-11, docs/cli.md, "Ubuntu").
+/// before it does anything else (REQ-SEC-11; the atomos Manual,
+/// Requirements, "Ubuntu's restriction of user namespaces").
 ///
 /// # Errors
 ///
