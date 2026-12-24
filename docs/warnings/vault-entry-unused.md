@@ -10,8 +10,9 @@ An entry of the project's vault, `atomos.project.vault`, is named by no
 `vault:` reference of any machine of the project, and by nothing the project
 derives a reason for -- the internal CA's root for a machine that serves a
 site of it, a WireGuard server's key for the machine that runs the access.
-The machines' own passphrases, `passphrase_<machine>`, which their builds
-keep there, are not counted. Read without a passphrase, as the names are in
+What atomos keeps of its own in the vault's compartments -- a machine's
+vault and its passphrase in `machines/<machine>` (Q-489) -- is no entry, and
+is not counted. Read without a passphrase, as the names are in
 the clear; said by every command that reads a machine of the project, naming
 the entries.
 
