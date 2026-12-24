@@ -38,3 +38,25 @@ pub(crate) fn every<T: IsA<gtk::Widget>>(
     .filter_map(|widget| widget.downcast::<T>().ok())
     .filter(move |found| wanted(found))
 }
+
+/// Every widget under `root`, `root` itself included, that is a `T`,
+/// breadth first.
+pub(crate) fn all<T: IsA<gtk::Widget>>(root: &impl IsA<gtk::Widget>) -> Vec<T> {
+    let mut found = Vec::new();
+    let mut level = vec![root.as_ref().clone()];
+    while !level.is_empty() {
+        let mut next = Vec::new();
+        for widget in level {
+            if let Some(wanted) = widget.downcast_ref::<T>() {
+                found.push(wanted.clone());
+            }
+            let mut child = widget.first_child();
+            while let Some(current) = child {
+                child = current.next_sibling();
+                next.push(current);
+            }
+        }
+        level = next;
+    }
+    found
+}

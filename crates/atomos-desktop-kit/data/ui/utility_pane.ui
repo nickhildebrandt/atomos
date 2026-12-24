@@ -1,0 +1,116 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!-- The utility pane (src/utility_pane): one content and one pane, laid out
+     by libadwaita's own widgets as the room the pane is given asks (R23.7):
+     beside the content or over it in a split view, or in a bottom sheet
+     from the narrow width down. The pane is a breakpoint bin with the
+     kit's widths, so that it changes at them, of the room it has, and at
+     no width of an app's own; the layout view moves the content and the
+     pane between the two layouts without making them anew, and keeps the
+     focus where it was. No text is written here: the app names the pane in
+     its own domain. -->
+<interface>
+  <requires lib="gtk" version="4.18"/>
+  <requires lib="libadwaita" version="1.7"/>
+  <template class="AtomosKitUtilityPane" parent="AdwBreakpointBin">
+    <!-- A breakpoint bin with breakpoints has no minimum of its own: the
+         narrowest window's width (R23.7), and a height that leaves the
+         window's own smallest one to bound it, its content scrolling. -->
+    <property name="width-request">360</property>
+    <property name="height-request">1</property>
+    <!-- The kit's widths (`crate::layout`): the pane reads which applies
+         (`Presentation::at`) and lays itself out, keeping the focus. -->
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 720sp</condition>
+      </object>
+    </child>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 600sp</condition>
+      </object>
+    </child>
+    <child>
+      <object class="AdwBreakpoint">
+        <condition>max-width: 400sp</condition>
+      </object>
+    </child>
+    <property name="child">
+      <object class="AdwMultiLayoutView" id="layouts">
+        <!-- The pane's region: what assistive technology announces by the
+             pane's title. The app's pane is its child. -->
+        <child type="pane">
+          <object class="AdwBin" id="region">
+            <property name="accessible-role">region</property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwLayout">
+            <property name="name">beside</property>
+            <property name="content">
+              <!-- Pinned: only the pane's own state shows or hides it, never
+                   the split view's collapsing (src/utility_pane/imp.rs). -->
+              <object class="AdwOverlaySplitView" id="split">
+                <property name="pin-sidebar">true</property>
+                <property name="show-sidebar">false</property>
+                <property name="content">
+                  <object class="AdwLayoutSlot">
+                    <property name="id">content</property>
+                  </object>
+                </property>
+                <!-- libadwaita lays this layout out once more at the size
+                     the next breakpoint takes over at, and gives the hidden
+                     pane what the content leaves there: the pane is
+                     scrolled sideways rather than squeezed below its own
+                     width (R23.7). -->
+                <property name="sidebar">
+                  <object class="GtkScrolledWindow">
+                    <property name="hscrollbar-policy">external</property>
+                    <property name="vscrollbar-policy">never</property>
+                    <property name="propagate-natural-width">true</property>
+                    <property name="child">
+                      <object class="AdwLayoutSlot">
+                        <property name="id">pane</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+        <child>
+          <object class="AdwLayout">
+            <property name="name">sheet</property>
+            <property name="content">
+              <object class="AdwBottomSheet" id="sheet">
+                <property name="content">
+                  <object class="AdwLayoutSlot">
+                    <property name="id">content</property>
+                  </object>
+                </property>
+                <!-- A sheet has a header of its own, as libadwaita's dialogs
+                     have theirs when they become bottom sheets (R23.8): the
+                     drag handle in the title's place, which libadwaita
+                     leaves out of a sheet's header, and the sheet's close
+                     button. -->
+                <property name="sheet">
+                  <object class="AdwToolbarView">
+                    <child type="top">
+                      <object class="AdwHeaderBar"/>
+                    </child>
+                    <property name="content">
+                      <object class="AdwLayoutSlot">
+                        <property name="id">pane</property>
+                      </object>
+                    </property>
+                  </object>
+                </property>
+              </object>
+            </property>
+          </object>
+        </child>
+      </object>
+    </property>
+  </template>
+</interface>

@@ -27,3 +27,21 @@ pub const TWO_COLUMN: &str = "max-width: 720sp";
 
 /// Every condition a breakpoint may have.
 pub const CONDITIONS: [&str; 3] = [COMPACT, NARROW, TWO_COLUMN];
+
+/// The narrowest a utility pane is drawn beside the content, in `sp`
+/// (`crate::utility_pane`): libadwaita's own widest sidebar by default,
+/// which a list of results or a folder's tree needs to show names
+/// unclipped. An app's pane asks for no more; one that did would be
+/// scrolled sideways, as a pane libadwaita lays out narrower to draw a
+/// change is (the rulebook, R23.7).
+pub const PANE_MINIMUM_WIDTH: f64 = 280.0;
+
+/// The widest a utility pane is drawn beside the content, in `sp`: the
+/// narrowest window's width, so that a pane is never wider than the
+/// smallest window it serves.
+pub const PANE_MAXIMUM_WIDTH: f64 = 360.0;
+
+/// The share of the width a utility pane takes beside the content, within
+/// [`PANE_MINIMUM_WIDTH`] and [`PANE_MAXIMUM_WIDTH`]: libadwaita's own
+/// share of a sidebar.
+pub const PANE_WIDTH_FRACTION: f64 = 0.25;
