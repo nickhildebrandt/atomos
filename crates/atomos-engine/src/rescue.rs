@@ -254,7 +254,7 @@ fn is_static(program: &[u8]) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{PROGRAM, is_static, program, shell};
+    use super::{LARGEST, PROGRAM, Unusable, is_static, program, shell};
     use crate::index::Catalogue;
     use crate::store::Cache;
 
@@ -312,6 +312,48 @@ mod tests {
         assert!(program(&none).is_err_and(|error| error.to_string().contains("there is no")));
         let dynamic = package(&[(&link, b'0', &elf(3, 62))]);
         assert!(program(&dynamic).is_err_and(|error| error.to_string().contains("not a static")));
+    }
+
+    #[test]
+    fn a_package_whose_contents_or_program_do_not_read_says_which() {
+        // A package that holds no usable program says why, in
+        // the words of the part that failed. Technique: one partition per
+        // failure of reading the package's data -- a header whose checksum
+        // is not its sum (the contents), a program the stream ends inside
+        // (the program) -- and the boundary one byte past the largest a
+        // busybox may be. Oracle: POSIX ustar's checksum and size fields,
+        // and the bound `LARGEST`.
+        let link = format!("./{PROGRAM}");
+        let data = |contents: &[u8]| {
+            crate::deb::tests::tar(&[(&link, b'0', 0o755, ("root", "root"), contents)])
+        };
+        let uncompressed = |data: &[u8]| crate::deb::tests::deb("data.tar", data);
+        let shell = elf(1, 62);
+
+        let mut spoiled = data(&shell);
+        spoiled[2] = b'U';
+        let contents = program(&uncompressed(&spoiled)).expect_err("a spoiled header");
+        assert!(
+            matches!(contents, Unusable::Contents { .. }),
+            "{contents:?}"
+        );
+        assert_eq!(contents.to_string(), "its contents do not read");
+
+        let cut = &data(&shell)[..512 + shell.len() / 2];
+        let unreadable = program(&uncompressed(cut)).expect_err("a program cut short");
+        assert!(
+            matches!(unreadable, Unusable::Unreadable { .. }),
+            "{unreadable:?}"
+        );
+        assert_eq!(unreadable.to_string(), "usr/bin/busybox does not read");
+
+        let past = usize::try_from(LARGEST + 1).expect("an address");
+        let large = program(&uncompressed(&data(&vec![0u8; past]))).expect_err("too large");
+        assert!(matches!(large, Unusable::TooLarge), "{large:?}");
+        assert_eq!(
+            large.to_string(),
+            "usr/bin/busybox is larger than a busybox is"
+        );
     }
 
     const ARCHIVE: &str = "http://archive/debian";

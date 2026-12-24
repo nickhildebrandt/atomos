@@ -275,13 +275,15 @@ pub(crate) struct PopupState {
 /// A surface's xdg-shell state, held by the surface itself.
 #[derive(Debug)]
 pub(crate) struct RoleState {
-    pub(crate) inner: Mutex<RoleInner>,
+    /// The `xdg_surface` the state is of.
+    pub(crate) xdg_surface: XdgSurface,
+    /// The state, which the `xdg_surface`'s data holds too.
+    pub(crate) inner: Arc<Mutex<RoleInner>>,
 }
 
 /// What [`RoleState`] guards.
 #[derive(Debug)]
 pub(crate) struct RoleInner {
-    pub(crate) xdg_surface: XdgSurface,
     pub(crate) wm_base: XdgWmBase,
     pub(crate) kind: Kind,
     /// Whether the first configure was sent since the surface was last
@@ -340,7 +342,7 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     if let Kind::Popup(PopupState { parent: None, .. }) = &inner.kind
         && attaching == Some(true)
     {
-        inner.xdg_surface.post_error(
+        role.xdg_surface.post_error(
             xdg_surface::Error::NotConstructed,
             "a popup is shown only once it has a parent",
         );
@@ -348,7 +350,7 @@ pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     }
     match attaching {
         Some(true) if !inner.configured => {
-            inner.xdg_surface.post_error(
+            role.xdg_surface.post_error(
                 xdg_surface::Error::UnconfiguredBuffer,
                 "a buffer was committed before the first configure was acknowledged",
             );
@@ -470,7 +472,6 @@ impl ToplevelSurface {
         let mut inner = locked(&self.role.inner);
         let RoleInner {
             kind: Kind::Toplevel(state),
-            xdg_surface,
             configure_sent,
             ..
         } = &mut *inner
@@ -495,7 +496,7 @@ impl ToplevelSurface {
             .flat_map(|state| (*state as u32).to_ne_bytes())
             .collect();
         resource.configure(size.width, size.height, states);
-        xdg_surface.configure(serial.into());
+        self.role.xdg_surface.configure(serial.into());
         state.sent.push_back((serial, configure));
         if state.sent.len() > quota::PENDING_CONFIGURES {
             state.sent.pop_front();
@@ -622,7 +623,6 @@ impl PopupSurface {
         let mut inner = locked(&self.role.inner);
         let RoleInner {
             kind: Kind::Popup(state),
-            xdg_surface,
             configure_sent,
             ..
         } = &mut *inner
@@ -643,7 +643,7 @@ impl PopupSurface {
             geometry.size.width,
             geometry.size.height,
         );
-        xdg_surface.configure(serial.into());
+        self.role.xdg_surface.configure(serial.into());
         state.pending.token = None;
         state.sent.push_back((serial, configure));
         if state.sent.len() > quota::PENDING_CONFIGURES {
@@ -740,15 +740,14 @@ mod tests {
     /// handle of the wrong kind would find.
     pub(in crate::xdg) fn undecided(handle: &DisplayHandle) -> Arc<RoleState> {
         Arc::new(RoleState {
-            inner: Mutex::new(RoleInner {
-                xdg_surface: XdgSurface::from_id(handle, ObjectId::null())
-                    .expect("an inert object"),
+            xdg_surface: XdgSurface::from_id(handle, ObjectId::null()).expect("an inert object"),
+            inner: Arc::new(Mutex::new(RoleInner {
                 wm_base: XdgWmBase::from_id(handle, ObjectId::null()).expect("an inert object"),
                 kind: Kind::Undecided,
                 configure_sent: false,
                 configured: false,
                 mapped: false,
-            }),
+            })),
         })
     }
 

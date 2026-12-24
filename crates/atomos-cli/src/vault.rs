@@ -80,7 +80,12 @@ impl Asking {
     /// had. Under `--yes` nobody is asked, so they come from standard input --
     /// which, when it is the terminal, is a person after all.
     pub(crate) fn ready(&self, answers: &[&str]) -> Result<(), Error> {
-        if self.yes && std::io::stdin().is_terminal() {
+        self.ready_on(std::io::stdin().is_terminal(), answers)
+    }
+
+    /// [`Self::ready`], standard input a terminal or not as `terminal` says.
+    fn ready_on(&self, terminal: bool, answers: &[&str]) -> Result<(), Error> {
+        if self.yes && terminal {
             anyhow::bail!(
                 "--yes says nobody is there to ask, so {} come(s) from standard input, a line \
                  each, in that order -- and standard input is this terminal. Pipe them in",
@@ -155,7 +160,8 @@ fn key_file_from(
         return Ok(PathBuf::from(named));
     }
     let home = given(home).context(
-        "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set          ATOMOS_ADMIN_KEY to its file",
+        "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set \
+         ATOMOS_ADMIN_KEY to its file",
     )?;
     Ok(Path::new(&home).join(".ssh/id_atomos"))
 }
@@ -982,8 +988,17 @@ pub(crate) fn rename(
     let mut summary = Summary::new("Entry renamed");
     summary.row(["Vault", &path.display().to_string()]);
     summary.row(["Entry", &format!("{from} is {to} now")]);
-    // Where it is still referred to: the project's file and every one of its
-    // machines', each of which may name the entry.
+    for change in to_change(config, (from, to)) {
+        summary.row(["To change", &change]);
+    }
+    output.summary(&summary);
+    Ok(())
+}
+
+/// Where `vault:<from>` is still referred to once the entry is called `to`:
+/// in the project's file `config` and in every one of its machines', each
+/// file said once, with the lines it names the entry on.
+fn to_change(config: &Path, (from, to): (&str, &str)) -> Vec<String> {
     let mut files = vec![config.to_owned()];
     for place in crate::reading::places(Some(config)).unwrap_or_default() {
         if let crate::reading::Place::Machine { file, .. } = place
@@ -992,6 +1007,7 @@ pub(crate) fn rename(
             files.push(file);
         }
     }
+    let mut said = Vec::new();
     for file in files {
         let referenced = std::fs::read_to_string(&file)
             .unwrap_or_default()
@@ -1006,18 +1022,14 @@ pub(crate) fn rename(
             .map(|(index, _)| (index + 1).to_string())
             .collect::<Vec<_>>();
         if !referenced.is_empty() {
-            summary.row([
-                "To change",
-                &format!(
-                    "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
-                    referenced.join(", "),
-                    file.display()
-                ),
-            ]);
+            said.push(format!(
+                "vault:{from} on line(s) {} of {}, which has to say vault:{to}",
+                referenced.join(", "),
+                file.display()
+            ));
         }
     }
-    output.summary(&summary);
-    Ok(())
+    said
 }
 
 /// Open the vault and every entry in it: whether the administrator's key
@@ -1414,9 +1426,9 @@ mod tests {
     use atomos_vault::{Runtime, Vault, project};
 
     use super::{
-        Asking, MACHINE_VAULT, Reason, anchor_now, beside, held_to, key_file_from, locked, names,
-        of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong, write,
-        write_project,
+        Asking, MACHINE_VAULT, Reason, anchor_now, beside, carried, create, held_to, key_file_from,
+        locked, names, of_the_machine, opened, paired_as_kept, passphrase_of, shadow, strong,
+        to_change, write, write_project,
     };
 
     /// What `strong` says of `passphrase`: `None` where it is taken.
@@ -1955,7 +1967,11 @@ mod tests {
             PathBuf::from("/home/ada/.ssh/id_atomos")
         );
         let said = format!("{:#}", key_file_from(None, None).expect_err("nowhere"));
-        assert!(said.contains("ATOMOS_ADMIN_KEY"), "{said}");
+        assert_eq!(
+            said,
+            "neither ATOMOS_ADMIN_KEY nor HOME says where the administrator's key is: set \
+             ATOMOS_ADMIN_KEY to its file"
+        );
     }
 
     #[test]
@@ -2014,6 +2030,176 @@ mod tests {
         std::fs::write(beside(&project), "atomos project vault\nnot a line\n").expect("written");
         let said = format!("{:#}", names(&beside(&project)).expect_err("damaged"));
         assert!(said.contains("reading"), "{said}");
+    }
+
+    #[test]
+    fn under_yes_a_terminal_on_standard_input_is_refused_naming_every_answer() {
+        // State transition over (--yes, standard input a terminal): only
+        // both together are refused -- nobody is to be asked, and what would
+        // be read is a person typing. Oracle: the module's rule that a
+        // passphrase comes from the terminal or, under --yes, from standard
+        // input, one line per answer, in order.
+        let said = format!(
+            "{:#}",
+            Asking::new(true)
+                .ready_on(
+                    true,
+                    &["the passphrase of your key", "the secret for \"isp\""]
+                )
+                .expect_err("a terminal under --yes")
+        );
+        assert!(
+            said.contains(
+                "so the passphrase of your key, then the secret for \"isp\" come(s) from \
+                 standard input"
+            ) && said.ends_with("Pipe them in"),
+            "{said}"
+        );
+        Asking::new(true)
+            .ready_on(false, &["the passphrase of your key"])
+            .expect("piped in under --yes");
+        Asking::new(false)
+            .ready_on(true, &["the passphrase of your key"])
+            .expect("typed on the terminal");
+    }
+
+    #[test]
+    fn a_vault_an_image_carries_is_refused_where_there_is_none_or_it_is_no_vault() {
+        // Partition of what is beside the configuration: nothing, a file
+        // that is no vault, a machine's vault. Oracle: Q-115 -- a machine
+        // that opens a vault at boot it does not carry stops there, so the
+        // build says it, naming the file and what puts the entries in.
+        let at = tempfile::Builder::new()
+            .prefix("atomos-vault-carried-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let configuration = at.path().join("atomos.project.yaml");
+        let path = beside(&configuration);
+        let said = format!(
+            "{:#}",
+            carried(&configuration, "passphrase").expect_err("none there")
+        );
+        assert!(
+            said.contains(&format!(
+                "opens by its passphrase at boot, so the image carries it, and there is no vault \
+                 to carry at {}: put the entries it refers to in with `atomos vault set {} \
+                 <entry>`",
+                path.display(),
+                configuration.display()
+            )),
+            "{said}"
+        );
+        std::fs::write(&path, "a vault in name only\n").expect("written");
+        let said = format!(
+            "{:#}",
+            carried(&configuration, "passphrase").expect_err("no vault")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "{} is not a vault an image can carry",
+                path.display()
+            )),
+            "{said}"
+        );
+        let own = SecretBox::new(Box::from("the machine's own passphrase"));
+        let mut made = Vault::create(&own, Cost::DEFAULT).expect("a vault");
+        made.put("isp", &secret("the line")).expect("put");
+        write(&path, &made).expect("written");
+        assert_eq!(
+            carried(&configuration, "passphrase").expect("carried"),
+            std::fs::read_to_string(&path).expect("read")
+        );
+    }
+
+    #[test]
+    fn a_vault_is_made_only_beside_a_configuration_that_is_there() {
+        // Boundary: the configuration absent. Oracle: the vault goes beside
+        // the configuration whose secrets it holds and is found there by
+        // name, so with none there is nothing to put it beside -- and
+        // nothing is written.
+        let at = tempfile::Builder::new()
+            .prefix("atomos-vault-create-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let configuration = at.path().join("atomos.project.yaml");
+        let said = format!(
+            "{:#}",
+            create(
+                &configuration,
+                &[],
+                &Asking::new(true),
+                &atomos_output::Output::new(false)
+            )
+            .expect_err("no configuration")
+        );
+        assert!(
+            said.starts_with(&format!(
+                "there is no configuration at {}. A vault goes beside the configuration",
+                configuration.display()
+            )),
+            "{said}"
+        );
+        assert!(!beside(&configuration).exists(), "no vault written");
+    }
+
+    #[test]
+    fn a_machine_s_vault_that_cannot_be_read_is_said_and_never_made_anew() {
+        // Partition of the kept vault: there, absent, unreadable -- the last
+        // here, a directory in its place. Oracle: a new vault would be a new
+        // runtime key and the machine's kept state lost (round 15), so what
+        // cannot be read is said by its path, and no passphrase is made for
+        // a vault in its place.
+        let (at, project, theirs, key) = a_project_s_vault();
+        let keys = at.path().join("atomos.project.keys/gw");
+        std::fs::create_dir_all(keys.join(MACHINE_VAULT)).expect("a directory in its place");
+        let said = format!(
+            "{:#}",
+            of_the_machine(&project, &theirs, "gw", &wanted(&["tsig"]), &keys)
+                .map(|_| ())
+                .expect_err("unreadable")
+        );
+        assert!(
+            said.starts_with(&format!("reading {}", keys.join(MACHINE_VAULT).display())),
+            "{said}"
+        );
+        assert!(
+            !the_project_s(&project, &key).holds(&passphrase_of("gw")),
+            "no passphrase was made for it"
+        );
+    }
+
+    #[test]
+    fn a_renamed_entry_s_references_are_said_once_for_each_file() {
+        // Partition of the files that may name the entry: the project's,
+        // one machine's own, one two machines are described in. Oracle: the
+        // summary names each file whose lines still say vault:<old> once,
+        // with every such line -- a file listed twice would be read as two.
+        let at = tempfile::Builder::new()
+            .prefix("atomos-vault-rename-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let project = at.path().join("atomos.project.yaml");
+        std::fs::write(
+            &project,
+            "name: office\nsites:\n  - name: office\n    timezone: Europe/Berlin\nmachines:\n  - \
+             name: gw\n    instances: one\n  - name: fw\n    instances: one\n    file: \
+             edge.atomos.yaml\n  - name: lb\n    instances: one\n    file: edge.atomos.yaml\n",
+        )
+        .expect("a project");
+        std::fs::write(
+            at.path().join("edge.atomos.yaml"),
+            "networks:\n  - password: vault:isp\n  - other: vault:isp-two\n  - again: \
+             vault:isp\n",
+        )
+        .expect("the shared file");
+        std::fs::write(at.path().join("gw.atomos.yaml"), "name: gw\n").expect("gw's file");
+        assert_eq!(
+            to_change(&project, ("isp", "line")),
+            [format!(
+                "vault:isp on line(s) 2, 4 of {}, which has to say vault:line",
+                at.path().join("edge.atomos.yaml").display()
+            )]
+        );
     }
 
     #[test]

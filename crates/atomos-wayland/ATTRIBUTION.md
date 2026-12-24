@@ -68,11 +68,12 @@ typed state, its `tracing` went, and each limit below was added.
   listener and backs off instead of ending the event loop; the directory
   it binds in is its caller's to name, never `XDG_RUNTIME_DIR` read from
   the environment).
-- `src/wayland/seat/mod.rs`, `keyboard.rs`, `pointer.rs`,
-  `touch.rs` -> `seat`, `seat::keyboard`, `seat::pointer`,
-  `seat::touch` (the protocol and the foci only: grabs, key repeat and
-  focus policy are the compositor's; every instance bounded per client; the
-  keymap in a sealed memfd; no touch capability).
+- `src/wayland/seat/mod.rs`, `keyboard.rs`, `pointer.rs` -> `seat`,
+  `seat::keyboard`, `seat::pointer` (the protocol and the foci only: grabs,
+  key repeat and focus policy are the compositor's; every instance bounded
+  per client; the keymap in a sealed memfd; no touch capability, so
+  upstream's `touch.rs` has no counterpart: `get_touch` is refused before a
+  `wl_touch` is made).
 - `src/wayland/selection/data_device/mod.rs`, `source.rs`, `device.rs` ->
   `data_device` (the protocol's bookkeeping only: sources, their bounded
   mime types and their actions; no offer, selection or drag, which need

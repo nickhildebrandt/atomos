@@ -350,6 +350,32 @@ pub fn answer(
     }
 }
 
+/// [`answer`], systemd told through `notify_socket` each time NetworkManager
+/// took the keyring (`sd_notify(3)`): the keyring's status `open`, and that
+/// NetworkManager asks it. Until the bus goes; what ended it is said, and
+/// the keyring asks the bus again a second later.
+pub fn answered(
+    address: Option<&str>,
+    vault: Arc<Vault>,
+    table: Table,
+    open: &str,
+    notify_socket: Option<&str>,
+) {
+    let known = || {
+        // A status nobody reads is no reason to stop.
+        let _ = atomos_journal::notify::notify(
+            notify_socket,
+            &format!("STATUS={open}; NetworkManager asks it for its networks' secrets"),
+        );
+    };
+    let Err(ended) = answer(address, vault, table, &known);
+    say!(
+        Priority::Warning,
+        "the system bus: {}; asked again in a second",
+        atomos_error::said(&ended)
+    );
+}
+
 /// The keyring made known to NetworkManager, `known` called where it took
 /// it.
 ///

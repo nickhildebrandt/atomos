@@ -32,6 +32,7 @@
 //! the runtime vault, and restarts the member's DHCP server to take it.
 
 use std::collections::BTreeMap;
+use std::sync::mpsc::{Receiver, RecvTimeoutError};
 use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::{Duration, SystemTime};
 
@@ -260,19 +261,19 @@ impl Watch {
 }
 
 /// Keeps watch: looks now and as often as its periods say after -- every
-/// [`EVERY`], as shipped -- for as long as the keyring runs, and says what
-/// it sees in the journal.
-pub fn keep(mut watch: Watch) -> ! {
+/// [`EVERY`], as shipped -- until it is told to stop on `stop`, or its
+/// sender is gone, and says what it sees by `say`: the keyring's
+/// [`crate::say()`], to the journal. Between two looks it waits on `stop`:
+/// what it looks at, the ends of certificates, comes with the clock, which
+/// no event marks, and the stop ends the wait at once.
+pub fn keep(mut watch: Watch, say: impl Fn(Priority, String), stop: &Receiver<()>) {
     loop {
         for (priority, line) in watch.look(SystemTime::now()) {
-            crate::say(priority, line);
+            say(priority, line);
         }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the watch looks again after its period, as its periods say: what it looks \
-                      at, the ends of certificates, comes with the clock, which no event marks"
-        )]
-        std::thread::sleep(watch.periods.every);
+        if stop.recv_timeout(watch.periods.every) != Err(RecvTimeoutError::Timeout) {
+            return;
+        }
     }
 }
 

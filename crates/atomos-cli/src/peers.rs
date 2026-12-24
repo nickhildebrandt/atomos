@@ -178,6 +178,12 @@ mod tests {
             said.to_string(),
             format!("the build made no file for {name}")
         );
+        // A directory under a file, where no file can be written: said,
+        // naming the device whose file it is.
+        let blocked = directory.join("a-file");
+        std::fs::write(&blocked, "").expect("written");
+        let said = write(&blocked, (&config, &made), &devices, &servers).expect_err("under a file");
+        assert_eq!(said.to_string(), "writing the file branch-office is handed");
         servers_read_from_the_keys_or_beside_the_configuration(directory, &devices, server);
     }
 

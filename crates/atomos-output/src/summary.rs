@@ -22,12 +22,15 @@ use crate::look::{self, Look};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Summary {
     title: String,
-    sections: Vec<Section>,
+    /// The rows before the first heading.
+    untitled: Section,
+    /// Each section begun under a heading, with its heading.
+    sections: Vec<(String, Section)>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+/// Rows whose columns line up.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
 struct Section {
-    heading: Option<String>,
     rows: Vec<Vec<String>>,
 }
 
@@ -40,57 +43,38 @@ impl Summary {
     pub fn new(title: impl Into<String>) -> Self {
         Self {
             title: title.into(),
-            sections: vec![Section {
-                heading: None,
-                rows: Vec::new(),
-            }],
+            untitled: Section::default(),
+            sections: Vec::new(),
         }
     }
 
-    /// A row in the section begun last: its cells, left to right.
+    /// A row in the section begun last -- before any heading, the rows
+    /// under the title: its cells, left to right.
     pub fn row<C: Into<String>>(&mut self, cells: impl IntoIterator<Item = C>) -> &mut Self {
         let row = cells.into_iter().map(|cell| spaced(&cell.into())).collect();
-        if let Some(section) = self.sections.last_mut() {
-            section.rows.push(row);
+        match self.sections.last_mut() {
+            Some((_, section)) => section.rows.push(row),
+            None => self.untitled.rows.push(row),
         }
         self
     }
 
     /// A new section, under a heading of its own.
     pub fn section(&mut self, heading: impl Into<String>) -> &mut Self {
-        self.sections.push(Section {
-            heading: Some(heading.into()),
-            rows: Vec::new(),
-        });
+        self.sections.push((heading.into(), Section::default()));
         self
     }
 
     /// The summary in its frame, `width` wide.
     pub(crate) fn framed(&self, look: Look, width: usize) -> String {
-        let sections: Vec<&Section> = self
-            .sections
-            .iter()
-            .filter(|section| section.heading.is_some() || !section.rows.is_empty())
-            .collect();
         // As wide as every other line: the frame's right edge where the
         // steps' times are.
         let inner = width.saturating_sub(4).max(20);
         let mut lines = vec![rule(look, '\u{250c}', Some(&self.title), '\u{2510}', inner)];
-        for (index, section) in sections.iter().enumerate() {
-            match &section.heading {
-                Some(heading) => {
-                    lines.push(rule(look, '\u{251c}', Some(heading), '\u{2524}', inner));
-                }
-                None if index > 0 => {
-                    lines.push(rule(look, '\u{251c}', None, '\u{2524}', inner));
-                }
-                None => {}
-            }
-            let bar = look.dim("\u{2502}");
-            for line in section.laid_out(inner) {
-                let padding = " ".repeat(inner.saturating_sub(look::width(&line)));
-                lines.push(format!("{bar} {line}{padding} {bar}"));
-            }
+        self.untitled.framed_into(look, inner, &mut lines);
+        for (heading, section) in &self.sections {
+            lines.push(rule(look, '\u{251c}', Some(heading), '\u{2524}', inner));
+            section.framed_into(look, inner, &mut lines);
         }
         lines.push(rule(look, '\u{2514}', None, '\u{2518}', inner));
         let mut framed = lines.join("\n");
@@ -159,6 +143,16 @@ impl Section {
             .map(|cell| look::width(cell).min(share))
             .max()
             .unwrap_or(0)
+    }
+
+    /// Its rows as lines of the frame, `inner` columns between its bars:
+    /// none where it has no rows.
+    fn framed_into(&self, look: Look, inner: usize, lines: &mut Vec<String>) {
+        let bar = look.dim("\u{2502}");
+        for line in self.laid_out(inner) {
+            let padding = " ".repeat(inner.saturating_sub(look::width(&line)));
+            lines.push(format!("{bar} {line}{padding} {bar}"));
+        }
     }
 
     /// Its rows as lines of `inner` columns, but for a word wider than that.

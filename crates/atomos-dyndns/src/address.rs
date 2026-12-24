@@ -132,7 +132,6 @@ impl Watch {
     /// were lost (`ENOBUFS`) -- which says that something changed, and is
     /// answered as any announcement is: by asking again.
     pub fn wait(&self, patience: Duration) -> Result<(), std::io::Error> {
-        use atomos_syscall_process::Errno;
         let mut buffer = vec![0u8; 16 * 1024];
         // A signal -- the unit frozen and thawed -- is no announcement: the
         // rest of the patience is waited, as the asked source's sleep waits
@@ -146,17 +145,30 @@ impl Watch {
             Err(error) if !waited_out(&error) => return Err(error),
             _ => {}
         }
-        // Bounded: announcements that never stop coming are asked about now
-        // and again after the next, rather than read for ever.
-        for _ in 0..64 {
-            match atomos_syscall::net::recv(&self.socket.0, &mut buffer, RecvFlags::DONTWAIT) {
-                Ok(_) | Err(Errno::NOBUFS | Errno::INTR) => {}
-                Err(Errno::AGAIN) => return Ok(()),
-                Err(error) => return Err(error.into()),
-            }
-        }
-        Ok(())
+        drained(|| {
+            atomos_syscall::net::recv(&self.socket.0, &mut buffer, RecvFlags::DONTWAIT)
+                .map(|(read, _)| read)
+        })
     }
+}
+
+/// The announcements after the first, each `read` until none is left: a
+/// read that found some lost (`ENOBUFS`) or that a signal ended read past,
+/// as either says only that something changed. Bounded: announcements that
+/// never stop coming are asked about now and again after the next, rather
+/// than read for ever.
+fn drained(
+    mut read: impl FnMut() -> Result<usize, atomos_syscall_process::Errno>,
+) -> Result<(), std::io::Error> {
+    use atomos_syscall_process::Errno;
+    for _ in 0..64 {
+        match read() {
+            Ok(_) | Err(Errno::NOBUFS | Errno::INTR) => {}
+            Err(Errno::AGAIN) => return Ok(()),
+            Err(error) => return Err(error.into()),
+        }
+    }
+    Ok(())
 }
 
 /// Whether a wait for an announcement ended as one does: nothing came
@@ -165,6 +177,18 @@ impl Watch {
 fn waited_out(error: &std::io::Error) -> bool {
     error.kind() == ErrorKind::TimedOut
         || error.raw_os_error() == Some(atomos_syscall_process::Errno::NOBUFS.raw_os_error())
+}
+
+/// The interface's index, as the kernel answered the question for it:
+/// none where the network has no interface by the name (`ENODEV`).
+fn indexed(
+    answer: Result<u32, atomos_syscall_process::Errno>,
+) -> Result<Option<u32>, std::io::Error> {
+    match answer {
+        Ok(index) => Ok(Some(index)),
+        Err(atomos_syscall_process::Errno::NODEV) => Ok(None),
+        Err(error) => Err(error.into()),
+    }
 }
 
 /// The IPv4 addresses the interface `name` has now: none where it is not
@@ -181,10 +205,8 @@ pub fn of_interface(name: &str) -> Result<Vec<Ipv4Addr>, std::io::Error> {
     // a PPPoE session's interface is made anew, under the same name, with
     // each session -- and `/sys` says what the network it was mounted in
     // has, which need not be this one.
-    let index = match atomos_syscall::net::netdevice::name_to_index(&socket, name) {
-        Ok(index) => index,
-        Err(atomos_syscall_process::Errno::NODEV) => return Ok(Vec::new()),
-        Err(error) => return Err(error.into()),
+    let Some(index) = indexed(atomos_syscall::net::netdevice::name_to_index(&socket, name))? else {
+        return Ok(Vec::new());
     };
     atomos_syscall::net::bind(&socket, &SocketAddrNetlink::new(0, 0))?;
     let mut socket = Uninterrupted::new(Netlink(socket), Duration::from_secs(5));
@@ -292,6 +314,7 @@ mod tests {
     use atomos_netlink::{Answer, Requests};
     use atomos_syscall::net::Waiting;
     use atomos_syscall::net::sockopt::{self, Timeout as Direction};
+    use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
     use netlink_packet_core::{
         DoneMessage, NLM_F_DUMP, NetlinkHeader, NetlinkMessage, NetlinkPayload,
@@ -299,7 +322,7 @@ mod tests {
     use netlink_packet_route::address::{AddressAttribute, AddressMessage};
     use netlink_packet_route::{AddressFamily, RouteNetlinkMessage};
 
-    use super::{Ipv4Addr, Netlink, private, read, waited_out};
+    use super::{Ipv4Addr, Netlink, drained, indexed, private, read, waited_out};
 
     #[test]
     #[expect(
@@ -501,5 +524,44 @@ mod tests {
         for address in ["203.0.113.7", "100.128.0.1", "172.32.0.1", "8.8.8.8"] {
             assert!(!private(address.parse().expect("an address")), "{address}");
         }
+    }
+
+    /// The interface asked for by its name: its index where the network has
+    /// it, none where it has no interface by the name, and what else the
+    /// kernel says said (equivalence classes of SIOCGIFINDEX's answer,
+    /// netdevice(7)).
+    #[test]
+    fn an_interface_is_its_index_none_where_absent_and_else_what_the_kernel_said() {
+        assert_eq!(indexed(Ok(3)).expect("an index"), Some(3));
+        assert_eq!(indexed(Err(Errno::NODEV)).expect("none"), None);
+        let error = indexed(Err(Errno::PERM)).expect_err("refused");
+        assert_eq!(error.raw_os_error(), Some(Errno::PERM.raw_os_error()));
+    }
+
+    /// The announcements after the first read until none is left: lost ones
+    /// and a read a signal ended read past, the end of them an end, and a
+    /// failure said; and at most 64, so that announcements that never stop
+    /// are asked about after each 64 (boundary value: the 64th read; the
+    /// oracle is the reads made).
+    #[test]
+    fn announcements_are_read_until_none_is_left_and_64_at_most() {
+        let mut answers = [
+            Ok(40),
+            Err(Errno::NOBUFS),
+            Err(Errno::INTR),
+            Err(Errno::AGAIN),
+        ]
+        .into_iter();
+        drained(|| answers.next().expect("read no more often than answered")).expect("drained");
+        assert!(answers.next().is_none(), "every answer read");
+        let failed = drained(|| Err(Errno::PERM)).expect_err("failed");
+        assert_eq!(failed.raw_os_error(), Some(Errno::PERM.raw_os_error()));
+        let mut reads = 0;
+        drained(|| {
+            reads += 1;
+            Ok(40)
+        })
+        .expect("bounded");
+        assert_eq!(reads, 64);
     }
 }

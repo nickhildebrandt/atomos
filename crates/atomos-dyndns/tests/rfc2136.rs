@@ -667,3 +667,52 @@ fn a_primary_out_of_reach_is_said_with_what_the_system_said() {
         atomos_error::said(&error)
     );
 }
+
+/// A primary by an IPv6 address alone is said as out of reach, as the
+/// program speaks to the zone's primary over IPv4 -- the address it keeps is
+/// an A record's -- and nothing is sent (equivalence class: no IPv4 address
+/// for the server; the oracle is the message, and no lookup made: an address
+/// written out is its own).
+#[test]
+fn a_primary_by_an_ipv6_address_alone_is_said_as_out_of_reach() {
+    let server = Server {
+        host: std::net::Ipv6Addr::LOCALHOST.to_string(),
+        port: update::PORT,
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), DOMAIN, 7) else {
+        panic!("a zone from a server with no IPv4 address");
+    };
+    assert!(
+        matches!(error, Error::Unreachable { .. }),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert_eq!(
+        atomos_error::said(&error),
+        "::1:853: it has no IPv4 address"
+    );
+}
+
+/// A domain that is no name a message carries -- a label longer than 63
+/// bytes -- asks the primary nothing: said as malformed before any
+/// connection, which the port nobody listens on would have refused
+/// (boundary value: a label of 64 bytes, RFC 1035 §2.3.4).
+#[test]
+fn a_domain_no_message_carries_asks_the_primary_nothing() {
+    let (_held, at) = atomos_testkit::listening::refusing();
+    let server = Server {
+        host: HOST.to_owned(),
+        port: at.port(),
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let domain = format!("{}.example.com", "a".repeat(64));
+    let Err(error) = update::zone_of(&server, &client(unseen.certificate()), &domain, 8) else {
+        panic!("a zone for a domain that is no name");
+    };
+    assert!(
+        matches!(error, Error::Malformed(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
+}

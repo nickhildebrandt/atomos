@@ -182,18 +182,9 @@ impl Module for Kernel {
         // If one appeared anyway. The hook that makes it is a script in
         // somebody else's package, and thirty-six megabytes nothing reads is
         // not something to find out about later.
-        let unwanted: Vec<String> = build
+        build
             .image
-            .entries()
-            .keys()
-            .filter(|path| path.starts_with(DISTRIBUTION_INITRAMFS))
-            .map(|path| format!("/{path}"))
-            .collect();
-        for path in unwanted {
-            build.image.remove(&path).map_err(|source| {
-                Error::tree(ID, "taking the distribution's initramfs back out", source)
-            })?;
-        }
+            .remove_where(|path| path.starts_with(DISTRIBUTION_INITRAMFS));
         modules_whole(build.image)
     }
 }

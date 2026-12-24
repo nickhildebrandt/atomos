@@ -457,27 +457,21 @@ fn pools_on_disks(out: &mut String, config: &Config) {
 /// The line for the provider a domain kept by `dyndns` is kept with.
 fn kept_with(out: &mut String, config: &Config) {
     if let (Some(dyndns), Some(domain)) = (&config.dyndns, &config.domain) {
-        let (account, secret) = match dyndns.protocol.value {
-            crate::schema::dyndns::Protocol::Dyndns2 => (&dyndns.username, &dyndns.password),
-            crate::schema::dyndns::Protocol::Rfc2136 => (&dyndns.key_name, &dyndns.key),
-        };
-        if let (Some(account), Some(secret)) = (account, secret) {
-            world_line(
-                out,
-                Kind::Dyndns,
-                &[
-                    dyndns.protocol.value.word(),
-                    &dyndns.server.value,
-                    &domain.value,
-                    &account.value,
-                    secret.value.entry(),
-                    dyndns
-                        .address_from
-                        .as_ref()
-                        .map_or("-", |from| from.value.as_str()),
-                ],
-            );
-        }
+        world_line(
+            out,
+            Kind::Dyndns,
+            &[
+                dyndns.protocol.value.word(),
+                &dyndns.server.value,
+                &domain.value,
+                &dyndns.account.value,
+                dyndns.secret.value.entry(),
+                dyndns
+                    .address_from
+                    .as_ref()
+                    .map_or("-", |from| from.value.as_str()),
+            ],
+        );
     }
 }
 
@@ -1342,6 +1336,42 @@ mod tests {
             super::networks(&ordered),
             "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t1\n\
              lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\n"
+        );
+    }
+
+    /// Q-034, Q-119 and docs/boot/testd.md as the oracle, the partition of a
+    /// configuration built for one machine: each network carries the socket
+    /// the machine's settings bind it to, and arrives tagged or untagged as
+    /// those settings say -- over what the configuration itself writes.
+    #[test]
+    fn a_network_bound_by_the_machine_s_settings_carries_their_socket_and_tag() {
+        let mut config = on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+             private\n    range: 192.168.10.0/24\n    vlan: 10\n",
+            "target: vm\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
+             tagged: false\n  - network: private\n    role: provider\ndns:\n  upstream: \
+             [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses");
+        config
+            .bind(crate::machine::Machine {
+                hostname: "gw".to_owned(),
+                profiles: Vec::new(),
+                bound: vec!["uplink".to_owned(), "private".to_owned()],
+                tagged: vec!["private".to_owned()],
+                bonds: Vec::new(),
+                sockets: vec![
+                    ("uplink".to_owned(), "52:54:00:00:30:01".to_owned()),
+                    ("private".to_owned(), "52:54:00:00:30:02".to_owned()),
+                ],
+            })
+            .expect("bound");
+        // The settings' socket over the configuration's, and `private`
+        // tagged with its VLAN id as they say, whatever the file writes.
+        assert_eq!(
+            super::networks(&config),
+            "uplink\tconsumer\tdhcp\t-\texposed\t-\t52:54:00:00:30:01\tuntagged\t-\t-\n\
+             private\tprovider\t192.168.10.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\t-\n"
         );
     }
 

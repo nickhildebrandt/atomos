@@ -12,7 +12,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
-use crate::error::Error;
+use crate::error::{Error, Invalid};
 
 /// Whether the machine may sleep: suspend or hibernate, by its lid, its keys
 /// or idling. A choice where the machine provides nothing; one that
@@ -72,7 +72,10 @@ impl super::Config {
 /// A relative path under the zoneinfo database, e.g. `Europe/Berlin`. Whether it
 /// exists is decided at build time against the real database; here we only
 /// reject shapes that cannot be a zone name.
-pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Result<(), Error> {
+pub(crate) fn validate_timezone(
+    path: &str,
+    timezone: &Spanned<String>,
+) -> Result<(), Box<Invalid>> {
     let value = &timezone.value;
     let ok = !value.is_empty()
         && !value.starts_with('/')
@@ -82,7 +85,7 @@ pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Resul
     if ok {
         return Ok(());
     }
-    Err(crate::error::Invalid {
+    Err(Box::new(Invalid {
         path: path.to_owned(),
         location: at(timezone),
         field: "timezone".to_owned(),
@@ -90,8 +93,7 @@ pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Resul
         expected: "an IANA zone such as Europe/Berlin or UTC".to_owned(),
         found: format!("{value:?}"),
         remedy: "give the zone name, not a path: no leading slash and no `..`".to_owned(),
-    }
-    .at())
+    }))
 }
 
 /// A country tzdata knows, in the case ISO writes it.
@@ -99,12 +101,12 @@ pub(crate) fn validate_timezone(path: &str, timezone: &Spanned<String>) -> Resul
 /// Refused rather than lower-cased: `de` is also a language, and a field that
 /// silently read a language as a country would be the ambiguity this field
 /// exists to settle.
-pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), Error> {
+pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<(), Box<Invalid>> {
     let value = &country.value;
     if value.len() == 2 && crate::country::is_known(value) {
         return Ok(());
     }
-    Err(crate::error::Invalid {
+    Err(Box::new(Invalid {
         path: path.to_owned(),
         location: at(country),
         field: "country".to_owned(),
@@ -115,8 +117,7 @@ pub(crate) fn validate_country(path: &str, country: &Spanned<String>) -> Result<
                  from the timezone where the zone is one country's, and written where it is \
                  several's"
             .to_owned(),
-    }
-    .at())
+    }))
 }
 
 /// One X keyboard layout code, in lowercase letters.

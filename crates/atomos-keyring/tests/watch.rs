@@ -288,6 +288,56 @@ fn the_root_is_said_to_end_every_day_from_sixty_days_before() {
 }
 
 #[test]
+fn the_watch_kept_looks_at_once_and_again_after_its_period_and_says_what_it_sees() {
+    // Q-202, a state transition: kept, the watch looks at the keyring's
+    // start and again after each period, and says each look's lines -- here
+    // a root that ends within sixty days, said as critical at every look --
+    // until it is told to stop, which ends it. The oracle is the period:
+    // each look said once, the next after it.
+    let ten_years = u64::try_from(atomos_vault::authority::ROOT_DAYS).expect("positive");
+    let made = SystemTime::now() - Duration::from_secs((ten_years - 30) * DAY);
+    let (vault, _) = vault_with_root(made);
+    let issued = Arc::new(RwLock::new(
+        issue::issued(&watched_table(), &vault, after(made, ten_years - 70)).expect("issued"),
+    ));
+    let every = Duration::from_millis(100);
+    let watch =
+        Watch::new(watched_table(), vault, issued, Some(NO_BUS.to_owned())).keeping(Periods {
+            every,
+            ..Periods::SHIPPED
+        });
+    let (said, saying) = mpsc::channel();
+    let (stop, stopped) = mpsc::channel();
+    let (ended, ending) = mpsc::channel();
+    // Kept as the keyring keeps it, until it is told to stop.
+    std::thread::spawn(move || {
+        atomos_keyring::watch::keep(
+            watch,
+            move |priority, line| {
+                // The test listens until it has the two looks it asks for.
+                let _ = said.send((std::time::Instant::now(), lines(vec![(priority, line)])));
+            },
+            &stopped,
+        );
+        ended.send(()).expect("the test listens");
+    });
+    let (first, at_once) = saying.recv_timeout(PATIENCE).expect("the first look");
+    let (second, again) = saying.recv_timeout(PATIENCE).expect("the next look");
+    for said in [&at_once, &again] {
+        assert_eq!(said.len(), 1, "{said:?}");
+        assert!(
+            said[0].starts_with("<2>atomos-keyring: the internal CA's root")
+                && said[0].contains("in 30 days"),
+            "{said:?}"
+        );
+    }
+    assert!(second.duration_since(first) >= every);
+    // Told to stop, it ends.
+    stop.send(()).expect("the watch listens");
+    assert_eq!(ending.recv_timeout(PATIENCE), Ok(()));
+}
+
+#[test]
 fn the_watch_says_the_root_ends_when_the_claim_begins_to_fail() {
     assert_eq!(
         atomos_keyring::watch::WARNED,

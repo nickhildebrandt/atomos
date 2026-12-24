@@ -81,6 +81,47 @@ fn what_is_not_a_key_or_a_certificate_is_refused_by_name() {
 }
 
 #[test]
+fn a_certificate_whose_key_does_not_read_is_refused_as_the_certificate_s() {
+    // The db certificate's key is read and held to the db key
+    // before anything is signed. Technique: equivalence partition of the
+    // certificate -- X.509 that reads, whose subject public key is of an
+    // algorithm nobody defines. Oracle: RFC 5280's SubjectPublicKeyInfo,
+    // whose key is read by its algorithm: one OpenSSL does not know gives
+    // no key, said as the certificate's.
+    /// rsaEncryption, 1.2.840.113549.1.1.1, as DER writes the OID.
+    const RSA_ENCRYPTION: &[u8] = &[
+        0x06, 0x09, 0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x01, 0x01,
+    ];
+    let (key, certificate) = a_key_and_its_certificate(RsaBits::B2048);
+    let body: String = certificate
+        .lines()
+        .filter(|line| !line.starts_with("-----"))
+        .collect();
+    let mut der = atomos_cryptography::base64::decode(&body).expect("base64");
+    let at = der
+        .windows(RSA_ENCRYPTION.len())
+        .position(|window| window == RSA_ENCRYPTION)
+        .expect("an RSA key's algorithm");
+    // 1.2.840.113549.1.1.99, an arc PKCS #1 assigns nothing.
+    der[at + RSA_ENCRYPTION.len() - 1] = 99;
+    let encoded = atomos_cryptography::base64::encode(&der);
+    let lines: Vec<&str> = encoded
+        .as_bytes()
+        .chunks(64)
+        .map(|line| std::str::from_utf8(line).expect("base64 is ASCII"))
+        .collect();
+    let foreign = format!(
+        "-----BEGIN CERTIFICATE-----\n{}\n-----END CERTIFICATE-----\n",
+        lines.join("\n")
+    );
+    let Err(Error::Unusable { what, why }) = Signer::new(&key, &foreign) else {
+        panic!("a certificate without a key that reads was taken");
+    };
+    assert_eq!(what, "the db certificate");
+    assert!(why.starts_with("its key cannot be read: "), "{why}");
+}
+
+#[test]
 fn a_test_run_s_own_key_signs_and_is_every_run_s_anew() {
     // Roadmap M0.47: what `atomos test` makes of an image is signed with a
     // key of the run's own, never the db key -- a key made for it, which no

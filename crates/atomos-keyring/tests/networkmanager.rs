@@ -679,3 +679,40 @@ fn the_bus_going_while_network_manager_is_asked_ends_the_answering() {
         atomos_error::said(&ended)
     );
 }
+
+#[test]
+fn systemd_is_told_once_network_manager_took_the_keyring_until_the_bus_goes() {
+    // Decision 0032 and sd_notify(3), a state transition: once NetworkManager
+    // took the keyring as its agent, systemd's status for it says so -- the
+    // status it started with, and that NetworkManager asks it -- and the
+    // answering ends with the bus, for the keyring to ask it again.
+    let bus = network_manager_s_bus("told");
+    let at = atomos_testkit::shallow::directory("keyring-told").expect("a directory");
+    let notify = at.path().join("notify");
+    let told = std::os::unix::net::UnixDatagram::bind(&notify).expect("a notify socket");
+    let mut nm = NetworkManager::start(&bus);
+    let answering = {
+        let address = bus.address().to_owned();
+        let notify = notify.to_str().expect("a path of text").to_owned();
+        std::thread::spawn(move || {
+            networkmanager::answered(
+                Some(&address),
+                vault_of_secrets(),
+                secrets_table(),
+                "The vault is open, 3 entries",
+                Some(&notify),
+            );
+        })
+    };
+    nm.registration();
+    let mut said = [0_u8; 256];
+    let read = atomos_cryptography::tls::Uninterrupted::new(&told, PATIENCE)
+        .received(|socket| socket.recv(&mut said))
+        .expect("told");
+    assert_eq!(
+        String::from_utf8_lossy(&said[..read]),
+        "STATUS=The vault is open, 3 entries; NetworkManager asks it for its networks' secrets"
+    );
+    drop(bus);
+    answering.join().expect("the keyring's thread");
+}

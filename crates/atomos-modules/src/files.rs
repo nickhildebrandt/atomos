@@ -179,6 +179,12 @@ impl Module for Files {
                 place(image, to, &source, declared, owner)
             }
             Kind::Tree { dot_files } => {
+                // The root first, which says a source that is no directory
+                // in those words; the walk below it then says what in the
+                // tree cannot be copied.
+                let root = sources
+                    .tree_root(from)
+                    .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
                 let tree = sources
                     .walk(from, dot_files)
                     .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
@@ -186,9 +192,6 @@ impl Module for Files {
                 // The directory itself first: a tree copied into a
                 // destination that does not exist is a tree with nowhere to
                 // go.
-                let root = sources
-                    .tree_root(from)
-                    .map_err(|error| Error::source(ID, format!("reading {from}"), error))?;
                 place(image, to, &root, declared, owner)?;
 
                 for (relative, source) in tree {

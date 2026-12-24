@@ -1072,6 +1072,39 @@ fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() 
 }
 
 #[test]
+fn two_files_a_test_places_at_one_path_are_refused_rather_than_one_winning() {
+    // Roadmap M3.151 -- requirement: what a test places is laid as it says,
+    // so two of its files at one path are no test image, rather than one in
+    // which the second silently wins. Technique: equivalence partition (a
+    // path placed twice). Oracle: the archive's own rule, one entry a path
+    // (`initramfs::Error::Duplicate`), naming the path.
+    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
+    let placed = |content: &'static [u8]| deliver::Fixture {
+        to: "/srv/import/token",
+        mode: 0o600,
+        content,
+    };
+    let daemon = deliver::Daemon {
+        program: b"a daemon",
+        fixtures: vec![placed(b"one"), placed(b"another")],
+    };
+    let refused = deliver::tested(&shipped, &daemon, deliver::TestParts::default())
+        .expect_err("one path placed twice");
+    let path = format!(
+        "{}{}/srv/import/token",
+        deliver::TEST_LAYER,
+        atomos_test_world::FIXTURES
+    );
+    assert!(
+        matches!(
+            &refused,
+            deliver::Error::Initramfs(atomos_image::initramfs::Error::Duplicate(at)) if *at == path
+        ),
+        "{refused:?}"
+    );
+}
+
+#[test]
 fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
     // Q-230: `atomos.break` before the test fitting, which a test image's
     // command line still ends with; and the breakers the image carries, where
@@ -1312,6 +1345,32 @@ fn the_kernel_is_taken_out_rather_than_copied() {
         image.exists(&format!("/boot/config-{VERSION}")),
         "and its configuration stays, because it is small and tools read it"
     );
+}
+
+#[test]
+fn the_links_the_kernel_package_left_at_the_top_go_with_the_kernel() {
+    // Partition: an image whose kernel package left its four links at the
+    // top of the filesystem, pointing into /boot. Oracle: take_the_kernel's
+    // contract -- with the kernel in the UKI's own section they point at
+    // nothing, so they go with it: the top level is what it was before the
+    // package made them.
+    let top = |image: &Rootfs| -> Vec<String> {
+        image
+            .entries()
+            .keys()
+            .filter(|path| !path.contains('/'))
+            .cloned()
+            .collect()
+    };
+    let mut image = bootable(CAPABLE);
+    let before = top(&image);
+    for link in ["/vmlinuz", "/vmlinuz.old", "/initrd.img", "/initrd.img.old"] {
+        image
+            .link(link, &format!("boot/vmlinuz-{VERSION}"))
+            .expect("a link");
+    }
+    deliver::take_the_kernel(&mut image).expect("a kernel");
+    assert_eq!(top(&image), before);
 }
 
 #[test]
@@ -1606,6 +1665,26 @@ fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wan
 }
 
 #[test]
+fn a_link_among_the_microcode_updates_adds_no_second_copy_of_the_one_it_names() {
+    // Q-521 -- requirement: each update once, in name order. Technique:
+    // equivalence partition of the directory's entries (file, link): a link
+    // that sorts between the files, as a second name for one of them.
+    // Oracle: the same image without the link, whose concatenation the test
+    // above holds to Debian's hook.
+    let mut image = bootable(CAPABLE);
+    image
+        .link("/usr/lib/firmware/intel-ucode/06-8e-0b", "06-8e-0a")
+        .expect("a link");
+    let uki = uki(&image, b"x", false).expect("an image");
+    let entries = entries_of(initrd_of(&uki));
+    let intel = entries
+        .iter()
+        .find(|(path, _)| path == "kernel/x86/microcode/GenuineIntel.bin")
+        .expect("Intel's microcode");
+    assert_eq!(intel.1, b"intel-a|intel-b|");
+}
+
+#[test]
 fn a_machine_that_takes_no_microcode_has_none_in_its_initrd_and_needs_none() {
     // A virtual machine, or a real one of a project that takes nothing
     // proprietary (Q-521): its image has no microcode to carry, and what
@@ -1773,6 +1852,104 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     };
     assert_eq!(program, "atomos-init");
     assert_eq!(Some(library), named.interpreter);
+}
+
+/// A shared library for x86-64 whose dynamic section names `needed`, laid
+/// out as a linker lays it out: the ELF header, a segment that loads the
+/// whole file at address zero, the dynamic section's own segment, the table
+/// of names and the dynamic section.
+fn shared_library(needed: &[&str]) -> Vec<u8> {
+    let size = |bytes: &[u8]| u64::try_from(bytes.len()).expect("a small file");
+    let names_at: u64 = 0x40 + 2 * 56;
+    let mut names = vec![0u8];
+    let mut tags: Vec<(u64, u64)> = Vec::new();
+    for library in needed {
+        // DT_NEEDED: the name's offset in the table.
+        tags.push((1, size(&names)));
+        names.extend_from_slice(library.as_bytes());
+        names.push(0);
+    }
+    // DT_STRTAB, DT_STRSZ, DT_NULL.
+    tags.extend([(5, names_at), (10, size(&names)), (0, 0)]);
+    let dynamic: Vec<u8> = tags
+        .iter()
+        .flat_map(|(tag, value)| [tag.to_le_bytes(), value.to_le_bytes()])
+        .flatten()
+        .collect();
+    let dynamic_at = names_at + size(&names);
+    let mut out = vec![0u8; 0x40];
+    out[..4].copy_from_slice(b"\x7fELF");
+    out[4] = 2;
+    out[5] = 1;
+    out[0x10..0x12].copy_from_slice(&3u16.to_le_bytes());
+    out[0x12..0x14].copy_from_slice(&62u16.to_le_bytes());
+    out[0x20..0x28].copy_from_slice(&0x40u64.to_le_bytes());
+    out[0x36..0x38].copy_from_slice(&56u16.to_le_bytes());
+    out[0x38..0x3a].copy_from_slice(&2u16.to_le_bytes());
+    // PT_LOAD over the whole file, PT_DYNAMIC over the dynamic section.
+    for (kind, offset, length) in [
+        (1u32, 0, dynamic_at + size(&dynamic)),
+        (2, dynamic_at, size(&dynamic)),
+    ] {
+        let mut header = [0u8; 56];
+        header[..4].copy_from_slice(&kind.to_le_bytes());
+        header[8..16].copy_from_slice(&offset.to_le_bytes());
+        header[16..24].copy_from_slice(&offset.to_le_bytes());
+        header[32..40].copy_from_slice(&length.to_le_bytes());
+        header[40..48].copy_from_slice(&length.to_le_bytes());
+        out.extend_from_slice(&header);
+    }
+    out.extend_from_slice(&names);
+    out.extend_from_slice(&dynamic);
+    out
+}
+
+#[test]
+fn what_a_library_needs_goes_in_with_it_and_once() {
+    // Decision 0039, `deliver::needs`' contract: the libraries a program
+    // names and every library those name, each once, at the path the image
+    // holds it at. Technique: state transition over the loader's queue -- a
+    // library only another library names, and one met a second time, by
+    // two libraries, which is skipped. Oracle: the loader's closure of the
+    // names below, worked out by hand.
+    const AT: &str = "usr/lib/x86_64-linux-gnu";
+    let mut image = Rootfs::new();
+    for (name, bytes) in [
+        ("liba.so.1", shared_library(&["libc.so.6"])),
+        ("libb.so.1", shared_library(&["libc.so.6", "liba.so.1"])),
+        ("libc.so.6", b"a library that names nothing".to_vec()),
+    ] {
+        image
+            .write(&format!("/{AT}/{name}"), &bytes, 0o644)
+            .expect("a library");
+    }
+    let needs = deliver::needs(
+        &image,
+        &shared_library(&["liba.so.1", "libb.so.1"]),
+        "atomos-init",
+    )
+    .expect("everything there");
+    let carried: Vec<(String, Vec<u8>)> = needs
+        .into_iter()
+        .map(|(path, content)| match content {
+            atomos_image::initramfs::Content::File(bytes) => (path, bytes),
+            other => panic!("{path} is {other:?}, not a file"),
+        })
+        .collect();
+    assert_eq!(
+        carried,
+        [
+            (format!("{AT}/liba.so.1"), shared_library(&["libc.so.6"])),
+            (
+                format!("{AT}/libb.so.1"),
+                shared_library(&["libc.so.6", "liba.so.1"])
+            ),
+            (
+                format!("{AT}/libc.so.6"),
+                b"a library that names nothing".to_vec()
+            ),
+        ]
+    );
 }
 
 #[test]
