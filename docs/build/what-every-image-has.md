@@ -45,14 +45,30 @@ their ids from Debian's own lists, never from the build machine
 0026](../decisions/0026-the-accounts-debian-makes.md)). atomos itself makes
 those `users:` declares and, with the block that needs one, a service
 account of its own for a program of atomos's that must own what outlives a
-run -- `atomos-ingress` for the XDP program's pins, the backup's accounts,
-the account the diagnostics log in at over SSH, and the time service's
-`atomos-time` on every machine and `atomos-time-serve` on one that serves
-time -- each a system account
-with no password, made through the one account module and named in the
-build's decisions (CONTRIBUTING §6a, §12b). A service that names none runs
-with systemd's `DynamicUser=`, an account that exists only while it runs and
-is found by name meanwhile (Q-232).
+run, each a system account with no password and a group of its own name,
+made through the one account module and named in the build's decisions
+(CONTRIBUTING §6a, §12b):
+
+| Account | Made by | Where |
+| --- | --- | --- |
+| `atomos-backup`, `atomos-snapshot`, `atomos-thin`, `atomos-restore`, and a hub's `atomos-receive-<n>` | [`backup`](../modules/backup.md) | a machine whose pools are backed up, or a hub |
+| `atomos-receive` | [`updates`](../modules/updates.md) | a machine that takes pushed versions |
+| `atomos-kiosk-screen` | [`kiosk`](../modules/kiosk.md) | a graphical kiosk, its compositor |
+| `atomos-feeds`, `atomos-feeds-sets` | [`threats`](../modules/threats.md) | a machine that fetches feeds: the fetcher, and the loader of the firewall's sets |
+| `atomos-ingress` | [`ingress`](../modules/ingress.md) | a machine with an interface to attach the XDP program to, for its pins |
+| `atomos-node` | [`telemetry`](../modules/telemetry.md) | a machine that ships its journal, for its cursor |
+| `atomos-time`, `atomos-time-serve` | [`time`](../modules/time.md) | every machine, the time service's synchronising process; a machine that serves time, its server |
+| `atomos-wpa-supplicant` | [`drivers`](../modules/drivers.md) | a machine with a wireless card, for `wpa_supplicant` |
+| `atomos-bluetoothd` | [`drivers`](../modules/drivers.md) | a machine with a Bluetooth controller, for BlueZ's `bluetoothd` (roadmap M22.104) |
+| `atomos-realtime` | [`desktop`](../modules/desktop.md) | a machine with the desktop, for the grant of realtime scheduling (decision 0253) |
+| `atomos-drawing`, `atomos-scand` | [`desktop`](../modules/desktop.md) | a machine with the desktop: the unit that finds what it draws with, in the render group, and the scan service, for the keys of the scanners a person confirmed (decision 0224) |
+
+The build holds every image's accounts and groups to exactly these: Debian's
+by its tables and the packages installed, the declared ones, and atomos's
+own where their module ran, and refuses an image that holds another or lacks
+one ([the accounts Debian makes](accounts.md#what-the-build-holds-the-image-to)).
+A service that names none runs with systemd's `DynamicUser=`, an account
+that exists only while it runs and is found by name meanwhile (Q-232).
 
 ### Files atomos writes
 
@@ -155,8 +171,8 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 
 | Block | Also brings | Argued in |
 | --- | --- | --- |
-| `networks` | `network-manager` and `iproute2` (and `ppp` for PPPoE), `NetworkManager.service` and `NetworkManager-wait-online.service` enabled — the latter so that a unit asking for `network-online.target` waits for the networks — its drop-ins, `/etc/resolv.conf` pointed at the resolver the role decides; interface names nobody wrote: `<network>_port`, `<network>_vlan` for PPPoE, `<network>-wg` beside a wire | [`networkmanager`](../modules/networkmanager.md), [`networks`](../modules/networks.md) |
-| a `provider` network | Unbound answering DNS on it and Kea DHCP where a range is written, `atomos-time serve` serving it the time — the openings for UDP and TCP 53, UDP 123, TCP 4460 where NTS is served and UDP 67 with a range, each with a rate per client; the `clients` forwarding (Q-199) | [`unbound`](../modules/unbound.md), [`kea`](../modules/kea.md), [`firewall`](../modules/firewall.md) |
+| `networks` | `network-manager` and `iproute2` (and `ppp` for PPPoE), `NetworkManager.service` and `NetworkManager-wait-online.service` enabled — the latter so that a unit asking for `network-online.target` waits for the networks — and its dispatcher under the name the bus starts it by, `dbus-org.freedesktop.nm-dispatcher.service`, which runs the scripts packages put in its directory as a network goes up or down, its drop-ins, `/etc/resolv.conf` pointed at the resolver the role decides; interface names nobody wrote: `<network>_port`, `<network>_vlan` for PPPoE, `<network>-wg` beside a wire | [`networkmanager`](../modules/networkmanager.md), [`networks`](../modules/networks.md) |
+| a `provider` network | Unbound answering DNS on it and Kea DHCP where a range is written, `atomos-time serve` serving it the time — the openings for UDP and TCP 53, UDP 123, TCP 4460 where NTS is served, UDP 67 with a range, and an echo answered there, each with a rate per client; the `clients` forwarding (Q-199) | [`unbound`](../modules/unbound.md), [`kea`](../modules/kea.md), [`firewall`](../modules/firewall.md) |
 | `ssh` | `openssh-server`, its units and drop-ins, TCP 22 opened where `reachable_from` says; the host key made at the first boot and kept in the runtime vault where there is a pool | [`ssh`](../modules/ssh.md) |
 | `wireguard` | `wireguard-tools`, UDP 51820 unless written on the public network, loose reverse-path filtering on the tunnel and proxy ARP on the wire beside it | [`wireguard`](../modules/wireguard.md) |
 | an end of a project's link between sites | `wireguard-tools` and `iputils-ping`; the link's tunnel and its port on the public network, as an access's; what its networks and the other site's send each other let through, and the other end's echo to this one | [`wireguard`](../modules/wireguard.md), [`firewall`](../modules/firewall.md) |
@@ -165,6 +181,7 @@ directories of units, among others ([the tree](../../crates/atomos-modulekit/src
 | `kiosk` | on a graphical display the atomos Desktop's compositor alone, `/usr/lib/atomos/atomos-compositor`, and what it runs on (`libinput10`, GBM, EGL, GLES, Mesa's drivers, `xkb-data`) -- no shell and no app of the desktop's; on the console nothing; `chromium` for a page, `libpam-systemd`, its PAM file, Chromium's managed policy, `/var/lib/atomos-kiosk` and `/run/atomos-kiosk` | [`kiosk`](../modules/kiosk.md) |
 | a clock served over NTS from the internal CA on any machine of the project | on every machine of the project, `ca-certificates`, the instance's root in `/usr/local/share/ca-certificates/` and in the bundle every client reads | [`trust`](../modules/trust.md) |
 | `dyndns` | `atomos-dyndns` and its unit, `libssl3t64` it is linked against, `ca-certificates` for HTTPS | [`dyndns`](../modules/dyndns.md) |
+| a machine that takes updates (`updates`, an administrator of the project) | `atomos-receive`, the receiver's account; `systemd-boot`'s boot counting, `libssl3t64` and `tpm2-tools`; the receiver's socket units and TCP 7443 opened where `updates.reachable_from` says, for the versions an administrator pushes over mutual TLS | [`updates`](../modules/updates.md) |
 | `hardware: wifi` | the wireless country, from the time zone or the locale | [`drivers`](../modules/drivers.md) |
 
 ## On the build machine
