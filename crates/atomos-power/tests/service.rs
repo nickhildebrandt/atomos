@@ -9,8 +9,10 @@
 //! machine refused a change -- the same person's session from afar, a job
 //! of cron's and a connection whose process ended among them --, and the
 //! empty battery's power-off (roadmap M22.73) -- held, said before, asked
-//! of a systemd manager the test plays, called off by power connected or a
-//! reading that is not empty, and asked again where refused. The kernel's
+//! of a systemd manager the test plays on a system bus of its own, called
+//! off by power connected or a reading that is not empty, asked again where
+//! refused, and where the bus is silent said at once at the highest
+//! priority and asked again until it answers (decision 0327). The kernel's
 //! announcements come on a stream the test holds, and its end ends the
 //! service; systemd's word to stop on another; and the socket is the
 //! test's, bound and handed as systemd's socket unit hands it (roadmap
@@ -45,7 +47,7 @@ use atomos_varlink::client::Client;
 use atomos_varlink::message::{Call, Reply};
 use tempfile::TempDir;
 
-use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL};
+use common::manager::{Answer, Called, JOB, Manager, NEXT, REFUSAL, Silent};
 
 /// systemd, as the test hears what it is told, and its watchdog's time.
 struct Told(Sender<String>, Option<Duration>);
@@ -161,6 +163,7 @@ fn slow(look: Duration) -> Pace {
         patience: Timeout::Answer.duration(),
         hold: Timeout::Answer.duration(),
         again: Timeout::Answer.duration(),
+        answer: Timeout::Answer.duration(),
     }
 }
 
@@ -178,9 +181,9 @@ fn paced(make: impl FnOnce(&Path), pace: Pace) -> Service {
     served(make, pace, nowhere())
 }
 
-/// An address where no systemd manager listens.
+/// An address where no system bus listens.
 fn nowhere() -> String {
-    "unix:path=/nonexistent/systemd/private".to_owned()
+    "unix:path=/nonexistent/dbus/system_bus_socket".to_owned()
 }
 
 /// The service started on the machine `make` lays out at `pace`, the
@@ -1790,6 +1793,17 @@ fn now_line(percent: u8) -> String {
     )
 }
 
+/// The call the manager is made: `StartUnit` of `poweroff.target`,
+/// `replace-irreversibly`, on its object.
+fn start_of_poweroff() -> Called {
+    Called {
+        path: "/org/freedesktop/systemd1".to_owned(),
+        interface: "org.freedesktop.systemd1.Manager".to_owned(),
+        member: "StartUnit".to_owned(),
+        arguments: vec!["poweroff.target".into(), "replace-irreversibly".into()],
+    }
+}
+
 #[test]
 fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
     let manager = Manager::start(&[Answer::Job]);
@@ -1817,18 +1831,10 @@ fn an_empty_battery_powers_the_machine_off_with_nobody_signed_in_said_before() {
     let held = received(&mut subscriber);
     assert_eq!(state(&held)["poweringOff"], true);
     assert_eq!(state(&held)["battery"]["percent"], 1);
-    // The hold over, systemd's manager asked to start poweroff.target, as
+    // The hold over, systemd's manager asked over the bus -- which routes
+    // the call to it by its name alone -- to start poweroff.target, as
     // logind asks it once its own checks are passed.
-    assert_eq!(
-        manager.called(),
-        Called {
-            path: "/org/freedesktop/systemd1".to_owned(),
-            interface: "org.freedesktop.systemd1.Manager".to_owned(),
-            member: "StartUnit".to_owned(),
-            destination: "org.freedesktop.systemd1".to_owned(),
-            arguments: vec!["poweroff.target".into(), "replace-irreversibly".into()],
-        }
-    );
+    assert_eq!(manager.called(), start_of_poweroff());
     let (_, journal) = service.stopped();
     let held = said_at(&journal, &held_line(1, "0.1 s"));
     let now = said_at(&journal, &now_line(1));
@@ -2116,8 +2122,87 @@ fn a_manager_that_cannot_be_reached_is_said_with_its_address() {
     said_at(
         &journal,
         "while the battery stays empty: systemd's manager could not be reached at \
-         unix:path=/nonexistent/systemd/private: the bus at \
-         unix:path=/nonexistent/systemd/private could not be connected to: No such file or \
-         directory (os error 2)\n",
+         unix:path=/nonexistent/dbus/system_bus_socket: the bus at \
+         unix:path=/nonexistent/dbus/system_bus_socket could not be connected to: No such file \
+         or directory (os error 2)\n",
     );
+}
+
+/// How long the power-off's call waits for the bus and the manager in the
+/// tests of a silent bus.
+const SILENT: Duration = Duration::from_millis(150);
+
+/// The service on the laptop draining at 1 %, held for nought, its
+/// power-off answered within [`SILENT`] and asked again each 25 ms, the
+/// system bus at `bus`.
+fn silenced(bus: String) -> Service {
+    served(
+        laptop_draining(500_000),
+        Pace {
+            answer: SILENT,
+            ..emptying(Duration::ZERO, Duration::from_millis(25))
+        },
+        bus,
+    )
+}
+
+/// What the service says of a bus at `bus` that did not answer within
+/// [`SILENT`], at the journal's highest priority.
+fn unanswered_line(bus: &str) -> String {
+    format!(
+        "<0>atomos-power: the machine could not be powered off, and is asked again in 0.025 s \
+         while the battery stays empty: systemd's manager did not answer on the bus at {bus} \
+         within 0.15 s\n"
+    )
+}
+
+/// Requirement: decision 0327 as the coordinator ruled the power service's
+/// way to the manager (2026-12-27, condition 1) -- the call has a bound of
+/// its own; a bus that does not answer is said at once, at the highest
+/// priority, and the call is made again, never given up after one try.
+/// Technique: state transition -- a bus that takes each connection and
+/// answers nothing, held through three tries. Oracle: the ruling, and
+/// sd-journal's priorities (`<0>`, `LOG_EMERG`).
+#[test]
+fn a_silent_bus_is_said_at_once_at_the_highest_priority_and_asked_again() {
+    let mut silent = Silent::start();
+    let bus = silent.address();
+    let service = silenced(bus.clone());
+    // Each try a connection of its own, taken and never answered.
+    for tried in 1..=3 {
+        assert_eq!(silent.hold(), tried);
+    }
+    let (_, journal) = service.stopped();
+    let unanswered = unanswered_line(&bus);
+    assert!(
+        said_at(&journal, &now_line(1)) < said_at(&journal, &unanswered),
+        "{journal}"
+    );
+    // Said once, at the first silence: each try again with the same answer
+    // is said no more.
+    assert_eq!(journal.matches(&unanswered).count(), 1, "{journal}");
+    assert!(!journal.contains("systemd took"), "{journal}");
+}
+
+/// Requirement: as the test before, the second half of condition 1 --
+/// once the bus answers again, the
+/// power-off the service asks again is taken. Technique: state transition
+/// -- silent for the first try, then the bus and systemd's manager on it
+/// answering on the same socket. Oracle: the ruling, and systemd's
+/// `StartUnit` as logind makes it.
+#[test]
+fn a_bus_that_answers_again_takes_the_power_off_asked_again() {
+    let mut silent = Silent::start();
+    let bus = silent.address();
+    let service = silenced(bus.clone());
+    assert_eq!(silent.hold(), 1);
+    let manager = silent.answering(&[Answer::Job]);
+    assert_eq!(manager.called(), start_of_poweroff());
+    let (_, journal) = service.stopped();
+    let unanswered = said_at(&journal, &unanswered_line(&bus));
+    let took = said_at(
+        &journal,
+        &format!("<6>atomos-power: systemd took the power-off as {JOB}\n"),
+    );
+    assert!(unanswered < took, "{journal}");
 }

@@ -24,11 +24,6 @@ use crate::call::{self, Call, Error};
 use crate::interface::{MANAGER, NAME, PATH};
 use crate::unit::{self, ActiveState, Listed, UnitPath};
 
-/// The manager's private socket, as a D-Bus address: the one root speaks
-/// to it on without a bus between (`systemctl` as root), there with the
-/// system bus stopped or hung too.
-pub const PRIVATE_SOCKET: &str = "unix:path=/run/systemd/private";
-
 /// How a job is queued beside those already queued (`systemctl
 /// --job-mode=`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
