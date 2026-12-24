@@ -56,7 +56,7 @@ use std::time::Duration;
 use atomos_network_plan::Authentication;
 use atomos_pppoe::ethernet::Address;
 use atomos_pppoe::negotiation;
-use atomos_pppoe::ppp::Method;
+use atomos_pppoe::ppp::{Method, PPPOE_MRU};
 
 use crate::authentication::{Credentials, Policy};
 use crate::discovery::{Discovery, Outcome, Wanted};
@@ -92,9 +92,6 @@ const RENEWAL_WAIT: Duration = Duration::from_millis(100);
 /// trip: a concentrator's own processing (the lab saw one attach 175 ms
 /// after its PADS).
 const LEAST_RESTART: Duration = Duration::from_millis(200);
-
-/// The longest account and password: PAP's length bytes.
-const LONGEST_CREDENTIAL: usize = 255;
 
 /// The longest service name: what a PADI of 1484 bytes holds beside its
 /// other tags (RFC 2516 section 5.1).
@@ -195,14 +192,20 @@ pub struct LeftBehind {
 /// Settings a client cannot dial with.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Error {
-    /// An account longer than PAP and CHAP carry.
-    #[error("a PPPoE account of {length} bytes: a session carries 255 at the most")]
+    /// An account longer than PAP carries.
+    #[error(
+        "a PPPoE account of {length} bytes: a session carries {most} at the most",
+        most = atomos_pppoe::ppp::pap::LONGEST
+    )]
     Account {
         /// Its length.
         length: usize,
     },
     /// A password longer than PAP carries.
-    #[error("a PPPoE password of {length} bytes: a session carries 255 at the most")]
+    #[error(
+        "a PPPoE password of {length} bytes: a session carries {most} at the most",
+        most = atomos_pppoe::ppp::pap::LONGEST
+    )]
     Password {
         /// Its length.
         length: usize,
@@ -655,15 +658,7 @@ impl Client {
             authentication,
             watch,
         } = settings;
-        if account.len() > LONGEST_CREDENTIAL {
-            return Err(Error::Account {
-                length: account.len(),
-            });
-        }
-        let length = password.expose_secret().len();
-        if length > LONGEST_CREDENTIAL {
-            return Err(Error::Password { length });
-        }
+        let credentials = Credentials::new(account, password)?;
         if service.len() > LONGEST_SERVICE {
             return Err(Error::Service {
                 length: service.len(),
@@ -683,7 +678,7 @@ impl Client {
                 preferred,
                 larger_payload,
             },
-            credentials: Credentials { account, password },
+            credentials,
             authentication,
             watch,
             left_behind,
@@ -852,7 +847,7 @@ impl Client {
                     let limit = if established.larger_payload {
                         lcp::LARGER_MRU
                     } else {
-                        lcp::PPPOE_MRU
+                        PPPOE_MRU
                     };
                     // The Restart timer begins at two round trips and a
                     // little, at least LEAST_RESTART (RFC 1661 section 4.6).
