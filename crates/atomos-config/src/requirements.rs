@@ -10,10 +10,12 @@
 //!
 //! Each contributor is a function of the configuration and the image, and
 //! says where its numbers come from: a measurement -- and of what -- an
-//! exact derivation, or an estimate, said as one. A part of atomos whose
-//! need is not measured yet, or that is not built yet, is a contributor
-//! too, contributing nothing and naming the roadmap row that brings its
-//! number -- never a number nobody measured.
+//! exact derivation, or an estimate, said as one. A part atomos builds
+//! counts from the day it is built: what its units held at most in the
+//! acceptance runs ([`Measured`], measurement 0240), which those runs hold
+//! it to. A part not built yet is a contributor too, contributing nothing
+//! and naming the open roadmap row that brings it -- never a number nobody
+//! measured.
 //!
 //! Beside the parts, a machine may be held to a **floor** ([`FLOORS`]): what
 //! it has at least in a dimension, whatever its parts add -- a figure the
@@ -33,11 +35,15 @@
 //! updater, never by a build ([`Acknowledged`]).
 
 use std::collections::BTreeMap;
+use std::num::{NonZeroU32, NonZeroU64};
 
 use atomos_hardware::capability::Capability;
 use atomos_hardware::judged::{Dimension, Judgement, Shortfall};
 use atomos_hardware::requirements::{Bound, Level, Requirements};
+use atomos_ingress::xdp::Protection;
 
+use crate::schema::networks::Role;
+use crate::schema::update;
 use crate::schema::{Config, Target};
 use crate::warnings::{self, Said, Warning};
 
@@ -47,14 +53,6 @@ use crate::warnings::{self, Said, Warning};
 /// among them, which its build lays out at this size where its pools need
 /// less: a sparse image, which costs nothing it does not hold.
 pub const BOOT_DISK: u64 = 20_000_000_000;
-
-/// What a machine runs in beyond the boot image's copies (Q-289): a
-/// gibibyte. Measured for the configurations `atomos test` boots: each
-/// machine of its acceptance runs boots in exactly this and its boot image,
-/// and holds every claim of every built module there. A configuration with
-/// more of a module -- twenty networks, each served -- is measured by that
-/// module's contributor, which [`CONTRIBUTORS`] names the row of.
-pub const TO_RUN_IN: u64 = 1 << 30;
 
 /// The step memory is asked for in: a quarter of a gibibyte, which a
 /// virtual machine's memory is given in.
@@ -83,17 +81,101 @@ pub struct Contribution {
     /// Below it, a finding the machine's file acknowledges or the installer
     /// refuses (decision 0154).
     pub recommended: Level,
+    /// A share of the machine's whole memory the part keeps, whatever else
+    /// runs there, beside what it adds: none for a part that keeps none.
+    pub kept: Option<Kept>,
+    /// The memory it adds in a phase of its own alone ([`Peaks::In`]):
+    /// the most of the phases is needed, not their sum.
+    pub phases: BTreeMap<Phase, u64>,
 }
 
-/// What a contributor's number waits for, where it is not known yet.
+/// When a measured part holds its peak.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Peaks {
+    /// While the machine runs: whether it meets every other part's peak is
+    /// not known, so it is added to them.
+    Running,
+    /// In a phase of its own: with every part that peaks while the machine
+    /// runs, never with another phase's.
+    In(Phase),
+}
+
+/// A phase of a machine's life a part peaks in alone of the phases.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Phase {
+    /// Its start: the vault opened, its key derived, before a push can
+    /// arrive.
+    Start,
+    /// A push: a version received, written into the free slot and booted
+    /// into, on a machine that has started.
+    Push,
+}
+
+/// A share of a machine's whole memory a part keeps whatever else runs: the
+/// floor below which OpenZFS's ARC gives nothing back, `arc_c_min`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Kept {
+    /// The whole is divided in so many parts, and the part keeps one.
+    pub parts: NonZeroU64,
+    /// What it keeps at the least, in bytes, however small the whole.
+    pub least: u64,
+}
+
+impl Kept {
+    /// What it keeps of a machine whose whole memory is `whole` bytes.
+    #[must_use]
+    pub fn of(self, whole: u64) -> u64 {
+        self.least.max(whole.div_ceil(self.parts.get()))
+    }
+}
+
+/// The whole memory, in bytes, that leaves `rest` bytes once every share
+/// of `kept` is kept of it -- each share taken of the whole, the others'
+/// among it: the least such whole where one share is kept, one that leaves
+/// enough where more are, and the most there is where none does.
+#[must_use]
+pub fn whole(kept: &[Kept], rest: u64) -> u64 {
+    let leaves = |whole: u64| {
+        kept.iter()
+            .try_fold(rest, |needed, share| needed.checked_add(share.of(whole)))
+            .is_some_and(|needed| needed <= whole)
+    };
+    // A share grows by a byte at most for each byte of the whole, so what
+    // one leaves never shrinks: the least whole is searched for in halves.
+    let (mut low, mut high) = (rest, u64::MAX);
+    if !leaves(high) {
+        return high;
+    }
+    while low < high {
+        let middle = low + (high - low) / 2;
+        if leaves(middle) {
+            high = middle;
+        } else {
+            low = middle + 1;
+        }
+    }
+    high
+}
+
+/// The ARC's floor, as OpenZFS 2.4 sets it where nothing sets
+/// `zfs_arc_min`, which atomos does not: a 32nd of the memory, and twice
+/// its largest block -- 32 MiB -- at the least (`arc_c_min` in
+/// `module/zfs/arc.c`), read back in the acceptance runs (measurement
+/// 0240).
+pub const ARC_FLOOR: Kept = Kept {
+    parts: NonZeroU64::MIN.saturating_add(31),
+    least: 32 << 20,
+};
+
+/// What a contributor's number waits for, where it is not known yet: a
+/// part atomos builds counts by its measured or derived need from the day
+/// it is built, so the one thing a number waits for is its part.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Waits {
     /// Known: measured or derived, as its basis says.
     Nothing,
-    /// Built, and its need not measured yet: the roadmap row that measures
-    /// it -- a peak of each of its services' memory in the acceptance runs.
-    Measurement(&'static str),
-    /// Not built yet: the roadmap row that brings it.
+    /// Not built yet: the open row of the roadmap that brings it, which a
+    /// test holds to be there and not dropped.
     Building(&'static str),
 }
 
@@ -154,15 +236,361 @@ pub fn floor(config: &Config) -> Level {
     })
 }
 
+/// A part of a machine atomos builds, as the acceptance runs measured it
+/// (measurement 0240): the units it runs as and what they held at most,
+/// which every one of those runs reads on the machine once every claim was
+/// answered, and holds to [`Measured::share`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Measured {
+    /// What it is, as the measurement names it.
+    pub name: &'static str,
+    /// The units it runs as, by systemd's names -- a service, or the slice
+    /// systemd keeps every instance of a template in -- or, ending in `-`,
+    /// every unit whose name begins so: one for each pool.
+    pub units: &'static [&'static str],
+    /// What they held at most in the runs that measured it, in bytes: the
+    /// sum of each one's peak, as if all held it at once -- the largest,
+    /// where they run in turn ([`Counted::InTurn`]).
+    pub held: u64,
+    /// What it is counted by.
+    pub counted: Counted,
+    /// What of [`Measured::held`] follows exactly from what the part does
+    /// rather than from a measurement, counted as it is: the memory the
+    /// key derivation of every vault atomos makes asks for.
+    pub exact: u64,
+    /// Whether it holds the machine's UKI whole beside what it held -- the
+    /// writer, which reads the command line of the very bytes it verified
+    /// --, which follows exactly from the image rather than from a
+    /// measurement: [`Measured::held`] without the UKI of the run that
+    /// measured it, the image's own counted beside it
+    /// ([`Measured::share_with`]).
+    pub uki: bool,
+    /// When it holds its peak.
+    pub peaks: Peaks,
+}
+
+/// What a measured part is counted by.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Counted {
+    /// Once, on a machine that runs it.
+    Once,
+    /// Once, on a machine that runs it, its units one at a time -- a slot's
+    /// writer, then the other's at the next push: what the one that held
+    /// the most held.
+    InTurn,
+    /// Once for each of the things the machine runs a unit whose name
+    /// begins with `unit` for -- a network it hands addresses out on, a
+    /// network the ingress program is attached to, a pool -- of which the
+    /// run that measured it had `measured`.
+    Each {
+        /// The beginning of the name of the unit run for each.
+        unit: &'static str,
+        /// How many the run that measured it had.
+        measured: NonZeroU32,
+    },
+}
+
+impl Measured {
+    /// What the requirements count it by for `count` of what it is counted
+    /// by: for each, what it held beyond what is exact with a quarter to
+    /// spare, in whole mebibytes -- measurement 0193's margin over a
+    /// measured peak, which a run's peaks stay well inside -- and what is
+    /// exact as it is.
+    #[must_use]
+    pub fn share(&self, count: u32) -> u64 {
+        const MIB: u64 = 1 << 20;
+        let measured = self.held.saturating_sub(self.exact);
+        let each = match self.counted {
+            Counted::Once | Counted::InTurn => measured,
+            Counted::Each { measured: runs, .. } => measured.div_ceil(u64::from(runs.get())),
+        };
+        let spared = each
+            .saturating_add(each.div_ceil(4))
+            .div_ceil(MIB)
+            .saturating_mul(MIB);
+        spared
+            .saturating_add(self.exact)
+            .saturating_mul(u64::from(count))
+    }
+
+    /// What the requirements count it by for `count` on a machine whose
+    /// UKI is `uki` bytes: its [`Measured::share`], and the UKI whole for
+    /// each where it holds one ([`Measured::uki`]).
+    #[must_use]
+    pub fn share_with(&self, count: u32, uki: u64) -> u64 {
+        let held = if self.uki {
+            uki.saturating_mul(u64::from(count))
+        } else {
+            0
+        };
+        self.share(count).saturating_add(held)
+    }
+}
+
+/// The rest of a machine: what it holds beside the parts measured here
+/// while it runs -- the kernel and what it keeps for itself, systemd, udev,
+/// NetworkManager, D-Bus, logind, the clock keeper and every other unit --
+/// read in the acceptance runs as the memory the machine was given less
+/// what it has available (`MemAvailable`) and less what the parts that peak
+/// while it runs hold at that moment (measurement 0240). It counts for every
+/// machine in place of the gibibyte (Q-289) measured before any part counted
+/// its own, which held the parts a second time.
+pub const THE_REST: Measured = Measured {
+    name: "the rest of the machine",
+    units: &[],
+    // The gateway's, the most of the four machines the runs read.
+    held: 650_407_576,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// Unbound, the resolver of a machine that forwards or serves names.
+pub const UNBOUND: Measured = Measured {
+    name: "Unbound",
+    units: &["unbound.service"],
+    held: 22_360_064,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// Kea, one for each network the machine hands addresses out on.
+pub const KEA: Measured = Measured {
+    name: "Kea",
+    units: &["system-atomos\\x2dkea.slice"],
+    held: 17_543_168,
+    counted: Counted::Each {
+        unit: "atomos-kea@",
+        measured: NonZeroU32::MIN.saturating_add(1),
+    },
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// What names the clients that hold a lease, on a machine that hands
+/// addresses out.
+pub const LEASE_NAMES: Measured = Measured {
+    name: "the leases' names",
+    units: &["atomos-lease-names.service"],
+    held: 5_779_456,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// nftables, which loads the machine's ruleset and the feeds' sets, on
+/// every machine.
+pub const NFTABLES: Measured = Measured {
+    name: "nftables",
+    units: &["nftables.service"],
+    held: 6_316_032,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// The XDP ingress program, its maps and its assessment of the boot, on a
+/// machine with a network it is attached to.
+pub const INGRESS: Measured = Measured {
+    name: "the ingress program",
+    units: &[
+        "atomos-ingress.service",
+        "atomos-ingress-assessment.service",
+    ],
+    held: 21_352_448 + 2_457_600,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// The ingress program's attachment, one for each network it is attached
+/// to.
+pub const INGRESS_ATTACHED: Measured = Measured {
+    name: "the ingress program's attachments",
+    units: &["system-atomos\\x2dingress.slice"],
+    held: 2_465_792,
+    counted: Counted::Each {
+        unit: "atomos-ingress@",
+        measured: NonZeroU32::MIN,
+    },
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// What tells the ingress program the clients that hold a lease, where it
+/// limits DHCP: on a machine that hands addresses out.
+pub const INGRESS_CLIENTS: Measured = Measured {
+    name: "the ingress program's clients",
+    units: &["atomos-ingress-clients.service"],
+    held: 2_572_288,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// ZFS's event daemon, on a machine with a pool.
+pub const ZED: Measured = Measured {
+    name: "ZFS's event daemon",
+    units: &[crate::schema::storage::ZED],
+    held: 4_558_848,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// Each pool's creation at the first start and its import at every one.
+pub const POOL: Measured = Measured {
+    name: "a pool's creation and import",
+    units: &["atomos-pool-create-", "atomos-pool-import-"],
+    held: 4_464_640 + 8_298_496,
+    counted: Counted::Each {
+        unit: "atomos-pool-import-",
+        measured: NonZeroU32::MIN,
+    },
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// journald, on every machine.
+pub const JOURNAL: Measured = Measured {
+    name: "the journal",
+    units: &["systemd-journald.service"],
+    held: 11_972_608,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// The keyring, which opens the vault at boot: of it the key derivation's
+/// memory, `m=128 MiB` (`atomos_cryptography::password::Cost::DEFAULT`),
+/// which every vault atomos makes asks for.
+pub const KEYRING: Measured = Measured {
+    name: "the keyring",
+    units: &[crate::schema::vault::KEYRING_UNIT],
+    held: 137_048_884,
+    counted: Counted::Once,
+    exact: KEY_DERIVATION,
+    uki: false,
+    peaks: Peaks::In(Phase::Start),
+};
+
+/// The memory the key derivation of every vault atomos makes asks for.
+const KEY_DERIVATION: u64 = (atomos_cryptography::password::Cost::DEFAULT.memory() as u64) << 10;
+
+/// The updater, on every machine a project publishes versions for: the
+/// TPM's minimum read and raised, the hardware read, and the fallback for a
+/// boot that hangs.
+pub const UPDATER: Measured = Measured {
+    name: "the updater",
+    units: &[
+        update::FLOOR,
+        update::RAISE,
+        update::HARDWARE,
+        update::FALLBACK,
+    ],
+    held: 6_447_104 + 2_465_792 + 3_565_159,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// What a machine administrators push versions to runs for a push beside
+/// the writer: a version received, the clocks read, the machine rebooted
+/// into it and the push reported -- a template's instances by the slice
+/// systemd keeps them in.
+pub const PUSHES: Measured = Measured {
+    name: "a push",
+    units: &[
+        "system-atomos\\x2dupdate\\x2dreceive.slice",
+        update::BRAKE_CLOCK,
+        "system-atomos\\x2dupdate\\x2dreboot.slice",
+        "system-atomos\\x2dupdate\\x2dreport.slice",
+    ],
+    held: 3_460_301 + 2_097_152,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::In(Phase::Push),
+};
+
+/// A pushed version written into the free slot, by the slot's writer -- one
+/// slot's, then the other's at the next push --, a few mebibytes of each
+/// part at a time, beside the UKI it stages, which it holds whole.
+pub const SLOT_WRITTEN: Measured = Measured {
+    name: "a slot written",
+    units: &[
+        "system-atomos\\x2dupdate\\x2dpush\\x2da.slice",
+        "system-atomos\\x2dupdate\\x2dpush\\x2db.slice",
+    ],
+    // Its peak in the pushed run, less the UKI of 23,877,992 bytes it held.
+    held: 36_909_876 - 23_877_992,
+    counted: Counted::InTurn,
+    exact: 0,
+    uki: true,
+    peaks: Peaks::In(Phase::Push),
+};
+
+/// The threat feeds' fetcher, on a machine that fetches a feed, and what
+/// loads what it fetched: the zones into the resolver, the sets into the
+/// packet filter.
+pub const FEEDS: Measured = Measured {
+    name: "the threat feeds",
+    units: &[
+        "atomos-feeds.service",
+        "atomos-feeds-load.service",
+        "atomos-feeds-sets.service",
+    ],
+    held: 3_534_848 + 2_867_200 + 2_502_656,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
+
+/// Every part the acceptance runs measured, which they hold to its share.
+pub static MEASURED: &[Measured] = &[
+    THE_REST,
+    UNBOUND,
+    KEA,
+    LEASE_NAMES,
+    NFTABLES,
+    INGRESS,
+    INGRESS_ATTACHED,
+    INGRESS_CLIENTS,
+    FEEDS,
+    ZED,
+    POOL,
+    JOURNAL,
+    KEYRING,
+    UPDATER,
+    PUSHES,
+    SLOT_WRITTEN,
+];
+
 /// Every contributor, in the order the documentation lists them.
 pub static CONTRIBUTORS: &[Contributor] = &[
     Contributor {
         name: "the system",
         basis: "Memory: the boot image three times at the boot's peak -- the firmware's copy, \
-                the stub's copy of its initrd, the archive the kernel unpacks -- derived, and a \
-                gibibyte to run in, measured for the configurations `atomos test` boots, each \
-                in exactly this, every built module's claims held there (Q-289); in quarters of \
-                a gibibyte. One processor, measured the same way. x86-64-v3, which everything \
+                the stub's copy of its initrd, the archive the kernel unpacks -- derived (Q-289), \
+                and the rest of the machine beside the parts below -- the kernel and what it \
+                keeps for itself, systemd and every unit no part below counts -- measured in \
+                the acceptance runs as the memory given less what is available and what those \
+                parts held (measurement 0240); in quarters of a gibibyte, with every part \
+                below. One processor, measured for the configurations `atomos test` boots. x86-64-v3, which everything \
                 atomos compiles assumes (CONTRIBUTING §5); AES-NI with PCLMULQDQ, as a \
                 table-driven AES -- the kernel's `aes-generic`, OpenZFS's own -- leaks its key \
                 through the cache's timing, and every x86-64-v3 processor known has both; TPM \
@@ -191,33 +619,49 @@ pub static CONTRIBUTORS: &[Contributor] = &[
         contributes: networks,
     },
     Contributor {
-        name: "the services of each network",
-        basis: "Kea's and Unbound's memory for each network the machine serves, beyond the \
-                gibibyte measured with the networks `atomos test` serves: to be measured as \
-                each service's peak in the acceptance runs",
-        waits: Waits::Measurement("M3.14"),
-        contributes: nothing,
+        name: "the services of the networks it serves",
+        basis: "Memory: Unbound's on a machine that forwards or serves names, Kea's for each \
+                network it hands addresses out on, and what names the clients that hold a \
+                lease; each one's peak in the acceptance runs (measurement 0240)",
+        waits: Waits::Nothing,
+        contributes: served,
     },
     Contributor {
         name: "the packet filter",
-        basis: "nftables' sets and the XDP program's maps, by the rules and the feeds' \
-                entries: to be measured as their peak in the acceptance runs",
-        waits: Waits::Measurement("M3.14"),
-        contributes: nothing,
+        basis: "Memory: nftables' on every machine, loading the ruleset and the feeds' sets, \
+                which the kernel counts to it; the XDP ingress program's and its assessment's \
+                on a machine with a network, and its attachment's for each network; what tells \
+                it the clients that hold a lease, where it limits DHCP; and the threat feeds' \
+                fetcher on a machine that fetches a feed, with what loads its zones into the \
+                resolver and its sets into the packet filter; each one's peak in the \
+                acceptance runs (measurement 0240)",
+        waits: Waits::Nothing,
+        contributes: filtered,
     },
     Contributor {
         name: "ZFS",
-        basis: "The ARC's floor and each pool's metadata, by its size: to be measured on a \
-                pool of the configurations `atomos test` builds",
-        waits: Waits::Measurement("M3.14"),
-        contributes: nothing,
+        basis: "Memory, on a machine with a pool: the ARC's floor, which OpenZFS keeps of the \
+                whole whatever else runs -- a 32nd of it, 32 MiB at the least (`arc_c_min`), \
+                derived; and the event daemon's and each pool's creation and import, each one's \
+                peak in the acceptance runs (measurement 0240)",
+        waits: Waits::Nothing,
+        contributes: zfs,
     },
     Contributor {
         name: "the journal, the vault and the updater",
-        basis: "journald's, the keyring's and `atomos-update`'s memory: to be measured as each \
-                one's peak in the acceptance runs",
-        waits: Waits::Measurement("M3.14"),
-        contributes: nothing,
+        basis: "Memory: journald's on every machine; the keyring's where a vault opens at \
+                its start, of it the key derivation's 128 MiB, which every vault atomos makes \
+                asks for, exact; the updater's where a project publishes versions -- the TPM's \
+                minimum read and raised, the hardware read, the fallback for a boot that \
+                hangs; and a push's where administrators push them -- a version received, the \
+                clocks read, rebooted into and reported -- and the writer's of a slot, one at a \
+                time, with the image's UKI, which it holds whole to read the command line of \
+                the bytes it verified, exact; each one's peak in the acceptance runs \
+                (measurement 0240). The keyring \
+                peaks at the start and a push after it, so the more of the two counts, not \
+                both",
+        waits: Waits::Nothing,
+        contributes: journal_vault_and_updater,
     },
     Contributor {
         name: "the IDS",
@@ -228,13 +672,13 @@ pub static CONTRIBUTORS: &[Contributor] = &[
     },
     Contributor {
         name: "containers",
-        basis: "k3s's memory and processors on a member of a site's cluster, its control plane \
-                and etcd beside the system's gibibyte: the highest peak of k3s's unit -- the \
-                founder's, at its first start -- in a cluster of three `atomos test` boots, \
-                each member asked every claim and one of them taken away and back, and a \
-                quarter of a gibibyte beside it, in quarters of a gibibyte, and two \
-                processors, k3s's own least for a server (measurement 0136); twice that \
-                recommended, for the workloads a cluster runs",
+        basis: "k3s itself, before anyone's applications, on a member of a site's cluster: its \
+                control plane and etcd as measured -- the highest peak of k3s's unit, the \
+                founder's at its first start, in a cluster of three `atomos test` boots, each \
+                member asked every claim and one of them taken away and back -- with a \
+                quarter beside it, and two processors, k3s's own least for a server \
+                (measurement 0136); two gibibytes and four processors recommended, for the \
+                workloads a cluster runs, which no measurement has read yet",
         waits: Waits::Nothing,
         contributes: containers,
     },
@@ -284,11 +728,15 @@ pub fn documented() -> String {
          installer refuses the machine before it writes anything and the machine refuses an \
          update that asks more than the version it runs, and a **recommended** level, below \
          which each dimension is a finding (`below-recommended-*`) the installer holds the \
-         machine to until the machine's file acknowledges it (decision 0154). Each part below adds to it; a part whose need is not measured yet, or \
-         that is not built yet, adds nothing, and names the roadmap row that brings its \
-         number; a floor, below, is what a machine carrying something is held to at least, \
-         whatever its parts add.\n\n| Part | What it adds, and where each number comes from | \
-         Known |\n| --- | --- | --- |\n",
+         machine to until the machine's file acknowledges it (decision 0154). Each part below \
+         adds to it, by its measured or derived need; a part not built yet adds nothing, and \
+         names the roadmap row that brings it. A measured need is a part's peak in the \
+         acceptance runs with a quarter to spare, in whole mebibytes (measurement 0193's \
+         margin), which every one of those runs holds the part to; parts add up, but for \
+         those that peak in phases of their own that never meet -- a machine's start and a \
+         push -- of which the phase that needs more counts. A floor, below, is what a \
+         machine carrying something is held to at least, whatever its parts add.\n\n| Part \
+         | What it adds, and where each number comes from | Known |\n| --- | --- | --- |\n",
     );
     for contributor in CONTRIBUTORS {
         let _ = writeln!(
@@ -315,7 +763,6 @@ pub fn documented() -> String {
 fn known(waits: Waits) -> String {
     match waits {
         Waits::Nothing => "yes".to_owned(),
-        Waits::Measurement(row) => format!("built, not measured yet: roadmap {row}"),
         Waits::Building(row) => format!("not built yet: roadmap {row}"),
     }
 }
@@ -327,12 +774,7 @@ fn known(waits: Waits) -> String {
 /// memory asked for in quarters of a gibibyte.
 #[must_use]
 pub fn derived(config: &Config, image: &Image) -> Requirements {
-    let (mut minimum, mut recommended) = (Level::default(), Level::default());
-    for contributor in CONTRIBUTORS {
-        let contribution = (contributor.contributes)(config, image);
-        minimum = minimum.joined(&contribution.minimum);
-        recommended = recommended.joined(&contribution.recommended.at_least(&contribution.minimum));
-    }
+    let (mut minimum, mut recommended) = needed(config, image);
     minimum = minimum.at_least(&floor(config));
     for level in [&mut minimum, &mut recommended] {
         level.memory = level
@@ -343,14 +785,44 @@ pub fn derived(config: &Config, image: &Image) -> Requirements {
     Requirements::new(&minimum, &recommended)
 }
 
+/// What the image of the machine `config` describes, built as `image`,
+/// needs at the minimum and the recommended level, before the memory is
+/// asked for in quarters of a gibibyte: every contributor's need, joined --
+/// what peaks while the machine runs added, and of the phases a part peaks
+/// in alone the one that needs the most -- and the whole the shares a part
+/// keeps of it leave that to.
+fn needed(config: &Config, image: &Image) -> (Level, Level) {
+    let (mut minimum, mut recommended) = (Level::default(), Level::default());
+    let (mut kept, mut phases) = (Vec::new(), BTreeMap::<Phase, u64>::new());
+    for contributor in CONTRIBUTORS {
+        let contribution = (contributor.contributes)(config, image);
+        minimum = minimum.joined(&contribution.minimum);
+        recommended = recommended.joined(&contribution.recommended.at_least(&contribution.minimum));
+        kept.extend(contribution.kept);
+        for (phase, memory) in contribution.phases {
+            let adds = phases.entry(phase).or_default();
+            *adds = adds.saturating_add(memory);
+        }
+    }
+    let phase = phases.into_values().max().unwrap_or_default();
+    // What a part keeps of the whole, the whole needs beside the rest.
+    minimum.memory = whole(&kept, minimum.memory.saturating_add(phase));
+    (minimum, recommended)
+}
+
 /// The memory a machine whose UKI is `uki` bytes boots and runs in, as the
-/// system contributes it: what a test of an image boots it in, in bytes.
+/// system contributes it alone, in bytes: what a test of an image boots it
+/// in where no build's record asks for more.
 #[must_use]
 pub fn memory(uki: u64) -> u64 {
-    let boot = uki.saturating_mul(3);
-    boot.saturating_add(TO_RUN_IN)
-        .div_ceil(MEMORY_STEP)
-        .saturating_mul(MEMORY_STEP)
+    run(uki).div_ceil(MEMORY_STEP).saturating_mul(MEMORY_STEP)
+}
+
+/// What a machine whose UKI is `uki` bytes boots and runs in, as the
+/// system contributes it before the memory is asked for in quarters of a
+/// gibibyte: the boot image three times and what [`THE_REST`] counts.
+fn run(uki: u64) -> u64 {
+    uki.saturating_mul(3).saturating_add(THE_REST.share(1))
 }
 
 /// The least a disk of the machine `config` describes holds where it
@@ -491,7 +963,7 @@ fn system(_: &Config, image: &Image) -> Contribution {
     Contribution {
         minimum: Level {
             boot,
-            memory: memory(image.uki),
+            memory: run(image.uki),
             cores: 1,
             capabilities: [
                 Capability::MicroarchitectureLevel,
@@ -504,6 +976,8 @@ fn system(_: &Config, image: &Image) -> Contribution {
             ..Level::default()
         },
         recommended: Level::default(),
+        kept: None,
+        phases: BTreeMap::new(),
     }
 }
 
@@ -537,6 +1011,8 @@ fn storage(config: &Config, image: &Image) -> Contribution {
             ..Level::default()
         },
         recommended: Level::default(),
+        kept: None,
+        phases: BTreeMap::new(),
     }
 }
 
@@ -573,6 +1049,86 @@ fn networks(config: &Config, _: &Image) -> Contribution {
             ..Level::default()
         },
         recommended: Level::default(),
+        kept: None,
+        phases: BTreeMap::new(),
+    }
+}
+
+/// What the memory of `parts`, each with how many of what it is counted by
+/// the machine runs, adds to the minimum of a machine built as `image`:
+/// while the machine runs, or in the phase a part peaks in alone -- the
+/// image's UKI beside the share of a part that holds it.
+fn measured<const N: usize>(image: &Image, parts: [(&Measured, usize); N]) -> Contribution {
+    let mut contribution = Contribution::default();
+    for (part, count) in parts {
+        let share = part.share_with(u32::try_from(count).unwrap_or(u32::MAX), image.uki);
+        let adds = match part.peaks {
+            Peaks::Running => &mut contribution.minimum.memory,
+            Peaks::In(phase) => contribution.phases.entry(phase).or_default(),
+        };
+        *adds = adds.saturating_add(share);
+    }
+    contribution
+}
+
+/// The networks the machine hands addresses out on: Kea serves each.
+fn handed_out(config: &Config) -> usize {
+    config
+        .networks
+        .iter()
+        .filter(|network| network.role.value == Role::Provider && network.dhcp.is_some())
+        .count()
+}
+
+/// The services of the networks the machine serves: Unbound where it
+/// forwards or serves names, Kea for each network it hands addresses out
+/// on, and what names the clients that hold a lease.
+fn served(config: &Config, image: &Image) -> Contribution {
+    let serves = config
+        .networks
+        .iter()
+        .any(|network| network.role.value == Role::Provider);
+    let handed = handed_out(config);
+    measured(
+        image,
+        [
+            (&UNBOUND, usize::from(config.dns.is_some() || serves)),
+            (&KEA, handed),
+            (&LEASE_NAMES, usize::from(handed > 0)),
+        ],
+    )
+}
+
+/// The packet filter: nftables on every machine, the ingress program on
+/// each network it is attached to, its clients where it limits DHCP, and
+/// the threat feeds where a feed is fetched.
+fn filtered(config: &Config, image: &Image) -> Contribution {
+    let attachments = crate::ingress::attachments(config);
+    let limits = attachments
+        .iter()
+        .any(|attachment| attachment.protections.contains(&Protection::Dhcp));
+    measured(
+        image,
+        [
+            (&NFTABLES, 1),
+            (&INGRESS, usize::from(!attachments.is_empty())),
+            (&INGRESS_ATTACHED, attachments.len()),
+            (&INGRESS_CLIENTS, usize::from(limits)),
+            (
+                &FEEDS,
+                usize::from(crate::threats::fetched(config).is_some()),
+            ),
+        ],
+    )
+}
+
+/// ZFS, on a machine with a pool: its event daemon, each pool's creation
+/// and import, and the ARC's floor of the whole.
+fn zfs(config: &Config, image: &Image) -> Contribution {
+    let pools = config.pools.len();
+    Contribution {
+        kept: (pools > 0).then_some(ARC_FLOOR),
+        ..measured(image, [(&ZED, usize::from(pools > 0)), (&POOL, pools)])
     }
 }
 
@@ -590,31 +1146,57 @@ fn plane(config: &Config) -> Level {
     }
 }
 
-/// The memory k3s needs on a member at its least, beside the system's
-/// ([`TO_RUN_IN`]): its unit's highest peak measured, 669 MiB, and a
-/// quarter of a gibibyte beside it, in quarters of a gibibyte (measurement
-/// 0136).
-pub const CLUSTER_MEMORY: u64 = 1 << 30;
+/// k3s on a member of a site's cluster -- k3s itself, before anyone's
+/// applications: its control plane and etcd, no pod running, at the
+/// founder's first start, the highest unit peak of a cluster of three
+/// `atomos test` boots (measurement 0136).
+pub const K3S: Measured = Measured {
+    name: "k3s",
+    units: &["k3s.service"],
+    held: 701_128_704,
+    counted: Counted::Once,
+    exact: 0,
+    uki: false,
+    peaks: Peaks::Running,
+};
 
-/// What a member of a site's cluster needs for k3s (measurement 0136):
-/// [`CLUSTER_MEMORY`] and two processors at the least, twice each
-/// recommended; nothing for any other machine.
-fn containers(config: &Config, _: &Image) -> Contribution {
+/// The memory recommended for k3s on a member, for the workloads a cluster
+/// runs beside k3s itself, which no measurement has read yet (measurement
+/// 0136, open until M5.9): two gibibytes.
+pub const CLUSTER_RECOMMENDED: u64 = 2 << 30;
+
+/// What a member of a site's cluster needs for k3s: its measured memory
+/// ([`K3S`]) and two processors, k3s's own least for a server, at the
+/// least; [`CLUSTER_RECOMMENDED`] and four processors recommended
+/// (measurement 0136); nothing for any other machine.
+fn containers(config: &Config, image: &Image) -> Contribution {
     if config.cluster.is_none() {
         return Contribution::default();
     }
-    Contribution {
-        minimum: Level {
-            memory: CLUSTER_MEMORY,
-            cores: 2,
-            ..Level::default()
-        },
-        recommended: Level {
-            memory: 2 * CLUSTER_MEMORY,
-            cores: 4,
-            ..Level::default()
-        },
-    }
+    let mut contribution = measured(image, [(&K3S, 1)]);
+    contribution.minimum.cores = 2;
+    contribution.recommended = Level {
+        memory: CLUSTER_RECOMMENDED,
+        cores: 4,
+        ..Level::default()
+    };
+    contribution
+}
+
+/// The journal on every machine, the keyring where a vault opens at boot,
+/// the updater where a project publishes versions, and a push where
+/// administrators push them.
+fn journal_vault_and_updater(config: &Config, image: &Image) -> Contribution {
+    measured(
+        image,
+        [
+            (&JOURNAL, 1),
+            (&KEYRING, usize::from(config.vault.is_some())),
+            (&UPDATER, usize::from(config.published.is_some())),
+            (&PUSHES, usize::from(config.receives_pushes())),
+            (&SLOT_WRITTEN, usize::from(config.receives_pushes())),
+        ],
+    )
 }
 
 /// What a part not built yet contributes: nothing.
@@ -627,7 +1209,7 @@ mod tests {
     use atomos_hardware::capability::Capability;
     use atomos_hardware::level::BASELINE;
 
-    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented, memory};
+    use super::{BOOT_DISK, CONTRIBUTORS, GENERATED, Image, derived, documented};
     use crate::schema::Config;
 
     const MIB: u64 = 1 << 20;
@@ -648,13 +1230,32 @@ mod tests {
         }
     }
 
+    /// The memory the minimum of `config` needs before it is asked for in
+    /// quarters of a gibibyte: every contributor's, as [`derived`] joins
+    /// them.
+    fn needs(config: &Config) -> u64 {
+        super::needed(config, &image()).0.memory
+    }
+
+    /// What every machine needs of memory, of an image of [`image`]: 300
+    /// MiB of boot image and the rest of the machine, and the journal and
+    /// nftables, which every machine runs.
+    fn every_machine() -> u64 {
+        300 * MIB + super::THE_REST.share(1) + super::JOURNAL.share(1) + super::NFTABLES.share(1)
+    }
+
     #[test]
     fn a_bare_machine_needs_what_every_image_needs() {
         let bare = derived(&config(""), &image());
-        // 300 MiB of boot image and a gibibyte, in quarters of a gibibyte.
+        // Technique: oracle -- the boot image three times, the rest of the
+        // machine and the two parts every machine runs, in quarters of a
+        // gibibyte; nothing counted twice.
         assert_eq!(bare.minimum.boot, 300 * MIB);
-        assert_eq!(bare.minimum.memory, 1536 * MIB);
-        assert_eq!(bare.minimum.memory, memory(100 * MIB));
+        assert_eq!(needs(&config("")), every_machine());
+        assert_eq!(
+            bare.minimum.memory,
+            every_machine().div_ceil(256 * MIB) * (256 * MIB)
+        );
         assert_eq!(bare.minimum.cores, 1);
         assert_eq!(
             bare.minimum.capabilities,
@@ -671,6 +1272,303 @@ mod tests {
         assert_eq!(bare.recommended, bare.minimum);
         assert_eq!(bare.minimum.disks, [BOOT_DISK]);
         assert_eq!(bare.minimum.ports, 0);
+    }
+
+    /// A gateway's project of two networks it hands addresses out on and
+    /// one it serves without, behind a way out, with a resolver: its
+    /// machine's file's `more` after its networks.
+    fn gateway(more: &str) -> Config {
+        crate::recommended::on(
+            "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
+             - name: private\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+             192.168.10.100-192.168.10.200\n  - name: dmz\n    range: 172.16.20.0/24\n    vlan: \
+             20\n  - name: voice\n    range: 10.30.0.0/24\n    vlan: 30\n    dhcp: \
+             10.30.0.100-10.30.0.150\n",
+            &format!(
+                "networks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    tagged: \
+                 false\n  - network: private\n    role: provider\n    socket: \
+                 pci-0000:00:11.0\n    tagged: false\n  - network: dmz\n    role: provider\n    \
+                 socket: pci-0000:00:12.0\n    tagged: false\n  - network: voice\n    role: \
+                 provider\n    socket: pci-0000:00:11.0\n    tagged: true\ndns:\n  upstream: \
+                 [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n{more}"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    #[test]
+    fn a_gateway_needs_the_services_of_its_networks_and_its_packet_filter_beside_every_part() {
+        // Requirement: makeshift C1-08 -- every built part counts by its
+        // measured memory, in the minimum derived, once. Technique:
+        // partition over machines that serve networks, hand addresses out
+        // and fetch feeds and that do not; oracle: measurement 0240's
+        // numbers, summed by hand.
+        let gateway = gateway("");
+        assert_eq!(crate::ingress::attachments(&gateway).len(), 4);
+        assert!(crate::threats::fetched(&gateway).is_some());
+        assert!(gateway.published.is_none());
+        assert_eq!(
+            needs(&gateway),
+            every_machine()
+                + super::UNBOUND.share(1)
+                + super::KEA.share(2)
+                + super::LEASE_NAMES.share(1)
+                + super::INGRESS.share(1)
+                + super::INGRESS_ATTACHED.share(4)
+                + super::INGRESS_CLIENTS.share(1)
+                + super::FEEDS.share(1)
+                + super::KEYRING.share(1)
+        );
+        // Networks it hands no address out on, nor serves: attached to
+        // each, no DHCP limited, no feed fetched, no resolver of its own.
+        let quiet = crate::recommended::on(
+            "networks:\n  - name: wan\n    internet: outbound\n  - name: lan\n    internet: \
+             none\n",
+            "networks:\n  - network: wan\n    address: dhcp\n    socket: pci-0000:01:00.0\n    \
+             tagged: false\n  - network: lan\n    socket: pci-0000:02:00.0\n    tagged: false\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(crate::threats::fetched(&quiet).is_none());
+        assert_eq!(
+            needs(&quiet),
+            every_machine() + super::INGRESS.share(1) + super::INGRESS_ATTACHED.share(2)
+        );
+    }
+
+    /// A machine of two pools, one of them encrypted, and the vault that
+    /// keeps its key.
+    fn pooled() -> Config {
+        config(
+            "pools:\n  - name: tank\n    disks: 3\n    encrypted: true\n    datasets:\n      - \
+             name: srv\n        path: /srv\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+             datasets:\n      - name: more\n        path: /more\nvault:\n  unlock: passphrase\n",
+        )
+    }
+
+    /// What a machine of [`pooled`] needs but its pools: every machine's,
+    /// and the keyring's.
+    fn vaulted() -> u64 {
+        every_machine() + super::KEYRING.share(1)
+    }
+
+    #[test]
+    fn zfs_counts_on_a_machine_with_a_pool_its_daemon_each_pool_and_the_arc_s_floor() {
+        // Technique: partition over machines with pools and without;
+        // oracle: measurement 0240's numbers and OpenZFS's `arc_c_min`.
+        let pooled = pooled();
+        let zfs = super::zfs(&pooled, &image());
+        assert_eq!(zfs.kept, Some(super::ARC_FLOOR));
+        assert_eq!(
+            super::zfs(&config(""), &image()),
+            super::Contribution::default()
+        );
+        // The floor of the whole: what leaves the rest once a 32nd of it,
+        // and 32 MiB at the least, is kept.
+        let arc = [super::ARC_FLOOR];
+        assert_eq!(super::whole(&arc, 992 * MIB), GIB);
+        assert_eq!(super::whole(&arc, 31 * MIB), 63 * MIB);
+        assert_eq!(super::whole(&arc, 0), 32 * MIB);
+        assert_eq!(super::whole(&[], 5 * MIB), 5 * MIB);
+        // A share that keeps the whole, or shares that keep more than it,
+        // leave nothing: no whole is enough, and the most there is says so.
+        let all = super::Kept {
+            parts: std::num::NonZeroU64::MIN,
+            least: 0,
+        };
+        assert_eq!(super::whole(&[all], 1), u64::MAX);
+        assert_eq!(super::whole(&[all, all], 1), u64::MAX);
+        // The whole the machine needs: what everything else adds, its event
+        // daemon and each pool's among it, and the ARC's floor of it.
+        assert_eq!(
+            needs(&pooled),
+            super::whole(&arc, vaulted() + super::ZED.share(1) + super::POOL.share(2))
+        );
+    }
+
+    /// A machine with a vault, of a project that publishes versions for it.
+    fn vaulted_and_published() -> Config {
+        let mut published = pooled();
+        published.published = Some(crate::schema::update::Published {
+            project: "office".to_owned(),
+            at: crate::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
+        });
+        published
+    }
+
+    #[test]
+    fn the_keyring_counts_where_a_vault_opens_the_updater_where_published_a_push_where_pushed() {
+        // Technique: partition over the vault, a project publishing and
+        // administrators pushing; oracle: measurement 0240's numbers, the
+        // key derivation's cost, and the phases a part peaks in alone.
+        let arc = [super::ARC_FLOOR];
+        let pools = super::ZED.share(1) + super::POOL.share(2);
+        let mut unvaulted = pooled();
+        unvaulted.vault = None;
+        unvaulted.pools.clear();
+        assert_eq!(needs(&unvaulted), every_machine());
+        let published = vaulted_and_published();
+        assert!(!published.receives_pushes());
+        assert_eq!(
+            needs(&published),
+            super::whole(&arc, vaulted() + pools + super::UPDATER.share(1))
+        );
+        // Pushed to: a push and the writer of a slot, which peak after the
+        // start, never while the keyring derives its key -- the more of the
+        // two phases is needed, not both; the writer with the UKI it holds
+        // whole.
+        let mut pushed = vaulted_and_published();
+        pushed.updates =
+            crate::project::machine("gw.atomos.yaml", "updates: { reachable_from: [lan] }\n")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .updates;
+        assert!(pushed.receives_pushes());
+        let push = super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1) + image().uki;
+        assert_eq!(
+            needs(&pushed),
+            super::whole(
+                &arc,
+                every_machine()
+                    + pools
+                    + super::UPDATER.share(1)
+                    + super::KEYRING.share(1).max(push)
+            )
+        );
+        // The key derivation's memory is counted as it is, the rest of the
+        // keyring's with a quarter to spare.
+        let measured = super::KEYRING.held - 128 * MIB;
+        assert_eq!(
+            super::KEYRING.share(1) - 128 * MIB,
+            (measured + measured.div_ceil(4)).div_ceil(MIB) * MIB
+        );
+    }
+
+    #[test]
+    fn a_part_of_a_phase_of_its_own_adds_to_that_phase_alone() {
+        // Technique: equivalence classes of `Peaks`; oracle: the shares,
+        // placed by hand.
+        let image = super::Image {
+            uki: 40 * MIB,
+            ..image()
+        };
+        let contribution = super::measured(
+            &image,
+            [
+                (&super::JOURNAL, 1),
+                (&super::KEYRING, 1),
+                (&super::PUSHES, 1),
+                (&super::SLOT_WRITTEN, 1),
+            ],
+        );
+        assert_eq!(contribution.minimum.memory, super::JOURNAL.share(1));
+        assert_eq!(
+            contribution.phases,
+            std::collections::BTreeMap::from([
+                (super::Phase::Start, super::KEYRING.share(1)),
+                (
+                    super::Phase::Push,
+                    // The writer holds the UKI whole beside its share.
+                    super::PUSHES.share(1) + super::SLOT_WRITTEN.share(1) + 40 * MIB
+                ),
+            ])
+        );
+        // A part a machine does not run adds nothing, to no phase.
+        assert_eq!(
+            super::measured(&image, [(&super::KEYRING, 0)]).phases,
+            std::collections::BTreeMap::from([(super::Phase::Start, 0)])
+        );
+    }
+
+    #[test]
+    fn every_measured_part_holds_what_its_measurement_records() {
+        // The number and its record are one: each part's peak is the one
+        // measurement 0240's table gives it, in bytes.
+        let record = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../docs/measurements/0240-the-memory-each-built-part-holds.md"),
+        )
+        .expect("measurement 0240");
+        for part in super::MEASURED {
+            let row = record
+                .lines()
+                .find(|line| line.starts_with(&format!("| {} |", part.name)))
+                .unwrap_or_else(|| panic!("measurement 0240 has no row of {}", part.name));
+            let held: String = row
+                .split('|')
+                .nth(3)
+                .unwrap_or_default()
+                .chars()
+                .filter(char::is_ascii_digit)
+                .collect();
+            assert_eq!(held, part.held.to_string(), "{}: {row}", part.name);
+        }
+    }
+
+    #[test]
+    fn a_share_is_what_was_held_with_a_quarter_to_spare_in_mebibytes_for_each_counted() {
+        // Technique: boundary values around a quarter crossing a whole
+        // mebibyte; oracle: measurement 0193's margin, computed by hand.
+        let part = super::Measured {
+            name: "a part",
+            units: &["a.service"],
+            held: 2 * 4 * MIB,
+            counted: super::Counted::Each {
+                unit: "a@",
+                measured: std::num::NonZeroU32::MIN.saturating_add(1),
+            },
+            exact: 0,
+            uki: false,
+            peaks: super::Peaks::Running,
+        };
+        // 4 MiB each, 5 with a quarter.
+        assert_eq!(part.share(1), 5 * MIB);
+        assert_eq!(part.share(3), 15 * MIB);
+        assert_eq!(part.share(0), 0);
+        // Counted once, or its units in turn: 8 MiB, 10 with a quarter.
+        for counted in [super::Counted::Once, super::Counted::InTurn] {
+            assert_eq!(super::Measured { counted, ..part }.share(1), 10 * MIB);
+        }
+        let once = super::Measured {
+            counted: super::Counted::Once,
+            ..part
+        };
+        // 0.8 MiB is a mebibyte with a quarter; a byte more is two.
+        let fifths = 4 * MIB / 5;
+        assert_eq!(
+            super::Measured {
+                held: fifths,
+                ..once
+            }
+            .share(1),
+            MIB
+        );
+        assert_eq!(
+            super::Measured {
+                held: fifths + 1,
+                ..once
+            }
+            .share(1),
+            2 * MIB
+        );
+        // What is exact is counted as it is.
+        let exact = super::Measured {
+            held: 100 * MIB + 4 * MIB,
+            exact: 100 * MIB,
+            ..once
+        };
+        assert_eq!(exact.share(1), 105 * MIB);
+        // The UKI a part holds whole is the image's own, for each it is
+        // counted for; no other part counts it.
+        let holding = super::Measured { uki: true, ..exact };
+        assert_eq!(
+            holding.share_with(2, 40 * MIB),
+            2 * 105 * MIB + 2 * 40 * MIB
+        );
+        assert_eq!(exact.share_with(2, 40 * MIB), 2 * 105 * MIB);
+        // Nothing held at all is nothing.
+        assert_eq!(super::Measured { held: 0, ..once }.share(1), 0);
     }
 
     #[test]
@@ -752,12 +1650,15 @@ mod tests {
             ports: Vec::new(),
         };
         // Short of memory: refused, whatever is acknowledged.
-        let short = judged(&needs, &machine(GIB));
+        let short = judged(&needs, &machine(256 * MIB));
         let refused = super::held(&super::acknowledged(&config("")), &short).expect_err("refused");
         assert_eq!(
             refused.to_string(),
-            "the machine falls short of what the image needs at the minimum -- memory: 1536 MiB \
-             at the minimum, and the machine has 1024 MiB -- and it would not run there"
+            format!(
+                "the machine falls short of what the image needs at the minimum -- memory: {} \
+                 MiB at the minimum, and the machine has 256 MiB -- and it would not run there",
+                needs.minimum.memory >> 20
+            )
         );
         // Fewer processors than recommended: held, on any machine, until
         // acknowledged -- the risk analysis never makes it a warning that
@@ -832,13 +1733,19 @@ mod tests {
     }
 
     #[test]
-    fn a_part_not_built_or_not_measured_yet_names_its_row_and_contributes_nothing() {
+    fn a_part_not_built_yet_names_an_open_row_of_the_roadmap_and_contributes_nothing() {
+        // Requirement: makeshift C1-08 -- every part atomos builds counts by
+        // its need, and what waits waits for a part on a live row.
+        // Technique: oracle; the roadmap as it is written.
+        let roadmap = std::fs::read_to_string(
+            std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/planning/roadmap.md"),
+        )
+        .expect("docs/planning/roadmap.md");
         let bare = config("");
         for contributor in CONTRIBUTORS {
             assert!(!contributor.basis.is_empty(), "{}", contributor.name);
-            if let super::Waits::Measurement(row) | super::Waits::Building(row) = contributor.waits
-            {
-                assert!(row.starts_with('M'), "{row}");
+            if let super::Waits::Building(row) = contributor.waits {
+                assert_eq!(live(&roadmap, row), Ok(()), "{}", contributor.name);
                 assert_eq!(
                     (contributor.contributes)(&bare, &image()),
                     super::Contribution::default(),
@@ -965,6 +1872,129 @@ mod tests {
         .expect_err("the large disk is not on NVMe");
         let beside = atomos_error::said(&beside);
         assert!(beside.contains("NVMe"), "{beside}");
+    }
+
+    /// Whether `row` is open in `roadmap`: a row of its tables not done --
+    /// its part built -- not marked dropped, superseded or replaced in its
+    /// text, under a milestone not dropped as a whole, and not named gone in
+    /// its table of what was dropped or changed -- or why not.
+    fn live(roadmap: &str, row: &str) -> Result<(), String> {
+        let mut milestone = "";
+        let mut found = None;
+        let mut gone = false;
+        for line in roadmap.lines() {
+            if let Some(heading) = line.strip_prefix("## ") {
+                milestone = heading;
+                gone = heading == "Dropped or changed";
+                continue;
+            }
+            let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+            if gone {
+                let named = cells.get(1).is_some_and(|what| {
+                    what.split(|c: char| !(c.is_ascii_alphanumeric() || c == '.'))
+                        .any(|word| word == row)
+                });
+                let status = cells.get(2).copied().unwrap_or_default();
+                if named
+                    && [
+                        "dropped",
+                        "never",
+                        "not taken",
+                        "not built",
+                        "withdrawn",
+                        "superseded",
+                        "replaced",
+                        "merged into",
+                    ]
+                    .iter()
+                    .any(|word| status.starts_with(word))
+                {
+                    return Err(format!(
+                        "{row} is {status}, in the table of what was dropped"
+                    ));
+                }
+            } else if cells.get(1) == Some(&row) {
+                found = Some((milestone, line));
+            }
+        }
+        let (milestone, line) = found.ok_or_else(|| format!("{row} is no row of the roadmap"))?;
+        if milestone.contains("(dropped") {
+            return Err(format!(
+                "{row} is of a milestone dropped as a whole: {milestone}"
+            ));
+        }
+        if let Some(marked) = ["**Dropped", "**Superseded", "**Replaced"]
+            .iter()
+            .find(|marked| line.contains(*marked))
+        {
+            return Err(format!(
+                "{row} is {} in its own text",
+                marked.trim_start_matches('*').to_lowercase()
+            ));
+        }
+        // The columns from the end: its days, how much is done, its source;
+        // a row's text may hold a `|` of its own.
+        let cells: Vec<&str> = line.split('|').map(str::trim).collect();
+        let done = cells
+            .len()
+            .checked_sub(3)
+            .and_then(|at| cells.get(at))
+            .and_then(|done| done.parse::<u32>().ok())
+            .ok_or_else(|| format!("{row} says no number done"))?;
+        if done >= 100 {
+            return Err(format!("{row} is done: its part is built"));
+        }
+        Ok(())
+    }
+
+    #[test]
+    fn a_row_is_open_only_where_the_roadmap_keeps_it() {
+        // The breakers of the test above: each way a roadmap drops a row.
+        let roadmap = "## M5 -- Services\n\n| ID | Item | Days | Done | Source |\n\
+                       | --- | --- | --- | --- | --- |\n| M5.1 | k3s, `a \\| b` | 4 | 0 | 0047 |\n\
+                       | M5.10 | Rook/Ceph **Dropped 2026-12-20** (owner) | 3 | 0 | x |\n\
+                       | M5.11 | NFS **Superseded 2026-12-20** (M5.12) | 1 | 0 | x |\n\
+                       | M5.12 | NFS **Replaced 2026-12-21** (M5.13) | 1 | 0 | x |\n\
+                       | M5.13 | NFS | 1 | 100 | x |\n| M5.14 | NFS | 1 | most | x |\n\
+                       | M5.40 | rbd-mirror | 2 | 0 | x |\n| M5.41 | etcd | 2 | 0 | x |\n\
+                       | M5.42 | etcd | 2 | 0 | x |\n\
+                       ## M13 -- Modules as WebAssembly components (dropped 2026-12-23)\n\
+                       | M13.1 | A host | 1 | 0 | x |\n## Dropped or changed\n\n\
+                       | What | Status | Why |\n| --- | --- | --- |\n\
+                       | rbd-mirror (M5.40, M10.20) | dropped | gone |\n\
+                       | an etcd (M5.41) | superseded (M5.42) | one |\n\
+                       | k3s's datastore (M5.1) | changed (M5.2) | etcd |\n";
+        assert_eq!(live(roadmap, "M5.1"), Ok(()));
+        assert_eq!(live(roadmap, "M5.42"), Ok(()));
+        for (row, said) in [
+            ("M5.10", "M5.10 is dropped in its own text"),
+            ("M5.11", "M5.11 is superseded in its own text"),
+            ("M5.12", "M5.12 is replaced in its own text"),
+            ("M5.13", "M5.13 is done: its part is built"),
+            ("M5.14", "M5.14 says no number done"),
+            (
+                "M5.41",
+                "M5.41 is superseded (M5.42), in the table of what was dropped",
+            ),
+        ] {
+            assert_eq!(live(roadmap, row), Err(said.to_owned()));
+        }
+        assert_eq!(
+            live(roadmap, "M5.40"),
+            Err("M5.40 is dropped, in the table of what was dropped".to_owned())
+        );
+        assert_eq!(
+            live(roadmap, "M13.1"),
+            Err(
+                "M13.1 is of a milestone dropped as a whole: M13 -- Modules as WebAssembly \
+                 components (dropped 2026-12-23)"
+                    .to_owned()
+            )
+        );
+        assert_eq!(
+            live(roadmap, "M7.6"),
+            Err("M7.6 is no row of the roadmap".to_owned())
+        );
     }
 
     /// A page with its mark is written again from it on, what is before it
