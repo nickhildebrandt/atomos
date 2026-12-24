@@ -188,6 +188,10 @@ mod service_manager;
 // of them taken (decision 0337).
 #[path = "qemu/from_outside.rs"]
 mod from_outside;
+// atomos on Ubuntu 26.04 LTS: its AppArmor profile lends the user namespace
+// to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
+#[path = "qemu/ubuntu.rs"]
+mod ubuntu;
 
 use std::path::Path;
 
