@@ -2,12 +2,14 @@
 
 //! The minimum version held to a software TPM (decision 0078): the commands
 //! the units run, as `atomos_image::floor` writes them, against swtpm and
-//! `tpm2-tools` -- the counter defined, counted, read and raised to a
-//! target, never lowered by its index taken away and defined again, and an
-//! index of another kind at its handle refused; a TPM out of reach, or one
-//! whose owner hierarchy another system gave a password, named and never
-//! counted a day for; and a counter that another counter ran ahead of,
-//! ahead and locking no update out.
+//! `tpm2-tools` -- the image's, Debian's pinned and laid over the machine's
+//! with the shell and the tools the commands run (decision 0077) -- the
+//! counter defined, counted, read and raised to a target, never lowered by
+//! its index taken away and defined again, and an index of another kind at
+//! its handle refused; a TPM out of reach, or one whose owner hierarchy
+//! another system gave a password, named and never counted a day for; and a
+//! counter that another counter ran ahead of, ahead and locking no update
+//! out.
 
 use std::path::{Path, PathBuf};
 use std::process::{Child, Output};
@@ -55,18 +57,19 @@ impl SoftwareTpm {
         }
     }
 
-    /// `commands` run by `sh`, as the unit runs them, told this TPM.
+    /// `commands` run by the image's `sh`, as the unit runs them, told this
+    /// TPM: every program they start the image's (decision 0077).
     fn ran(&self, commands: &str) -> Output {
-        atomos_testkit::run::command("sh")
+        atomos_testkit::run::pinned("sh")
             .args(["-c", commands])
             .env("TPM2TOOLS_TCTI", &self.device)
             .output()
             .expect("sh runs")
     }
 
-    /// A tool of `tpm2-tools`, told this TPM.
+    /// A tool of the image's `tpm2-tools`, told this TPM.
     fn tool(&self, tool: &str, arguments: &[&str]) -> Output {
-        atomos_testkit::run::command(tool)
+        atomos_testkit::run::pinned(tool)
             .args(arguments)
             .env("TPM2TOOLS_TCTI", &self.device)
             .output()
@@ -126,7 +129,7 @@ fn raised_to(tpm: &SoftwareTpm, left: &Path, target: &str) -> Output {
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_clear, sh, grep, od and tr, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_clear, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
     let (directory, tpm, left) = with_a_software_tpm();
 
@@ -209,7 +212,7 @@ fn the_tpm_s_counter_is_defined_raised_and_never_lowered() {
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_changeauth, sh and grep, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_changeauth, sh and grep, and the mechanism stage runs it"]
 fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     let (_directory, tpm, left) = with_a_software_tpm();
     assert_eq!(read_by(&tpm, &left, 0), Ok(floor::Floor { count: 1 }));
@@ -217,7 +220,7 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
     // The TPM out of reach for every try of a second's patience: recorded
     // as not reached, and nothing counted -- the counter, once reachable
     // again, as it was.
-    let out = atomos_testkit::run::command("sh")
+    let out = atomos_testkit::run::pinned("sh")
         .args(["-c", &floor::read_commands(&left.display().to_string(), 1)])
         .env("TPM2TOOLS_TCTI", "device:/nonexistent/tpmrm0")
         .output()
@@ -274,7 +277,7 @@ fn a_tpm_that_does_not_answer_or_refuses_is_named_and_never_counts_a_day() {
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, sh and grep, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, sh and grep, and the mechanism stage runs it"]
 fn a_counter_another_counter_ran_ahead_of_is_ahead_and_locks_nothing_out() {
     // Decision 0078, "The residual risk": another counter, defined by a
     // process that may open the TPM, counted forty times and taken away.
@@ -372,7 +375,7 @@ fn recorded_as(tpm: &SoftwareTpm, left: &Path, count: u64, replaced: bool) -> Ou
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvundefine, tpm2_nvwrite, tpm2_createpolicy, tpm2_flushcontext, tpm2_pcrextend, sh and grep, and the mechanism stage runs it"]
 fn the_record_of_the_last_version_proven_is_written_under_its_secure_boot_state_alone() {
     // Decision 0094: a TPM whose counters ran ahead -- the case the record
     // exists for -- has none made at atomos's counter's first count, as a
@@ -549,7 +552,7 @@ fn gone_unwritten_foreign_and_unread(
         floor::proven::written(day + 2),
     )
     .expect("left");
-    let out = atomos_testkit::run::command("sh")
+    let out = atomos_testkit::run::pinned("sh")
         .args([
             "-c",
             &floor::proven::record_commands(&left.display().to_string(), 0),
@@ -570,7 +573,7 @@ fn gone_unwritten_foreign_and_unread(
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_readclock, sh and mv, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_readclock, sh and mv, and the mechanism stage runs it"]
 fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them() {
     const BOOT: &str = "5e9a4b0c0d6f4f4e9a554a1c1b0d2e3f";
     // Decision 0097: what the brake's clock unit reads before each writer's
@@ -607,7 +610,7 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
         "the TPM's clock moved on: {then:?} then {now:?}"
     );
     // The TPM out of reach: the boot alone, and the unit never fails.
-    let out = atomos_testkit::run::command("sh")
+    let out = atomos_testkit::run::pinned("sh")
         .args([
             "-c",
             &atomos_brake::clock::sense_commands(&left.display().to_string(), BOOT),
@@ -623,7 +626,7 @@ fn the_brake_s_unit_leaves_the_boot_and_the_tpm_s_clock_as_the_writer_reads_them
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_ledger_s_anchor_is_read_where_begun_begun_when_asked_and_raised_one_count_a_pass() {
     // Decision 0097: the velocity brake's unit's steps on the ledger's
     // anchor and the record of the count it was begun at, as
@@ -772,7 +775,7 @@ fn record_left(left: &Path) -> Option<First> {
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, tpm2_readclock, sh, grep, od and tr, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm and the pinned tpm2_nvreadpublic, tpm2_nvdefine, tpm2_nvread, tpm2_nvincrement, tpm2_nvwrite, tpm2_nvundefine, tpm2_readclock, sh, grep, od and tr, and the mechanism stage runs it"]
 fn the_anchor_s_count_outlives_a_tpm_stopped_without_a_shutdown_and_its_clock_no_reset() {
     // Decision 0097: the counter and the record beside it are no orderly
     // indices, so each count and write is in the TPM's NV memory once its

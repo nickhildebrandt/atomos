@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! systemd's own Varlink client, `varlinkctl`, as the oracle of the
-//! interface: its description valid by systemd's parser, and the program on
+//! systemd's own Varlink client, `varlinkctl` -- the image's, Debian's
+//! pinned (decision 0077) -- as the oracle of the interface: its description valid by systemd's parser, and the program on
 //! its socket answering systemd's client -- its information, its
 //! description, its methods, and a refusal of a call it does not take.
 
@@ -18,14 +18,16 @@ use atomos_testkit::peers::{own_uid, written};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-/// `varlinkctl` with `arguments`: whether it succeeded, and what it
-/// printed and said.
+/// The image's `varlinkctl` with `arguments`: whether it succeeded, and
+/// what it printed and said.
 fn varlinkctl(arguments: &[&str]) -> (bool, String) {
-    let output = Run::new("varlinkctl")
+    let pinned = atomos_testkit::oracle::words("varlinkctl");
+    let output = Run::new(&pinned[0])
+        .args(&pinned[1..])
         .args(arguments)
         .timeout(Timeout::Answer)
         .output()
-        .expect("varlinkctl ran");
+        .expect("unshare ran");
     (
         output.status.success(),
         format!(
@@ -80,7 +82,7 @@ fn callers_of(directory: &Path) -> Roots {
 }
 
 #[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
     let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("data/de.ts13.atomos.Location.varlink");
     let (valid, said) = varlinkctl(&["validate-idl", path.to_str().expect("a path")]);
@@ -88,7 +90,7 @@ fn systemd_s_varlinkctl_finds_the_interface_s_description_valid() {
 }
 
 #[test]
-#[ignore = "an oracle: needs varlinkctl, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned varlinkctl, and the mechanism stage runs it"]
 fn systemd_s_varlinkctl_speaks_with_the_socket() {
     let directory = tempfile::tempdir().expect("a directory");
     let socket = directory.path().join("socket");
