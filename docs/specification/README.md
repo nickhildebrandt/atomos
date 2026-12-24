@@ -1972,6 +1972,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/changed.rs | minor | CONTRIBUTING §5d | the change a stand-in tells, which a test's wait looks again at |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
+| crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
 | crates/atomos-testkit/src/evidence.rs | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
