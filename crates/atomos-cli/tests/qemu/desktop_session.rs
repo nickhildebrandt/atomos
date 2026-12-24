@@ -15,8 +15,9 @@
 //! session as its person finds it under Secure Boot, where every app draws
 //! (M12.1), and its time from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
-//! measurement 0193); and a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242).
+//! measurement 0193); a secret an app keeps that no monitor of the
+//! session bus reads (decision 0242); and the pointer on a virtio GPU's
+//! cursor plane, moved without a frame (decision 0289).
 
 use std::path::Path;
 use std::time::Duration;
@@ -371,6 +372,23 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 /// count measurement 0208's runs started, whose upper bounds come from the
 /// runs taken together).
 const SERVED_MACHINES: usize = 36;
+
+#[test]
+fn on_a_gpu_with_a_cursor_plane_the_pointer_moves_without_a_frame() {
+    // Decision 0289, on a virtio GPU (`virtio-vga`), whose cursor plane the
+    // image's own kernel drives: the pointer moved over the bare background
+    // changes no picture of the screen -- the plane is on none, a frame
+    // would be -- and moved across a window, which gives it images of its
+    // own; the compositor, stopped and waited for until it ended, counts
+    // the moves it showed on the plane and never gave the plane up. The
+    // laptop's i915 is stage 3's (measurement 0200).
+    let at = workspace();
+    let (mut machine, port, key) = a_desktop_machine_showing(&at, Display::VirtioVga);
+    acceptance::pointer::the_pointer_moves_on_its_plane(&machine, port, &key);
+    machine
+        .power_off(Timeout::Boot.duration())
+        .unwrap_or_else(|why| panic!("{why}"));
+}
 
 /// The most the host's processors may have been wanted, in per cent of the
 /// ten seconds before a boot's time is read -- the kernel's `some` pressure,

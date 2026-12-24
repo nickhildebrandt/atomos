@@ -11,7 +11,11 @@
 //! which the harness keeps in its `data/records.jsonl` (§5d rules 4 and
 //! 7). A trend row is a record with
 //! what the driver knows of the run: when, on which machine, in which boot
-//! of which image, by which version of the harness.
+//! of which image, by which version of the harness, and what drew the
+//! machine's frames ([`renderer`]). A claim that judges what a GPU draws is
+//! judged by that too ([`judged`]): drawn in software it fails, and where
+//! nothing says what drew it, a figure it measured is invalid -- never
+//! taken for a GPU's.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -207,6 +211,11 @@ pub struct Row {
     pub harness: Option<String>,
     /// The status the harness's program ended with; none for the reboot.
     pub status: Option<i32>,
+    /// What drew the machine's frames in that boot, as the session's
+    /// compositor last said it ([`renderer`]): the renderer and its node,
+    /// `, on the GPU` or `, in software`; [`UNKNOWN`] where it said nothing
+    /// that names one.
+    pub renderer: String,
     /// The record.
     pub record: Record,
 }
@@ -220,6 +229,106 @@ impl Row {
         line.push('\n');
         line
     }
+}
+
+/// A row's renderer where nothing in its boot named one.
+pub const UNKNOWN: &str = "unknown";
+
+/// The systemd unit the session's compositor runs in, whose journal holds
+/// the line that names its renderer.
+pub const SESSION_UNIT: &str = "atomos-desktop.service";
+
+/// What the compositor's line naming its renderer begins with
+/// (`atomos_compositor::kms`'s `DRAWS_WITH`, written again here: the driver
+/// links nothing of the product).
+const DRAWS_WITH: &str = "draws with ";
+
+/// How that line ends, after the renderer and its node, for a GPU's own
+/// driver.
+const ON_THE_GPU: &str = ", on the GPU";
+
+/// How it goes on for a software rasteriser, before why that is a warning.
+const IN_SOFTWARE: &str = ", in software";
+
+/// The claims that judge what a GPU draws: a pointer's and a touchpad's way
+/// to the screen (decision 0289), whose budget is a GPU's frame.
+pub const ON_A_GPU: [&str; 2] = ["pointer-latency", "touchpad-latency"];
+
+/// What drew a machine's frames, as a row's renderer says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Drawn {
+    /// A GPU's own driver.
+    OnTheGpu,
+    /// One of Mesa's software rasterisers.
+    InSoftware,
+    /// Nothing says.
+    Unknown,
+}
+
+/// The renderer the session's compositor last named in `journal`, its
+/// unit's lines of one boot: the last line that begins with the
+/// compositor's words, up to and with how it drew -- `softpipe on
+/// /dev/dri/card1, in software` -- and [`UNKNOWN`] where no line names one
+/// in those words. Nothing is guessed: a line of any other form names none.
+#[must_use]
+pub fn renderer(journal: &str) -> String {
+    journal
+        .lines()
+        .rev()
+        .find_map(|line| line.trim_end().strip_prefix(DRAWS_WITH))
+        .and_then(|named| {
+            if named.ends_with(ON_THE_GPU) {
+                Some(named)
+            } else {
+                named
+                    .find(&format!("{IN_SOFTWARE}:"))
+                    .map(|at| &named[..at + IN_SOFTWARE.len()])
+            }
+        })
+        .map_or_else(|| UNKNOWN.to_owned(), str::to_owned)
+}
+
+/// What drew the frames, by a row's `renderer`.
+#[must_use]
+pub fn drawn(renderer: &str) -> Drawn {
+    if renderer.ends_with(ON_THE_GPU) {
+        Drawn::OnTheGpu
+    } else if renderer.ends_with(IN_SOFTWARE) {
+        Drawn::InSoftware
+    } else {
+        Drawn::Unknown
+    }
+}
+
+/// `record` judged by what drew the frames, its row's `renderer`: a claim
+/// [`ON_A_GPU`] drawn in software fails -- its figure is a software
+/// rasteriser's, which no GPU's budget judges -- unless it was unmet, and
+/// one whose renderer is unknown has a figure it held or recorded made
+/// invalid, to be run again where the compositor names its renderer. Every
+/// other record is as the harness wrote it.
+#[must_use]
+pub fn judged(mut record: Record, renderer: &str) -> Record {
+    if !ON_A_GPU.contains(&record.claim.as_str()) {
+        return record;
+    }
+    match (drawn(renderer), record.verdict) {
+        (Drawn::InSoftware, Verdict::Held | Verdict::Recorded | Verdict::Invalid) => {
+            record.verdict = Verdict::Failed;
+            record.evidence.push(format!(
+                "the frames were drawn with {renderer}: the claim judges a GPU's, and fails"
+            ));
+        }
+        (Drawn::Unknown, Verdict::Held | Verdict::Recorded) => {
+            record.verdict = Verdict::Invalid;
+            record.evidence.push(
+                "the session's compositor named no renderer in this boot: the figure is not known \
+                 to be a GPU's, and is to be measured again where it names one"
+                    .to_owned(),
+            );
+        }
+        _ => {}
+    }
+    record
 }
 
 /// `row` appended to the trend file `path`, its directory made where it is
@@ -295,7 +404,10 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{Error, Record, Row, Unit, Verdict, append, read, trend, utc};
+    use super::{
+        Drawn, Error, Record, Row, UNKNOWN, Unit, Verdict, append, drawn, judged, read, renderer,
+        trend, utc,
+    };
 
     /// The records the harness wrote on the test laptop, one of each verdict, a
     /// line each.
@@ -389,6 +501,136 @@ mod tests {
         assert_eq!(record.measured(), "tries-done 1 count");
     }
 
+    /// The compositor's line for a GPU's driver and for a software
+    /// rasteriser (`atomos_compositor::kms`'s `drawn_with`).
+    const GPU: &str =
+        "draws with Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU";
+    const SOFTWARE: &str =
+        "draws with softpipe on /dev/dri/card1, in software: every frame costs the processor";
+
+    /// Verifies: a row names what drew the frames, never a guess.
+    /// Technique: equivalence classes of the session's lines -- a GPU's
+    /// driver, a software rasteriser, the last of several, a line of
+    /// another form after a known one, none; oracle: the compositor's own
+    /// words, or `unknown`.
+    #[test]
+    fn the_renderer_is_the_compositor_s_last_word_or_unknown() {
+        assert_eq!(
+            renderer(&format!("serving wayland-1\n{GPU}\n")),
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+        );
+        assert_eq!(
+            renderer(&format!("{SOFTWARE}\n")),
+            "softpipe on /dev/dri/card1, in software"
+        );
+        assert_eq!(
+            renderer(&format!("{SOFTWARE}\n{GPU}\nsomething else\n")),
+            "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+        );
+        assert_eq!(
+            renderer(&format!("{GPU}\ndraws with softpipe on /dev/dri/card1\n")),
+            UNKNOWN
+        );
+        assert_eq!(
+            renderer("draws with softpipe on /dev/dri/card1, in software"),
+            UNKNOWN
+        );
+        assert_eq!(renderer(""), UNKNOWN);
+        assert_eq!(drawn(&renderer(GPU)), Drawn::OnTheGpu);
+        assert_eq!(drawn(&renderer(SOFTWARE)), Drawn::InSoftware);
+        assert_eq!(drawn(UNKNOWN), Drawn::Unknown);
+    }
+
+    /// Verifies: a claim that judges a GPU's frames is judged by what drew
+    /// them. Technique: decision table -- each verdict of each kind of
+    /// claim against each renderer; oracle: software fails what was not
+    /// unmet, unknown makes a held or recorded figure invalid, a GPU and
+    /// every other claim leave the record as the harness wrote it.
+    #[test]
+    fn a_claim_on_a_gpu_fails_in_software_and_is_invalid_where_its_renderer_is_unknown() {
+        let gpu = renderer(GPU);
+        let software = renderer(SOFTWARE);
+        let record = |claim: &str, verdict| Record {
+            claim: claim.to_owned(),
+            requirements: vec!["0289".to_owned()],
+            verdict,
+            measures: Vec::new(),
+            evidence: vec!["measured".to_owned()],
+        };
+        for (claim, drew, verdict, expected) in [
+            (
+                "pointer-latency",
+                gpu.as_str(),
+                Verdict::Held,
+                Verdict::Held,
+            ),
+            (
+                "pointer-latency",
+                gpu.as_str(),
+                Verdict::Failed,
+                Verdict::Failed,
+            ),
+            (
+                "pointer-latency",
+                software.as_str(),
+                Verdict::Held,
+                Verdict::Failed,
+            ),
+            (
+                "touchpad-latency",
+                software.as_str(),
+                Verdict::Recorded,
+                Verdict::Failed,
+            ),
+            (
+                "touchpad-latency",
+                software.as_str(),
+                Verdict::Invalid,
+                Verdict::Failed,
+            ),
+            (
+                "touchpad-latency",
+                software.as_str(),
+                Verdict::Unmet,
+                Verdict::Unmet,
+            ),
+            (
+                "pointer-latency",
+                software.as_str(),
+                Verdict::Failed,
+                Verdict::Failed,
+            ),
+            ("pointer-latency", UNKNOWN, Verdict::Held, Verdict::Invalid),
+            (
+                "touchpad-latency",
+                UNKNOWN,
+                Verdict::Recorded,
+                Verdict::Invalid,
+            ),
+            ("pointer-latency", UNKNOWN, Verdict::Failed, Verdict::Failed),
+            ("pointer-latency", UNKNOWN, Verdict::Unmet, Verdict::Unmet),
+            ("camera", software.as_str(), Verdict::Held, Verdict::Held),
+            ("power", UNKNOWN, Verdict::Recorded, Verdict::Recorded),
+        ] {
+            let judged = judged(record(claim, verdict), drew);
+            assert_eq!(
+                judged.verdict, expected,
+                "{claim} {verdict:?} drawn with {drew}"
+            );
+            let said = judged.evidence.join(" ");
+            if expected == verdict {
+                assert_eq!(judged.evidence, ["measured"], "{claim} {verdict:?} {drew}");
+            } else if drew == UNKNOWN {
+                assert!(said.contains("named no renderer"), "{said}");
+            } else {
+                assert!(
+                    said.contains("drawn with softpipe on /dev/dri/card1, in software"),
+                    "{said}"
+                );
+            }
+        }
+    }
+
     fn row() -> Row {
         Row {
             time: utc(1_797_914_383),
@@ -397,6 +639,8 @@ mod tests {
             image: Some("5ad98194".to_owned()),
             harness: None,
             status: Some(0),
+            renderer: "Mesa Intel(R) Graphics (ADL GT2) on /dev/dri/renderD128, on the GPU"
+                .to_owned(),
             record: read(WRITTEN.lines().next().expect("a line")).expect("read"),
         }
     }

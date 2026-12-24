@@ -777,6 +777,98 @@ pub fn close_buffer(card: impl AsFd, handle: u32) -> Result<(), Errno> {
     raw::drm::gem_close(card.as_fd(), handle)
 }
 
+/// A capability of a DRM device, as [`get_capability`] asks it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Capability {
+    /// `DRM_CAP_CURSOR_WIDTH`: the width, in pixels, of the buffers the
+    /// device's cursor planes take -- the size Mutter's and wlroots's cursor
+    /// buffers are made at; 64 where the driver names none.
+    CursorWidth,
+    /// `DRM_CAP_CURSOR_HEIGHT`: their height, as [`Capability::CursorWidth`].
+    CursorHeight,
+}
+
+impl Capability {
+    /// The number `drm.h` defines it as.
+    const fn number(self) -> u64 {
+        match self {
+            Self::CursorWidth => 0x8,
+            Self::CursorHeight => 0x9,
+        }
+    }
+}
+
+/// `DRM_IOCTL_GET_CAP`: the value of the device's `capability`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for a capability it does not
+/// know.
+pub fn get_capability(card: impl AsFd, capability: Capability) -> Result<u64, Errno> {
+    let card = card.as_fd();
+    capability_of(capability, |request| raw::drm::get_cap(card, request))
+}
+
+/// The value `ask` answers of `capability`: the request made of it, and the
+/// value the kernel wrote into it.
+fn capability_of(
+    capability: Capability,
+    ask: impl FnOnce(&mut raw::drm::GetCap) -> Result<(), Errno>,
+) -> Result<u64, Errno> {
+    let mut request = raw::drm::GetCap {
+        capability: capability.number(),
+        value: 0,
+    };
+    ask(&mut request)?;
+    Ok(request.value)
+}
+
+/// A CRTC's most recent vertical blank, as [`crtc_sequence`] answers it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Blank {
+    /// Its number, counted by the kernel for the CRTC.
+    pub sequence: u64,
+    /// When its first pixel went out -- the end of the blank, which is
+    /// when a page flip's event says its frame was shown --, in
+    /// nanoseconds of `CLOCK_MONOTONIC`.
+    pub time_ns: i64,
+    /// Whether the CRTC drives its monitor.
+    pub active: bool,
+}
+
+/// `DRM_IOCTL_CRTC_GET_SEQUENCE`: the most recent vertical blank of
+/// `crtc`, which a commit is timed by: the next ones follow it every
+/// refresh. The kernel turns the CRTC's blank interrupts on for the asking
+/// where they were off, and reads the blank from the hardware.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for no CRTC of that ID, or a
+/// driver that counts no blanks; [`Errno::OPNOTSUPP`] for a device without
+/// mode setting.
+pub fn crtc_sequence(card: impl AsFd, crtc: CrtcId) -> Result<Blank, Errno> {
+    let card = card.as_fd();
+    blank_of(crtc, |request| raw::drm::crtc_get_sequence(card, request))
+}
+
+/// The blank `ask` answers of `crtc`: the request made of it, and what the
+/// kernel wrote into it.
+fn blank_of(
+    crtc: CrtcId,
+    ask: impl FnOnce(&mut raw::drm::CrtcGetSequence) -> Result<(), Errno>,
+) -> Result<Blank, Errno> {
+    let mut request = raw::drm::CrtcGetSequence {
+        crtc_id: crtc.0,
+        ..raw::drm::CrtcGetSequence::default()
+    };
+    ask(&mut request)?;
+    Ok(Blank {
+        sequence: request.sequence,
+        time_ns: request.sequence_ns,
+        active: request.active != 0,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
@@ -922,6 +1014,7 @@ mod tests {
             PropertyEnum, REMOVE_FRAMEBUFFER, SET_CLIENT_CAP, SetClientCap, VBLANK_EVENT, defined,
             holds, layout, offset_of, read_write, size_of, size_of_val, uncommented, write,
         };
+        use crate::raw::drm::{CRTC_GET_SEQUENCE, CrtcGetSequence, GET_CAP, GetCap};
 
         #[test]
         fn a_mode_is_laid_out_as_the_kernel_s_header_lays_it_out() {
@@ -1213,6 +1306,62 @@ mod tests {
         }
 
         #[test]
+        fn a_capability_and_a_crtc_s_blank_are_laid_out_as_the_kernel_s_header_lays_them_out() {
+            let header = uncommented(EVENTS_HEADER);
+            let ours = fields!(GetCap {
+                "capability": capability,
+                "value": value,
+            });
+            holds(&header, "drm_get_cap", &ours, size_of::<GetCap>());
+            let ours = fields!(CrtcGetSequence {
+                "crtc_id": crtc_id,
+                "active": active,
+                "sequence": sequence,
+                "sequence_ns": sequence_ns,
+            });
+            holds(
+                &header,
+                "drm_crtc_get_sequence",
+                &ours,
+                size_of::<CrtcGetSequence>(),
+            );
+            assert_eq!(
+                defined(&header, "DRM_IOCTL_GET_CAP").trim(),
+                "DRM_IOWR(0x0c, struct drm_get_cap)"
+            );
+            let size = layout(&header, "drm_get_cap").1;
+            assert_eq!(GET_CAP, read_write(0x0c, size));
+            assert_eq!(
+                defined(&header, "DRM_IOCTL_CRTC_GET_SEQUENCE").trim(),
+                "DRM_IOWR(0x3b, struct drm_crtc_get_sequence)"
+            );
+            let size = layout(&header, "drm_crtc_get_sequence").1;
+            assert_eq!(
+                CRTC_GET_SEQUENCE,
+                (3 << 30) | ((size as u64) << 16) | (0x64 << 8) | 0x3b
+            );
+            // The capabilities asked, by the numbers the header defines.
+            for (name, capability) in [
+                (
+                    "DRM_CAP_CURSOR_WIDTH",
+                    super::super::Capability::CursorWidth,
+                ),
+                (
+                    "DRM_CAP_CURSOR_HEIGHT",
+                    super::super::Capability::CursorHeight,
+                ),
+            ] {
+                let defined = defined(&header, name);
+                let number = defined.trim().trim_start_matches("0x");
+                assert_eq!(
+                    u64::from_str_radix(number, 16).ok(),
+                    Some(capability.number()),
+                    "{name}"
+                );
+            }
+        }
+
+        #[test]
         fn the_requests_of_drm_h_are_the_numbers_it_defines() {
             let header = uncommented(EVENTS_HEADER);
             assert_eq!(
@@ -1330,6 +1479,10 @@ mod tests {
                 (
                     "DRM_CLIENT_CAP_ATOMIC",
                     crate::drm::ClientCapability::Atomic,
+                ),
+                (
+                    "DRM_CLIENT_CAP_CURSOR_PLANE_HOTSPOT",
+                    crate::drm::ClientCapability::CursorPlaneHotspot,
                 ),
             ] {
                 assert_eq!(
@@ -1965,6 +2118,9 @@ mod tests {
             get_property, get_resources, import_buffer, imported, remove_framebuffer,
             set_client_capability,
         };
+        use crate::drm::{
+            Blank, Capability, blank_of, capability_of, crtc_sequence, get_capability,
+        };
 
         #[test]
         fn every_request_reaches_the_device_it_is_made_on() {
@@ -2016,6 +2172,65 @@ mod tests {
             );
             assert_eq!(import_buffer(&null, &null).err(), not_a_device);
             assert_eq!(close_buffer(&null, 1).err(), not_a_device);
+            assert_eq!(
+                get_capability(&null, Capability::CursorWidth).err(),
+                not_a_device
+            );
+            assert_eq!(crtc_sequence(&null, CrtcId(1)).err(), not_a_device);
+        }
+
+        #[test]
+        fn a_capability_is_asked_by_its_number_and_answered_by_its_value() {
+            for (capability, number) in
+                [(Capability::CursorWidth, 8), (Capability::CursorHeight, 9)]
+            {
+                let answered = capability_of(capability, |request| {
+                    assert_eq!((request.capability, request.value), (number, 0));
+                    request.value = 256;
+                    Ok(())
+                });
+                assert_eq!(answered, Ok(256));
+            }
+            assert_eq!(
+                capability_of(Capability::CursorWidth, |_| Err(Errno::INVAL)),
+                Err(Errno::INVAL)
+            );
+        }
+
+        #[test]
+        fn a_crtc_s_blank_is_asked_by_its_id_and_answered_whole() {
+            let answered = blank_of(CrtcId(41), |request| {
+                assert_eq!(
+                    (
+                        request.crtc_id,
+                        request.active,
+                        request.sequence,
+                        request.sequence_ns
+                    ),
+                    (41, 0, 0, 0)
+                );
+                request.active = 1;
+                request.sequence = 900;
+                request.sequence_ns = 15_000_000_123;
+                Ok(())
+            });
+            assert_eq!(
+                answered,
+                Ok(Blank {
+                    sequence: 900,
+                    time_ns: 15_000_000_123,
+                    active: true,
+                })
+            );
+            let idle = blank_of(CrtcId(41), |request| {
+                request.sequence = 1;
+                Ok(())
+            });
+            assert_eq!(idle.map(|blank| blank.active), Ok(false));
+            assert_eq!(
+                blank_of(CrtcId(41), |_| Err(Errno::INVAL)),
+                Err(Errno::INVAL)
+            );
         }
 
         #[test]
@@ -2108,11 +2323,11 @@ mod tests {
 
         use super::{Buffer, Errno, Flip, FramebufferId};
         use crate::drm::{
-            AtomicRequest, BlobId, ClientCapability, Commit, ConnectorId, CrtcId, Mode, Object,
-            PlaneId, PropertyId, add_framebuffer, atomic_commit, close_framebuffer,
-            create_mode_blob, destroy_blob, get_connector, get_encoder, get_plane,
-            get_plane_resources, get_properties, get_property, get_resources, remove_framebuffer,
-            set_client_capability,
+            AtomicRequest, BlobId, Capability, ClientCapability, Commit, ConnectorId, CrtcId, Mode,
+            Object, PlaneId, PropertyId, add_framebuffer, atomic_commit, close_framebuffer,
+            create_mode_blob, crtc_sequence, destroy_blob, get_capability, get_connector,
+            get_encoder, get_plane, get_plane_resources, get_properties, get_property,
+            get_resources, remove_framebuffer, set_client_capability,
         };
         use crate::event::{PollFd, PollFlags, poll};
         use crate::raw;
@@ -2622,6 +2837,142 @@ mod tests {
                 raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
             }
             destroy_blob(&card, blob).expect("the blob destroyed");
+        }
+
+        /// `DRM_FORMAT_ARGB8888`, the format a cursor plane blends.
+        const ARGB8888: u32 = u32::from_le_bytes(*b"AR24");
+
+        /// The cursor plane of the CRTC `crtc` of `card`, by its type.
+        fn cursor_plane(card: &File, crtc: CrtcId) -> PlaneId {
+            let resources = get_resources(card).expect("the card's resources");
+            get_plane_resources(card)
+                .expect("the planes")
+                .into_iter()
+                .find(|&plane| {
+                    let on = get_plane(card, plane).expect("a plane");
+                    let kinds = named(card, plane);
+                    let kind = get_properties(card, plane)
+                        .expect("the plane's properties")
+                        .into_iter()
+                        .find(|&(id, _)| id == kinds["type"])
+                        .map(|(_, value)| value);
+                    let cursor = get_property(card, kinds["type"])
+                        .expect("the type")
+                        .value_named("Cursor");
+                    resources
+                        .crtcs_in(on.possible_crtcs())
+                        .any(|each| each == crtc)
+                        && kind.is_some()
+                        && kind == cursor
+                        && on.formats().contains(&ARGB8888)
+                })
+                .expect("vkms's cursor plane, which it has by default (enable_cursor)")
+        }
+
+        #[test]
+        fn a_set_crtc_s_blank_is_the_first_pixel_its_flips_say_and_a_cursor_needs_no_mode_set() {
+            // Decision 0289: a cursor plane's size is the card's to say, its
+            // moves are timed from the CRTC's last blank, which must be the
+            // time a flip's event says -- the first pixel after the blank,
+            // not the blank's start -- and its showing is tested without a
+            // mode set, as its moves are made.
+            let _alone = CARD.lock().unwrap_or_else(PoisonError::into_inner);
+            let card = card();
+            // No virtual GPU: its cursor plane is listed without a hotspot,
+            // which it refuses to take.
+            assert_eq!(
+                set_client_capability(&card, ClientCapability::CursorPlaneHotspot),
+                Err(Errno::OPNOTSUPP)
+            );
+            for capability in [Capability::CursorWidth, Capability::CursorHeight] {
+                assert!(
+                    get_capability(&card, capability).expect("a cursor's size answered") > 0,
+                    "{capability:?}"
+                );
+            }
+            let screen = screen(&card);
+            let [(_, first), (_, second)] = screen.framebuffers;
+            let mode = create_mode_blob(&card, &screen.mode).expect("the mode's blob");
+            let shown = screen.shown(mode, first);
+            atomic_commit(&card, &shown, Commit::Modeset).expect("the mode set");
+            destroy_blob(&card, mode).expect("the blob destroyed");
+            let frame_us = i64::from(screen.mode.htotal()) * i64::from(screen.mode.vtotal()) * 1000
+                / i64::from(screen.mode.clock_khz());
+
+            // A flip, tested and made; its blank read at once.
+            atomic_commit(&card, &screen.flip(second), Commit::Test).expect("a flip, tested");
+            atomic_commit(&card, &screen.flip(second), Commit::Flip(9)).expect("a flip");
+            let flipped = flips(&card, frame_us)[0].time_us();
+            let blank = crtc_sequence(&card, screen.crtc).expect("the CRTC's last blank");
+            assert!(blank.active, "the CRTC is set");
+            assert!(blank.sequence > 0, "it has had blanks");
+            // On the grid of the flips' first pixels: a whole number of
+            // frames after the flip, never a blank's length off it (vkms's
+            // blank in this mode lasts 38 lines, some 780 us).
+            let gap = blank.time_ns / 1000 - flipped;
+            let frames = (gap + frame_us / 2) / frame_us;
+            eprintln!("vkms: flipped at {flipped} us, the CRTC's blank {gap} us on");
+            assert!((0..30).contains(&frames), "{gap} us after the flip");
+            assert!(
+                (gap - frames * frame_us).abs() <= 20,
+                "{gap} us is no whole number of {frame_us} us frames"
+            );
+
+            // The cursor plane shown at a corner left of and above the
+            // screen, tested without a mode set: the corner signed as the
+            // kernel reads it, not cut to 32 bits.
+            let plane = cursor_plane(&card, screen.crtc);
+            let properties = named(&card, plane);
+            let (handle, pitch) =
+                raw::drm::create_dumb(card.as_fd(), 64, 64).expect("a dumb buffer");
+            let framebuffer = add_framebuffer(
+                &card,
+                &Buffer {
+                    handle,
+                    width: 64,
+                    height: 64,
+                    format: ARGB8888,
+                    pitch,
+                },
+            )
+            .expect("a cursor's framebuffer");
+            let cursor_at = |x: u64, y: u64| {
+                let mut request = AtomicRequest::new();
+                for (name, value) in [
+                    ("FB_ID", framebuffer.value()),
+                    ("CRTC_ID", screen.crtc.value()),
+                    ("SRC_X", 0),
+                    ("SRC_Y", 0),
+                    ("SRC_W", 64 << 16),
+                    ("SRC_H", 64 << 16),
+                    ("CRTC_X", x),
+                    ("CRTC_Y", y),
+                    ("CRTC_W", 64),
+                    ("CRTC_H", 64),
+                ] {
+                    request.set(plane, properties[name], value);
+                }
+                request
+            };
+            let (left, above) = (i64::from(-10_i32), i64::from(-3_i32));
+            atomic_commit(
+                &card,
+                &cursor_at(left.cast_unsigned(), above.cast_unsigned()),
+                Commit::Test,
+            )
+            .expect("a corner left of and above the screen");
+            assert_eq!(
+                atomic_commit(
+                    &card,
+                    &cursor_at(u64::from((-10_i32).cast_unsigned()), 0),
+                    Commit::Test
+                ),
+                Err(Errno::INVAL),
+                "a corner cut to 32 bits is out of the property's range"
+            );
+            remove_framebuffer(&card, framebuffer).expect("removed");
+            raw::drm::destroy_dumb(card.as_fd(), handle).expect("destroyed");
+            screen.release(&card);
         }
     }
 }

@@ -354,12 +354,7 @@ fn directory(capture: &Capture) -> Result<PathBuf, Unkept> {
 /// `capture` made: its status.
 pub(super) fn made(capture: &Capture, output: &Output) -> u8 {
     match captured(capture) {
-        Ok(row) => kept(
-            &row,
-            capture.trend.as_deref(),
-            capture.remote.host(),
-            output,
-        ),
+        Ok(row) => kept(row, capture.trend.as_deref(), capture.remote.host(), output),
         Err(fault) => {
             output.error(&atomos_error::said(&fault));
             fault.status()

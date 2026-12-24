@@ -6,10 +6,11 @@
 //! Every function here makes one call into libEGL, libGLESv2 or libgbm,
 //! with its arguments converted and its result turned into a value or the
 //! crate's [`Error`] for that call, and nothing else: the decisions are in
-//! the safe modules beside it, which test them without this one. Three
+//! the safe modules beside it, which test them without this one. Four
 //! functions make two calls, because a precondition is the pair's:
-//! [`display`] (GR-1), [`swap_and_lock`] (GR-10) and [`with_dmabuf_image`]
-//! (GR-15, an image made and destroyed around its one use); and the two uploads
+//! [`display`] (GR-1), [`swap_and_lock`] (GR-10), [`with_dmabuf_image`]
+//! (GR-15, an image made and destroyed around its one use) and
+//! [`write_mapped`] (GR-18, a mapping made and unmade around its one use); and the two uploads
 //! set the unpack state they are read by through [`unpack`] first (GR-4). No function here is
 //! `unsafe` to call: what each foreign call needs is held by the types it
 //! takes -- a handle only this module makes, a slice whose length it checks
@@ -127,6 +128,25 @@
 //!   state of EGL -- its last error, its bound API, its current context and
 //!   display -- and a handle it returns is only compared with one this
 //!   module made, never handed back to the library or read through.
+//! - **GR-18** A GBM buffer object made alone (`gbm_bo_create`), not
+//!   locked from a surface, is made in [`OBJECT_FORMAT`] alone --
+//!   ARGB8888, four bytes a pixel, the one format the mapping's
+//!   arithmetic below is of: [`create_object`] takes no format --, and is
+//!   held by a [`GbmObject`], which keeps the [`GbmDevice`] it is made on
+//!   alive and destroys the object once, when it is dropped. It is mapped only by [`write_mapped`]: from its corner
+//!   over its whole size, for reading and writing, so that every byte of
+//!   the mapping holds the object's content and none is uninitialised; the
+//!   mapping is handed to the caller as a slice of exactly the bytes the
+//!   object's rows cover at the stride `gbm_bo_map` gave --
+//!   `stride * (height - 1) + width * 4`, computed with checked arithmetic,
+//!   and no mapping handed on where the stride is shorter than a row --
+//!   for the one closure, and unmapped once after it, also where the
+//!   closure unwinds. The object is borrowed mutably for the whole of it,
+//!   so a second mapping is never made while one is open, the object is
+//!   never destroyed under one, and the slice never outlives the call. A
+//!   buffer object's accessors ([`buffer_stride`] and its kin) take a
+//!   [`BufferObject`], which only this module makes, from a [`GbmBuffer`]
+//!   or a [`GbmObject`] it borrows: the object lives while it is asked.
 
 // The one place this crate lifts the lint, and the reason §3 names this file.
 #![expect(
@@ -136,11 +156,13 @@
 #![allow(unsafe_code)] // §3, decision 0113: the calls into Mesa, and nothing beyond them.
 
 use std::ffi::{CStr, CString, c_char, c_int, c_void};
+use std::marker::PhantomData;
 use std::os::fd::{AsRawFd as _, FromRawFd as _, OwnedFd};
 use std::ptr::{self, NonNull};
 use std::rc::Rc;
 
 use crate::error::Error;
+use crate::format::Format;
 
 // ---------------------------------------------------------------------------
 // The types and numbers of the Khronos headers this crate uses.
@@ -440,6 +462,13 @@ unsafe extern "C" {
 const GBM_BO_USE_SCANOUT: u32 = 1 << 0;
 /// `GBM_BO_USE_RENDERING`: a buffer GL can draw into.
 const GBM_BO_USE_RENDERING: u32 = 1 << 2;
+/// `GBM_BO_USE_LINEAR`: a buffer laid out row after row, untiled, as a
+/// cursor plane scans it.
+const GBM_BO_USE_LINEAR: u32 = 1 << 4;
+/// `GBM_BO_TRANSFER_READ_WRITE`, `GBM_BO_TRANSFER_READ` and
+/// `GBM_BO_TRANSFER_WRITE` together: a mapping read and written, which
+/// holds the buffer's content (GR-18).
+const GBM_BO_TRANSFER_READ_WRITE: u32 = 3;
 
 /// `union gbm_bo_handle`, as `gbm_bo_get_handle` returns it (GR-13).
 #[repr(C)]
@@ -473,6 +502,25 @@ unsafe extern "C" {
     fn gbm_bo_get_stride(buffer: *mut c_void) -> u32;
     fn gbm_bo_get_handle(buffer: *mut c_void) -> GbmBufferHandle;
     fn gbm_bo_get_fd(buffer: *mut c_void) -> c_int;
+    fn gbm_bo_create(
+        device: *mut c_void,
+        width: u32,
+        height: u32,
+        format: u32,
+        flags: u32,
+    ) -> *mut c_void;
+    fn gbm_bo_destroy(buffer: *mut c_void);
+    fn gbm_bo_map(
+        buffer: *mut c_void,
+        x: u32,
+        y: u32,
+        width: u32,
+        height: u32,
+        flags: u32,
+        stride: *mut u32,
+        map_data: *mut *mut c_void,
+    ) -> *mut c_void;
+    fn gbm_bo_unmap(buffer: *mut c_void, map_data: *mut c_void);
 }
 
 /// `eglQueryDmaBufFormatsEXT` (`EGL_EXT_image_dma_buf_import_modifiers`).
@@ -654,6 +702,58 @@ impl Drop for GbmBuffer {
         // crate::gbm's ScanoutBuffer, drops it before its window.
         unsafe { gbm_surface_release_buffer(self.surface.surface.as_ptr(), self.buffer.as_ptr()) };
     }
+}
+
+impl GbmBuffer {
+    /// The buffer, borrowed for one of its accessors (GR-18).
+    pub(crate) fn object(&self) -> BufferObject<'_> {
+        BufferObject {
+            object: self.buffer,
+            _owner: PhantomData,
+        }
+    }
+}
+
+/// A GBM buffer object made alone on a device (`gbm_bo_create`), of its
+/// width and height, destroyed once when dropped, while the device it
+/// keeps lives (GR-18).
+#[derive(Debug)]
+pub(crate) struct GbmObject {
+    object: NonNull<c_void>,
+    width: u32,
+    height: u32,
+    // Dropped once `drop` has destroyed the object, so the device outlives
+    // it (GR-18).
+    _device: GbmDevice,
+}
+
+impl GbmObject {
+    /// The object, borrowed for one of its accessors (GR-18).
+    pub(crate) fn object(&self) -> BufferObject<'_> {
+        BufferObject {
+            object: self.object,
+            _owner: PhantomData,
+        }
+    }
+}
+
+impl Drop for GbmObject {
+    fn drop(&mut self) {
+        // SAFETY: GR-18, the object was made by gbm_bo_create on the device
+        // this value keeps alive, is not mapped -- a mapping borrows it
+        // mutably and is unmapped before the borrow ends -- and is
+        // destroyed once, here.
+        unsafe { gbm_bo_destroy(self.object.as_ptr()) };
+    }
+}
+
+/// A GBM buffer object borrowed from the value that holds it alive -- a
+/// surface's locked buffer or an object made alone --, which only this
+/// module makes: what a buffer's accessors are handed (GR-18).
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct BufferObject<'a> {
+    object: NonNull<c_void>,
+    _owner: PhantomData<&'a ()>,
 }
 
 /// The two queries of `EGL_EXT_image_dma_buf_import_modifiers`, found by
@@ -1166,10 +1266,11 @@ pub(crate) fn query_surface(
 }
 
 /// `gbm_bo_get_handle(bo).u32`: the GEM handle of `buffer` on the DRM device
-/// its display was made on (GR-13).
-pub(crate) fn buffer_handle(buffer: &GbmBuffer) -> u32 {
-    // SAFETY: GR-10, the buffer is locked and its surface lives.
-    let handle = unsafe { gbm_bo_get_handle(buffer.buffer.as_ptr()) };
+/// it was made on (GR-13).
+pub(crate) fn buffer_handle(buffer: BufferObject<'_>) -> u32 {
+    // SAFETY: GR-18, the buffer lives while it is borrowed: locked from a
+    // surface that lives (GR-10), or made alone and not yet destroyed.
+    let handle = unsafe { gbm_bo_get_handle(buffer.object.as_ptr()) };
     // SAFETY: GR-13, the u32 member is the one GBM writes the GEM handle to,
     // and every member of the union is a plain value.
     unsafe { handle.u32 }
@@ -1243,28 +1344,132 @@ pub(crate) fn has_free_buffers(surface: &GbmSurface) -> bool {
     unsafe { gbm_surface_has_free_buffers(surface.0.surface.as_ptr()) != 0 }
 }
 
+/// The one format a buffer object made alone has (GR-18): ARGB8888, of
+/// four bytes a pixel, as [`mapped_bytes`] counts a mapping's rows.
+pub(crate) const OBJECT_FORMAT: Format = Format::Argb8888;
+
+/// `gbm_bo_create`: a buffer object of `width` by `height` pixels of
+/// [`OBJECT_FORMAT`] on `device`, linear and for scanout, made alone -- no
+/// surface's --; its refusal as the error the C library was left with.
+pub(crate) fn create_object(
+    device: &GbmDevice,
+    width: u32,
+    height: u32,
+) -> Result<GbmObject, std::io::Error> {
+    let flags = GBM_BO_USE_SCANOUT | GBM_BO_USE_LINEAR;
+    let format = OBJECT_FORMAT.fourcc();
+    // SAFETY: GR-18, the device lives, and the object made on it keeps it;
+    // its format is OBJECT_FORMAT, whose pixels write_mapped counts.
+    let object = unsafe { gbm_bo_create(device.0.device.as_ptr(), width, height, format, flags) };
+    let object = NonNull::new(object).ok_or_else(std::io::Error::last_os_error)?;
+    Ok(GbmObject {
+        object,
+        width,
+        height,
+        _device: device.clone(),
+    })
+}
+
+/// The bytes a mapping of `height` rows of `width` pixels of
+/// [`OBJECT_FORMAT`], four bytes each, covers at `stride` bytes from one row to the next: from the first
+/// row's first byte to the last row's last (GR-18). Refused as invalid
+/// data where the stride is shorter than a row, the mapping holds no row,
+/// or the count does not fit: no slice is made of such a mapping.
+fn mapped_bytes(width: u32, height: u32, stride: u32) -> Result<usize, std::io::Error> {
+    let bytes = height.checked_sub(1).and_then(|rows_above| {
+        let pixel = u64::try_from(OBJECT_FORMAT.bytes_per_pixel()).ok()?;
+        let row = u64::from(width).checked_mul(pixel)?;
+        let bytes = u64::from(rows_above)
+            .checked_mul(u64::from(stride))?
+            .checked_add(row)?;
+        (u64::from(stride) >= row).then_some(usize::try_from(bytes).ok()?)
+    });
+    bytes.ok_or_else(|| {
+        std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            format!(
+                "GBM mapped {height} rows of {width} pixels {stride} bytes apart, which no slice \
+                 of them covers"
+            ),
+        )
+    })
+}
+
+/// `gbm_bo_map` of the whole of `object` for reading and writing, `write`
+/// handed the mapping -- its bytes and the stride from one row to the
+/// next -- and then `gbm_bo_unmap`: the two around their one use, as GR-18
+/// is theirs together. Its refusal as the error the C library was left
+/// with, or, where no slice covers the rows at the stride GBM gave, as
+/// [`mapped_bytes`] refuses it; `write` is then not called.
+pub(crate) fn write_mapped(
+    object: &mut GbmObject,
+    write: impl FnOnce(&mut [u8], usize),
+) -> Result<(), std::io::Error> {
+    /// The mapping unmade once its use ends, also by an unwinding.
+    struct Mapped<'a> {
+        object: &'a GbmObject,
+        data: *mut c_void,
+    }
+    impl Drop for Mapped<'_> {
+        fn drop(&mut self) {
+            // SAFETY: GR-18, `data` is what gbm_bo_map gave for this
+            // object, which lives, and it is unmapped once, here.
+            unsafe { gbm_bo_unmap(self.object.object.as_ptr(), self.data) };
+        }
+    }
+    let (width, height) = (object.width, object.height);
+    let mut stride: u32 = 0;
+    let mut data: *mut c_void = ptr::null_mut();
+    // SAFETY: GR-18, the object lives and is borrowed mutably, so no other
+    // mapping of it is open; the region is its whole size from its corner;
+    // the out-pointers are to two locals.
+    let mapping = unsafe {
+        gbm_bo_map(
+            object.object.as_ptr(),
+            0,
+            0,
+            width,
+            height,
+            GBM_BO_TRANSFER_READ_WRITE,
+            &raw mut stride,
+            &raw mut data,
+        )
+    };
+    let mapping = NonNull::new(mapping.cast::<u8>()).ok_or_else(std::io::Error::last_os_error)?;
+    let mapped = Mapped { object, data };
+    let bytes = mapped_bytes(width, height, stride)?;
+    // SAFETY: GR-18, the mapping is open until `mapped` is dropped below,
+    // after the slice's last use; it covers `bytes`, the rows at the stride
+    // GBM gave, every one of them initialised, as it is mapped for reading
+    // too; nothing else reaches it meanwhile, as the object is borrowed.
+    let slice = unsafe { std::slice::from_raw_parts_mut(mapping.as_ptr(), bytes) };
+    write(slice, usize::try_from(stride).unwrap_or(usize::MAX));
+    drop(mapped);
+    Ok(())
+}
+
 /// `gbm_bo_get_width`: the width of `buffer` in pixels.
-pub(crate) fn buffer_width(buffer: &GbmBuffer) -> u32 {
-    // SAFETY: GR-10, the buffer is locked and its surface lives.
-    unsafe { gbm_bo_get_width(buffer.buffer.as_ptr()) }
+pub(crate) fn buffer_width(buffer: BufferObject<'_>) -> u32 {
+    // SAFETY: GR-18, the buffer lives while it is borrowed.
+    unsafe { gbm_bo_get_width(buffer.object.as_ptr()) }
 }
 
 /// `gbm_bo_get_height`: the height of `buffer` in pixels.
-pub(crate) fn buffer_height(buffer: &GbmBuffer) -> u32 {
-    // SAFETY: GR-10, the buffer is locked and its surface lives.
-    unsafe { gbm_bo_get_height(buffer.buffer.as_ptr()) }
+pub(crate) fn buffer_height(buffer: BufferObject<'_>) -> u32 {
+    // SAFETY: GR-18, the buffer lives while it is borrowed.
+    unsafe { gbm_bo_get_height(buffer.object.as_ptr()) }
 }
 
 /// `gbm_bo_get_stride`: the bytes from one row of `buffer` to the next.
-pub(crate) fn buffer_stride(buffer: &GbmBuffer) -> u32 {
-    // SAFETY: GR-10, the buffer is locked and its surface lives.
-    unsafe { gbm_bo_get_stride(buffer.buffer.as_ptr()) }
+pub(crate) fn buffer_stride(buffer: BufferObject<'_>) -> u32 {
+    // SAFETY: GR-18, the buffer lives while it is borrowed.
+    unsafe { gbm_bo_get_stride(buffer.object.as_ptr()) }
 }
 
 /// `gbm_bo_get_fd`: `buffer` as a DMA-BUF of its own descriptor.
-pub(crate) fn buffer_fd(buffer: &GbmBuffer) -> Result<OwnedFd, Error> {
-    // SAFETY: GR-10, the buffer is locked and its surface lives.
-    let fd = unsafe { gbm_bo_get_fd(buffer.buffer.as_ptr()) };
+pub(crate) fn buffer_fd(buffer: BufferObject<'_>) -> Result<OwnedFd, Error> {
+    // SAFETY: GR-18, the buffer lives while it is borrowed.
+    let fd = unsafe { gbm_bo_get_fd(buffer.object.as_ptr()) };
     if fd < 0 {
         return Err(Error::Share);
     }
@@ -1787,9 +1992,9 @@ mod tests {
         EGL_BAD_ATTRIBUTE, EGL_BUFFER_AGE_EXT, EGL_EXTENSIONS, EGL_NONE,
         EGL_PLATFORM_SURFACELESS_MESA, EGL_RENDERABLE_TYPE, EGL_SURFACE_TYPE, GL_UNPACK_ALIGNMENT,
         GL_UNPACK_ROW_LENGTH, GL_UNPACK_SKIP_PIXELS, GL_UNPACK_SKIP_ROWS, ImageAttributes,
-        NativeDisplay, bytes_read, choose_configs, config_attribute, config_count, covers,
-        create_context, display, dmabuf_queries, image_targets, pixel_store, proc_address,
-        query_string, query_surface, terminated, texture_image, texture_sub_image,
+        NativeDisplay, OBJECT_FORMAT, bytes_read, choose_configs, config_attribute, config_count,
+        covers, create_context, display, dmabuf_queries, image_targets, mapped_bytes, pixel_store,
+        proc_address, query_string, query_surface, terminated, texture_image, texture_sub_image,
         with_dmabuf_image,
     };
     use crate::{Colour, Display, Error, Format, Rect, Renderer, Size};
@@ -1981,6 +2186,55 @@ mod tests {
         // GR-7: GL_OES_EGL_image's entry point only where it is named.
         assert!(image_targets("GL_OES_EGL_image_external").is_none());
         assert!(image_targets("GL_OES_EGL_image").is_some());
+    }
+
+    /// Technique: boundary values of the stride against a row of four
+    /// bytes a pixel, and of the counts' arithmetic. Oracle: GR-18 -- the
+    /// slice a mapping is handed on as ends at the last row's last byte,
+    /// at the stride GBM gave; none is handed on where the stride is
+    /// shorter than a row, the mapping has no row, or the count overflows.
+    ///
+    /// Verifies: GR-18
+    #[test]
+    fn an_object_is_made_in_the_one_format_its_mapping_counts_gr_18() {
+        // GR-18: ARGB8888 alone, four bytes a pixel -- a pixel of one row
+        // is a mapping of four bytes, at any stride that holds it.
+        assert_eq!(OBJECT_FORMAT, Format::Argb8888);
+        assert_eq!(OBJECT_FORMAT.fourcc(), u32::from_le_bytes(*b"AR24"));
+        assert_eq!(OBJECT_FORMAT.bytes_per_pixel(), 4);
+        assert_eq!(mapped_bytes(1, 1, 4).ok(), Some(4));
+        assert_eq!(mapped_bytes(1, 2, 4).ok(), Some(8));
+        assert!(mapped_bytes(1, 2, 3).is_err(), "a stride short of a pixel");
+    }
+
+    /// Technique: boundary values of the stride against a row of four
+    /// bytes a pixel, and of the counts' arithmetic. Oracle: GR-18 -- the
+    /// slice a mapping is handed on as ends at the last row's last byte,
+    /// at the stride GBM gave; none is handed on where the stride is
+    /// shorter than a row, the mapping has no row, or the count overflows.
+    ///
+    /// Verifies: GR-18
+    #[test]
+    fn a_mapping_is_handed_on_as_exactly_its_rows_at_their_stride_gr_18() {
+        let bytes = |width, height, stride| mapped_bytes(width, height, stride).ok();
+        // 64 by 64 at the plane's own stride, and at a wider one: the last
+        // row's padding is not the mapping's.
+        assert_eq!(bytes(64, 64, 256), Some(64 * 256));
+        assert_eq!(bytes(64, 64, 512), Some(63 * 512 + 256));
+        assert_eq!(bytes(64, 1, 4096), Some(256));
+        assert_eq!(bytes(0, 1, 0), Some(0), "an empty row is a row");
+        // A stride a byte short of a row hands on nothing, nor does a
+        // mapping of no row, nor a row of u32::MAX pixels, which no stride
+        // of u32 holds.
+        assert_eq!(bytes(64, 64, 255), None);
+        assert_eq!(bytes(64, 0, 256), None);
+        assert_eq!(bytes(u32::MAX, 2, u32::MAX), None);
+        let refused = mapped_bytes(64, 64, 255).expect_err("short of a row");
+        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
+        assert_eq!(
+            refused.to_string(),
+            "GBM mapped 64 rows of 64 pixels 255 bytes apart, which no slice of them covers"
+        );
     }
 
     /// A slice shorter than what GL reads is refused before the call.

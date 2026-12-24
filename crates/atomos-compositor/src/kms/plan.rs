@@ -106,8 +106,8 @@ pub struct Head {
     pub crtc: usize,
     /// The plane the desktop is drawn on.
     pub primary: usize,
-    /// The cursor plane of its CRTC, where it has one: turned off in this
-    /// slice, the pointer drawn on the primary plane.
+    /// The cursor plane of its CRTC, where it has one: the pointer's, where
+    /// it scans ARGB8888 ([`super::cursor`]).
     pub cursor: Option<usize>,
     /// Its mode, by its place in the connector's list.
     pub mode: usize,
