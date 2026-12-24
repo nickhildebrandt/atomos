@@ -44,6 +44,13 @@ pub const BOTH: &str = "Apache-2.0 AND GPL-3.0-or-later";
 /// The licences a member may be under.
 const OWN: [&str; 3] = [ATOMOS, DESKTOP, BOTH];
 
+/// The deepest an expression's parentheses may nest: the reader's one
+/// depth bound (CONTRIBUTING.md §7, C-DEPTH-1), each parenthesis a step
+/// of its recursion. No licence of either lock nests deeper than two; the
+/// bound leaves room, and holds the reader on the fuzz workspace's fixed
+/// stack (measurement 0249).
+pub const DEEPEST: usize = 32;
+
 /// An SPDX expression's tokens: parentheses, and each run of the
 /// characters an identifier or an operator is written in; cargo's old `/`
 /// is `OR`.
@@ -89,6 +96,9 @@ pub enum Unread {
     /// Tokens are left after a whole expression.
     #[error("{0:?} is no SPDX expression")]
     Left(String),
+    /// Its parentheses nest deeper than [`DEEPEST`].
+    #[error("{0:?} nests its parentheses deeper than {deepest}", deepest = DEEPEST)]
+    Deep(String),
 }
 
 /// A reader of an expression's tokens.
@@ -99,6 +109,8 @@ struct Reader<'a> {
     tokens: Vec<String>,
     /// Where the reader is.
     position: usize,
+    /// How many parentheses are open where it is.
+    depth: usize,
     /// The licences that may be chosen.
     allowed: &'a BTreeSet<String>,
 }
@@ -124,10 +136,15 @@ impl Reader<'_> {
     fn primary(&mut self) -> Result<bool, Unread> {
         let token = self.take()?;
         if token == "(" {
+            if self.depth == DEEPEST {
+                return Err(Unread::Deep(self.expression.to_owned()));
+            }
+            self.depth += 1;
             let value = self.alternatives()?;
             if self.take()? != ")" {
                 return Err(Unread::Unclosed(self.expression.to_owned()));
             }
+            self.depth -= 1;
             return Ok(value);
         }
         let value = self.allowed.contains(&spelled(&token));
@@ -171,6 +188,7 @@ pub fn satisfiable(expression: &str, allowed: &BTreeSet<String>) -> Result<bool,
         expression,
         tokens: tokens(expression),
         position: 0,
+        depth: 0,
         allowed,
     };
     let value = reader.alternatives()?;
@@ -422,7 +440,7 @@ mod tests {
 
     use proptest::prelude::*;
 
-    use super::{ATOMOS, BOTH, DESKTOP, Policy, Unread, held, identifiers, satisfiable};
+    use super::{ATOMOS, BOTH, DEEPEST, DESKTOP, Policy, Unread, held, identifiers, satisfiable};
     use crate::deps::metadata::{Edge, Metadata, Node, Package, Resolve};
 
     /// A graph of `packages` (name and licence), `edges` (pairs of names)
@@ -739,6 +757,26 @@ mod tests {
         assert_eq!(
             identifiers("(MIT OR LGPL-3.0+) AND Apache-2.0 WITH LLVM-exception"),
             set(&["MIT", "LGPL-3.0-or-later", "Apache-2.0"])
+        );
+    }
+
+    /// Verifies: C-DEPTH-1. Technique: boundary value analysis of the
+    /// nesting. Oracle: the rule -- parentheses as deep as the bound are
+    /// read, one more is refused with the reader's own error, before the
+    /// recursion goes deeper.
+    #[test]
+    fn parentheses_nest_as_deep_as_the_bound_and_no_deeper() {
+        let allowed = set(&["MIT"]);
+        let nested = |depth: usize| format!("{}MIT{}", "(".repeat(depth), ")".repeat(depth));
+        assert_eq!(satisfiable(&nested(DEEPEST), &allowed), Ok(true));
+        let deeper = nested(DEEPEST + 1);
+        assert_eq!(
+            satisfiable(&deeper, &allowed),
+            Err(Unread::Deep(deeper.clone()))
+        );
+        assert_eq!(
+            Unread::Deep("((MIT))".to_owned()).to_string(),
+            "\"((MIT))\" nests its parentheses deeper than 32"
         );
     }
 

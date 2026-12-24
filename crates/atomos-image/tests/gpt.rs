@@ -519,6 +519,30 @@ fn each_partition_held_is_numbered_as_the_kernel_numbers_it() {
     assert_eq!(found.written(), written, "written back as it was read");
 }
 
+/// Verifies: C-FUZZ-2 (found by fuzzing `read_partition_table` past the
+/// table's CRCs). Technique: boundary value analysis of an entry's last
+/// sector -- the last a disk can number, and one before the first.
+/// Oracle: the UEFI specification's inclusive range, `ending - starting +
+/// 1` sectors, none for an entry that ends before it starts; a table whose
+/// checksums hold is read whatever its entries say, without a panic.
+#[test]
+fn an_entry_through_the_last_sector_a_disk_can_number_holds_what_it_says() {
+    let sectors = |last: u64| {
+        let mut written = gpt::write(&two()).expect("a table");
+        let front = &mut written.front;
+        front[1024 + 40..1024 + 48].copy_from_slice(&last.to_le_bytes());
+        let entries = crc32(&front[1024..34 * 512]);
+        front[512 + 88..512 + 92].copy_from_slice(&entries.to_le_bytes());
+        front[512 + 16..512 + 20].fill(0);
+        let header = crc32(&front[512..512 + 92]);
+        front[512 + 16..512 + 20].copy_from_slice(&header.to_le_bytes());
+        gpt::read(front, Size::Bytes512).expect("read").held()[0].sectors
+    };
+    assert_eq!(sectors(u64::MAX), u64::MAX - 2048 + 1);
+    assert_eq!(sectors(2048), 1);
+    assert_eq!(sectors(2047), 0);
+}
+
 #[test]
 fn a_partition_added_over_another_outside_the_table_or_past_its_entries_is_refused() {
     let found =

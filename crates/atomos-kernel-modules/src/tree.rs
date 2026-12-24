@@ -169,52 +169,78 @@ impl Tree {
 
 /// kmod's walk of what to load for a module: what has been visited as a
 /// module to load, and the files listed so far.
+///
+/// kmod recurses (`__kmod_module_get_probe_list` and
+/// `__kmod_module_fill_softdep` call each other once a module of a chain
+/// of soft dependencies); this walk takes the same steps in the same order
+/// from a stack of its own, so that a chain as long as the tree's lines
+/// can make costs memory and never the thread's stack (CONTRIBUTING.md
+/// §7, C-DEPTH-1): the tree is read from the kernel's package and from
+/// whatever a person lays beside an image.
 struct Probe<'a> {
     tree: &'a Tree,
     visited: BTreeSet<Name>,
     order: Vec<&'a Module>,
 }
 
-impl<'a> Probe<'a> {
+/// One step of the walk, as kmod takes it.
+enum Step<'a> {
     /// A module to load (`__kmod_module_get_probe_list`): once, what it
     /// needs from the end of its line, each with its soft dependency, then
     /// it with its own.
-    fn list(&mut self, module: &'a Module) {
-        if !self.visited.insert(module.name()) {
-            return;
-        }
-        // Every need has a line of its own: the reader refuses one without.
-        let tree = self.tree;
-        for needed in module
-            .needs
-            .iter()
-            .rev()
-            .filter_map(|need| tree.dependencies.at(need))
-        {
-            self.placed(needed);
-        }
-        self.placed(module);
-    }
-
+    List(&'a Module),
     /// A module with its soft dependency around it
     /// (`__kmod_module_fill_softdep`): what it places before, each a module
     /// to load, then it, then what it places after.
-    fn placed(&mut self, module: &'a Module) {
-        let softdep = self.tree.soft.softdep(&module.name());
-        if let Some(softdep) = softdep {
-            for name in &softdep.placement.pre {
-                for before in self.tree.resolve(name) {
-                    self.list(before);
+    Place(&'a Module),
+    /// A module listed.
+    Listed(&'a Module),
+}
+
+impl<'a> Probe<'a> {
+    /// The walk from `module`, each step's own steps taken before the steps
+    /// after it, as a recursion would take them.
+    fn list(&mut self, module: &'a Module) {
+        let mut steps = vec![Step::List(module)];
+        while let Some(step) = steps.pop() {
+            let at = steps.len();
+            match step {
+                Step::List(module) => {
+                    if !self.visited.insert(module.name()) {
+                        continue;
+                    }
+                    // Every need has a line of its own: the reader refuses
+                    // one without.
+                    let tree = self.tree;
+                    steps.extend(
+                        module
+                            .needs
+                            .iter()
+                            .rev()
+                            .filter_map(|need| tree.dependencies.at(need))
+                            .map(Step::Place),
+                    );
+                    steps.push(Step::Place(module));
                 }
-            }
-        }
-        self.order.push(module);
-        if let Some(softdep) = softdep {
-            for name in &softdep.placement.post {
-                for after in self.tree.resolve(name) {
-                    self.list(after);
+                Step::Place(module) => {
+                    let softdep = self.tree.soft.softdep(&module.name());
+                    if let Some(softdep) = softdep {
+                        for name in &softdep.placement.pre {
+                            steps.extend(self.tree.resolve(name).into_iter().map(Step::List));
+                        }
+                    }
+                    steps.push(Step::Listed(module));
+                    if let Some(softdep) = softdep {
+                        for name in &softdep.placement.post {
+                            steps.extend(self.tree.resolve(name).into_iter().map(Step::List));
+                        }
+                    }
                 }
+                Step::Listed(module) => self.order.push(module),
             }
+            // The steps just made are taken first, in the order they were
+            // made: a stack pops them last first.
+            steps[at..].reverse();
         }
     }
 }
@@ -222,6 +248,7 @@ impl<'a> Probe<'a> {
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeSet;
+    use std::fmt::Write as _;
 
     use super::Tree;
     use crate::{Name, aliases, builtin, dependencies, soft};
@@ -325,6 +352,44 @@ mod tests {
         // A pattern.
         let pattern = tree("softdep vf* pre: crc16\n", "");
         assert_eq!(order(&pattern, "vfat"), ["fat", "crc16", "vfat"]);
+    }
+
+    /// Verifies: C-DEPTH-1. Technique: a chain longer than a small stack
+    /// holds of any recursion. Oracle: kmod's order -- each module's soft
+    /// dependency placed before it, so the chain loads from its far end --
+    /// taken from the walk's own stack: a chain of 4,096 modules, each
+    /// placing the next before it, is walked on a thread of 32 KiB, where a
+    /// recursion of two frames a module -- 8 bytes a frame at the least,
+    /// its return address -- would need 64 KiB.
+    #[test]
+    fn a_chain_of_soft_dependencies_is_walked_without_the_thread_s_stack() {
+        const LONG: usize = 4096;
+        const STACK: usize = 32 << 10;
+        let mut lines = String::new();
+        let mut softdeps = String::new();
+        for at in 0..LONG {
+            writeln!(lines, "kernel/m{at}.ko:").expect("a line written");
+            if at + 1 < LONG {
+                writeln!(softdeps, "softdep m{at} pre: m{}", at + 1).expect("a line written");
+            }
+        }
+        let chain = Tree::new(
+            dependencies::read(&lines).expect("modules.dep"),
+            soft::read(&softdeps).expect("modules.softdep"),
+            aliases::read("").expect("modules.alias"),
+            builtin::read("").expect("modules.builtin"),
+        );
+        let walked = std::thread::scope(|scope| {
+            std::thread::Builder::new()
+                .stack_size(STACK)
+                .spawn_scoped(scope, || order(&chain, "m0"))
+                .expect("a thread of 32 KiB")
+                .join()
+                .expect("the walk ended on its thread")
+        });
+        assert_eq!(walked.len(), LONG);
+        assert_eq!(walked.first().map(String::as_str), Some("m4095"));
+        assert_eq!(walked.last().map(String::as_str), Some("m0"));
     }
 
     #[test]

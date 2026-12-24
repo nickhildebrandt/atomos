@@ -101,6 +101,11 @@ pub enum Resource {
     /// realtime policy may use without a call that blocks; past the soft
     /// limit the kernel sends `SIGXCPU`, past the hard one [`Signal::KILL`].
     RealtimeTime,
+    /// `RLIMIT_STACK`: the bytes the main thread's stack may grow to, its
+    /// arguments and environment at its top among them; the kernel reads
+    /// it as the stack grows, so a limit lowered while the program runs
+    /// holds, and a growth past it ends the program with `SIGSEGV`.
+    Stack,
 }
 
 impl Resource {
@@ -113,6 +118,7 @@ impl Resource {
             Self::Core => libc::RLIMIT_CORE,
             Self::ProcessorTime => libc::RLIMIT_CPU,
             Self::RealtimeTime => libc::RLIMIT_RTTIME,
+            Self::Stack => libc::RLIMIT_STACK,
         }
     }
 }
@@ -1031,7 +1037,7 @@ mod tests {
     }
 
     #[test]
-    fn the_limits_of_memory_a_file_a_dump_and_processor_time_are_lowered() {
+    fn the_limits_of_memory_a_file_a_dump_processor_time_and_the_stack_are_lowered() {
         use linux_raw_sys::general as kernel;
         for (resource, number) in [
             (Resource::AddressSpace, kernel::RLIMIT_AS),
@@ -1039,6 +1045,7 @@ mod tests {
             (Resource::Core, kernel::RLIMIT_CORE),
             (Resource::Nofile, kernel::RLIMIT_NOFILE),
             (Resource::ProcessorTime, kernel::RLIMIT_CPU),
+            (Resource::Stack, kernel::RLIMIT_STACK),
         ] {
             assert_eq!(resource.raw(), number, "{resource:?}");
         }
@@ -1051,6 +1058,7 @@ mod tests {
                 (Resource::FileSize, 1 << 40),
                 (Resource::Core, 0),
                 (Resource::ProcessorTime, 3600),
+                (Resource::Stack, 512 << 10),
             ]
             .into_iter()
             .all(|(resource, bytes)| {

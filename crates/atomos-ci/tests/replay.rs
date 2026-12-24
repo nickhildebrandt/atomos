@@ -493,3 +493,29 @@ fn a_replay_asked_to_end_is_cancelled() {
     );
     assert_eq!(outcome, Outcome::Cancelled);
 }
+
+/// Verifies: REQ-CI-12. Technique: state transition, asked to end while a
+/// target runs an input. Oracle: the job is cancelled (decision 0200) and
+/// the target it runs is ended with it, rather than run to its bound.
+#[test]
+fn a_replay_asked_to_end_while_a_target_runs_is_cancelled() {
+    let fixture = Fixture::new();
+    fixture.stage("fuzz/corpus/waits/forever", "wait");
+    let setting = fixture.setting(false);
+    let stop = Arc::clone(&setting.stop);
+    let mark = fixture.root().join("waiting");
+    let log = fixture.root().join("replay.log");
+    let outcome = std::thread::scope(|scope| {
+        let replaying = scope
+            .spawn(|| replay::run(&setting, std::fs::File::create(&log).expect("made"), BOUNDS));
+        // The target says where it waits by its mark: looked for each time
+        // the kernel says a name was made beside it, never after a pause.
+        assert!(
+            atomos_testkit::watched::made(&mark, Timeout::Build.duration()),
+            "the waiting target never ran"
+        );
+        stop.store(true, std::sync::atomic::Ordering::SeqCst);
+        replaying.join().expect("the replay ended without a panic")
+    });
+    assert_eq!(outcome, Outcome::Cancelled);
+}
