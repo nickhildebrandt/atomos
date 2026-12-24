@@ -56,7 +56,6 @@ use std::io::Read as _;
 use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd};
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::process::ExitCode;
-use std::time::Instant;
 
 use atomos_error::said;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
@@ -307,28 +306,19 @@ fn environment(set: &[(&str, String)], removed: &[&str]) -> Result<Vec<CString>,
 /// How `process` ended, waited for within [`WITHIN`] on its pidfd, which
 /// becomes readable as it ends; killed and failed where it did not.
 fn waited(process: &OwnedFd) -> Result<ChildStatus, Failed> {
-    let deadline = Instant::now() + WITHIN.duration();
-    loop {
-        let left = deadline.saturating_duration_since(Instant::now());
-        let timeout = Timespec {
-            tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(left.subsec_nanos()),
-        };
-        let mut asked = [PollFd::new(process, PollFlags::IN)];
-        match poll(&mut asked, Some(&timeout)) {
-            Ok(0) => {
-                let _ = atomos_syscall::process::pidfd_send_signal(
-                    process,
-                    atomos_syscall_process::process::Signal::KILL,
-                );
-                let _ = waitid_pidfd(process, WaitIdOptions::EXITED);
-                return Err(format!("the child did not end within {:?}", WITHIN.duration()).into());
-            }
-            Ok(_) => break,
-            Err(atomos_syscall_process::Errno::INTR) => {}
-            Err(error) => {
-                return Err(format!("the child could not be waited for: {}", said(&error)).into());
-            }
+    let mut asked = [PollFd::new(process, PollFlags::IN)];
+    match poll(&mut asked, Some(&Timespec::from(WITHIN.duration()))) {
+        Ok(0) => {
+            let _ = atomos_syscall::process::pidfd_send_signal(
+                process,
+                atomos_syscall_process::process::Signal::KILL,
+            );
+            let _ = waitid_pidfd(process, WaitIdOptions::EXITED);
+            return Err(format!("the child did not end within {:?}", WITHIN.duration()).into());
+        }
+        Ok(_) => {}
+        Err(error) => {
+            return Err(format!("the child could not be waited for: {}", said(&error)).into());
         }
     }
     waitid_pidfd(process, WaitIdOptions::EXITED)

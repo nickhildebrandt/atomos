@@ -25,7 +25,6 @@ use atomos_compositor::paint::{self, View};
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
@@ -238,13 +237,9 @@ fn settle(world: &mut World<Planes>) {
 /// passed: a turn of the session's own loop, which wakes for its clients
 /// and its next deadline.
 fn sent_or_passed(world: &World<Planes>, within: Duration) {
-    let until = Instant::now() + within;
     let mut polled = [PollFd::new(&world.connection, PollFlags::IN)];
-    retry_on_intr(|| {
-        let left = Timespec::from(until.saturating_duration_since(Instant::now()));
-        atomos_syscall::event::poll(&mut polled, Some(&left))
-    })
-    .expect("the client's socket waited on");
+    atomos_syscall::event::poll(&mut polled, Some(&Timespec::from(within)))
+        .expect("the client's socket waited on");
 }
 
 /// A move of the pointer by `dx`, `dy`, its input at `time_us`.

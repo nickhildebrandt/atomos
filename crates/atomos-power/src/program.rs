@@ -310,10 +310,7 @@ impl Waiting for Kernel {
                 .iter()
                 .map(|(descriptor, events)| PollFd::new(descriptor, *events)),
         );
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut asked, timeout.as_ref())
-        })
-        .map_err(Error::Wait)?;
+        atomos_syscall::event::poll(&mut asked, timeout.as_ref()).map_err(Error::Wait)?;
         if asked[0].revents().is_empty() {
             Ok(false)
         } else {

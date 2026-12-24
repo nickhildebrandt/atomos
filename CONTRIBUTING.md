@@ -4522,7 +4522,13 @@ again to write it (`atomos_syscall_process::file::openat2`,
     why it is safe, as `Uninterrupted` itself and atomos-https's agents
     do. The breaker is atomos-https's `tests/interrupted.rs`, a
     binary of its own, which stops its process while a thread of it waits
-    to read: a server's and a client's side. An answer's body is read by
+    to read: a server's and a client's side.
+    A wait for descriptors needs no such type: `atomos_syscall::event::poll`
+    and `event::epoll::wait` hold their timeout by the monotonic clock and
+    make a wait a signal interrupts again with what is left, so no caller
+    handles `EINTR` from them, and none wraps them in `retry_on_intr`; a
+    program that must wake for a signal while it waits watches a signalfd.
+    An answer's body is read by
     atomos-https's one bounded read alone: a request is made
     (`Request::call`, `send`, `send_from`) with the `Bound` its caller
     states -- the most bytes it takes, a body that long read whole and one

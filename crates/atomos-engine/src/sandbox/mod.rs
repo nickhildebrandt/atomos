@@ -1426,7 +1426,7 @@ fn said_ready(ready: &std::fs::File, child: &std::process::Child) -> Result<bool
         PollFd::new(ready, PollFlags::IN),
         PollFd::new(&process, PollFlags::IN),
     ];
-    atomos_syscall::io::retry_on_intr(|| atomos_syscall::event::poll(&mut asked, None))
+    atomos_syscall::event::poll(&mut asked, None)
         .or_unavailable("the sandbox could not be waited for")?;
     // Readable, or written to and closed: what it wrote is what it said. A
     // sandbox that ended before it said anything has nothing to read.
