@@ -16,10 +16,16 @@
 //! Each member ships for a short time only (the owner, D-20261223-0809-8
 //! and D-20261223-0824: "not months and really not several weeks"): its
 //! `until` is a day no later than the list's `LATEST`, and the day after
-//! it the lint set fails ([`held`]). A day later than the base's, or a
-//! `LATEST` later than the base's, is a finding: a day is moved only by
-//! the owner. Each member's carriers are rows of the roadmap's milestones,
-//! read in the same tree: a carrier that names no row removes nothing.
+//! it the lint set fails ([`held`]); [`NOTICE_DAYS`](crate::lists::NOTICE_DAYS)
+//! before, the driver says so ([`ending`]). A day later than the base's,
+//! or a `LATEST` later than the base's, is a finding but by the owner's
+//! grant, as the lists' rule C-LISTS-2 takes it: the list cites a question
+//! in its `GRANTED` -- `pub const GRANTED: &[&str] = &["Q-<n>"];` -- that is
+//! settled on the base, never by the change itself, that names the list's
+//! path, and that the base's list does not cite: a grant given for what it
+//! comes with. Each member's carriers are rows of the roadmap's
+//! milestones, read in the same tree: a carrier that names no row removes
+//! nothing.
 //!
 //! A rule over a change (`RULE`, one of [`crate::CHANGE_RULES`]): the
 //! driver reads the base's tree and the change's and hands them in with
@@ -28,6 +34,8 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
+use crate::lists::records::{is_question, questions};
+use crate::lists::{NOTICE_DAYS, QUESTIONS};
 use crate::records::ids::ROADMAP;
 use crate::{Change, ChangeRule, Class, Day, Finding, Pair, Tree};
 
@@ -46,8 +54,9 @@ pub const LIST: &str = "crates/atomos-config/src/makeshift.rs";
 pub const OUTSIDE: &str = "crates/atomos-modules/src/systemd/commands.rs";
 
 /// The places the rule reads, in the base and in the change: the list,
-/// `Outside`, and the roadmap whose rows the carriers name.
-pub const PLACES: &[&str] = &[LIST, OUTSIDE, ROADMAP];
+/// `Outside`, the roadmap whose rows the carriers name, and the owner's
+/// questions whose settled answers are his grants.
+pub const PLACES: &[&str] = &[LIST, OUTSIDE, ROADMAP, QUESTIONS];
 
 /// A member of the list, as its source says it.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -440,9 +449,43 @@ fn latest(text: &str) -> Option<Day> {
     })
 }
 
+/// The list `text`'s `GRANTED`, as written, where it is Rust and has one.
+fn granting(text: &str) -> Option<syn::Expr> {
+    let file = syn::parse_file(text).ok()?;
+    file.items.into_iter().find_map(|item| match item {
+        syn::Item::Const(constant) if constant.ident == "GRANTED" => Some(*constant.expr),
+        _ => None,
+    })
+}
+
+/// The grants the list `text` cites in its `GRANTED`: none where it has no
+/// `GRANTED`, is no Rust, or `GRANTED` is not a literal list of string
+/// literals -- which [`held`] finds.
+fn cited(text: &str) -> BTreeSet<String> {
+    granting(text)
+        .and_then(|granted| literal_list(&granted, string_literal).ok())
+        .map_or_else(BTreeSet::new, |grants| grants.into_iter().collect())
+}
+
+/// The owner's grant the change's list `now` cites for moving a day
+/// later, where one holds: a question settled in the base's questions,
+/// that names the list by its path, and that the base's list, `was`, does
+/// not cite -- a grant given for what it comes with, never one the change
+/// writes and settles itself.
+fn granted(base: &Tree, was: Option<&str>, now: &str) -> Option<String> {
+    let settled = read(base, QUESTIONS).map(|text| questions(&text))?;
+    let before = was.map_or_else(BTreeSet::new, cited);
+    cited(now).into_iter().find(|grant| {
+        !before.contains(grant)
+            && settled
+                .get(grant)
+                .is_some_and(|question| !question.open && question.text.contains(LIST))
+    })
+}
+
 /// What the change `tree` adds to the list and to `Outside` against its
 /// `base`: every member, place, kind and case the base does not have, and
-/// every day it moves later than the base's.
+/// every day it moves later than the base's but by the owner's grant.
 #[must_use]
 pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
@@ -458,25 +501,30 @@ pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
             Err(unread) => findings.push(unread),
             Ok(now) => {
                 let was = read(base, LIST);
-                if let (Some(before), Some(after)) = (
-                    was.as_deref().and_then(latest),
-                    latest(&read(tree, LIST).unwrap_or_default()),
-                ) && after > before
-                {
-                    findings.push(finding(
-                        LIST,
-                        0,
-                        format!(
-                            "LATEST is {after}, later than the base's {before}: the bound of \
-                             every makeshift is the owner's, and only he moves it"
-                        ),
-                    ));
+                let text = read(tree, LIST).unwrap_or_default();
+                // A day moved later stands by the owner's grant alone.
+                if granted(base, was.as_deref(), &text).is_none() {
+                    if let (Some(before), Some(after)) =
+                        (was.as_deref().and_then(latest), latest(&text))
+                        && after > before
+                    {
+                        findings.push(finding(
+                            LIST,
+                            0,
+                            format!(
+                                "LATEST is {after}, later than the base's {before}: the bound of \
+                                 every makeshift is the owner's, and only he moves it -- by a \
+                                 question settled on the base that names {LIST}, cited in \
+                                 `GRANTED`"
+                            ),
+                        ));
+                    }
+                    findings.extend(
+                        moved(was.as_deref(), &now)
+                            .into_iter()
+                            .map(|(line, what)| finding(LIST, line, what)),
+                    );
                 }
-                findings.extend(
-                    moved(was.as_deref(), &now)
-                        .into_iter()
-                        .map(|(line, what)| finding(LIST, line, what)),
-                );
                 let before = was.map(|text| members(&text));
                 if let Some(Ok(before)) = before {
                     findings.extend(widened(&before, &now).into_iter().map(|(line, what)| {
@@ -533,7 +581,8 @@ fn moved(was: Option<&str>, now: &BTreeMap<String, Member>) -> Vec<(usize, Strin
                     member.line,
                     format!(
                         "Makeshift::{name} ships until {after}, later than the base's \
-                         {earlier}: a makeshift's day is moved only by the owner"
+                         {earlier}: a makeshift's day is moved only by the owner, by a question \
+                         settled on the base that names {LIST}, cited in `GRANTED`"
                     ),
                 )
             })
@@ -569,7 +618,10 @@ pub fn held(tree: &Tree, today: Day) -> Vec<Finding> {
         )];
     };
     let rows = read(tree, ROADMAP).map(|text| crate::records::ids::roadmap_rows(&text));
-    let mut findings = Vec::new();
+    let mut findings = granted_wrong(tree, &text)
+        .into_iter()
+        .map(|why| finding(0, why))
+        .collect::<Vec<_>>();
     for (name, member) in &members {
         let mut say = |message: String| findings.push(finding(member.line, message));
         match member.until {
@@ -613,6 +665,76 @@ pub fn held(tree: &Tree, today: Day) -> Vec<Finding> {
         }
     }
     findings
+}
+
+/// What is wrong with the grants the list `text` cites, against the
+/// questions of `tree`: a `GRANTED` that is no literal list, and a grant
+/// that is no question, or no settled one.
+fn granted_wrong(tree: &Tree, text: &str) -> Vec<String> {
+    if let Some(granting) = granting(text)
+        && let Err(unread) = literal_list(&granting, string_literal)
+    {
+        return vec![format!(
+            "GRANTED is not a literal list: {} -- it is written `&[\"Q-<n>\"]`",
+            said(unread)
+        )];
+    }
+    let settled = read(tree, QUESTIONS).map(|text| questions(&text));
+    cited(text)
+        .into_iter()
+        .filter_map(|grant| {
+            if !is_question(&grant) {
+                return Some(format!(
+                    "GRANTED cites {grant}, which is no question, written Q-<n>: the owner's \
+                     grant is a settled question"
+                ));
+            }
+            match settled.as_ref().map(|settled| settled.get(&grant)) {
+                None => Some(format!(
+                    "GRANTED cites {grant}, which cannot be read: {QUESTIONS} is not in the tree"
+                )),
+                Some(None) => Some(format!(
+                    "GRANTED cites {grant}, which {QUESTIONS} does not hold"
+                )),
+                Some(Some(question)) if question.open => Some(format!(
+                    "GRANTED cites {grant}, which is open: only a settled question is the \
+                     owner's grant"
+                )),
+                Some(Some(_)) => None,
+            }
+        })
+        .collect()
+}
+
+/// Every member of the list of `tree` whose last day is within
+/// [`NOTICE_DAYS`] of `today`, said a line each: what the driver says
+/// before the day comes, so that its carriers remove it, or the owner is
+/// asked, in time.
+#[must_use]
+pub fn ending(tree: &Tree, today: Day) -> Vec<String> {
+    let Some(Ok(members)) = read(tree, LIST).map(|text| members(&text)) else {
+        return Vec::new();
+    };
+    let notice = today.plus(NOTICE_DAYS);
+    members
+        .iter()
+        .filter_map(|(name, member)| {
+            let until = member
+                .until
+                .filter(|until| *until >= today && *until <= notice)?;
+            Some(format!(
+                "{LIST}:{}: Makeshift::{name} ships until {until}: its carriers ({}) are to \
+                 remove it before, or the owner grants a later day",
+                member.line,
+                member
+                    .carriers
+                    .iter()
+                    .cloned()
+                    .collect::<Vec<_>>()
+                    .join(", ")
+            ))
+        })
+        .collect()
 }
 
 /// What `now` has beyond `before`: each member, place and kind, with the
@@ -685,8 +807,31 @@ const TWO: (&str, &str) = (
 /// The roadmap with the row the lists' members are carried by.
 const ROWS: (&str, &str) = (ROADMAP, "| ID | Item |\n| --- | --- |\n| M9.2 | a |\n");
 
+/// [`ONE`] with its day and the bound two weeks later, by the grant Q-7.
+const LATER: (&str, &str) = (
+    LIST,
+    "pub enum Makeshift {\n    /// A.\n    A,\n}\nimpl Makeshift {\n    pub const fn record(self) \
+     -> Record {\n        match self {\n            Self::A => Record { places: &[\"etc/a\"], \
+     kinds: &[Kind::Script], until: \"2027-01-29\", carriers: &[\"M9.2\"] },\n        }\n    \
+     }\n}\npub const LATEST: &str = \"2027-01-29\";\npub const GRANTED: &[&str] = &[\"Q-7\"];\n",
+);
+
+/// The owner's questions, Q-7 settled for the list.
+const GRANT: (&str, &str) = (
+    QUESTIONS,
+    "| ID | Answer |\n|---|---|\n| Q-7 | granted for `crates/atomos-config/src/makeshift.rs`: two \
+     weeks more |\n",
+);
+
 /// What the rule must find.
 const BREAKERS: &[Pair] = &[
+    Pair {
+        name: "a day moved later by a grant the change itself settles",
+        says: "LATEST is 2027-01-29, later than the base's 2027-01-15",
+        base: &[ONE, ROWS],
+        tree: &[LATER, ROWS, GRANT],
+        today: "2027-01-16",
+    },
     Pair {
         name: "a member the base's list lacks",
         says: "Makeshift::B, a member",
@@ -705,6 +850,13 @@ const BREAKERS: &[Pair] = &[
 
 /// What the rule must pass.
 const PASSERS: &[Pair] = &[
+    Pair {
+        name: "a day moved later by the owner's grant, settled on the base",
+        says: "",
+        base: &[ONE, ROWS, GRANT],
+        tree: &[LATER, ROWS, GRANT],
+        today: "2027-01-16",
+    },
     Pair {
         name: "the list as the base has it, on its last day",
         says: "",
@@ -735,7 +887,7 @@ mod tests {
     //! removes -- and to `Outside`; oracle: the rule's statement, that the
     //! list and the `+` only shrink).
 
-    use super::{LIST, OUTSIDE, grown, held, members, moved};
+    use super::{LIST, OUTSIDE, QUESTIONS, ending, grown, held, members, moved};
     use crate::Day;
     use crate::records::ids::ROADMAP;
     use crate::{Finding, Tree};
@@ -1219,6 +1371,178 @@ pub const LATEST: &str = "2027-01-15";
         assert_eq!(moved(Some(BASE), &members(&dayless).expect("reads")), []);
         // And one with a later day than the base's is said.
         assert_eq!(moved(Some(BASE), &members(&later).expect("reads")).len(), 1);
+    }
+
+    /// The questions with `answer` for Q-7.
+    fn asked(answer: &str) -> String {
+        format!("| ID | Answer |\n|---|---|\n| Q-7 | {answer} |\n| Q-8 | **Open -- later** |\n")
+    }
+
+    /// The list with every day and the bound two weeks later, citing
+    /// `grants` in its `GRANTED`.
+    fn later(grants: &str) -> String {
+        BASE.replace("2027-01-10", "2027-01-24")
+            .replace("2027-01-15", "2027-01-29")
+            + &format!("pub const GRANTED: &[&str] = {grants};\n")
+    }
+
+    /// What [`grown`] and [`held`] say of `list` against `base`, the base's
+    /// questions `before` and the change's `now`, on 2027-01-16.
+    fn granted_said(
+        base: &str,
+        before: Option<&str>,
+        list: &str,
+        now: Option<&str>,
+    ) -> Vec<String> {
+        let mut was = Tree::new();
+        was.insert(LIST, base);
+        was.insert(ROADMAP, ROWS);
+        let mut tree = Tree::new();
+        tree.insert(LIST, list);
+        tree.insert(ROADMAP, ROWS);
+        for (into, questions) in [(&mut was, before), (&mut tree, now)] {
+            if let Some(questions) = questions {
+                into.insert(QUESTIONS, questions);
+            }
+        }
+        let mut said = grown(&was, &tree);
+        said.extend(held(&tree, day(2027, 1, 16)));
+        said.into_iter().map(|finding| finding.message).collect()
+    }
+
+    #[test]
+    fn only_the_owner_s_grant_settled_on_the_base_moves_a_day() {
+        // Technique: equivalence partitioning over a grant -- settled on
+        // the base for the list, written by the change itself, open, for
+        // another list, cited by the base already, no question, no literal
+        // list, unreadable -- oracle: the lists' rule C-LISTS-2, that only a
+        // question settled on the base that names the list and the base
+        // cites on no row is the owner's grant for what it comes with.
+        let settled = asked(&format!("granted for `{LIST}`: two weeks more"));
+        let granted = later("&[\"Q-7\"]");
+        assert_eq!(
+            granted_said(BASE, Some(&settled), &granted, Some(&settled)),
+            Vec::<String>::new()
+        );
+        // The day after the old bound, without the grant, every member's
+        // time ran out: what the grant is for.
+        assert_eq!(
+            granted_said(BASE, Some(&settled), BASE, Some(&settled)).len(),
+            2
+        );
+        let moved_unseen = |said: &[String]| {
+            said.iter()
+                .any(|said| said.contains("LATEST is 2027-01-29, later than the base's 2027-01-15"))
+                && said
+                    .iter()
+                    .any(|said| said.contains("Makeshift::Reboot ships until 2027-01-24, later"))
+        };
+        for (name, before, list, now) in [
+            (
+                "settled by the change",
+                None,
+                granted.clone(),
+                Some(settled.clone()),
+            ),
+            (
+                "for another list",
+                Some(asked("granted for `ci/a.tsv`")),
+                granted.clone(),
+                Some(asked("granted for `ci/a.tsv`")),
+            ),
+            (
+                "cited by the base already",
+                Some(settled.clone()),
+                granted.clone(),
+                Some(settled.clone()),
+            ),
+            (
+                "open",
+                Some(settled.clone()),
+                later("&[\"Q-8\"]"),
+                Some(settled.clone()),
+            ),
+        ] {
+            let base = if name == "cited by the base already" {
+                format!("{BASE}pub const GRANTED: &[&str] = &[\"Q-7\"];\n")
+            } else {
+                BASE.to_owned()
+            };
+            let said = granted_said(&base, before.as_deref(), &list, now.as_deref());
+            assert!(moved_unseen(&said), "{name}: {said:?}");
+        }
+        // What the change's list cites is held to the change's questions.
+        for (grants, now, says) in [
+            (
+                "&[\"Q-8\"]",
+                Some(settled.as_str()),
+                "GRANTED cites Q-8, which is open",
+            ),
+            (
+                "&[\"Q-9\"]",
+                Some(settled.as_str()),
+                "GRANTED cites Q-9, which docs/QUESTIONS.md does not hold",
+            ),
+            (
+                "&[\"soon\"]",
+                Some(settled.as_str()),
+                "GRANTED cites soon, which is no question",
+            ),
+            (
+                "&[\"Q-7\"]",
+                None,
+                "GRANTED cites Q-7, which cannot be read",
+            ),
+            (
+                "GRANTS",
+                Some(settled.as_str()),
+                "GRANTED is not a literal list: `GRANTS`",
+            ),
+        ] {
+            let said = held_on_with(&later(grants), now);
+            assert_eq!(said.len(), 1, "{grants}: {said:?}");
+            assert!(said[0].contains(says), "{grants}: {said:?}");
+        }
+        // A list that is no Rust cites nothing.
+        assert_eq!(super::cited("fn ("), std::collections::BTreeSet::new());
+    }
+
+    /// What [`held`] says of `list` beside the roadmap and the questions
+    /// `now`, on 2027-01-16.
+    fn held_on_with(list: &str, now: Option<&str>) -> Vec<String> {
+        let mut tree = Tree::new();
+        tree.insert(LIST, list);
+        tree.insert(ROADMAP, ROWS);
+        if let Some(now) = now {
+            tree.insert(QUESTIONS, now);
+        }
+        held(&tree, day(2027, 1, 16))
+            .into_iter()
+            .map(|finding| finding.message)
+            .collect()
+    }
+
+    #[test]
+    fn a_member_is_said_from_fourteen_days_before_its_day() {
+        // Technique: boundary values around the notice -- the day before
+        // it opens, its first day, the member's last day, the day after;
+        // oracle: the lists' notice (`NOTICE_DAYS`), said before the day
+        // comes.
+        let mut tree = Tree::new();
+        tree.insert(LIST, BASE);
+        let reboot = format!(
+            "{LIST}:4: Makeshift::Reboot ships until 2027-01-10: its carriers (M9.2) are to \
+             remove it before, or the owner grants a later day"
+        );
+        assert_eq!(ending(&tree, day(2026, 12, 26)), Vec::<String>::new());
+        assert_eq!(ending(&tree, day(2026, 12, 27)), [reboot]);
+        assert_eq!(ending(&tree, day(2027, 1, 10)).len(), 2);
+        assert_eq!(ending(&tree, day(2027, 1, 11)).len(), 1);
+        assert_eq!(ending(&tree, day(2027, 1, 16)), Vec::<String>::new());
+        assert_eq!(ending(&Tree::new(), day(2027, 1, 1)), Vec::<String>::new());
+        let mut unread = Tree::new();
+        unread.insert(LIST, "fn (");
+        assert_eq!(ending(&unread, day(2027, 1, 1)), Vec::<String>::new());
     }
 
     #[test]

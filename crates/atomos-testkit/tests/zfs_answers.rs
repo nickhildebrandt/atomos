@@ -9,8 +9,10 @@
 //! a pool holds -- a QEMU test hands this target's program to the pooled
 //! machine, built by `cargo test --no-run`, and runs
 //! [`openzfs_answers_as_recorded_where_a_dataset_is_handed`] there as root,
-//! the dataset handed by [`BELOW`] (`atomos-cli`,
-//! `tests/acceptance/pooled.rs`).
+//! a parent dataset handed by [`BELOW`] (`atomos-cli`,
+//! `tests/acceptance/pooled.rs`). The calls make a fresh dataset of their
+//! own below it, refused where it is there already, and destroy only that:
+//! the dataset handed is never touched.
 //!
 //! The calls are made here, each a program started with its arguments as
 //! they are -- no shell stands between -- and a pipeline two programs
@@ -27,28 +29,39 @@ use atomos_testkit::zfs_answers::{
     ANSWERS, ONE, Otherwise, STEPS, Said, Step, arguments, ended, held,
 };
 
-/// The variable a machine's dataset is handed in by, which the calls are
-/// made below.
+/// The variable a machine's dataset is handed in by: the parent the calls'
+/// own dataset is made fresh below, never itself touched.
 const BELOW: &str = "ATOMOS_ZFS_ANSWERS_BELOW";
 
 /// The model of `zfs`.
 const MODEL: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/data/zfs-answers/model/zfs");
 
+/// A dataset of the calls' own below `parent`, its name not there before:
+/// `atomos-zfs-answers-` and 16 random hexadecimal digits.
+fn fresh(parent: &str) -> String {
+    let mut bytes = [0_u8; 8];
+    File::open("/dev/urandom")
+        .and_then(|mut random| random.read_exact(&mut bytes))
+        .expect("8 random bytes");
+    let digits = u64::from_be_bytes(bytes);
+    format!("{parent}/atomos-zfs-answers-{digits:016x}")
+}
+
 /// The calls of [`STEPS`] made of `zfs` -- each a new command of it --
 /// below the dataset `root`, the key and what each call said kept in a
-/// directory of the test's own: the transcript, normalised. `root` is
-/// destroyed before the first call and after the last, however the calls
-/// end.
+/// directory of the test's own: the transcript, normalised. The first call
+/// makes `root`, without `-p`; where it is refused -- `root` there already
+/// -- the test fails and nothing is destroyed. Only a `root` this made is
+/// destroyed, after the last call, however the calls end.
 fn played(zfs: &dyn Fn() -> Command, root: &str) -> String {
     let work = tempfile::Builder::new()
         .prefix("atomos-zfs-answers-")
         .tempdir()
         .expect("a directory of the test's own");
     let place = work.path().display().to_string();
-    let cleared = Cleared { zfs, root };
-    cleared.clear();
     keyed(&work.path().join("key"));
     let mut said = Said::below(root, &place);
+    let mut cleared = None;
     for step in STEPS {
         match *step {
             Step::Call {
@@ -62,6 +75,18 @@ fn played(zfs: &dyn Fn() -> Command, root: &str) -> String {
                     .stdin(Stdio::null())
                     .output()
                     .unwrap_or_else(|error| panic!("zfs {words}: {}", atomos_error::said(&error)));
+                if cleared.is_none() {
+                    assert!(
+                        out.status.success(),
+                        "{root} was not made fresh, so nothing is touched: zfs {words} said {}",
+                        String::from_utf8_lossy(&out.stderr)
+                    );
+                    cleared = Some(Cleared {
+                        zfs,
+                        root,
+                        armed: true,
+                    });
+                }
                 said.printed(&String::from_utf8_lossy(&out.stdout), own, ordered);
                 said.complained(&String::from_utf8_lossy(&out.stderr));
                 said.line(&format!("exit {}", ended(out.status)));
@@ -81,43 +106,55 @@ fn played(zfs: &dyn Fn() -> Command, root: &str) -> String {
             }
         }
     }
-    drop(cleared);
+    if let Some(mut cleared) = cleared {
+        cleared.armed = false;
+        assert!(
+            cleared.clear(),
+            "{root}, made for the calls, was not destroyed"
+        );
+    }
     said.transcript()
 }
 
-/// The dataset the calls are made below, destroyed -- the hold its first
-/// snapshot may have been left with let go first -- when this goes, a
-/// failed test's among them.
+/// The dataset the calls made for themselves, destroyed -- the hold its
+/// first snapshot may have been left with let go first -- when this goes
+/// armed, a failed test's.
 struct Cleared<'a> {
     /// The `zfs` it is destroyed by.
     zfs: &'a dyn Fn() -> Command,
-    /// The dataset.
+    /// The dataset, made by the calls' first.
     root: &'a str,
+    /// Whether going destroys it: a test that ends well destroys it itself
+    /// and holds it destroyed.
+    armed: bool,
 }
 
 impl Cleared<'_> {
-    /// The dataset destroyed, whatever `zfs` says of it.
-    fn clear(&self) {
+    /// The dataset destroyed: whether `zfs destroy -r` ended well. The
+    /// release before it may find no hold to let go, which is as good.
+    fn clear(&self) -> bool {
         let snapshot = format!("{}/data@{ONE}", self.root);
-        for words in [
-            &["release", "atomos-newest", snapshot.as_str()][..],
-            &["destroy", "-r", self.root],
-        ] {
-            // Nothing to destroy is as good as destroyed: what it said is
-            // nobody's.
-            let _ = (self.zfs)()
+        let quiet = |words: &[&str]| {
+            (self.zfs)()
                 .args(words)
                 .stdin(Stdio::null())
                 .stdout(Stdio::null())
                 .stderr(Stdio::null())
-                .status();
-        }
+                .status()
+                .is_ok_and(|status| status.success())
+        };
+        quiet(&["release", "atomos-newest", snapshot.as_str()]);
+        quiet(&["destroy", "-r", self.root])
     }
 }
 
 impl Drop for Cleared<'_> {
     fn drop(&mut self) {
-        self.clear();
+        if self.armed {
+            // A test failing already: what the destroy said cannot be held
+            // to more than that.
+            self.clear();
+        }
     }
 }
 
@@ -261,23 +298,132 @@ fn a_zfs_that_answers_nothing_is_said_step_by_step() {
     assert_eq!(transcript, expected);
 }
 
+/// The names of the datasets at and below `dataset` in the model's state.
+fn listed(zfs: &dyn Fn() -> Command, dataset: &str) -> String {
+    let out = zfs()
+        .args(["list", "-H", "-o", "name", "-r", dataset])
+        .output()
+        .expect("the model runs");
+    String::from_utf8_lossy(&out.stdout).into_owned()
+}
+
+/// The safety requirement of a test handed a machine's dataset: the calls
+/// make their dataset themselves, so the first is a `create` of the root
+/// alone, without `-p`, which ZFS refuses for a dataset that is there.
+#[test]
+fn the_calls_first_make_their_root_and_nothing_else() {
+    assert!(
+        matches!(
+            STEPS.first(),
+            Some(Step::Call {
+                words: "create -u -o canmount=off -o mountpoint=none ROOT",
+                ..
+            })
+        ),
+        "{:?}",
+        STEPS.first()
+    );
+}
+
+/// Technique: fault injection, a root that is there already, a dataset
+/// below it. The calls stop at the first, which ZFS refuses, and destroy
+/// nothing: the root and what is below it are left whole.
+#[test]
+fn a_root_there_already_is_refused_and_left_whole() {
+    let state = tempfile::tempdir().expect("a directory of the test's own");
+    let model = the_model(state.path());
+    for dataset in ["backups/taken", "backups/taken/inside"] {
+        let made = model()
+            .args(["create", "-u", dataset])
+            .status()
+            .expect("the model runs");
+        assert!(made.success(), "{dataset}");
+    }
+    let refused = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        played(&model, "backups/taken")
+    }));
+    let said = refused.expect_err("a root there already is refused");
+    let said = said.downcast_ref::<String>().map_or("", String::as_str);
+    assert!(
+        said.contains("backups/taken was not made fresh, so nothing is touched"),
+        "{said}"
+    );
+    assert_eq!(
+        listed(&model, "backups/taken"),
+        "backups/taken\nbackups/taken/inside\n"
+    );
+    let calls = std::fs::read_to_string(state.path().join("calls")).expect("the calls");
+    assert!(
+        !calls.contains("destroy") && !calls.contains("release"),
+        "{calls}"
+    );
+}
+
+/// Technique: the parent a machine hands, a sibling below it. The calls
+/// are made below a fresh dataset of their own beneath the parent, every
+/// destroy names only it, and the parent and the sibling are left as they
+/// were.
+#[test]
+fn below_a_parent_handed_only_the_calls_own_fresh_dataset_is_destroyed() {
+    let state = tempfile::tempdir().expect("a directory of the test's own");
+    let model = the_model(state.path());
+    for dataset in ["backups/handed", "backups/handed/sibling"] {
+        let made = model()
+            .args(["create", "-u", dataset])
+            .status()
+            .expect("the model runs");
+        assert!(made.success(), "{dataset}");
+    }
+    let root = fresh("backups/handed");
+    let digits = root
+        .strip_prefix("backups/handed/atomos-zfs-answers-")
+        .expect("a dataset below the parent");
+    assert!(
+        digits.len() == 16 && digits.bytes().all(|digit| digit.is_ascii_hexdigit()),
+        "{root}"
+    );
+    assert_ne!(root, fresh("backups/handed"), "each name fresh");
+    let transcript = played(&model, &root);
+    if let Err(otherwise) = held(&transcript, ANSWERS) {
+        panic!("{}\n\n{transcript}", atomos_error::said(&otherwise));
+    }
+    assert_eq!(
+        listed(&model, "backups/handed"),
+        "backups/handed\nbackups/handed/sibling\n"
+    );
+    let calls = std::fs::read_to_string(state.path().join("calls")).expect("the calls");
+    let destroys: Vec<&str> = calls
+        .lines()
+        .filter(|call| call.starts_with("zfs destroy"))
+        .collect();
+    assert!(
+        !destroys.is_empty()
+            && destroys.iter().all(|call| call
+                .rsplit(' ')
+                .next()
+                .is_some_and(|it| it.starts_with(&root))),
+        "{destroys:?}"
+    );
+}
+
 /// Requirement: Q-454, OpenZFS of this release answers the calls as it
 /// did when they were recorded. Technique: differential testing, on the
 /// machine with a pool a QEMU test hands this program to, as root, the
-/// dataset the calls are made below handed by [`BELOW`]. Oracle: the
-/// answers recorded. Where no dataset is handed, OpenZFS is not here to
-/// be asked: ZFS's device is not there either, or the test fails saying
-/// how to ask it.
+/// parent the calls make their fresh dataset below handed by [`BELOW`].
+/// Oracle: the answers recorded. Where no parent is handed, OpenZFS is not
+/// here to be asked: ZFS's device is not there either, or the test fails
+/// saying how to ask it.
 #[test]
 fn openzfs_answers_as_recorded_where_a_dataset_is_handed() {
-    let Some(root) = std::env::var_os(BELOW) else {
+    let Some(parent) = std::env::var_os(BELOW) else {
         assert!(
             !Path::new("/dev/zfs").exists(),
-            "this machine has ZFS: hand a dataset to make the calls below in {BELOW}"
+            "this machine has ZFS: hand a parent dataset in {BELOW}; the calls make a fresh \
+             dataset of their own below it and destroy only that"
         );
         return;
     };
-    let root = root.to_string_lossy();
+    let root = fresh(&parent.to_string_lossy());
     let transcript = played(&|| command("zfs"), &root);
     if let Err(otherwise) = held(&transcript, ANSWERS) {
         panic!("{}\n\n{transcript}", atomos_error::said(&otherwise));

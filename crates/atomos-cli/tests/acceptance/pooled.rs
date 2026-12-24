@@ -245,12 +245,13 @@ const OPENZFS_ASKED: &str = "openzfs_answers_as_recorded_where_a_dataset_is_hand
 /// programs make of `zfs` (`atomos_testkit::zfs_answers`), made by root of
 /// the pooled machine's OpenZFS -- the package and the module a backup
 /// hub's is, its pool made by the same unit with the same properties -- in
-/// one sequence below a dataset of their own beneath the pool's root, as
-/// on the hub the answers were recorded on, `data/atomos-zfs-answers`,
-/// made there and destroyed again, and answered as OpenZFS answered when
-/// they were recorded: the testkit's test program built for the host and
-/// handed to the machine on standard input, its one test that asks OpenZFS
-/// run there with the dataset handed in `ATOMOS_ZFS_ANSWERS_BELOW`. And
+/// one sequence below a fresh dataset of their own beneath the pool's
+/// root, as on the hub the answers were recorded on, made there and
+/// destroyed again -- the root left as it was -- and answered as OpenZFS
+/// answered when they were recorded: the testkit's test program built for
+/// the host and handed to the machine on standard input, its one test that
+/// asks OpenZFS run there with the parent `data` handed in
+/// `ATOMOS_ZFS_ANSWERS_BELOW`. And
 /// broken once by ZFS itself: below a parent encrypted by a key of its own,
 /// the root the calls are made below is encrypted too, which the test names
 /// at the line the recording says `off` at, and fails.
@@ -266,8 +267,9 @@ pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
         &root,
         &format!(
             "test -c /dev/zfs && echo 'ZFS DEVICE' && cat > /root/zfs-answers && \
-             chmod 0700 /root/zfs-answers && ATOMOS_ZFS_ANSWERS_BELOW=data/atomos-zfs-answers \
-             timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1"
+             chmod 0700 /root/zfs-answers && ATOMOS_ZFS_ANSWERS_BELOW=data \
+             timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1 && \
+             zfs list -H -o name -r data"
         ),
         &tests,
     );
@@ -276,6 +278,14 @@ pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
             && said.contains(&format!("test {OPENZFS_ASKED} ... ok"))
             && said.contains("test result: ok. 1 passed"),
         "the zfs_answers test did not pass on the machine with a pool:\n{said}"
+    );
+    // The parent handed is left as it was: the calls' own dataset gone.
+    assert!(
+        said.lines().any(|line| line == "data")
+            && !said
+                .lines()
+                .any(|line| line.starts_with("data/atomos-zfs-answers-")),
+        "the calls' own dataset was left below the parent handed:\n{said}"
     );
     // The breaker: the parent encrypted, the rest as before.
     let (ran, said) = logged_in_as(
@@ -286,7 +296,7 @@ pub(crate) fn answers_the_backup_s_calls_as_openzfs_was_recorded(at: &Path) {
             "head -c 32 /dev/urandom > /root/encrypted.key && \
              zfs create -u -o encryption=on -o keyformat=raw \
              -o keylocation=file:///root/encrypted.key data/encrypted && \
-             ATOMOS_ZFS_ANSWERS_BELOW=data/encrypted/atomos-zfs-answers \
+             ATOMOS_ZFS_ANSWERS_BELOW=data/encrypted \
              timeout {limit} /root/zfs-answers --exact {OPENZFS_ASKED} --test-threads=1; ended=$?; \
              zfs destroy -r data/encrypted; rm -f /root/zfs-answers /root/encrypted.key; \
              exit $ended"
