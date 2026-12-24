@@ -82,6 +82,14 @@ pub fn dup_at_slot(file: impl AsFd, slot: i32) -> Result<OwnedFd, Errno> {
 /// M21.6).
 pub const F_GETFD: i32 = libc::F_GETFD;
 
+/// `fcntl(2)`'s command that copies a descriptor onto the lowest free
+/// number from its third argument on, closed when the process executes a
+/// program -- how the standard library's `try_clone` copies one --, as a
+/// seccomp filter compares `fcntl`'s second argument with it: for a
+/// confined program that copies the descriptors it was handed for its own
+/// threads, and is allowed no other command.
+pub const F_DUPFD_CLOEXEC: i32 = libc::F_DUPFD_CLOEXEC;
+
 /// `fcntl(F_GETFD)`: the descriptor's own flags.
 ///
 /// # Errors

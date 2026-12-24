@@ -200,6 +200,7 @@ pub fn serve(connection: OwnedFd, memory: u64, journal: &mut dyn atomos_journal:
     layers::confine(&Confinement {
         limits: limits(memory),
         system_calls: &list,
+        beneath: &[],
     });
     journal.say(
         Priority::Info,

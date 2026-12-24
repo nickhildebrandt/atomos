@@ -1100,3 +1100,7 @@ crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(2)	the 
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(900)	a time below a millisecond a test makes up, which the claim scales from its nanoseconds
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_micros(3_900)	a time a test makes up, which whole milliseconds would say 23 % short
 crates/atomos-hardware-harness/src/claims/restore.rs	Duration::from_secs(60)	the writing's limit of a test, which its bound of two mebibytes ends first
+crates/atomos-operations/tests/confined.rs	Duration::from_millis(1)	the barrier's interval handed to the traced helper, so that its reference work takes a checkpoint and the list holds the calls one makes; its end fails nothing
+crates/atomos-operations/tests/crash.rs	Duration::from_micros(50)	the barrier's interval handed to the copy, so that its checkpoints fall between the model's steps; its end fails nothing
+crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's interval handed to the copy, so that a copy on the disk takes checkpoints; its end fails nothing
+crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing

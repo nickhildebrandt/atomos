@@ -102,6 +102,7 @@ pub fn confine() {
     layers::confine(&Confinement {
         limits: LIMITS,
         system_calls: &system_calls(),
+        beneath: &[],
     });
 }
 

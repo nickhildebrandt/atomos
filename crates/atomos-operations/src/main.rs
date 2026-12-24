@@ -1,0 +1,198 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! `atomos-operations`, the operations service of a person (decision
+//! 0335): the long work of every app of theirs, and of their own
+//! programs, run beyond the process that asked for it. The system's
+//! service manager runs it as the person (`User=`), in the slice the
+//! person's programs run in, and starts it by its name on the session bus
+//! or at login where work waits. It keeps the work's journals in
+//! `$XDG_STATE_HOME/atomos/operations` (`~/.local/state` where the
+//! variable is not set), the folders each work was handed in the service
+//! manager's store of descriptors (`NOTIFY_SOCKET`), which hands them back
+//! after its own crash (`LISTEN_FDS`, `LISTEN_FDNAMES`), and runs each job
+//! in a helper of its own. It says its lines on its standard error as
+//! `sd-daemon(3)` prefixes them, and ends with success on `SIGTERM` --
+//! systemd's stop, at the end of the session -- once every run has
+//! stopped in order. `--version` says its version.
+//!
+//! `atomos-operations copy <count> <service>` is a copy's helper, which
+//! the service starts of its own program for each run
+//! (`running::Helpers`), `<service>` its own process's ID: handed its
+//! standard streams on the null device, its channel to the service as
+//! descriptor 3, the copy's journal as 4 and `<count>` folders from 5 on
+//! -- the destination, then each folder the sources are in --, and
+//! saying what it has to say on its channel, a panic's place too, never
+//! its message, it asks the kernel
+//! to kill it when the service ends, and ends at once where the service
+//! has ended already; it takes its descriptors and confines itself before
+//! it reads a byte of them, Landlock granting it what a copy does beneath
+//! those folders and nothing else; then it reads the request, runs the
+//! copy, tells how far it is and how it ended, and waits on its channel
+//! until the service ends it -- or the channel closes, which ends it at
+//! once, whatever it was doing.
+
+#![forbid(unsafe_code)]
+
+use std::path::{Path, PathBuf};
+use std::process::ExitCode;
+use std::sync::Arc;
+
+use atomos_dbus::connection::{self, Connection};
+use atomos_directories::{Base, Directories};
+use atomos_journal::message::operations::{OPERATIONS_ENDED, OPERATIONS_STOPPED};
+use atomos_journal::{Journal, Priority};
+use atomos_operations::copying::BARRIER;
+use atomos_operations::journal::{Boot, Unnamed};
+use atomos_operations::running::{self, COPY, Helpers};
+use atomos_operations::service::{Places, Service, Setting, Store};
+use atomos_operations::serving::{self, CALL};
+use atomos_syscall::signal::{Masking, SignalSet, pthread_sigmask};
+use atomos_syscall_process::limit::{Resource, Rlimit, getrlimit, setrlimit};
+use atomos_syscall_process::process::{Signal, set_parent_process_death_signal};
+
+/// Why the service could not serve.
+#[derive(Debug, thiserror::Error)]
+enum Error {
+    #[error("it takes no argument but --version")]
+    Arguments,
+    #[error("the folders the service manager kept could not be taken")]
+    Kept(#[source] atomos_syscall::io::Inheritance),
+    #[error("where the program itself is could not be read")]
+    Program(#[source] std::io::Error),
+    #[error("DBUS_SESSION_BUS_ADDRESS names no session bus")]
+    NoBus,
+    #[error("there is no place to keep the work")]
+    NoState(#[source] atomos_directories::Error),
+    #[error(transparent)]
+    Boot(#[from] Unnamed),
+    #[error(transparent)]
+    Loop(#[from] atomos_event_loop::Error),
+    #[error(transparent)]
+    Bus(#[from] connection::Error),
+    #[error(transparent)]
+    Serving(#[from] serving::Error),
+}
+
+fn main() -> ExitCode {
+    let arguments: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
+    }
+    if let [mode, count, service] = arguments.as_slice()
+        && mode == COPY
+    {
+        copy(count, service);
+    }
+    let journal: &mut dyn Journal = &mut atomos_journal::Process;
+    match run(&arguments, journal) {
+        Ok(signal) => {
+            journal.say(
+                Priority::Info,
+                &OPERATIONS_STOPPED,
+                format!("stopped in order, as {signal} asked"),
+            );
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            journal.say(
+                Priority::Error,
+                &OPERATIONS_ENDED,
+                atomos_error::said(&error),
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// A copy's helper, handed `count` folders by the service of process ID
+/// `service`: confined first thing, and then its work. It never returns:
+/// the service ends it, or its end; where it was handed nothing it can
+/// take, or the service has ended, it ends at once.
+fn copy(count: &str, service: &str) -> ! {
+    // Killed by the kernel as the service ends, however it ends: a helper
+    // that outlived it would write on beside the run that goes on with its
+    // work. A service that ended before it was asked is no longer its
+    // parent, and the helper ends.
+    let killed = set_parent_process_death_signal(Some(Signal::KILL));
+    if killed.is_err() || service.parse().ok() != Some(std::os::unix::process::parent_id()) {
+        std::process::exit(0)
+    }
+    // The service manager ends a unit by `SIGTERM` to every process of it
+    // at once: the helper's stop is the service's to hand on, in order,
+    // through the channel, and only `SIGKILL` ends it otherwise.
+    // Neither fails for these two signals and the way asked.
+    let _ = SignalSet::empty()
+        .with(Signal::TERM)
+        .and_then(|set| set.with(Signal::INT))
+        .and_then(|set| pthread_sigmask(Masking::Block, set));
+    let given = count
+        .parse()
+        .ok()
+        .and_then(|count| running::given(count).ok());
+    let Some(mut given) = given else {
+        // Handed nothing it can take: nothing is left to do.
+        std::process::exit(0)
+    };
+    // A panic from here on says where on the channel, and nothing else.
+    if let Ok(channel) = given.channel.try_clone() {
+        running::hook(channel);
+    }
+    running::confine(&given);
+    running::serve(&mut given)
+}
+
+/// The service run, until it is stopped: which signal stopped it.
+fn run(arguments: &[String], journal: &mut dyn Journal) -> Result<Signal, Error> {
+    // The service manager's descriptors first, before the program opens
+    // any of its own (`take_inherited`); then the stop signals, blocked
+    // and read from a descriptor before any thread is made: from here the
+    // two are the loop's, and every run stops in order.
+    let kept = atomos_syscall::io::take_inherited(&[])
+        .map_err(Error::Kept)?
+        .listening();
+    let signals = atomos_event_loop::Signals::new(&[Signal::TERM, Signal::INT])?;
+    // Each piece of work holds a descriptor of each of its folders: the
+    // soft limit of descriptors -- 1024, for `select(2)`'s sake, which the
+    // service does not use -- raised to the hard one the service manager
+    // gives it. Neither call fails for the process's own limit so raised.
+    let _ = getrlimit(Resource::Nofile).and_then(|limit| {
+        setrlimit(
+            Resource::Nofile,
+            Rlimit {
+                current: limit.maximum,
+                ..limit
+            },
+        )
+    });
+    if !arguments.is_empty() {
+        return Err(Error::Arguments);
+    }
+    let address = std::env::var("DBUS_SESSION_BUS_ADDRESS").map_err(|_| Error::NoBus)?;
+    let state = Directories::of_this_process()
+        .atomos(Base::State)
+        .map_err(Error::NoState)?;
+    let boot = Boot::of(Path::new(Boot::KERNEL))?;
+    let program = std::env::current_exe().map_err(Error::Program)?;
+    let uid = atomos_syscall::process::getuid().as_raw();
+    let mut bus = Connection::open(&address, CALL)?;
+    let (ping, ended) = atomos_event_loop::make_ping()?;
+    let mut service = Service::new(Setting {
+        runner: Arc::new(Helpers { program }),
+        places: Places {
+            journals: state.join("operations"),
+            processes: PathBuf::from("/proc"),
+        },
+        store: Store::at(std::env::var("NOTIFY_SOCKET").ok()),
+        boot,
+        uid,
+        barrier: Some(BARRIER),
+        ping,
+    });
+    Ok(serving::serve(
+        &mut service,
+        &mut bus,
+        (signals, ended),
+        kept,
+        journal,
+    )?)
+}

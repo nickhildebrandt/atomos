@@ -652,6 +652,25 @@ pub const NOTIFICATIONS: Program = Program {
     opens_beneath: false,
 };
 
+/// `atomos-operations`, built by `crates/atomos-operations`.
+pub const OPERATIONS: Program = Program {
+    name: "atomos-operations",
+    package: "atomos-operations",
+    role: Role::Service,
+    path: "/usr/lib/atomos/atomos-operations",
+    identifier: None,
+    data: &[],
+    desktop: true,
+    set: None,
+    needs: &[],
+    packages: &[],
+    opens: &[],
+    reach: Reach::Carried,
+    profile: "release",
+    undumpable: false,
+    opens_beneath: true,
+};
+
 /// `atomos-picture-loader`, built by `crates/atomos-picture-loader`.
 pub const PICTURE_LOADER: Program = Program {
     name: "atomos-picture-loader",
@@ -1201,6 +1220,7 @@ pub const PROGRAMS: &[Program] = &[
     NODE,
     NODE_HEALTH,
     NOTIFICATIONS,
+    OPERATIONS,
     PICTURE_LOADER,
     POLKIT_AGENT,
     POOLS,

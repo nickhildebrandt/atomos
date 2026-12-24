@@ -263,6 +263,7 @@ fn attempt(connection: OwnedFd, how: &str) -> ExitCode {
         layers::confine(&Confinement {
             limits: limits(MEMORY),
             system_calls: &allow_list().expect("the list"),
+            beneath: &[],
         });
     }
     let sent = match call {
