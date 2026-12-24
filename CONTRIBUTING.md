@@ -8862,8 +8862,15 @@ C, `en_US` and `de_DE` to CLDR 49's.
     process's end on its pidfd (`atomos_testkit::processes::ended_within`),
     a program's word on a named pipe (`atomos_testkit::told`), a state of
     the file system as inotify says its directory changed
-    (`atomos_testkit::watched`), a server's readiness, a GLib main context
-    blocked in `iteration(true)` (`atomos_desktop_testkit::wait`). A window
+    (`atomos_testkit::watched`) and a file another process writes, beside
+    its writer's end (`watched::until_written`), what a machine says on its
+    serial line as QEMU writes it (the one watch of a machine,
+    `atomos_qemu::launch`, under `Machine::waiting_for` and
+    `Machine::until_said`; the guest's journal is on that console), a
+    program's lines as it says them, `journalctl --follow` over one SSH
+    session among them (`atomos_testkit::followed`), a server's readiness,
+    a GLib main context blocked in `iteration(true)`
+    (`atomos_desktop_testkit::wait`). A window
     test waits through that one module and no copy of it: for a state
     (`until`), a signal (`for_signal`), a property's change
     (`for_notify`), a frame (`next_frame`), a future (`completed`) or the
