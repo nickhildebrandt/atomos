@@ -129,6 +129,54 @@ lands), which clears the kernel's `STA_UNSYNC` once its sources agree.
   `pulsedeviceprovider` beside the `pulsesrc` they record with, not through
   `atomos-pulseaudio`: decision 0266 says why.
 
+## Amended 2026-12-24
+
+- **The picture decoded in the decode helper** (roadmap M22.291;
+  archreview-r20 R20-21; decisions 0235 and 0247). Point 3 had the picture
+  decoded by GdkPixbuf's C loaders in the Settings' own process -- a PNG
+  or a JPEG only, refused at a side over 4096 pixels. A picture a person
+  chose may come from anywhere, and decision 0235 has no C decoder read an
+  untrusted image: the Settings now read the file as before -- opened once,
+  `O_NONBLOCK`, a regular file of at most a mebibyte, on the main loop --
+  and hand what they read to `atomos-picture-loader` as a copy in a memory
+  file sealed against every change (`Loader::start_copied`, decision 0247
+  amended the same day), on GIO's pool of threads; the frame comes back
+  fitted into the avatar's square in sRGB, held by `atomos-picture`'s
+  client to the request and its memory's seals, and becomes a GDK memory
+  texture of the same samples. The services' deadline (ten seconds)
+  bounds the helper too. The formats and the bounds are the helper's own:
+  the list of a PNG and a JPEG and the 4096 pixels leave the Settings, as
+  the reason for them -- a huge picture decoded whole in the Settings'
+  process -- is gone; a picture the helper refuses, does not finish in
+  time, or crashes on leaves the initials, said once in the journal, and
+  the Settings go on.
+- **GNOME's picture of the initials** is still the avatar's to draw, as
+  upstream: told by its first text of the keyword `source` before the
+  first `IDAT` being `gnome-generated` -- where and how GdkPixbuf takes a
+  picture's options, the first of a keyword kept -- walked by the one
+  reader of a PNG's framing (`atomos-png`, decision 0251) in the Settings'
+  model (`users::generated`), without a helper. A compressed text is
+  passed over, as no inflater runs in the Settings' process, and the walk
+  ends at a chunk the reader refuses; GNOME writes the mark uncompressed,
+  and either narrowing can only show GNOME's own picture of the initials.
+- **One decode at a time.** A picture said while another is decoded is
+  decoded once that one ends, the last said winning: pictures are shown
+  in the order they were said, and a burst of accountsservice's changes
+  starts one helper, not one each.
+- **The desktop image carries the decode helper** at
+  `/usr/libexec/atomos/atomos-picture-loader`, beside Files's thumbnailer,
+  as `atomos_config::schema::desktop::PICTURE_LOADER`.
+- **GdkPixbuf's, GDK's and GTK's decoders are refused in every crate**: a
+  check of class S (decision 0279) of rule R22.16 -- 26 rows of the owner
+  table, `ci/owners.tsv`, written into `clippy.toml`'s
+  `disallowed-methods` -- refuses their functions that decode a file, a
+  stream or bytes, each named and shown to decode by a test of the kit;
+  a test reading a reference picture of its own is granted it by its row.
+  What no path reaches -- a file set as a property, a loader made as any
+  GObject, a pasted or dropped picture, a file's icon -- the table names
+  as not refused; atomos uses none of them today. Decision 0247's
+  amendment of the same day records it for every program.
+
 ## Open
 
 - **accountsservice on the desktop image.** The desktop module does not

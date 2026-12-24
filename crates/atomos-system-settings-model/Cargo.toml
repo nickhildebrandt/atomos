@@ -15,6 +15,10 @@ description = "The Settings' model, without a screen: GNOME Settings' panels, th
 atomos-gettext = { workspace = true }
 # The search's folding, the desktop's one (decision 0205).
 atomos-matching = { workspace = true }
+# The one reader of a PNG's framing (decision 0251): a person's picture
+# walked to its pixels for GNOME's mark of the initials, nothing decoded
+# (decision 0241, amended 2026-12-24).
+atomos-png = { workspace = true }
 # The `PulseAudio` native protocol (decision 0241): the devices and the
 # defaults the Sound page shows, and the requests it makes of them.
 atomos-pulseaudio = { workspace = true }
