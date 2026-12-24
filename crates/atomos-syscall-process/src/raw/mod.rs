@@ -141,6 +141,10 @@ unsafe impl Zeroable for libc::rusage {}
 // SAFETY: SC-4 -- as above, integers and an array of them, read only
 // after `fstatfs` wrote them.
 unsafe impl Zeroable for libc::statfs {}
+// SAFETY: SC-4 -- as above, integers and a union of an integer and a
+// pointer, null when zero, which `timer_create` reads with
+// `SIGEV_THREAD_ID` as the thread's ID set before the call.
+unsafe impl Zeroable for libc::sigevent {}
 
 #[cfg(test)]
 mod tests {
@@ -162,8 +166,8 @@ mod tests {
         // library's call, after which nothing runs: the signal 0 asked of a
         // process ID beyond the kernel's largest. Not the standard library's
         // `metadata`, which after its first failure in a process asks the
-        // kernel whether `statx` is there and leaves EFAULT behind (the
-        // flake hunt, 2026-12-21).
+        // kernel whether `statx` is there and leaves EFAULT behind
+        // (measurement 0154, the flake hunt).
         let _ = super::process::kill(i32::MAX, 0);
         assert_eq!(checked(-1), Err(Errno::SRCH));
         assert_eq!(checked(3), Ok(3));
@@ -293,6 +297,10 @@ mod tests {
         "USBDEVFS_BULK in",
         "USBDEVFS_BULK out",
         "USBDEVFS_CONTROL out",
+        // a rule of a file hierarchy added to a Landlock ruleset: where
+        // a confined program may reach, by a directory it holds open
+        // (decision 0310).
+        "landlock_add_rule",
         // a thread's scheduling, set and read (decision 0253);
         "sched_setscheduler",
         "sched_getscheduler",
@@ -330,12 +338,11 @@ mod tests {
         "PPPIOCGIDLE64",
         // the time service's (decision 0207): a datagram sent, by the
         // Network Manager's `send` above (a socket shut is the broker's
-        // `shutdown` above); the ioctls
-        // that read a structure the kernel writes, their trait, and the
-        // test's own structure under it; the three structures zeroed for
-        // the clock's discipline and the PTP clock's offsets, the two of
-        // those the ioctls write, and the discipline itself,
-        // `clock_adjtime`.
+        // `shutdown` above); the ioctls that read a structure the kernel
+        // writes, their trait, and the test's own structure under it;
+        // the three structures zeroed for the clock's discipline and the
+        // PTP clock's offsets, the two of those the ioctls write, and the
+        // discipline itself, `clock_adjtime`.
         "Written",
         "ioctl_written",
         "Written for the test's Waiting",
@@ -350,6 +357,36 @@ mod tests {
         // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
         "sysinfo",
         "Zeroable for sysinfo",
+        // the kernel's mount interface, by which the document store
+        // mounts each app's view in a user namespace of its own and an
+        // app's sandbox helper attaches it (decision 0334): a file
+        // system's context opened and configured, mounted detached, and
+        // the mount moved into place.
+        "fsopen",
+        "fsconfig",
+        "fsmount",
+        "move_mount",
+        // a lock waited for until a deadline (CONTRIBUTING §5d rule 42,
+        // roadmap M0.186): `flock(2)` made once, ended by a timer of the
+        // waiting thread's own -- its thread's ID, the timer made with
+        // its event zeroed, armed and deleted -- whose signal a handler
+        // that does nothing catches without `SA_RESTART`, unblocked in
+        // that thread for the wait: the set and the mask before, and the
+        // mask set again.
+        "flock",
+        "gettid",
+        "Zeroable for sigevent",
+        "timer_create",
+        "timer_settime",
+        "timer_delete",
+        "sigaction for interrupting",
+        "sigaddset for thread_mask",
+        "pthread_sigmask for thread_mask",
+        "pthread_sigmask for set_thread_mask",
+        // the directory a child of `pidfd_spawn` works in, its first action
+        // (decision 0139): QEMU started in its machine's directory with
+        // exactly the descriptors it is handed (roadmap M0.186).
+        "posix_spawn_file_actions_addchdir_np",
         // every inherited descriptor marked to close at the next
         // `execve(2)`, `close_range(2)`: the test programs' runner
         // hands them none of its starter's -- the CI's jobserver among
@@ -372,7 +409,9 @@ mod tests {
         // (decision 0086's amendment of 2026-12-25, roadmap M5.159):
         // a map made, a program loaded, an element's four commands,
         // an object pinned and opened, a program run, an object's
-        // information read and an XDP link made.
+        // information read and an XDP link made; and a program opened by
+        // its number, which the test daemon describes what runs on an
+        // interface by (the review of 2026-12-24).
         "BPF_MAP_CREATE",
         "BPF_PROG_LOAD",
         "BPF_MAP_*_ELEM and BPF_MAP_GET_NEXT_KEY",
@@ -381,6 +420,7 @@ mod tests {
         "BPF_PROG_TEST_RUN",
         "BPF_OBJ_GET_INFO_BY_FD",
         "BPF_LINK_CREATE",
+        "BPF_PROG_GET_FD_BY_ID",
     ];
 
     #[test]
