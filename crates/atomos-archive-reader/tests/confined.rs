@@ -1030,6 +1030,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
+                beneath: &[],
             });
             Ok(())
         }
@@ -1046,7 +1047,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access()?;
+                restrict_access(&[])?;
             }
             if named.contains(&"calls") {
                 restrict_system_calls(&system_calls())?;
@@ -1584,6 +1585,10 @@ fn a_silent_reader_is_ended_at_its_deadline_and_a_working_one_answers() -> Resul
     Ok(())
 }
 
+/// State transition of an open, oracle the control's contract (Stop ends
+/// the operation at its next check with `Error::Cancelled`): a reader that
+/// says progress for ever is not ended without Stop, and Stop ends it as
+/// cancelled.
 fn stop_ends_a_reader_that_works_on_and_without_it_the_work_goes_on() -> Result<(), Failed> {
     let directory = common::scratch();
     let path = directory.path().join("one.tar");
@@ -1604,11 +1609,16 @@ fn stop_ends_a_reader_that_works_on_and_without_it_the_work_goes_on() -> Result<
     };
     // The control: not stopped, the reader works on -- it says progress --
     // and the listing does not end.
-    if receiver.recv_timeout(Duration::from_millis(500)).is_ok() {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "a window that is the case's subject (§5d rule 44): 500 ms in which the listing is not to end, the reader saying progress; an event would be the engine's word that it counted the reader's progress, which Control does not offer"
+    )]
+    let ended = receiver.recv_timeout(Duration::from_millis(500));
+    if ended.is_ok() {
         return Err("a reader that works on ended without Stop".into());
     }
     control.cancel();
-    let stopped = receiver.recv_timeout(Timeout::Answer.duration());
+    let stopped = atomos_testkit::waited::received(&receiver, Timeout::Answer);
     opening.join().map_err(|_| "the opening thread panicked")?;
     if !matches!(stopped, Ok(Err(Error::Cancelled))) {
         return Err(format!("Stop ended the reader with {stopped:?}").into());

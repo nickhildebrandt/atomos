@@ -1,0 +1,77 @@
+[package]
+name = "atomos-operations"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The operations service of the atomos Desktop: the long work of every app of a person's, described and handed over with its folders, run beyond the app's process in one service of the person's, each job in a confined helper, journaled, staged and published whole, so that it survives the app's crash, its own and the machine's restart"
+
+# What this crate's program is, declared once for atomos's one table of
+# programs (crates/atomos-programs): who starts it, the data it carries,
+# what it needs, whether an image carries it yet.
+[package.metadata.atomos]
+desktop = true
+domain = "desktop/session/operations"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
+role = "service"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[[test]]
+# The helper's list of system calls and its breakers: the binary is the
+# probe as well.
+harness = false
+name = "confined"
+
+[[test]]
+# A measurement of the copy against `cp` (decision 0335), run by hand.
+harness = false
+name = "speed"
+
+[dependencies]
+# The helper each job runs in, started and confined as every atomos helper
+# is (decision 0139), Landlock granting beneath the folders it is handed.
+atomos-confinement = { workspace = true }
+# Each record's CRC-32C, by the one CRC of atomos.
+atomos-crc = { workspace = true }
+# The session bus, through atomos's own client: the service links no GLib
+# (decision 0150), and the caller's process, as the bus hands it over.
+atomos-dbus = { workspace = true }
+# A failure said whole, with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# The program's loop: the bus's descriptor, the runs' ends, and SIGTERM and
+# SIGINT read from a signalfd -- the compositor's loop (decision 0149).
+atomos-event-loop = { workspace = true }
+# The priority of a line the journal is told.
+atomos-journal = { workspace = true }
+# Its bus name, interface and errors, of atomos's one namespace
+# (decision 0319).
+atomos-namespace = { workspace = true }
+# Which app a caller is, by the unit its process runs in (decision 0216).
+atomos-peer = { workspace = true }
+# syncfs, copy_file_range, renameat2 and the token's random bytes
+# (decision 0125).
+atomos-syscall = { workspace = true }
+# The stop signals, and the error number of a call (decision 0200).
+atomos-syscall-process = { workspace = true }
+# The version --version says (decision 0068).
+atomos-version = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The helper's channel and the service manager's socket read within a
+# bound a signal does not end (§5d rule 38).
+atomos-cryptography = { workspace = true }
+# The program run, its bus, and every wait bounded (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The confinement tests' own harness: their binary is the probe as well.
+libtest-mimic = { workspace = true }
+proptest = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
