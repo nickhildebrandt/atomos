@@ -176,6 +176,22 @@ pub(crate) fn copy_and_paste() {
         (equation.display().as_str(), equation.status().as_str()),
         ("34", "Expression is too long")
     );
+    // Requirement: a paste that finds no text is said, never swallowed
+    // (archreview-r31 R31-10). Technique: fault injection, a clipboard
+    // emptied. Oracle: the display unchanged and the program's message.
+    clipboard
+        .set_content(None::<&gtk::gdk::ContentProvider>)
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    equation.set_text("34");
+    settled();
+    assert_eq!(equation.status(), "");
+    WidgetExt::activate_action(&window, "win.paste", None)
+        .unwrap_or_else(|error| panic!("{}", super::said(&error)));
+    super::until("the clipboard's failure", || !equation.status().is_empty());
+    assert_eq!(
+        (equation.display().as_str(), equation.status().as_str()),
+        ("34", "The clipboard holds no text to paste")
+    );
     window.set_view(View::Conversion);
     settled();
     clipboard.set_text("5");

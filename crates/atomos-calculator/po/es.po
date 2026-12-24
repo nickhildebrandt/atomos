@@ -1364,6 +1364,12 @@ msgstr "La potencia de cero no está definida para un exponente negativo"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "El resultado es demasiado largo para mostrarse en formato fijo. Pruebe otros formatos de resultados"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "La raíz cero de un número no está definida"
 
@@ -2155,8 +2161,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Error"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Editar"

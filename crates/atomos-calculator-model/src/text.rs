@@ -279,6 +279,13 @@ pub const UNKNOWN_VARIABLE: Message = Message::new("Unknown variable \u{201c}%s\
 // The messages this port adds, for what GNOME Calculator 51.1 said badly
 // or not at all (the porting specification, section 13).
 
+/// A converter's entry that holds no number of its base (new in the port:
+/// upstream wrote "Error" into the other entry).
+pub const VALUE_NOT_A_NUMBER: Message = Message::new("The value to convert is not a number");
+/// A converter's entry longer than an expression an evaluation reads (new
+/// in the port: upstream read it whatever its length).
+pub const VALUE_TOO_LONG: Message = Message::new("The value to convert is too long");
+
 /// A number the lexer could not read, which upstream showed as the bare
 /// characters (`e5`).
 pub const MALFORMED_NUMBER: Message = Message::new("Malformed number \u{201c}%s\u{201d}");
@@ -389,4 +396,6 @@ const ENGINE: &[Message] = &[
     ASSIGNMENT_TO_FUNCTION,
     MODULAR_INVERSE,
     OPERAND_TOO_LARGE,
+    VALUE_NOT_A_NUMBER,
+    VALUE_TOO_LONG,
 ];

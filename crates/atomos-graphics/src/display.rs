@@ -85,7 +85,7 @@ pub(crate) fn checked(
     if (major, minor) < (1, 5) {
         return Err(Error::Version { major, minor });
     }
-    let extensions = raw::query_string(handle, raw::EGL_EXTENSIONS).unwrap_or_default();
+    let extensions = raw::query_string(handle, raw::EGL_EXTENSIONS)?;
     required(&extensions, "EGL_KHR_surfaceless_context")?;
     Ok(extensions)
 }

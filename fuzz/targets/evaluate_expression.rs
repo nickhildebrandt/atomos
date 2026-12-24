@@ -21,7 +21,10 @@
 //!   workspace's scope, whose call graph refuses every circle;
 //! - the bytes, read as the keys and buttons a person presses, drive the
 //!   display's editor, whose cursor, selection and spans stay within its
-//!   text.
+//!   text;
+//! - the text read as a converter's entry, in the base and a notation the
+//!   first byte chooses, is a value or one failure of its kind: empty only
+//!   where it is blank, every other failure with a message.
 //!
 //! The first byte chooses the settings: the base, the angle unit, the
 //! format and the word size. The rest is the text and the presses.
@@ -36,6 +39,7 @@ use atomos_calculator_model::functions::Functions;
 use atomos_calculator_model::number::{AngleUnit, DEFAULT_PRECISION, Number};
 use atomos_calculator_model::serialiser::{Format, Serialiser};
 use atomos_calculator_model::units::Units;
+use atomos_calculator_model::units::value::{self, Notation};
 use atomos_calculator_model::variables::Variables;
 use atomos_calculator_model::workspace::scope::{Reading, Scope};
 use atomos_calculator_model::workspace::worksheet;
@@ -378,6 +382,32 @@ fn press(editor: &mut Editor, operation: u8, argument: u8, environment: &Environ
     assert_within(editor);
 }
 
+/// The text read as a converter's entry: in the base the first byte chooses,
+/// in the C locale's notation or the German one.
+fn exercise_converter_value(selector: u8, text: &str) {
+    let (settings, _) = settings_of(selector);
+    let notation = if selector.is_multiple_of(2) {
+        Notation {
+            radix: '.',
+            separator: ' ',
+        }
+    } else {
+        Notation {
+            radix: ',',
+            separator: '.',
+        }
+    };
+    match value::read(text, notation, settings.base, FUZZ_PRECISION) {
+        Ok(_) => {}
+        Err(value::Error::Empty) => assert!(
+            text.chars()
+                .all(|character| character.is_whitespace() || character == notation.separator),
+            "only a blank entry is empty: {text:?}"
+        ),
+        Err(failure) => assert!(failure.text().is_some(), "{failure:?} says what failed"),
+    }
+}
+
 /// The bytes as presses, two a press, on an editor of the settings.
 fn exercise_editor(selector: u8, presses: &[u8]) {
     let (settings, format) = settings_of(selector);
@@ -416,6 +446,7 @@ fn exercise(data: &[u8]) {
             exercise_expression(selector, &text);
             evaluate_as_the_program(selector, &text);
             exercise_worksheets(&text);
+            exercise_converter_value(selector, &text);
             exercise_editor(selector, &presses);
         });
     match run.map(std::thread::JoinHandle::join) {

@@ -56,6 +56,7 @@ Columns of the laps copied	Total	new in the port: a column of the laps copied as
 	Edit Timer	new in the port: the title of a timer's dialog of name and colour
 	Timer	new in the port: the title of a timer without a name
 	Alarms and timers could not be changed	new in the port: the toast of a change of the alarms or timers the alarm service refused or could not be asked (decision 0138)
+	The sound could not be played	new in the port: the sound chooser's toast where the preview's stream failed, which the port only logged before (archreview R31-10)
 	Edit Stopwatch	new in the port: the title of a stopwatch's dialog of name and colour
 	%s lap	new in the port: how many laps a stopwatch took, on its row
 	Fastest	new in the port: the mark of a stopwatch's fastest lap, from three laps on

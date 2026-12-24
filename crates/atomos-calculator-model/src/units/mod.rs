@@ -30,6 +30,7 @@
 //! and a translation's are aliases beside them ([`Units::with_translations`]).
 
 mod table;
+pub mod value;
 
 use std::borrow::Cow;
 use std::sync::LazyLock;

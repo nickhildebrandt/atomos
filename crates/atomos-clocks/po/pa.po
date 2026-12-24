@@ -680,6 +680,9 @@ msgstr "ਟਾਈਮਰ ਕਾਊਂਟ-ਡਾਊਨ ਪੂਰਾ ਹੋਇਆ"
 msgid "Alarms and timers could not be changed"
 msgstr ""
 
+msgid "The sound could not be played"
+msgstr ""
+
 msgid "_Pause"
 msgstr "ਵਿਰਾਮ(_P)"
 

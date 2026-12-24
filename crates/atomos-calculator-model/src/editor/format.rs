@@ -17,6 +17,7 @@
 //! took them (`error_token_fix_parenthesis`, :1469-1530).
 
 use super::Editor;
+use super::buffer::Splice;
 use super::history::ANSWER_NAME;
 use crate::error::{Error, Kind};
 use crate::number::{AngleUnit, literal};
@@ -189,23 +190,33 @@ impl Editor {
     /// serialiser does (`reformat_separators`): a separator is inserted
     /// where a group ends, a separator where none belongs is deleted, and
     /// one outside a number is written as the base's separator.
+    ///
+    /// Upstream inserted and deleted one separator at a time, each edit
+    /// moving every character after it: a number of n digits took n/3
+    /// edits of the whole text, quadratic work on GTK's thread for a long
+    /// paste. Here one reading of the text lists every edit, and the
+    /// buffer makes them in one pass ([`super::buffer::Buffer::rewrite`]), its marks
+    /// moved as the edits one by one would move them.
     pub(super) fn reformat_separators(&mut self) {
-        let saved = self.flags;
-        self.flags.undo_operation = true;
-        self.flags.reformatting = true;
-        let text = self.buffer.characters().to_vec();
+        let splices = self.separator_splices();
+        self.buffer.rewrite(&splices);
+    }
+
+    /// The edits that group the digits, in the order of the text: at each
+    /// separator, the separator deleted and the base's put back where one
+    /// belongs; before each digit that ends a group, a separator put in.
+    fn separator_splices(&self) -> Vec<Splice> {
+        let text = self.buffer.characters();
         let answer = self.buffer.answer();
         let show = self.serialiser.show_separators;
         let size = i64::try_from(self.serialiser.group_size()).unwrap_or(0);
-        let separator = [self.serialiser.group_separator()];
+        let separator = self.serialiser.group_separator();
+        let mut splices = Vec::new();
         let mut in_number = false;
         let mut in_radix = false;
         let mut last_is_separator = false;
         let mut digit_offset: i64 = 0;
-        let mut next = 0;
-        for (index, &character) in text.iter().enumerate() {
-            let offset = next;
-            next += 1;
+        for (offset, &character) in text.iter().enumerate() {
             let expect_separator = show
                 && in_number
                 && !in_radix
@@ -221,12 +232,11 @@ impl Editor {
             }
             if self.is_digit(character) {
                 if !in_number {
-                    digit_offset = self.count_digits(&text[index + 1..]) + 1;
+                    digit_offset = self.count_digits(&text[offset + 1..]) + 1;
                 }
                 in_number = true;
                 if expect_separator {
-                    self.insert_text(offset, &separator);
-                    next += 1;
+                    splices.push(Splice::insertion(offset, separator));
                     last_is_separator = true;
                 }
                 digit_offset -= 1;
@@ -234,20 +244,15 @@ impl Editor {
                 in_number = true;
                 in_radix = true;
             } else if self.serialiser.is_separator(character) {
-                self.delete_range(offset, offset + 1);
-                next -= 1;
-                if expect_separator || !in_number {
-                    self.insert_text(offset, &separator);
-                    next += 1;
-                    last_is_separator = true;
-                }
+                let kept = expect_separator || !in_number;
+                splices.push(Splice::replacement(offset, kept.then_some(separator)));
+                last_is_separator = kept;
             } else {
                 in_number = false;
                 in_radix = false;
             }
         }
-        self.flags.undo_operation = saved.undo_operation;
-        self.flags.reformatting = saved.reformatting;
+        splices
     }
 
     /// The digits that follow, a single separator between two of them

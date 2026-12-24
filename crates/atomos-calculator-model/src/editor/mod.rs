@@ -27,6 +27,7 @@
 //! command (the porting specification, 1.3).
 
 mod bits;
+mod bound;
 mod buffer;
 mod edit;
 mod format;

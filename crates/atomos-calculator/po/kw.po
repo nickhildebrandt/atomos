@@ -1364,6 +1364,12 @@ msgstr "An esponent a mann yw anstyrys rag unn esponent negedhek"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "An sewyans yw re hir rag diskwedhes yn furvas stag. Assaya furvasow sewyans aral"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "An gwreydhen mann a unn niver yw anstyrys"
 
@@ -2151,7 +2157,7 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
+msgid "The clipboard holds no text to paste"
 msgstr ""
 
 msgid "Edit"

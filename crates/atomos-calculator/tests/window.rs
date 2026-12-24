@@ -607,6 +607,10 @@ fn converter_tests() -> Vec<Test> {
             converter::paste_needs_an_entry,
         ),
         Test::new(
+            "the_converter_says_its_failures_in_its_own_view",
+            converter::failures_stay_in_their_view,
+        ),
+        Test::new(
             "the_converter_tells_its_listeners_of_each_change",
             converter::listeners,
         ),

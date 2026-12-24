@@ -1363,6 +1363,12 @@ msgstr "負の指数関数に対するゼロの乗数は未定義です"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "計算結果は固定形式で表示するには長すぎます。他の結果形式を試してください"
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "数の0乗根は未定義です"
 
@@ -2160,8 +2166,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "エラー"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "編集"

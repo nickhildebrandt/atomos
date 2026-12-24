@@ -1365,6 +1365,12 @@ msgstr "Mocnina nuly není definovaná pro záporný exponent"
 msgid "The result is too long to display in fixed format. Try other result formats"
 msgstr "Výsledek je příliš velký pro zobrazení v pevném formátu. Zkuste jiné formáty výsledku."
 
+msgid "The value to convert is not a number"
+msgstr ""
+
+msgid "The value to convert is too long"
+msgstr ""
+
 msgid "The zeroth root of a number is undefined"
 msgstr "Nultá odmocnina čísla není definovaná"
 
@@ -2164,8 +2170,8 @@ msgstr ""
 msgid "The windows hold at most %s tabs: close one first"
 msgstr ""
 
-msgid "Error"
-msgstr "Chyba"
+msgid "The clipboard holds no text to paste"
+msgstr ""
 
 msgid "Edit"
 msgstr "Upravit"

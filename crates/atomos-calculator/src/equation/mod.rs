@@ -29,6 +29,8 @@ use std::rc::Rc;
 use adw::prelude::*;
 use atomos_calculator_model::number::Number;
 use atomos_calculator_model::session::{Outcome, PROGRESS_DELAY};
+use atomos_calculator_model::text::Text;
+use atomos_calculator_model::units::value::Notation;
 use gtk::subclass::prelude::*;
 use sourceview5::prelude::*;
 
@@ -382,11 +384,17 @@ impl Equation {
         self.imp().editor().borrow().written_dms(number, fixed)
     }
 
-    /// A number read from text in a base, as upstream's
-    /// `mp_set_from_string`.
-    #[must_use]
-    pub fn read(&self, text: &str, base: u32) -> Option<Number> {
-        atomos_calculator_model::number::literal::read(text, base, self.precision()).ok()
+    /// How the person writes numbers: their radix and digit group
+    /// separator, as a converter's entry is read in.
+    pub(crate) fn notation(&self) -> Notation {
+        self.imp().editor().borrow().notation()
+    }
+
+    /// Says a failure of the display's own that no edit made -- a paste
+    /// that found no text -- on its status line; the next edit ends it.
+    fn set_failure(&self, failure: Text) {
+        self.imp().editor().borrow_mut().set_failure(failure);
+        self.mirror();
     }
 
     /// The thousands separator of the person's language.
@@ -555,17 +563,17 @@ impl Equation {
         clipboard.set_text(&self.imp().editor().borrow().copied());
     }
 
-    /// Pastes the clipboard's text at the cursor, its line breaks spaces.
+    /// Pastes the clipboard's text at the cursor, its line breaks spaces;
+    /// a clipboard that holds no text says so on the status line.
     pub fn paste(&self, clipboard: &gtk::gdk::Clipboard) {
         clipboard.read_text_async(
             gio::Cancellable::NONE,
             glib::clone!(
                 #[weak(rename_to = equation)]
                 self,
-                move |text| {
-                    if let Ok(Some(text)) = text {
-                        equation.edit(|editor| editor.paste(&text));
-                    }
+                move |text| match pasted(text) {
+                    Ok(text) => equation.edit(|editor| editor.paste(&text)),
+                    Err(failure) => equation.set_failure(failure),
                 }
             ),
         );
@@ -677,6 +685,26 @@ impl Equation {
     }
 }
 
+/// The text a clipboard read gave, or the failure to say. GTK gives no text
+/// for a clipboard that holds none, and an error for one whose content is
+/// no text or could not be transferred; the person is told alike that the
+/// clipboard holds no text to paste, and the error's reason goes to the
+/// journal.
+pub(crate) fn pasted(read: Result<Option<glib::GString>, glib::Error>) -> Result<String, Text> {
+    match read {
+        Ok(Some(text)) => Ok(text.into()),
+        Ok(None) => Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT)),
+        Err(error) => {
+            atomos_desktop_kit::journal::failed(
+                atomos_journal::Priority::Info,
+                "the clipboard could not be read",
+                &error,
+            );
+            Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT))
+        }
+    }
+}
+
 /// An iterator's offset in characters.
 fn offset(iter: &gtk::TextIter) -> usize {
     usize::try_from(iter.offset()).unwrap_or(0)
@@ -685,4 +713,25 @@ fn offset(iter: &gtk::TextIter) -> usize {
 /// The iterator at an offset in characters.
 fn iter_at(buffer: &sourceview5::Buffer, offset: usize) -> gtk::TextIter {
     buffer.iter_at_offset(i32::try_from(offset).unwrap_or(i32::MAX))
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_calculator_model::text::Text;
+
+    use super::pasted;
+    use crate::messages;
+
+    #[test]
+    fn a_clipboard_read_is_its_text_or_the_failure_to_say() {
+        // Requirement: a paste that finds no text is said, never swallowed
+        // (archreview-r31 R31-10). Technique: partition of what GDK's read
+        // gives: a text, none, an error. Oracle: the text, else the
+        // program's one message for a clipboard without text.
+        assert_eq!(pasted(Ok(Some("12".into()))), Ok("12".to_owned()));
+        let without = Err(Text::of(messages::CLIPBOARD_WITHOUT_TEXT));
+        assert_eq!(pasted(Ok(None)), without);
+        let failed = glib::Error::new(gio::IOErrorEnum::NotSupported, "no text offered");
+        assert_eq!(pasted(Err(failed)), without);
+    }
 }

@@ -672,6 +672,9 @@ msgstr "計時器倒數結束"
 msgid "Alarms and timers could not be changed"
 msgstr ""
 
+msgid "The sound could not be played"
+msgstr ""
+
 msgid "_Pause"
 msgstr "暫停(_P)"
 

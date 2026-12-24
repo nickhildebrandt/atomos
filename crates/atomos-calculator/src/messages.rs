@@ -120,8 +120,9 @@ pub const SESSION_UNSAVED: Message = Message::new("The windows could not be kept
 pub const TABS_TOO_MANY: Message =
     Message::new("The windows hold at most %s tabs: close one first");
 
-/// What the converter shows where an entry is no number.
-pub const ERROR: Message = Message::new("Error");
+/// The status where a paste finds no text on the clipboard (new in the
+/// port: upstream pasted nothing and said nothing).
+pub const CLIPBOARD_WITHOUT_TEXT: Message = Message::new("The clipboard holds no text to paste");
 /// A custom function's or variable's edit button.
 pub const EDIT: Message = Message::new("Edit");
 /// A custom function's or variable's delete button.
@@ -306,7 +307,7 @@ pub fn all() -> Vec<Message> {
         SESSION_REFUSED,
         SESSION_UNSAVED,
         TABS_TOO_MANY,
-        ERROR,
+        CLIPBOARD_WITHOUT_TEXT,
         EDIT,
         DELETE,
         FUNCTION_NAMED_AS_VARIABLE,

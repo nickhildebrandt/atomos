@@ -678,6 +678,9 @@ msgstr "Conte par ledrôs finide"
 msgid "Alarms and timers could not be changed"
 msgstr ""
 
+msgid "The sound could not be played"
+msgstr ""
+
 msgid "_Pause"
 msgstr "Met in _pause"
 

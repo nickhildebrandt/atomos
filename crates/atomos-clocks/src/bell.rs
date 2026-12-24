@@ -9,6 +9,14 @@
 //! and ring again (F23). Here a bell is made when something rings, and
 //! whoever rang it stops it: a stopped, reset or deleted alarm or timer
 //! stops its own.
+//!
+//! A bell keeps no state of its own beside its stream: whether it rings is
+//! read off the stream, so that a stream that failed is never taken for
+//! one that rings. GTK's `gtk_media_stream_gerror` pauses a stream that
+//! fails and leaves it not ended, so a bell that asked only whether its
+//! sound had ended took a failed one for ringing (R31-10). Whoever rings a
+//! bell is told once when its stream fails, as it fails, and the journal
+//! says why.
 
 use std::cell::RefCell;
 
@@ -21,8 +29,9 @@ use crate::resources;
 /// A bell, ringing or not.
 #[derive(Debug, Default)]
 pub struct Bell {
-    /// The stream that rings, while it rings.
-    stream: RefCell<Option<gtk::MediaFile>>,
+    /// The stream rung last and not stopped since, and the handler that
+    /// says its failure.
+    stream: RefCell<Option<(gtk::MediaFile, glib::SignalHandlerId)>>,
 }
 
 impl Bell {
@@ -33,44 +42,58 @@ impl Bell {
     }
 
     /// Rings the resource's sound `file`, again and again where `repeat`,
-    /// after stopping what rang before.
-    pub fn ring(&self, file: &str, repeat: bool) {
+    /// after stopping what rang before; calls `then` once should the
+    /// stream fail, when it does, until the bell is stopped.
+    pub fn ring(&self, file: &str, repeat: bool, then: impl Fn() + 'static) {
         self.stop();
-        let stream = gtk::MediaFile::for_resource(&resources::sound(file));
+        // Connected before the sound is opened, so that a failure to open
+        // it is said as well as one while it plays.
+        let stream = gtk::MediaFile::new();
+        let handler =
+            stream.connect_error_notify(move |stream| said(stream.error().as_ref(), &then));
+        self.stream.replace(Some((stream.clone(), handler)));
         stream.set_loop(repeat);
-        stream.connect_error_notify(|stream| {
-            failed(stream.error().as_ref());
-        });
+        stream.set_resource(Some(&resources::sound(file)));
         stream.play();
-        self.stream.replace(Some(stream));
     }
 
-    /// Stops ringing.
+    /// Stops ringing; the stream let go says nothing more.
     pub fn stop(&self) {
-        if let Some(stream) = self.stream.take() {
+        if let Some((stream, handler)) = self.stream.take() {
+            stream.disconnect(handler);
             stream.set_playing(false);
             stream.clear();
         }
     }
 
-    /// Whether it rings: rung, not stopped since, and -- a sound rung once
-    /// -- not played to its end.
+    /// Whether it rings: rung, not stopped since, its stream not failed,
+    /// and -- a sound rung once -- not played to its end.
     #[must_use]
     pub fn is_ringing(&self) -> bool {
         self.stream
             .borrow()
             .as_ref()
-            .is_some_and(|stream| !stream.is_ended())
+            .is_some_and(|(stream, _)| stream.error().is_none() && !stream.is_ended())
+    }
+
+    /// The stream rung last and not stopped since, failed or not.
+    #[must_use]
+    pub fn stream(&self) -> Option<gtk::MediaStream> {
+        self.stream
+            .borrow()
+            .as_ref()
+            .map(|(stream, _)| stream.clone().upcast())
     }
 }
 
-/// Says in the journal the error a stream that could not ring holds;
-/// whether it held one.
-fn failed(error: Option<&glib::Error>) -> bool {
+/// Says in the journal the error a stream that could not ring holds, and
+/// tells its ringer; nothing for a stream without one, as one is again once
+/// GTK resets it (`gtk_media_stream_stream_unprepared`).
+fn said(error: Option<&glib::Error>, ringer: &dyn Fn()) {
     if let Some(error) = error {
         journal::failed(Priority::Warning, "a bell could not ring", error);
+        ringer();
     }
-    error.is_some()
 }
 
 impl Drop for Bell {
@@ -81,14 +104,24 @@ impl Drop for Bell {
 
 #[cfg(test)]
 mod tests {
-    use super::failed;
+    use std::cell::Cell;
+
+    use super::said;
 
     #[test]
-    fn a_stream_without_an_error_says_nothing_and_one_with_says_it() {
-        assert!(!failed(None));
-        assert!(failed(Some(&glib::Error::new(
-            glib::FileError::Noent,
-            "no such sound",
-        ))));
+    fn a_stream_without_an_error_says_nothing_and_one_with_tells_its_ringer() {
+        // Requirement: a bell whose stream fails tells its ringer, once per
+        // failure GTK says (archreview-r31 R31-10). Technique: partition of
+        // the error GTK notifies: none, one. Oracle: the ringer told for the
+        // one alone.
+        let told = Cell::new(0);
+        let ringer = || told.set(told.get() + 1);
+        said(None, &ringer);
+        assert_eq!(told.get(), 0);
+        said(
+            Some(&glib::Error::new(glib::FileError::Noent, "no such sound")),
+            &ringer,
+        );
+        assert_eq!(told.get(), 1);
     }
 }
