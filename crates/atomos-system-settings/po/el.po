@@ -94,8 +94,8 @@ msgstr "Συντόμευση;Χώρος;εργασίας;Παράθυρο;Αλλ
 msgid "System"
 msgstr "Σύστημα"
 
-msgid "Language and time settings, system information"
-msgstr "Ρυθμίσεις γλώσσας και ώρας, πληροφορίες συστήματος"
+msgid "View information about your system"
+msgstr "Δείτε πληροφορίες για το σύστημα σας"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "συσκευή;σύστημα;πληροφορίες;λεπτομέρειες;όνομα υπολογιστή;μνήμη;επεξεργαστής;έκδοση;λογισμικό;λειτουργικό;μοντέλο;περιοχή;γλώσσα;χώρα;μορφές;αριθμοί;μονάδες;ρολόι;ζώνη ώρας;ημερομηνία;τοποθεσία;απομακρυσμένη επιφάνεια εργασίας;device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
@@ -103,8 +103,8 @@ msgstr "συσκευή;σύστημα;πληροφορίες;λεπτομέρε�
 msgid "Date & Time"
 msgstr "Ημερομηνία και ώρα"
 
-msgid "Change the date and time, including time zone"
-msgstr "Αλλάξτε την ημερομηνία και ώρα, καθώς και τη ζώνης ώρας"
+msgid "Time zone and clock settings"
+msgstr "Ρυθμίσεις ζώνης ώρας και ρολογιού"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Ρολόι;Ζώνη ώρας;Τοποθεσία;Clock;Timezone;Location;"
@@ -112,8 +112,8 @@ msgstr "Ρολόι;Ζώνη ώρας;Τοποθεσία;Clock;Timezone;Location;
 msgid "Users"
 msgstr "Χρήστες"
 
-msgid "Add or remove users and change your password"
-msgstr "Προσθέστε ή διαγράψτε χρήστες και αλλάξτε τον κωδικό πρόσβασής σας"
+msgid "Your Account"
+msgstr "Ο λογαριασμός σας"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Σύνδεση;Είσοδος;Όνομα;Δακτυλικό;Αποτύπωμα;Εικόνα;Άβαταρ;Λογότυπο;Κωδικός;πρόσβασης;Συνθηματικό;Γονικός;Περιορισμοί;Χρήση;Παιδί;Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
@@ -121,8 +121,8 @@ msgstr "Σύνδεση;Είσοδος;Όνομα;Δακτυλικό;Αποτύπ
 msgid "About"
 msgstr "Πληροφορίες"
 
-msgid "View information about your system"
-msgstr "Δείτε πληροφορίες για το σύστημα σας"
+msgid "Hardware details and software versions"
+msgstr "Λεπτομέρειες υλικού και εκδόσεις λογισμικού"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "συσκευή;σύστημα;πληροφορίες;όνομα υπολογιστή;μνήμη;επεξεργαστής;έκδοση;προεπιλογή;εφαρμογή;προτιμώμενη;cd;dvd;usb;ήχος;βίντεο;δίσκος;αφαιρούμενα;μέσα;αυτόματη εκτέλεση;winver;device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
@@ -226,20 +226,11 @@ msgstr "Αποτυχία σύνδεσης"
 msgid "_Date &amp; Time"
 msgstr "_Ημερομηνία και ώρα"
 
-msgid "Time zone and clock settings"
-msgstr "Ρυθμίσεις ζώνης ώρας και ρολογιού"
-
 msgid "_Users"
 msgstr "_Χρήστες"
 
-msgid "Add and remove accounts, change password"
-msgstr "Προσθήκη και κατάργηση λογαριασμών, αλλαγή κωδικού πρόσβασης"
-
 msgid "_About"
 msgstr "_Πληροφορίες"
-
-msgid "Hardware details and software versions"
-msgstr "Λεπτομέρειες υλικού και εκδόσεις λογισμικού"
 
 msgid "Software Information"
 msgstr "Πληροφορίες λογισμικού"

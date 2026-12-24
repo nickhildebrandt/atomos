@@ -93,8 +93,8 @@ msgstr "تېزلەتمە؛خىزمەت بوشلۇقى؛كۆزنەك؛چوڭلۇ�
 msgid "System"
 msgstr "سىستېما"
 
-msgid "Language and time settings, system information"
-msgstr "تىل ۋە ۋاقىت تەڭشىكى، سىستېما ئۇچۇرى"
+msgid "View information about your system"
+msgstr "سىستېمىنىڭ ئۇچۇرلىرىنى كۆرسىتىدۇ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "ئۈسكۈنە؛سىستېما؛ئۇچۇر؛تەپسىلاتى؛مۇلازىمېتىر ئىسمى؛ئەسلەك؛بىر تەرەپ قىلغۇچ؛نەشرى؛يۇمشاق دېتال؛مەشغۇلات؛مەشغۇلات سىستېمىسى؛تۈرى؛تىل؛رايون؛دۆلەت؛پىچىم؛سان؛بىرلىك؛سائەت؛ۋاقىت رايونى؛چېسلا؛ئورۇن؛كۆچمە؛ئۈستەل يۈزى؛"
@@ -102,8 +102,8 @@ msgstr "ئۈسكۈنە؛سىستېما؛ئۇچۇر؛تەپسىلاتى؛مۇلا
 msgid "Date & Time"
 msgstr "چېسلا ۋە ۋاقىت"
 
-msgid "Change the date and time, including time zone"
-msgstr "چېسلا، ۋاقىت ۋە ۋاقىت رايونىنى ئۆزگەرتىدۇ"
+msgid "Time zone and clock settings"
+msgstr "ۋاقىت رايونى ۋە سائەت تەڭشىكى"
 
 msgid "Clock;Timezone;Location;"
 msgstr "سائەت;ۋاقىت رايونى;ئورۇن;"
@@ -111,8 +111,8 @@ msgstr "سائەت;ۋاقىت رايونى;ئورۇن;"
 msgid "Users"
 msgstr "ئىشلەتكۈچىلەر"
 
-msgid "Add or remove users and change your password"
-msgstr "ئىشلەتكۈچى قوشىدۇ، ئۆچۈرىدۇ ۋە ئىملىرىنى ئۆزگەرتىدۇ"
+msgid "Your Account"
+msgstr "ھېساباتىڭىز"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;تىزىمغا كىرىش;بارماق ئىزى;سىما;تۇغ;چىراي;ئىم;ئاتا-ئانا;چەكلىمە;ئىشلىتىلىشى;بالا;بالىلار;"
@@ -120,8 +120,8 @@ msgstr "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;U
 msgid "About"
 msgstr "ھەققىدە"
 
-msgid "View information about your system"
-msgstr "سىستېمىنىڭ ئۇچۇرلىرىنى كۆرسىتىدۇ"
+msgid "Hardware details and software versions"
+msgstr "قاتتىق دېتال تەپسىلاتى ۋە يۇمشاق دېتال نەشرى"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;ئۈسكۈنە;سىستېما;ئۇچۇر;مۇلازىمېتىر ئىسمى;ئەسلەك;بىر تەرەپ قىلغۇچ;نەشرى;كۆڭۈلدىكى;پىروگرامما;مايىللىق;ئۈن;سىن;دىسكا;كۆچمە;ۋاسىتە;"
@@ -225,20 +225,11 @@ msgstr "باغلىنالمىدى"
 msgid "_Date &amp; Time"
 msgstr "چېسلا ۋە ۋاقىت(_D)"
 
-msgid "Time zone and clock settings"
-msgstr "ۋاقىت رايونى ۋە سائەت تەڭشىكى"
-
 msgid "_Users"
 msgstr "ئىشلەتكۈچى(_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "ھېسابات قوشۇپ ۋە چىقىرىۋېتىدۇ، ئىم ئۆزگەرتىدۇ"
-
 msgid "_About"
 msgstr "ھەققىدە(_A)"
-
-msgid "Hardware details and software versions"
-msgstr "قاتتىق دېتال تەپسىلاتى ۋە يۇمشاق دېتال نەشرى"
 
 msgid "Software Information"
 msgstr "يۇمشاق دېتال ئۇچۇرى"

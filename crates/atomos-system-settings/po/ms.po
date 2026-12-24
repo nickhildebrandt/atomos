@@ -92,8 +92,8 @@ msgstr ""
 msgid "System"
 msgstr "Sistem"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "Lihat maklumat berkenaan sistem anda"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -101,8 +101,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "Tarikh & Waktu"
 
-msgid "Change the date and time, including time zone"
-msgstr "Ubah tarikh dan waktu, termasuklah zon waktu"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "Jam;Zon Waktu;Lokasi;"
@@ -110,8 +110,8 @@ msgstr "Jam;Zon Waktu;Lokasi;"
 msgid "Users"
 msgstr "Pengguna"
 
-msgid "Add or remove users and change your password"
-msgstr "Tambah atau buang pengguna dan ubah kata laluan anda"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -119,8 +119,8 @@ msgstr ""
 msgid "About"
 msgstr "Perihal"
 
-msgid "View information about your system"
-msgstr "Lihat maklumat berkenaan sistem anda"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,19 +224,10 @@ msgstr "Sambungan gagal"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"
