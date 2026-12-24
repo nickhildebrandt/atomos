@@ -1006,11 +1006,11 @@ module](../modules/desktop.md)):
   devices handed over by logind alone -- and every app of the kit in it,
   with their libraries, entries, icons, catalogues and settings schemas.
   The build takes the desktop's own programs from beside the `atomos` that
-  runs it, where a release puts them, or from `--desktop`.
+  runs it, where a release puts them, or from the directory `--programs` names.
 - **The atomos Manual**, built as HTML with its own offline search, at
   `/usr/share/doc/atomos/html`, where every app's Help opens its page --
   the build takes it from beside the `atomos` that runs it, where a release
-  puts it, or from `--manual`.
+  puts it, or from the directory `--programs` names.
 - **A browser that opens it**, Chromium, Debian's package, with its
   translations where the machine's `locale` is not English: the default for
   `text/html` and for web addresses, written the freedesktop way into
