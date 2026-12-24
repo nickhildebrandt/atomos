@@ -20,7 +20,7 @@ use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
 use atomos_modulekit::module::ModuleId;
-use atomos_modulekit::packages::{Built, Chosen, Packages, Root, Variant};
+use atomos_modulekit::packages::{Built, Chosen, Implied, Packages, Root, Variant};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
@@ -228,6 +228,12 @@ pub struct Report {
     /// name and architecture, as dpkg holds one: a later step's note of the
     /// same package is the one that stands.
     pub built: Vec<Built>,
+
+    /// The directories laying the packages made below a link that names
+    /// nothing, as the steps noted them, whether a step ran or came from the
+    /// cache, in the order they were made: each said by the build
+    /// (`directory-made-for-a-link`).
+    pub implied: Vec<Implied>,
 }
 
 impl Report {
@@ -240,6 +246,7 @@ impl Report {
             });
             self.built.push(built);
         }
+        self.implied.extend(image.take_implied());
     }
 }
 

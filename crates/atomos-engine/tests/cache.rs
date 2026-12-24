@@ -962,6 +962,7 @@ impl atomos_modulekit::module::Module for Noting {
                 )
             })?;
         build.image.note_built(noted(version));
+        build.image.note_implied(made_below_a_link(version));
         Ok(())
     }
 }
@@ -977,6 +978,19 @@ fn noted(version: &str) -> atomos_modulekit::packages::Built {
     }
 }
 
+/// The directory [`Noting`] notes as made below a link, for `version`.
+fn made_below_a_link(version: &str) -> atomos_modulekit::packages::Implied {
+    atomos_modulekit::packages::Implied {
+        package: "atomos-example".to_owned(),
+        member: format!("opt/{version}/x"),
+        link: "opt".to_owned(),
+        target: "/srv/none".to_owned(),
+        directory: format!("srv/none/{version}"),
+    }
+}
+
+/// Verifies: REQ-ENGINE-7. Technique: a run, then the same run from the
+/// cache. Oracle: the notes of the run that ran.
 #[test]
 fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
     // The record names a package atomos built by what its step noted (Q-084):
@@ -1005,6 +1019,7 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
         )
         .expect("built");
         assert_eq!(image.built(), [], "taken out of the image, step by step");
+        assert_eq!(image.implied(), [], "taken out of the image, step by step");
         report
     };
     let from_the_cache = |report: &run::Report| -> Vec<bool> {
@@ -1017,9 +1032,15 @@ fn what_a_step_noted_of_a_package_atomos_built_comes_back_with_its_result() {
     let ran = built();
     assert_eq!(from_the_cache(&ran), [false, false]);
     assert_eq!(ran.built, [noted("2")]);
+    // Every directory made below a link is said, each step's in its order.
+    assert_eq!(
+        ran.implied,
+        [made_below_a_link("1"), made_below_a_link("2")]
+    );
     let again = built();
     assert_eq!(from_the_cache(&again), [true, true]);
     assert_eq!(again.built, ran.built);
+    assert_eq!(again.implied, ran.implied);
 }
 
 #[test]
