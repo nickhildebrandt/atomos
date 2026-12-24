@@ -9,9 +9,10 @@
 //! plane's commit, counts and says the moves the planes showed, leaves the
 //! front where the device is another session's, says a move that failed,
 //! places the pointer anew on heads laid out anew, and keeps it on the
-//! planes through a lock's renewal of the buffers (decision 0293, rule 4). The planes' own
-//! commits are the KMS screen's (`kms::cursor`, its
-//! decisions tested in `kms::cursor::plan`), on the hardware.
+//! planes through a lock's renewal of the buffers (decision 0293, rule 4).
+//! The planes' own commits are the KMS screen's (`kms::cursor`), whose
+//! unit tests hold each of the card's answers on a card of their own, its
+//! decisions tested in `kms::cursor::plan`.
 
 mod common;
 

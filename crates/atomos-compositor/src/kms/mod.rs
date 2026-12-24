@@ -72,13 +72,22 @@
 //!
 //! Not here yet (roadmap M22.9): the scale applied to the scene, a KMS
 //! thread, overlay planes, direct scanout and the secondary-GPU copy. The
-//! module only runs on a machine with a display, which no build machine
-//! has: the release tier measures
-//! it in the desktop machine's, on QEMU's standard VGA and on a virtio GPU
-//! (`ci/coverage-machines.tsv`, roadmap M0.101), and it holds the device's requests alone -- every decision it
-//! acts on, which head is kept, which given up, which flip is whose, what
-//! a value of a commit is, what a head is called, is [`plan`]'s,
-//! [`udev`]'s and [`crate::monitor`]'s, tested there.
+//! module runs whole only on a machine with a display, which no build
+//! machine has: the release tier measures it in the desktop machine's, on
+//! QEMU's standard VGA and on a virtio GPU (`ci/coverage-machines.tsv`,
+//! roadmap M0.101), and it holds the device's requests alone -- every
+//! decision it acts on, which head is kept, which given up, which flip is
+//! whose, what a value of a commit is, what a head is called, is
+//! [`plan`]'s, [`udev`]'s and [`crate::monitor`]'s, tested there. The
+//! card's requests once it is read go through one trait, [`Card`] -- the
+//! card's own open on a machine --, and a head's surface is renewed
+//! through another, [`Surface`] -- a GBM surface on a machine. On a card
+//! and surfaces of their own, its tests hold what the cursor planes do
+//! with each of the card's answers ([`cursor`]), a head's frame drawn as
+//! a frame of the screen is drawn, and the lock's renewal: each head's
+//! next frame drawn whole into a new surface, and the cursor planes'
+//! buffers made anew. A frame's buffer scanned out and flipped, a mode
+//! set, the device read and a hot plug only a machine runs.
 
 pub mod cursor;
 pub mod plan;
@@ -92,11 +101,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 
 use atomos_event_loop::{Generic, LoopHandle, PostAction, TimeoutAction, Timer};
-use atomos_graphics::{Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size};
+use atomos_graphics::{
+    CursorBuffer, CursorDevice, Display, Frame, GbmTarget, Renderer, ScanoutBuffer, Size,
+};
 use atomos_journal::Priority;
 use atomos_syscall::drm::{
-    self, AtomicRequest, BlobId, Buffer, ClientCapability, Commit, ConnectorId, CrtcId, Flip,
-    FramebufferId, Mode, PlaneId, PropertyId,
+    self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
+    CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
 };
 use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
@@ -147,6 +158,203 @@ pub enum Error {
     /// The renderer failed.
     #[error(transparent)]
     Graphics(#[from] atomos_graphics::Error),
+}
+
+/// The card's calls the screen makes once the device is read: the mode
+/// blobs, the commits, the framebuffers and the buffers imported for them,
+/// a CRTC's last blank, the events of the flips, a second open for a
+/// cursor plane -- each a DRM request the kernel answers --, and the
+/// pointer's buffers made for the cursor planes, which libgbm makes on the
+/// renderer's GBM device. The card's own open, a [`File`], is the one
+/// card on a machine; a unit
+/// test's card refuses as the test tells it, so that what the screen does
+/// with each refusal is held. Reading the device -- its resources,
+/// connectors, planes and properties -- is the open's alone: the kernel's
+/// answers are values only it makes.
+pub trait Card: Sized + std::fmt::Debug {
+    /// What the pointer's buffers are made on: the renderer's GBM device.
+    type Cursors: CursorDevice + std::fmt::Debug;
+
+    /// Another open of the same card, which a cursor plane keeps to remove
+    /// its framebuffers when it goes.
+    ///
+    /// # Errors
+    ///
+    /// When the open cannot be duplicated.
+    fn try_clone(&self) -> Result<Self, io::Error>;
+
+    /// `DRM_IOCTL_GET_CAP` ([`drm::get_capability`]).
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn get_capability(&self, capability: Capability) -> Result<u64, Errno>;
+
+    /// [`drm::create_mode_blob`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn create_mode_blob(&self, mode: &Mode) -> Result<BlobId, Errno>;
+
+    /// [`drm::destroy_blob`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn destroy_blob(&self, blob: BlobId) -> Result<(), Errno>;
+
+    /// [`drm::atomic_commit`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn atomic_commit(&self, request: &AtomicRequest, commit: Commit) -> Result<(), Errno>;
+
+    /// [`drm::add_framebuffer`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn add_framebuffer(&self, buffer: &Buffer) -> Result<FramebufferId, Errno>;
+
+    /// [`drm::remove_framebuffer`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn remove_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno>;
+
+    /// [`drm::close_framebuffer`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn close_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno>;
+
+    /// [`drm::import_buffer`]: the handle the card's open has for the
+    /// DMA-BUF `buffer`.
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn import_buffer(&self, buffer: &OwnedFd) -> Result<u32, Errno>;
+
+    /// [`drm::close_buffer`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn close_buffer(&self, handle: u32) -> Result<(), Errno>;
+
+    /// [`drm::crtc_sequence`].
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn crtc_sequence(&self, crtc: CrtcId) -> Result<Blank, Errno>;
+
+    /// The flips completed since the last read ([`Flip::read_from`]).
+    ///
+    /// # Errors
+    ///
+    /// The kernel's refusal.
+    fn read_flips(&self) -> Result<Vec<Flip>, Errno>;
+
+    /// A cursor plane's buffer of `size`, made on `renderer`'s GBM device
+    /// ([`CursorBuffer::new`]).
+    ///
+    /// # Errors
+    ///
+    /// As [`CursorBuffer::new`]'s.
+    fn cursor_buffer(
+        &self,
+        renderer: &Renderer,
+        size: Size,
+    ) -> Result<CursorBuffer<Self::Cursors>, atomos_graphics::Error>;
+}
+
+/// The card's own open: each DRM call the kernel's; the pointer's buffers
+/// libgbm's, made on the renderer's GBM device ([`CursorBuffer::new`]).
+impl Card for File {
+    type Cursors = Renderer;
+
+    fn try_clone(&self) -> Result<Self, io::Error> {
+        Self::try_clone(self)
+    }
+
+    fn get_capability(&self, capability: Capability) -> Result<u64, Errno> {
+        drm::get_capability(self, capability)
+    }
+
+    fn create_mode_blob(&self, mode: &Mode) -> Result<BlobId, Errno> {
+        drm::create_mode_blob(self, mode)
+    }
+
+    fn destroy_blob(&self, blob: BlobId) -> Result<(), Errno> {
+        drm::destroy_blob(self, blob)
+    }
+
+    fn atomic_commit(&self, request: &AtomicRequest, commit: Commit) -> Result<(), Errno> {
+        drm::atomic_commit(self, request, commit)
+    }
+
+    fn add_framebuffer(&self, buffer: &Buffer) -> Result<FramebufferId, Errno> {
+        drm::add_framebuffer(self, buffer)
+    }
+
+    fn remove_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno> {
+        drm::remove_framebuffer(self, framebuffer)
+    }
+
+    fn close_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno> {
+        drm::close_framebuffer(self, framebuffer)
+    }
+
+    fn import_buffer(&self, buffer: &OwnedFd) -> Result<u32, Errno> {
+        drm::import_buffer(self, buffer)
+    }
+
+    fn close_buffer(&self, handle: u32) -> Result<(), Errno> {
+        drm::close_buffer(self, handle)
+    }
+
+    fn crtc_sequence(&self, crtc: CrtcId) -> Result<Blank, Errno> {
+        drm::crtc_sequence(self, crtc)
+    }
+
+    fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
+        Flip::read_from(self)
+    }
+
+    fn cursor_buffer(
+        &self,
+        renderer: &Renderer,
+        size: Size,
+    ) -> Result<CursorBuffer<Renderer>, atomos_graphics::Error> {
+        CursorBuffer::new(renderer, size)
+    }
+}
+
+/// What a head's frames are drawn on: a GBM surface on a machine. The
+/// one call of its own the screen makes of it, whatever it is, is its
+/// renewal -- a new surface of its size, whose buffers never held the
+/// picture the old one's did --; a unit test's surface counts the ones it
+/// made.
+pub trait Surface: compose::Target + Sized {
+    /// A new surface of this one's size, on `renderer`'s display.
+    ///
+    /// # Errors
+    ///
+    /// When the display cannot make one.
+    fn renewed(&self, renderer: &mut Renderer) -> Result<Self, atomos_graphics::Error>;
+}
+
+/// A GBM surface is renewed by a new one of its size ([`GbmTarget::new`]).
+impl Surface for GbmTarget {
+    fn renewed(&self, renderer: &mut Renderer) -> Result<Self, atomos_graphics::Error> {
+        Self::new(renderer, self.size())
+    }
 }
 
 /// What the device refused, said with the request.
@@ -223,19 +431,20 @@ fn write_fences(buffer: &ScanoutBuffer) -> Option<OwnedFd> {
         .and_then(|shared| dmabuf::export_write_fences(shared).ok())
 }
 
-/// One head as the device shows it.
+/// One head as the card `C` shows it, drawn on a surface `S`: a GBM
+/// surface on a machine.
 ///
 /// The fields drop in their order: the buffers on the screen before the
 /// GBM surface they came from.
 #[derive(Debug)]
-struct Running {
+struct Running<C: Card, S> {
     shown: Option<Scanout>,
     /// The frame committed and not yet shown, and the number of its commit,
     /// which its event carries back.
     flipping: Option<(u64, Scanout)>,
-    target: GbmTarget,
+    target: S,
     /// Its cursor plane, where it has one that scans ARGB8888.
-    cursor: Option<cursor::Plane>,
+    cursor: Option<cursor::Plane<C>>,
     /// What its frames draw: only what changed since its back buffer's.
     composer: Composer,
     plan: plan::Head,
@@ -246,18 +455,20 @@ struct Running {
     renewing: bool,
 }
 
-impl Running {
-    /// A new GBM surface for the head where its buffers held a picture the
+impl<C: Card, S: Surface> Running<C, S> {
+    /// A new surface for the head where its buffers held a picture the
     /// session let go of, the old one let go: its buffers are freed once
     /// no framebuffer holds them (decision 0293, rules 3 and 4).
-    fn renew(&mut self, renderer: &Renderer) -> Result<(), Error> {
+    fn renew(&mut self, renderer: &mut Renderer) -> Result<(), Error> {
         if self.renewing {
-            self.target = GbmTarget::new(renderer, self.target.size())?;
+            self.target = self.target.renewed(renderer)?;
             self.renewing = false;
         }
         Ok(())
     }
+}
 
+impl<C: Card> Running<C, GbmTarget> {
     /// A head new on the device, nothing shown yet: drawn on `target`, its
     /// frames checked where `checking`, the pointer on `cursor` where it
     /// has a cursor plane that scans ARGB8888 -- known from the start, so
@@ -268,7 +479,7 @@ impl Running {
         target: GbmTarget,
         (plan, mode): (plan::Head, Mode),
         head: Head,
-        cursor: Option<cursor::Plane>,
+        cursor: Option<cursor::Plane<C>>,
         checking: bool,
     ) -> Self {
         let mut composer = Composer::new(target.size());
@@ -469,15 +680,16 @@ enum Standing {
     Away,
 }
 
-/// A DRM device's monitors.
+/// A DRM device's monitors, on the card `C`, each drawn on a surface `S`:
+/// the card's own open and GBM surfaces on a machine.
 ///
 /// The fields drop in their order: the heads -- their buffers and
 /// surfaces -- before the renderer, and the device last.
 #[derive(Debug)]
-pub struct Kms {
-    heads: Vec<Running>,
+pub struct Kms<C: Card = File, S = GbmTarget> {
+    heads: Vec<Running<C, S>>,
     /// The heads gone, dropped once the configuration without them is set.
-    retired: Vec<Running>,
+    retired: Vec<Running<C, S>>,
     renderer: Renderer,
     inventory: Inventory,
     objects: Objects,
@@ -502,7 +714,7 @@ pub struct Kms {
     pointer: cursor::Pointer,
     number: DeviceNumber,
     uevents: OwnedFd,
-    card: File,
+    card: C,
 }
 
 impl Kms {
@@ -643,7 +855,7 @@ impl Kms {
             });
         }
         self.numbered = last;
-        let mut old: Vec<Option<Running>> = std::mem::take(&mut self.heads)
+        let mut old: Vec<Option<Running<File, GbmTarget>>> = std::mem::take(&mut self.heads)
             .into_iter()
             .map(Some)
             .collect();
@@ -725,53 +937,6 @@ impl Kms {
         Ok((reader.inventory, reader.objects, reader.notes))
     }
 
-    /// The atomic request of `assignments`, each value resolved: a CRTC's
-    /// ID, a head's mode blob of `blobs`, a head's newest framebuffer.
-    fn request(
-        &self,
-        assignments: &[Assignment],
-        blobs: &[BlobId],
-    ) -> Result<AtomicRequest, Error> {
-        let crtcs: Vec<u64> = self.objects.crtcs.iter().map(|crtc| crtc.value()).collect();
-        let blobs: Vec<u64> = blobs.iter().map(|blob| blob.value()).collect();
-        let number = |scanout: &Scanout| scanout.framebuffer.value();
-        let framebuffers: Vec<_> = self
-            .heads
-            .iter()
-            .map(|running| {
-                (
-                    running
-                        .flipping
-                        .as_ref()
-                        .map(|(_, scanout)| number(scanout)),
-                    running.shown.as_ref().map(number),
-                )
-            })
-            .collect();
-        let mut request = AtomicRequest::new();
-        for assignment in assignments {
-            let property = self
-                .objects
-                .properties
-                .get(&assignment.object)
-                .and_then(|named| named.get(assignment.property))
-                .copied()
-                .ok_or_else(|| Error::NoProperty {
-                    object: format!("{:?}", assignment.object),
-                    property: assignment.property,
-                })?;
-            let value = plan::resolve(assignment.value, &crtcs, &blobs, &framebuffers);
-            match assignment.object {
-                Object::Connector(index) => {
-                    request.set(self.objects.connectors[index], property, value);
-                }
-                Object::Crtc(index) => request.set(self.objects.crtcs[index], property, value),
-                Object::Plane(index) => request.set(self.objects.planes[index], property, value),
-            }
-        }
-        Ok(request)
-    }
-
     /// Sets the heads' configuration: each head without a picture yet
     /// given one -- the head at `drawn`, the frame of `area` of `desktop`
     /// it is to show, so that the picture the screen had meets the same
@@ -804,9 +969,9 @@ impl Kms {
         }
         let blobs = all_or_none(
             &self.heads,
-            |running| drm::create_mode_blob(&self.card, &running.mode),
+            |running| self.card.create_mode_blob(&running.mode),
             |blob| {
-                let _destroyed = drm::destroy_blob(&self.card, blob);
+                let _destroyed = self.card.destroy_blob(blob);
             },
         )
         .map_err(refused("hold a mode"))?;
@@ -821,7 +986,7 @@ impl Kms {
         });
         for blob in blobs {
             // The CRTCs hold the blobs they show; one never shown is freed.
-            let _destroyed = drm::destroy_blob(&self.card, blob);
+            let _destroyed = self.card.destroy_blob(blob);
         }
         let (count, given_up) = committed?;
         for (index, error) in given_up {
@@ -859,7 +1024,7 @@ impl Kms {
         let sizes: Vec<(u16, u16)> = shown.iter().map(|running| running.mode.size()).collect();
         let assignments = plan::modeset(&self.inventory, &plans, &sizes);
         let request = self.request(&assignments, blobs)?;
-        drm::atomic_commit(&self.card, &request, commit).map_err(|source| {
+        self.card.atomic_commit(&request, commit).map_err(|source| {
             refusal(
                 if commit == Commit::TestModeset {
                     "take the monitors' configuration"
@@ -879,7 +1044,7 @@ impl Kms {
         colour: atomos_graphics::Colour,
     ) -> Result<Scanout, session::Error> {
         let running = &mut self.heads[index];
-        running.renew(&self.renderer)?;
+        running.renew(&mut self.renderer)?;
         let size = running.target.size();
         let mut frame = running.target.frame(&mut self.renderer)?;
         frame.clear(colour, &[atomos_graphics::Rect::of(size)]);
@@ -929,13 +1094,13 @@ impl Kms {
             let flipping = running.flipping.take().map(|(_, scanout)| scanout);
             for scanout in [running.shown.take(), flipping].into_iter().flatten() {
                 // One the device no longer knows is gone already.
-                let _removed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
+                let _removed = self.card.remove_framebuffer(scanout.framebuffer);
             }
             // Its surface goes now, the buffers that held the picture with
             // it; where a new one cannot be made yet, the next frame makes
             // it, and fails as a frame does.
             running.renewing = true;
-            let _renewed = running.renew(&self.renderer);
+            let _renewed = running.renew(&mut self.renderer);
             running.composer.invalidate();
         }
         // The pointer's planes let go of their buffers too; new ones are
@@ -944,11 +1109,91 @@ impl Kms {
     }
 
     /// A head no longer shown: its framebuffers freed.
-    fn drop_head(&self, running: Running) {
+    fn drop_head(&self, running: Running<File, GbmTarget>) {
         let flipping = running.flipping.map(|(_, scanout)| scanout);
         for scanout in [running.shown, flipping].into_iter().flatten() {
-            let _freed = drm::remove_framebuffer(&self.card, scanout.framebuffer);
+            let _freed = self.card.remove_framebuffer(scanout.framebuffer);
         }
+    }
+
+    /// `scanout` is on the head at `index` now: the one before it is freed.
+    fn retire(&mut self, index: usize, scanout: Option<Scanout>) {
+        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
+            // A framebuffer the device no longer shows; failing to free it
+            // leaks one handle until the device is closed.
+            let _freed = self.card.remove_framebuffer(old.framebuffer);
+        }
+    }
+}
+
+/// What the screen draws on its heads' surfaces, whatever they are.
+impl<C: Card, S: Surface> Kms<C, S> {
+    /// Draws what of `area` of `desktop` changed on the head at `head`
+    /// since the frame its surface's back buffer holds -- into a new
+    /// surface first where the head is renewing ([`Running::renew`]) --:
+    /// whether a frame was drawn, none where nothing changed. The drawing
+    /// of [`Screen::render`]'s frame.
+    fn draw(
+        &mut self,
+        head: usize,
+        desktop: &mut Desktop,
+        area: Rectangle<Logical>,
+    ) -> Result<bool, session::Error> {
+        let running = &mut self.heads[head];
+        running.renew(&mut self.renderer)?;
+        Ok(running
+            .composer
+            .compose(&mut self.renderer, &mut running.target, desktop, area)?)
+    }
+}
+
+/// What the screen asks of its card whatever its heads are drawn on.
+impl<C: Card, S> Kms<C, S> {
+    /// The atomic request of `assignments`, each value resolved: a CRTC's
+    /// ID, a head's mode blob of `blobs`, a head's newest framebuffer.
+    fn request(
+        &self,
+        assignments: &[Assignment],
+        blobs: &[BlobId],
+    ) -> Result<AtomicRequest, Error> {
+        let crtcs: Vec<u64> = self.objects.crtcs.iter().map(|crtc| crtc.value()).collect();
+        let blobs: Vec<u64> = blobs.iter().map(|blob| blob.value()).collect();
+        let number = |scanout: &Scanout| scanout.framebuffer.value();
+        let framebuffers: Vec<_> = self
+            .heads
+            .iter()
+            .map(|running| {
+                (
+                    running
+                        .flipping
+                        .as_ref()
+                        .map(|(_, scanout)| number(scanout)),
+                    running.shown.as_ref().map(number),
+                )
+            })
+            .collect();
+        let mut request = AtomicRequest::new();
+        for assignment in assignments {
+            let property = self
+                .objects
+                .properties
+                .get(&assignment.object)
+                .and_then(|named| named.get(assignment.property))
+                .copied()
+                .ok_or_else(|| Error::NoProperty {
+                    object: format!("{:?}", assignment.object),
+                    property: assignment.property,
+                })?;
+            let value = plan::resolve(assignment.value, &crtcs, &blobs, &framebuffers);
+            match assignment.object {
+                Object::Connector(index) => {
+                    request.set(self.objects.connectors[index], property, value);
+                }
+                Object::Crtc(index) => request.set(self.objects.crtcs[index], property, value),
+                Object::Plane(index) => request.set(self.objects.planes[index], property, value),
+            }
+        }
+        Ok(request)
     }
 
     /// Commits `set` for the next vertical blank, as the commit numbered
@@ -957,17 +1202,27 @@ impl Kms {
         self.request(set, &[])
             .map_err(session::Error::from)
             .and_then(|request| {
-                drm::atomic_commit(&self.card, &request, Commit::Flip(number))
+                self.card
+                    .atomic_commit(&request, Commit::Flip(number))
                     .map_err(|source| refusal("flip a page", source))
             })
     }
 
-    /// `scanout` is on the head at `index` now: the one before it is freed.
-    fn retire(&mut self, index: usize, scanout: Option<Scanout>) {
-        if let Some(old) = std::mem::replace(&mut self.heads[index].shown, scanout) {
-            // A framebuffer the device no longer shows; failing to free it
-            // leaks one handle until the device is closed.
-            let _freed = drm::remove_framebuffer(&self.card, old.framebuffer);
+    /// The screen locks: every head's frames from now on are drawn into a
+    /// surface of their own, whose buffers never held the session's
+    /// picture, each drawn whole; the buffers of the one before go as the
+    /// frames drawn locked replace them on the screen (decision 0293, rule
+    /// 4). The cursor planes' buffers are let go of at once and, where the
+    /// heads are set, made anew, the pointer shown in them by the frame
+    /// drawn locked; where they are not, with the next mode set.
+    fn renew(&mut self) {
+        for running in &mut self.heads {
+            running.renewing = true;
+            running.composer.invalidate();
+        }
+        self.let_go_of_cursors();
+        if self.standing == Standing::Set {
+            self.prepare_cursors();
         }
     }
 }
@@ -1024,17 +1279,14 @@ impl Screen for Kms {
         if self.standing != Standing::Set && self.configure(head, desktop, area)? {
             self.heads[head].composer.invalidate();
         }
-        let Some(running) = self.heads.get_mut(head) else {
+        if head >= self.heads.len() {
             // Given up by the configuration just set: nothing to show.
             return Ok(Rendered::Shown(now_us()?));
-        };
-        running.renew(&self.renderer)?;
-        if !running
-            .composer
-            .compose(&mut self.renderer, &mut running.target, desktop, area)?
-        {
+        }
+        if !self.draw(head, desktop, area)? {
             return Ok(Rendered::Unchanged);
         }
+        let running = &mut self.heads[head];
         let buffer = running.target.present()?;
         let framebuffer = framebuffer_of(&self.card, &running.target, &buffer)?;
         let fences = write_fences(&buffer);
@@ -1054,7 +1306,7 @@ impl Screen for Kms {
         let committed = self.commit_with_cursor(head, number, &plan::flip(head, primary));
         if let Err(error) = committed {
             if let Some((_, dropped)) = self.heads[head].flipping.take() {
-                let _freed = drm::remove_framebuffer(&self.card, dropped.framebuffer);
+                let _freed = self.card.remove_framebuffer(dropped.framebuffer);
             }
             // The frame was never shown: the next is drawn whole.
             self.heads[head].composer.invalidate();
@@ -1135,7 +1387,8 @@ impl Screen for Kms {
         for running in &mut self.heads {
             if let Some(shown) = running.shown.take() {
                 left = left.and(
-                    drm::close_framebuffer(&self.card, shown.framebuffer)
+                    self.card
+                        .close_framebuffer(shown.framebuffer)
                         .map_err(|source| refusal("leave a frame on the screen", source)),
                 );
             }
@@ -1162,31 +1415,21 @@ impl Screen for Kms {
         }
     }
 
-    /// The screen locks: every head's frames from now on are drawn into a
-    /// GBM surface of their own, whose buffers never held the session's
-    /// picture; the buffers of the one before go as the frames drawn locked
-    /// replace them on the screen (decision 0293, rule 4). The cursor
-    /// planes' buffers are let go of at once and made anew, the pointer
-    /// shown in them by the frame drawn locked.
+    /// The screen locks: every head's next frame is drawn whole into a new
+    /// GBM surface, and the cursor planes' buffers are made anew
+    /// (`Kms::renew`).
     fn renew(&mut self) {
-        for running in &mut self.heads {
-            running.renewing = true;
-            running.composer.invalidate();
-        }
-        // The pointer's buffers are made anew too: where the heads are set,
-        // at once, so that the frame drawn locked carries the pointer in
-        // new ones; where they are not, with the next mode set.
-        self.let_go_of_cursors();
-        if self.standing == Standing::Set {
-            self.prepare_cursors();
-        }
+        Self::renew(self);
     }
 
     /// The page flips completed since the last call, each by its head: in
     /// microseconds of `CLOCK_MONOTONIC`, as the kernel stamped them, and
     /// its CRTC's retrace counter.
     fn flips(&mut self) -> Result<Vec<(usize, session::Flip)>, session::Error> {
-        let events = Flip::read_from(&self.card).map_err(refused("say what happened"))?;
+        let events = self
+            .card
+            .read_flips()
+            .map_err(refused("say what happened"))?;
         let mut flips = Vec::new();
         for flip in events {
             // Known by its commit's number: an event of a head given up,
@@ -1330,13 +1573,16 @@ fn candidate(mode: &Mode) -> Candidate {
 /// the card's own open is made a framebuffer of the handle GBM holds for
 /// it, which stays GBM's and is never closed here.
 fn framebuffer_of(
-    card: &File,
+    card: &impl Card,
     target: &GbmTarget,
     buffer: &ScanoutBuffer,
 ) -> Result<FramebufferId, Error> {
     let imported = if target.is_on_render_node() {
         let shared = buffer.share()?;
-        Some(drm::import_buffer(card, &shared).map_err(refused("import a buffer"))?)
+        Some(
+            card.import_buffer(&shared)
+                .map_err(refused("import a buffer"))?,
+        )
     } else {
         None
     };
@@ -1358,7 +1604,7 @@ fn framebuffer_of(
 /// otherwise ([`framebuffer_of`]); an imported handle is given back once
 /// the framebuffer holds the buffer.
 fn framebuffer_of_imported(
-    card: &File,
+    card: &impl Card,
     imported: Option<u32>,
     buffer: Buffer,
 ) -> Result<FramebufferId, Error> {
@@ -1366,12 +1612,14 @@ fn framebuffer_of_imported(
         handle: imported.unwrap_or(buffer.handle),
         ..buffer
     };
-    let made = drm::add_framebuffer(card, &scanned).map_err(refused("make a framebuffer"));
+    let made = card
+        .add_framebuffer(&scanned)
+        .map_err(refused("make a framebuffer"));
     if let Some(handle) = imported {
         // The framebuffer holds the buffer now, or was not made; either way
         // the handle is not needed again, and the kernel counts no
         // references to it, so it is given back exactly once, here.
-        let _given_back = drm::close_buffer(card, handle);
+        let _given_back = card.close_buffer(handle);
     }
     made
 }
@@ -1602,5 +1850,583 @@ mod tests {
             failed,
             session::Error::Kms(super::Error::Device { .. })
         ));
+    }
+
+    /// A card of the tests' own and two heads it shows, which the screen's
+    /// tests and its cursor planes' share: the card answers each request as
+    /// its [`Script`] tells it -- each refusal by its errno -- and keeps
+    /// what it was asked; it is the GBM device of the pointer's buffers
+    /// too, whose pixels it keeps. Each head is drawn on a framebuffer of
+    /// its own ([`Surface`]), whose pixels a test reads back.
+    pub(crate) mod card {
+        use std::cell::{Cell, RefCell};
+        use std::collections::VecDeque;
+        use std::fs::File;
+        use std::io;
+        use std::os::fd::OwnedFd;
+        use std::rc::Rc;
+
+        use atomos_graphics::{
+            CursorBuffer, CursorDevice, Display, Error, Frame, Granted, Offscreen, Rect, Renderer,
+            Size,
+        };
+        use atomos_syscall::drm::{
+            AtomicRequest, Blank, BlobId, Buffer, Capability, Commit, CrtcId, Flip, FramebufferId,
+            Mode, PlaneId, PropertyId,
+        };
+        use atomos_syscall_process::Errno;
+        use atomos_wayland::geometry::{Logical, Point, Rectangle, Size as Extent, Transform};
+        use atomos_wayland::output::{self, Output};
+        use atomos_wayland::seat::KeymapFile;
+        use wayland_server::Display as Wayland;
+
+        use crate::compose::{self, Composer};
+        use crate::desktop::Desktop;
+        use crate::kms::plan::{self, Inventory, Object};
+        use crate::kms::{Card, Kms, Objects, Running, Standing, cursor};
+        use crate::logind::DeviceNumber;
+        use crate::monitor::{Identity, Scale};
+        use crate::session::Head;
+
+        /// What the card is told to answer, and what it was asked: shared
+        /// by the card, its second opens and the buffers made on it.
+        #[derive(Debug, Default)]
+        pub(crate) struct Script {
+            /// The answers to the next atomic commits, in order; a commit
+            /// past them is taken.
+            pub(crate) answers: VecDeque<Result<(), Errno>>,
+            /// Every commit asked, taken or refused, and how it was asked.
+            pub(crate) commits: Vec<(Commit, AtomicRequest)>,
+            /// Every framebuffer refused, by errno, once this many were
+            /// made.
+            pub(crate) no_framebuffer: Option<(usize, Errno)>,
+            /// The buffers framebuffers were made of, in order: the first
+            /// is framebuffer 101.
+            pub(crate) framebuffers: Vec<Buffer>,
+            /// The framebuffers removed.
+            pub(crate) removed: Vec<FramebufferId>,
+            /// A DMA-BUF's import refused, by errno.
+            pub(crate) no_import: Option<Errno>,
+            /// The DMA-BUFs imported, by the handle each was given: 501 on.
+            pub(crate) imported: Vec<u32>,
+            /// The handles given back.
+            pub(crate) closed: Vec<u32>,
+            /// Every CRTC's last blank; none refuses the asking.
+            pub(crate) blank: Option<Blank>,
+            /// The size the card names its cursor planes' buffers, across
+            /// and down; none where it names none.
+            pub(crate) cursor_size: Option<(u64, u64)>,
+            /// A second open refused.
+            pub(crate) no_second_open: bool,
+            /// GBM's refusal of a buffer, by errno.
+            pub(crate) no_buffer: Option<Errno>,
+            /// GBM's refusal of a mapping, by errno.
+            pub(crate) no_mapping: Option<Errno>,
+            /// Whether the pointer's buffers are on a render node.
+            pub(crate) render_node: bool,
+            /// The buffers made on it: the first is handle 1.
+            pub(crate) buffers: u32,
+            /// The pixels last written into each buffer, by its handle.
+            pub(crate) written: Vec<(u32, Vec<u8>)>,
+        }
+
+        /// The tests' card, and the GBM device of its cursor buffers.
+        #[derive(Debug, Clone, Default)]
+        pub(crate) struct Scripted(pub(crate) Rc<RefCell<Script>>);
+
+        /// A buffer object of [`Scripted`]'s: its handle and size.
+        #[derive(Debug)]
+        pub(crate) struct Kept {
+            handle: u32,
+            size: Size,
+            script: Rc<RefCell<Script>>,
+        }
+
+        impl Card for Scripted {
+            type Cursors = Self;
+
+            fn try_clone(&self) -> Result<Self, io::Error> {
+                if self.0.borrow().no_second_open {
+                    return Err(Errno::MFILE.into());
+                }
+                Ok(self.clone())
+            }
+
+            fn get_capability(&self, capability: Capability) -> Result<u64, Errno> {
+                let (across, down) = self.0.borrow().cursor_size.ok_or(Errno::INVAL)?;
+                Ok(match capability {
+                    Capability::CursorWidth => across,
+                    Capability::CursorHeight => down,
+                })
+            }
+
+            fn create_mode_blob(&self, _mode: &Mode) -> Result<BlobId, Errno> {
+                BlobId::of(1).ok_or(Errno::INVAL)
+            }
+
+            fn destroy_blob(&self, _blob: BlobId) -> Result<(), Errno> {
+                Ok(())
+            }
+
+            fn atomic_commit(&self, request: &AtomicRequest, commit: Commit) -> Result<(), Errno> {
+                let mut script = self.0.borrow_mut();
+                script.commits.push((commit, request.clone()));
+                script.answers.pop_front().unwrap_or(Ok(()))
+            }
+
+            fn add_framebuffer(&self, buffer: &Buffer) -> Result<FramebufferId, Errno> {
+                let mut script = self.0.borrow_mut();
+                if let Some((made, errno)) = script.no_framebuffer
+                    && script.framebuffers.len() >= made
+                {
+                    return Err(errno);
+                }
+                script.framebuffers.push(*buffer);
+                let made = u32::try_from(script.framebuffers.len()).map_err(|_| Errno::NOSPC)?;
+                Ok(FramebufferId::new(100 + made))
+            }
+
+            fn remove_framebuffer(&self, framebuffer: FramebufferId) -> Result<(), Errno> {
+                self.0.borrow_mut().removed.push(framebuffer);
+                Ok(())
+            }
+
+            fn close_framebuffer(&self, _framebuffer: FramebufferId) -> Result<(), Errno> {
+                Ok(())
+            }
+
+            fn import_buffer(&self, _buffer: &OwnedFd) -> Result<u32, Errno> {
+                let mut script = self.0.borrow_mut();
+                if let Some(errno) = script.no_import {
+                    return Err(errno);
+                }
+                let handle =
+                    501 + u32::try_from(script.imported.len()).map_err(|_| Errno::NOSPC)?;
+                script.imported.push(handle);
+                Ok(handle)
+            }
+
+            fn close_buffer(&self, handle: u32) -> Result<(), Errno> {
+                self.0.borrow_mut().closed.push(handle);
+                Ok(())
+            }
+
+            fn crtc_sequence(&self, _crtc: CrtcId) -> Result<Blank, Errno> {
+                self.0.borrow().blank.ok_or(Errno::INVAL)
+            }
+
+            fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
+                Ok(Vec::new())
+            }
+
+            fn cursor_buffer(
+                &self,
+                _renderer: &Renderer,
+                size: Size,
+            ) -> Result<CursorBuffer<Self>, Error> {
+                CursorBuffer::new(self, size)
+            }
+        }
+
+        impl CursorDevice for Scripted {
+            type Object = Kept;
+
+            fn create(&self, size: Size, _granted: &Granted) -> Option<Result<Kept, io::Error>> {
+                let mut script = self.0.borrow_mut();
+                if let Some(errno) = script.no_buffer {
+                    return Some(Err(errno.into()));
+                }
+                script.buffers += 1;
+                Some(Ok(Kept {
+                    handle: script.buffers,
+                    size,
+                    script: Rc::clone(&self.0),
+                }))
+            }
+
+            fn is_on_render_node(&self) -> bool {
+                self.0.borrow().render_node
+            }
+
+            fn write_mapped(
+                object: &mut Kept,
+                write: impl FnOnce(&mut [u8], usize),
+            ) -> Result<(), io::Error> {
+                if let Some(errno) = object.script.borrow().no_mapping {
+                    return Err(errno.into());
+                }
+                let row = usize::try_from(object.size.width).unwrap_or_default() * 4;
+                let rows = usize::try_from(object.size.height).unwrap_or_default();
+                let mut pixels = vec![0xEE; row * rows];
+                write(&mut pixels, row);
+                let mut script = object.script.borrow_mut();
+                script
+                    .written
+                    .retain(|(handle, _)| *handle != object.handle);
+                script.written.push((object.handle, pixels));
+                Ok(())
+            }
+
+            fn stride(object: &Kept) -> u32 {
+                object.size.width * 4
+            }
+
+            fn handle(object: &Kept) -> u32 {
+                object.handle
+            }
+
+            fn share(_object: &Kept) -> Result<OwnedFd, Error> {
+                File::open("/dev/null")
+                    .map(OwnedFd::from)
+                    .map_err(|_| Error::Share)
+            }
+        }
+
+        /// A head's framebuffer, which keeps what the last frame drew:
+        /// of age 0 until a frame was begun on it, then 1, as a GBM
+        /// surface's back buffer that held the frame before. Each is
+        /// numbered as it is made, from one, the screen's heads' together.
+        #[derive(Debug)]
+        pub(crate) struct Surface {
+            framebuffer: Offscreen,
+            drawn: bool,
+            /// Its number among the surfaces made.
+            pub(crate) number: u32,
+            /// How many surfaces were made.
+            pub(crate) made: Rc<Cell<u32>>,
+        }
+
+        impl Surface {
+            /// A new surface of `size` on `renderer`, the next of `made`.
+            fn made(renderer: &mut Renderer, size: Size, made: &Rc<Cell<u32>>) -> Self {
+                made.set(made.get() + 1);
+                Self {
+                    framebuffer: renderer.offscreen(size).expect("a framebuffer"),
+                    drawn: false,
+                    number: made.get(),
+                    made: Rc::clone(made),
+                }
+            }
+        }
+
+        impl crate::kms::Surface for Surface {
+            fn renewed(&self, renderer: &mut Renderer) -> Result<Self, Error> {
+                Ok(Self::made(renderer, self.framebuffer.size(), &self.made))
+            }
+        }
+
+        impl compose::Target for Surface {
+            fn age(&mut self, _renderer: &mut Renderer) -> Result<u32, Error> {
+                Ok(u32::from(self.drawn))
+            }
+
+            fn begin<'r>(&mut self, renderer: &'r mut Renderer) -> Result<Frame<'r>, Error> {
+                self.drawn = true;
+                renderer.frame(&mut self.framebuffer)
+            }
+        }
+
+        /// The screen of the tests' card.
+        pub(crate) type Screen = Kms<Scripted, Surface>;
+
+        /// Each head's size: QEMU's smallest.
+        pub(crate) const HEAD: Size = Size {
+            width: 64,
+            height: 48,
+        };
+
+        /// The areas of the logical space the two heads show, side by side.
+        pub(crate) fn areas() -> [Rectangle<Logical>; 2] {
+            [0, 64].map(|x| Rectangle::new(Point::new(x, 0), Extent::new(64, 48)))
+        }
+
+        /// Every plane property a commit of the screen sets, by the ID the
+        /// card gives it: its place here, from one.
+        const PROPERTIES: [&str; 12] = [
+            "FB_ID",
+            "CRTC_ID",
+            "SRC_X",
+            "SRC_Y",
+            "SRC_W",
+            "SRC_H",
+            "CRTC_X",
+            "CRTC_Y",
+            "CRTC_W",
+            "CRTC_H",
+            "HOTSPOT_X",
+            "HOTSPOT_Y",
+        ];
+
+        /// The ID the card gives the plane property `name`.
+        pub(crate) fn property(name: &str) -> PropertyId {
+            let place = PROPERTIES
+                .iter()
+                .position(|each| *each == name)
+                .unwrap_or(99);
+            PropertyId::new(u32::try_from(place).unwrap_or(99) + 1)
+        }
+
+        /// The plane at `index` of the card's list: 30 on.
+        pub(crate) fn plane_id(index: usize) -> PlaneId {
+            PlaneId::new(30 + u32::try_from(index).unwrap_or(99))
+        }
+
+        /// A screen of two heads on the tests' card, nothing set on it yet:
+        /// head `n` on CRTC `n`, its primary plane at `2n` of the card's
+        /// list and its cursor plane, of a virtual GPU's -- one that takes
+        /// a hotspot --, at `2n + 1`, where `planes[n]`. The pointer's
+        /// buffers are 64x64.
+        pub(crate) fn screen(planes: [bool; 2]) -> (Screen, Rc<RefCell<Script>>) {
+            let display = Display::surfaceless().expect("the surfaceless display");
+            let mut renderer = Renderer::new(&display).expect("a renderer");
+            let names: std::collections::HashMap<String, PropertyId> = PROPERTIES
+                .iter()
+                .map(|name| ((*name).to_owned(), property(name)))
+                .collect();
+            let made = Rc::new(Cell::new(0));
+            let mut objects = Objects::default();
+            for (head, &plane) in planes.iter().enumerate() {
+                objects
+                    .crtcs
+                    .push(CrtcId::new(40 + u32::try_from(head).unwrap_or(99)));
+                objects
+                    .planes
+                    .extend([plane_id(2 * head), plane_id(2 * head + 1)]);
+                objects.argb.extend([false, plane]);
+                for index in [2 * head, 2 * head + 1] {
+                    objects
+                        .properties
+                        .insert(Object::Plane(index), names.clone());
+                }
+            }
+            let heads = planes
+                .iter()
+                .enumerate()
+                .map(|(index, &plane)| {
+                    let name = format!("Virtual-{}", index + 1);
+                    let planned = plan::Head {
+                        connector: index,
+                        crtc: index,
+                        primary: 2 * index,
+                        cursor: plane.then_some(2 * index + 1),
+                        mode: 0,
+                        scale: Scale::ONE,
+                        identity: Identity {
+                            connector: name.clone(),
+                            manufacturer: None,
+                            product: None,
+                            serial: None,
+                        },
+                    };
+                    Running {
+                        shown: None,
+                        flipping: None,
+                        target: Surface::made(&mut renderer, HEAD, &made),
+                        cursor: objects.cursor_plane(planned.cursor),
+                        composer: Composer::new(HEAD),
+                        plan: planned,
+                        mode: Mode::default(),
+                        head: Head {
+                            name,
+                            description: String::from("Virtual display"),
+                            make: String::from("Unknown"),
+                            model: String::from("Unknown"),
+                            size_millimetres: (0, 0),
+                            size: HEAD,
+                            refresh_millihertz: 60_000,
+                            vblank_duration_us: 500,
+                            scale: Scale::ONE,
+                            serial: u64::try_from(index).unwrap_or_default() + 1,
+                        },
+                        renewing: false,
+                    }
+                })
+                .collect();
+            let script = Rc::new(RefCell::new(Script::default()));
+            let kms = Kms {
+                heads,
+                retired: Vec::new(),
+                renderer,
+                inventory: Inventory::default(),
+                objects,
+                standing: Standing::Unset,
+                blanked: false,
+                checking: false,
+                heads_changed: false,
+                numbered: 2,
+                said: Vec::new(),
+                pointer: cursor::Pointer::new(64, 64),
+                number: DeviceNumber {
+                    major: 226,
+                    minor: 0,
+                },
+                uevents: File::open("/dev/null").expect("the null device").into(),
+                card: Scripted(Rc::clone(&script)),
+            };
+            (kms, script)
+        }
+
+        /// `kms`'s heads set on the card, as a configuration's commit sets
+        /// them: their cursor planes prepared.
+        pub(crate) fn set(kms: &mut Screen) {
+            kms.standing = Standing::Set;
+            kms.prepare_cursors();
+        }
+
+        /// A desktop of one output across both heads' areas, whose pointer
+        /// shows a theme's image of `size` pixels, opaque red, its hotspot
+        /// at (1, 2) -- none where `size` is none --, and the display it
+        /// serves.
+        pub(crate) fn desktop(size: Option<u32>) -> (Wayland<Desktop>, Desktop) {
+            let display = Wayland::<Desktop>::new().expect("a display");
+            let output = Output::new(
+                output::Identity {
+                    name: String::from("Virtual-1"),
+                    description: String::from("both heads"),
+                    make: String::from("atomos"),
+                    model: String::from("test"),
+                    size_millimetres: Extent::default(),
+                },
+                output::State {
+                    mode: output::Mode {
+                        size: Extent::new(128, 48),
+                        refresh: 60_000,
+                    },
+                    transform: Transform::Normal,
+                    scale: 1,
+                    location: Point::default(),
+                },
+            );
+            let keymap = KeymapFile::new("xkb_keymap {};").expect("a keymap");
+            let image = size.map_or(Err(crate::cursor::Error::Missing), |side| {
+                let pixels = usize::try_from(side * side).unwrap_or_default();
+                Ok(crate::cursor::Image {
+                    width: side,
+                    height: side,
+                    hotspot: (1, 2),
+                    pixels: [0, 0, 0xff, 0xff].repeat(pixels),
+                })
+            });
+            let desktop = Desktop::new(&display.handle(), vec![output], keymap, image);
+            (display, desktop)
+        }
+
+        /// The frame of the head at `head` drawn by the screen as its
+        /// [`crate::session::Screen::render`] draws it ([`Kms::draw`]) --
+        /// the pointer in it unless the planes show it -- and its pixel at
+        /// `x`, `y`, RGBA; none where nothing changed since its last frame,
+        /// which is then not drawn.
+        pub(crate) fn frame_pixel(
+            kms: &mut Screen,
+            desktop: &mut Desktop,
+            head: usize,
+            (x, y): (i32, i32),
+        ) -> Option<[u8; 4]> {
+            let drawn = kms.draw(head, desktop, areas()[head]).expect("a frame");
+            let running = &kms.heads[head];
+            let rect = Rect {
+                x,
+                y,
+                width: 1,
+                height: 1,
+            };
+            let pixel = kms
+                .renderer
+                .read(&running.target.framebuffer, rect)
+                .expect("its pixels");
+            drawn.then(|| [pixel[0], pixel[1], pixel[2], pixel[3]])
+        }
+    }
+
+    /// The lock's renewal of what holds the session's picture (decision
+    /// 0293, rule 4), on two heads of the tests' card.
+    mod renewal {
+        use atomos_syscall::drm::{Commit, FramebufferId};
+
+        use super::card::{HEAD, Screen, desktop, frame_pixel, screen, set};
+        use crate::kms::Standing;
+
+        /// The number of the surface each head draws on.
+        fn surfaces(kms: &Screen) -> Vec<u32> {
+            kms.heads
+                .iter()
+                .map(|running| running.target.number)
+                .collect()
+        }
+
+        /// Technique: state-based testing of the two heads before and after.
+        /// Oracle: a head not renewing keeps its surface frame after frame;
+        /// after the lock each head's next frame is drawn whole into a new
+        /// surface of its own, made with that frame, which it keeps from
+        /// then on; each cursor plane lets go of its two buffers -- their
+        /// framebuffers removed -- and is given two new ones at once, its
+        /// showing tested again.
+        #[test]
+        fn after_a_lock_each_head_s_next_frame_is_drawn_whole_into_a_new_surface() {
+            let (mut kms, script) = screen([true, true]);
+            set(&mut kms);
+            let (_display, mut desktop) = desktop(Some(8));
+            for head in 0..2 {
+                assert!(frame_pixel(&mut kms, &mut desktop, head, (0, 0)).is_some());
+                assert_eq!(
+                    frame_pixel(&mut kms, &mut desktop, head, (0, 0)),
+                    None,
+                    "nothing changed: no frame"
+                );
+            }
+            assert_eq!(surfaces(&kms), [1, 2], "each head kept its surface");
+            kms.renew();
+            assert!(kms.heads.iter().all(|running| running.renewing));
+            assert_eq!(surfaces(&kms), [1, 2], "made with the next frame");
+            let whole = u64::from(HEAD.width * HEAD.height);
+            assert!(frame_pixel(&mut kms, &mut desktop, 0, (0, 0)).is_some());
+            assert_eq!(
+                surfaces(&kms),
+                [3, 2],
+                "the first head's frame on a new one"
+            );
+            assert!(frame_pixel(&mut kms, &mut desktop, 1, (0, 0)).is_some());
+            assert_eq!(surfaces(&kms), [3, 4]);
+            for head in 0..2 {
+                assert!(!kms.heads[head].renewing, "head {head} renewed");
+                assert_eq!(kms.heads[head].composer.painted().damaged, whole);
+                assert_eq!(frame_pixel(&mut kms, &mut desktop, head, (0, 0)), None);
+            }
+            assert_eq!(surfaces(&kms), [3, 4], "kept once renewed");
+            assert_eq!(kms.heads[0].target.made.get(), 4, "two made, one a head");
+            let script = script.borrow();
+            let removed: Vec<u64> = script.removed.iter().map(|id| id.value()).collect();
+            assert_eq!(
+                removed,
+                [101, 102, 103, 104],
+                "the old buffers' framebuffers"
+            );
+            assert_eq!(script.framebuffers.len(), 8, "two new buffers a plane");
+            let kinds: Vec<Commit> = script.commits.iter().map(|(commit, _)| *commit).collect();
+            assert_eq!(kinds, [Commit::Test; 4], "each plane tested again");
+        }
+
+        /// Oracle: off the device -- the session away, or a configuration
+        /// to set --, the cursor planes let go of their buffers and are
+        /// given none until the heads are set again.
+        #[test]
+        fn renewal_off_the_device_lets_the_cursor_buffers_go_until_the_next_mode_set() {
+            let (mut kms, script) = screen([true, true]);
+            set(&mut kms);
+            kms.standing = Standing::Unset;
+            kms.renew();
+            assert!(kms.heads.iter().all(|running| running.renewing));
+            assert_eq!(script.borrow().removed.len(), 4);
+            assert_eq!(script.borrow().framebuffers.len(), 4, "none made");
+            set(&mut kms);
+            assert_eq!(script.borrow().framebuffers.len(), 8);
+            drop(kms);
+            let removed = script.borrow().removed.clone();
+            assert_eq!(
+                removed[4..],
+                [105, 106, 107, 108].map(FramebufferId::new),
+                "the planes' framebuffers removed as the screen goes"
+            );
+        }
     }
 }
