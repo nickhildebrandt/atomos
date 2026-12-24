@@ -15,6 +15,13 @@ domain = "machine"
 # what it needs, whether an image carries it yet.
 role = "service"
 
+# A pool that fills: the test enters a user and a mount namespace of its
+# own and mounts a small tmpfs, on the one thread its `main` has, which a
+# libtest harness, starting its threads first, could not.
+[[test]]
+harness = false
+name = "full"
+
 [dependencies]
 # The cost an early key is sealed at (decision 0001), the policy's.
 atomos-cryptography = { workspace = true }
@@ -60,6 +67,9 @@ thiserror = { workspace = true }
 atomos-config = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output (decision 0104): tests/full.rs.
+libtest-mimic = { workspace = true }
 # Its readers held to any input (M0.17).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

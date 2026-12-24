@@ -5,14 +5,22 @@
 //! its own -- or, where that pool is not there, in memory for this boot
 //! alone, which the keyring says.
 //!
+//! What it holds changes only by [`Kept::keep`], and only once the change is
+//! written: the next state is a copy, written whole, and made the one held
+//! after that. A write that fails leaves the held state and the file as
+//! they were -- an entry it replaced among them.
+//!
 //! Beside it, for each entry it holds, an empty file in a directory of
 //! marks: what a unit's condition asks before it makes something the vault
 //! keeps -- so that the machine's SSH host key is made once, and never again
-//! while the vault holds it.
+//! while the vault holds it. The marks follow what is written, never lead
+//! it; they are there for Debian's `sshd-keygen.service` alone, and go
+//! with it.
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_journal::Priority;
 use atomos_secret::SecretBox;
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::{Runtime, RuntimeKey, Vault};
@@ -33,7 +41,9 @@ pub enum Place {
     Memory,
 }
 
-/// Why the runtime vault was not opened.
+/// Why the runtime vault was not opened, or did not keep what it was given
+/// -- or, for [`Failure::Unmarked`] after a keep, kept it with its mark
+/// left undone ([`Failure::is_kept`]).
 #[derive(Debug, thiserror::Error)]
 pub enum Failure {
     /// Its file could not be read or written.
@@ -54,6 +64,19 @@ pub enum Failure {
         #[source]
         source: atomos_vault::Error,
     },
+    /// It holds the entry, and the entry's mark could not be made: a unit's
+    /// condition is told it is not held until the keyring starts again.
+    /// When it opens, it is not opened then.
+    #[error("{name} is kept, and its mark at {} could not be made", path.display())]
+    Unmarked {
+        /// The entry.
+        name: String,
+        /// The mark.
+        path: PathBuf,
+        /// What the system said.
+        #[source]
+        source: std::io::Error,
+    },
     /// A name is in both halves, which one of them must give up.
     #[error(
         "{names} {verb} both in the vault this image was built with and in this machine's \
@@ -66,6 +89,15 @@ pub enum Failure {
         /// The names.
         names: Vec<String>,
     },
+}
+
+impl Failure {
+    /// Whether what [`Kept::keep`] was given is kept all the same: written
+    /// and held, and only a mark left undone.
+    #[must_use]
+    pub fn is_kept(&self) -> bool {
+        matches!(self, Self::Unmarked { .. })
+    }
 }
 
 /// The runtime vault, open, and where it is written.
@@ -87,9 +119,19 @@ impl std::fmt::Debug for Kept {
 }
 
 impl Kept {
-    /// Opens the runtime vault at `place` with `key` -- or makes it there, on
-    /// a first boot -- and refuses it where a name in it is one `vault` holds.
-    /// Marks each entry it holds in `marks`.
+    /// Opens the runtime vault at `place` with `key` -- or makes it there
+    /// where its file is not, as on a machine's first start -- and refuses
+    /// it where a name in it is one `vault` holds. Marks each entry it holds
+    /// in `marks`. What there is to say, for the journal with its priority:
+    /// a runtime vault made, as a warning (below).
+    ///
+    /// Once its file is made, nothing fails the open: an empty vault has
+    /// nothing to mark.
+    ///
+    /// A runtime vault made is said every time, as the keyring reads no fact
+    /// today that tells a machine's first start from a later one whose file
+    /// is gone: then what it kept is lost, and said so, never made good in
+    /// silence (the owner, 2026-12-23 04:23: detect and warn).
     ///
     /// # Errors
     ///
@@ -100,7 +142,8 @@ impl Kept {
         key: RuntimeKey,
         vault: &Vault,
         marks: Option<PathBuf>,
-    ) -> Result<Self, Failure> {
+    ) -> Result<(Self, Vec<(Priority, String)>), Failure> {
+        let mut said = Vec::new();
         let runtime = match &place {
             Place::Memory => Runtime::create(key).map_err(|source| Failure::Vault {
                 path: PathBuf::from("memory"),
@@ -116,7 +159,10 @@ impl Kept {
                         path: path.clone(),
                         source,
                     })?;
-                    write(path, &runtime)?;
+                    replaced(path, &runtime)?;
+                    // Made: said before anything else can fail, so that no
+                    // later failure hides it.
+                    said.push((Priority::Warning, made(path)));
                     runtime
                 }
                 Err(source) => {
@@ -143,7 +189,7 @@ impl Kept {
         for name in kept.runtime.names() {
             kept.mark(name)?;
         }
-        Ok(kept)
+        Ok((kept, said))
     }
 
     /// Where it lives.
@@ -179,28 +225,41 @@ impl Kept {
         self.runtime.get(name)
     }
 
-    /// Keeps `secret` as `name`, written to the pool before this answers.
+    /// Keeps each of `entries`, a secret by its name -- a name it holds
+    /// already as well, whose entry the secret replaces --, written to the
+    /// pool before this answers: all of them in one next state, a copy,
+    /// written whole and held only once it is.
     ///
     /// # Errors
     ///
-    /// What putting it in or writing the file said; the entry is not held
-    /// then, in memory either.
-    pub fn keep(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Failure> {
-        let place = |source| Failure::Vault {
-            path: match &self.place {
-                Place::File(path) => path.clone(),
-                Place::Memory => PathBuf::from("memory"),
-            },
-            source,
-        };
-        self.runtime.put(name, secret).map_err(place)?;
-        if let Place::File(path) = &self.place
-            && let Err(failure) = write(path, &self.runtime)
-        {
-            self.runtime.remove(name);
-            return Err(failure);
+    /// What putting one in or writing the file said: the held state and the
+    /// file are then as they were, every entry it was to replace among them.
+    /// [`Failure::Unmarked`] alone comes after the file is replaced
+    /// ([`Failure::is_kept`]): kept, written and held then, and only a mark
+    /// is left undone.
+    pub fn keep<N: AsRef<str>>(
+        &mut self,
+        entries: &[(N, &SecretBox<Vec<u8>>)],
+    ) -> Result<(), Failure> {
+        let next = self
+            .runtime
+            .with_entries(entries.iter().map(|(name, secret)| (name, *secret)))
+            .map_err(|source| Failure::Vault {
+                path: match &self.place {
+                    Place::File(path) => path.clone(),
+                    Place::Memory => PathBuf::from("memory"),
+                },
+                source,
+            })?;
+        if let Place::File(path) = &self.place {
+            replaced(path, &next)?;
         }
-        self.mark(name)
+        // The file holds the next state: so does the keyring now, and the
+        // state before goes, its keys wiped as they go.
+        self.runtime = next;
+        entries
+            .iter()
+            .try_for_each(|(name, _)| self.mark(name.as_ref()))
     }
 
     /// Marks `name` as held.
@@ -211,14 +270,33 @@ impl Kept {
         let path = marks.join(name);
         std::fs::create_dir_all(marks)
             .and_then(|()| std::fs::write(&path, b""))
-            .map_err(|source| Failure::File { path, source })
+            .map_err(|source| Failure::Unmarked {
+                name: name.to_owned(),
+                path,
+                source,
+            })
     }
 }
 
+/// What is said where the runtime vault at `path` was made: as planned on
+/// a machine's first start (decision 0033), and, on one that has run
+/// before, the loss of what it kept.
+fn made(path: &Path) -> String {
+    format!(
+        "the runtime vault at {} was not there, and a new one is made, empty: on this \
+         machine's first start that is as planned (decision 0033); a machine that has run \
+         before has lost what it kept there -- its SSH host key, its router pair's certificates \
+         -- and gets it back only by restoring that file from its backup",
+        path.display()
+    )
+}
+
 /// Writes `runtime` to `path` so that the file is whole or the old one, and
-/// on the disk before this answers ([`atomos_syscall_process::replacement::replace`]). Root's
-/// alone.
-fn write(path: &Path, runtime: &Runtime) -> Result<(), Failure> {
+/// on the disk, its directory too, before this answers
+/// ([`atomos_syscall_process::replacement::replace`]). Root's alone. Once
+/// this succeeds the file holds `runtime`; where it fails, the file is as it
+/// was.
+fn replaced(path: &Path, runtime: &Runtime) -> Result<(), Failure> {
     let written = runtime.written().map_err(|source| Failure::Vault {
         path: path.to_owned(),
         source,

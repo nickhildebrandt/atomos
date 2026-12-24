@@ -10,6 +10,8 @@
 //! its own user, in whichever unit the test tells the keyring the kernel says
 //! it is in.
 
+mod holding;
+
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, RwLock};
@@ -28,6 +30,8 @@ use atomos_secret::SecretBox;
 use atomos_syscall_process::Errno;
 use atomos_testkit::timeout::Timeout;
 use atomos_vault::{EarlyKey, Runtime, Vault};
+
+use crate::holding::holds_exactly;
 
 /// A vault with one entry, at the floor's cost.
 fn a_vault() -> Vault {
@@ -138,12 +142,14 @@ fn connected_as_systemd(socket: &Path, unit: &str, credential: &str) -> UnixStre
 
 #[test]
 fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
+    use atomos_journal::Priority;
+
     let temporary = directory("first-boot");
     let at = temporary.path();
     let file = at.join(runtime::FILE);
     let marks = at.join("marks");
     let vault = a_vault();
-    let mut kept = Kept::open(
+    let (mut kept, said) = Kept::open(
         Place::File(file.clone()),
         vault.runtime_key().expect("a key"),
         &vault,
@@ -151,22 +157,41 @@ fn a_first_boot_makes_the_runtime_vault_and_later_boots_open_it() {
     )
     .expect("made");
     assert!(file.exists() && kept.is_empty());
-    kept.keep(
+    // Made, and said as a warning (decision 0033; the owner, 2026-12-23
+    // 04:23): as planned at a first start, and, where the machine has run
+    // before, what it lost and where it is got back.
+    assert_eq!(
+        said,
+        [(
+            Priority::Warning,
+            format!(
+                "the runtime vault at {} was not there, and a new one is made, empty: on this \
+                 machine's first start that is as planned (decision 0033); a machine that has \
+                 run before has lost what it kept there -- its SSH host key, its router pair's \
+                 certificates -- and gets it back only by restoring that file from its backup",
+                file.display()
+            )
+        )]
+    );
+    kept.keep(&[(
         "ssh_host_ed25519_key",
         &SecretBox::new(Box::new(b"the host key".to_vec())),
-    )
+    )])
     .expect("kept");
     assert!(marks.join("ssh_host_ed25519_key").exists());
 
     // The next boot, with marks made afresh.
     std::fs::remove_dir_all(&marks).expect("marks gone");
-    let again = Kept::open(
+    let (again, said) = Kept::open(
         Place::File(file.clone()),
         vault.runtime_key().expect("a key"),
         &vault,
         Some(marks.clone()),
     )
     .expect("opened");
+    // Opened, not made: nothing to say.
+    assert_eq!(said, []);
+    assert_eq!((again.len(), again.is_empty()), (1, false));
     assert_eq!(
         again
             .get("ssh_host_ed25519_key")
@@ -201,14 +226,16 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     let vault = a_vault();
     let secret = SecretBox::new(Box::new(b"a secret".to_vec()));
     let open = |place: Place, marks: Option<std::path::PathBuf>| {
-        Kept::open(place, vault.runtime_key().expect("a key"), &vault, marks)
+        Kept::open(place, vault.runtime_key().expect("a key"), &vault, marks).map(|(kept, _)| kept)
     };
 
     // A name no entry can have, in memory and in a file: refused, naming
     // where it would have been kept.
     let mut in_memory = open(Place::Memory, None).expect("in memory");
     assert_eq!(in_memory.place(), &Place::Memory);
-    let refused = in_memory.keep("no/name", &secret).expect_err("no name");
+    let refused = in_memory
+        .keep(&[("no/name", &secret)])
+        .expect_err("no name");
     assert!(
         matches!(&refused, runtime::Failure::Vault { path, .. } if path.as_os_str() == "memory"),
         "{}",
@@ -216,7 +243,7 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     );
     let mut in_file = open(Place::File(file.clone()), None).expect("made");
     assert_eq!(in_file.place(), &Place::File(file.clone()));
-    let refused = in_file.keep("no/name", &secret).expect_err("no name");
+    let refused = in_file.keep(&[("no/name", &secret)]).expect_err("no name");
     assert!(
         matches!(&refused, runtime::Failure::Vault { path, .. } if *path == file),
         "{}",
@@ -224,14 +251,16 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     );
     assert!(in_file.is_empty() && in_memory.is_empty());
     // What it shows of itself is where it is, never what it holds.
-    in_memory.keep("token", &secret).expect("kept");
+    in_memory.keep(&[("token", &secret)]).expect("kept");
     let shown = format!("{in_memory:?}");
     assert!(shown.starts_with("Kept { place: Memory"), "{shown}");
     assert!(!shown.contains("a secret"), "{shown}");
 
     // Its file gone from under it: not written, so not held in memory either.
     std::fs::remove_dir_all(at).expect("gone");
-    let refused = in_file.keep("token", &secret).expect_err("not written");
+    let refused = in_file
+        .keep(&[("token", &secret)])
+        .expect_err("not written");
     assert!(
         matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
         "{}",
@@ -240,7 +269,8 @@ fn what_is_not_kept_is_not_held_and_says_where() {
     assert!(!in_file.holds("token"));
 
     // A file it cannot read, and marks it cannot make: refused, not made
-    // afresh over it.
+    // afresh over it -- nothing is written, beside it either: a runtime
+    // vault is made only where its file is not there at all (boundary).
     std::fs::create_dir_all(&file).expect("a directory where the file is");
     let refused = open(Place::File(file.clone()), None).expect_err("unreadable");
     assert!(
@@ -248,15 +278,350 @@ fn what_is_not_kept_is_not_held_and_says_where() {
         "{}",
         atomos_error::said(&refused)
     );
+    let listed: Vec<_> = std::fs::read_dir(at)
+        .expect("listed")
+        .map(|entry| entry.expect("an entry").file_name())
+        .collect();
+    assert_eq!(listed, [runtime::FILE]);
     let marks = at.join("marks");
     std::fs::write(&marks, b"").expect("a file where the marks are");
     let mut marked = open(Place::Memory, Some(marks.clone())).expect("in memory");
-    let refused = marked.keep("token", &secret).expect_err("no marks");
+    let refused = marked.keep(&[("token", &secret)]).expect_err("no marks");
     assert!(
-        matches!(&refused, runtime::Failure::File { path, .. } if *path == marks.join("token")),
+        matches!(&refused, runtime::Failure::Unmarked { name, path, .. }
+            if name == "token" && *path == marks.join("token")),
         "{}",
         atomos_error::said(&refused)
     );
+    // Kept all the same, as it says: only its mark is missing.
+    assert!(
+        refused
+            .to_string()
+            .starts_with("token is kept, and its mark at ")
+    );
+    assert!(marked.holds("token"));
+}
+
+/// How a write of the runtime vault is made to fail, in the test's own
+/// directory and the way the system fails it, the keyring's own code
+/// unchanged: the directory of its file made one the test cannot write in,
+/// so that no new content is made beside the file, unnamed or named, and
+/// none takes its name. A full pool is `tests/full.rs`'s, in a file system
+/// of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Fault {
+    Unwritable,
+}
+
+impl Fault {
+    /// Puts the fault in front of writes of the runtime vault at `file`.
+    fn injected(self, file: &Path) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let Self::Unwritable = self;
+        let directory = file.parent().expect("its directory");
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o500))
+            .expect("its directory unwritable");
+    }
+
+    /// Takes it away again.
+    fn lifted(self, file: &Path) {
+        use std::os::unix::fs::PermissionsExt as _;
+        let Self::Unwritable = self;
+        let directory = file.parent().expect("its directory");
+        std::fs::set_permissions(directory, std::fs::Permissions::from_mode(0o700))
+            .expect("its directory writable again");
+    }
+}
+
+#[test]
+fn a_write_that_fails_leaves_the_held_state_and_the_file_as_they_were() {
+    // State transition (decision 0033: kept on the pool before it answers;
+    // Q-643, the vault's keys): from a runtime vault holding one entry, a
+    // keep whose write fails -- of a new name and of the name held, its
+    // file's directory one it cannot write in -- leaves what is held, and
+    // the file byte for byte, as before, and says the file; the same keep
+    // once the fault is gone moves both to the next state.
+    use std::collections::BTreeMap;
+
+    let vault = a_vault();
+    let secret = |text: &[u8]| SecretBox::new(Box::new(text.to_vec()));
+    for fault in [Fault::Unwritable] {
+        for name in ["ssh_host_ed25519_key", "peer_member"] {
+            let temporary = directory("unwritten");
+            let file = temporary.path().join(runtime::FILE);
+            let marks = temporary.path().join("marks");
+            let open = || {
+                Kept::open(
+                    Place::File(file.clone()),
+                    vault.runtime_key().expect("a key"),
+                    &vault,
+                    Some(marks.clone()),
+                )
+                .expect("opened")
+                .0
+            };
+            let mut kept = open();
+            kept.keep(&[("ssh_host_ed25519_key", &secret(b"the first key"))])
+                .expect("kept");
+            let mut model =
+                BTreeMap::from([("ssh_host_ed25519_key".to_owned(), b"the first key".to_vec())]);
+            let before = std::fs::read(&file).expect("the file");
+
+            fault.injected(&file);
+            let refused = kept
+                .keep(&[(name, &secret(b"the next key"))])
+                .expect_err("not written");
+            assert!(
+                matches!(&refused, runtime::Failure::File { path, .. } if *path == file),
+                "{fault:?} {name}: {}",
+                atomos_error::said(&refused)
+            );
+            assert!(holds_exactly(&kept, &model), "{fault:?} {name}: {kept:?}");
+            assert_eq!(
+                std::fs::read(&file).expect("the file"),
+                before,
+                "{fault:?} {name}"
+            );
+            assert!(holds_exactly(&open(), &model), "{fault:?} {name}");
+            assert!(
+                marks.join("ssh_host_ed25519_key").exists(),
+                "{fault:?} {name}: the mark of what is held"
+            );
+            assert_eq!(
+                marks.join(name).exists(),
+                name == "ssh_host_ed25519_key",
+                "{fault:?} {name}: a mark follows what is written"
+            );
+
+            fault.lifted(&file);
+            kept.keep(&[(name, &secret(b"the next key"))])
+                .expect("kept");
+            model.insert(name.to_owned(), b"the next key".to_vec());
+            assert!(holds_exactly(&kept, &model), "{fault:?} {name}");
+            assert!(holds_exactly(&open(), &model), "{fault:?} {name}");
+            assert!(marks.join(name).exists(), "{fault:?} {name}");
+        }
+    }
+}
+
+#[test]
+fn what_is_kept_together_is_kept_whole_or_not_at_all() {
+    // Partition of a keep of several entries (decision 0128: a pair
+    // member's certificate, key and authority kept as one set): one name no
+    // entry can have refuses the lot, before anything is written, in memory
+    // and in a file alike.
+    use std::collections::BTreeMap;
+
+    let vault = a_vault();
+    let secret = |text: &[u8]| SecretBox::new(Box::new(text.to_vec()));
+    let temporary = directory("together");
+    let file = temporary.path().join(runtime::FILE);
+    for place in [Place::Memory, Place::File(file.clone())] {
+        let mut kept = Kept::open(place, vault.runtime_key().expect("a key"), &vault, None)
+            .expect("opened")
+            .0;
+        kept.keep(&[("peer_key", &secret(b"the first key"))])
+            .expect("kept");
+        let written = std::fs::read(&file).ok();
+        let refused = kept
+            .keep(&[
+                ("peer_certificate", &secret(b"a certificate")),
+                ("peer_key", &secret(b"the second key")),
+                ("no/name", &secret(b"an authority")),
+            ])
+            .expect_err("refused");
+        assert!(
+            matches!(&refused, runtime::Failure::Vault { .. }),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let model = BTreeMap::from([("peer_key".to_owned(), b"the first key".to_vec())]);
+        assert!(holds_exactly(&kept, &model), "{kept:?}");
+        assert_eq!(std::fs::read(&file).ok(), written);
+    }
+}
+
+#[test]
+fn what_is_held_is_always_what_was_last_written() {
+    // Property over generated runs of keeps -- each of one entry or of
+    // several at once, of new names and of names held, some of them failing
+    // to be written at generated steps, both ways a write fails: the model is
+    // a map, changed only by a keep that succeeds, and after every step the
+    // runtime vault held and the file on the pool, opened again, both hold
+    // exactly the model (decision 0033; Q-643, never exempt).
+    use std::collections::BTreeMap;
+
+    use proptest::prelude::{Just, ProptestConfig, prop_oneof};
+    use proptest::test_runner::{TestCaseError, TestRunner};
+
+    let vault = a_vault();
+    let names = ["ssh_host_ed25519_key", "peer_certificate", "peer_key"];
+    let step = (
+        proptest::collection::vec(
+            (
+                0..names.len(),
+                proptest::collection::vec(proptest::num::u8::ANY, 1..48),
+            ),
+            1..4,
+        ),
+        prop_oneof![
+            3 => Just(None),
+            2 => Just(Some(Fault::Unwritable)),
+        ],
+    );
+    // Each step writes the runtime vault and flushes it twice, and opens it
+    // again: 64 runs of up to 11 steps hold the property within the bound.
+    let mut runner = TestRunner::new(ProptestConfig::with_cases(64));
+    runner
+        .run(&proptest::collection::vec(step, 1..12), |steps| {
+            let temporary = directory("runs");
+            let file = temporary.path().join(runtime::FILE);
+            let open = || {
+                Kept::open(
+                    Place::File(file.clone()),
+                    vault.runtime_key().expect("a key"),
+                    &vault,
+                    None,
+                )
+                .map(|(kept, _)| kept)
+            };
+            let mut kept = open().expect("made");
+            let mut model: BTreeMap<String, Vec<u8>> = BTreeMap::new();
+            for (entries, fault) in steps {
+                let secrets: Vec<(&str, SecretBox<Vec<u8>>)> = entries
+                    .iter()
+                    .map(|(at, bytes)| (names[*at], SecretBox::new(Box::new(bytes.clone()))))
+                    .collect();
+                let handed: Vec<(&str, &SecretBox<Vec<u8>>)> = secrets
+                    .iter()
+                    .map(|(name, secret)| (*name, secret))
+                    .collect();
+                if let Some(fault) = fault {
+                    fault.injected(&file);
+                }
+                let outcome = kept.keep(&handed);
+                match (fault, outcome) {
+                    (Some(fault), outcome) => {
+                        fault.lifted(&file);
+                        proptest::prop_assert!(
+                            outcome.is_err(),
+                            "{:?} was kept through {:?}",
+                            entries,
+                            fault
+                        );
+                    }
+                    (None, Ok(())) => {
+                        // In order: a name given twice holds the later.
+                        for (at, bytes) in entries {
+                            model.insert(names[at].to_owned(), bytes);
+                        }
+                    }
+                    (None, Err(failure)) => {
+                        return Err(TestCaseError::fail(atomos_error::said(&failure)));
+                    }
+                }
+                let reopened =
+                    open().map_err(|failure| TestCaseError::fail(atomos_error::said(&failure)))?;
+                if !holds_exactly(&kept, &model) || !holds_exactly(&reopened, &model) {
+                    return Err(TestCaseError::fail(format!(
+                        "held {kept:?}, written {reopened:?}, the model {:?}",
+                        model.keys().collect::<Vec<_>>()
+                    )));
+                }
+            }
+            Ok(())
+        })
+        .expect("every run holds exactly what was last written");
+}
+
+#[test]
+fn what_is_kept_with_its_mark_left_undone_is_answered_kept_and_said() {
+    // Partition of a keep's failures (decision 0033): one after the file
+    // holds the entry -- its mark not made, the marks' place a file -- is
+    // no refusal: the unit hand over is answered `kept`, the entry is held
+    // and on the pool, and a router pair member's certificate kept so is
+    // said as kept, the mark named.
+    use atomos_journal::Priority;
+    use atomos_vault::authority::Root;
+
+    let temporary = directory("unmarked");
+    let at = temporary.path();
+    let file = at.join(runtime::FILE);
+    let marks = at.join("marks");
+    std::fs::write(&marks, b"").expect("a file where the marks are");
+    let mut vault = a_vault();
+    let now = std::time::SystemTime::now();
+    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let vault = Arc::new(vault);
+    // Opened with its marks where none can be made, its file made; what is
+    // on the pool read back without marks.
+    let open = |marks: Option<PathBuf>| {
+        Kept::open(
+            Place::File(file.clone()),
+            vault.runtime_key().expect("a key"),
+            &vault,
+            marks,
+        )
+        .expect("opened")
+        .0
+    };
+    let kept = Arc::new(Mutex::new(open(Some(marks.clone()))));
+
+    let directory = std::fs::File::open(at).expect("the directory opened");
+    let socket = socket_in(&directory, "keep");
+    let listener = UnixListener::bind(&socket).expect("bound");
+    let keeper = Keeper {
+        table: table(),
+        vault: Arc::clone(&vault),
+        kept: Arc::clone(&kept),
+        processes: processes(&at.join("processes"), Some(KEEPER)),
+    };
+    std::thread::spawn(move || keep::serve(&listener, &keeper));
+    assert_eq!(
+        keep::hand_over(&socket, "ssh_host_ed25519_key", b"the host key")
+            .expect("the keyring answered"),
+        Ok(())
+    );
+    assert!(
+        kept.lock()
+            .expect("not poisoned")
+            .holds("ssh_host_ed25519_key")
+    );
+    assert!(open(None).holds("ssh_host_ed25519_key"));
+
+    let mut pair_table = Table::default();
+    pair_table
+        .read(
+            "kea-lan",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let certificate = issue::kept_as(
+        pair_table
+            .given("atomos-kea@lan.service", "failover.pem")
+            .expect("given"),
+    );
+    let (_, said) = issue::issued_or_kept(
+        &pair_table,
+        &vault,
+        &mut kept.lock().expect("not poisoned"),
+        now,
+        86_400,
+    );
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0].1.starts_with(&format!(
+            "atomos-kea@lan.service's certificate for its router pair was issued and kept: \
+             {certificate} is kept, and its mark at "
+        )),
+        "{said:?}"
+    );
+    assert!(open(None).holds(&certificate));
 }
 
 #[test]
@@ -276,7 +641,8 @@ fn what_cannot_be_kept_is_refused_and_says_why() {
             &vault,
             None,
         )
-        .expect("a runtime vault"),
+        .expect("a runtime vault")
+        .0,
     ));
     let serving = |name: &str, unit: Option<&str>| {
         let socket = socket_in(&open, name);
@@ -351,9 +717,9 @@ fn a_name_in_both_halves_is_refused_when_the_machine_starts() {
     let at = temporary.path();
     let file = at.join(runtime::FILE);
     let vault = a_vault();
-    let mut runtime = Runtime::create(vault.runtime_key().expect("a key")).expect("a vault");
-    runtime
-        .put("api_token", &SecretBox::new(Box::new(b"kept".to_vec())))
+    let runtime = Runtime::create(vault.runtime_key().expect("a key"))
+        .expect("a vault")
+        .with_entries([("api_token", &SecretBox::new(Box::new(b"kept".to_vec())))])
         .expect("put");
     std::fs::write(&file, runtime.written().expect("written")).expect("written");
     let refused = Kept::open(
@@ -382,11 +748,12 @@ fn systemd_is_given_a_unit_s_credential_and_nobody_else_is() {
         &vault,
         None,
     )
-    .expect("a runtime vault");
-    kept.keep(
+    .expect("a runtime vault")
+    .0;
+    kept.keep(&[(
         "ssh_host_ed25519_key",
         &SecretBox::new(Box::new(b"the host key".to_vec())),
-    )
+    )])
     .expect("kept");
     let kept = Arc::new(Mutex::new(kept));
     let me = atomos_syscall::process::getuid().as_raw();
@@ -595,7 +962,8 @@ fn no_credential_goes_to_a_connection_whose_process_ended_though_its_number_is_t
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a runtime vault")
+            .0,
         )),
         issued: Arc::new(RwLock::new(Issued::default())),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -636,7 +1004,8 @@ fn nothing_is_kept_from_a_connection_whose_process_ended_though_its_number_is_th
             &vault,
             None,
         )
-        .expect("a runtime vault"),
+        .expect("a runtime vault")
+        .0,
     ));
     let keeper = Keeper {
         table: table(),
@@ -688,7 +1057,8 @@ fn the_unit_that_loads_a_pool_s_key_is_given_it_derived_and_nobody_else_is() {
         &vault,
         None,
     )
-    .expect("a runtime vault");
+    .expect("a runtime vault")
+    .0;
     let mut table = Table::default();
     table
         .read("storage", "pool\tatomos-pool-key-data.service\tkey\tdata\n")
@@ -736,7 +1106,8 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
             &vault,
             None,
         )
-        .expect("a runtime vault"),
+        .expect("a runtime vault")
+        .0,
     ));
     let listener = UnixListener::bind(&socket).expect("bound");
     let keeper = Keeper {
@@ -792,7 +1163,8 @@ fn a_unit_the_table_names_hands_over_what_is_kept_once() {
         &vault,
         None,
     )
-    .expect("opened");
+    .expect("opened")
+    .0;
     assert_eq!(
         again
             .get("ssh_host_ed25519_key")
@@ -841,7 +1213,8 @@ fn a_unit_the_table_names_is_given_the_intermediate_issued_at_start() {
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a runtime vault")
+            .0,
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -902,7 +1275,8 @@ fn a_unit_the_table_names_is_given_a_server_s_certificate_for_its_names() {
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a runtime vault")
+            .0,
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -984,7 +1358,8 @@ fn a_pair_member_is_given_its_certificate_and_its_pair_s_authority_alone() {
                 &vault,
                 None,
             )
-            .expect("a runtime vault"),
+            .expect("a runtime vault")
+            .0,
         )),
         issued: Arc::new(RwLock::new(issued)),
         user: atomos_syscall::process::getuid().as_raw(),
@@ -1421,6 +1796,7 @@ fn a_pair_member_is_given_the_certificate_kept_from_its_last_issue_where_another
             None,
         )
         .expect("opened")
+        .0
     };
     let bytes = |issued: &Issued, entry: &str| {
         issued
@@ -1573,7 +1949,8 @@ fn a_pair_member_s_certificate_is_issued_and_kept_where_the_project_s_root_is_no
         &vault,
         None,
     )
-    .expect("made");
+    .expect("made")
+    .0;
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut fresh, now, 86_400);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(said[0].0, Priority::Error);
@@ -1618,7 +1995,8 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
         &vault,
         None,
     )
-    .expect("made");
+    .expect("made")
+    .0;
     std::fs::remove_dir_all(&pool).expect("gone");
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
     assert_eq!(said.len(), 1, "{said:?}");
@@ -1632,6 +2010,179 @@ fn a_pair_member_s_certificate_that_cannot_be_kept_is_given_all_the_same_and_sai
     );
     assert!(issued.get(&certificate).is_some() && issued.watched());
     assert!(!kept.holds(&issue::kept_as(&certificate)));
+}
+
+#[test]
+fn a_pair_member_s_kept_set_outlives_a_write_that_fails_as_it_is_issued_anew() {
+    // State transition through the keyring's own keep of a name it holds
+    // (decision 0128): a member's certificate, key and authority kept at one
+    // start; issued anew while the runtime vault cannot be written: the new
+    // set given and said as a warning, and the set kept before still held,
+    // whole, in memory and on the pool -- what a later failure to issue
+    // gives in its place.
+    use atomos_journal::Priority;
+    use atomos_vault::authority::Root;
+
+    let now = std::time::SystemTime::now();
+    let mut vault = a_vault();
+    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "kea-lan",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n",
+        )
+        .expect("a table");
+    let entries = ["failover.pem", "failover.key", "failover-authority.pem"].map(|credential| {
+        table
+            .given("atomos-kea@lan.service", credential)
+            .expect("given")
+            .to_owned()
+    });
+    let temporary = directory("kept-member");
+    let file = temporary.path().join(runtime::FILE);
+    let open = || {
+        Kept::open(
+            Place::File(file.clone()),
+            vault.runtime_key().expect("a key"),
+            &vault,
+            None,
+        )
+        .expect("opened")
+        .0
+    };
+    let held = |kept: &Kept| {
+        entries.clone().map(|entry| {
+            kept.get(&issue::kept_as(&entry))
+                .expect("kept")
+                .expose_secret()
+                .clone()
+        })
+    };
+    let given = |issued: &Issued| {
+        entries
+            .clone()
+            .map(|entry| issued.get(&entry).expect("given").expose_secret().clone())
+    };
+
+    let mut kept = open();
+    let (first, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    assert_eq!(said, []);
+    let first = given(&first);
+    assert_eq!(held(&kept), first);
+
+    Fault::Unwritable.injected(&file);
+    let (second, said) = issue::issued_or_kept(&table, &vault, &mut kept, now, 86_400);
+    Fault::Unwritable.lifted(&file);
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Warning);
+    assert!(
+        said[0].1.starts_with(
+            "atomos-kea@lan.service's certificate for its router pair was issued and could not \
+             be kept"
+        ),
+        "{said:?}"
+    );
+    let second = given(&second);
+    assert_eq!(second[2], first[2], "one authority, one anchor");
+    assert_eq!(held(&kept), first);
+    assert_eq!(held(&open()), first);
+
+    // Written again, the set issued now replaces it whole.
+    let third = issue::issued_lasting(&table, &vault, now, 86_400).expect("issued");
+    issue::keep_members(&table, &third, &mut kept).expect("kept");
+    let third = given(&third);
+    assert_eq!(held(&kept), third);
+    assert_eq!(held(&open()), third);
+}
+
+#[test]
+fn what_the_watch_issues_again_for_two_members_is_kept_for_both_or_neither() {
+    // Partition of the watch's keep (decision 0128; `keep_members`): two
+    // pair members' sets issued again are kept in one write -- a write that
+    // fails keeps neither, both sets from before held and on the pool; a
+    // failure after it (its marks not made) keeps both, and says so.
+    use atomos_vault::authority::Root;
+
+    let now = std::time::SystemTime::now();
+    let mut vault = a_vault();
+    let pair = Root::made("office pair gw", "office.example.com", now).expect("a root");
+    vault
+        .put("pair_gw", &pair.entry().expect("written"))
+        .expect("put");
+    let mut table = Table::default();
+    table
+        .read(
+            "kea",
+            "peer\tatomos-kea@lan.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.lan.office.example.com\n\
+             peer\tatomos-kea@guest.service\tfailover.pem\tfailover.key\tfailover-authority.pem\t\
+             pair_gw\tgw-a.guest.office.example.com\n",
+        )
+        .expect("a table");
+    let certificates = ["atomos-kea@lan.service", "atomos-kea@guest.service"]
+        .map(|unit| issue::kept_as(table.given(unit, "failover.pem").expect("given")));
+    let temporary = directory("two-members");
+    let file = temporary.path().join(runtime::FILE);
+    let marks = temporary.path().join("marks");
+    let open = |marks: Option<PathBuf>| {
+        Kept::open(
+            Place::File(file.clone()),
+            vault.runtime_key().expect("a key"),
+            &vault,
+            marks,
+        )
+        .expect("opened")
+        .0
+    };
+    let held = |kept: &Kept| {
+        certificates
+            .clone()
+            .map(|name| kept.get(&name).expect("kept").expose_secret().clone())
+    };
+    let issued_now = || issue::issued_lasting(&table, &vault, now, 86_400).expect("issued");
+    let given = |issued: &Issued| {
+        ["atomos-kea@lan.service", "atomos-kea@guest.service"].map(|unit| {
+            issued
+                .get(table.given(unit, "failover.pem").expect("given"))
+                .expect("issued")
+                .expose_secret()
+                .clone()
+        })
+    };
+
+    let mut kept = open(Some(marks.clone()));
+    let first = issued_now();
+    issue::keep_members(&table, &first, &mut kept).expect("kept");
+    assert_eq!(held(&kept), given(&first));
+
+    // The write fails: neither member's set is the new one.
+    Fault::Unwritable.injected(&file);
+    let refused = issue::keep_members(&table, &issued_now(), &mut kept).expect_err("unwritten");
+    Fault::Unwritable.lifted(&file);
+    assert!(!refused.is_kept(), "{}", atomos_error::said(&refused));
+    assert_eq!(held(&kept), given(&first));
+    assert_eq!(held(&open(None)), given(&first));
+
+    // Written, and the marks not made: both kept, and said so.
+    std::fs::remove_dir_all(&marks).expect("marks gone");
+    std::fs::write(&marks, b"").expect("a file where the marks are");
+    let third = issued_now();
+    let unmarked = issue::keep_members(&table, &third, &mut kept).expect_err("unmarked");
+    assert!(unmarked.is_kept(), "{}", atomos_error::said(&unmarked));
+    assert_eq!(held(&kept), given(&third));
+    assert_eq!(held(&open(None)), given(&third));
+    assert!(
+        issue::unkept(
+            "a router pair member's certificate was issued again",
+            &unmarked
+        )
+        .starts_with("a router pair member's certificate was issued again and kept: "),
+    );
 }
 
 #[test]
@@ -1671,7 +2222,8 @@ fn a_pair_member_is_given_no_certificate_where_none_is_issued_or_kept() {
         &vault,
         None,
     )
-    .expect("made");
+    .expect("made")
+    .0;
     let (issued, said) = issue::issued_or_kept(&table, &vault, &mut nothing, now, 86_400);
     let critical: Vec<&String> = said
         .iter()

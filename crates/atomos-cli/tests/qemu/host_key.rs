@@ -109,8 +109,8 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
     );
 
     created_on_its_member(&first, "data", &file, "/dev/vda");
-
     let (again, kept) = boot("again");
+    the_first_start_made_the_runtime_vault_and_said_so(&first, &again);
     assert_eq!(kept, key, "the second boot answered with another host key");
     assert!(
         !again.contains("creating the pool"),
@@ -132,6 +132,31 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         !again.contains("Finished sshd-keygen.service"),
         "the second boot made a key again:\n{}",
         tail(&again)
+    );
+}
+
+/// The first start that said `first` made the runtime vault and said so,
+/// once; the start after it, which said `again`, opened it and said nothing
+/// of the kind (decision 0033; the owner, 2026-12-23 04:23: detect and
+/// warn). A warning, which the journal keeps and the keyring's own tests
+/// hold it to; the console shows its words.
+fn the_first_start_made_the_runtime_vault_and_said_so(first: &str, again: &str) {
+    let made = |said: &str| {
+        said.lines()
+            .filter(|line| {
+                line.contains(
+                    "atomos-keyring: the runtime vault at /var/lib/atomos-keyring/vault/vault \
+                     was not there, and a new one is made, empty",
+                )
+            })
+            .count()
+    };
+    assert_eq!(
+        (made(first), made(again)),
+        (1, 0),
+        "the runtime vault made at the first boot and opened at the second:\n{}\n{}",
+        tail(first),
+        tail(again)
     );
 }
 
