@@ -140,10 +140,17 @@ by [firewall](firewall.md), [ssh](ssh.md), [time](time.md),
 [drivers](drivers.md), for `wpa_supplicant`, which runs as a user of its own with
 the capabilities its hardening keeps handed to it (`AmbientCapabilities=`); `timer` by
 [storage](storage.md), for each pool's scrub and its error counters' check --
-a `.timer` beside a service of atomos's own, on its calendar, spread at random
-by `RandomizedDelaySec=`, `Persistent=yes`, enabled for `timers.target` by a
-relative link, a part that is empty, more than one line or holds a `%`
-refused with nothing written; `disable` by [apt](apt.md) for the timers the
+a `.timer` beside a service of atomos's own, which it writes with it, on its
+calendar, spread at random by `RandomizedDelaySec=`, `Persistent=yes`, enabled
+for `timers.target` by a relative link, the service too where it starts as the
+timers do (`First::WithTheTimers`: the [threat feeds' fetcher](threats.md)),
+a part that is empty, more than one line or holds a `%` refused with nothing
+written, and so a service a target wants or that is ordered before a target
+([REQ-BOOT-166](../specification/boot.md)): systemd orders a timer before the
+service it starts and a calendar timer after `time-sync.target`
+(systemd.timer(5)), so the target would wait for the clock to be set, three
+minutes at every start of a machine whose clock nothing sets
+([decision 0207](../decisions/0207-the-time-service.md)); `disable` by [apt](apt.md) for the timers the
 root's packages enable; `condition` and `change` by [ssh](ssh.md), for the unit that
 makes the host key and the one that is given it; `bound` by
 [memory](memory.md), for every login together and each one. `condition` refuses, naming the unit, a name that is not a unit's, a
