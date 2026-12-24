@@ -82,10 +82,10 @@ use sayable::{left_behind, unlisted_makeshift, unsayable};
 
 pub use accepting::{Accepting, Address, Answers};
 pub use drop_ins::{
-    Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
-    PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
-    for_root, for_root_at, harden, import_none, importing_none, made_a_boot_check, mask, masking,
-    place, upheld, upholding,
+    Amount, BOOT_CHECK, BootCheck, Bounded, Carried, Changed, Conditions, Daemon, Failed, PLACED,
+    Prerequisite, Protection, UPHOLDS, boot_check, bound, carried, change, condition, for_root,
+    for_root_at, harden, import_none, importing_none, made_a_boot_check, mask, masking, place,
+    upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
@@ -1296,94 +1296,6 @@ mod tests {
                 "{directive}"
             );
         }
-    }
-
-    #[test]
-    fn a_check_that_does_not_restart_by_itself_is_given_restarts_and_one_that_does_keeps_its_own() {
-        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
-        for (unit, text) in [
-            ("nftables.service", "[Service]\nType=oneshot\n"),
-            (
-                "ssh.service",
-                "[Service]\nRestart=no\nRestart=on-failure\nType=notify\n",
-            ),
-            (
-                "unbound.service",
-                "[Service]\nRestart=on-failure\nRestart=\n",
-            ),
-        ] {
-            rootfs
-                .write(
-                    &format!("{}/{unit}", super::PACKAGED),
-                    text.as_bytes(),
-                    0o644,
-                )
-                .expect("written");
-        }
-        let given = |rootfs: &mut atomos_modulekit::rootfs::Rootfs, unit: &str| {
-            super::boot_critical(rootfs, super::ID, unit, super::Failed::Said)
-                .expect("made a check");
-            let path = format!("{}/{unit}.d/{}", super::DIRECTORY, super::BOOT_CHECK);
-            let text = String::from_utf8(rootfs.read(&path).expect("the drop-in").to_vec());
-            let text = text.expect("text");
-            // Past the two lines that say who wrote it.
-            text.splitn(3, '\n').nth(2).expect("a body").to_owned()
-        };
-        let restarted = format!(
-            "[Unit]\nBefore=boot-complete.target\n{}\n[Service]\n{}RestartMode=direct\n",
-            super::CHECK_RESTARTS[0],
-            super::CHECK_RESTARTS[1]
-        );
-        assert_eq!(given(&mut rootfs, "nftables.service"), restarted);
-        // A `Restart=` reset to none is none; one the package's unit is not
-        // there to say, none either.
-        assert_eq!(given(&mut rootfs, "unbound.service"), restarted);
-        assert_eq!(given(&mut rootfs, "kea-dhcp4-server.service"), restarted);
-        assert_eq!(
-            given(&mut rootfs, "ssh.service"),
-            "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
-        );
-        // A unit of this project's own, where it was installed: the target
-        // requires it there, and its own `Restart=` is read.
-        rootfs
-            .write(
-                &format!("{}/atomos-own.service", super::DIRECTORY),
-                b"[Service]\nRestart=on-failure\n",
-                0o644,
-            )
-            .expect("written");
-        assert_eq!(
-            given(&mut rootfs, "atomos-own.service"),
-            "[Unit]\nBefore=boot-complete.target\n\n[Service]\nRestartMode=direct\n"
-        );
-        let required = rootfs
-            .entry(&format!(
-                "{}/boot-complete.target.requires/atomos-own.service",
-                super::DIRECTORY
-            ))
-            .map(|entry| entry.content.clone());
-        // Linked relatively, as `install` links what it enables.
-        assert_eq!(
-            required,
-            Some(atomos_modulekit::rootfs::Content::Symlink(
-                "../atomos-own.service".to_owned()
-            ))
-        );
-        assert_eq!(
-            super::made_a_boot_check("atomos-own.service"),
-            [
-                super::Place::path(format!(
-                    "{}/boot-complete.target.requires/atomos-own.service",
-                    super::DIRECTORY
-                )),
-                super::Place::path(format!(
-                    "{}/atomos-own.service.d/{}",
-                    super::DIRECTORY,
-                    super::BOOT_CHECK
-                )),
-                super::Place::path(super::presets::PRESET),
-            ]
-        );
     }
 
     #[test]

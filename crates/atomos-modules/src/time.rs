@@ -123,6 +123,20 @@ const SUFFIXES: &str = "publicsuffix";
 /// where it serves any ([`atomos_config::schema::time::served_addresses`]).
 const SERVED: &str = "served";
 
+/// The clock as a check of the boot's assessment (Q-383): what every
+/// certificate, signature and update is judged by -- the time service's
+/// synchroniser started, its file read. It starts with no source reached --
+/// it sets the clock once the servers that answer meet the quorum, which no
+/// check waits for -- and reads the hypervisor's clock only where the
+/// driver's unit, ordered before it on KVM ([`PTP_KVM`]), loaded it: a
+/// module loaded once, no wait. chrony's loop for `/dev/ptp_kvm` is gone
+/// with chrony (roadmap M5.133, M4.73: the time service ended it). The check
+/// needs nothing its unit does not order it after.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: SYNCHRONISER_UNIT,
+    prerequisites: &[],
+};
+
 /// The step's input that names the networks it serves, as subnets: the
 /// only addresses its sockets take packets from.
 const NETWORKS: &str = "networks";
@@ -399,12 +413,7 @@ fn kept_by_the_time_service(
     }
     // The clock every certificate, signature and update is judged by
     // (Q-383): the process that keeps it started, its file read.
-    systemd::boot_critical(
-        build.image,
-        ID,
-        SYNCHRONISER_UNIT,
-        systemd::Failed::declared(step)?,
-    )
+    systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)
 }
 
 /// What the clock starts from: `/usr/lib/clock-epoch`, the file PID 1

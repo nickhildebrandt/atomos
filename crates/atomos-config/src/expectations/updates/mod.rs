@@ -672,9 +672,10 @@ const CHECKS_ORDERED: &str = "after=\" $(systemctl show -P After boot-complete.t
 
 /// The command that holds where every service `boot-complete.target`
 /// requires -- each a check of the boot's assessment -- starts [`FALLBACK`]
-/// where it fails, and fails only for good: it does not restart, or
-/// restarts without passing through the failed state. Says the first that
-/// does not, under a timeout.
+/// at its first failure: `OnFailure=` names it, and every failure passes
+/// through the failed state (`RestartMode=normal`), whatever the unit's own
+/// `Restart=` -- so that its first verdict stands. Says the first that does
+/// not, under a timeout.
 fn checks_fall_back_asked() -> String {
     format!(
         "required=$(systemctl show -P Requires boot-complete.target); \
@@ -684,11 +685,10 @@ fn checks_fall_back_asked() -> String {
          *) echo \"$unit, a check of the boot's assessment, does not start {FALLBACK} where \
          it fails: a version on trial whose check failed waits out the trial window\"; \
          exit 1;; esac; \
-         restart=$(systemctl show -P Restart \"$unit\"); \
          mode=$(systemctl show -P RestartMode \"$unit\"); \
-         [ \"$restart\" = no ] || [ \"$mode\" = direct ] || {{ echo \"$unit restarts \
-         ($restart) through the failed state ($mode): a failure it mends starts the \
-         fallback, and holds back the boot's completion\"; exit 1; }}; done"
+         [ \"$mode\" = normal ] || {{ echo \"$unit, a check of the boot's assessment, \
+         restarts past the failed state ($mode): its first failure starts no fallback\"; \
+         exit 1; }}; done"
     )
 }
 
@@ -1802,20 +1802,16 @@ mod tests {
 
     /// What the claim `updates:checks_fall_back` says where `systemctl`
     /// answers `requires` for `boot-complete.target`, and for each unit its
-    /// `OnFailure=`, `Restart=` and `RestartMode=` from `units`: whether it
-    /// held, and what it said.
-    fn fall_back_asked(requires: &str, units: &[(&str, &str, &str, &str)]) -> (bool, String) {
+    /// `OnFailure=` and `RestartMode=` from `units`: whether it held, and
+    /// what it said.
+    fn fall_back_asked(requires: &str, units: &[(&str, &str, &str)]) -> (bool, String) {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let systemctl = directory.path().join("systemctl");
         let mut answers = format!(
             "#!/bin/sh\ncase \"$3 $4\" in \"Requires boot-complete.target\") echo \"{requires}\";;\n"
         );
-        for (unit, on_failure, restart, mode) in units {
-            for (property, value) in [
-                ("OnFailure", on_failure),
-                ("Restart", restart),
-                ("RestartMode", mode),
-            ] {
+        for (unit, on_failure, mode) in units {
+            for (property, value) in [("OnFailure", on_failure), ("RestartMode", mode)] {
                 writeln!(answers, "\"{property} {unit}\") echo \"{value}\";;").expect("a string");
             }
         }
@@ -1834,14 +1830,13 @@ mod tests {
 
     #[test]
     #[ignore = "an oracle: needs the pinned bash, and the mechanism stage runs it"]
-    fn the_fall_back_claim_holds_where_every_check_starts_the_fallback_for_good() {
+    fn the_fall_back_claim_holds_where_every_check_starts_the_fallback_at_its_first_failure() {
         let fallback = "atomos-update-fallback.service";
-        let floor = ("atomos-update-floor.service", fallback, "no", "normal");
+        let floor = ("atomos-update-floor.service", fallback, "normal");
         let ssh = (
             "ssh.service",
             "notify-failure.service atomos-update-fallback.service",
-            "on-failure",
-            "direct",
+            "normal",
         );
         // A target it requires is no check, and asked nothing.
         assert_eq!(
@@ -1853,24 +1848,23 @@ mod tests {
         );
         // A check that starts no fallback, or another's of a longer name.
         for on_failure in ["", "atomos-update-fallback.service-x"] {
-            let (held, said) = fall_back_asked(
-                "ssh.service",
-                &[("ssh.service", on_failure, "no", "normal")],
-            );
+            let (held, said) =
+                fall_back_asked("ssh.service", &[("ssh.service", on_failure, "normal")]);
             assert!(!held);
             assert!(
                 said.contains("ssh.service, a check of the boot's assessment, does not start"),
                 "{said}"
             );
         }
-        // One that restarts through the failed state.
-        let (held, said) = fall_back_asked(
-            "ssh.service",
-            &[("ssh.service", fallback, "on-failure", "normal")],
-        );
+        // One that restarts past the failed state, its first failure
+        // hidden from its fallback.
+        let (held, said) = fall_back_asked("ssh.service", &[("ssh.service", fallback, "direct")]);
         assert!(!held);
         assert!(
-            said.contains("ssh.service restarts (on-failure) through the failed state (normal)"),
+            said.contains(
+                "ssh.service, a check of the boot's assessment, restarts past the failed state \
+                 (direct): its first failure starts no fallback"
+            ),
             "{said}"
         );
         let (held, said) = fall_back_asked("", &[]);

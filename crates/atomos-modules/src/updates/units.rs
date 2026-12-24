@@ -408,11 +408,13 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 /// set it (`settable`) -- a wait that ends either way, as the program
 /// judges whether the version needs the clock; the version that runs held
 /// to it, by the clock where the kernel says it is set, a version on trial
-/// falling back where it is not -- a check of `boot-complete.target`,
-/// after the TPM's device, a minute of tries
-/// ([`atomos_image::floor::READ_PATIENCE`]), staying active once it ran.
-/// The wait and the program each read the kernel's discipline of the clock
-/// inside the sandbox ([`ClockAccess::Read`]), with no capability.
+/// falling back where it is not -- a check of `boot-complete.target`, which
+/// the updates module makes it, ordered there after the TPM's device
+/// (`FLOOR_CHECKED`); any failure tried again, for a minute
+/// ([`atomos_image::floor::READ_PATIENCE`]), a TPM that does not answer
+/// included; staying active once it ran. The wait and the program each
+/// read the kernel's discipline of the clock inside the sandbox
+/// ([`ClockAccess::Read`]), with no capability.
 fn floor(settable: bool) -> Service {
     use atomos_image::floor::{CLOCK_PATIENCE, DIRECTORY, READ_PATIENCE};
     let mut program = of_the_minimum(FLOOR, "Read this machine's minimum version from its TPM");
@@ -428,13 +430,9 @@ fn floor(settable: bool) -> Service {
     program.clock = ClockAccess::Read;
     // A minute of tries, two minutes for the clock, and what reads them.
     program.limits.time = Some("5min".to_owned());
-    let mut service = Service::declared(program)
+    Service::declared(program)
         .in_layer(Layer::Agent)
-        .wanted_by("multi-user.target");
-    service.wants = vec!["tpm2.target".to_owned(), "dev-tpmrm0.device".to_owned()];
-    service.after = service.wants.clone();
-    service.before = vec!["boot-complete.target".to_owned()];
-    service
+        .wanted_by("multi-user.target")
 }
 
 /// The unit that raises the minimum version to the version marked good
@@ -1553,17 +1551,20 @@ mod tests {
                 .map(|text| String::from_utf8(text.to_vec()).expect("text"))
         };
         let check = drop_in(FLOOR).expect("the minimum's read is a check");
-        let ordered: Vec<&str> = check
-            .lines()
-            .skip_while(|line| *line != "[Unit]")
-            .take_while(|line| !line.is_empty())
-            .collect();
-        for line in [
-            "Before=boot-complete.target",
-            "OnFailure=atomos-update-fallback.service",
-        ] {
-            assert!(ordered.contains(&line), "{line}:\n{check}");
-        }
+        // Ordered before the target, falling back, and after the TPM it
+        // reads: its target and the resource manager's device.
+        let ordered: Vec<&str> = check.lines().skip_while(|line| *line != "[Unit]").collect();
+        assert_eq!(
+            ordered,
+            [
+                "[Unit]",
+                "Before=boot-complete.target",
+                "OnFailure=atomos-update-fallback.service",
+                "Wants=tpm2.target dev-tpmrm0.device",
+                "After=tpm2.target dev-tpmrm0.device",
+            ],
+            "{check}"
+        );
         assert_eq!(
             rootfs
                 .entries()
@@ -1721,8 +1722,9 @@ mod tests {
 
     /// The minimum's two units.
     ///
-    /// Requirement: decision 0078 -- the counter read through tpm2-tools before
-    /// `boot-complete.target`, after the TPM's device, a minute of tries under
+    /// Requirement: decision 0078 -- the counter read through tpm2-tools (before
+    /// `boot-complete.target` and after the TPM's device by its check's
+    /// drop-in, which the test of the check holds), a minute of tries under
     /// a deadline, the clock waited for two minutes inside the sandbox between
     /// the read and the program, a wait that may end unset without failing the
     /// unit; raised once the version is marked good and the clock set -- five
@@ -1775,15 +1777,6 @@ mod tests {
                 Some(beside(name))
             );
         }
-        assert_eq!(
-            listed(&floor, "Wants"),
-            ["tpm2.target", "dev-tpmrm0.device"]
-        );
-        assert_eq!(
-            listed(&floor, "After"),
-            ["tpm2.target", "dev-tpmrm0.device"]
-        );
-        assert_eq!(listed(&floor, "Before"), ["boot-complete.target"]);
         for line in [
             "Type=oneshot",
             "RemainAfterExit=yes",

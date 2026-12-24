@@ -4,7 +4,10 @@
 //! M15.87): a bit flipped and repaired by the parity, a system read through
 //! the best hash its processor has, a system spoiled past the parity and
 //! refused, and a newer version pushed into the other slot -- started and
-//! marked good on every disk layout, or fallen back from.
+//! marked good on every disk layout, or fallen back from; and two checks of
+//! the boot's assessment each judged on its first start (decision 0078,
+//! amended 2026-12-23): one that waits for the TPM's device that comes
+//! late, and one whose ruleset does not load.
 
 use atomos_image::fat::State;
 use atomos_qemu::machine;
@@ -17,7 +20,8 @@ use crate::acceptance::booted::{
 use crate::acceptance::building::enrolled_firmware;
 use crate::acceptance::slots::{
     Laying, Started, Update, fell_back_after_three_tries, in_its_slot,
-    pushed_started_and_marked_good, until_said, updated, with_its_system_spoiled,
+    pushed_started_and_marked_good, until_said, updated, with_its_ruleset_unloadable_fell_back,
+    with_its_system_spoiled, with_its_tpm_late_marked_good,
 };
 
 #[test]
@@ -316,4 +320,22 @@ fn a_clean_stop_lets_the_esp_go_and_a_cut_power_leaves_a_mark_linux_keeps() {
         "Linux let the mark go at a clean stop, or something healed it: 64-bootheal turns \
          this into a clean volume"
     );
+}
+
+#[test]
+fn a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_good() {
+    // Decision 0078, amended 2026-12-23: the minimum's read is ordered
+    // after the TPM's device, and judged on its first start -- with the
+    // device held back half a minute, it starts once, after it, passes,
+    // and the version is marked good.
+    with_its_tpm_late_marked_good(&workspace());
+}
+
+#[test]
+fn a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_first_failure() {
+    // Decision 0078, amended 2026-12-23: `nftables.service` is a check
+    // judged on its first start -- nothing restarts it -- so each try of a
+    // version whose ruleset does not load fails it once and starts the
+    // machine again at once; the version before then starts, kept.
+    with_its_ruleset_unloadable_fell_back(&workspace());
 }

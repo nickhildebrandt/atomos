@@ -158,13 +158,6 @@ Slice=base-network.slice
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/NetworkManager.service.d/90-atomos-hardening.conf  file, 0644, 0:0
 # Written by atomos: the hardening of NetworkManager.service (Q-091).
 # Changes here are replaced on the next build; change the configuration instead.
@@ -399,9 +392,6 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-
-[Service]
-RestartMode=direct
 == /etc/systemd/system/unbound.service.wants/atomos-lease-names.service  link to ../atomos-lease-names.service, 0777, 0:0
 == /etc/unbound/atomos.d/10-admin.conf  file, 0644, 0:0
 # Written by atomos: networks.admin, which this machine serves.

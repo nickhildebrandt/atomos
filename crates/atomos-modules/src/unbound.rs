@@ -105,6 +105,16 @@ pub(crate) const UNIT: &str = "unbound.service";
 /// The resolver itself, which its unit starts.
 const PROGRAM: &str = "/usr/sbin/unbound";
 
+/// The resolver as a check of the boot's assessment (Q-383): every name the
+/// machine and its networks resolve. It binds each address it serves
+/// whether the address is there yet or not (`ip-freebind`), and asks the
+/// world only as it is asked: so it starts before any network is up, and
+/// needs nothing before it.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
 /// Its control program, Debian's: what its unit's reload asks it through,
 /// as the names of DHCP's leases still reach it -- until 04-leasenames moves
 /// both onto atomos's own client, which the threat feeds' loader speaks
@@ -312,7 +322,7 @@ pub fn resolve(
     apt::install(build, &Request::of(PACKAGES)?)?;
     systemd::install(build.image, crate::networks::ID, &unit(upstream))?;
     // Every name the machine and its networks resolve (Q-383).
-    systemd::boot_critical(build.image, crate::networks::ID, UNIT, failed)?;
+    systemd::boot_check(build.image, crate::networks::ID, &CHECKED, failed)?;
     if let Some(name) = &upstream.tls {
         tls(build, name)?;
     }
