@@ -1457,7 +1457,7 @@ test can hold it, so that a template that breaks a rule fails a test:
 | `layout::conditions(&ui, &CONDITIONS)` | R23.7 | a breakpoint at a width of its own |
 | `layout::coded(&src)` | R23.7 | a breakpoint made in code, where the templates' check cannot read it |
 | `layout::fits(&window, 360, 294)` | R23.7 | a window drawn larger than the smallest size, and every warning GLib, GTK or libadwaita logs while it is laid out there |
-| `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten or not listed |
+| `manual::missing(&manual, page)` | R23.11 | the app's page of the manual unwritten, not listed, or not `desktop/<app>`, in the manual's desktop directory. That the manual's desktop part lists the directory whole, every page of it claimed by a desktop machine, is not this check's: atomos-config's test `schema::desktop::the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once` holds it |
 | `operations::violations(&window)` | R23.1, R23.5 | a progress bar of the window's own, outside the operations indicator and without `.osd`; an indicator placed in a header bar that is in none; an indicator placed at a sidebar's bottom that is not in a split view's sidebar |
 | `location::violations(&application, &window)` | R23.1, R23.4 | where the window has the kit's path bar: a path bar outside a header bar; a search bar, or a search entry outside the path bar, beside it; no action with `Ctrl+F` or with `Ctrl+L` |
 | `sidebar::violations(&window, narrow)` | R23.1, R23.7 | for each split view the window shows: a sidebar header bar without the primary menu; at the narrow width, a split view not collapsed; a kit sidebar in a collapsed split view not in its page mode |

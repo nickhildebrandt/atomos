@@ -14,20 +14,17 @@ use super::booted::{reported, tail};
 pub(crate) fn the_manual_and_its_browser_answered(said: &str) {
     // Every page of the desktop part, and the browser, answered -- each line
     // read back as the daemon said it: what a page loads, its search index,
-    // and what text/html opens in.
+    // and what text/html opens in. The part is the manual's desktop
+    // directory whole, each app's page among it (R23.11: atomos-config's
+    // `the_manual_s_own_desktop_part_lists_every_page_of_its_directory_once`
+    // and each app's conformance test), so every app's page is answered
+    // here, after the part's overview.
     let pages = atomos_config::schema::desktop::pages();
-    for page in [
-        "calculator",
-        "clocks",
-        "sound-recorder",
-        "archive-manager",
-        "files",
-    ] {
-        assert!(
-            pages.contains(&format!("desktop/{page}.html")),
-            "the manual's desktop part has no page for the {page}: {pages:?}"
-        );
-    }
+    assert_eq!(
+        pages.first().map(String::as_str),
+        Some("desktop/index.html"),
+        "the manual's desktop part begins with its overview: {pages:?}"
+    );
     for page in &pages {
         let line = reported(said)
             .into_iter()

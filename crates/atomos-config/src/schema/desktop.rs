@@ -279,25 +279,4 @@ mod tests {
             Vec::<String>::new()
         );
     }
-
-    #[test]
-    fn the_manual_s_own_desktop_part_names_every_app_s_page() {
-        let pages = super::pages();
-        for app in [
-            "calculator",
-            "clocks",
-            "sound-recorder",
-            "archive-manager",
-            "files",
-        ] {
-            assert!(
-                pages.contains(&format!("desktop/{app}.html")),
-                "{app} in {pages:?}"
-            );
-        }
-        assert_eq!(
-            pages.first().map(String::as_str),
-            Some("desktop/index.html")
-        );
-    }
 }
