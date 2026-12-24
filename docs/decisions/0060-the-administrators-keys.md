@@ -1,6 +1,6 @@
 # 0060 -- The administrators' keys, their signatures and the vault encrypted to them
 
-**Date:** 2026-12-12 · **Status:** amended; accepted 2026-12-12, the builder's
+**Date:** 2026-12-12 · **Status:** superseded in part; accepted 2026-12-12, the builder's
 (M18.24, M18.25; the renewal M18.29, recorded at Q-389; the recovery key
 M18.28, recorded at Q-384), as
 [0057](0057-the-administrators-trust-model.md) left the formats to the
@@ -10,7 +10,30 @@ engine, roadmap M4.166) · **Builds on:**
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
 [0270](0270-one-password-policy-enforced-through-the-login-daemon.md),
-[0349](0349-the-project-ledger.md)
+[0349](0349-the-project-ledger.md) ·
+**Superseded in part by:** [0074](0074-the-cryptography-crate.md)
+(2026-12-13, the owner's cryptography standard, Q-410: the administrator's
+and the recovery key's signatures RFC 10073's composite of ML-DSA-87 and
+ECDSA P-384, the vault's recipients HPKE with MLKEM1024-P384, one seed
+file for an administrator's keys; roadmap M4.16, M4.18, M4.19)
+
+> **Amended 2026-12-24** (recordsconform): what this record chose for the
+> key's algorithm, for the signatures and for the vault's recipients is
+> replaced. The signature half of
+> [decision 0066](0066-post-quantum-key-exchange.md#signatures-superseded),
+> which named Ed25519 the one signature, was superseded on 2026-12-13 by the
+> owner's cryptography standard, recorded with
+> [decision 0074](0074-the-cryptography-crate.md) and confirmed as Q-410:
+> every signature atomos makes, an administrator's included, is RFC
+> 10073's `COMPSIG-MLDSA87-ECDSA-P384-SHA512` (roadmap M4.16, its first
+> slice built in `atomos_cryptography::signature` on 2026-12-23); the
+> vault's key is wrapped to each recipient by HPKE with MLKEM1024-P384, in
+> place of the X25519 agreement mapped from Ed25519 (M4.18); and an
+> administrator's key file becomes one seed under one passphrase yielding
+> the signing pair, the HPKE pair and the SSH key, scrypt, CBC and PKCS#8
+> removed (M4.19). Ed25519 stays only where a protocol fixes it, SSH's
+> keys among them. M4.18 and M4.19 are not begun: until they are built,
+> the code is still what the text below describes.
 
 ## Context
 
@@ -231,7 +254,8 @@ before it is signed.
 - A use of the recovery key is dated by its user, as a renewal is, and a
   paper copied before it was replaced opens the vault as it was then: the
   residual risk R2 of the administrators' page.
-- TPM and FIDO2 holding the key, reads through a Management Server logged
+- FIDO2 holding the key (a TPM never does: Q-349 as amended 2026-12-24),
+  reads through a Management Server logged
   and devices' chain of trust (M18.27) are not built.
 
 **Changed 2026-12-22 ([decision 0270](0270-one-password-policy-enforced-through-the-login-daemon.md)):**

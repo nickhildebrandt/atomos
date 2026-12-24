@@ -21,6 +21,10 @@ from udev's monitor group (below);
 > `atomos-event-loop` on `atomos-syscall` (point 4's `calloop` entry
 > with it). The rest stands.
 
+> **Amended 2026-12-24** (recordsconform): the title above, kept because it
+> is the record's name and its file's, is read the same way: Smithay's
+> protocol frontend is adopted as atomos's own code, not forked (Q-596).
+
 ## Context
 
 The atomos Desktop needs a compositor that looks and moves like GNOME's,

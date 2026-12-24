@@ -1,10 +1,13 @@
 # 0078 -- The TPM-anchored minimum version, and the boot assessment by what the machine runs
 
-**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+**Date:** 2026-12-14 · **Status:** superseded in part; accepted 2026-12-14, by the
 builder, as the implementation of roadmap M9.19 under Q-383 and Q-343;
 built, stage 3 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7,
 §12 · **Amended by:** [0094](0094-one-state-model.md) (corrected: "In its
-place, the last version marked good")
+place, the last version marked good") ·
+**Superseded in part by:** reconciliation R-52 (2026-12-20; noted 2026-12-24): the premise that
+atomos writes no TPM code of its own is withdrawn, its own TPM code planned
+as `atomos-tpm` over `tss-esapi` (roadmap M18.4, under Q-343 and Q-345)
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
 
@@ -220,6 +223,13 @@ atomos's own code (§3) -- what reaches a system facility is written in the
 units (decision 0067); every device has a TPM 2.0, and there is no path
 without one (Q-343, Q-405); the minimum in the sealing policy is out of
 reach of systemd 257 and stays a named gap (decision 0065).
+
+> **Superseded in part 2026-12-20** (reconciliation R-52, noted here
+> 2026-12-24 by recordsconform): the first premise above, of no TPM code
+> of atomos's own, is withdrawn -- `docs/planning/decided.md` records, at
+> the vault's point 1, that atomos's own TPM code is planned as
+> `atomos-tpm` (roadmap M18.4). The other premises stand; what this record
+> built on the withdrawn one is unchanged until M18.4 is built.
 
 What follows was measured on Debian 13's `tpm2-tools` 5.7 against `swtpm`
 0.7.1 (the oracles of `atomos-update/tests/floor.rs`)
@@ -821,7 +831,10 @@ once, and started by hand from the boot menu it is said so.
   processes -- Q-383's "no mechanism of our own".
 - **TPM commands in atomos's own code**, or `tss-esapi` over `libtss2-esys`:
   ruled out by "no TPM code of atomos's own", and `libtss2-dev` is not on the
-  build machine besides.
+  build machine besides. *Superseded in part 2026-12-20* (reconciliation
+  R-52, noted 2026-12-24): the first reason is withdrawn, atomos's own TPM
+  code planned as `atomos-tpm` over `tss-esapi` (roadmap M18.4); whether
+  the minimum is then written by it is that row's to weigh.
 - **Raising at the next start, in the initramfs**, the index write-locked
   for the rest of the boot (`TPMA_NV_WRITE_STCLEAR`), as ChromeOS keeps its
   rollback version: the minimum one start late, Q-383's "raised when marked
