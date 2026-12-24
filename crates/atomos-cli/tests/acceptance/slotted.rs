@@ -47,6 +47,10 @@ pub(crate) struct Fitted {
     /// Whether its vault is the one its TPM opens (decision 0258), where it
     /// is pushed to: the hypervisor's otherwise.
     pub(crate) sealed: bool,
+    /// What its test image lays over it besides
+    /// ([`atomos_test_image::fitting::TestFitting::laid`]): a fault no
+    /// configuration says, which a check of the boot's assessment meets.
+    pub(crate) laid_over: &'static [(&'static str, &'static str)],
 }
 
 /// A virtual machine of nothing else, written as a disk and as its UKI,

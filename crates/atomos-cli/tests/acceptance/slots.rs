@@ -15,7 +15,11 @@
 //! version that runs; and an older UKI renamed on the ESP to a newer
 //! version's name, on trial or started uncounted under a name systemd-boot
 //! does not count, held to the version its own image says, below the
-//! minimum (decision 0078, amended 2026-12-23).
+//! minimum (decision 0078, amended 2026-12-23); and two checks of the
+//! boot's assessment judged on their first start (decision 0078, amended
+//! 2026-12-23): a version whose TPM's device comes late, its minimum's read
+//! waiting for it and marked good, and one whose ruleset does not load,
+//! falling back at the first failure.
 //!
 //! What a test boots is built here: builds of one machine of one project
 //! that admits an administrator, the acceptance tests' own, each build
@@ -543,6 +547,11 @@ pub(crate) enum Update {
     /// Its system spoiled past its parity, its record holding the spoiled
     /// one: what an administrator publishes and never starts.
     Spoiled,
+    /// Its test image laying these files over it, each a path and its
+    /// text: a fault no configuration says -- a device that comes late, a
+    /// file broken -- which a check of the boot's assessment meets on trial
+    /// (decision 0078, amended 2026-12-23).
+    LaidOver(&'static [(&'static str, &'static str)]),
 }
 
 /// What the hypervisor hands `slotted`, of the project in `at`'s `first`,
@@ -649,11 +658,21 @@ fn version_built_braked(
     }
     built_as(at, &project.display().to_string(), version);
     let daemon = std::fs::read(shipped("atomos-testd")).expect("the daemon");
+    // What the test lays over the version besides, each file `0644`.
+    let laid: Vec<atomos_test_image::fitting::Laid> = fitted
+        .laid_over
+        .iter()
+        .map(|(path, text)| {
+            atomos_test_image::fitting::Laid::file(path, 0o644, text.as_bytes().to_vec())
+                .unwrap_or_else(|why| panic!("{path}, laid over the version: {why}"))
+        })
+        .collect();
     let fitting = atomos_test_image::fitting::TestFitting {
         breaking: fitted.breaking,
         // atomos Setup's staged seal, stood in for at the first start.
         setup: fitted.sealed,
         updates_said: fitted.pushed,
+        laid: &laid,
         ..atomos_test_image::fitting::TestFitting::alone(&daemon)
     };
     let image = signed_as_built(
@@ -691,6 +710,7 @@ pub(crate) fn in_its_slot(at: &Path) -> PathBuf {
         pushed: false,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let disk = at.join("disk.qcow2");
@@ -706,6 +726,7 @@ pub(crate) fn with_its_system_spoiled(at: &Path, spoiled: impl Fn(&mut [u8])) ->
         pushed: false,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let (fitted, _) = version_built(at, "", unpushed, &versions()[0]);
     let beside = at.join("spoiled");
@@ -773,14 +794,19 @@ fn updated_from(
 ) -> Updated {
     let (first, second) = (at.join("first"), at.join("second"));
     let [_, _, later] = versions();
-    let fitted_as = |breaking| Fitted {
+    let laid_over = match update {
+        Update::LaidOver(files) => files,
+        Update::AsBuilt | Update::Spoiled => &[],
+    };
+    let fitted_as = |breaking, laid_over| Fitted {
         pushed: true,
         breaking,
         sealed: false,
+        laid_over,
     };
-    let (fitted, before) = version_built(&first, "", fitted_as(breaking[0]), earlier);
+    let (fitted, before) = version_built(&first, "", fitted_as(breaking[0], &[]), earlier);
     one_project(&first, &second);
-    let (tested, after) = version_built(&second, AFTER, fitted_as(breaking[1]), &later);
+    let (tested, after) = version_built(&second, AFTER, fitted_as(breaking[1], laid_over), &later);
     assert_eq!(
         (before.as_str(), after.as_str()),
         (earlier, later.as_str()),
@@ -830,6 +856,7 @@ pub(crate) fn a_generation_behind(at: &Path) -> (Updated, String) {
         pushed: true,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let (fitted, before) = version_built(&first, "", quiet, &earliest);
     one_project(&first, &second);
@@ -1096,6 +1123,7 @@ pub(crate) fn below_the_minimum(at: &Path) -> Updated {
         pushed: true,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let (tested, after) = version_built(&second, AFTER, pushed, &yesterday);
     assert_eq!(after, yesterday, "the version asked for");
@@ -1122,6 +1150,7 @@ fn on_a_disk_as(at: &Path, version: &str) -> (PathBuf, Vec<u8>) {
         pushed: true,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let (fitted, built) = version_built(&first, "", pushed, version);
     assert_eq!(built, version, "the version asked for");
@@ -2102,6 +2131,7 @@ fn recorded_by_a_start(at: &Path, version: &str) {
         pushed: true,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let (fitted, made) = version_built(&build, "", quiet, version);
     assert_eq!(made, version, "the version asked for");
@@ -2330,7 +2360,7 @@ pub(crate) fn held_with_the_updater(said: &str, claims: &[&str]) {
 }
 
 /// Each of `claims` held, as what the machine `said` reports.
-fn held(said: &str, claims: &[&str]) {
+pub(crate) fn held(said: &str, claims: &[&str]) {
     for claim in claims {
         assert!(
             reported(said)
@@ -2564,6 +2594,7 @@ pub(crate) fn updated_braked(
         pushed: true,
         breaking: false,
         sealed: false,
+        laid_over: &[],
     };
     let installed = Braking {
         granted: 0,
@@ -2834,6 +2865,7 @@ pub(crate) fn sealed_by_its_tpm(at: &Path) -> Sealed {
         pushed: true,
         breaking: false,
         sealed: true,
+        laid_over: &[],
     };
     let (fitted, before) = version_built(&first, "", sealed, &earliest);
     one_project(&first, &second);

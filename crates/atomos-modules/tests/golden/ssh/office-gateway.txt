@@ -129,13 +129,6 @@ DevicePolicy=closed
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/ssh.service.d/20-atomos-host-key.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of ssh.service.
 # Changes here are replaced on the next build; change the configuration instead.
