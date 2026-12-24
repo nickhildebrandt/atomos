@@ -15,7 +15,18 @@ R22.22, R22.35, R22.37, R22.51, R22.58 · **Builds on:**
 [0244](0244-the-polkit-agent-asks-polkit-s-socket-activated-helper.md) ·
 **Amended by:** [0319](0319-every-name-atomos-coins-is-built-from-one-namespace.md),
 [0298](0298-development-environments.md) (2026-12-24: the subject kind
-`environment:<name>`)
+`environment:<name>`), [0316](0316-a-person-s-credentials.md)
+
+> **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md),
+> point 2 (proposed; the coordinator's ruling of 2026-12-24 04:10 on C1,
+> the owner's D-20261224-0120-4: nobody but the person reads their
+> passwords, an administrator neither): the `secrets` resource takes no
+> project grant, on any machine -- with persons or without -- and for no
+> subject, a service of the image included; the project's table holding a
+> line that names it is refused at the build, as section 2 refuses a
+> sensor. *Allow always* for `secrets` waits for the owner: 0316
+> recommends that each hand-over of an asked item asks anew, and until he
+> answers nothing built on this model offers "always" for it.
 
 > **Superseded in part 2026-12-23** (Nick, 07:20, 08:02 and 08:22;
 > D-20261223-0720-3, D-20261223-0802, D-20261223-0822): the service manager

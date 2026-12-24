@@ -4,7 +4,23 @@
 first part) · **Paragraphs:** §3, §5, §7 · roadmap M21.31, M21.5, M12.4 ·
 decisions [0094](0094-one-state-model.md),
 [0243](0243-wi-fi-personal-over-wpa-supplicant.md) · research
-atomos-network-manager §4.6 (layer U), §4.8, §4.9 (T0); A-10 (2026-12-18)
+atomos-network-manager §4.6 (layer U), §4.8, §4.9 (T0); A-10 (2026-12-18) ·
+**Amended by:** [0316](0316-a-person-s-credentials.md)
+
+> **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
+> (proposed; the design of the study personalsecrets, following the
+> owner's order D-20261224-0120-3 of 01:20), points 1 and 3: point 2's
+> place of a person's secret is the person's store, and point 1's
+> "keyring" reads "the person's store". A Wi-Fi passphrase or 802.1X
+> credential is a synchronised `network` item of the store's keys
+> collection with its profile's fields; a `WireGuard` key is a bound
+> `network key` item, one peer per key; open networks are bound. Each is
+> owned by the Network Manager: given to it alone, shown to the person
+> only on the protected dialog's own screen, never exported or shared.
+> Each machine's Network Manager derives the person's profile from a
+> synchronised item after that machine confirms it once (roadmap M21.49).
+> A profile for everyone stays the administrator's, its secret in its own
+> file as point 2 says.
 
 **Amended 2026-12-24 (lane netvarlink1, roadmap M21.31's second part and
 M21.5's checkpoints):** the profiles are layer U of the model
