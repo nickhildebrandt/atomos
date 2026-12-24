@@ -70,6 +70,21 @@ pub const HELD_STOPPED_DROP_IN: &str = "# A unit held stopped by atomos-testd wh
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
+/// The port a machine under test hands its journal out on as it is
+/// written, where its harness gives it one (docs/boot/testd.md, "Its
+/// journal, as it is written"): the device udev names for the port QEMU
+/// calls `de.ts13.atomos.journal` (`atomos_qemu::machine::JOURNAL_PORT`).
+pub const JOURNAL_DEVICE: &str = "/dev/virtio-ports/de.ts13.atomos.journal";
+
+/// The unit that writes the journal on [`JOURNAL_DEVICE`].
+const JOURNAL_UNIT: &str = "/etc/systemd/system/atomos-test-journal.service";
+
+/// The rule that starts [`JOURNAL_UNIT`] as the port appears, and only
+/// where it does: udev's word to systemd, `SYSTEMD_WANTS`, on the port's
+/// device -- no wait for it, and nothing started on a machine whose
+/// harness gave it none.
+const JOURNAL_RULE: &str = "/etc/udev/rules.d/90-atomos-test-journal.rules";
+
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
 /// of its own, which `SSL_CERT_DIR` names beside the machine's.
@@ -330,8 +345,10 @@ pub fn measured_drop_in(service: &str) -> (String, String) {
 /// The assertion daemon, what it reads and its unit, by their paths on the
 /// root. The serial line it answers on carries no getty, as no image's
 /// console does (D-20261226-1715): nothing hangs the line up or flushes
-/// what it has not yet sent.
-fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
+/// what it has not yet sent. And the unit that hands the journal to the
+/// harness on its port, with the rule that starts it ([`JOURNAL_UNIT`],
+/// [`JOURNAL_RULE`]).
+fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 10] {
     let unit = format!(
         "[Unit]\n\
          Description=Answer the claims this image was built from\n\
@@ -385,7 +402,88 @@ fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 8] {
             0o777,
             Content::Symlink(TESTD_UNIT.to_owned()),
         ),
+        file(JOURNAL_UNIT, 0o644, journal_unit().as_bytes()),
+        file(JOURNAL_RULE, 0o644, journal_rule().as_bytes()),
     ]
+}
+
+/// The one line of §12's baseline the journal's hand-over does without:
+/// `ProcSubset=pid` hides `/proc/sys/kernel/random/boot_id`, which
+/// `journalctl` reads for its own boot's id (`sd_id128_get_boot`) even
+/// where the entries are matched by `_BOOT_ID=%b`, and it ends at once,
+/// "Failed to get boot ID" -- the boot then holds a failed unit (QA,
+/// 2026-12-27, on ec4642173521). `ProtectProc=invisible` stays: it sees
+/// no other process. The unit is the test layer's alone; no shipped image
+/// carries it (the coordinator, 2026-12-27, taking this line back of
+/// coretech-r15 Q4).
+const LIFTED: &str = "ProcSubset";
+
+/// [`JOURNAL_UNIT`]'s text: `journalctl` following the boot's journal from
+/// its first entry, in its export format, which keeps every field of every
+/// entry, onto the port -- the boot's entries matched by its id as systemd
+/// says it (`_BOOT_ID=%b`); begun once the port is there and the journal can
+/// be read by its group -- after systemd's temporary files have given the
+/// journal's directories to `systemd-journal` and journald has moved the
+/// journal to where it stays (before that, `journalctl` as anyone but root
+/// opens no file: "insufficient permissions") -- and run until the test's
+/// slice is stopped as the machine shuts down. It begins with the boot's
+/// first entry all the same; a machine that hangs before its file systems
+/// are mounted says so on its console alone. Ordered before the test
+/// daemon, so that it stops after it:
+/// what the daemon says as it stops is on the port too. Its standard output
+/// is the port, which systemd opens for it. As a user of its own in the
+/// journal's group, which reads the journal and nothing else of root's, its
+/// `/tmp` a file system of its own that no mount is waited for to give
+/// (`PrivateTmp=disconnected`, the baseline's, which a user of its own
+/// would otherwise have as the same or as one beneath `/tmp`, in systemd's
+/// versions): a unit of the test's, in its slice ([`TEST_SLICE`]), which a
+/// shipped image never carries. It carries §12's baseline
+/// ([`atomos_program_manifest::BASELINE`], the coordinator's ruling of
+/// 2026-12-27, coretech-r15 Q4) but one line, [`LIFTED`]: the one device
+/// it is granted is the port it writes to, which the service manager opens
+/// for it under the device policy the baseline closes.
+fn journal_unit() -> String {
+    use std::fmt::Write as _;
+
+    let device = "dev-virtio\\x2dports-de.ts13.atomos.journal.device";
+    let baseline = atomos_program_manifest::BASELINE
+        .iter()
+        .filter(|(directive, _)| *directive != LIFTED)
+        .fold(String::new(), |mut baseline, (directive, value)| {
+            let _ = writeln!(baseline, "{directive}={value}");
+            baseline
+        });
+    format!(
+        "[Unit]\n\
+         Description=Hand the journal to the test's harness as it is written\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         DefaultDependencies=no\n\
+         BindsTo={device}\n\
+         After={device} systemd-journald.service systemd-tmpfiles-setup.service \
+         systemd-journal-flush.service\n\
+         Before=atomos-testd.service\n\
+         \n\
+         [Service]\n\
+         Slice={TEST_SLICE}\n\
+         DynamicUser=yes\n\
+         SupplementaryGroups=systemd-journal\n\
+         {baseline}\
+         DeviceAllow={JOURNAL_DEVICE} w\n\
+         CapabilityBoundingSet=\n\
+         PrivateNetwork=yes\n\
+         RestrictAddressFamilies=AF_UNIX\n\
+         StandardOutput=file:{JOURNAL_DEVICE}\n\
+         StandardError=journal+console\n\
+         ExecStart=/usr/bin/journalctl _BOOT_ID=%b --follow --no-tail --output=export\n"
+    )
+}
+
+/// [`JOURNAL_RULE`]'s text.
+fn journal_rule() -> &'static str {
+    "# Written by atomos for a test: the journal to the harness, where it \
+     gives the machine its port.\n\
+     SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"de.ts13.atomos.journal\", \
+     TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"atomos-test-journal.service\"\n"
 }
 
 /// What a test image is told of the world, by each program that asks the
@@ -793,8 +891,45 @@ fn setup_stand_in() -> String {
 mod tests {
     use atomos_engine::deliver::{TEST_LAYER, Testable};
 
-    use super::{KEYRING_HELD_BACK, entries, vault_opened_late};
+    use super::{
+        JOURNAL_DEVICE, KEYRING_HELD_BACK, LIFTED, entries, journal_unit, vault_opened_late,
+    };
     use crate::fitting::{Fitting, TestFitting};
+
+    /// Requirement: the unit that hands the journal to the harness carries
+    /// §12's baseline, each directive once, but `ProcSubset`, which hides
+    /// the boot's id `journalctl` reads, while `ProtectProc` stays; and is
+    /// granted the one device it writes to (the coordinator's rulings of
+    /// 2026-12-27, coretech-r15 Q4 and its one line taken back). Technique:
+    /// one case a directive of the baseline. Oracle:
+    /// `atomos_program_manifest::BASELINE`, the baseline every unit atomos
+    /// writes carries.
+    #[test]
+    fn the_journal_s_hand_over_carries_the_baseline_but_its_one_lift_and_one_device() {
+        let unit = journal_unit();
+        let said = |name: &str| -> Vec<&str> {
+            unit.lines()
+                .filter(|line| {
+                    line.split_once('=')
+                        .is_some_and(|(directive, _)| directive == name)
+                })
+                .collect()
+        };
+        for (directive, value) in atomos_program_manifest::BASELINE {
+            let expected = if *directive == LIFTED {
+                Vec::new()
+            } else {
+                vec![format!("{directive}={value}")]
+            };
+            assert_eq!(said(directive), expected, "{unit}");
+        }
+        assert_eq!(said("ProtectProc"), ["ProtectProc=invisible"]);
+        assert_eq!(
+            said("DeviceAllow"),
+            [format!("DeviceAllow={JOURNAL_DEVICE} w")]
+        );
+        assert!(!unit.contains("--boot"), "{unit}");
+    }
 
     /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
     ///
