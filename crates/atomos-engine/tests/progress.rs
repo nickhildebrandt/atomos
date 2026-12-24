@@ -309,6 +309,19 @@ fn every_stage_is_known_before_the_first_begins() {
             ("output", None),
         ]
     );
+    // A run of the steps alone -- the recipes of `--recipes-only` -- goes
+    // through the stages up to the plan's last step, and assembles nothing.
+    let through = stages.through_the_steps();
+    assert_eq!(
+        through.names(),
+        [
+            "Verify signed Debian archive release",
+            "Read package indexes",
+            "Check build sandbox",
+            "install something",
+        ]
+    );
+    assert_eq!(through.kinds().len(), 4);
 }
 
 #[test]

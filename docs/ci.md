@@ -799,6 +799,20 @@ out takes 2.6 s the first time and 0.9 s after; building a crate's test
 programs there 32 to 45 s cold and 0.3 s warm; its runs the test's own time
 five times.
 
+**The effect stage's timelines.** The effect stage's job is named a
+directory beside its log, `effect-legacy.timelines/`, in
+`ATOMOS_CI_TIMELINES`: every `atomos` its acceptance tests start -- an image
+built, a machine tested -- writes its [timeline](../manual/src/concepts/how-atomos-speaks.md#the-timeline) into
+a file of its own there, `<test>.<process>-<number>.json`, and so does the build of
+each example project's recipes before the first test,
+`recipes.<project>.json`. Once the job ends, its log ends with their phases
+summed over them all and for each test, the longest first, and
+`phases.tsv` beside them holds a row for each test and phase: said, never
+judged, as [the bench](#the-performance-gate-bench) says its phases -- a
+build that found its steps kept and one that ran them take two times by
+construction. A timeline that cannot be read is named with why, and the
+job's outcome stays its own.
+
 ## The stages
 
 `cargo xtask ci --list` says every stage, in the order a run starts them,
