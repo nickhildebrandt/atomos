@@ -42,7 +42,8 @@ source that owes them named in the inventory.
 | PDF | The PDF engine | `REQ-PDF-<n>` | -- | -- |
 | CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | -- | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
-| CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
+| CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-template`, `atomos-settings` |
+| TEMPLATE | The template engine: Jinja2's language as atomos renders it, its scopes, folding, escaping and bounds | `REQ-TEMPLATE-<n>` | [template.md](template.md) | `atomos-jinja` |
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | -- | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
 | BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | -- | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
 | IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |

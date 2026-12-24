@@ -8,15 +8,19 @@
 //! function a level of precedence.
 //!
 //! What a template can nest is bounded here, before anything else walks it:
-//! brackets and statements to 150 levels, a chain of operators, filters or
-//! lookups to 1,000 links, a call to 2,000 arguments. A template past them is
-//! refused with a syntax error rather than a stack that overflows.
+//! brackets and statements to 150 levels, a chain of operators, filters,
+//! lookups or `if` expressions to 1,000 links, a call to 2,000 arguments. A
+//! template past them is refused with a syntax error rather than a stack that
+//! overflows. A chain of `elif` nests nothing: its branches are a list.
+//!
+//! Each node of operators, lists or tables is handed to the [`Folder`] as it
+//! is built, so that what is made of constants alone is worked out once.
 
 use std::borrow::Cow;
 use std::fmt;
 use std::mem;
 
-use crate::compiler::ast::{self, Spanned};
+use crate::compiler::ast::{self, Folder, Spanned};
 use crate::compiler::lexer::Lexer;
 use crate::compiler::tokens::{Span, Token};
 use crate::error::{Error, ErrorKind};
@@ -199,6 +203,8 @@ struct Parser<'a> {
     /// with `loop` -- handing it on, asking it by subscript -- might reach
     /// those two, and counts as reaching them.
     loop_asked_plainly: usize,
+    /// The folding of the template's constants, as each node is built.
+    folder: Folder,
 }
 
 macro_rules! binop {
@@ -215,10 +221,10 @@ macro_rules! binop {
                 ok!(self.stream.next());
                 ok!(self.link(&mut links));
                 let right = ok!(self.$next());
-                left = ast::Expr::BinOp(Spanned::new(
+                left = self.folder.fold(ast::Expr::BinOp(Spanned::new(
                     ast::BinOp { op, left, right, },
                     self.stream.expand_span(span),
-                ));
+                )));
             }
             self.expression_depth -= links;
             Ok(left)
@@ -235,13 +241,11 @@ macro_rules! unaryop {
                 _ => return self.$next()
             };
             ok!(self.stream.next());
-            Ok(ast::Expr::UnaryOp(Spanned::new(
-                ast::UnaryOp {
-                    op,
-                    expr: ok!(with_recursion_guard!(self, self.$func())),
-                },
+            let expr = ok!(with_recursion_guard!(self, self.$func()));
+            Ok(self.folder.fold(ast::Expr::UnaryOp(Spanned::new(
+                ast::UnaryOp { op, expr },
                 self.stream.expand_span(span),
-            )))
+            ))))
         }
     };
 }
@@ -271,6 +275,7 @@ impl<'a> Parser<'a> {
             expression_depth: 0,
             loop_named: 0,
             loop_asked_plainly: 0,
+            folder: Folder::new(),
         }
     }
 
@@ -293,30 +298,35 @@ impl<'a> Parser<'a> {
         self.stream.lexer.filename()
     }
 
+    /// An `if` expression, or what it would test: `a if b else c`, where
+    /// the `else` holds another such expression and the whole may be tested
+    /// again. Each `if` is a link of a chain, counted against the bound of
+    /// links as an operator is -- the `if`s chained after it, its `else`s
+    /// nested in each other -- since what compiles and drops the expression
+    /// walks it that deep.
     fn parse_if_else(&mut self) -> Result<ast::Expr<'a>, Error> {
         let mut span = self.stream.last_span();
         let mut expr = ok!(self.parse_or());
-        loop {
-            if skip_token!(self, Token::Ident("if")) {
-                let expr2 = ok!(self.parse_or());
-                let expr3 = if skip_token!(self, Token::Ident("else")) {
-                    Some(ok!(self.parse_if_else()))
-                } else {
-                    None
-                };
-                expr = ast::Expr::IfElse(Spanned::new(
-                    ast::IfElse {
-                        test: expr2,
-                        then: expr,
-                        otherwise: expr3,
-                    },
-                    self.stream.expand_span(span),
-                ));
-                span = self.stream.last_span();
+        let mut links = 0;
+        while skip_token!(self, Token::Ident("if")) {
+            ok!(self.link(&mut links));
+            let test = ok!(self.parse_or());
+            let otherwise = if skip_token!(self, Token::Ident("else")) {
+                Some(ok!(self.parse_if_else()))
             } else {
-                break;
-            }
+                None
+            };
+            expr = ast::Expr::IfElse(Spanned::new(
+                ast::IfElse {
+                    test,
+                    then: expr,
+                    otherwise,
+                },
+                self.stream.expand_span(span),
+            ));
+            span = self.stream.last_span();
         }
+        self.expression_depth -= links;
         Ok(expr)
     }
 
@@ -360,10 +370,10 @@ impl<'a> Parser<'a> {
         }
 
         if ops.len() > 1 {
-            return Ok(ast::Expr::Compare(Spanned::new(
+            return Ok(self.folder.fold(ast::Expr::Compare(Spanned::new(
                 ast::Compare { expr, ops },
                 self.stream.expand_span(span),
-            )));
+            ))));
         }
         // A single comparison is a binary operation.
         let Some(op) = ops.pop() else {
@@ -379,22 +389,22 @@ impl<'a> Parser<'a> {
             ast::CompareOpKind::In => (ast::BinOpKind::In, false),
             ast::CompareOpKind::NotIn => (ast::BinOpKind::In, true),
         };
-        let expr = ast::Expr::BinOp(Spanned::new(
+        let expr = self.folder.fold(ast::Expr::BinOp(Spanned::new(
             ast::BinOp {
                 op: binop,
                 left: expr,
                 right: op.expr,
             },
             self.stream.expand_span(span),
-        ));
+        )));
         Ok(if negated {
-            ast::Expr::UnaryOp(Spanned::new(
+            self.folder.fold(ast::Expr::UnaryOp(Spanned::new(
                 ast::UnaryOp {
                     op: ast::UnaryOpKind::Not,
                     expr,
                 },
                 self.stream.expand_span(span),
-            ))
+            )))
         } else {
             expr
         })
@@ -416,15 +426,30 @@ impl<'a> Parser<'a> {
     binop!(parse_pow, parse_unary, {
         Some((Token::Pow, _)) => ast::BinOpKind::Pow,
     });
-    unaryop!(parse_unary_only, parse_primary, {
-        Some((Token::Minus, _)) => ast::UnaryOpKind::Neg,
-        Some((Token::Plus, _)) => ast::UnaryOpKind::Pos,
-    });
+    /// A sign and what it applies to, as Jinja2's `parse_unary` reads it:
+    /// the sign binds looser than a lookup, a call or a subscript -- `-x.y`
+    /// is `-(x.y)` -- and tighter than a filter, a test or any operator --
+    /// `-x|abs` is `(-x)|abs`, `-2 ** 2` is `(-2) ** 2`.
+    fn parse_unary_only(&mut self) -> Result<ast::Expr<'a>, Error> {
+        let span = self.stream.current_span();
+        let op = match ok!(self.stream.current()) {
+            Some((Token::Minus, _)) => ast::UnaryOpKind::Neg,
+            Some((Token::Plus, _)) => ast::UnaryOpKind::Pos,
+            _ => {
+                let primary = ok!(self.parse_primary());
+                return self.parse_postfix(primary, span);
+            }
+        };
+        ok!(self.stream.next());
+        let expr = ok!(with_recursion_guard!(self, self.parse_unary_only()));
+        Ok(self.folder.fold(ast::Expr::UnaryOp(Spanned::new(
+            ast::UnaryOp { op, expr },
+            self.stream.expand_span(span),
+        ))))
+    }
 
     fn parse_unary(&mut self) -> Result<ast::Expr<'a>, Error> {
-        let span = self.stream.current_span();
-        let mut expr = ok!(self.parse_unary_only());
-        expr = ok!(self.parse_postfix(expr, span));
+        let expr = ok!(self.parse_unary_only());
         self.parse_filter_expr(expr)
     }
 
@@ -588,6 +613,11 @@ impl<'a> Parser<'a> {
                     ok!(self.link(&mut links));
                     let negated = skip_token!(self, Token::Ident("not"));
                     let (name, span) = ok!(self.parse_filter_test_name());
+                    // An argument without brackets is a primary and its
+                    // lookups, as Jinja2's `parse_test` takes it: never a
+                    // sign, which there is the binary operator after the
+                    // test (`x is divisibleby -3` is `(x is divisibleby) -
+                    // 3`).
                     let args = if matches_token!(self, Token::ParenOpen) {
                         ok!(self.parse_args())
                     } else if matches_token!(
@@ -598,16 +628,11 @@ impl<'a> Parser<'a> {
                             | Token::Int(_)
                             | Token::Int128(_)
                             | Token::Float(_)
-                            | Token::Plus
-                            | Token::Minus
                             | Token::BracketOpen
                             | Token::BraceOpen
                     ) && !matches_token!(self, Token::Ident("and" | "or" | "else" | "is"))
                     {
-                        let span = self.stream.current_span();
-                        let mut expr = ok!(self.parse_unary_only());
-                        expr = ok!(self.parse_postfix(expr, span));
-                        vec![ast::CallArg::Pos(expr)]
+                        vec![ast::CallArg::Pos(ok!(self.parse_unary_only()))]
                     } else {
                         Vec::new()
                     };
@@ -781,10 +806,10 @@ impl<'a> Parser<'a> {
             }
             items.push(ok!(self.parse_expr()));
         }
-        Ok(ast::Expr::List(Spanned::new(
+        Ok(self.folder.fold(ast::Expr::List(Spanned::new(
             ast::List { items },
             self.stream.expand_span(span),
-        )))
+        ))))
     }
 
     fn parse_map_expr(&mut self, span: Span) -> Result<ast::Expr<'a>, Error> {
@@ -804,10 +829,10 @@ impl<'a> Parser<'a> {
             expect_token!(self, Token::Colon, "`:`");
             values.push(ok!(self.parse_expr()));
         }
-        Ok(ast::Expr::Map(Spanned::new(
+        Ok(self.folder.fold(ast::Expr::Map(Spanned::new(
             ast::Map { keys, values },
             self.stream.expand_span(span),
-        )))
+        ))))
     }
 
     /// `first` and the strings written right after it, as one: as in
@@ -830,10 +855,10 @@ impl<'a> Parser<'a> {
         // parentheses and is never equal to a list; here it is one -- the
         // engine's one known difference in kind, which decision 0030 records.
         if skip_token!(self, Token::ParenClose) {
-            return Ok(ast::Expr::List(Spanned::new(
+            return Ok(self.folder.fold(ast::Expr::List(Spanned::new(
                 ast::List { items: vec![] },
                 self.stream.expand_span(span),
-            )));
+            ))));
         }
         let mut expr = ok!(self.parse_expr());
         if matches_token!(self, Token::Comma) {
@@ -848,10 +873,10 @@ impl<'a> Parser<'a> {
                 }
                 items.push(ok!(self.parse_expr()));
             }
-            expr = ast::Expr::List(Spanned::new(
+            expr = self.folder.fold(ast::Expr::List(Spanned::new(
                 ast::List { items },
                 self.stream.expand_span(span),
-            ));
+            )));
         } else {
             expect_token!(self, Token::ParenClose, "`)`");
         }
@@ -1002,30 +1027,37 @@ impl<'a> Parser<'a> {
         })
     }
 
+    /// An `if` statement after its keyword: each branch, the `if`'s and
+    /// every `elif`'s, read in turn into one list, then what an `else`
+    /// holds -- a loop over the chain, which nests nothing however long it
+    /// is.
     fn parse_if_cond(&mut self) -> Result<ast::IfCond<'a>, Error> {
-        let expr = ok!(self.parse_expr_noif());
-        expect_token!(self, Token::BlockEnd, "end of block");
-        let true_body =
-            ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endif" | "else" | "elif"))));
-        let false_body = match ok!(self.stream.next()) {
-            Some((Token::Ident("else"), _)) => {
-                expect_token!(self, Token::BlockEnd, "end of block");
-                let rv = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endif"))));
-                ok!(self.stream.next());
-                rv
+        let mut branches = Vec::new();
+        loop {
+            let test = ok!(self.parse_expr_noif());
+            expect_token!(self, Token::BlockEnd, "end of block");
+            let body =
+                ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endif" | "else" | "elif"))));
+            branches.push((test, body));
+            match ok!(self.stream.next()) {
+                Some((Token::Ident("elif"), _)) => {}
+                Some((Token::Ident("else"), _)) => {
+                    expect_token!(self, Token::BlockEnd, "end of block");
+                    let else_body = ok!(self.subparse(&|tok| matches!(tok, Token::Ident("endif"))));
+                    ok!(self.stream.next());
+                    return Ok(ast::IfCond {
+                        branches,
+                        else_body,
+                    });
+                }
+                _ => {
+                    return Ok(ast::IfCond {
+                        branches,
+                        else_body: Vec::new(),
+                    });
+                }
             }
-            Some((Token::Ident("elif"), span)) => vec![ast::Stmt::IfCond(Spanned::new(
-                ok!(self.parse_if_cond()),
-                self.stream.expand_span(span),
-            ))],
-            _ => Vec::new(),
-        };
-
-        Ok(ast::IfCond {
-            expr,
-            true_body,
-            false_body,
-        })
+        }
     }
 
     fn parse_with_block(&mut self) -> Result<ast::WithBlock<'a>, Error> {
@@ -1082,10 +1114,10 @@ impl<'a> Parser<'a> {
                         break;
                     }
                 }
-                ast::Expr::List(Spanned::new(
+                self.folder.fold(ast::Expr::List(Spanned::new(
                     ast::List { items },
                     self.stream.expand_span(span),
-                ))
+                )))
             } else {
                 expr
             };
@@ -1192,4 +1224,92 @@ pub(crate) fn read<'source>(
     filename: &'source str,
 ) -> Result<ast::Stmt<'source>, Error> {
     Parser::new(source, filename).read()
+}
+
+#[cfg(test)]
+mod tests {
+    use atomos_error::said;
+
+    use super::Parser;
+    use crate::compiler::ast::{FOLDED_TEXT_MAX, FOLDED_TEXT_TOTAL};
+    use crate::compiler::instructions::Instruction;
+    use crate::template::CompiledTemplate;
+
+    /// How long the text is of each constant the template's instructions
+    /// load, in order.
+    fn texts_loaded(source: &str) -> Vec<usize> {
+        let compiled = CompiledTemplate::new("folding", source);
+        let compiled = compiled.map_err(|error| said(&error)).unwrap();
+        let code = &compiled.instructions;
+        (0..code.next_index())
+            .filter_map(|index| match code.get(index) {
+                Some(Instruction::LoadConst(value)) => value.text_bytes().map(<[u8]>::len),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Text folded before a render is at most a kibibyte a value: at the
+    /// bound the constant, one byte past it the operands, the render's to
+    /// work out -- also where a fold under the bound is taken further.
+    ///
+    /// Verifies: REQ-TEMPLATE-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_value_folded_holds_at_most_a_kibibyte_of_text() {
+        assert_eq!(FOLDED_TEXT_MAX, 1024);
+        assert_eq!(texts_loaded("{{ 'a' * 1024 }}"), [1024]);
+        assert_eq!(texts_loaded("{{ 'a' * 1025 }}"), [1]);
+        assert_eq!(texts_loaded("{{ 'a' * 1023 ~ 'b' }}"), [1024]);
+        assert_eq!(texts_loaded("{{ 'a' * 1024 ~ 'b' }}"), [1024, 1]);
+        assert_eq!(texts_loaded("{{ 'a' * 512 + 'b' * 513 }}"), [512, 513]);
+        // A number joined as text counts as the text it is.
+        assert_eq!(texts_loaded("{{ 'a' * 1020 ~ 1234 }}"), [1024]);
+        assert_eq!(texts_loaded("{{ 'a' * 1020 ~ 12345 }}"), [1020]);
+    }
+
+    /// The thousand repeats of sixteen megabytes a template of 49 KB can
+    /// write hold no large constant once compiled: each is left to the
+    /// render, which bounds it and pays for it. Folded, six of them held
+    /// 110 MB at compile, in 16 ms, nothing rendered (archreview r30, a
+    /// release build on atomos-build; Jinja2 388 MB), so a thousand some 16
+    /// GB; unfolded, the thousand compile and render in 1 to 10 ms at a
+    /// peak within 300 kB of a thousand repeats of 16 bytes, 4.3 to 5.8 MB
+    /// by build (`VmHWM` on a build VM in the tests', the release, AFL's and
+    /// coverage's builds, measurement 0247, 2026-12-24).
+    ///
+    /// Verifies: REQ-TEMPLATE-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_template_of_large_repeats_compiles_to_no_large_constant() {
+        let source = "{% if false %}{{ 'a' * 16000000 }}{% endif %}".repeat(1000);
+        assert_eq!(texts_loaded(&source), [1; 1000]);
+    }
+
+    /// The folding of one template makes at most a mebibyte of text in all:
+    /// a thousand and twenty-four values of a kibibyte, and what follows is
+    /// left to the render.
+    ///
+    /// Verifies: REQ-TEMPLATE-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_template_s_folding_makes_at_most_a_mebibyte_of_text() {
+        let source = "{{ 'a' * 1024 }}".repeat(1100);
+        let texts = texts_loaded(&source);
+        let folded = FOLDED_TEXT_TOTAL / FOLDED_TEXT_MAX;
+        assert_eq!(folded, 1024);
+        assert_eq!(texts[..folded], [1024; 1024]);
+        assert_eq!(texts[folded..], [1; 1100 - 1024]);
+    }
+
+    /// A constant inside a chain of a thousand links is worked out once,
+    /// when the parser builds it, and not again at each link above it: the
+    /// text the folding made is the constant's eight bytes.
+    ///
+    /// Verifies: REQ-TEMPLATE-2. Technique: boundary. Oracle: specification.
+    #[test]
+    fn a_constant_inside_a_chain_is_folded_once() {
+        let source = format!("{{{{ x ~ ('ab' * 4){} }}}}", " ~ 0".repeat(996));
+        let mut parser = Parser::new(&source, "folding");
+        let read = parser.read().map(drop);
+        read.map_err(|error| said(&error)).unwrap();
+        assert_eq!(parser.folder.text_made(), 8);
+    }
 }

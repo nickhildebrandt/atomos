@@ -1,1 +1,1 @@
-{% for x in [[1* [2]], S] recursive %}{% if x is sequence %}({{ loop(x) }}){% else %}{{ x }}{% endif %}{% endfor %}
+P{% for x in [[1* [2]], S] recursive %}{% if x is sequence %}({{ loop(x) }}){% else %}{{ x }}{% endif %}{% endfor %}

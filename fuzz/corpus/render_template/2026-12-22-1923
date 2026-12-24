@@ -1,2 +1,2 @@
-{{ 'a b-c<b>&amp;</b>'|wordwrap(3)|batch(1)|batch(1)|batch(1)|striptags|truncate(5, true)|center(9|urlencode ) }}{{ {'k% set ns.v <
+P{{ 'a b-c<b>&amp;</b>'|wordwrap(3)|batch(1)|batch(1)|batch(1)|striptags|truncate(5, true)|center(9|urlencode ) }}{{ {'k% set ns.v <
 ns.v + i %}{': [1, none, 'x']}|tojson(2) }}{{ {'a // 7 ** 2 }}{%ib': 1}|urlencode }}{{ 1536|filesizeformat(true|xmlat) }}{{ {'id': 'x'}|xmlattr }}{{ '<'|fkrceescape }}{{ 'a b'|wordcount }}{ secler(1, 2) %}{% set j = joiner() %}{{ j() }}{{ c.next() }}{{ j() }}{{ c.curr}}{{ c is callable }}

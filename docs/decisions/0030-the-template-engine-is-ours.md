@@ -49,7 +49,7 @@ is `atomos-event-loop`'s, the one M3.88 brings every adopted crate to.
 | **Nothing is escaped** | Unless `{% autoescape %}` says so, by the truth of what it is given. *Amended 2026-12-21* (the website's review, M14.47): an environment may say every template it compiles is HTML (`Environment::set_html_escaped`, Jinja2's `autoescape=True`), and then every value is escaped wherever it is printed, `{% autoescape false %}` alone turning it off; the website renders with it, configuration files never |
 | **The final line break is kept** | And nothing else is trimmed: no `trim_blocks`, no `lstrip_blocks`; `-` takes whitespace, as written |
 | **The work is bounded, always** | Fuel: one unit per instruction; one per 64 bytes of text written, made, or read at once — compared, searched, counted, handed to a filter; one per item of a list made, and per item, key or part anything inside an instruction goes through — a comparison, a filter, a table's keys copied out, a chain's parts looked through ([measurement 0032](../measurements/0032-paying-for-work-inside-values.md)). 50 million unless the caller says otherwise. The counter is the thread's while a render runs, so that work deep inside a value pays as an instruction does; work that runs out there stops short, and the render ends as out of fuel, never with what it answered |
-| **What it makes is bounded** | Text at 16 MiB — made, written, captured; a list, and a call's arguments, at 100,000 items; a value at 100 levels of nesting, walked once per object when made; a namespace cannot hold itself; frames at 500 deep; in the parser, nesting at 150 and a chain of operators, filters or lookups at 1,000 links |
+| **What it makes is bounded** | Text at 16 MiB — made, written, captured; a list, and a call's arguments, at 100,000 items; a value at 100 levels of nesting, walked once per object when made; a namespace cannot hold itself; frames at 500 deep; in the parser, nesting at 150 and a chain of operators, filters or lookups at 1,000 links. *Amended 2026-12-23* (jinjasound, archreview-r22 R22-1 and r30 R30-6): a chain of `if` expressions counts against the 1,000 links as every chain does, and a chain of `elif` nests nothing, its branches a list; what the bounds allow compiles, renders and is dropped on 1 MiB of stack. Constant folding, before a render, makes no value of an operator's that is a list or a table or holds more than 1 KiB of text, and at most 1 MiB of text for one template, each value once; the rest is the render's, bounded and paid for. Case mapping (`upper`, `lower`, `title`, `capitalize`) makes its result whole before the bound on text holds it: up to three times its input, 48 MiB for a moment where 16 MiB of text triples, before the render refuses it |
 | **A template stands alone** | No loader, so no `include`, `import` or `extends`; no macros, no blocks. 0014's third behaviour, now the engine's shape rather than its configuration |
 | **Python's answers** | Where the engine could answer otherwise than Jinja2 on Python, it answers as Python: string escapes, the order of call arguments, `//` and `%` toward negative infinity, `round` to even on the exact value, `\|format` as `%`, a float as its `repr`, a list or a table as `repr` writes it — text in it quoted and escaped as Python does, by Python's own table of the characters it calls printable (Unicode 15.1, Python 3.13's) — space and line breaks as `str` has them, in `trim`, `title`, `split`, `indent` and between a tag's words, and text read into a number with a digit of any script, `capitalize` and `title` as `str` has them, a namespace, a loop or a function equal only to itself — with integers of 128 bits, where Python's have no end |
 
@@ -83,6 +83,33 @@ without end, a loop's target in thousands of brackets), and a depth check that
 took one object for another where memory was reused — a value 102 deep passed
 as 3. Each is a test now.
 
+*Amended 2026-12-23* (jinjasound, archreview-r22 R22-1, archreview-r30
+R30-6): an adversarial reading against Jinja2 found the language otherwise
+in places no recorded case reached, and each is mended to Jinja2's answer
+with cases Jinja2 judges. The body of a `set`, `filter` and `autoescape`
+block, and a loop's `else`, is a scope of its own, as in Jinja2: a name set inside no longer
+changed the name outside (`{% set port = 80 %}{% filter indent %}{% set
+port = 8080 %}...` left `port` at 8080), and the block's filter is applied
+within it, reading what the body set. A sign binds as Jinja2's
+`parse_unary`: `-x.y` is `-(x.y)`, no longer refused; a test's argument
+without brackets takes none, as Jinja2's (`x is divisibleby -3` is a test
+without its argument). Safe text stays safe under `+`, `*`, a slice and an
+index, and under `~` where the template is escaped, the plain operand
+escaped, as markupsafe's `Markup`. A slice of a sequence is a list,
+compared and ordered as one, no longer a stream `<` refused, as a list
+repeated by `*` is, and lists joined by `+` are ordered as one; a sequence
+that does not say its length is gathered first, no longer taken as empty.
+A list or a table written as a literal is held to the bound on a list's
+items, folded or not, as every list the engine makes is. A line or column
+is counted in 32 bits, no longer stopping at 65,535. And five a
+differential test and MiniJinja's own inputs found: `join` of an undefined
+item is refused, no longer written as nothing; `title` lowers a word as
+one text, so that a capital sigma ending it becomes the final sigma;
+`sort` by several attributes lowers each unless `case_sensitive`, no
+longer none; `==`, `!=` and `in` refuse an undefined item inside a list or
+a table where Python compares it (`[x] == [0]`), no longer answering
+false; and `round` of a truth is an integer, as Python's.
+
 ## What holds it to Jinja2
 
 **`tests/jinja2.rs`: 15,892 recorded cases**, each a template and what this
@@ -94,26 +121,39 @@ answers 14,836 of them alike. The other 1,056 each name the difference below,
 with Jinja2's answer beside it; a difference that is not named fails, and so
 does a name nobody explains. An ignored test asks Jinja2 again for every case
 and fails where it now answers otherwise — the `oracle` stage runs it.
+*Amended 2026-12-23* (jinjasound): two corpora more -- `markup`, safe text
+and escaping in both of the engine's modes, a case rendering with every
+template HTML where it says `html`; and `upstream`, each input of
+MiniJinja's own tests in this language ported once, which
+`tests/fixtures/minijinja/inputs.tsv` lists beside the reason for each
+input not ported. And a differential test beside the recorded cases
+(decision 0259): templates drawn from a grammar of the language, rendered
+by the engine and by Jinja2, any difference a finding -- a short run with a
+fixed seed in the `oracle` stage, and the same test with more cases and other
+seeds as the long run of the router's VM. Its Jinja2
+compiles without its folding (`optimized=False`), whose mistakes
+`jinja2-mistake` names and a drawn template would meet at random.
 
 | Difference | What it is | Cases |
 | --- | --- | --- |
-| `list-not-generator` | a filter gives a list where Jinja2 gives a generator | 383 |
+| `list-not-generator` | a filter gives a list where Jinja2 gives a generator | 385 |
 | `refused-not-iterated` | refused at once where Jinja2 refuses once it is iterated | 286 |
-| `tuple-is-list` | a tuple is a list, and prints as one | 95 |
-| `table-order` | a table is in the order of its keys, not the order it was written in | 70 |
-| `range-is-list` | `range()` is the list of its numbers | 69 |
-| `extra-here` | a filter or test this engine has and Jinja2 does not | 47 |
+| `tuple-is-list` | a tuple is a list, and prints as one | 99 |
+| `table-order` | a table is in the order of its keys, not the order it was written in | 66 |
+| `range-is-list` | `range()` is the list of its numbers | 72 |
+| `extra-here` | a filter or test this engine has and Jinja2 does not; *amended 2026-12-23*: or an argument or a form of a statement it takes and Jinja2 refuses (MiniJinja's `round_method.txt` and `namespace.txt`) | 56 |
 | `builtin-not-here` | a Jinja2 filter or function this engine leaves out: `pprint`, `urlize`, `random`, `lipsum` | 33 |
-| `integers-128-bits` | an integer ends at 128 bits | 25 |
-| `python-objects` | Python's methods and objects are not here, and print otherwise | 13 |
-| `bounded` | refused past a bound: 100,000 items, 16 MiB of text, a width of 65,535 | 11 |
-| `refused-strictly` | refused where Jinja2 lets an undefined value or a mistake through | 8 |
+| `integers-128-bits` | an integer ends at 128 bits | 30 |
+| `python-objects` | Python's methods and objects are not here, and print otherwise | 16 |
+| `bounded` | refused past a bound: 100,000 items, 16 MiB of text, a width of 65,535 | 14 |
+| `refused-strictly` | refused where Jinja2 lets an undefined value or a mistake through | 16 |
 | `one-template` | a template stands alone: no macros, blocks, includes or imports | 6 |
 | `unordered-key` | a namespace, a loop or a function is no table's key: a table orders its keys, and these have no order | 4 |
 | `unicode-version` | a letter Unicode gave a case after the Python Jinja2 runs on changes case, as Rust's newer Unicode says | 2 |
 | `no-complex-numbers` | a power that would be a complex number is refused | 2 |
 | `no-unicode-tables` | a character named by Unicode's name, `\N{...}`, is refused | 1 |
-| `jinja2-mistake` | Jinja2 answers wrongly: `(-1) ** e` is `-(1 ** e)` in the code it writes | 1 |
+| `no-surrogates` | an escape of half a UTF-16 pair is refused: text holds characters, where Python's holds the halves (*added 2026-12-23*, MiniJinja's `string_escapes_unicode.txt`) | 1 |
+| `jinja2-mistake` | Jinja2 answers wrongly: `(-1) ** e` is `-(1 ** e)` in the code it writes, and (*amended 2026-12-23*) its `~` joins safe text as plain text where it folds constants or where an `autoescape` block's switch is a name, though its render joins safe text as markup | 6 |
 
 `table-order` stays on purpose (Q-126): a table keeps its keys in order, and
 what a configuration hands the engine is in that order already, so only a table

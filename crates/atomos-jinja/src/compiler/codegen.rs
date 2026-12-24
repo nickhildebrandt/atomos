@@ -69,7 +69,7 @@ enum PendingBlock {
 pub(crate) struct CodeGenerator<'source> {
     instructions: Instructions<'source>,
     pending_block: Vec<PendingBlock>,
-    current_line: u16,
+    current_line: u32,
     span_stack: Vec<Span>,
     filter_local_ids: BTreeMap<&'source str, LocalId>,
     test_local_ids: BTreeMap<&'source str, LocalId>,
@@ -91,7 +91,7 @@ impl<'source> CodeGenerator<'source> {
     }
 
     /// Sets the current location's line.
-    pub(crate) fn set_line(&mut self, lineno: u16) {
+    pub(crate) fn set_line(&mut self, lineno: u32) {
         self.current_line = lineno;
     }
 
@@ -253,9 +253,7 @@ impl<'source> CodeGenerator<'source> {
         match stmt {
             ast::Stmt::Template(t) => {
                 self.set_line_from_span(t.span());
-                for node in &t.children {
-                    self.compile_stmt(node);
-                }
+                self.compile_body(&t.children);
             }
             ast::Stmt::EmitExpr(expr) => {
                 self.compile_emit_expr(expr);
@@ -281,14 +279,12 @@ impl<'source> CodeGenerator<'source> {
                     self.compile_expr(expr);
                 }
                 self.add(Instruction::BuildList(Some(with_block.assignments.len())));
-                self.add(Instruction::PushWith);
+                self.add(Instruction::PushScope);
                 self.add(Instruction::UnpackList(with_block.assignments.len()));
                 for (target, _) in &with_block.assignments {
                     self.compile_assignment(target);
                 }
-                for node in &with_block.body {
-                    self.compile_stmt(node);
-                }
+                self.compile_body(&with_block.body);
                 self.add(Instruction::PopFrame);
             }
             ast::Stmt::Set(set) => {
@@ -296,40 +292,55 @@ impl<'source> CodeGenerator<'source> {
                 self.compile_expr(&set.expr);
                 self.compile_assignment(&set.target);
             }
+            // The body of a `set` block, a `filter` block and an `autoescape`
+            // block is a scope of its own, as Jinja2 makes it: a name it sets
+            // is set in a frame that ends with the block -- a name outside is
+            // read, never set again from inside; a namespace's attribute is
+            // set in the namespace, wherever that was made -- and a block's
+            // filter is applied within it, so that its arguments read what
+            // the body set. What the body writes goes where the block's own
+            // text goes.
             ast::Stmt::SetBlock(set_block) => {
                 self.set_line_from_span(set_block.span());
                 self.add(Instruction::BeginCapture);
-                for node in &set_block.body {
-                    self.compile_stmt(node);
-                }
+                self.add(Instruction::PushScope);
+                self.compile_body(&set_block.body);
                 self.add(Instruction::EndCapture);
                 if let Some(ref filter) = set_block.filter {
                     self.compile_expr(filter);
                 }
+                self.add(Instruction::PopFrame);
                 self.compile_assignment(&set_block.target);
             }
             ast::Stmt::AutoEscape(auto_escape) => {
                 self.set_line_from_span(auto_escape.span());
                 self.compile_expr(&auto_escape.enabled);
                 self.add(Instruction::PushAutoEscape);
-                for node in &auto_escape.body {
-                    self.compile_stmt(node);
-                }
+                self.add(Instruction::PushScope);
+                self.compile_body(&auto_escape.body);
+                self.add(Instruction::PopFrame);
                 self.add(Instruction::PopAutoEscape);
             }
             ast::Stmt::FilterBlock(filter_block) => {
                 self.set_line_from_span(filter_block.span());
                 self.add(Instruction::BeginCapture);
-                for node in &filter_block.body {
-                    self.compile_stmt(node);
-                }
+                self.add(Instruction::PushScope);
+                self.compile_body(&filter_block.body);
                 self.add(Instruction::EndCapture);
                 self.compile_expr(&filter_block.filter);
+                self.add(Instruction::PopFrame);
                 self.add(Instruction::Emit);
             }
             ast::Stmt::Do(do_tag) => {
                 self.compile_do(do_tag);
             }
+        }
+    }
+
+    /// The statements of a block's body, in turn.
+    fn compile_body(&mut self, body: &[ast::Stmt<'source>]) {
+        for node in body {
+            self.compile_stmt(node);
         }
     }
 
@@ -339,22 +350,29 @@ impl<'source> CodeGenerator<'source> {
         self.add(Instruction::DiscardTop);
     }
 
+    /// An `if` statement, its branches in turn: each test jumps past its
+    /// body to the next where it is false, and each body jumps to the end --
+    /// as many open branches as there are `elif`s, kept in a list rather than
+    /// in calls nested once an `elif`.
     fn compile_if_stmt(&mut self, if_cond: &ast::Spanned<ast::IfCond<'source>>) {
         self.set_line_from_span(if_cond.span());
-        self.push_span(if_cond.expr.span());
-        self.compile_expr(&if_cond.expr);
-        self.start_if();
-        self.pop_span();
-        for node in &if_cond.true_body {
-            self.compile_stmt(node);
-        }
-        if !if_cond.false_body.is_empty() {
-            self.start_else();
-            for node in &if_cond.false_body {
-                self.compile_stmt(node);
+        for (index, (test, body)) in if_cond.branches.iter().enumerate() {
+            if index > 0 {
+                self.start_else();
             }
+            self.push_span(test.span());
+            self.compile_expr(test);
+            self.start_if();
+            self.pop_span();
+            self.compile_body(body);
         }
-        self.end_if();
+        if !if_cond.else_body.is_empty() {
+            self.start_else();
+            self.compile_body(&if_cond.else_body);
+        }
+        for _ in &if_cond.branches {
+            self.end_if();
+        }
     }
 
     fn compile_emit_expr(&mut self, expr: &ast::Spanned<ast::EmitExpr<'source>>) {
@@ -417,15 +435,15 @@ impl<'source> CodeGenerator<'source> {
         }
 
         self.compile_assignment(&for_loop.target);
-        for node in &for_loop.body {
-            self.compile_stmt(node);
-        }
+        self.compile_body(&for_loop.body);
         self.end_for_loop(!for_loop.else_body.is_empty());
+        // The `else` body is a scope of its own too, as Jinja2's: a name it
+        // sets ends with it.
         if !for_loop.else_body.is_empty() {
             self.start_if();
-            for node in &for_loop.else_body {
-                self.compile_stmt(node);
-            }
+            self.add(Instruction::PushScope);
+            self.compile_body(&for_loop.else_body);
+            self.add(Instruction::PopFrame);
             self.end_if();
         }
     }
@@ -457,16 +475,8 @@ impl<'source> CodeGenerator<'source> {
 
     /// Compiles an expression.
     pub(crate) fn compile_expr(&mut self, expr: &ast::Expr<'source>) {
-        // An expression of constants alone is folded to its value; a
-        // constant is that value already, and is loaded below.
-        if !matches!(expr, ast::Expr::Const(_))
-            && let Some(v) = expr.as_const()
-        {
-            self.set_line_from_span(expr.span());
-            self.add(Instruction::LoadConst(v));
-            return;
-        }
-
+        // What is made of constants alone the parser folded already
+        // (`ast::Folder`), and is loaded as the constant it is.
         match expr {
             ast::Expr::Var(v) => {
                 self.set_line_from_span(v.span());

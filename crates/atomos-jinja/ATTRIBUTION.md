@@ -41,19 +41,23 @@ One line per module of this crate and the upstream files it follows.
 - `compiler` -- `src/compiler/mod.rs` (without the analysis of a template's
   names).
 - `compiler::ast` -- `src/compiler/ast.rs` (no nodes for blocks, macros or
-  other templates).
+  other templates; constants folded as the parser builds each node, once,
+  to a kibibyte of text a value and a mebibyte a template; an `if`
+  statement's `elif`s a list, not `if`s nested in `else`s).
 - `compiler::codegen` -- `src/compiler/codegen.rs` (no blocks, macros or
-  other templates to lower).
+  other templates to lower; the body of a `set`, `filter` or `autoescape`
+  block a scope of its own, as Jinja2 has it).
 - `compiler::instructions` -- `src/compiler/instructions.rs` (no
   instructions for blocks, macros or other templates).
 - `compiler::lexer` -- `src/compiler/lexer.rs` (Jinja2's delimiters alone,
   no configurable syntax; a string literal's escapes read as Python reads
   them).
 - `compiler::parser` -- `src/compiler/parser.rs` (a chain of operators,
-  filters or lookups bounded at 1,000 links, beside MiniJinja's 150 levels
-  of nesting, before anything walks the tree).
+  filters, lookups or `if` expressions bounded at 1,000 links, beside
+  MiniJinja's 150 levels of nesting, before anything walks the tree; a
+  sign bound as Jinja2's `parse_unary` binds it).
 - `compiler::tokens` -- `src/compiler/tokens.rs` (its items visible to the
-  crate alone).
+  crate alone; lines and columns counted in 32 bits).
 - `defaults` -- `src/defaults.rs` (Jinja2's built-ins by their names, those
   Q-127 added among them).
 - `environment` -- `src/environment.rs` (no loader, no debug mode and no
@@ -61,7 +65,8 @@ One line per module of this crate and the upstream files it follows.
 - `error` -- `src/error.rs` (only the kinds the engine raises; no template's
   text carried in an error, decision 0018).
 - `escaping` -- `src/utils.rs` (markupsafe's five entities, as Jinja2
-  writes them, not MiniJinja's six).
+  writes them, not MiniJinja's six; text joined as markupsafe's `Markup`
+  joins it).
 - `bounds` -- `src/utils.rs` (the size hint taken; the bounds on text and
   lists and the errors past them atomos's own).
 - `splitting` -- `src/utils.rs` (lines and words split where Python's `str`
@@ -81,7 +86,8 @@ One line per module of this crate and the upstream files it follows.
 - `template` -- `src/template.rs` (a template stands alone, with no blocks,
   macros or loader).
 - `value` -- `src/value/mod.rs` (no byte values; a value nested at most 100
-  levels deep, checked once per object when made).
+  levels deep, checked once per object when made; equality that refuses an
+  undefined item where Python compares one).
 - `value::argtypes` -- `src/value/argtypes.rs` (the names of keyword
   arguments copied out paid for in fuel).
 - `value::merge_object` -- `src/value/merge_object.rs` (each part looked
@@ -93,7 +99,8 @@ One line per module of this crate and the upstream files it follows.
   table of functions by hand).
 - `value::ops` -- `src/value/ops.rs` (Python's answers: integers checked at
   128 bits throughout, where MiniJinja wrapped in places, `//` and `%`
-  toward negative infinity, a division by nought refused).
+  toward negative infinity, a division by nought refused; a slice and a
+  repetition a list, where MiniJinja's were lazy streams).
 - `vm` -- `src/vm/mod.rs` (the fuel always counted, never optional; no
   blocks, macros or other templates).
 - `vm::context` -- `src/vm/context.rs` (no closure a macro would capture).
@@ -113,6 +120,23 @@ writes it), `numeric` (every conversion between an integer and a float),
 Python's `repr()` writes it), `textwrap` (`wordwrap` as Python's `textwrap`
 wraps) and `unicode` (Python 3.13's Unicode tables), and the tests under
 `tests/`. Their headers name no origin.
+
+**Upstream's later fixes, read and taken over:** archreview-r22 read every
+change of MiniJinja 3.0.0 to 3.1.0 and of its main branch to `f42734b6e445`
+(2026-12-12) against this crate (finding R22-1, whose table of each change
+and its state here is the record the watch of roadmap M3.88 starts from).
+Of those that apply,
+four were not here, and are now, each held by Jinja2's answer rather than
+MiniJinja's: the scope of a `set`, `filter` and `autoescape` block's body
+(#1041, unreleased), the precedence of a unary sign (3.0.0), folding held
+to a kibibyte a value (3.1.0), and safe text kept safe by `+` and `~`
+(3.1.0). An unbounded `elif` chain and `if`-expression chain, which
+upstream's main still has, are bounded here.
+
+**Upstream's tests:** every input of MiniJinja's `tests/inputs` at that
+commit is listed in `tests/fixtures/minijinja/inputs.tsv`: ported as a case
+of `tests/fixtures/jinja2/upstream.jsonl`, judged by Jinja2, or named a
+reason it is not.
 
 **Not taken,** as nothing of atomos reaches them (decision 0030): blocks and
 `super()`, macros and `caller`, the loader and with it `include`, `import`

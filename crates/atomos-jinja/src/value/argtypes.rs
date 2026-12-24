@@ -517,11 +517,7 @@ impl<'a> StringInput<'a> {
     /// This should only be used when the output is derived entirely from this
     /// input and does not introduce other potentially unsafe content.
     pub(crate) fn preserve_safety(&self, value: String) -> Value {
-        if self.safe {
-            Value::from_safe_string(value)
-        } else {
-            Value::from(value)
-        }
+        Value::text_with_safety(value, self.safe)
     }
 }
 
