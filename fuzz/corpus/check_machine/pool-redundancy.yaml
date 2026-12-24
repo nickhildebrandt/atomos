@@ -1,0 +1,17 @@
+pools:
+  - name: data
+    disks: 4
+    survives: 1
+    accelerate:
+      metadata: true
+      reads: true
+    datasets:
+      - name: db
+        path: /srv/db
+        holds: database
+        zfs:
+          recordsize: 16KiB
+          compression: zstd-3
+          copies: 2
+          redundant_metadata: most
+          dedup: on

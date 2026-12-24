@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `atomos-pools <pool> <disks> <mirrored|single> <internal|external>
+//! `atomos-pools <pool> <disks> <survives> <internal|external>
 //! [<guid>]` and `atomos-pools <pool> <internal|external>`: the check of a pool's members before the machine
 //! creates the pool at its first start, the GUID it was created with kept,
 //! and that GUID said for its import (Q-370), which the pool's units run. It

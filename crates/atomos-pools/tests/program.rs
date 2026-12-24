@@ -11,8 +11,9 @@ fn arguments_that_ask_about_no_pool_are_said_and_fail() {
         &["da:ta", "internal"][..],
         &["data"][..],
         &["data", "2", "raidz", "internal"][..],
-        &["data", "2", "single", "usb"][..],
-        &["data", "2", "single", "internal", "017"][..],
+        &["data", "2", "2", "internal"][..],
+        &["data", "2", "1", "usb"][..],
+        &["data", "2", "1", "internal", "017"][..],
     ] {
         let output = atomos_testkit::run::Run::new(env!("CARGO_BIN_EXE_atomos-pools"))
             .args(arguments)
@@ -22,6 +23,9 @@ fn arguments_that_ask_about_no_pool_are_said_and_fail() {
         assert!(output.stdout.is_empty(), "{output:?}");
         let said = String::from_utf8_lossy(&output.stderr);
         assert!(said.starts_with("<3>atomos-pools: asked ["), "{said}");
-        assert!(said.ends_with("between 1 and 64 disks\n"), "{said}");
+        assert!(
+            said.ends_with("one less than its disks, three at most\n"),
+            "{said}"
+        );
     }
 }

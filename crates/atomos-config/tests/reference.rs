@@ -197,7 +197,9 @@ machines:
 /// language once had whose function left it, in any file, refused as it is
 /// read with the decision that took it ([`removed`]); and a period of a
 /// class of `retention` nothing the project builds keeps yet, refused where
-/// it is written (decision 0160).
+/// it is written (decision 0160); and a pool's `accelerate` and a dataset's
+/// `holds` and `zfs`, which nothing builds yet either, refused where they
+/// are written until 05-poollayouts and 04-poolproperties build them.
 const UNWRITTEN: &[Unwritten] = &[
     Unwritten {
         kind: Kind::Project,
@@ -281,6 +283,34 @@ const UNWRITTEN: &[Unwritten] = &[
         field: "journal",
         refused: "syntax",
         text: "journal:\n  keep: 90d\n",
+    },
+    Unwritten {
+        kind: Kind::Image,
+        field: "pools.datasets.zfs.dedup",
+        refused: "syntax",
+        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+               path: /srv\n        zfs:\n          dedup: on\n",
+    },
+    Unwritten {
+        kind: Kind::Image,
+        field: "pools.accelerate",
+        refused: "pools.accelerate",
+        text: "pools:\n  - name: data\n    disks: 2\n    accelerate:\n      metadata: true\n    \
+               datasets:\n      - name: srv\n        path: /srv\n",
+    },
+    Unwritten {
+        kind: Kind::Image,
+        field: "pools.datasets.holds",
+        refused: "pools.datasets.holds",
+        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+               path: /srv\n        holds: database\n",
+    },
+    Unwritten {
+        kind: Kind::Image,
+        field: "pools.datasets.zfs",
+        refused: "pools.datasets.zfs",
+        text: "pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
+               path: /srv\n        zfs:\n          recordsize: 16KiB\n",
     },
     Unwritten {
         kind: Kind::Image,
