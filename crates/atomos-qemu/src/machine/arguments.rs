@@ -10,9 +10,9 @@ use std::path::Path;
 use atomos_dbus::address::Address;
 
 use super::{
-    Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Display, Error, Format, Forward,
-    HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network, Place, Processor,
-    Reboot, SANDBOX, Serial, Slots, Start, Written,
+    Accelerator, BLOCK, CREDENTIALS_UNDER, Card, Credential, Disk, Display, End, Error, Format,
+    Forward, HANDED_PATH_LENGTH, HANDED_UNDER, HEADS, Handed, Identity, Machine, Network, Place,
+    Processor, Reboot, SANDBOX, Serial, Slots, Start, Written,
 };
 use crate::directory::name_in;
 
@@ -164,10 +164,17 @@ impl Machine {
             for (index, port) in self.ports.iter().enumerate() {
                 told.extend([
                     "-chardev".to_owned(),
-                    format!(
-                        "socket,id=port{index},path={},server=on,wait=off",
-                        socket(&self.directory, &port.socket)?
-                    ),
+                    match &port.end {
+                        End::Socket(path) => format!(
+                            "socket,id=port{index},path={},server=on,wait=off",
+                            socket(&self.directory, path)?
+                        ),
+                        // Appended to: a machine started again in the same
+                        // directory adds its entries to its earlier starts'.
+                        End::File(path) => {
+                            format!("file,id=port{index},path={},append=on", quoted(path)?)
+                        }
+                    },
                     "-device".to_owned(),
                     format!(
                         "virtserialport,chardev=port{index},name={}",

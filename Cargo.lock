@@ -4174,6 +4174,7 @@ dependencies = [
  "atomos-image-names",
  "atomos-keyring",
  "atomos-modulekit",
+ "atomos-program-manifest",
  "atomos-settings",
  "atomos-test-world",
  "atomos-testkit",
