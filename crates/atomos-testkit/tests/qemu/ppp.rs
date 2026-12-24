@@ -20,7 +20,7 @@ use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::drivers::measured;
-use super::{Parts, add_with_its_libraries, built, disk_guest, machine, reported, uki_of, vm_disk};
+use super::{Parts, add_with_its_libraries, disk_guest, machine, reported, uki_of, vm_disk};
 
 /// PPP's modules, below the kernel's `kernel/` directory, in the order
 /// each needs the one before: the header compression `ppp_generic` links,
@@ -68,7 +68,8 @@ fn ppp_guest_image(parts: &Parts) -> Vec<u8> {
     add_with_its_libraries(
         &mut fs,
         "usr/bin/atomos-testd",
-        std::fs::read(built("atomos-testd", "atomos-testd")).expect("atomos-testd is readable"),
+        std::fs::read(atomos_testkit::measured::program("atomos-testd"))
+            .expect("atomos-testd is readable"),
     );
     // Measured in a measured run: the guest runs `atomos-testd`.
     let line = measured(parts, &mut fs, "console=ttyS0 panic=1");

@@ -37,7 +37,10 @@
 //! runs (CONTRIBUTING §5's architecture rule 2), and the atomos Desktop takes
 //! its session's services and the apps ([`desktop`]), each with the programs
 //! it needs. A program no root reaches yet says so ([`Program::carried`]):
-//! built, not yet carried, its absence stated rather than implied.
+//! built, not yet carried, its absence stated rather than implied; one of
+//! them a machine's test runs says that too
+//! ([`Program::tested_on_machines`]), and the effect stage builds it as it
+//! would ship ([`Program::built_for_machines`]).
 //!
 //! The crate depends on nothing, so that every program may link it -- the
 //! atomos Desktop's GPL crates too (CONTRIBUTING §11: an Apache crate may be
@@ -178,6 +181,10 @@ pub struct Program {
     /// Whether an image carries it yet: `false` for a program built and
     /// tested, which no root reaches until its row lays it.
     pub carried: bool,
+    /// Whether a machine's test runs it though no image carries it yet: the
+    /// effect stage builds it as it would ship ([`Self::built_for_machines`]). Only a
+    /// program not carried declares it; one carried is built anyway.
+    pub tested_on_machines: bool,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -277,6 +284,14 @@ pub const SHELL_HOME_PLACES: [HomePlace; 1] = [HomePlace {
 }];
 
 impl Program {
+    /// Whether the effect stage builds it for a machine's test, the way it
+    /// ships: every program an image carries, and one not carried yet that
+    /// declares itself tested on machines.
+    #[must_use]
+    pub const fn built_for_machines(&self) -> bool {
+        self.carried || self.tested_on_machines
+    }
+
     /// Whether it carries data of `kind`.
     #[must_use]
     pub fn carries(&self, kind: Datum) -> bool {
@@ -410,6 +425,7 @@ mod tests {
         desktop: true,
         needs: &[],
         carried: true,
+        tested_on_machines: false,
         profile: "release",
     };
 
@@ -513,5 +529,39 @@ mod tests {
         assert!(desktop.iter().all(|program| program.carried));
         assert!(beside().iter().all(|program| !desktop.contains(program)));
         assert_eq!(program(CLOCKS.name), Some(&CLOCKS));
+    }
+
+    /// Requirement: the effect stage builds for machines' tests every
+    /// program an image carries and those not carried that declare
+    /// themselves tested on machines, and no other. Technique: decision
+    /// table over the two facts. Oracle: the rule as `Program`'s
+    /// documentation states it, and the table's rows of `atomos-testd`
+    /// (carried), `atomos-device-signer` (tested on machines) and
+    /// `atomos-weather` (neither).
+    #[test]
+    fn the_effect_stage_builds_a_program_carried_or_tested_on_machines() {
+        for (carried, tested_on_machines, built) in [
+            (true, false, true),
+            (false, true, true),
+            (false, false, false),
+        ] {
+            let program = Program {
+                carried,
+                tested_on_machines,
+                ..SERVICE
+            };
+            assert_eq!(program.built_for_machines(), built, "{program:?}");
+        }
+        for (name, built) in [
+            ("atomos-testd", true),
+            ("atomos-device-signer", true),
+            ("atomos-weather", false),
+        ] {
+            assert_eq!(
+                program(name).map(Program::built_for_machines),
+                Some(built),
+                "{name}"
+            );
+        }
     }
 }
