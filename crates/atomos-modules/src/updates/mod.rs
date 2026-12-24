@@ -51,6 +51,8 @@
 //! [decision 0061]: ../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 //! [decision 0067]: ../../../docs/decisions/0067-atomos-writes-its-own-updates.md
 
+use std::fmt::Write as _;
+
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
     ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVER, RECEIVER_KEY,
@@ -435,17 +437,16 @@ fn give_the_key(image: &mut atomos_modulekit::rootfs::Rootfs, entry: &str) -> Re
         .map_err(|error| Error::tree(ID, "the table of the receiver's key", error))
 }
 
-/// The administrators the project admits, a line each: the name, the day
-/// the key was made, the day it expires and the key.
+/// The administrators the project admits, a line each as
+/// [`atomos_vault::administrator::Administrator`]'s `Display` writes it, the
+/// one writer of the line, whose documentation is its grammar.
 fn administrators(published: &Published) -> String {
     published
         .administrators
         .iter()
-        .fold(String::new(), |text, entry| {
-            text + &format!(
-                "{} {} {} {}\n",
-                entry.name, entry.created, entry.expires, entry.key
-            )
+        .fold(String::new(), |mut text, entry| {
+            let _ = writeln!(text, "{entry}");
+            text
         })
 }
 

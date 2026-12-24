@@ -789,10 +789,7 @@ impl Machine {
         );
         self.write(
             atomos_update::administrators::FILE,
-            format!(
-                "# Written by atomos.\n{}\n",
-                atomos_update::administrators::line(&administrators(&self.key)[0])
-            ),
+            format!("# Written by atomos.\n{}\n", administrators(&self.key)[0]),
         );
         // The velocity brake's limits, as the build wrote them: the
         // defaults.
@@ -856,11 +853,7 @@ impl Machine {
                 .administrators
                 .iter()
                 .fold(String::new(), |mut listed, administrator| {
-                    let _ = writeln!(
-                        listed,
-                        "{}",
-                        atomos_update::administrators::line(administrator)
-                    );
+                    let _ = writeln!(listed, "{administrator}");
                     listed
                 });
         self.write(
