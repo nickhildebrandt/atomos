@@ -42,6 +42,8 @@
 //!   outside the image.
 //! - [`SocketKey::overlaps`]: whether two sockets can both be bound, by the
 //!   kernel's own rule and held to it (roadmap M3.163).
+//! - [`Composition::met`]: the interfaces a composition's components meet,
+//!   the query an artefact is held to what the graph derives by.
 
 #![forbid(unsafe_code)]
 
@@ -50,6 +52,7 @@ mod declaration;
 mod effect;
 mod footprint;
 mod kernel;
+mod met;
 mod name;
 mod namespace;
 mod node;
