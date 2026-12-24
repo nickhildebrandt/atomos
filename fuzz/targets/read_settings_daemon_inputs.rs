@@ -15,13 +15,13 @@
 //!   and `none`;
 //! - `3`: the rest as a message on a bus: through `interface::handled`,
 //!   every call answered or handed on and every answer written; through
-//!   `logind::heard`, heard as logind's only from the name that holds
-//!   logind's name, and as its owner's change only from the bus; through
 //!   `logind::told`, read as logind's signal, never a panic; and its first
 //!   value through `logind::held`, read as logind's list of inhibitors,
 //!   holding nothing back that names neither word; through the sound's
 //!   `object::handled`, every call answered or handed on as a change and
-//!   every answer written;
+//!   every answer written. Whom logind's name is held by, and whose word is
+//!   logind's, is atomos-dbus's follower's to say: `drive_name_follower`
+//!   drives it;
 //! - `4`: the rest as what the sound server sends, through the sound's
 //!   `Session::received` in two pieces cut at its first byte's place: it
 //!   reads or ends the session, never panics; what it publishes then has a
@@ -40,7 +40,6 @@
 use std::num::NonZeroU32;
 
 use atomos_dbus::message::Message;
-use atomos_dbus::specified::BUS;
 use atomos_settingsd::backlight::{self, Backlight, Kind, Scale};
 use atomos_settingsd::interface::{self, Handled, Published};
 use atomos_settingsd::logind;
@@ -166,16 +165,6 @@ fn call(rest: &[u8]) {
         answer
             .encode(NonZeroU32::MIN)
             .expect("every answer is written");
-    }
-    let sender = call.sender().map(ToString::to_string);
-    match logind::heard(&call, Some(":1.4")) {
-        logind::Heard::Logind => assert_eq!(sender.as_deref(), Some(":1.4"), "heard from another"),
-        logind::Heard::Owner(_) => assert_eq!(
-            sender.as_deref(),
-            Some(BUS.word()),
-            "an owner said by a peer"
-        ),
-        logind::Heard::Other => {}
     }
     let _ = logind::told(&call, "/org/freedesktop/login1/session/c1");
     if let Some(first) = call.body().ok().and_then(<[_]>::first) {
