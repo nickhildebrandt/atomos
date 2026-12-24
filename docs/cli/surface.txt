@@ -38,6 +38,7 @@ atomos admin recovery-key
     [CONFIG]
     --rotate
     --recovery-key-file <RECOVERY_KEY_FILE>
+    --blank-sheet <FILE>
     --acknowledge <NAME>
     --because <BECAUSE>
 

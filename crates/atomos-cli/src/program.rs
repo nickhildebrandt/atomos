@@ -296,14 +296,16 @@ fn administrators(what: &Administrators, yes: bool, output: &Output) -> Result<(
             config,
             rotate,
             recovery_key_file,
+            blank_sheet,
             acknowledge,
             because,
         } => {
             let config = reading::found(config.as_deref())?;
-            match (acknowledge, because) {
-                (Some(name), Some(because)) => {
+            match (acknowledge, because, blank_sheet) {
+                (Some(name), Some(because), _) => {
                     admin::recovery::acknowledged(&config, (name, because), &asking, output)
                 }
+                (.., Some(sheet)) => admin::recovery::blank_sheet(&config, sheet, output),
                 _ if *rotate => {
                     admin::recovery::rotated(&config, recovery_key_file.as_deref(), &asking, output)
                 }

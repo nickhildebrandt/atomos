@@ -4,7 +4,7 @@
 //! directory, with one site and one machine, and that machine's file, every
 //! block commented out; its first administrator, the person running it,
 //! with their key (decision 0057); the project's one recovery key (Q-384),
-//! printed once -- or written to the file named -- and kept nowhere else; the
+//! its words shown once -- or written to the file named -- and kept nowhere else; the
 //! project's vault beside it, encrypted to both; the keys directory, with the
 //! machine's Secure Boot db key and certificate in it (Q-405) and its PCR
 //! policy key (decision 0065), and the line `.gitignore` needs so that the
@@ -103,7 +103,7 @@ pub(crate) fn init(
     )
     .and_then(|()| {
         let own = crate::vault::administrator_key(asking)?;
-        crate::admin::recovery::made_with(&project, &own, recovery_key_file, output)
+        crate::admin::recovery::made_with(&project, &own, recovery_key_file, (asking, output))
     });
     if let Err(error) = founded {
         let _ = std::fs::remove_file(&project);
