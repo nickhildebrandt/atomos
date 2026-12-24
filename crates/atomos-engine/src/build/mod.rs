@@ -20,7 +20,7 @@ pub mod consent;
 pub(crate) mod laid;
 pub mod udisks;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::expectations;
 use atomos_config::schema::{Config, Target};
@@ -256,6 +256,11 @@ pub enum Error {
         atomos_debian::status::PATH
     )]
     Database(#[from] atomos_debian::status::Error),
+
+    /// The image holds an account or a group nothing derives, or lacks one
+    /// something does (roadmap M15.108).
+    #[error(transparent)]
+    Undeclared(#[from] crate::derived::Undeclared),
 
     /// The image is to hold packages only the project's consent for
     /// everything proprietary takes, and its project takes nothing
@@ -741,9 +746,7 @@ fn held(
 
     // The last moment at which "this is what will ship" is a true statement:
     // every step has run, the vault is in, and nothing has been packed yet.
-    progress::stage(watching, at.audit, || {
-        audit::fit_to_ship(&assembled.rootfs).map_err(Error::from)
-    })?;
+    progress::stage(watching, at.audit, || fit_to_ship(config, &assembled))?;
 
     // What else is needed of the tree, taken before it is packed and let go.
     let packing = std::time::Instant::now();
@@ -1272,6 +1275,20 @@ fn about_the_accounts(config: &Config, rootfs: &Rootfs) -> Vec<Warning> {
         told.push(warning);
     }
     told
+}
+
+/// The finished tree audited (`audit::fit_to_ship`), and what it holds held
+/// to what its composition derives: its accounts and groups, by the modules
+/// that ran (roadmap M15.108).
+fn fit_to_ship(config: &Config, assembled: &Assembled) -> Result<(), Error> {
+    audit::fit_to_ship(&assembled.rootfs)?;
+    let modules: BTreeSet<&str> = assembled
+        .plan
+        .steps
+        .iter()
+        .map(|step| step.module.word())
+        .collect();
+    crate::derived::accounts(config, &modules, &assembled.rootfs).map_err(Error::from)
 }
 
 /// The Debian the image's packages are, out of what `base-files` says in

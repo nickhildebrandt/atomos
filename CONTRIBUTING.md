@@ -4849,9 +4849,22 @@ What every image has without a line saying so is gathered on one page,
 [docs/build/what-every-image-has.md](docs/build/what-every-image-has.md),
 each with where it is argued.
 
-**Enforcement:** review, until the audit of the finished tree compares an
-image's accounts, groups and units with what its configuration and the pages
-account for ([round 14](docs/planning/round-14.md#w1--take-away)).
+**Enforcement:** the build holds every image's **accounts and groups** to
+what its composition derives before anything is packed, both ways, and
+refuses each difference by name (`atomos_engine::derived`, roadmap M15.108,
+[decision 0264](docs/decisions/0264-one-composition-model-for-everything-an-image-ships.md)):
+Debian's by decision 0026's tables and the packages installed, the ones
+`users` declares, atomos's own (`atomos_config::accounts::ATOMOS`, each with
+the module that makes it) where that module ran, and the memberships
+`users.groups` declares; each name one line, and base-passwd's names the ids
+decision 0026 gives them, which no other name holds. **Units** a package's script enabled are taken back
+after every install, so that what starts is the root's, systemd's own or a
+module's (Q-398, `package_units`). **Openings** are what one list writes, and
+a running machine is scanned for any other (`firewall:answers`, §11c);
+**private keys** are refused by the audit. **Files** -- that every file of an
+image has one owner, a package's list, a module's write or a build product --
+is held with the composition record's checks (roadmap M15.67); until then,
+review ([round 14](docs/planning/round-14.md#w1--take-away)).
 
 ### Every warning has an identifier
 
