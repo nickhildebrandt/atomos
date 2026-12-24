@@ -202,7 +202,7 @@ pub(crate) fn a_mirror_absent_a_member_and_back(at: &Path) {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_mirrored");
+    let own = vault_secret(at, "machines/mirrored/passphrase");
     let members = pool_disks(at, POOL, 2);
     let disk = at.join("mirrored.qcow2");
     around(
