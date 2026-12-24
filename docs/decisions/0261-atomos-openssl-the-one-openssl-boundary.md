@@ -119,7 +119,10 @@ algorithm, the digest and the padding and hands no OpenSSL type on.
    **Not offered at all,** by `atomos-cryptography` and by the binding
    beneath it: a block-cipher mode without a MAC as a cipher of its own --
    the binding fetches ciphers by their own names alone --
-   `Cipher::aes_256_gcm_siv` for the seal, and AES-SIV's two sizes for
+   `Cipher::aes_256_gcm_siv` for the seal (**Amended 2026-12-24**
+   (objectseal, archreview-r28 R28-10): and `Cipher::aes_256_gcm` for the
+   object seal, STREAM under a key used once, `policy::OBJECT_SEAL`,
+   measurement 0335 -- an AEAD too), and AES-SIV's two sizes for
    NTS (item 9) -- and no name of a caller's own, so ECB or a bare CBC is no
    argument away, and AES-256-CBC is reached only by
    `symm::encrypt_pbes2`, PBES2's encryption inside an encrypted PKCS #8
