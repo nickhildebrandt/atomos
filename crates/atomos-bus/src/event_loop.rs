@@ -217,15 +217,17 @@ impl EventLoop {
             descriptors.push(PollFd::new(socket, wanted));
             order.push(*peer);
         }
+        // The kernel ends a wait no earlier than its timeout, and the
+        // deadline was reckoned before the wait began: it is past when the
+        // wait ends.
         let timeout = [
             (!self.accepting).then_some(RETRY),
-            self.deadline.map(timespec),
+            self.deadline.map(Timespec::from),
         ]
         .into_iter()
         .flatten()
         .min();
-        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, timeout.as_ref()))
-            .map_err(Error::Wait)?;
+        poll(&mut descriptors, timeout.as_ref()).map_err(Error::Wait)?;
         Ok(Ready {
             stopped: !descriptors[0].revents().is_empty(),
             listening: descriptors[1].revents().contains(PollFlags::IN),
@@ -399,17 +401,6 @@ const fn listener_broken(errno: Errno) -> bool {
         errno,
         Errno::BADF | Errno::INVAL | Errno::NOTSOCK | Errno::OPNOTSUPP
     )
-}
-
-/// `duration` as the kernel takes it, its seconds held to what a
-/// `timespec` holds. The kernel ends a wait no earlier than it, and the
-/// deadline was reckoned before the wait began: it is past when the wait
-/// ends.
-fn timespec(duration: Duration) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(duration.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: i64::from(duration.subsec_nanos()),
-    }
 }
 
 /// `socket` made non-blocking.
