@@ -400,6 +400,8 @@ struct Reading {
 pub(crate) mod tests {
     use std::path::Path;
 
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
+
     use self::forging::{
         ACTIVE, ARCHIVED, RESTARTED, UNSEALED, WIDE, entries, id, items, put, received_at,
     };
@@ -804,9 +806,10 @@ pub(crate) mod tests {
         let directory = directory(&[("system.journal", ARCHIVED)]);
         let mut journal = looked_at(directory.path());
         let batch = journal.after(&Cursor::default(), 3, &every);
-        std::fs::rename(
-            directory.path().join("system.journal"),
-            directory.path().join("system@a.journal"),
+        moved(
+            Name::path(&directory.path().join("system.journal")),
+            Name::path(&directory.path().join("system@a.journal")),
+            Existing::Refused,
         )
         .expect("renamed");
         assert_eq!(journal.looked_at(), Vec::<String>::new());
@@ -822,9 +825,10 @@ pub(crate) mod tests {
         let mut journal = looked_at(directory.path());
         // Out of the listing, yet named: as a listing made while journald
         // renamed it may miss it.
-        std::fs::rename(
-            directory.path().join("system@a.journal"),
-            directory.path().join("elsewhere"),
+        moved(
+            Name::path(&directory.path().join("system@a.journal")),
+            Name::path(&directory.path().join("elsewhere")),
+            Existing::Refused,
         )
         .expect("renamed");
         // Its header made unreadable where it lies: the file opened before

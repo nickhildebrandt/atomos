@@ -85,6 +85,25 @@ disallowed-methods = [
     { path = "std::fs::File::try_lock", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::try_lock_shared", reason = "a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)" },
     { path = "std::fs::File::unlock", reason = "a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)" },
+    # A file's content is replaced through
+    # atomos_syscall_process::replacement::replace, the one way: written unnamed
+    # in its directory, given the mode and owner its caller states, synced --
+    # by itself, or with its batch by one syncfs -- and only then named, the
+    # directory synced after: old or new, whole, at every point a writer can
+    # stop (CONTRIBUTING.md §5d rule 52). A name is moved by the same module's
+    # moved, whose one fallback for a file system without RENAME_NOREPLACE is
+    # said and tested there. std's rename and C's renames say nothing of
+    # either, and tempfile's persist syncs neither. The one call of renameat2
+    # is atomos-syscall-process's, beneath atomos-syscall, which the CI's driver
+    # links too (decision 0200).
+    { path = "std::fs::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)" },
+    { path = "libc::rename", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "libc::renameat", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "libc::renameat2", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's", allow-invalid = true },
+    { path = "tempfile::NamedTempFile::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "tempfile::NamedTempFile::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "tempfile::TempPath::persist", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
+    { path = "tempfile::TempPath::persist_noclobber", reason = "a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)", allow-invalid = true },
     # §6b, the command line speaks one way: a handle to standard output or
     # standard error is taken only where a reason is written -- the output
     # crates, a daemon inside an image answering its unit, a channel handed

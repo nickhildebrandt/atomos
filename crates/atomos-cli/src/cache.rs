@@ -616,6 +616,7 @@ mod tests {
 
     use atomos_cache::collection::{Amount, Collected, RootStanding, Standing, Survey};
     use atomos_cache::roots::{Anchor, Identity, Project, Registration, Root};
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         Caching, Caps, Commanding, cap_from, collected_in, kept, registered, registered_as, said,
@@ -1059,9 +1060,14 @@ mod tests {
             atomos_cache::roots::Registration::Replacing,
         )
         .expect("registered");
-        let moved = root.join("archived.manifest.json");
-        std::fs::rename(&record, &moved).expect("moved");
-        let text = format!("{:?}", kept(root, &moved).expect("kept"));
+        let archived = root.join("archived.manifest.json");
+        moved(
+            Name::path(&record),
+            Name::path(&archived),
+            Existing::Refused,
+        )
+        .expect("moved");
+        let text = format!("{:?}", kept(root, &archived).expect("kept"));
         assert!(text.contains("1 entry, kept for as long as"), "{text}");
         // A scan's report: its feeds, whether or not a root has its bytes.
         let report = root.join("scan.json");

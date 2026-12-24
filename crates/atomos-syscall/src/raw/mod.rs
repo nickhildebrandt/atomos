@@ -170,7 +170,6 @@ pub(crate) mod ppp;
 pub(crate) mod process;
 pub(crate) mod pseudo_terminal;
 pub(crate) mod ptp;
-pub(crate) mod random;
 pub(crate) mod seccomp;
 pub(crate) mod signal;
 pub(crate) mod spawn;

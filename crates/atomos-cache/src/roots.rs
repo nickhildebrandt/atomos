@@ -50,11 +50,12 @@
 //! it or the root after it, never half of one.
 
 use std::collections::BTreeSet;
-use std::io::Read as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU64, Ordering};
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::Error;
 use crate::usage::{self, Malformed, Reference};
@@ -469,10 +470,6 @@ pub struct Roots {
     directory: PathBuf,
 }
 
-/// Temporary names, unique within this process; across processes by the
-/// process's id.
-static SEQUENCE: AtomicU64 = AtomicU64::new(0);
-
 /// The lock a root is registered and taken away under, so that two
 /// extensions of one root at once both stand, and a collection never takes
 /// away a root registered again since it looked.
@@ -524,7 +521,7 @@ impl Roots {
             root.references.extend(before.references);
             root.identity = root.identity.or(before.identity);
         }
-        self.written(&path, &root)
+        recorded(&path, &root)
     }
 
     /// The file `copy` registered as a root of what the root of a file of
@@ -605,7 +602,7 @@ impl Roots {
             .ok()
             .and_then(|text| read(&text).ok());
         if current.as_ref() == Some(root) {
-            let _ = self.written(
+            let _ = recorded(
                 path,
                 &Root {
                     identity: Some(seen),
@@ -670,26 +667,23 @@ impl Roots {
             .map_err(unusable)?;
         atomos_syscall_process::locked::Locked::exclusive(lock).map_err(unusable)
     }
+}
 
-    /// `root` written to `path`: aside, under a name starting with a dot
-    /// -- one a crash left goes once it is a day old -- and renamed into
-    /// place.
-    fn written(&self, path: &Path, root: &Root) -> Result<(), Error> {
-        let temporary = self.directory.join(format!(
-            ".{}-{}",
-            std::process::id(),
-            SEQUENCE.fetch_add(1, Ordering::Relaxed)
-        ));
-        std::fs::write(&temporary, root.written())
-            .and_then(|()| std::fs::rename(&temporary, path))
-            .map_err(|source| {
-                let _ = std::fs::remove_file(&temporary);
-                Error::Unusable {
-                    path: path.display().to_string(),
-                    source,
-                }
-            })
-    }
+/// `root` kept at `path`, its content replaced whole
+/// ([`atomos_syscall_process::replacement::replace`]): a name of the replacement's own that
+/// a crash left starts with a dot, and goes once it is a day old.
+fn recorded(path: &Path, root: &Root) -> Result<(), Error> {
+    let written = root.written();
+    replace(
+        path,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(written.as_bytes()),
+    )
+    .map_err(|source| Error::Unusable {
+        path: path.display().to_string(),
+        source,
+    })
 }
 
 /// The name of the file `root` is kept in: FNV-1a's 128 bits over its

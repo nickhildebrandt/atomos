@@ -22,6 +22,7 @@ use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::layout;
 use atomos_desktop_testkit::main_loop::until_telling;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_text_editor::folder_pane::{FILE_MANAGER, FolderPane};
 use atomos_text_editor::messages::{self, translated};
 use atomos_text_editor::settings::keys;
@@ -541,15 +542,23 @@ fn followed() {
         "a file made shown",
         &["sub", "  inner.txt", "a.txt", "b.txt"],
     );
-    std::fs::rename(root.path().join("a.txt"), root.path().join("d.txt"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(
+        Name::path(&root.path().join("a.txt")),
+        Name::path(&root.path().join("d.txt")),
+        Existing::Replaced,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_rows(
         &pane,
         "a file renamed shown by its new name",
         &["sub", "  inner.txt", "b.txt", "d.txt"],
     );
-    std::fs::rename(root.path().join("d.txt"), root.path().join("a.txt"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    moved(
+        Name::path(&root.path().join("d.txt")),
+        Name::path(&root.path().join("a.txt")),
+        Existing::Replaced,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     until_rows(
         &pane,
         "a file renamed back",

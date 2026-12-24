@@ -41,7 +41,7 @@ use std::ffi::{OsStr, OsString};
 use std::fmt::Write as _;
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
-use std::os::fd::OwnedFd;
+use std::os::fd::{AsFd as _, OwnedFd};
 use std::os::unix::ffi::{OsStrExt as _, OsStringExt as _};
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
@@ -50,6 +50,7 @@ use std::sync::atomic::AtomicBool;
 use atomos_gettext::Message;
 use atomos_syscall::fs::{AtFlags, Mode, OFlags};
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use jiff::civil::DateTime;
 
 use crate::conflict::{NAME_MAX, TRIES};
@@ -568,7 +569,11 @@ impl Trash {
                 Err(error) => return Err(failed(Step::Put, &info_path)(error)),
             };
             let placed = written(&made, &text).and_then(|()| {
-                operation::renamed_without_replacing(&parent, &name, &folders.files, &trash_name)
+                moved(
+                    Name::in_directory(parent.as_fd(), &name),
+                    Name::in_directory(folders.files.as_fd(), &trash_name),
+                    Existing::Refused,
+                )
             });
             if placed.is_err() {
                 // The information file of a file that is not in the trash
@@ -588,7 +593,7 @@ impl Trash {
                 }
                 // A file of that name is in `files` without its
                 // information: it is left, and another name taken.
-                Err(Errno::EXIST) => {}
+                Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {}
                 Err(error) => return Err(failed(Step::Put, &original)(error)),
             }
         }
@@ -660,9 +665,13 @@ impl Trash {
             }
         }
         let (parent, name) = parent_of(original, Step::Restore)?;
-        match operation::renamed_without_replacing(&folders.files, name_in_files, &parent, &name) {
+        match moved(
+            Name::in_directory(folders.files.as_fd(), name_in_files),
+            Name::in_directory(parent.as_fd(), &name),
+            Existing::Refused,
+        ) {
             Ok(()) => {}
-            Err(Errno::EXIST) => {
+            Err(error) if error.kind() == io::ErrorKind::AlreadyExists => {
                 return Err(Error::Occupied {
                     path: original.to_owned(),
                 });
@@ -874,10 +883,9 @@ fn member<'a>(path: &'a Path, folder: &Path) -> Result<&'a OsStr, Error> {
 }
 
 /// Writes `text` into `file`, whole and on the disk.
-fn written(mut file: &File, text: &str) -> Result<(), Errno> {
+fn written(mut file: &File, text: &str) -> Result<(), io::Error> {
     file.write_all(text.as_bytes())
         .and_then(|()| file.sync_all())
-        .map_err(|error| Errno::from_io_error(&error).unwrap_or(Errno::IO))
 }
 
 /// The folder `path` is in, open, and its name there.
@@ -950,6 +958,9 @@ mod tests {
         let path = format!("/proc/self/fd/{}", std::os::fd::AsRawFd::as_raw_fd(&file));
         let read_only = std::fs::File::open(path)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(written(&read_only, "[Trash Info]\n"), Err(Errno::BADF));
+        assert_eq!(
+            written(&read_only, "[Trash Info]\n").map_err(|error| error.raw_os_error()),
+            Err(Some(Errno::BADF.raw_os_error()))
+        );
     }
 }

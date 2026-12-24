@@ -13,6 +13,7 @@ use atomos_hotplug::service::Service;
 use atomos_init::peripherals::State;
 use atomos_init::peripherals::bus::Bus;
 use atomos_init::peripherals::drivers::Families;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use common::{COMPOSITE, HUB, KEYBOARD, LYING, LYING_HUB, Machine, STICK};
 
@@ -531,7 +532,12 @@ fn what_was_there_at_the_lock_is_known_by_all_it_is_not_by_its_mark() {
             .expect("its place")
             .path();
         if renamed {
-            std::fs::rename(&device, kept.join("anything")).expect("renamed");
+            moved(
+                Name::path(&device),
+                Name::path(&kept.join("anything")),
+                Existing::Replaced,
+            )
+            .expect("renamed");
         }
         if let Some(identity) = identity {
             std::fs::write(device.join("identity"), identity).expect("another identity");

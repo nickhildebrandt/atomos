@@ -37,7 +37,8 @@ atomos-frametrace = { workspace = true }
 # route of its jobs, what each said, the summary.
 atomos-output = { workspace = true }
 # A process group ended, the run's own signals taken, the orphans reaped,
-# the parent's end heard, the mask of permissions fixed: the calls beneath
+# the parent's end heard, the mask of permissions fixed, a file replaced
+# and a name moved the one way (§5d rule 52): the calls beneath
 # atomos-syscall, so that the driver builds while atomos-syscall does not
 # (decisions 0059 and 0200).
 atomos-syscall-process = { workspace = true }

@@ -12,6 +12,7 @@ use std::path::{Path, PathBuf};
 
 use atomos_cache::usage::{Reference, Usage};
 use atomos_cache::{Error, Store};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// A key the store accepts: hexadecimal, and long enough to split.
 const KEY: &str = "cb16c6423edf29077462d490c231880887a7fcc5e0bfe62d7575d11d98af744e";
@@ -633,17 +634,16 @@ fn a_broken_download_another_writer_has_replaced_since_it_was_read_is_left_whole
             // The other writer's whole entry renamed over the broken one,
             // while this read holds the broken one open.
             writer.put(KEY_OF_A_DOWNLOAD, A_DOWNLOAD).expect("written");
-            fs::rename(
-                other
-                    .path()
-                    .join(&KEY_OF_A_DOWNLOAD[..2])
-                    .join(&KEY_OF_A_DOWNLOAD[2..]),
-                workspace
-                    .path()
-                    .join(&KEY_OF_A_DOWNLOAD[..2])
-                    .join(&KEY_OF_A_DOWNLOAD[2..]),
-            )
-            .expect("renamed into place");
+            let from = other
+                .path()
+                .join(&KEY_OF_A_DOWNLOAD[..2])
+                .join(&KEY_OF_A_DOWNLOAD[2..]);
+            let to = workspace
+                .path()
+                .join(&KEY_OF_A_DOWNLOAD[..2])
+                .join(&KEY_OF_A_DOWNLOAD[2..]);
+            moved(Name::path(&from), Name::path(&to), Existing::Replaced)
+                .expect("renamed into place");
             false
         })
         .expect("read");

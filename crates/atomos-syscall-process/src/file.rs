@@ -1,0 +1,339 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// `openat2`'s interface follows rustix 1.1.6's `fs::openat2` by Dan Gohman
+// and the rustix contributors, under the Apache License 2.0
+// (ATTRIBUTION.md).
+
+//! The calls a file's replacement makes in a directory: a file opened or
+//! made, a directory made, a name linked or taken away, a file system told
+//! or synced (decision 0200, its amendment of 2026-12-24). The replacement
+//! makes them here ([`crate::replacement`]), and so does atomos-syscall's
+//! `fs`, which hands them on through its own types: each call is made here,
+//! and only here.
+//!
+//! Each names a directory by an [`At`] -- an open descriptor, borrowed for
+//! the call, or the working directory -- and takes the kernel's own flags
+//! and mode, as the manual page names them. A file opened beneath a
+//! directory through no symbolic link is [`openat2`]'s, which
+//! atomos-syscall's `fs::openat2` makes with its typed flag sets, and which
+//! the CI's driver makes to read and write each file it mends beneath the
+//! repository's root ([`OpenHow::READ_BENEATH`], [`OpenHow::WRITE_BENEATH`],
+//! decision 0200).
+
+use std::ffi::CStr;
+use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
+
+use crate::{Errno, raw};
+
+/// Where a path that does not start at the root is looked up.
+#[derive(Debug, Clone, Copy)]
+pub enum At<'a> {
+    /// The process's working directory (`AT_FDCWD`).
+    WorkingDirectory,
+    /// An open directory, borrowed for the call.
+    Directory(BorrowedFd<'a>),
+}
+
+impl At<'_> {
+    /// The number the call is handed: the descriptor, valid while it is
+    /// borrowed, or `AT_FDCWD`.
+    fn raw(self) -> RawFd {
+        match self {
+            Self::WorkingDirectory => libc::AT_FDCWD,
+            Self::Directory(directory) => directory.as_raw_fd(),
+        }
+    }
+}
+
+/// `openat(2)`: the file at `path` opened, or made, as `flags` say, with
+/// `mode` less the umask where it is made.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn openat(directory: At<'_>, path: &CStr, flags: u32, mode: u32) -> Result<OwnedFd, Errno> {
+    raw::file::openat(directory.raw(), path, flags, mode)
+}
+
+/// `mkdirat(2)`: a directory made, with `mode` less the umask.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn mkdirat(directory: At<'_>, path: &CStr, mode: u32) -> Result<(), Errno> {
+    raw::file::mkdirat(directory.raw(), path, mode)
+}
+
+/// How [`openat2`] opens, the kernel's `struct open_how`: its `O_*` flags,
+/// the mode a file it makes is given, and its `RESOLVE_*` flags, each as
+/// the C library's bits, in the widths the C library gives them.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub struct OpenHow {
+    /// `O_*`: how the file is opened.
+    pub flags: u32,
+    /// The permission bits of a file `O_CREAT` makes.
+    pub mode: u32,
+    /// `RESOLVE_*`: how the path is walked.
+    pub resolve: u64,
+}
+
+/// How a path is walked beneath a directory alone and through no symbolic
+/// link: no name of the path, the file's own included, may be a link or a
+/// link of `/proc`, and none may lead above the directory.
+const BENEATH: u64 =
+    libc::RESOLVE_BENEATH | libc::RESOLVE_NO_SYMLINKS | libc::RESOLVE_NO_MAGICLINKS;
+
+impl OpenHow {
+    /// A file there already, for reading, reached beneath the directory
+    /// alone and through no symbolic link (`RESOLVE_BENEATH`,
+    /// `RESOLVE_NO_SYMLINKS`, `RESOLVE_NO_MAGICLINKS`); closed when the
+    /// process executes a program, and never a controlling terminal.
+    pub const READ_BENEATH: Self = Self {
+        flags: (libc::O_RDONLY | libc::O_CLOEXEC | libc::O_NOCTTY).cast_unsigned(),
+        mode: 0,
+        resolve: BENEATH,
+    };
+
+    /// A file there already, cut to nothing for writing, reached as
+    /// [`OpenHow::READ_BENEATH`] reaches it.
+    pub const WRITE_BENEATH: Self = Self {
+        flags: (libc::O_WRONLY | libc::O_TRUNC | libc::O_CLOEXEC | libc::O_NOCTTY).cast_unsigned(),
+        mode: 0,
+        resolve: BENEATH,
+    };
+}
+
+/// `openat2(2)`: `path` opened in `directory` as `how` says.
+///
+/// # Errors
+///
+/// What the kernel answered: `ELOOP` for a symbolic link on a path walked
+/// with `RESOLVE_NO_SYMLINKS`, `EXDEV` for one that leads above the
+/// directory with `RESOLVE_BENEATH`.
+pub fn openat2(directory: At<'_>, path: &CStr, how: OpenHow) -> Result<OwnedFd, Errno> {
+    raw::file::openat2(
+        directory.raw(),
+        path,
+        &[u64::from(how.flags), u64::from(how.mode), how.resolve],
+    )
+}
+
+/// `linkat(2)`: a second name of the file at `from`, as `flags` say.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::EXIST`] where `to` is taken.
+pub fn linkat(
+    from_directory: At<'_>,
+    from: &CStr,
+    to_directory: At<'_>,
+    to: &CStr,
+    flags: u32,
+) -> Result<(), Errno> {
+    raw::file::linkat(from_directory.raw(), from, to_directory.raw(), to, flags)
+}
+
+/// `unlinkat(2)`: a name taken away, a directory's where `flags` hold
+/// `AT_REMOVEDIR`.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn unlinkat(directory: At<'_>, path: &CStr, flags: u32) -> Result<(), Errno> {
+    raw::file::unlinkat(directory.raw(), path, flags)
+}
+
+/// `renameat2(2)`: a name moved, as `flags` say -- the replacement's and
+/// the move's alone ([`crate::replacement`]).
+pub(crate) fn renameat2(
+    from_directory: At<'_>,
+    from: &CStr,
+    to_directory: At<'_>,
+    to: &CStr,
+    flags: u32,
+) -> Result<(), Errno> {
+    raw::file::renameat2(from_directory.raw(), from, to_directory.raw(), to, flags)
+}
+
+/// `fstatfs(2)`: the file system an open file is on.
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
+    raw::file::fstatfs(file)
+}
+
+/// `syncfs(2)`: everything written to the file system an open file is on
+/// -- every file's data and every folder's names -- on its disk: one call
+/// for many files, where an `fsync(2)` each would wait for the disk once a
+/// file.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::IO`] where writing failed.
+pub fn syncfs(file: BorrowedFd<'_>) -> Result<(), Errno> {
+    raw::file::syncfs(file)
+}
+
+#[cfg(test)]
+mod tests {
+    use std::ffi::CString;
+    use std::io::{Read as _, Write as _};
+    use std::os::fd::AsFd as _;
+    use std::os::unix::ffi::OsStrExt as _;
+
+    use super::{
+        At, OpenHow, fstatfs, linkat, mkdirat, openat, openat2, renameat2, syncfs, unlinkat,
+    };
+    use crate::Errno;
+
+    /// The C string of `path`.
+    fn c(path: &std::path::Path) -> CString {
+        CString::new(path.as_os_str().as_bytes()).expect("no NUL")
+    }
+
+    /// Verifies: REQ-FILE-1's calls. Technique: state transition -- a
+    /// directory and a file made, a second name linked, moved, taken away,
+    /// in an open directory and by the working directory's absolute path.
+    /// Oracle: the file system read back by std, and the kernel's refusal
+    /// of a name that is taken.
+    #[test]
+    fn each_call_reaches_the_name_it_is_handed() {
+        let scratch = tempfile::tempdir().expect("a directory");
+        let directory = std::fs::File::open(scratch.path()).expect("opened");
+        let at = At::Directory(directory.as_fd());
+        mkdirat(at, c"inner", 0o700).expect("made");
+        assert!(scratch.path().join("inner").is_dir());
+        assert_eq!(mkdirat(at, c"inner", 0o700), Err(Errno::EXIST));
+        let made = openat(
+            At::WorkingDirectory,
+            &c(&scratch.path().join("file")),
+            (libc::O_CREAT | libc::O_EXCL | libc::O_WRONLY | libc::O_CLOEXEC).cast_unsigned(),
+            0o600,
+        )
+        .expect("made");
+        drop(made);
+        linkat(at, c"file", at, c"second", 0).expect("linked");
+        assert_eq!(linkat(at, c"file", at, c"second", 0), Err(Errno::EXIST));
+        renameat2(at, c"second", at, c"third", libc::RENAME_NOREPLACE).expect("moved");
+        assert_eq!(
+            renameat2(at, c"third", at, c"file", libc::RENAME_NOREPLACE),
+            Err(Errno::EXIST)
+        );
+        unlinkat(at, c"third", 0).expect("taken away");
+        unlinkat(at, c"inner", libc::AT_REMOVEDIR.cast_unsigned()).expect("taken away");
+        let mut names: Vec<_> = std::fs::read_dir(scratch.path())
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        names.sort();
+        assert_eq!(names, ["file"]);
+        assert_eq!(unlinkat(at, c"third", 0), Err(Errno::NOENT));
+        syncfs(directory.as_fd()).expect("synced");
+        assert!(fstatfs(directory.as_fd()).expect("told").f_bsize > 0);
+    }
+
+    #[test]
+    fn openat2_s_how_is_the_kernel_s_open_how() {
+        use std::mem::{offset_of, size_of};
+
+        use linux_raw_sys::general::open_how;
+        assert_eq!(size_of::<open_how>(), size_of::<[u64; 3]>());
+        assert_eq!(
+            [
+                offset_of!(open_how, flags),
+                offset_of!(open_how, mode),
+                offset_of!(open_how, resolve)
+            ],
+            [0, 8, 16]
+        );
+    }
+
+    /// The flags [`OpenHow::READ_BENEATH`] and [`OpenHow::WRITE_BENEATH`]
+    /// name, as the kernel's headers define them.
+    #[test]
+    fn reading_and_writing_beneath_is_the_kernel_s_flags_by_name() {
+        use linux_raw_sys::general as kernel;
+        let beneath = u64::from(
+            kernel::RESOLVE_BENEATH | kernel::RESOLVE_NO_SYMLINKS | kernel::RESOLVE_NO_MAGICLINKS,
+        );
+        assert_eq!(
+            OpenHow::READ_BENEATH,
+            OpenHow {
+                flags: kernel::O_RDONLY | kernel::O_CLOEXEC | kernel::O_NOCTTY,
+                mode: 0,
+                resolve: beneath,
+            }
+        );
+        assert_eq!(
+            OpenHow::WRITE_BENEATH,
+            OpenHow {
+                flags: kernel::O_WRONLY | kernel::O_TRUNC | kernel::O_CLOEXEC | kernel::O_NOCTTY,
+                mode: 0,
+                resolve: beneath,
+            }
+        );
+    }
+
+    /// Technique: equivalence partitioning over where the file stands to
+    /// the directory: beneath it, at a path through a linked directory,
+    /// itself a link, above it, not there; and the working directory.
+    /// Oracle: openat2(2) -- the file opened for reading and writing, and
+    /// every other one refused as the kernel refuses it, nothing written:
+    /// a path the kernel read otherwise than written, its NUL missing or
+    /// another before it, would open another file or none.
+    ///
+    /// Verifies: SC-1
+    #[test]
+    fn a_file_is_opened_beneath_the_directory_through_no_link() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path().join("root");
+        std::fs::create_dir_all(root.join("inner")).expect("made");
+        std::fs::write(root.join("inner/file"), "read").expect("written");
+        std::fs::write(directory.path().join("outside"), "kept").expect("written");
+        std::os::unix::fs::symlink(directory.path(), root.join("linked")).expect("linked");
+        std::os::unix::fs::symlink("../outside", root.join("file-link")).expect("linked");
+        let opened = std::fs::File::open(&root).expect("the root");
+        let open = |path: &str, how: OpenHow| {
+            openat2(
+                At::Directory(opened.as_fd()),
+                &CString::new(path).expect("no NUL"),
+                how,
+            )
+        };
+        let mut file =
+            std::fs::File::from(open("inner/file", OpenHow::READ_BENEATH).expect("beneath"));
+        let mut read = String::new();
+        file.read_to_string(&mut read).expect("read");
+        assert_eq!(read, "read");
+        let mut file =
+            std::fs::File::from(open("inner/file", OpenHow::WRITE_BENEATH).expect("beneath"));
+        file.write_all(b"written").expect("written");
+        assert_eq!(
+            std::fs::read_to_string(root.join("inner/file")).expect("read"),
+            "written"
+        );
+        for how in [OpenHow::READ_BENEATH, OpenHow::WRITE_BENEATH] {
+            for (path, refused) in [
+                ("linked/outside", Errno::LOOP),
+                ("file-link", Errno::LOOP),
+                ("../outside", Errno::XDEV),
+                ("inner/none", Errno::NOENT),
+            ] {
+                assert_eq!(open(path, how).map(drop), Err(refused), "{path}");
+            }
+        }
+        assert_eq!(
+            std::fs::read_to_string(directory.path().join("outside")).expect("read"),
+            "kept"
+        );
+        // The working directory where none is named: a path from it.
+        let absolute = CString::new(root.join("inner/file").display().to_string()).expect("no NUL");
+        let how = OpenHow {
+            resolve: 0,
+            ..OpenHow::READ_BENEATH
+        };
+        assert!(openat2(At::WorkingDirectory, &absolute, how).is_ok());
+    }
+}

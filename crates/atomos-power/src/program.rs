@@ -76,6 +76,7 @@ use atomos_syscall::time::{
     ClockId, Itimerspec, TimerfdClockId, TimerfdFlags, TimerfdTimerFlags, Timespec,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::critical::{self, Critical, Moment};
 use crate::interface::State;
@@ -368,16 +369,16 @@ fn remembered(file: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<
     }
 }
 
-/// `profile` kept at `file`: written beside it, made lasting, and renamed
-/// over it, the rename made lasting too -- so that a power cut leaves the
-/// one or the other, whole.
+/// `profile` kept at `file`, its content replaced whole and lasting
+/// ([`atomos_syscall_process::replacement::replace`]) -- so that a power cut leaves the one
+/// or the other, whole.
 fn remember(file: &Path, profile: Profile) -> Result<(), io::Error> {
-    let beside = file.with_extension("new");
-    let mut kept = File::create(&beside)?;
-    kept.write_all(format!("{}\n", profile.word()).as_bytes())?;
-    kept.sync_all()?;
-    std::fs::rename(&beside, file)?;
-    File::open(file.parent().unwrap_or(Path::new("/")))?.sync_all()
+    replace(
+        file,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut kept| kept.write_all(format!("{}\n", profile.word()).as_bytes()),
+    )
 }
 
 /// The supply `sysfs` says, every supply passed over said.

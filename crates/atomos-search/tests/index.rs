@@ -22,6 +22,7 @@ use atomos_search::names::{Identity, Kind, Names, ROOT};
 use atomos_search::store;
 use atomos_search::walk::{Walked, walk};
 use atomos_search_feed::client::Feed;
+use atomos_syscall_process::replacement::{self, Existing, Name};
 
 use common::{Relayed, opened};
 
@@ -47,6 +48,17 @@ fn found(index: &Index, typed: &str) -> Vec<String> {
         .into_iter()
         .map(|hit| String::from_utf8_lossy(&hit.path).into_owned())
         .collect()
+}
+
+/// `from` under `home` moved to `to`, a name nothing holds, as a person
+/// renames a file or a directory.
+fn moved(home: &Path, from: &str, to: &str) {
+    replacement::moved(
+        Name::path(&home.join(from)),
+        Name::path(&home.join(to)),
+        Existing::Refused,
+    )
+    .expect("renamed");
 }
 
 /// A home with each thing the index holds, leaves out or holds closed.
@@ -240,7 +252,7 @@ fn the_index_follows_names_made_renamed_and_removed() {
     fs::write(root.join("Na\u{ef}ve notes.md"), b"").expect("written");
     fs::create_dir_all(root.join("Projects/atlas")).expect("made");
     fs::write(root.join("Projects/atlas/map.svg"), b"").expect("written");
-    fs::rename(root.join("Documents/draft.txt"), root.join("final.txt")).expect("renamed");
+    moved(root, "Documents/draft.txt", "final.txt");
     fs::remove_file(root.join("seen.txt")).expect("removed");
     fs::create_dir(root.join(".git")).expect("made");
     let followed = index.follow(&mut relayed.feed).expect("followed");
@@ -295,14 +307,20 @@ fn names_made_removed_and_made_again_are_what_the_file_system_has_now() {
     fs::write(root.join("moved/inner"), b"").expect("written");
     fs::remove_file(root.join("moved/inner")).expect("removed");
     fs::write(root.join("moved/inner"), b"").expect("written");
-    fs::rename(root.join("moved"), root.join("there")).expect("renamed");
+    moved(root, "moved", "there");
     fs::write(root.join("x"), b"").expect("written");
-    fs::rename(root.join("x"), root.join("y")).expect("renamed");
+    moved(root, "x", "y");
     fs::write(root.join("x"), b"").expect("written");
     fs::write(root.join("t"), b"").expect("written");
-    fs::rename(root.join("t"), root.join("f")).expect("renamed");
+    moved(root, "t", "f");
     fs::write(root.join("t"), b"").expect("written");
-    fs::rename(root.join("t"), root.join("f")).expect("renamed");
+    // Over the one moved there before.
+    replacement::moved(
+        Name::path(&root.join("t")),
+        Name::path(&root.join("f")),
+        Existing::Replaced,
+    )
+    .expect("renamed");
     index.follow(&mut relayed.feed).expect("followed");
     assert_eq!(
         paths(index.names()),
@@ -321,10 +339,10 @@ fn a_directory_moved_before_it_was_walked_is_walked_where_it_went() {
     // Made, filled and moved; made, moved and made again.
     fs::create_dir(root.join("tmp")).expect("made");
     fs::write(root.join("tmp/kept"), b"").expect("written");
-    fs::rename(root.join("tmp"), root.join("final")).expect("renamed");
+    moved(root, "tmp", "final");
     fs::create_dir(root.join("a")).expect("made");
     fs::write(root.join("a/first"), b"").expect("written");
-    fs::rename(root.join("a"), root.join("b")).expect("renamed");
+    moved(root, "a", "b");
     fs::create_dir(root.join("a")).expect("made");
     fs::write(root.join("a/second"), b"").expect("written");
     index.follow(&mut relayed.feed).expect("followed");
@@ -345,7 +363,7 @@ fn a_directory_whose_path_leads_elsewhere_keeps_what_it_held_until_its_move_is_t
     let mut relayed = Relayed::new(&[&root.join("outer/inner")]);
     let mut index = Index::new(Home::new(opened(root)), Names::new(), 1);
     index.rescan();
-    fs::rename(root.join("outer"), root.join("away")).expect("renamed");
+    moved(root, "outer", "away");
     fs::write(root.join("away/inner/new"), b"").expect("written");
     index.follow(&mut relayed.feed).expect("followed");
     // The name made in it is held; what it held is kept.
@@ -408,7 +426,7 @@ fn a_cache_tag_written_after_it_was_made_closes_its_directory_at_the_next_follow
     fs::write(root.join("late/CACHEDIR.TAG"), CACHE_SIGNATURE).expect("signed");
     fs::remove_file(root.join("gone/CACHEDIR.TAG")).expect("removed");
     // Moved, and swapped for another, where no mark tells it.
-    fs::rename(root.join("hidden/inner"), root.join("hidden/elsewhere")).expect("renamed");
+    moved(root, "hidden/inner", "hidden/elsewhere");
     fs::remove_file(root.join("hidden/swapped/CACHEDIR.TAG")).expect("removed");
     fs::remove_dir(root.join("hidden/swapped")).expect("removed");
     fs::create_dir(root.join("hidden/swapped")).expect("made");

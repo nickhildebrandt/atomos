@@ -29,8 +29,10 @@ thiserror = { workspace = true }
 atomos-provider-simulator = { workspace = true }
 atomos-qemu = { workspace = true }
 # The packet sockets the interoperability measurement drives the client
-# over, on a real card, and the kernel's randomness it draws from.
+# over, on a real card.
 atomos-syscall = { workspace = true }
+# The kernel's randomness the measurement draws from.
+atomos-syscall-process = { workspace = true }
 # How long a test waits before it fails, and a directory deeper than a
 # socket's address holds: the harness's (§7).
 atomos-testkit = { workspace = true }

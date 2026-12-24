@@ -1172,20 +1172,14 @@ impl Document {
         if self.imp().reads.get() != reads {
             return Ok(());
         }
-        let draft = self.draft_file();
-        draft
-            .replace_contents_future(
-                contents.into_bytes(),
-                None,
-                false,
-                gio::FileCreateFlags::PRIVATE | gio::FileCreateFlags::REPLACE_DESTINATION,
-            )
+        let path = self.draft_path();
+        crate::worker::replaced_privately(path.clone(), contents.into_bytes())
             .await
-            .map_err(|(_, error)| error)?;
+            .map_err(crate::worker::gio_error)?;
         if self.imp().discards.get() == discards {
             self.emit_by_name::<()>("draft-written", &[]);
         } else {
-            deleted(&draft).await;
+            deleted(&gio::File::for_path(path)).await;
         }
         Ok(())
     }
@@ -1651,6 +1645,5 @@ pub(crate) async fn private_directory(directory: &Path) -> Result<(), glib::Erro
         std::fs::set_permissions(&directory, std::fs::Permissions::from_mode(0o700))
     })
     .await;
-    crate::worker::joined(made)
-        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &atomos_error::said(&error)))
+    crate::worker::joined(made).map_err(crate::worker::gio_error)
 }

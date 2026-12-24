@@ -26,6 +26,7 @@
 mod imp;
 
 use std::cell::Cell;
+use std::io::Write as _;
 use std::rc::Rc;
 use std::time::Duration;
 
@@ -38,6 +39,7 @@ use atomos_clocks_model::stopwatch::{LIMIT, Named};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 use atomos_label_colour::Colour;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use crate::clock::Clock;
 use crate::selection::Selection;
@@ -550,16 +552,29 @@ impl StopwatchFace {
 /// How long [`StopwatchFace::flush`] waits for a write under way to end.
 const FLUSH_WAIT: Duration = Duration::from_secs(2);
 
-/// Writes `bytes` to `file`, its directory made first: on a worker
-/// thread as the stopwatches change, on the main thread as the
+/// Writes `bytes` to `file` whole, its directory made first, readable by
+/// the person alone: a reader finds the old stopwatches or the new, and
+/// the new survive a power cut once this returns ([`replace`]). On a
+/// worker thread as the stopwatches change, on the main thread as the
 /// application ends.
 fn stored(file: &gio::File, bytes: &glib::Bytes) -> Result<(), glib::Error> {
-    file.parent()
-        .map_or(Ok(()), |parent| directory(&parent))
+    let Some(path) = file.path() else {
+        return Err(glib::Error::new(
+            gio::IOErrorEnum::NotSupported,
+            "the stopwatches' file has no path",
+        ));
+    };
+    path.parent()
+        .map_or(Ok(()), std::fs::create_dir_all)
         .and_then(|()| {
-            file.replace_contents(bytes, None, false, files::FLAGS, gio::Cancellable::NONE)
-                .map(drop)
+            replace(
+                &path,
+                Attributes::mode(0o600),
+                Existing::Replaced,
+                |mut written| written.write_all(bytes),
+            )
         })
+        .map_err(|error| glib::Error::new(gio::IOErrorEnum::Failed, &atomos_error::said(&error)))
 }
 
 /// What the worker thread that wrote the stopwatches returned; its panic
@@ -575,17 +590,57 @@ fn joined(
     })
 }
 
-/// Makes a directory and those above it, where it is not there yet.
-fn directory(directory: &gio::File) -> Result<(), glib::Error> {
-    match directory.make_directory_with_parents(gio::Cancellable::NONE) {
-        Err(error) if !error.matches(gio::IOErrorEnum::Exists) => Err(error),
-        _ => Ok(()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
-    use super::joined;
+    use std::os::unix::fs::PermissionsExt as _;
+
+    use super::{joined, stored};
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-3 for the stopwatches' file.
+    /// Technique: equivalence partitioning -- the file made, replaced, its
+    /// directory's place taken by a file, a file without a path. Oracle:
+    /// specification -- made with its directory and replaced whole, the
+    /// person's alone; the two refusals a failed write that says why.
+    #[test]
+    fn the_stopwatches_file_is_replaced_whole_and_private() {
+        let scratch = tempfile::TempDir::new()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let path = scratch.path().join("atomos-clocks").join("stopwatches");
+        let file = gio::File::for_path(&path);
+        for contents in [&b"first"[..], b"second, longer than the first"] {
+            stored(&file, &glib::Bytes::from(contents))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let read = std::fs::read(&path)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(read, contents);
+            let mode = std::fs::metadata(&path)
+                .map_or(0, |metadata| metadata.permissions().mode() & 0o7777);
+            assert_eq!(mode, 0o600, "the person's alone");
+        }
+        let in_the_way = scratch.path().join("in-the-way");
+        std::fs::write(&in_the_way, b"")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let blocked = stored(
+            &gio::File::for_path(in_the_way.join("stopwatches")),
+            &glib::Bytes::from(&b"x"[..]),
+        );
+        assert!(
+            blocked.as_ref().is_err_and(
+                |error| error.matches(gio::IOErrorEnum::Failed) && !error.message().is_empty()
+            ),
+            "{blocked:?}"
+        );
+        let pathless = stored(
+            &gio::File::for_uri("resource:///stopwatches"),
+            &glib::Bytes::from(&b"x"[..]),
+        );
+        assert!(
+            pathless
+                .as_ref()
+                .is_err_and(|error| error.matches(gio::IOErrorEnum::NotSupported)),
+            "{pathless:?}"
+        );
+    }
 
     #[test]
     fn a_writer_that_panicked_is_a_failed_write() {

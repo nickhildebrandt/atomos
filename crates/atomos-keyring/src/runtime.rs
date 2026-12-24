@@ -11,10 +11,10 @@
 //! while the vault holds it.
 
 use std::io::Write as _;
-use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_secret::SecretBox;
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::{Runtime, RuntimeKey, Vault};
 
 /// The runtime vault's file, in its directory on the pool.
@@ -215,31 +215,22 @@ impl Kept {
     }
 }
 
-/// Writes `runtime` to `path` so that the file is whole or the old one: to a
-/// file beside it, onto the disk, then over it, and the directory onto the
-/// disk too. Root's alone.
+/// Writes `runtime` to `path` so that the file is whole or the old one, and
+/// on the disk before this answers ([`atomos_syscall_process::replacement::replace`]). Root's
+/// alone.
 fn write(path: &Path, runtime: &Runtime) -> Result<(), Failure> {
     let written = runtime.written().map_err(|source| Failure::Vault {
         path: path.to_owned(),
         source,
     })?;
-    let fresh = path.with_extension("new");
-    let failed = |source| Failure::File {
+    replace(
+        path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(written.as_bytes()),
+    )
+    .map_err(|source| Failure::File {
         path: path.to_owned(),
         source,
-    };
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .mode(0o600)
-        .open(&fresh)
-        .map_err(failed)?;
-    file.write_all(written.as_bytes()).map_err(failed)?;
-    file.sync_all().map_err(failed)?;
-    std::fs::rename(&fresh, path).map_err(failed)?;
-    let directory = path.parent().unwrap_or(Path::new("."));
-    std::fs::File::open(directory)
-        .and_then(|directory| directory.sync_all())
-        .map_err(failed)
+    })
 }

@@ -41,6 +41,8 @@ use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
+use atomos_syscall_process::replacement::{Existing, Name, moved};
+
 use crate::process::Program;
 
 /// The longest the archive may take to send one file: a package of the
@@ -321,7 +323,8 @@ impl Served {
                 ),
             });
         }
-        std::fs::rename(&arriving, &kept).map_err(|error| gateway(&kept, &error))?;
+        moved(Name::path(&arriving), Name::path(&kept), Existing::Replaced)
+            .map_err(|error| gateway(&kept, &error))?;
         self.counted.fetched.fetch_add(1, Ordering::Relaxed);
         Ok(())
     }
@@ -856,6 +859,31 @@ mod tests {
             "{}",
             atomos_error::said(&refused)
         );
+    }
+
+    #[test]
+    fn a_copy_that_cannot_take_its_place_is_not_served() {
+        // Technique: fault injection, a directory not empty standing where
+        // the fetched copy is to be kept, which no move of a file replaces
+        // (EISDIR). Oracle: the module's rule, a copy not kept is not
+        // served; RFC 9110's 502 for a gateway, its why naming the place;
+        // the directory left as it was.
+        let (origin, _) = archive();
+        let store = tempfile::tempdir().expect("a directory");
+        let standing = store.path().join("deb.debian.org/debian/pool/a.deb");
+        std::fs::create_dir_all(standing.join("held")).expect("a directory in its place");
+        let served = Archive::served_from(store.path(), move |address| {
+            address.replace("deb.debian.org", &origin)
+        })
+        .expect("served");
+        let answered = asked(
+            &mut connected(&served),
+            "GET http://deb.debian.org/debian/pool/a.deb HTTP/1.1\r\n\r\n",
+        );
+        assert_eq!(answered.status, "HTTP/1.1 502 Bad Gateway");
+        let why = String::from_utf8_lossy(&answered.body);
+        assert!(why.contains("debian/pool/a.deb"), "{why}");
+        assert!(standing.join("held").is_dir());
     }
 
     /// A client that takes `left` bytes and is gone after them.

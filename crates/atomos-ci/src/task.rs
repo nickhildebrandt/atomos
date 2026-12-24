@@ -81,7 +81,7 @@ use std::sync::atomic::{AtomicBool, AtomicI32, Ordering};
 use std::time::{Duration, SystemTime};
 
 use atomos_output::{Output, Summary};
-use atomos_syscall_process::fs::OpenHow;
+use atomos_syscall_process::file::{At, OpenHow};
 
 use crate::deadline::{self, Bounds};
 use crate::history::{self, Places};
@@ -682,7 +682,7 @@ fn beneath(
 ) -> Result<std::fs::File, std::io::Error> {
     use std::os::fd::AsFd as _;
     let path = std::ffi::CString::new(path)?;
-    atomos_syscall_process::fs::openat2(Some(directory.as_fd()), &path, how)
+    atomos_syscall_process::file::openat2(At::Directory(directory.as_fd()), &path, how)
         .map(std::fs::File::from)
         .map_err(std::io::Error::from)
 }

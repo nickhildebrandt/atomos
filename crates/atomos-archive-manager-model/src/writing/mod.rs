@@ -5,14 +5,16 @@
 //! "Save As", `src/fr-archive-libarchive.c`'s `_fr_archive_libarchive_save`).
 //!
 //! An archive is never changed in place. The new one is written beside it,
-//! in the same folder, flushed to the disk and then renamed over it, with
-//! the old one's permission bits: a failure, a full disk or Stop leaves the
-//! old archive as it was. Upstream wrote beside it too, but renamed the new
-//! one over the old even where the old could not be read through, so that a
-//! damaged archive lost the entries after the damage (its
-//! `_fr_archive_libarchive_save` committed before it looked at the read's
-//! result), and gave the new one the default permission bits, so that a
-//! private archive became readable by everyone.
+//! in the same folder -- unnamed, where the file system has such files --,
+//! given the old one's permission bits, synced, and only then given its
+//! name, the folder synced after ([`Replacement`]): a failure, a full disk,
+//! Stop or a killed process leaves the old archive as it was, and a power
+//! loss the old one or the new one whole. Upstream wrote beside it too, but
+//! renamed the new one over the old even where the old could not be read
+//! through, so that a damaged archive lost the entries after the damage
+//! (its `_fr_archive_libarchive_save` committed before it looked at the
+//! read's result), and gave the new one the default permission bits, so
+//! that a private archive became readable by everyone.
 //!
 //! Between two ZIP archives, an entry kept is copied as it is stored,
 //! without decompressing and compressing it again; a tar archive is read
@@ -22,11 +24,12 @@ mod sink;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fs::{self, File};
-use std::io::{self, BufReader};
+use std::io::BufReader;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
 use atomos_archive::zip::{Error as ZipError, Writer as ZipWriter};
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement, directory_of};
 
 use crate::codec::Level;
 use crate::control::Control;
@@ -36,10 +39,15 @@ use crate::format::{Container, Format};
 use crate::naming;
 use crate::path::EntryPath;
 use crate::reading::{self, Archive, Stoppable, damaged};
-use crate::register::{self, Partial, Register};
+use crate::register::{self, Partial};
 use crate::sources::{Addition, AdditionKind};
 use crate::time::Clock;
 use sink::{Holder, Meta, Payload, Sink, writer_error};
+
+/// The permission bits of an archive made anew, and of one whose old
+/// archive's bits cannot be read: its owner's alone, as the files it holds
+/// may be.
+const NEW_ARCHIVE_MODE: u32 = 0o600;
 
 /// Makes a new archive of `format` at `target` holding `additions`,
 /// replacing what is there.
@@ -69,23 +77,23 @@ pub fn create(
         else {
             return Err(Error::SingleFile { format });
         };
-        let (file, temporary) = beside(target, control)?;
-        sink::compressed(
-            addition,
-            *size,
-            format.compression,
-            level,
-            file,
-            target,
-            control,
-        )?;
-        return settle(temporary, target, None);
+        return written(target, NEW_ARCHIVE_MODE, control, |file| {
+            sink::compressed(
+                addition,
+                *size,
+                format.compression,
+                level,
+                file,
+                target,
+                control,
+            )
+        });
     };
-    let (file, temporary) = beside(target, control)?;
-    let mut sink = sink::sink(holder, level, file, target, clock, control)?;
-    put_additions(sink.as_mut(), additions)?;
-    sink.finish()?;
-    settle(temporary, target, None)
+    written(target, NEW_ARCHIVE_MODE, control, |file| {
+        let mut sink = sink::sink(holder, level, file, target, clock, control)?;
+        put_additions(sink.as_mut(), additions)?;
+        sink.finish()
+    })
 }
 
 /// Adds `additions` to `archive`, each replacing an entry of its name.
@@ -232,7 +240,8 @@ pub fn convert(
 
 /// Writes a new archive of `format` at `target` from `archive`'s entries
 /// that `keep` names -- each under the name it returns -- and then
-/// `additions`, and renames it over what is at `target`.
+/// `additions`, with `archive`'s permission bits, and puts it in place of
+/// what is at `target`.
 ///
 /// # Errors
 ///
@@ -278,22 +287,21 @@ fn rewrite(
         .map(|(entry, _)| entry.size.unwrap_or(0))
         .fold(0, u64::saturating_add);
     control.begin(kept_size.saturating_add(added_size(additions)));
-    let (file, temporary) = beside(target, control)?;
-    if archive.format.container == Container::Zip && holder == Holder::Zip {
-        copy_zip(
-            archive, file, target, level, &kept, additions, clock, control,
-        )?;
-    } else {
-        let mut sink = sink::sink(holder, level, file, target, clock, control)?;
-        let relinked = copy_entries(archive, sink.as_mut(), &kept, additions, clock, control)?;
-        put_additions(sink.as_mut(), additions)?;
-        relink(sink.as_mut(), &relinked)?;
-        sink.finish()?;
-    }
-    let mode = fs::metadata(&archive.path)
-        .ok()
-        .map(|metadata| metadata.permissions());
-    settle(temporary, target, mode)
+    let mode =
+        fs::metadata(&archive.path).map_or(NEW_ARCHIVE_MODE, |metadata| metadata.mode() & 0o7777);
+    written(target, mode, control, |file| {
+        if archive.format.container == Container::Zip && holder == Holder::Zip {
+            copy_zip(
+                archive, file, target, level, &kept, additions, clock, control,
+            )
+        } else {
+            let mut sink = sink::sink(holder, level, file, target, clock, control)?;
+            let relinked = copy_entries(archive, sink.as_mut(), &kept, additions, clock, control)?;
+            put_additions(sink.as_mut(), additions)?;
+            relink(sink.as_mut(), &relinked)?;
+            sink.finish()
+        }
+    })
 }
 
 /// Copies the kept entries of a ZIP archive into a new one as they are
@@ -307,7 +315,7 @@ fn rewrite(
 )]
 fn copy_zip(
     archive: &Archive,
-    file: File,
+    file: &File,
     target: &Path,
     level: Level,
     kept: &[(&Entry, EntryPath)],
@@ -534,115 +542,86 @@ fn added_size(additions: &[Addition]) -> u64 {
         .fold(0, u64::saturating_add)
 }
 
-/// A new file beside `target`, in its folder, removed again unless it is
-/// renamed over it; its folder recorded in the control's register first
-/// ([`crate::register`]), so that a later start removes it where this process
-/// is killed before.
-fn beside<'a>(target: &Path, control: &'a Control) -> Result<(File, Beside<'a>), Error> {
-    // A name without a folder is in the current one: the empty path
-    // tempfile makes its file under.
-    let folder = target.parent().unwrap_or(target);
+/// A new archive at `target`, given `mode`, written by `write` beside it
+/// ([`beside`]) and put in place once whole. Where it is not -- `write` or
+/// the commit failed, or Stop -- and the replacement could not remove what
+/// it wrote under a name of its own, the register's mark is kept for the next
+/// start to sweep.
+fn written(
+    target: &Path,
+    mode: u32,
+    control: &Control,
+    write: impl FnOnce(&File) -> Result<(), Error>,
+) -> Result<(), Error> {
+    let (replacement, folder, prefix) = beside(target, mode, control)?;
+    let result =
+        write(replacement.file()).and_then(|()| replacement.commit().map_err(writer_error(target)));
+    if result.is_err()
+        && let Some(register) = control.register()
+        && left(folder, &prefix)
+    {
+        register.keep();
+    }
+    result
+}
+
+/// The new archive's replacement of what is at `target`, given `mode`,
+/// with its folder and the prefix of a name of its own: the folder
+/// recorded in the control's register first ([`crate::register`]), so that
+/// where the file system gives the file a name -- one of the mark's
+/// token's ([`Partial::Archive`]) -- a later start removes what a process
+/// killed before the commit left.
+fn beside<'a>(
+    target: &'a Path,
+    mode: u32,
+    control: &Control,
+) -> Result<(Replacement, &'a Path, String), Error> {
+    let folder = directory_of(target);
     let token = control
         .register()
         .and_then(|register| register.marked(folder).ok())
         .unwrap_or_else(register::unrecorded);
-    let temporary = tempfile::Builder::new()
-        .prefix(&Partial::Archive.prefix(&token))
-        .suffix(register::SUFFIX)
-        .tempfile_in(folder)
-        .map_err(|source| Error::Write {
-            path: target.to_owned(),
-            source,
-        })?;
-    let (file, path) = temporary.into_parts();
-    Ok((
-        file,
-        Beside {
-            path: Some(path),
-            register: control.register(),
-        },
-    ))
+    let prefix = Partial::Archive.prefix(&token);
+    let replacement = Replacement::beside_with_prefix(
+        target,
+        Attributes::mode(mode),
+        Existing::Replaced,
+        &prefix,
+    )
+    .map_err(writer_error(target))?;
+    Ok((replacement, folder, prefix))
 }
 
-/// The new archive's file beside its target while it is written: removed
-/// when dropped unless it was renamed over the target, and where it
-/// cannot be, its mark kept for the next start to sweep.
-struct Beside<'a> {
-    /// The file's path, until it is renamed.
-    path: Option<tempfile::TempPath>,
-    /// The register its folder is recorded in.
-    register: Option<&'a Register>,
-}
-
-impl Beside<'_> {
-    /// The file's path.
-    fn path(&self) -> &Path {
-        self.path.as_deref().unwrap_or(Path::new(""))
-    }
-}
-
-impl Drop for Beside<'_> {
-    fn drop(&mut self) {
-        if let Some(path) = self.path.take()
-            && path.close().is_err()
-            && let Some(register) = self.register
-        {
-            register.keep();
-        }
-    }
-}
-
-/// Renames the written archive over `target`, with `permissions` where an
-/// old archive had them, and has the folder's own record of the new name
-/// written to the disk, so that a power loss after it leaves the new
-/// archive, not the old or none.
-fn settle(
-    mut temporary: Beside<'_>,
-    target: &Path,
-    permissions: Option<fs::Permissions>,
-) -> Result<(), Error> {
-    let unwritable = writer_error(target);
-    if let Some(permissions) = permissions {
-        fs::set_permissions(temporary.path(), permissions).map_err(&unwritable)?;
-    }
-    let path = temporary
-        .path
-        .take()
-        .ok_or(io::Error::from(io::ErrorKind::NotFound))
-        .map_err(&unwritable)?;
-    // A file that cannot be renamed goes back, to be removed as it goes.
-    path.persist(target).map_err(|error| {
-        temporary.path = Some(error.path);
-        unwritable(error.error)
-    })?;
-    synced_folder(target).map_err(unwritable)
-}
-
-/// Has the folder `path` is in write its entries to the disk: what a rename
-/// in it changed.
-fn synced_folder(path: &Path) -> Result<(), io::Error> {
-    let folder = match path.parent() {
-        Some(folder) if !folder.as_os_str().is_empty() => folder,
-        _ => Path::new("."),
-    };
-    File::open(folder)?.sync_all()
+/// Whether `folder` holds a name beginning `prefix`: what a replacement
+/// could not remove.
+fn left(folder: &Path, prefix: &str) -> bool {
+    fs::read_dir(folder)
+        .into_iter()
+        .flatten()
+        .flatten()
+        .any(|entry| {
+            entry
+                .file_name()
+                .as_encoded_bytes()
+                .starts_with(prefix.as_bytes())
+        })
 }
 
 #[cfg(test)]
 mod tests {
     use std::fs::{self, File};
-    use std::io::{self, Read};
+    use std::io::{self, Read, Write as _};
     use std::path::Path;
 
     use atomos_archive::zip;
 
-    use super::sink::{self, Holder, Meta};
-    use super::{beside, copy_failed, relink, settle, synced_folder};
+    use super::sink::{self, Holder, Meta, writer_error};
+    use super::{beside, copy_failed, relink, written};
     use crate::codec::Level;
     use crate::control::{Control, Limits};
     use crate::error::Error;
     use crate::path::EntryPath;
-    use crate::register::{self, Partial, Register, SUFFIX};
+    use crate::register::{Partial, Register};
     use crate::sources::{Addition, AdditionKind};
     use crate::time::Utc;
 
@@ -670,7 +649,7 @@ mod tests {
         let file =
             File::create(&target).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let control = Control::new();
-        let mut zip = sink::sink(Holder::Zip, Level::Fast, file, &target, &Utc, &control)
+        let mut zip = sink::sink(Holder::Zip, Level::Fast, &file, &target, &Utc, &control)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let meta = Meta {
             mode: 0o644,
@@ -741,86 +720,97 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FILE-4; the port's item 24
+    /// (`docs/desktop/ports/file-roller.md`). Technique: state transition
+    /// -- a new archive's replacement made, its holder ended without
+    /// committing it, the next start's sweep; a write that fails where a
+    /// file of the replacement's own name stays, and one that leaves none.
+    /// Oracle: specification -- the folder is in the holder's mark before
+    /// the file is made, a file under the archive prefix of the mark's
+    /// token is swept, the mark is kept exactly where such a file stays,
+    /// and the replacement committed is the target.
     #[test]
     fn a_new_archive_s_folder_is_recorded_before_its_file_is_made() {
         let folder =
             tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let register = folder.path().join("register");
-        let control = Control::new().recorded_in(Register::at(&register));
+        let marks = folder.path().join("register");
+        let control = Control::new().recorded_in(Register::at(&marks));
         let target = folder.path().join("new.tar");
-        let (file, partial) = beside(&target, &control)
+        let (replacement, in_folder, prefix) = beside(&target, 0o640, &control)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        drop(file);
-        let token = fs::read_dir(&register)
+        assert_eq!(in_folder, folder.path());
+        let token = fs::read_dir(&marks)
             .into_iter()
             .flatten()
             .flatten()
             .map(|entry| entry.file_name().to_string_lossy().into_owned())
             .next()
             .unwrap_or_else(|| panic!("no mark"));
+        assert_eq!(prefix, Partial::Archive.prefix(&token));
         let mut listed = vec![0];
         listed.extend_from_slice(folder.path().as_os_str().as_encoded_bytes());
         listed.push(0);
-        assert_eq!(fs::read(register.join(&token)).ok(), Some(listed));
-        let name = partial
-            .path()
-            .file_name()
-            .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-        assert!(
-            name.starts_with(&Partial::Archive.prefix(&token)) && name.ends_with(SUFFIX),
-            "{name}"
-        );
-        let written = partial.path().to_path_buf();
-        settle(partial, &target, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(target.is_file());
-        assert!(!written.exists());
-        // With no register, or one that cannot be written, the file is made
-        // under a token no sweep takes.
-        for control in [
-            Control::new(),
-            Control::new().recorded_in(Register::at(&target)),
-        ] {
-            let (_, partial) = beside(&target, &control)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let name = partial
-                .path()
-                .file_name()
-                .map_or_else(String::new, |name| name.to_string_lossy().into_owned());
-            assert!(
-                name.starts_with(&Partial::Archive.prefix(&register::unrecorded())),
-                "{name}"
+        assert_eq!(fs::read(marks.join(&token)).ok(), Some(listed));
+        // What a writer killed before its commit leaves under a name of the
+        // replacement's own, the next start removes.
+        let left = folder.path().join(format!("{prefix}0123456789abcdef"));
+        fs::write(&left, b"half").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        drop(replacement);
+        if let Some(register) = control.register() {
+            register.keep();
+        }
+        drop(control);
+        assert_eq!(Register::at(&marks).swept().ok(), Some(vec![left]));
+        // A write that fails: the mark kept where a file of the
+        // replacement's own name stays -- one it could not remove -- and
+        // gone with its holder where none does.
+        for stays in [true, false] {
+            let control = Control::new().recorded_in(Register::at(&marks));
+            let mut stayed = None;
+            let failed = written(&target, 0o640, &control, |_| {
+                if stays {
+                    let token = fs::read_dir(&marks)
+                        .into_iter()
+                        .flatten()
+                        .flatten()
+                        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+                        .next()
+                        .unwrap_or_default();
+                    let path = folder.path().join(format!(
+                        "{}fedcba9876543210",
+                        Partial::Archive.prefix(&token)
+                    ));
+                    fs::write(&path, b"half")
+                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                    stayed = Some(path);
+                }
+                Err(Error::Cancelled)
+            });
+            assert!(matches!(failed, Err(Error::Cancelled)), "{failed:?}");
+            drop(control);
+            assert_eq!(
+                Register::at(&marks).swept().ok(),
+                Some(stayed.into_iter().collect::<Vec<_>>())
             );
+            assert_eq!(fs::read_dir(&marks).map(Iterator::count).ok(), Some(0));
         }
-        // One that cannot be removed as it goes keeps its mark for the next
-        // start; one renamed is gone from beside its target.
-        let register = Register::at(folder.path().join("kept"));
-        let kept = Control::new().recorded_in(register);
-        let shut = folder.path().join("shut");
-        fs::create_dir(&shut).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let (_, partial) = beside(&shut.join("new.tar"), &kept)
+        // With no register, or one that cannot be written -- a file where its
+        // folder would be --, the replacement is made under a token no sweep
+        // takes, and commits all the same.
+        let no_folder = folder.path().join("notes.txt");
+        fs::write(&no_folder, b"").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        for (control, contents) in [
+            (Control::new(), b"first"),
+            (
+                Control::new().recorded_in(Register::at(&no_folder)),
+                b"again",
+            ),
+        ] {
+            written(&target, 0o640, &control, |mut file| {
+                file.write_all(contents).map_err(writer_error(&target))
+            })
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let left = partial.path().to_path_buf();
-        let permitted = |mode| {
-            use std::os::unix::fs::PermissionsExt;
-            fs::set_permissions(&shut, fs::Permissions::from_mode(mode))
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        };
-        permitted(0o555);
-        drop(partial);
-        permitted(0o755);
-        assert!(left.exists());
-        drop(kept);
-        assert_eq!(
-            Register::at(folder.path().join("kept")).swept().ok(),
-            Some(vec![left])
-        );
-        // A name without a folder is synced in the current one, the root in
-        // itself, and a folder that is not there cannot be.
-        for synced in ["new.tar", "/"] {
-            synced_folder(Path::new(synced))
-                .unwrap_or_else(|error| panic!("{synced}: {}", atomos_error::said(&error)));
+            assert_eq!(fs::read(&target).ok(), Some(contents.to_vec()));
         }
-        assert!(synced_folder(&folder.path().join("absent/new.tar")).is_err());
     }
 }

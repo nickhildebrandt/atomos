@@ -8,14 +8,15 @@
 //! `gw.manifest.json`, `gw.cdx.json`. The files a build
 //! replaces are somebody's last working ones: truncating them before the build
 //! has succeeded would leave nothing at all when it fails. So each is written
-//! as `<file>.partial` in the same directory -- the same filesystem, so the
-//! rename is atomic -- and all of them are put in place at the end, or removed
-//! if the build did not finish.
+//! beside it, in the same directory, where nothing reads it
+//! ([`Replacement`]), and all of them are put in place at the end, each
+//! whole and on the disk, or gone if the build did not finish.
 
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error};
 use atomos_config::schema::Config;
+use atomos_syscall_process::replacement::{Attributes, Existing, Replacement};
 
 /// What the name of the manifest that proves a build's version ends with,
 /// beside its UKI: `gw.update-manifest`, as `gw.efi` is the UKI's.
@@ -155,22 +156,50 @@ impl Named {
 }
 
 /// Files written beside where they go, and put there together once the build
-/// is whole.
+/// is whole: what is not put there goes when this is dropped -- a build that
+/// did not finish leaves nothing half-written behind.
 #[derive(Debug, Default)]
 pub(crate) struct Placing {
     /// Each file as it is being written, and where it goes.
-    pending: Vec<(PathBuf, PathBuf)>,
+    pending: Vec<(Replacement, PathBuf)>,
     /// What an earlier build put where this one puts nothing, taken away
     /// once this one's files are in place.
     gone: Vec<PathBuf>,
 }
 
 impl Placing {
-    /// A new file that will go to `target`.
+    /// A new file that will go to `target`, readable by all as every file a
+    /// build writes. Where the file system has no unnamed file, it is
+    /// written under a name of its own beginning [`staging`]'s, and what a
+    /// build of the same file that did not finish left so -- hundreds of
+    /// megabytes, perhaps -- is removed first.
     pub(crate) fn begin(&mut self, target: &Path) -> Result<std::fs::File, Error> {
-        let partial = partial(target);
-        let file = made_new(&partial)?;
-        self.pending.push((partial, target.to_path_buf()));
+        let writing = || format!("cannot write {}", target.display());
+        let prefix = staging(target);
+        if let Ok(entries) =
+            std::fs::read_dir(atomos_syscall_process::replacement::directory_of(target))
+        {
+            for entry in entries.flatten() {
+                if left_by(&prefix, entry.file_name().as_encoded_bytes()) {
+                    let left = entry.path();
+                    std::fs::remove_file(&left).with_context(|| {
+                        format!(
+                            "cannot remove {}, which a build that did not finish left",
+                            left.display()
+                        )
+                    })?;
+                }
+            }
+        }
+        let replacement = Replacement::beside_with_prefix(
+            target,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            &prefix,
+        )
+        .with_context(writing)?;
+        let file = replacement.file().try_clone().with_context(writing)?;
+        self.pending.push((replacement, target.to_path_buf()));
         Ok(file)
     }
 
@@ -179,7 +208,7 @@ impl Placing {
         use std::io::Write as _;
         let mut file = self.begin(target)?;
         file.write_all(contents)
-            .with_context(|| format!("cannot write {}", partial(target).display()))
+            .with_context(|| format!("cannot write {}", target.display()))
     }
 
     /// A file an earlier build may have left at `target`, which this one
@@ -191,25 +220,17 @@ impl Placing {
 
     /// Put every file in place, in the order they were begun: each on the
     /// disk before it has its name, so that a crash after a rename cannot leave
-    /// a file of the right name and no content where the last working one was.
-    /// Then what is to be absent is taken away.
-    pub(crate) fn place(mut self) -> Result<(), Error> {
-        let pending = std::mem::take(&mut self.pending);
-        for (index, (partial, target)) in pending.iter().enumerate() {
-            let placed = std::fs::File::open(partial)
-                .and_then(|file| file.sync_all())
-                .and_then(|()| std::fs::rename(partial, target));
-            if let Err(error) = placed {
-                // Hundreds of megabytes nobody asked for, beside files that
-                // were not replaced.
-                for (partial, _) in &pending[index..] {
-                    let _ = std::fs::remove_file(partial);
-                }
-                return Err(error)
-                    .with_context(|| format!("putting {} in place", target.display()));
-            }
+    /// a file of the right name and no content where the last working one was
+    /// ([`Replacement::commit`]). Where one cannot be, those not yet in place
+    /// go -- hundreds of megabytes nobody asked for, beside files that were
+    /// not replaced. Then what is to be absent is taken away.
+    pub(crate) fn place(self) -> Result<(), Error> {
+        for (replacement, target) in self.pending {
+            replacement
+                .commit()
+                .with_context(|| format!("putting {} in place", target.display()))?;
         }
-        for gone in std::mem::take(&mut self.gone) {
+        for gone in self.gone {
             if let Err(error) = std::fs::remove_file(&gone)
                 && error.kind() != std::io::ErrorKind::NotFound
             {
@@ -225,13 +246,25 @@ impl Placing {
     }
 }
 
-impl Drop for Placing {
-    /// A build that did not finish leaves nothing half-written behind.
-    fn drop(&mut self) {
-        for (partial, _) in &self.pending {
-            let _ = std::fs::remove_file(partial);
-        }
-    }
+/// Whether `name` is one a replacement under `prefix` gives its file:
+/// the prefix, then the 16 hexadecimal digits of its 64 random bits.
+fn left_by(prefix: &str, name: &[u8]) -> bool {
+    name.strip_prefix(prefix.as_bytes()).is_some_and(|digits| {
+        digits.len() == 16
+            && digits
+                .iter()
+                .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(digit))
+    })
+}
+
+/// How the name `target` is written under begins where the file system
+/// has no unnamed file: hidden, and its own name's, so that only a build of
+/// the same file takes away what one before left.
+fn staging(target: &Path) -> String {
+    format!(
+        ".{}.partial-",
+        target.file_name().unwrap_or_default().to_string_lossy()
+    )
 }
 
 /// The files of a build being opened as the engine asks for them.
@@ -248,33 +281,6 @@ impl atomos_engine::outputs::Outputs for Opening<'_> {
             .map_err(std::io::Error::other)?;
         Ok(Box::new(file))
     }
-}
-
-/// Where a file is written before it has its name.
-fn partial(path: &Path) -> PathBuf {
-    let mut name = path.file_name().unwrap_or_default().to_os_string();
-    name.push(".partial");
-    path.with_file_name(name)
-}
-
-/// A file made new at `path`.
-///
-/// Whatever has that name is the leftover of a build that did not finish --
-/// or a link put there to have this written through it, which is why the name
-/// is cleared and then made new rather than opened.
-fn made_new(path: &Path) -> Result<std::fs::File, Error> {
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot remove {}", path.display()));
-        }
-    }
-    std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .with_context(|| format!("cannot write {}", path.display()))
 }
 
 #[cfg(test)]
@@ -438,16 +444,22 @@ mod tests {
             .expect("written");
         std::fs::create_dir_all(directory.join("blocked/inside")).expect("made meanwhile");
         assert!(placing.place().is_err());
-        assert!(!directory.join("blocked.partial").exists());
+        assert_eq!(
+            std::fs::read_dir(directory).expect("listed").count(),
+            3,
+            "nothing but the two placed and the directory in the way"
+        );
 
         // A link where the file goes is replaced, not written through.
         let elsewhere = directory.join("elsewhere");
         std::fs::write(&elsewhere, b"somebody's").expect("written");
-        std::os::unix::fs::symlink(&elsewhere, directory.join("gw.efi.partial")).expect("a link");
+        std::fs::remove_file(&image).expect("removed");
+        std::os::unix::fs::symlink(&elsewhere, &image).expect("a link");
         let mut placing = Placing::default();
         placing.write(&image, b"newer").expect("written");
         placing.place().expect("placed");
         assert_eq!(std::fs::read(&elsewhere).expect("there"), b"somebody's");
+        assert_eq!(std::fs::read(&image).expect("there"), b"newer");
 
         // What an earlier build left where this one writes nothing: there
         // while the build does not finish, gone once it does -- there or
@@ -513,6 +525,54 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-FILE-4 for a build's files. Technique: state
+    /// transition -- a build killed on a file system without unnamed files
+    /// left its file under a name of its own; the next build of that file
+    /// begins. Oracle: specification -- what it left is gone, another
+    /// file's and a name of another form stay; one that cannot be taken
+    /// away is said.
+    #[test]
+    fn what_a_killed_build_left_of_a_file_goes_when_the_next_begins_it() {
+        let temporary = tempfile::Builder::new()
+            .prefix("atomos-leftover-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let directory = temporary.path();
+        let image = directory.join("gw.efi");
+        let left = directory.join(format!("{}0123456789abcdef", super::staging(&image)));
+        let others = [
+            directory.join(format!(
+                "{}0123456789abcdef",
+                super::staging(&directory.join("gw.root.raw"))
+            )),
+            directory.join("gw.efi.partial"),
+            // Another target's, whose name begins as this one's prefix,
+            // and digits no replacement writes.
+            directory.join(format!("{}0123456789abcdef-x", super::staging(&image))),
+            directory.join(format!("{}0123456789ABCDEF", super::staging(&image))),
+        ];
+        for path in others.iter().chain([&left]) {
+            std::fs::write(path, b"half").expect("written");
+        }
+        let mut placing = Placing::default();
+        placing.write(&image, b"an image").expect("written");
+        assert!(!left.exists());
+        for other in &others {
+            assert!(other.exists(), "{}", other.display());
+        }
+        placing.place().expect("placed");
+        assert_eq!(std::fs::read(&image).expect("there"), b"an image");
+        std::fs::create_dir_all(left.join("inside")).expect("a directory in its place");
+        let said = format!(
+            "{:#}",
+            Placing::default().write(&image, b"x").expect_err("refused")
+        );
+        assert!(
+            said.starts_with(&format!("cannot remove {}", left.display())),
+            "{said}"
+        );
+    }
+
     #[test]
     fn a_file_that_cannot_be_begun_says_why() {
         let temporary = tempfile::Builder::new()
@@ -520,30 +580,12 @@ mod tests {
             .tempdir()
             .expect("a directory of the test's own");
         let directory = temporary.path();
-        std::fs::create_dir_all(directory.join("gw.efi.partial")).expect("made");
         let mut placing = Placing::default();
-        // Where its partial file goes, a directory nobody should have made.
-        let said = format!(
-            "{:#}",
-            placing
-                .begin(&directory.join("gw.efi"))
-                .expect_err("refused")
-        );
-        assert!(
-            said.starts_with(&format!(
-                "cannot remove {}",
-                directory.join("gw.efi.partial").display()
-            )),
-            "{said}"
-        );
-        // And in a directory that is not there.
+        // In a directory that is not there.
         let nowhere = directory.join("nowhere/gw.efi");
         let said = format!("{:#}", placing.write(&nowhere, b"x").expect_err("refused"));
         assert!(
-            said.starts_with(&format!(
-                "cannot write {}",
-                directory.join("nowhere/gw.efi.partial").display()
-            )),
+            said.starts_with(&format!("cannot write {}", nowhere.display())),
             "{said}"
         );
     }

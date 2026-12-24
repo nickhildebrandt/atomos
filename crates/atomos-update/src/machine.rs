@@ -21,6 +21,7 @@
 //! that slot's two partitions and no other device -- the disk's table
 //! least of all, which no update changes.
 
+use std::io::Write as _;
 use std::os::unix::fs::FileExt as _;
 use std::path::{Path, PathBuf};
 
@@ -28,6 +29,7 @@ use atomos_image::disk::{self, Slot};
 use atomos_image::gpt;
 use atomos_image::sector;
 use atomos_ledger::anchor::{self, Anchor, First, Reading};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 use atomos_vault::administrator::{Administrator, Day, PublicKey};
 
 use crate::floor::{Lost, Proven};
@@ -401,10 +403,14 @@ impl Machine {
             _ => {}
         }
         let read = atomos_hardware::inventory::Inventory::of(&self.root, processor)?;
-        let next = at.with_extension("next");
-        let written =
-            std::fs::write(&next, read.lines()).and_then(|()| std::fs::rename(&next, &at));
-        written.map_err(|source| Error::Write { path: at, source })?;
+        let lines = read.lines();
+        replace(
+            &at,
+            Attributes::mode(0o644),
+            Existing::Replaced,
+            |mut file| file.write_all(lines.as_bytes()),
+        )
+        .map_err(|source| Error::Write { path: at, source })?;
         Ok(read)
     }
 

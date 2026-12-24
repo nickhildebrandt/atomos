@@ -373,6 +373,7 @@ mod tests {
     use std::os::fd::OwnedFd;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
@@ -459,9 +460,10 @@ mod tests {
         assert_eq!(crate::io::read(&fanotify, &mut buffer), Err(Errno::AGAIN));
         std::fs::write(directory.path().join("made"), b"").expect("made");
         std::fs::create_dir(directory.path().join("inner")).expect("made");
-        std::fs::rename(
-            directory.path().join("made"),
-            directory.path().join("renamed"),
+        moved(
+            Name::path(&directory.path().join("made")),
+            Name::path(&directory.path().join("renamed")),
+            Existing::Refused,
         )
         .expect("renamed");
         std::fs::remove_file(directory.path().join("renamed")).expect("removed");

@@ -34,6 +34,7 @@ use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use gstreamer::prelude::PluginFeatureExtManual as _;
 
 use super::capture::{Image, LIBVPX, discovered, draws_on};
@@ -347,7 +348,8 @@ fn encoder_by_machine() {
         let (container, codecs, chosen) = expected();
         let written = recorded(&window, &videos);
         let aside = kept.join(name);
-        std::fs::rename(&written, &aside).unwrap_or_else(|error| panic!("{}", said(&error)));
+        moved(Name::path(&written), Name::path(&aside), Existing::Replaced)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
         (container, codecs, chosen, aside)
     };
     let ranks = |codec| -> Vec<(gstreamer::ElementFactory, gstreamer::Rank)> {

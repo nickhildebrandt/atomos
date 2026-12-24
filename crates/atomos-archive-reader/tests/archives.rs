@@ -464,13 +464,14 @@ fn an_archive_written_names_no_owner_whoever_writes_it() {
 fn a_changed_archive_keeps_its_permission_bits() {
     let root = scratch();
     let path = project_archive(root.path(), ".zip");
-    fs::set_permissions(&path, fs::Permissions::from_mode(0o600))
+    // Bits no new archive has, so that only the old one's can give them.
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o640))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let archive = opened(&path);
     let positions = archive.listing.contents(&[entry_path("project/big.bin")]);
     writing::delete(&archive, &positions, Level::Normal, &Utc, &Control::new())
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(common::mode(&path), 0o600);
+    assert_eq!(common::mode(&path), 0o640);
 }
 
 #[test]
@@ -481,15 +482,24 @@ fn a_damaged_archive_is_left_as_it_was_when_a_change_fails() {
     let archive = opened(&path);
     let cut = &whole[..whole.len() / 2];
     fs::write(&path, cut).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let names = || {
+        let mut names: Vec<_> = fs::read_dir(root.path())
+            .unwrap_or_else(|error| panic!("{}", said(&error)))
+            .map(|child| {
+                child
+                    .unwrap_or_else(|error| panic!("{}", said(&error)))
+                    .file_name()
+            })
+            .collect();
+        names.sort();
+        names
+    };
+    let before = names();
     let result = writing::delete(&archive, &[1], Level::Normal, &Utc, &Control::new());
     assert!(matches!(result, Err(Error::Damaged { .. })), "{result:?}");
     assert_eq!(fs::read(&path).ok().as_deref(), Some(cut));
-    let leftovers: Vec<_> = fs::read_dir(root.path())
-        .unwrap_or_else(|error| panic!("{}", said(&error)))
-        .filter_map(Result::ok)
-        .filter(|child| child.file_name().to_string_lossy().ends_with(".partial"))
-        .collect();
-    assert!(leftovers.is_empty(), "{leftovers:?}");
+    // The folder holds what it held, and nothing the failed change began.
+    assert_eq!(names(), before);
 }
 
 #[test]

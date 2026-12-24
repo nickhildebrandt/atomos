@@ -44,6 +44,7 @@ use atomos_engine::upstream::{self, Asked, Unfetched};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 use atomos_oci::digest::{Digest, verified};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// The packages the oracles ask, a name a line, beneath the workspace.
 pub(crate) const PACKAGES: &str = "ci/oracles/packages";
@@ -250,7 +251,10 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     }
     let partial = laid.with_extension("partial");
     written(&tree, &partial)?;
-    std::fs::rename(&partial, &laid).map_err(file("moving into place", &partial))?;
+    // Another run that laid the same list meanwhile left the same tree:
+    // an empty name is taken, a laid one refuses the move.
+    moved(Name::path(&partial), Name::path(&laid), Existing::Replaced)
+        .map_err(file("moving into place", &partial))?;
     Ok(laid)
 }
 

@@ -72,6 +72,9 @@ atomos-files-thumbnailer = { workspace = true }
 # and its writer's end opened without waiting (`O_NONBLOCK`, which the
 # standard library does not name).
 atomos-syscall = { workspace = true }
+# A file a test moves as a person would, by the one move
+# (atomos_syscall_process::replacement::moved).
+atomos-syscall-process = { workspace = true }
 # How long a test waits for the main loop (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The folders a test browses, made and removed with it.

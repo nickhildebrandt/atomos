@@ -75,6 +75,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_syscall::fs::inotify::WatchFlags;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{made, until};
     use crate::timeout::Timeout;
@@ -146,10 +147,16 @@ mod tests {
         creator.join().expect("ended").expect("created");
         let aside = at.join("aside");
         std::fs::write(&aside, "x").expect("written aside");
-        let moved = at.join("moved");
-        let destination = moved.clone();
-        let renaming = std::thread::spawn(move || std::fs::rename(aside, destination));
-        assert!(made(&moved, Timeout::Answer.duration()));
+        let arrived = at.join("moved");
+        let destination = arrived.clone();
+        let renaming = std::thread::spawn(move || {
+            moved(
+                Name::path(&aside),
+                Name::path(&destination),
+                Existing::Replaced,
+            )
+        });
+        assert!(made(&arrived, Timeout::Answer.duration()));
         renaming.join().expect("ended").expect("moved in");
         assert!(!made(&at.join("never"), Duration::ZERO));
     }

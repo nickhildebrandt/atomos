@@ -42,6 +42,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Mutex, PoisonError};
 
 use atomos_syscall_process::locked::Locked;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// What [`Store::create`] found.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -341,7 +342,11 @@ impl Store for Directory {
             return Ok(Swapped::Stale(found));
         }
         let staged = self.staged(head)?;
-        fs::rename(&staged, self.root.join(HEAD))?;
+        moved(
+            Name::path(&staged),
+            Name::path(&self.root.join(HEAD)),
+            Existing::Replaced,
+        )?;
         synced(&self.root)?;
         Ok(Swapped::Moved)
     }

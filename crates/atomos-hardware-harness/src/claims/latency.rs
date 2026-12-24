@@ -87,7 +87,12 @@ pub const fn claim(device: Device) -> &'static str {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(device: Device, machine: &Machine, settings: &Settings) -> Record {
-    randomised(device, machine, settings, atomos_syscall::random::fill)
+    randomised(
+        device,
+        machine,
+        settings,
+        atomos_syscall_process::random::fill,
+    )
 }
 
 /// The claim asked of the machine, its phases drawn from `fill`.
@@ -963,7 +968,7 @@ mod tests {
     proptest! {
         #[test]
         fn every_phase_lies_within_a_refresh(samples in 0_u32..64) {
-            let (drawn, refused) = phases(samples, atomos_syscall::random::fill);
+            let (drawn, refused) = phases(samples, atomos_syscall_process::random::fill);
             prop_assert_eq!(refused, None);
             prop_assert_eq!(drawn.len(), samples as usize);
             prop_assert!(drawn.iter().all(|phase| *phase < PHASE_SPAN));

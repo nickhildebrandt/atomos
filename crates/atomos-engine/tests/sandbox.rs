@@ -18,6 +18,7 @@ use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -1973,7 +1974,12 @@ fn replace_this_program() {
     let program = std::env::current_exe().expect("this program's path");
     let another = program.with_extension("another");
     atomos_testkit::executable::write(&another, ANOTHER_PROGRAM, 0o755);
-    std::fs::rename(&another, &program).expect("another program in this one's place");
+    moved(
+        Name::path(&another),
+        Name::path(&program),
+        Existing::Replaced,
+    )
+    .expect("another program in this one's place");
 }
 
 /// A sandbox whose program is replaced on disk once its outermost part runs
@@ -2512,7 +2518,12 @@ fn taken_away_whoever_owns_it(work: &Path) {
         panic!("one sandbox, one directory");
     };
     let left = work.join("left");
-    std::fs::rename(kept.join("root/base"), &left).expect("the tree out of its sandbox");
+    moved(
+        Name::path(&kept.join("root/base")),
+        Name::path(&left),
+        Existing::Replaced,
+    )
+    .expect("the tree out of its sandbox");
     drop(sandbox);
     let closed = left.join("overlay/work");
     std::fs::create_dir_all(closed.join("inside")).expect("a directory");

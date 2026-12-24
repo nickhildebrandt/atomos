@@ -108,6 +108,25 @@ method	std::fs::File::lock_shared	crates/atomos-syscall-process/src/locked.rs	ev
 method	std::fs::File::try_lock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
 method	std::fs::File::try_lock_shared	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is taken through atomos_syscall_process::locked::Locked, let go by name on drop (§5d rule 42)
 method	std::fs::File::unlock	crates/atomos-syscall-process/src/locked.rs	everywhere	a lock is let go by atomos_syscall_process::locked::Locked's drop (§5d rule 42)
+# A file's content is replaced through
+# atomos_syscall_process::replacement::replace, the one way: written unnamed
+# in its directory, given the mode and owner its caller states, synced --
+# by itself, or with its batch by one syncfs -- and only then named, the
+# directory synced after: old or new, whole, at every point a writer can
+# stop (CONTRIBUTING.md §5d rule 52). A name is moved by the same module's
+# moved, whose one fallback for a file system without RENAME_NOREPLACE is
+# said and tested there. std's rename and C's renames say nothing of
+# either, and tempfile's persist syncs neither. The one call of renameat2
+# is atomos-syscall-process's, beneath atomos-syscall, which the CI's driver
+# links too (decision 0200).
+method	std::fs::rename	-	everywhere	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	libc::rename	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	libc::renameat	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	libc::renameat2	crates/atomos-syscall-process/src/raw/file.rs	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52); its one call is atomos-syscall-process's
+method	tempfile::NamedTempFile::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	tempfile::NamedTempFile::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	tempfile::TempPath::persist	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
+method	tempfile::TempPath::persist_noclobber	-	where-depended	a file's content is replaced by atomos_syscall_process::replacement::replace, the one way, synced before it is named, and a name moved by its moved (§5d rule 52)
 # §6b, the command line speaks one way: a handle to standard output or
 # standard error is taken only where a reason is written -- the output
 # crates, a daemon inside an image answering its unit, a channel handed

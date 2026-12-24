@@ -345,6 +345,7 @@ pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_output::Output;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{not_built_by_root, verified};
     use crate::reading;
@@ -453,7 +454,8 @@ pub(crate) mod tests {
         // Another file put at its name: what was opened is read.
         let other = at.join("other");
         std::fs::write(&other, b"MZ, other things").expect("written");
-        std::fs::rename(&other, &file).expect("put in its place");
+        // Over it: the file opened keeps no name.
+        moved(Name::path(&other), Name::path(&file), Existing::Replaced).expect("put in its place");
         assert_eq!(held.read().expect("as verified"), b"MZ, systemd-boot");
         // What was opened written to: refused.
         let held = super::Held::opened(&file).expect("opened");
@@ -504,7 +506,8 @@ pub(crate) mod tests {
         // what is read.
         let other = at.join("other.efi");
         std::fs::write(&other, b"MZ, another UKI").expect("written");
-        std::fs::rename(&other, &file).expect("put in its place");
+        // Over it: the UKI held keeps no name.
+        moved(Name::path(&other), Name::path(&file), Existing::Replaced).expect("put in its place");
         let signed = super::signed_by(
             (&held.0, &held.1),
             &at.join("keys/secure-boot-db.crt"),

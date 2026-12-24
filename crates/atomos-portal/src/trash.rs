@@ -40,16 +40,17 @@
 
 use std::ffi::OsStr;
 use std::io::Write as _;
-use std::os::fd::{AsRawFd as _, OwnedFd};
+use std::os::fd::{AsFd as _, AsRawFd as _, OwnedFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::fs::DirBuilderExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_syscall::fs::{
-    Access, AtFlags, CWD, Mode, OFlags, RenameFlags, ResolveFlags, Stat, accessat, fcntl_getfl,
-    fstat, mkdirat, openat, openat2, renameat_with, statat, unlinkat,
+    Access, AtFlags, CWD, Mode, OFlags, ResolveFlags, Stat, accessat, fcntl_getfl, fstat, mkdirat,
+    openat, openat2, statat, unlinkat,
 };
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::replacement::{self, Existing, Name};
 
 use crate::caller::App;
 
@@ -183,19 +184,17 @@ pub fn trashed(file: Option<&OwnedFd>, app: &App, data: &Path) -> Result<String,
         std::fs::File::from(written)
             .write_all(record.as_bytes())
             .map_err(unmoved)?;
-        match renameat_with(
-            &directory,
-            name,
-            &files,
-            candidate.as_str(),
-            RenameFlags::NOREPLACE,
+        match replacement::moved(
+            Name::in_directory(directory.as_fd(), &name),
+            Name::in_directory(files.as_fd(), candidate.as_str()),
+            Existing::Refused,
         ) {
             Ok(()) => return Ok(candidate),
             // A file of that name without a record: another name.
-            Err(Errno::EXIST) => {
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
                 let _ = unlinkat(&information, record_name.as_str(), AtFlags::empty());
             }
-            Err(error) => return Err(unmoved(error.into())),
+            Err(error) => return Err(unmoved(error)),
         }
     }
     Err(Error::Crowded(path))

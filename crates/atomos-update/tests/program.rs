@@ -11,6 +11,7 @@ mod common;
 use std::ffi::OsString;
 
 use atomos_image::disk;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_update::program::{Context, run_with};
 
@@ -278,22 +279,24 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
         answered(&context, &["floor", "raise"]),
         (0, "1\n".to_owned())
     );
-    std::fs::rename(
-        machine.path(&format!("efi/{}", disk::boot_image(renamed))),
-        machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi")),
-    )
-    .expect("counted");
+    // The UKI that runs renamed as systemd-boot counts a boot in it.
+    let counted = |existing| {
+        moved(
+            Name::path(&machine.path(&format!("efi/{}", disk::boot_image(renamed)))),
+            Name::path(&machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi"))),
+            existing,
+        )
+        .expect("counted");
+    };
+    counted(Existing::Refused);
     assert_eq!(ran(&context, &["floor", "held"]), 0, "on trial, unanchored");
     machine.floor_count(at);
     assert_eq!(ran(&context, &["floor", "held"]), 1, "on trial, anchored");
     // Proven, counted -- the file systemd-boot counts the boot in is the
     // one held to the manifest: held and raised.
     runs_as(&machine, renamed, Some(renamed));
-    std::fs::rename(
-        machine.path(&format!("efi/{}", disk::boot_image(renamed))),
-        machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi")),
-    )
-    .expect("counted");
+    // Over the UKI counted above, which the one laid again replaces.
+    counted(Existing::Replaced);
     machine.counted_in(Some(&format!("atomos_{renamed}+2-1.efi")));
     assert_eq!(ran(&context, &["floor", "held"]), 0);
     assert_eq!(
@@ -661,9 +664,10 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(ran(&context, &["trial"]), 0, "marked");
     assert_eq!(reason(&machine, Restart::Trial), None);
     // The new version's last try, the one before ranked below it.
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}.efi")),
-        linux(&format!("atomos_{RUNNING}+1.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Existing::Refused,
     )
     .expect("ranked");
     machine.write(&format!("efi/EFI/Linux/atomos_{NEWER}+0-3.efi"), b"MZ");
@@ -705,9 +709,10 @@ fn the_machine_is_started_again_on_trial_only_where_a_version_keeps_a_try() {
     assert_eq!(kept, 1, "a reason before that cannot be taken away");
     std::fs::remove_file(machine.path(RESTART).join(Restart::Written.file())).expect("taken away");
     // Its fallback boot, its one try counted: the machine stays.
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}+1.efi")),
-        linux(&format!("atomos_{RUNNING}+0-1.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
+        Existing::Refused,
     )
     .expect("counted");
     counted_in(&machine, &format!("atomos_{RUNNING}+0-1.efi"));
@@ -753,23 +758,26 @@ fn the_minimum_is_raised_marked_good_skipped_on_trial_and_failed_unsaid() {
     counted_in(&machine, &format!("atomos_{RUNNING}+2-1.efi"));
     assert_eq!(assessed(), 0, "good");
     // On trial, and marked bad.
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}.efi")),
-        linux(&format!("atomos_{RUNNING}+2-1.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
+        Existing::Replaced,
     )
     .expect("counted");
     assert_eq!(assessed(), 1, "indeterminate");
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}+2-1.efi")),
-        linux(&format!("atomos_{RUNNING}+0-1.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}+2-1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
+        Existing::Replaced,
     )
     .expect("marked bad");
     assert_eq!(assessed(), 1, "bad");
     // Under none of its names, a name with no count, and an unread
     // variable: not known, and failed.
-    std::fs::rename(
-        linux(&format!("atomos_{RUNNING}+0-1.efi")),
-        linux(&format!("atomos_{RUNNING}+1.efi")),
+    moved(
+        Name::path(&linux(&format!("atomos_{RUNNING}+0-1.efi"))),
+        Name::path(&linux(&format!("atomos_{RUNNING}+1.efi"))),
+        Existing::Replaced,
     )
     .expect("ranked below");
     assert_eq!(assessed(), 255, "renamed");
@@ -839,9 +847,10 @@ fn runs_as(machine: &Machine, version: &str, signed: Option<&str>) {
         let at = machine.path(&format!("efi/{}", disk::boot_manifest(version)));
         machine.proven_by(&manifest);
         if signed != version {
-            std::fs::rename(
-                machine.path(&format!("efi/{}", disk::boot_manifest(signed))),
-                at,
+            moved(
+                Name::path(&machine.path(&format!("efi/{}", disk::boot_manifest(signed)))),
+                Name::path(&at),
+                Existing::Refused,
             )
             .expect("renamed with it");
         }

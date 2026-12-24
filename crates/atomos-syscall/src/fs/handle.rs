@@ -75,6 +75,7 @@ mod tests {
     use std::mem::offset_of;
 
     use atomos_syscall_process::Errno;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::FileHandle;
     use crate::fs::{Mode, OFlags};
@@ -116,7 +117,7 @@ mod tests {
         assert_ne!(handle.bytes(), &[] as &[u8]);
         assert!(handle.bytes().len() <= FileHandle::LONGEST);
         let renamed = directory.path().join("renamed");
-        std::fs::rename(&first, &renamed).expect("renamed");
+        moved(Name::path(&first), Name::path(&renamed), Existing::Refused).expect("renamed");
         let (again, mount_again) = FileHandle::of(opened(&renamed)).expect("a handle");
         assert_eq!(again, handle);
         assert_eq!(mount_again, mount);

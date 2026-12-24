@@ -33,10 +33,10 @@
 //! change, and a file of an older form is refused at its first line that
 //! does not read. A file is read only where it is a regular file of at most
 //! [`LARGEST_FILE`] bytes -- a pipe or a device in its place would block the
-//! reader -- and written whole: into a new file beside it, which no file or
-//! link of the name may stand in for, readable by its owner alone and made
-//! durable, then renamed over it; a directory missing is made for its
-//! owner alone, and one that exists is left as it is.
+//! reader -- and written whole, readable by its owner alone and durable
+//! before it takes the name ([`atomos_syscall_process::replacement::replace`]); a directory
+//! missing is made for its owner alone, and one that exists is left as it
+//! is.
 //!
 //! Upstream wrote a variable as `name=value` in nine-digit scientific
 //! notation, which lost complex values, every digit past the fiftieth and
@@ -46,10 +46,11 @@
 
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
-use std::os::unix::fs::{DirBuilderExt, OpenOptionsExt};
+use std::os::unix::fs::DirBuilderExt;
 use std::path::{Path, PathBuf};
 
 use atomos_multiprecision::{Complex, Float, Rational};
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 use super::scope::MOST_FUNCTIONS;
 use super::view::View;
@@ -550,7 +551,26 @@ pub fn write_windows(path: &Path, windows: &[KeptWindow]) -> Result<(), Error> {
     let text = windows_text_within(windows, largest).ok_or_else(|| Error::TooLarge {
         path: path.to_owned(),
     })?;
-    write_atomically(path, &text)
+    let failed = |source: io::Error| Error::File {
+        path: path.to_owned(),
+        source,
+    };
+    let directory = path
+        .parent()
+        .filter(|directory| !directory.as_os_str().is_empty())
+        .unwrap_or(Path::new("."));
+    fs::DirBuilder::new()
+        .recursive(true)
+        .mode(0o700)
+        .create(directory)
+        .map_err(failed)?;
+    replace(
+        path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(text.as_bytes()),
+    )
+    .map_err(failed)
 }
 
 /// Holds windows to what a file of kept windows can say, so that no write
@@ -713,54 +733,6 @@ fn read_text(path: &Path) -> Result<Option<String>, Error> {
         });
     }
     Ok(Some(text))
-}
-
-/// Writes a file whole: a new file beside it, created anew for its owner
-/// alone -- a file or a link left at its name is removed first, never
-/// written through -- made durable, renamed over it; its directory made,
-/// for its owner alone, where it is missing.
-fn write_atomically(path: &Path, text: &str) -> Result<(), Error> {
-    let failed = |source: io::Error| Error::File {
-        path: path.to_owned(),
-        source,
-    };
-    let directory = path
-        .parent()
-        .filter(|directory| !directory.as_os_str().is_empty())
-        .unwrap_or(Path::new("."));
-    fs::DirBuilder::new()
-        .recursive(true)
-        .mode(0o700)
-        .create(directory)
-        .map_err(failed)?;
-    let name = path.file_name().unwrap_or_default().to_string_lossy();
-    let temporary = directory.join(format!(".{name}.{}.new", std::process::id()));
-    // What a run that ended before its rename left, or a link planted at
-    // the name: removed, the link itself and not what it names, so that
-    // the new file is created anew below, where no link is followed.
-    if let Err(source) = fs::remove_file(&temporary)
-        && source.kind() != io::ErrorKind::NotFound
-    {
-        return Err(failed(source));
-    }
-    let written = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(&temporary)
-        .and_then(|mut file| {
-            file.write_all(text.as_bytes())
-                .and_then(|()| file.sync_all())
-        })
-        .and_then(|()| fs::rename(&temporary, path));
-    if let Err(source) = written {
-        let _ = fs::remove_file(&temporary);
-        return Err(failed(source));
-    }
-    // The rename is durable once the directory that names the file is.
-    File::open(directory)
-        .and_then(|directory| directory.sync_all())
-        .map_err(failed)
 }
 
 #[cfg(test)]

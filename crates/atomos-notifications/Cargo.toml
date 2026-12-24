@@ -30,7 +30,9 @@ atomos-journal = { workspace = true }
 # Its names asked of the bus -- the specification's, GLib's and its own,
 # built from atomos's namespace -- each by construction (decision 0319).
 atomos-namespace = { workspace = true }
-# The stop signals, by the type the loop hands them in (decision 0200).
+# The stop signals, by the type the loop hands them in (decision 0200), and
+# the record's content replaced whole, the one way
+# (atomos_syscall_process::replacement::replace).
 atomos-syscall-process = { workspace = true }
 # The version GetServerInformation and --version say (decision 0068).
 atomos-version = { workspace = true }

@@ -19,28 +19,35 @@
 //! set-user-ID, set-group-ID or sticky bits, and always readable and
 //! writable by its owner.
 //!
-//! A file is written under a hidden name in the folder it goes to
-//! (`.atomos-extract-<token>-<n>.partial`, its folder recorded in the
-//! control's [`Register`] before) and takes its own name by a rename only
-//! once it is whole ([`Staged`], [`Batch`]): an extraction stopped, failed,
-//! killed or cut off by a full disk never leaves a truncated file under a
-//! name that looks complete, and a file it replaces stays until the new
-//! one takes its place -- the new file's data on the disk first, the
-//! folder's record of the rename after -- so that no moment holds neither,
-//! a power loss included. A link that replaces something is made the same
-//! way. The hidden name is in the file's own folder, not in a folder of its
-//! own, so that the rename never crosses into another file system.
+//! A file is written by atomos's one replacement
+//! ([`atomos_syscall_process::replacement`]) in the folder it goes to --
+//! unnamed where the file system has unnamed files, else under a hidden
+//! name of its own (`.atomos-extract-<token>-` and 16 hexadecimal digits,
+//! its folder recorded in the control's [`Register`] before) -- and takes its
+//! own name only once it is whole ([`Staged`], [`Batch`]): an extraction
+//! stopped, failed, killed or cut off by a full disk never leaves a
+//! truncated file under a name that looks complete, and a file it replaces
+//! stays until the new one takes its place -- the new file's data on the
+//! disk first, the folder's record of the name after -- so that no moment
+//! holds neither, a power loss included. A link that replaces something is
+//! made under a hidden name of the same form and moved over the name by the
+//! one move ([`moved`]). The new file is in the file's own folder, not in a
+//! folder of its own, so that its naming never crosses into another file
+//! system.
 
-use std::collections::{HashSet, VecDeque};
+use std::collections::{HashMap, VecDeque};
 use std::ffi::OsStr;
 use std::fs::File;
 use std::io;
-use std::os::fd::OwnedFd;
-use std::os::unix::ffi::OsStrExt;
+use std::os::fd::{AsFd, OwnedFd};
+use std::os::unix::ffi::{OsStrExt, OsStringExt as _};
 use std::path::{Path, PathBuf};
 
-use atomos_syscall::fs::{AtFlags, FileType, Mode, OFlags, RenameFlags, ResolveFlags, Timestamps};
+use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags, ResolveFlags, Timestamps};
 use atomos_syscall::time::Timespec;
+use atomos_syscall_process::replacement::{
+    self, Attributes, Name, Replacement, Synced, Uncommitted, moved,
+};
 
 use crate::error::Error;
 use crate::path::EntryPath;
@@ -60,41 +67,30 @@ const PERMISSIONS: u32 = 0o777;
 /// read and write it.
 const OWNER_FILE: u32 = 0o600;
 
-/// How many hidden names a file is tried under before the extraction
-/// gives up: each is the process's and new, so a second is already rare.
-const TRIES: u32 = 16;
-
-/// How many files a [`Batch`] holds before it gives them their names.
-const BATCH_FILES: usize = 256;
+/// How many files a [`Batch`] holds before it gives them their names: each
+/// holds two descriptors until then, its file's and its folder's, so that a
+/// batch holds a quarter of the 1024 a session gives a process
+/// (`RLIMIT_NOFILE`, systemd's default) at most.
+const BATCH_FILES: usize = 128;
 
 /// How many bytes a [`Batch`] holds before it gives its files their names:
 /// what one sync waits for at most, beyond one file larger.
 const BATCH_BYTES: u64 = 256 << 20;
 
-/// The magic number of a FUSE file system (statfs(2)), whose `syncfs(2)`
-/// does nothing unless its server says it can (`FUSE_SYNCFS`, virtiofs
-/// alone so far): each file's data is synced on its own there.
-const FUSE_SUPER_MAGIC: i64 = 0x6573_5546;
-
-/// A file being extracted under a hidden name in its folder: once whole,
-/// it is [added](Batch::add) to a batch, which gives it its own name;
-/// dropped before, it is removed.
+/// A file being extracted into its folder, unnamed or under a hidden name
+/// there: once whole, it is [added](Batch::add) to a batch, which gives it
+/// its own name; dropped before, it goes.
 #[derive(Debug)]
 pub struct Staged<'a> {
-    /// The file, open for writing.
+    /// The new file, before it takes its name.
+    replacement: Replacement,
+    /// Its descriptor, open for writing.
     file: File,
-    /// The folder it is in, opened before the file was made.
-    folder: OwnedFd,
-    /// Its hidden name.
-    hidden: Vec<u8>,
     /// Where it goes.
     path: EntryPath,
-    /// Whether it replaces what is at its name.
-    replace: bool,
-    /// Whether a batch has it.
-    handed: bool,
-    /// The register its folder is recorded in.
-    register: Option<&'a Register>,
+    /// Its folder, looked at for what the file left once the file is gone:
+    /// last, so that it is dropped after the file.
+    leftovers: Leftovers<'a>,
 }
 
 impl Staged<'_> {
@@ -104,20 +100,49 @@ impl Staged<'_> {
     }
 }
 
-impl Drop for Staged<'_> {
+/// A folder hidden names of a holder's are made in, and the register that
+/// records it: where one of those names stays once it should be gone -- one
+/// the file system would not remove -- the register's mark is kept for the
+/// next start to sweep.
+#[derive(Debug)]
+struct Leftovers<'a> {
+    /// The folder, opened before the file was made.
+    folder: OwnedFd,
+    /// How the hidden names begin.
+    prefix: String,
+    /// The register; none once a batch looks at the folder instead.
+    register: Option<&'a Register>,
+}
+
+impl Drop for Leftovers<'_> {
     fn drop(&mut self) {
-        if !self.handed && removed(&self.folder, &self.hidden).is_err() {
-            kept(self.register);
-        }
+        kept_where_left(Ok(&self.folder), &self.prefix, self.register);
     }
 }
 
-/// Keeps the mark of `register` for the next start to sweep: a hidden file
-/// it names could not be removed.
-fn kept(register: Option<&Register>) {
-    if let Some(register) = register {
+/// Keeps the mark of `register` for the next start to sweep where `folder`
+/// holds a hidden name beginning `prefix` -- one that could not be removed
+/// -- or cannot be opened or read to tell.
+fn kept_where_left(
+    folder: Result<&OwnedFd, &io::Error>,
+    prefix: &str,
+    register: Option<&Register>,
+) {
+    if let Some(register) = register
+        && folder.map_or(true, |folder| holds_name_of(folder, prefix))
+    {
         register.keep();
     }
+}
+
+/// Whether `folder` holds a name beginning `prefix`, or cannot be read to
+/// tell.
+fn holds_name_of(folder: &OwnedFd, prefix: &str) -> bool {
+    Dir::read_from(folder).map_or(true, |entries| {
+        entries
+            .flatten()
+            .any(|entry| entry.file_name().to_bytes().starts_with(prefix.as_bytes()))
+    })
 }
 
 /// Why the files of a batch did not all take their names: the file it
@@ -130,52 +155,96 @@ pub struct Unpublished {
     pub source: io::Error,
 }
 
-/// Files written whole under hidden names, and links made under hidden
-/// names to replace something, waiting to take their own names. One
-/// `syncfs(2)` a file system the batch is on puts every file's data on the
-/// disk; then each is renamed in the order it was added -- one that
-/// replaces nothing by a rename that never replaces what appeared at its
-/// name meanwhile -- and each folder's names synced once after. A sync a
-/// file would wait for the disk once a file: 5,000 files of 2 KiB took 76
-/// seconds so on the btrfs this was measured on, 1.9 in batches of 256,
-/// 0.27 with no sync at all. Dropped, it removes the hidden files of those
-/// that did not take their names.
+/// Files written whole, and links made under hidden names to replace
+/// something, waiting to take their own names: its files a batch of the
+/// one replacement's ([`replacement::Batch`], `Durability::Batched`). One
+/// `syncfs(2)` of each file system the batch wrote on -- each file's own
+/// sync on FUSE, whose `syncfs` may do nothing -- puts every file's data on
+/// the disk; then each takes its name in the order it was added -- one that
+/// replaces nothing by a call that never replaces what appeared at its name
+/// meanwhile, and is refused then -- and each folder named in is synced
+/// once after. A sync a file would wait for the disk once a file: 5,000
+/// files of 2 KiB took 76 seconds so on the btrfs this was measured on, 1.9
+/// in batches of 256, 0.27 with no sync at all. Dropped, or stopped by
+/// one that cannot take its name, it removes the files and links that did
+/// not take theirs.
 #[derive(Debug)]
 pub struct Batch<'a> {
     /// The destination its files go to.
     destination: &'a Destination,
     /// The register their folders are recorded in.
     register: Option<&'a Register>,
-    /// Its files, in the order they were added.
+    /// The one replacement's batch, which syncs the file systems its files
+    /// were written on.
+    files: replacement::Batch,
+    /// Its files and links, in the order they were added.
     waiting: VecDeque<Waiting>,
-    /// The bytes they hold.
+    /// Each folder named in since the batch last gave its names, by its
+    /// path: a name in it, and how the hidden names there begin.
+    folders: HashMap<EntryPath, (EntryPath, String)>,
+    /// The bytes its files hold.
     bytes: u64,
-    /// The file systems its files were written on.
-    devices: Vec<Device>,
 }
 
-/// A file system a batch's files were written on.
-#[derive(Debug)]
-struct Device {
-    /// Its number.
-    id: u64,
-    /// A folder on it, opened before the first file on it was made:
-    /// `syncfs(2)` says the errors of writing back since its descriptor was
-    /// opened, and those of no time before.
-    folder: OwnedFd,
-    /// Whether it is FUSE.
-    fuse: bool,
-}
-
-/// A file or a link of a batch, whole under its hidden name.
+/// A file or a link of a batch, whole, waiting for its name.
 #[derive(Debug)]
 struct Waiting {
     /// Where it goes.
     path: EntryPath,
+    /// The file or the link.
+    made: Made,
+}
+
+/// What waits for its name in a batch.
+#[derive(Debug)]
+enum Made {
+    /// A file, unnamed or under a hidden name of its own.
+    File(Box<Replacement>),
+    /// A link under a hidden name, to replace what is at its own.
+    Link(Hidden),
+}
+
+impl Made {
+    /// Gives it `name` in its folder, once `synced` proves the batch's data
+    /// on the disk.
+    fn named(self, name: &[u8], synced: &Synced<'_>) -> Result<(), io::Error> {
+        let name = OsStr::from_bytes(name);
+        match self {
+            Self::File(file) => match Replacement::commit_in(*file, synced, name) {
+                Ok(()) => Ok(()),
+                // It replaces nothing, and the name was taken since the
+                // extraction looked: refused, as a name taken refuses a new
+                // file, and the file goes.
+                Err(Uncommitted::Taken(_)) => Err(io::ErrorKind::AlreadyExists.into()),
+                Err(Uncommitted::Failed(error)) => Err(error),
+            },
+            // Over what is there; the hidden name goes with the link after:
+            // where both are links to one file -- a hard link made over its
+            // own file -- rename(2) does nothing and leaves both.
+            Self::Link(hidden) => moved(
+                Name::in_directory(hidden.folder.as_fd(), OsStr::from_bytes(&hidden.name)),
+                Name::in_directory(hidden.folder.as_fd(), name),
+                replacement::Existing::Replaced,
+            ),
+        }
+    }
+}
+
+/// A link under a hidden name in its folder, the name removed when it goes.
+#[derive(Debug)]
+struct Hidden {
+    /// The folder, opened before the link was made.
+    folder: OwnedFd,
     /// Its hidden name.
-    hidden: Vec<u8>,
-    /// Whether it replaces what is at its name.
-    replace: bool,
+    name: Vec<u8>,
+}
+
+impl Drop for Hidden {
+    fn drop(&mut self) {
+        // Gone already where the link took its name; one that cannot be
+        // removed is found by its batch, which keeps the register's mark.
+        let _ = removed(&self.folder, &self.name);
+    }
 }
 
 impl Batch<'_> {
@@ -184,19 +253,29 @@ impl Batch<'_> {
     ///
     /// # Errors
     ///
-    /// [`Unpublished`] where its file system could not be told or its data
-    /// synced, or where the batch was full and a file could not take its
-    /// name; the hidden files of those that did not are removed when the
-    /// batch is dropped.
-    pub fn add(&mut self, mut staged: Staged<'_>) -> Result<(), Unpublished> {
-        let failed = unpublished(&staged.path);
-        if self.device(&staged.folder).map_err(&failed)? {
-            staged.file.sync_data().map_err(&failed)?;
-        }
-        let size = staged.file.metadata().map_err(&failed)?.len();
-        staged.handed = true;
-        let hidden = std::mem::take(&mut staged.hidden);
-        self.queued(staged.path.clone(), hidden, staged.replace, size)
+    /// [`Unpublished`] where its file system could not be told, or where the
+    /// batch was full and a file could not take its name; the files of
+    /// those that did not go when the batch is dropped.
+    pub fn add(&mut self, staged: Staged<'_>) -> Result<(), Unpublished> {
+        let size = {
+            let failed = unpublished(&staged.path);
+            // The folder opened before the file was made: the batch's sync
+            // of its file system says the errors of writing back since then.
+            self.files
+                .holds(staged.leftovers.folder.as_fd())
+                .map_err(&failed)?;
+            staged.file.metadata().map_err(&failed)?.len()
+        };
+        let Staged {
+            replacement,
+            path,
+            mut leftovers,
+            ..
+        } = staged;
+        // The batch looks at the folder from here.
+        leftovers.register = None;
+        let prefix = std::mem::take(&mut leftovers.prefix);
+        self.queued(path, prefix, Made::File(Box::new(replacement)), size)
     }
 
     /// Makes `path` a symbolic link to `target`, written as the archive
@@ -220,12 +299,12 @@ impl Batch<'_> {
                 .map_err(io::Error::from)
                 .map_err(&failed);
         }
-        let token = self.destination.token(path, self.register);
-        let (hidden, ()) = hidden(&token, |name| {
-            atomos_syscall::fs::symlinkat(target, &folder, name)
-        })
-        .map_err(&failed)?;
-        self.queued(path.clone(), hidden, true, 0)
+        let prefix = self.destination.prefix(path, self.register);
+        let name = hidden_name(&prefix).map_err(&failed)?;
+        atomos_syscall::fs::symlinkat(target, &folder, name.as_slice())
+            .map_err(io::Error::from)
+            .map_err(&failed)?;
+        self.queued(path.clone(), prefix, Made::Link(Hidden { folder, name }), 0)
     }
 
     /// Makes `path` a hard link to `existing`, a file already extracted and
@@ -267,95 +346,65 @@ impl Batch<'_> {
             .map_err(io::Error::from)
             .map_err(&failed);
         }
-        let token = self.destination.token(path, self.register);
-        let (hidden, ()) = hidden(&token, |name| {
-            atomos_syscall::fs::linkat(&from, existing.last(), &folder, name, AtFlags::empty())
-        })
+        let prefix = self.destination.prefix(path, self.register);
+        let name = hidden_name(&prefix).map_err(&failed)?;
+        atomos_syscall::fs::linkat(
+            &from,
+            existing.last(),
+            &folder,
+            name.as_slice(),
+            AtFlags::empty(),
+        )
+        .map_err(io::Error::from)
         .map_err(&failed)?;
-        self.queued(path.clone(), hidden, true, 0)
+        self.queued(path.clone(), prefix, Made::Link(Hidden { folder, name }), 0)
     }
 
-    /// Gives every file of the batch its name (the type's words).
+    /// Gives every file and link of the batch its name (the type's words).
     ///
     /// # Errors
     ///
-    /// [`Unpublished`] where a file could not take its name, or the data
-    /// or a folder could not be synced.
+    /// [`Unpublished`] where one could not take its name -- those after it
+    /// then go, never named -- or the data or a folder could not be synced.
     pub fn publish(&mut self) -> Result<(), Unpublished> {
         let Some(first) = self.waiting.front().map(|waiting| waiting.path.clone()) else {
             return Ok(());
         };
-        for device in &self.devices {
-            atomos_syscall::fs::syncfs(&device.folder)
-                .map_err(io::Error::from)
-                .map_err(unpublished(&first))?;
-        }
-        let destination = self.destination;
-        let mut parents = HashSet::new();
-        let mut folders = Vec::new();
-        let mut current: Option<(EntryPath, OwnedFd)> = None;
-        while let Some(waiting) = self.waiting.front() {
-            let parent = waiting.path.parent();
-            let folder = match current.take() {
-                Some((at, folder)) if at == parent => folder,
-                _ => destination
-                    .folder_of(&waiting.path, false)
-                    .map_err(unpublished(&waiting.path))?,
-            };
-            named(
-                &folder,
-                &waiting.hidden,
-                waiting.path.last(),
-                waiting.replace,
-            )
-            .map_err(unpublished(&waiting.path))?;
-            if parents.insert(parent.clone()) {
-                folders.push(waiting.path.clone());
+        let synced = self.files.synced().map_err(unpublished(&first))?;
+        while let Some(Waiting { path, made }) = self.waiting.pop_front() {
+            if let Err(source) = made.named(path.last(), &synced) {
+                // The batch stops at the first that cannot take its name:
+                // what waits after it goes, never named, also where the
+                // batch is named again.
+                self.waiting.clear();
+                return Err(Unpublished { path, source });
             }
-            current = Some((parent, folder));
-            self.waiting.pop_front();
         }
-        for path in &folders {
-            destination
+        for (path, _) in self.folders.values() {
+            self.destination
                 .folder_of(path, false)
-                .and_then(|folder| synced(&folder))
+                .and_then(|folder| folder_synced(&folder))
                 .map_err(unpublished(path))?;
         }
+        self.folders.clear();
         self.bytes = 0;
         Ok(())
     }
 
-    /// Whether the file system `folder` is on is FUSE: told, and a
-    /// descriptor of `folder` kept to sync it, the first time a file of the
-    /// batch is on it.
-    fn device(&mut self, folder: &OwnedFd) -> Result<bool, io::Error> {
-        let id = atomos_syscall::fs::fstat(folder)?.st_dev;
-        if let Some(device) = self.devices.iter().find(|device| device.id == id) {
-            return Ok(device.fuse);
-        }
-        let fuse = atomos_syscall::fs::fstatfs(folder)?.f_type == FUSE_SUPER_MAGIC;
-        self.devices.push(Device {
-            id,
-            folder: atomos_syscall::io::dup(folder)?,
-            fuse,
-        });
-        Ok(fuse)
-    }
-
-    /// Queues the file or link of `bytes` whole under `hidden`, to go to
-    /// `path`, and gives every one its name once the batch is full.
+    /// Queues `made`, of `bytes`, to go to `path`, the hidden names in its
+    /// folder beginning `prefix`, and gives every one its name once the
+    /// batch is full.
     fn queued(
         &mut self,
         path: EntryPath,
-        hidden: Vec<u8>,
-        replace: bool,
+        prefix: String,
+        made: Made,
         bytes: u64,
     ) -> Result<(), Unpublished> {
-        self.waiting.push_back(Waiting {
-            path,
-            hidden,
-            replace,
-        });
+        self.folders
+            .entry(path.parent())
+            .or_insert_with(|| (path.clone(), prefix));
+        self.waiting.push_back(Waiting { path, made });
         self.bytes = self.bytes.saturating_add(bytes);
         if self.waiting.len() >= BATCH_FILES || self.bytes >= BATCH_BYTES {
             self.publish()
@@ -367,14 +416,15 @@ impl Batch<'_> {
 
 impl Drop for Batch<'_> {
     fn drop(&mut self) {
-        for waiting in &self.waiting {
-            let gone = self
-                .destination
-                .folder_of(&waiting.path, false)
-                .and_then(|folder| removed(&folder, &waiting.hidden));
-            if gone.is_err() {
-                kept(self.register);
-            }
+        // Each file and link that did not take its name goes with what
+        // waits; the mark is kept where a folder still holds a hidden name.
+        self.waiting.clear();
+        for (path, prefix) in self.folders.values() {
+            kept_where_left(
+                self.destination.folder_of(path, false).as_ref(),
+                prefix,
+                self.register,
+            );
         }
     }
 }
@@ -529,17 +579,18 @@ impl Destination {
         Batch {
             destination: self,
             register,
+            files: replacement::Batch::new(),
             waiting: VecDeque::new(),
+            folders: HashMap::new(),
             bytes: 0,
-            devices: Vec::new(),
         }
     }
 
-    /// Makes the file `path` under a hidden name in its folder, with the
-    /// permission bits `mode` under the umask, its folder recorded in
-    /// `register` first, and opens it for writing: it takes its own name in a
-    /// [`Batch`] -- where `replace`, in place of what is there, a folder
-    /// never -- and is removed otherwise.
+    /// Makes the file `path` in its folder, unnamed or under a hidden name
+    /// there, with the permission bits `mode` under the umask, its folder
+    /// recorded in `register` first, and opens it for writing: it takes its
+    /// own name in a [`Batch`] -- where `replace`, in place of what is
+    /// there, a folder never -- and goes otherwise.
     ///
     /// # Errors
     ///
@@ -552,34 +603,40 @@ impl Destination {
         register: Option<&'a Register>,
     ) -> Result<Staged<'a>, io::Error> {
         let folder = self.folder_of(path, true)?;
-        let token = self.token(path, register);
-        let mode = Mode::from_raw_mode((mode & PERMISSIONS) | OWNER_FILE);
-        let (hidden, file) = hidden(&token, |name| {
-            atomos_syscall::fs::openat(
-                &folder,
-                name,
-                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-                mode,
-            )
-        })?;
+        let prefix = self.prefix(path, register);
+        let existing = if replace {
+            replacement::Existing::Replaced
+        } else {
+            replacement::Existing::Refused
+        };
+        let attributes = Attributes::masked((mode & PERMISSIONS) | OWNER_FILE);
+        let new = Replacement::in_directory(
+            folder.as_fd(),
+            OsStr::from_bytes(path.last()),
+            (attributes, existing),
+            &prefix,
+        )?;
+        let file = new.file().try_clone()?;
         Ok(Staged {
-            file: File::from(file),
-            folder,
-            hidden,
+            replacement: new,
+            file,
             path: path.clone(),
-            replace,
-            handed: false,
-            register,
+            leftovers: Leftovers {
+                folder,
+                prefix,
+                register,
+            },
         })
     }
 
-    /// The token of the hidden names made beside `path`: the register's,
-    /// `path`'s folder recorded in it first; one no sweep takes where there
-    /// is no register, or it cannot be written.
-    fn token(&self, path: &EntryPath, register: Option<&Register>) -> String {
-        register
+    /// How the hidden names made beside `path` begin: with the register's
+    /// token, `path`'s folder recorded in it first; with one no sweep takes
+    /// where there is no register, or it cannot be written.
+    fn prefix(&self, path: &EntryPath, register: Option<&Register>) -> String {
+        let token = register
             .and_then(|register| register.marked(&self.path_of(&path.parent())).ok())
-            .unwrap_or_else(register::unrecorded)
+            .unwrap_or_else(register::unrecorded);
+        Partial::Extracted.prefix(&token)
     }
 
     /// What is at `path`, found through no link: every folder on the way
@@ -643,86 +700,15 @@ fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall_
     )
 }
 
-/// A new hidden name of `token`'s, made by `make`, which refuses a name
-/// that is taken: tried again under another where one is.
-fn hidden<T>(
-    token: &str,
-    make: impl Fn(&[u8]) -> Result<T, atomos_syscall_process::Errno>,
-) -> Result<(Vec<u8>, T), io::Error> {
-    static COUNT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
-    let mut tries = 0;
-    loop {
-        let name = format!(
-            "{}{}{}",
-            Partial::Extracted.prefix(token),
-            COUNT.fetch_add(1, std::sync::atomic::Ordering::Relaxed),
-            register::SUFFIX
-        )
-        .into_bytes();
-        match make(&name) {
-            Ok(result) => return Ok((name, result)),
-            Err(atomos_syscall_process::Errno::EXIST) if tries + 1 < TRIES => tries += 1,
-            Err(error) => return Err(error.into()),
-        }
-    }
+/// A new hidden name beginning `prefix`, ended by 64 bits of the kernel's
+/// randomness in 16 lowercase hexadecimal digits as a replacement's own
+/// name is: no other writer meets on it, and a sweep knows its form.
+fn hidden_name(prefix: &str) -> Result<Vec<u8>, io::Error> {
+    Ok(atomos_syscall_process::temporary::random_name(prefix)?.into_vec())
 }
 
-/// Renames `hidden` to `name` in `folder`: over what is there where
-/// `replace`, and otherwise never over what appeared there meanwhile.
-fn named(folder: &OwnedFd, hidden: &[u8], name: &[u8], replace: bool) -> Result<(), io::Error> {
-    let rename = |flags| atomos_syscall::fs::renameat_with(folder, hidden, folder, name, flags);
-    let link = || atomos_syscall::fs::linkat(folder, hidden, folder, name, AtFlags::empty());
-    named_by(rename, link, folder, hidden, name, replace)
-}
-
-/// [`named`], renamed by `rename` and linked by `link`.
-///
-/// Where `replace`, a rename over what is there, and the hidden name
-/// removed after it: where both are links to one file -- a hard link made
-/// over its own file -- rename(2) does nothing and leaves both.
-///
-/// A file system that knows no `RENAME_NOREPLACE` -- NFS, a FUSE file
-/// system without `rename2` -- refuses the flag with `EINVAL`: a second
-/// name made with `linkat(2)`, which refuses a name that is taken as the
-/// flag does, and the hidden one removed, give the same. One that knows no
-/// hard links either (a FUSE file system such as gvfs, rclone, s3fs) is
-/// asked whether the name is free, then renamed to it: something made at
-/// the name between the two is replaced, the one race left where the file
-/// system offers no means to close it.
-fn named_by(
-    rename: impl Fn(RenameFlags) -> Result<(), atomos_syscall_process::Errno>,
-    link: impl FnOnce() -> Result<(), atomos_syscall_process::Errno>,
-    folder: &OwnedFd,
-    hidden: &[u8],
-    name: &[u8],
-    replace: bool,
-) -> Result<(), io::Error> {
-    if replace {
-        rename(RenameFlags::empty())?;
-        return removed(folder, hidden);
-    }
-    match rename(RenameFlags::NOREPLACE) {
-        Err(atomos_syscall_process::Errno::INVAL) => match link() {
-            Ok(()) => removed(folder, hidden),
-            Err(
-                atomos_syscall_process::Errno::PERM
-                | atomos_syscall_process::Errno::NOSYS
-                | atomos_syscall_process::Errno::OPNOTSUPP,
-            ) => {
-                if atomos_syscall::fs::statat(folder, name, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
-                    return Err(io::ErrorKind::AlreadyExists.into());
-                }
-                rename(RenameFlags::empty()).map_err(Into::into)
-            }
-            Err(error) => Err(error.into()),
-        },
-        renamed => renamed.map_err(Into::into),
-    }
-}
-
-/// Has `folder` write its entries to the disk: what a rename in it
-/// changed.
-fn synced(folder: &OwnedFd) -> Result<(), io::Error> {
+/// Has `folder` write its entries to the disk: the names given in it.
+fn folder_synced(folder: &OwnedFd) -> Result<(), io::Error> {
     File::from(atomos_syscall::io::dup(folder)?).sync_all()
 }
 
@@ -746,58 +732,248 @@ fn missing(error: &io::Error) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::Cell;
-    use std::os::fd::OwnedFd;
+    use std::fs;
+    use std::io::Write as _;
+    use std::path::Path;
 
-    use atomos_syscall::fs::{AtFlags, Mode, OFlags, RenameFlags};
+    use atomos_syscall::fs::{Mode, OFlags};
 
-    use super::{TRIES, hidden, named, named_by, removed};
+    use super::{Destination, Staged, hidden_name, removed};
+    use crate::control::Limits;
+    use crate::path::EntryPath;
+    use crate::register::{Partial, Register};
 
-    #[test]
-    fn a_hidden_name_that_is_taken_is_tried_again_under_another() {
-        let calls = Cell::new(0);
-        let (name, ()) = hidden("7", |_| {
-            calls.set(calls.get() + 1);
-            if calls.get() < 3 {
-                Err(atomos_syscall_process::Errno::EXIST)
-            } else {
-                Ok(())
-            }
-        })
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(calls.get(), 3);
-        let name = String::from_utf8(name).unwrap_or_default();
-        assert!(
-            name.starts_with(".atomos-extract-7-") && name.ends_with(".partial"),
-            "{name}"
-        );
-        // One taken under every try, or refused, is said.
-        calls.set(0);
-        let taken = hidden("7", |_| -> Result<(), _> {
-            calls.set(calls.get() + 1);
-            Err(atomos_syscall_process::Errno::EXIST)
-        });
-        assert_eq!(
-            taken.map_err(|error| error.kind()),
-            Err(std::io::ErrorKind::AlreadyExists)
-        );
-        assert_eq!(calls.get(), TRIES);
-        let refused = hidden("7", |_| -> Result<(), _> {
-            Err(atomos_syscall_process::Errno::ACCESS)
-        });
-        assert_eq!(
-            refused.map_err(|error| error.kind()),
-            Err(std::io::ErrorKind::PermissionDenied)
-        );
+    /// The entry path of `name`.
+    fn entry_path(name: &str) -> EntryPath {
+        EntryPath::read(name.as_bytes(), &Limits::default())
+            .unwrap_or_else(|refusal| panic!("{refusal:?}"))
     }
 
+    /// A folder of the test's own.
+    fn scratch() -> tempfile::TempDir {
+        tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    }
+
+    /// The names in `folder`, sorted.
+    fn names(folder: &Path) -> Vec<String> {
+        let mut names: Vec<String> = fs::read_dir(folder)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        names.sort();
+        names
+    }
+
+    /// The marks in the register folder `folder`; none where it is not there.
+    fn marks(folder: &Path) -> Vec<String> {
+        let mut marks: Vec<String> = fs::read_dir(folder)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .map(|entry| entry.file_name().to_string_lossy().into_owned())
+            .collect();
+        marks.sort();
+        marks
+    }
+
+    /// Whether `name` is a hidden name of the form `prefix` and 16
+    /// lowercase hexadecimal digits.
+    fn hidden_of(name: &str, prefix: &str) -> bool {
+        name.strip_prefix(prefix).is_some_and(|digits| {
+            digits.len() == 16
+                && digits
+                    .bytes()
+                    .all(|digit| digit.is_ascii_digit() || (b'a'..=b'f').contains(&digit))
+        })
+    }
+
+    /// The file `name` of `destination` staged with `data` written.
+    fn staged<'a>(
+        destination: &Destination,
+        name: &str,
+        replace: bool,
+        register: Option<&'a Register>,
+        data: &[u8],
+    ) -> Staged<'a> {
+        let mut staged = destination
+            .file(&entry_path(name), 0o644, replace, register)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        staged
+            .file()
+            .write_all(data)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        staged
+    }
+
+    /// Verifies: REQ-FILE-1, REQ-FILE-2. Technique: state transition -- a
+    /// new file and one that replaces another, written whole, added to a
+    /// batch, then the batch named. Oracle: specification -- before the
+    /// batch is named neither file has its name and the replaced one holds
+    /// its old content, and nothing else in the folder but a hidden name of
+    /// the register's form; after, each holds its new content, whole, and the
+    /// folder its names alone.
+    #[test]
+    fn a_member_appears_whole_only_once_its_batch_is_named() {
+        let root = scratch();
+        let out = root.path().join("out");
+        fs::create_dir_all(out.join("in"))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        fs::write(out.join("in/kept.txt"), b"old")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let register = Register::at(root.path().join("register"));
+        let destination = Destination::open(&out)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let whole = b"the whole member".repeat(4096);
+        let mut batch = destination.batch(Some(&register));
+        for (name, replace) in [("in/new.txt", false), ("in/kept.txt", true)] {
+            batch
+                .add(staged(&destination, name, replace, Some(&register), &whole))
+                .unwrap_or_else(|unpublished| {
+                    panic!("{}", atomos_error::said(&unpublished.source))
+                });
+        }
+        let prefix = destination.prefix(&entry_path("in/new.txt"), Some(&register));
+        assert!(!out.join("in/new.txt").exists());
+        assert_eq!(
+            fs::read(out.join("in/kept.txt")).ok(),
+            Some(b"old".to_vec())
+        );
+        for name in names(&out.join("in")) {
+            assert!(name == "kept.txt" || hidden_of(&name, &prefix), "{name}");
+        }
+        batch
+            .publish()
+            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
+        assert_eq!(fs::read(out.join("in/new.txt")).ok(), Some(whole.clone()));
+        assert_eq!(fs::read(out.join("in/kept.txt")).ok(), Some(whole));
+        assert_eq!(names(&out.join("in")), ["kept.txt", "new.txt"]);
+        // A batch named again with nothing waiting does nothing.
+        batch
+            .publish()
+            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
+    }
+
+    /// Verifies: REQ-FILE-3, REQ-FILE-6. Technique: fault injection --
+    /// another writer takes each name between the batch's staging and its
+    /// naming: a file that replaces what is there, a link that does, and a
+    /// file that replaces nothing. Oracle: specification -- the extraction's
+    /// conflict policy: what replaces takes the name over the other
+    /// writer's file; what replaces nothing is refused (`AlreadyExists`),
+    /// the other writer's file left whole, the batch stopped there -- named
+    /// again, it names nothing more -- and nothing of what it did not name
+    /// left behind.
+    #[test]
+    fn a_name_taken_between_staging_and_naming_is_answered_by_the_conflict_policy() {
+        let root = scratch();
+        let destination = Destination::open(root.path())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut batch = destination.batch(None);
+        let added = |batch: &mut super::Batch<'_>, name, replace| {
+            batch
+                .add(staged(&destination, name, replace, None, b"ours"))
+                .unwrap_or_else(|unpublished| {
+                    panic!("{}", atomos_error::said(&unpublished.source))
+                });
+        };
+        added(&mut batch, "over.txt", true);
+        batch
+            .link(&entry_path("pointer"), b"over.txt", true)
+            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
+        added(&mut batch, "taken.txt", false);
+        added(&mut batch, "after.txt", false);
+        for name in ["over.txt", "pointer", "taken.txt"] {
+            fs::write(root.path().join(name), b"theirs")
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        }
+        let stopped = batch
+            .publish()
+            .err()
+            .unwrap_or_else(|| panic!("a taken name replaced"));
+        assert_eq!(stopped.path, entry_path("taken.txt"));
+        assert_eq!(stopped.source.kind(), std::io::ErrorKind::AlreadyExists);
+        // Named again, it names nothing of what waited after.
+        batch
+            .publish()
+            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
+        assert!(!root.path().join("after.txt").exists());
+        drop(batch);
+        assert_eq!(
+            fs::read(root.path().join("over.txt")).ok(),
+            Some(b"ours".to_vec())
+        );
+        assert_eq!(
+            fs::read_link(root.path().join("pointer")).ok(),
+            Some(Path::new("over.txt").to_path_buf())
+        );
+        assert_eq!(
+            fs::read(root.path().join("taken.txt")).ok(),
+            Some(b"theirs".to_vec())
+        );
+        assert_eq!(names(root.path()), ["over.txt", "pointer", "taken.txt"]);
+    }
+
+    /// Verifies: REQ-FILE-4. Technique: state transition -- a hidden name
+    /// a killed extraction left: a file staged, the folder holding a file
+    /// of the hidden name's form beside it, the staged file dropped, its
+    /// holder ended; and a staged file dropped with nothing left. Oracle:
+    /// specification -- a hidden name is the register's prefix and 16
+    /// lowercase hexadecimal digits; the mark is kept exactly where such a
+    /// name stays, and the next start's sweep removes it and the mark.
+    #[test]
+    fn a_hidden_name_a_killed_extraction_left_is_swept_by_the_next_start() {
+        let root = scratch();
+        let out = root.path().join("out");
+        fs::create_dir_all(&out).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let marks_folder = root.path().join("register");
+        let destination = Destination::open(&out)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        // Dropped with nothing left, the mark goes with its holder.
+        let register = Register::at(&marks_folder);
+        drop(staged(
+            &destination,
+            "a.txt",
+            false,
+            Some(&register),
+            b"half",
+        ));
+        assert_eq!(names(&out), Vec::<String>::new());
+        drop(register);
+        assert_eq!(marks(&marks_folder), Vec::<String>::new());
+        // What a writer killed between a file's two names leaves.
+        let register = Register::at(&marks_folder);
+        let half = staged(&destination, "a.txt", false, Some(&register), b"half");
+        let prefix = destination.prefix(&entry_path("a.txt"), Some(&register));
+        let token = marks(&marks_folder).pop().unwrap_or_default();
+        assert_eq!(prefix, Partial::Extracted.prefix(&token));
+        let hidden = String::from_utf8(
+            hidden_name(&prefix).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
+        )
+        .unwrap_or_default();
+        assert!(hidden_of(&hidden, &prefix), "{hidden}");
+        fs::write(out.join(&hidden), b"half")
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        drop(half);
+        drop(register);
+        assert_eq!(marks(&marks_folder), [token]);
+        assert_eq!(
+            Register::at(&marks_folder).swept().ok(),
+            Some(vec![out.join(&hidden)])
+        );
+        assert_eq!(names(&out), Vec::<String>::new());
+        assert_eq!(marks(&marks_folder), Vec::<String>::new());
+    }
+
+    /// Verifies: REQ-FILE-4. Technique: equivalence partitioning -- a
+    /// file, a name not there, a folder. Oracle: specification -- the file
+    /// removed, nothing answered for the name not there, and the folder
+    /// refused and left.
     #[test]
     fn a_name_is_removed_unless_it_is_a_folder() {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        std::fs::create_dir(folder.path().join("inner"))
+        let folder = scratch();
+        fs::create_dir(folder.path().join("inner"))
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        std::fs::write(folder.path().join("file"), "x")
+        fs::write(folder.path().join("file"), "x")
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let opened = atomos_syscall::fs::open(
             folder.path(),
@@ -814,166 +990,5 @@ mod tests {
             Err(std::io::ErrorKind::IsADirectory)
         );
         assert!(folder.path().join("inner").is_dir());
-    }
-
-    /// A folder of the test's own holding a file of each name in `names`,
-    /// its content its name, and the folder open.
-    fn folder_of(names: &[&str]) -> (tempfile::TempDir, OwnedFd) {
-        let folder =
-            tempfile::tempdir().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        for name in names {
-            std::fs::write(folder.path().join(name), name)
-                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        }
-        let opened = atomos_syscall::fs::open(
-            folder.path(),
-            OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        (folder, opened)
-    }
-
-    /// The content of `name` in `folder`, if it is there.
-    fn read(folder: &tempfile::TempDir, name: &str) -> Option<Vec<u8>> {
-        std::fs::read(folder.path().join(name)).ok()
-    }
-
-    #[test]
-    fn a_file_system_without_rename_noreplace_names_a_file_by_a_link() {
-        let (folder, opened) = folder_of(&["hidden", "other", "taken"]);
-        let real = |hidden: &'static [u8], name: &'static [u8]| {
-            let opened = &opened;
-            move || atomos_syscall::fs::linkat(opened, hidden, opened, name, AtFlags::empty())
-        };
-        // What NFS answers to the flag.
-        let refused = |flags: RenameFlags| {
-            assert_eq!(flags, RenameFlags::NOREPLACE);
-            Err(atomos_syscall_process::Errno::INVAL)
-        };
-        named_by(
-            refused,
-            real(b"hidden", b"new"),
-            &opened,
-            b"hidden",
-            b"new",
-            false,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(read(&folder, "new"), Some(b"hidden".to_vec()));
-        assert_eq!(read(&folder, "hidden"), None);
-        // A name taken is refused, as the flag refuses it, and the hidden
-        // file is left for its owner to remove.
-        let taken = named_by(
-            refused,
-            real(b"other", b"taken"),
-            &opened,
-            b"other",
-            b"taken",
-            false,
-        );
-        assert_eq!(
-            taken.map_err(|error| error.kind()),
-            Err(std::io::ErrorKind::AlreadyExists)
-        );
-        assert_eq!(read(&folder, "taken"), Some(b"taken".to_vec()));
-        assert_eq!(read(&folder, "other"), Some(b"other".to_vec()));
-        // Any other answer is said as it is.
-        let failed = |_| Err(atomos_syscall_process::Errno::ACCESS);
-        let unlinked = || -> Result<(), atomos_syscall_process::Errno> {
-            Err(atomos_syscall_process::Errno::IO)
-        };
-        assert_eq!(
-            named_by(failed, unlinked, &opened, b"other", b"new", false)
-                .map_err(|error| error.kind()),
-            Err(std::io::ErrorKind::PermissionDenied)
-        );
-        assert_eq!(
-            named_by(refused, unlinked, &opened, b"other", b"fresh", false)
-                .map_err(|error| error.raw_os_error()),
-            Err(Some(atomos_syscall_process::Errno::IO.raw_os_error()))
-        );
-    }
-
-    #[test]
-    fn a_file_system_without_hard_links_either_is_asked_whether_the_name_is_free() {
-        let (folder, opened) = folder_of(&["hidden", "taken"]);
-        // A FUSE file system that knows neither the flag nor links: a
-        // rename that refuses the flag and does the plain one.
-        let rename = |flags: RenameFlags| {
-            if flags == RenameFlags::NOREPLACE {
-                return Err(atomos_syscall_process::Errno::INVAL);
-            }
-            atomos_syscall::fs::renameat_with(&opened, &b"hidden"[..], &opened, &b"new"[..], flags)
-        };
-        for refusal in [
-            atomos_syscall_process::Errno::PERM,
-            atomos_syscall_process::Errno::NOSYS,
-            atomos_syscall_process::Errno::OPNOTSUPP,
-        ] {
-            assert_eq!(
-                named_by(rename, || Err(refusal), &opened, b"hidden", b"taken", false)
-                    .map_err(|error| error.kind()),
-                Err(std::io::ErrorKind::AlreadyExists)
-            );
-        }
-        assert_eq!(read(&folder, "taken"), Some(b"taken".to_vec()));
-        named_by(
-            rename,
-            || Err(atomos_syscall_process::Errno::PERM),
-            &opened,
-            b"hidden",
-            b"new",
-            false,
-        )
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(read(&folder, "new"), Some(b"hidden".to_vec()));
-        assert_eq!(read(&folder, "hidden"), None);
-    }
-
-    #[test]
-    fn a_file_on_fuse_has_its_data_synced_on_its_own() {
-        let (folder, opened) = folder_of(&[]);
-        let destination = super::Destination::open(folder.path())
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let mut batch = destination.batch(None);
-        // The folder's file system, told as FUSE, as a test cannot mount.
-        let id = atomos_syscall::fs::fstat(&opened)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
-            .st_dev;
-        batch.devices.push(super::Device {
-            id,
-            folder: opened,
-            fuse: true,
-        });
-        let path = crate::path::EntryPath::read(b"a.txt", &crate::control::Limits::default())
-            .unwrap_or_else(|refusal| panic!("{refusal:?}"));
-        let mut staged = destination
-            .file(&path, 0o644, false, None)
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        std::io::Write::write_all(staged.file(), b"data")
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        batch
-            .add(staged)
-            .and_then(|()| batch.publish())
-            .unwrap_or_else(|unpublished| panic!("{}", atomos_error::said(&unpublished.source)));
-        assert_eq!(read(&folder, "a.txt"), Some(b"data".to_vec()));
-        assert_eq!(batch.devices.len(), 1);
-    }
-
-    #[test]
-    fn the_kernel_s_own_refusals_run_the_whole_way_down() {
-        // A folder renamed into itself is what the kernel refuses with
-        // EINVAL, and a folder takes no hard link (EPERM): each step of the
-        // way a file system without the flag takes, on real calls, to the
-        // plain rename, refused in its turn.
-        let (folder, opened) = folder_of(&[]);
-        std::fs::create_dir(folder.path().join("d"))
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert_eq!(
-            named(&opened, b"d", b"d/x", false).map_err(|error| error.raw_os_error()),
-            Err(Some(atomos_syscall_process::Errno::INVAL.raw_os_error()))
-        );
-        assert!(folder.path().join("d").is_dir());
     }
 }

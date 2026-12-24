@@ -303,7 +303,7 @@ fn open(
         without_flow_control(&terminal.controller).map_err(|error| failed(&error))?;
     }
     let mut random = [0; 16];
-    atomos_syscall::random::fill(&mut random).map_err(|error| failed(&error))?;
+    atomos_syscall_process::random::fill(&mut random).map_err(|error| failed(&error))?;
     let unit = shell::unit_name(random);
     let object = manager::object_of(&unit);
     // Watched before it starts, so that no end comes unseen; the signals

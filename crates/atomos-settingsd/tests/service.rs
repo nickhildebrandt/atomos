@@ -26,6 +26,7 @@ use std::time::Duration;
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
 use atomos_power::program::{Kernel, Pace, Places, serve};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use common::awaited;
@@ -52,7 +53,8 @@ fn write(root: &Path, place: &str, text: &str) {
     std::fs::create_dir_all(parent).expect("its directory");
     let beside = parent.join(".written");
     std::fs::write(&beside, text).expect("written");
-    std::fs::rename(&beside, &file).expect("in place");
+    // Over what was said before.
+    moved(Name::path(&beside), Name::path(&file), Existing::Replaced).expect("in place");
 }
 
 /// The laptop's supplies under `sysfs`: its adapter on line or not, and its

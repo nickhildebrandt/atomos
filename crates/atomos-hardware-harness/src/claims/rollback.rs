@@ -866,6 +866,8 @@ pub fn judged(machine: &Machine, _settings: &Settings) -> Record {
 mod tests {
     use std::path::Path;
 
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
+
     use super::{
         ARMED, EFIVARS, GLOBAL, LOADER, SECURE_BOOT, SPENT, TEMPLATE, UDEV_DATA, counter, judged,
         numbers, trial, uncounted, whole_or_none,
@@ -1453,7 +1455,12 @@ mod tests {
         let laptop = a_laptop();
         assert_eq!(armed(laptop.path()).verdict, Verdict::Held);
         let entries_at = laptop.path().join("efi/loader/entries");
-        std::fs::rename(entries_at.join(ARMED), entries_at.join(SPENT)).expect("counted off");
+        moved(
+            Name::path(&entries_at.join(ARMED)),
+            Name::path(&entries_at.join(SPENT)),
+            Existing::Refused,
+        )
+        .expect("counted off");
         let record = judgement(laptop.path());
         assert_eq!(record.verdict, Verdict::Held, "{record:?}");
         assert_eq!(record.claim, "rollback");

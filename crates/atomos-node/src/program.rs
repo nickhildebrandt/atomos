@@ -932,6 +932,7 @@ mod tests {
     use atomos_journal::Priority;
     use atomos_journal::file::OBJECT_HEADER;
     use atomos_journal::reader::SMALL;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_testkit::journal_files::{ARCHIVED, UNSEALED, WIDE};
     use atomos_testkit::received::Received;
     use atomos_vault::authority::{Issued, Root};
@@ -1184,16 +1185,18 @@ mod tests {
         assert_eq!(round(&mut shipper).0, Round::Idle);
         drop(shipper);
         let aside = tempfile::tempdir().expect("a directory");
-        std::fs::rename(
-            journal.path().join("system.journal"),
-            aside.path().join("system.journal"),
+        moved(
+            Name::path(&journal.path().join("system.journal")),
+            Name::path(&aside.path().join("system.journal")),
+            Existing::Refused,
         )
         .expect("moved out of the listing");
         let (mut again, _) = shipping(journal.path(), state.path(), Vec::new());
         assert_eq!(round(&mut again), (Round::Idle, String::new()));
-        std::fs::rename(
-            aside.path().join("system.journal"),
-            journal.path().join("system@put-away.journal"),
+        moved(
+            Name::path(&aside.path().join("system.journal")),
+            Name::path(&journal.path().join("system@put-away.journal")),
+            Existing::Refused,
         )
         .expect("back under its new name");
         assert_eq!(round(&mut again), (Round::Idle, String::new()));

@@ -20,6 +20,9 @@ atomos-matching = { workspace = true }
 # GMP, MPFR and MPC, Debian's, linked and never built: the numbers the
 # engine counts with (decisions 0106 and 0131).
 atomos-multiprecision = { workspace = true }
+# The file of kept windows replaced whole, the one way
+# (atomos_syscall_process::replacement::replace).
+atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

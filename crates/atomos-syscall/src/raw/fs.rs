@@ -4,7 +4,10 @@
 // Gohman and the rustix contributors, under the Apache License 2.0
 // (ATTRIBUTION.md).
 
-//! The file system's calls: names, descriptors, status, attributes.
+//! The file system's calls: names, descriptors, status, attributes. A
+//! `directory` a call takes is an open descriptor, open for the borrow
+//! `fs::Directory` holds, or `AT_FDCWD`, which names no descriptor: SC-2
+//! for the directory wherever a call below names it.
 
 use std::ffi::CStr;
 use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
@@ -13,51 +16,24 @@ use atomos_syscall_process::Errno;
 
 use super::{checked, checked_long, counted, owned, zeroed};
 
-/// `openat(2)`. `directory` is an open descriptor or `AT_FDCWD`, as
-/// `fs::Directory` alone makes it.
-pub(crate) fn openat(
-    directory: RawFd,
-    path: &CStr,
-    flags: u32,
-    mode: u32,
-) -> Result<OwnedFd, Errno> {
-    // SAFETY: SC-1 for the path, SC-2 for the directory (open for the
-    // borrow `fs::Directory` holds, or `AT_FDCWD`, which names no
-    // descriptor), SC-5 for what it returns; the flags and the mode are
-    // integers the kernel checks.
-    owned(unsafe {
-        libc::openat(
-            directory,
-            path.as_ptr(),
-            flags.cast_signed(),
-            libc::c_uint::from(mode),
-        )
-    })
-}
-
-/// `mkdirat(2)`.
-pub(crate) fn mkdirat(directory: RawFd, path: &CStr, mode: u32) -> Result<(), Errno> {
-    // SAFETY: SC-1 and SC-2 as `openat`; the mode is an integer.
-    checked(unsafe { libc::mkdirat(directory, path.as_ptr(), mode) }).map(drop)
-}
-
 /// `mknodat(2)`.
 pub(crate) fn mknodat(directory: RawFd, path: &CStr, mode: u32, device: u64) -> Result<(), Errno> {
-    // SAFETY: SC-1 and SC-2 as `openat`; the mode and the device are
-    // integers.
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says; the
+    // mode and the device are integers.
     checked(unsafe { libc::mknodat(directory, path.as_ptr(), mode, device) }).map(drop)
 }
 
 /// `symlinkat(2)`.
 pub(crate) fn symlinkat(target: &CStr, directory: RawFd, path: &CStr) -> Result<(), Errno> {
-    // SAFETY: SC-1 for both strings, SC-2 as `openat`.
+    // SAFETY: SC-1 for both strings, SC-2 for the directory as the module says.
     checked(unsafe { libc::symlinkat(target.as_ptr(), directory, path.as_ptr()) }).map(drop)
 }
 
 /// `readlinkat(2)`, into `target`: the bytes the call wrote, no NUL among
 /// them, the whole target only where they do not fill `target`.
 pub(crate) fn readlinkat(directory: RawFd, path: &CStr, target: &mut [u8]) -> Result<usize, Errno> {
-    // SAFETY: SC-1 and SC-2 as `openat`; SC-3 -- the buffer and its length.
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
+    // SC-3 -- the buffer and its length.
     let length = counted(unsafe {
         libc::readlinkat(
             directory,
@@ -69,54 +45,6 @@ pub(crate) fn readlinkat(directory: RawFd, path: &CStr, target: &mut [u8]) -> Re
     Ok(length.min(target.len()))
 }
 
-/// `linkat(2)`.
-pub(crate) fn linkat(
-    from_directory: RawFd,
-    from: &CStr,
-    to_directory: RawFd,
-    to: &CStr,
-    flags: u32,
-) -> Result<(), Errno> {
-    // SAFETY: SC-1 for both paths, SC-2 for both directories as `openat`.
-    checked(unsafe {
-        libc::linkat(
-            from_directory,
-            from.as_ptr(),
-            to_directory,
-            to.as_ptr(),
-            flags.cast_signed(),
-        )
-    })
-    .map(drop)
-}
-
-/// `unlinkat(2)`.
-pub(crate) fn unlinkat(directory: RawFd, path: &CStr, flags: u32) -> Result<(), Errno> {
-    // SAFETY: SC-1 and SC-2 as `openat`.
-    checked(unsafe { libc::unlinkat(directory, path.as_ptr(), flags.cast_signed()) }).map(drop)
-}
-
-/// `renameat2(2)`.
-pub(crate) fn renameat2(
-    from_directory: RawFd,
-    from: &CStr,
-    to_directory: RawFd,
-    to: &CStr,
-    flags: u32,
-) -> Result<(), Errno> {
-    // SAFETY: SC-1 for both paths, SC-2 for both directories as `openat`.
-    checked(unsafe {
-        libc::renameat2(
-            from_directory,
-            from.as_ptr(),
-            to_directory,
-            to.as_ptr(),
-            flags,
-        )
-    })
-    .map(drop)
-}
-
 /// `faccessat(2)`.
 pub(crate) fn faccessat(
     directory: RawFd,
@@ -124,7 +52,7 @@ pub(crate) fn faccessat(
     access: u32,
     flags: u32,
 ) -> Result<(), Errno> {
-    // SAFETY: SC-1 and SC-2 as `openat`.
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says.
     checked(unsafe {
         libc::faccessat(
             directory,
@@ -143,8 +71,8 @@ pub(crate) fn utimensat(
     times: &[libc::timespec; 2],
     flags: u32,
 ) -> Result<(), Errno> {
-    // SAFETY: SC-1 and SC-2 as `openat`; SC-4 -- the two `timespec`s the
-    // call reads, borrowed for it.
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
+    // SC-4 -- the two `timespec`s the call reads, borrowed for it.
     checked(unsafe {
         libc::utimensat(
             directory,
@@ -159,8 +87,8 @@ pub(crate) fn utimensat(
 /// `fstatat(2)`.
 pub(crate) fn fstatat(directory: RawFd, path: &CStr, flags: u32) -> Result<libc::stat, Errno> {
     let mut status: libc::stat = zeroed();
-    // SAFETY: SC-1 and SC-2 as `openat`; SC-4 -- a `struct stat` the call
-    // writes, read only once it succeeded.
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
+    // SC-4 -- a `struct stat` the call writes, read only once it succeeded.
     checked(unsafe {
         libc::fstatat(
             directory,
@@ -188,9 +116,10 @@ pub(crate) fn statx(
     mask: u32,
 ) -> Result<libc::statx, Errno> {
     let mut status: libc::statx = zeroed();
-    // SAFETY: SC-1 and SC-2 as `openat`; SC-4 -- a `struct statx` the call
-    // writes, glibc's declaration of the kernel's 256 bytes (`fs`'s tests
-    // hold the size), read only once it succeeded.
+    // SAFETY: SC-1 for the path, SC-2 for the directory as the module says;
+    // SC-4 -- a `struct statx` the call writes, glibc's declaration of the
+    // kernel's 256 bytes (`fs`'s tests hold the size), read only once it
+    // succeeded.
     checked(unsafe {
         libc::statx(
             directory,
@@ -208,14 +137,6 @@ pub(crate) fn statfs(path: &CStr) -> Result<libc::statfs, Errno> {
     let mut status: libc::statfs = zeroed();
     // SAFETY: SC-1; SC-4 -- a `struct statfs` the call writes.
     checked(unsafe { libc::statfs(path.as_ptr(), &raw mut status) })?;
-    Ok(status)
-}
-
-/// `fstatfs(2)`.
-pub(crate) fn fstatfs(file: BorrowedFd<'_>) -> Result<libc::statfs, Errno> {
-    let mut status: libc::statfs = zeroed();
-    // SAFETY: SC-2; SC-4 as `statfs`.
-    checked(unsafe { libc::fstatfs(file.as_raw_fd(), &raw mut status) })?;
     Ok(status)
 }
 
@@ -242,12 +163,6 @@ pub(crate) fn fstatvfs(file: BorrowedFd<'_>) -> Result<libc::statvfs, Errno> {
     // SAFETY: SC-2; SC-4 as `statvfs`.
     checked(unsafe { libc::fstatvfs(file.as_raw_fd(), &raw mut status) })?;
     Ok(status)
-}
-
-/// `syncfs(2)`.
-pub(crate) fn syncfs(file: BorrowedFd<'_>) -> Result<(), Errno> {
-    // SAFETY: SC-2; no other argument.
-    checked(unsafe { libc::syncfs(file.as_raw_fd()) }).map(drop)
 }
 
 /// `fcntl(2)` with a command that takes no argument or an integer: the

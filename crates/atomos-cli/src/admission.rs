@@ -416,6 +416,7 @@ pub(crate) mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_image::sector;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{Admitted, Disk, Found, SharedDiskBeside, WholeDiskExclusive, admitted};
 
@@ -518,7 +519,12 @@ pub(crate) mod tests {
         let at = directory.path().join("disk.raw");
         std::fs::write(&at, [0u8; 4096]).expect("a disk");
         let admitted = admitted(&at, &WholeDiskExclusive, None).expect("admitted");
-        std::fs::rename(&at, directory.path().join("admitted.raw")).expect("moved");
+        moved(
+            Name::path(&at),
+            Name::path(&directory.path().join("admitted.raw")),
+            Existing::Refused,
+        )
+        .expect("moved");
         std::fs::write(&at, b"put there after").expect("written");
         let mut file = stand_in(admitted);
         std::io::Write::write_all(&mut file, b"written").expect("written");

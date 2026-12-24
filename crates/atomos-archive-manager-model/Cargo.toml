@@ -28,16 +28,20 @@ atomos-matching = { workspace = true }
 # openat2(2)'s RESOLVE_BENEATH and the *at(2) calls on one name (decision
 # 0114); the reader's channel, a SOCK_SEQPACKET pair, and its wait.
 atomos-syscall = { workspace = true }
+# The error number those calls fail with (decision 0200); each file
+# extracted, and a new archive put in place of the old one, written whole
+# the one way (atomos_syscall_process::replacement), the extraction's files
+# in one batch synced by one syncfs, so that a failed change never leaves
+# half an archive and a crash never half a file.
 atomos-syscall-process = { workspace = true }
-# The new archive written beside the old and renamed over it, so that a
-# failed change never leaves half an archive (decision 0114).
-tempfile = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 proptest = { workspace = true }
+# The directories the tests write into (§5d rule 31).
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

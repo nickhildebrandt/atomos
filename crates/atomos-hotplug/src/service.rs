@@ -38,6 +38,7 @@ use atomos_init::peripherals::bus::{Bus, Device};
 use atomos_init::peripherals::drivers::Families;
 use atomos_init::peripherals::{Facts, Origin, State, Verdict, decide};
 use atomos_journal::Priority;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 use crate::say;
 
@@ -132,7 +133,11 @@ impl Service {
         for entry in std::fs::read_dir(&refused)? {
             let name = entry?.file_name().to_string_lossy().into_owned();
             if let Some(mark) = name.strip_suffix(DECIDING) {
-                std::fs::rename(refused.join(&name), refused.join(mark))?;
+                moved(
+                    Name::path(&refused.join(&name)),
+                    Name::path(&refused.join(mark)),
+                    Existing::Replaced,
+                )?;
                 say(
                     journal,
                     Priority::Critical,

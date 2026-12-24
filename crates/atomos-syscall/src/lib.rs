@@ -64,7 +64,6 @@ pub mod ppp;
 pub mod process;
 pub mod pseudo_terminal;
 pub mod ptp;
-pub mod random;
 mod raw;
 pub mod seccomp;
 pub mod signal;

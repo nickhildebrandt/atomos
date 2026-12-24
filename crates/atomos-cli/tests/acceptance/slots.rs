@@ -39,6 +39,7 @@ use atomos_config::schema::update::RECEIVE_PORT;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::sector::Size;
 use atomos_qemu::machine::{self, Forward, Network};
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{
     self, Machine, booted_from, card, credential, described, plain, user_network,
@@ -2458,8 +2459,12 @@ impl Updated {
             !kept.join("manifest").exists(),
             "held back by the command line"
         );
-        std::fs::rename(kept.join("manifest.planned"), kept.join("manifest"))
-            .expect("put in place past the command line");
+        moved(
+            Name::path(&kept.join("manifest.planned")),
+            Name::path(&kept.join("manifest")),
+            Existing::Refused,
+        )
+        .expect("put in place past the command line");
     }
 
     /// The publication of the machine held -- held back, or the one the

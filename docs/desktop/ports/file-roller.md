@@ -548,32 +548,40 @@ decided. Numbers in brackets are upstream issues.
     ZIP archive, whose names are UTF-8, refuses a name -- or a symbolic
     link's target -- that is not, rather than writing another.
 24. **F** A cancelled operation leaves a half-written file: every file is
-    written under a hidden name in its own folder -- an extracted one's
-    `.atomos-extract-<token>-<n>.partial`, a new archive's
-    `.atomos-archive-<token>-*.partial` -- and takes its own name by a
-    rename once whole; one it replaces stays until then (found in review:
-    the port removed the old file first and wrote the new one under its
-    final name, so that a kill, a power loss or a full disk in between lost
-    both, and an interrupted extraction left a truncated file that looked
-    complete). Extracted files are named in batches of 256 files or 256 MiB:
-    one `syncfs(2)` a file system puts their data on the disk -- through a
+    written where no reader meets it until it is whole, by atomos's one
+    replacement (`atomos_syscall_process::replacement`, CONTRIBUTING §5d
+    rule 52) -- an extracted one and a new archive alike: unnamed by
+    `O_TMPFILE`, which the kernel removes with a writer that is killed, and
+    under a hidden name of its own (`<the register's prefix><16 hexadecimal
+    digits>`) where the file system has no unnamed file, and for a moment
+    on every file system where it replaces a file: a writer killed between
+    its two names leaves that name -- and takes its own name once whole;
+    one it replaces stays until then (found in review: the port removed the
+    old file first and wrote the new one under its final name, so that a
+    kill, a power loss or a full disk in between lost both, and an
+    interrupted extraction left a truncated file that looked complete).
+    Extracted files are named in batches of 128 files or 256 MiB, the
+    replacement's batched durability (`Durability::Batched`): one
+    `syncfs(2)` a file system puts their data on the disk -- through a
     folder opened before the first file there, so that a write-back error
-    since is said -- then each is renamed, one that replaces nothing with
-    `RENAME_NOREPLACE`, by a second link where a file system refuses the
-    flag (NFS), and by a rename after a look where it knows no links
-    either (gvfs, rclone), and each folder is synced once after. On FUSE,
-    whose `syncfs` does nothing, each file's data is synced on its own. An
-    `fsync(2)` a file took 76 seconds for 5,000 small files on btrfs here,
-    batches 1.9, no sync 0.27. A link that replaces something waits in the
-    batch the same way, after every file is named, and one made over its
-    own file leaves the file; the whole files before an entry that fails
-    are named as they were before batches. Before the first hidden file in
-    a folder, the folder is written to the holder's mark in the cache
+    since is said -- then each takes its name, one that replaces nothing
+    with `RENAME_NOREPLACE`, on a file system that refuses the flag by the
+    replacement's one fallback, and each folder is synced once after. On
+    FUSE, whose `syncfs` may do nothing, each file's data is synced on its
+    own. An `fsync(2)` a file took 76 seconds for 5,000 small files on
+    btrfs here, batches 1.9, no sync 0.27; each waiting file holds two
+    descriptors, its own and its folder's, so a batch holds 128 rather than
+    256 below a process's 1,024. A link that replaces something waits in
+    the batch under a hidden name and is moved over by the one move
+    (`moved`), and one made over its own file leaves the file; the batch
+    stops at the first entry that cannot take its name, and what waits
+    after it goes, never named. Before the first file in a folder, the
+    folder is written to the holder's mark in the cache
     (`partials/<pid>.<64 random bits>`), which it keeps locked (`flock(2)`)
-    while it lives and keeps for the next start where a hidden file could
+    while it lives and keeps for the next start where a hidden name could
     not be removed; the next start removes, in the folders of every mark
-    it can lock and no living holder of its own process has, the hidden
-    names of that mark's token and no other
+    it can lock and no living holder of its own process has, the names of
+    that mark's prefix and 16 lowercase hexadecimal digits and no other
     (`atomos_archive_manager_model::register`). A stopped operation's hidden
     file is removed at once, and the application is held while any work runs
     (the kit's operations, decision 0140), so that the process never ends

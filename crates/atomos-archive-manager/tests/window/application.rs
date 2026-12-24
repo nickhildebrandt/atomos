@@ -18,7 +18,7 @@ use atomos_archive_manager::extract_dialog::ExtractDialog;
 use atomos_archive_manager::new_archive::NewArchive;
 use atomos_archive_manager::settings::keys as setting;
 use atomos_archive_manager::window::Window;
-use atomos_archive_manager_model::register::{Partial, SUFFIX};
+use atomos_archive_manager_model::register::Partial;
 use atomos_desktop_kit::window_state;
 use atomos_desktop_testkit::activation;
 use atomos_desktop_testkit::harness::Test;
@@ -781,8 +781,9 @@ fn sweep() {
     // writes in the same folder.
     let written = made("written");
     let abandoned = written.join(format!(
-        "{}0{SUFFIX}",
-        Partial::Extracted.prefix("4294967295.00000000000000d1")
+        "{}{:016x}",
+        Partial::Extracted.prefix("4294967295.00000000000000d1"),
+        0
     ));
     std::fs::write(&abandoned, b"half").unwrap_or_else(|error| panic!("{}", said(&error)));
     let marks = made("partials");
@@ -794,7 +795,7 @@ fn sweep() {
     let token = living
         .marked(&written)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    let writing = written.join(format!("{}x{SUFFIX}", Partial::Archive.prefix(&token)));
+    let writing = written.join(format!("{}{:016x}", Partial::Archive.prefix(&token), 1));
     std::fs::write(&writing, b"half").unwrap_or_else(|error| panic!("{}", said(&error)));
     application::swept(cache.path());
     permitted(&stuck, 0o755);

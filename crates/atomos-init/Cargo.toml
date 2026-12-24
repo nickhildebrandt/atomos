@@ -27,7 +27,9 @@ atomos-kernel-modules = { workspace = true }
 # makes them kept there (decision 0125).
 atomos-syscall = { workspace = true }
 # The kernel's error numbers as atomos-syscall answers them: `ENODEV`, a
-# module written for hardware the machine does not have.
+# module written for hardware the machine does not have; and a boot
+# entry's counted name moved without replacing another (rename(2)'s
+# RENAME_NOREPLACE, the one move, atomos_syscall_process::replacement).
 atomos-syscall-process = { workspace = true }
 # What the program says to `--version`, as every atomos program says it
 # (decision 0068).

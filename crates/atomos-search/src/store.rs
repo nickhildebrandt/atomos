@@ -32,6 +32,8 @@
 use std::io::Write as _;
 use std::path::Path;
 
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
+
 use crate::names::{Kind, Names, Node, ROOT, is_name};
 
 /// What a file of the index starts with.
@@ -151,27 +153,21 @@ pub fn read(bytes: &[u8]) -> Result<Names, Error> {
     Ok(names)
 }
 
-/// The index written to `path`, whole or not at all: into a file beside
-/// it, synced, renamed over it, and the directory synced.
+/// The index written to `path`, whole or not at all, and on the disk once
+/// this returns ([`replace`]): the person's alone, as the names it holds
+/// are.
 ///
 /// # Errors
 ///
 /// What the file system answered.
 pub fn keep(names: &Names, path: &Path) -> Result<(), std::io::Error> {
-    let directory = path.parent().unwrap_or_else(|| Path::new("."));
-    let mut partial = path.as_os_str().to_owned();
-    partial.push(".partial");
-    let partial = std::path::PathBuf::from(partial);
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create(true)
-        .truncate(true)
-        .open(&partial)?;
-    file.write_all(&written(names))?;
-    file.sync_all()?;
-    drop(file);
-    std::fs::rename(&partial, path)?;
-    std::fs::File::open(directory)?.sync_all()
+    let bytes = written(names);
+    replace(
+        path,
+        Attributes::mode(0o600),
+        Existing::Replaced,
+        |mut file| file.write_all(&bytes),
+    )
 }
 
 #[cfg(test)]
@@ -290,7 +286,15 @@ mod tests {
         keep(&sample(), &path).expect("kept");
         let bytes = std::fs::read(&path).expect("read");
         assert_eq!(paths(&read(&bytes).expect("an index")), paths(&sample()));
-        assert!(!directory.path().join("names.partial").exists());
+        let mode = std::os::unix::fs::PermissionsExt::mode(
+            &std::fs::metadata(&path).expect("there").permissions(),
+        );
+        assert_eq!(mode & 0o7777, 0o600, "the person's alone");
+        let beside: Vec<_> = std::fs::read_dir(directory.path())
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(beside, ["names"], "nothing left beside it");
         let refused = keep(&sample(), &directory.path().join("missing").join("names"));
         assert!(refused.is_err());
     }

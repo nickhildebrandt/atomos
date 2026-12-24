@@ -517,6 +517,7 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_output::Output;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
         Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run, target_of,
@@ -839,7 +840,12 @@ mod tests {
         assert_eq!(laid.len(), 1);
         // Told where: the list named, into the directory named.
         let elsewhere = workspace.path().join("elsewhere.lock");
-        std::fs::rename(&lock, &elsewhere).expect("moved");
+        moved(
+            Name::path(&lock),
+            Name::path(&elsewhere),
+            Existing::Replaced,
+        )
+        .expect("moved");
         let into = workspace.path().join("laid");
         run(
             &lay(Some(elsewhere), Some(into.clone())),

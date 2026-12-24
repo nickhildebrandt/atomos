@@ -19,6 +19,7 @@ mod common;
 use std::path::{Path, PathBuf};
 
 use atomos_secret::SecretBox;
+use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_vault::administrator::{
     Administrator, Appointment, Commit, Day, PrivateKey, PublicKey, RecoveryKey,
 };
@@ -1997,7 +1998,7 @@ fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writ
     let keys = at.join("atomos.project.keys/gw");
     assert!(keys.join("vault").is_file(), "{said}");
     let brought = at.join("brought");
-    std::fs::rename(&keys, &brought).expect("taken away");
+    moved(Name::path(&keys), Name::path(&brought), Existing::Replaced).expect("taken away");
     let project_s = std::fs::read(at.join("atomos.project.vault")).expect("the project's vault");
 
     let said = built_to_its_init(&at);
@@ -2051,7 +2052,7 @@ fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writ
     );
     assert!(!keys.exists(), "nothing made where the keys were: {said}");
 
-    std::fs::rename(&brought, &keys).expect("brought");
+    moved(Name::path(&brought), Name::path(&keys), Existing::Replaced).expect("brought");
     let said = built_to_its_init(&at);
     assert!(
         said.contains("Bring the machine's vault")

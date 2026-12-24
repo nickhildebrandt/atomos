@@ -53,8 +53,10 @@
 #![forbid(unsafe_code)]
 
 use std::fmt::Write as _;
-use std::os::unix::fs::PermissionsExt as _;
+use std::io::Write as _;
 use std::path::Path;
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where the record is.
 pub const FILE: &str = "/run/atomos-time/status";
@@ -384,8 +386,9 @@ const KEYS: [&str; 10] = [
     "leap",
 ];
 
-/// `status` written to `path` as a reader is never to see half of it --
-/// into a file beside it, `.new`, then renamed over it -- and everyone's to
+/// `status` written to `path` as a reader is never to see half of it -- its
+/// content replaced whole, the one way
+/// ([`atomos_syscall_process::replacement::replace`]) -- and everyone's to
 /// read (0644) whatever the writer's `UMask=`: `atomos-time status` is asked
 /// by the claims and by `atomos-node`, and `atomos-time serve` reads it,
 /// each under an account of its own, and it holds nothing secret. The time
@@ -394,12 +397,14 @@ const KEYS: [&str; 10] = [
 ///
 /// # Errors
 ///
-/// What the system said of the write, the mode or the rename.
+/// What the system said of the replacement.
 pub fn write(path: &Path, status: &Status) -> Result<(), std::io::Error> {
-    let beside = path.with_extension("new");
-    std::fs::write(&beside, status.written())?;
-    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(0o644))?;
-    std::fs::rename(&beside, path)
+    replace(
+        path,
+        Attributes::mode(0o644),
+        Existing::Replaced,
+        |mut file| file.write_all(status.written().as_bytes()),
+    )
 }
 
 /// A time as the record writes it: its nanoseconds, or `-`.

@@ -27,6 +27,7 @@ use atomos_sound_recorder::recording::Recording;
 use atomos_sound_recorder::row::Row;
 use atomos_sound_recorder::settings;
 use atomos_sound_recorder::window::Window;
+use atomos_syscall_process::replacement::{self, Existing, Name};
 use atomos_testkit::timeout::Timeout;
 
 pub(crate) use atomos_desktop_testkit::main_loop::{settled, until};
@@ -512,8 +513,12 @@ fn monitored() {
     let outside = crate::places(elsewhere.path());
     let moved = made(&outside, "Moved In", 10, DAY * 20);
     let window = window(&places);
-    std::fs::rename(&moved, file(&places, "Moved In"))
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    replacement::moved(
+        Name::path(&moved),
+        Name::path(&file(&places, "Moved In")),
+        Existing::Refused,
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the moved recording is listed", || {
         names(&window).len() == 4
     });
@@ -521,9 +526,10 @@ fn monitored() {
         names(&window),
         ["Interview", "Moved In", "Lecture", "Recording 1"]
     );
-    std::fs::rename(
-        file(&places, "Lecture"),
-        elsewhere.path().join("Lecture.ogg"),
+    replacement::moved(
+        Name::path(&file(&places, "Lecture")),
+        Name::path(&elsewhere.path().join("Lecture.ogg")),
+        Existing::Refused,
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
     until("the moved-out recording is gone", || {

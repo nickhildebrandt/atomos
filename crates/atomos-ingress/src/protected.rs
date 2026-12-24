@@ -12,7 +12,10 @@
 //! network is on no more is a port made again since, which the program does
 //! not run on yet.
 
+use std::io::Write as _;
 use std::path::Path;
+
+use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where each network the program protects is stated, a directory of its
 /// interface's name each: the runtime directories of the networks' units.
@@ -56,20 +59,22 @@ pub fn written(port: u32) -> String {
 }
 
 /// The statement that the program protects the network of `interface` on
-/// the port `port`, written whole into its directory under `directory`, by
-/// a rename: readable by everybody (0644), whatever the umask -- it says
-/// nothing but an index the kernel shows everybody.
+/// the port `port`, written whole into its directory under `directory`
+/// ([`atomos_syscall_process::replacement::replace`]): readable by everybody (0644),
+/// whatever the umask -- it says nothing but an index the kernel shows
+/// everybody.
 ///
 /// # Errors
 ///
 /// Where the directory is not there or not written.
 pub fn state(directory: &Path, interface: &str, port: u32) -> Result<(), std::io::Error> {
-    use std::os::unix::fs::PermissionsExt as _;
-    let at = directory.join(interface);
-    let beside = at.join(format!(".{FILE}"));
-    std::fs::write(&beside, written(port))?;
-    std::fs::set_permissions(&beside, std::fs::Permissions::from_mode(STATED))?;
-    std::fs::rename(&beside, at.join(FILE))
+    let path = directory.join(interface).join(FILE);
+    replace(
+        &path,
+        Attributes::mode(STATED),
+        Existing::Replaced,
+        |mut file| file.write_all(written(port).as_bytes()),
+    )
 }
 
 /// The mode a statement is written with.
@@ -131,7 +136,13 @@ mod tests {
             std::os::unix::fs::PermissionsExt::mode(&mode) & 0o7777,
             0o644
         );
-        assert!(!directory.join("lan").join(".port").exists());
+        // Nothing beside it: the statement was written where no name
+        // reached it until it was whole.
+        let beside: Vec<_> = std::fs::read_dir(directory.join("lan"))
+            .expect("listed")
+            .map(|entry| entry.expect("an entry").file_name())
+            .collect();
+        assert_eq!(beside, [super::FILE]);
         // Withdrawn, and withdrawn again: nothing is there to take away.
         withdraw(&directory, "lan").expect("withdrawn");
         withdraw(&directory, "lan").expect("withdrawn again");

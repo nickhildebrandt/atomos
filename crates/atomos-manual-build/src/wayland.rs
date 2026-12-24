@@ -571,6 +571,7 @@ pub(crate) mod tests {
 
     use atomos_engine::openpgp::Keyring;
     use atomos_engine::upstream::Unfetched;
+    use atomos_syscall_process::replacement::{Existing, Name, moved};
     use atomos_wayland_scanner::pins::{self, Difference};
 
     use super::{Error, Updated, regenerate, update};
@@ -853,7 +854,12 @@ pub(crate) mod tests {
         // generated ones would replace if written through it.
         let outside = directory();
         let wayland = generated(root).join("wayland");
-        std::fs::rename(&wayland, outside.path().join("wayland")).expect("moved");
+        moved(
+            Name::path(&wayland),
+            Name::path(&outside.path().join("wayland")),
+            Existing::Replaced,
+        )
+        .expect("moved");
         let kept = outside.path().join("wayland/server/wl_tiny.rs");
         std::fs::write(&kept, "// not the crate's").expect("written");
         std::os::unix::fs::symlink(outside.path().join("wayland"), &wayland).expect("linked");
@@ -878,9 +884,14 @@ pub(crate) mod tests {
             "nothing left to do"
         );
         // The directory itself a link: refused before anything is written.
-        let moved = outside.path().join("generated");
-        std::fs::rename(generated(root), &moved).expect("moved");
-        std::os::unix::fs::symlink(&moved, generated(root)).expect("linked");
+        let elsewhere = outside.path().join("generated");
+        moved(
+            Name::path(&generated(root)),
+            Name::path(&elsewhere),
+            Existing::Replaced,
+        )
+        .expect("moved");
+        std::os::unix::fs::symlink(&elsewhere, generated(root)).expect("linked");
         assert!(matches!(regenerate(root), Err(Error::Linked { .. })));
     }
 
