@@ -28,7 +28,9 @@ pin the anchor, which the vault of `f5fd66de` did not have. The programs
 below are shown as they ran, with the `secrecy` crate's `SecretBox`; since
 [decision 0156](../../../../../docs/decisions/0156-simplification-audit-first-measured-cuts.md)
 the box is `atomos_secret::SecretBox`, read by its inherent
-`expose_secret`.
+`expose_secret`. The runtime vault's entry is shown as it is put in today,
+by `Runtime::with_entries`: a runtime vault is a value since roadmap M6.35,
+and `Runtime::put`, which the program of `f5fd66de` called, is gone.
 
 The operator's files, by a program that depends on `atomos-vault` by path:
 
@@ -43,8 +45,10 @@ fn main() {
     vault.put("wlan_office", &SecretBox::new(Box::new(b"the wireless passphrase".to_vec()))).unwrap();
     vault.put("pppoe-isp", &SecretBox::new(Box::new(b"hunter2".to_vec()))).unwrap();
     std::fs::write("operator.vault", vault.written().unwrap()).unwrap();
-    let mut runtime = Runtime::create(vault.runtime_key().unwrap()).unwrap();
-    runtime.put("wireguard", &SecretBox::new(Box::new(b"a private key".to_vec()))).unwrap();
+    let runtime = Runtime::create(vault.runtime_key().unwrap())
+        .unwrap()
+        .with_entries([("wireguard", &SecretBox::new(Box::new(b"a private key".to_vec())))])
+        .unwrap();
     std::fs::write("operator.runtime", runtime.written().unwrap()).unwrap();
     let early = EarlyKey::create().unwrap();
     std::fs::write("operator.early", early.sealed(&passphrase, Cost::FLOOR).unwrap()).unwrap();

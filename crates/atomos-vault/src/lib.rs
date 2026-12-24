@@ -261,16 +261,10 @@ impl Vault {
         let (cost, _) = format::parameters(&self.header)?;
         let header = format::header(cost, &format::salt()?);
         let opener = format::derive(passphrase, &header)?;
-        let master = SecretBox::init_with_mut(|key: &mut [u8; KEY]| {
-            key.copy_from_slice(self.keyed.master.expose_secret());
-        });
         Ok(Self {
             header,
             opener,
-            keyed: Keyed {
-                master,
-                entries: self.keyed.entries.clone(),
-            },
+            keyed: self.keyed.copied(),
         })
     }
 
@@ -430,13 +424,30 @@ impl Runtime {
         self.keyed.entries.contains_key(name)
     }
 
-    /// Put a secret in, or replace the one that is there.
+    /// Its next state: a copy of it with each of `entries`, a secret by its
+    /// name, in place of the entry by that name where it holds one. It is a
+    /// value, never changed in place, so that whoever holds it makes the
+    /// next state theirs only once that is written down, and a write that
+    /// fails leaves what they hold as it was. The copy's keys are in boxes
+    /// of their own, wiped when it goes; its entries are sealed, as this
+    /// one's are.
     ///
     /// # Errors
     ///
-    /// As [`Vault::put`].
-    pub fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {
-        self.keyed.put(name, secret)
+    /// As [`Vault::put`], for the first entry it refuses; this one is
+    /// unchanged then, as always.
+    pub fn with_entries<'a, N: AsRef<str>>(
+        &self,
+        entries: impl IntoIterator<Item = (N, &'a SecretBox<Vec<u8>>)>,
+    ) -> Result<Self, Error> {
+        let mut next = Self {
+            wrapping: RuntimeKey(copied(&self.wrapping.0)),
+            keyed: self.keyed.copied(),
+        };
+        for (name, secret) in entries {
+            next.keyed.put(name.as_ref(), secret)?;
+        }
+        Ok(next)
     }
 
     /// One secret, by name.
@@ -448,11 +459,6 @@ impl Runtime {
         self.keyed.get(name)
     }
 
-    /// Take an entry out. Answers whether there was one.
-    pub fn remove(&mut self, name: &str) -> bool {
-        self.keyed.entries.remove(name).is_some()
-    }
-
     /// The runtime vault as it is written down, as [`Vault::written`] is.
     ///
     /// # Errors
@@ -462,6 +468,12 @@ impl Runtime {
         self.keyed
             .written(Half::Runtime, format::RUNTIME_MAGIC, &self.wrapping.0)
     }
+}
+
+/// `key`, copied straight into a box of its own -- never through an array on
+/// the stack -- as a key unwrapped is.
+fn copied(key: &Key) -> Key {
+    SecretBox::init_with_mut(|copy: &mut [u8; KEY]| copy.copy_from_slice(key.expose_secret()))
 }
 
 /// Both halves' entries and the master key they are sealed with.
@@ -509,6 +521,15 @@ impl Keyed {
             master,
             entries: file.entries,
         })
+    }
+
+    /// The same entries under the same master key, the key copied into a
+    /// box of its own.
+    fn copied(&self) -> Self {
+        Self {
+            master: copied(&self.master),
+            entries: self.entries.clone(),
+        }
     }
 
     fn put(&mut self, name: &str, secret: &SecretBox<Vec<u8>>) -> Result<(), Error> {

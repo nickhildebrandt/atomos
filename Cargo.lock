@@ -1498,6 +1498,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-vault",
  "atomos-version",
+ "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",
