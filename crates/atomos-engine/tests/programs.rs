@@ -44,8 +44,9 @@ use atomos_engine::sandbox::Sandbox;
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Entry};
+use atomos_testkit::served::Served;
 
-use common::offline::{Installs, Seen, Served};
+use common::offline::{Installs, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -327,7 +328,7 @@ fn kept(lock: Lock) -> Locking {
 }
 
 fn built_and_built_again(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let first = work.join("first");
     let workspace = workspace(work, true);
     let (built, told) = compiled((&first, &workspace), &served, &kept(Lock::default()), None);
@@ -463,7 +464,7 @@ fn of_the_revision_stated(built: &Built) {
 }
 
 fn linked_from_elsewhere(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     // A program of this machine's, linked against its C library: what a
     // compile that reached the machine's libraries would have made.
     let dynamic = std::fs::read(std::env::current_exe().expect("this binary")).expect("read");
@@ -488,7 +489,7 @@ fn linked_from_elsewhere(work: &Path) {
 }
 
 fn without_a_lock_file(work: &Path) {
-    let served = Served::start();
+    let served = Served::start(&fixtures());
     let copied = workspace(work, false);
     let (built, told) = compiled((work, &copied), &served, &kept(Lock::default()), None);
     let Err(programs::Error::Workspace { path, .. }) = built else {

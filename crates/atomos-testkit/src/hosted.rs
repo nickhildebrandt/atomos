@@ -17,20 +17,29 @@
 //! end of each as the kernel and the client's descriptors have it
 //! ([`crate::sockets`]), never by when the host noticed an end -- for a client
 //! in the test's own process, the code under test, whose descriptors are
-//! this process's. It stops when it is dropped.
+//! this process's. A configuration of the harness's one server
+//! ([`crate::http`]); it stops when it is dropped.
 
 use std::collections::BTreeMap;
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{Shutdown, SocketAddr, TcpListener, TcpStream};
+use std::net::{SocketAddr, TcpStream};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::thread::JoinHandle;
-use std::time::Duration;
+use std::sync::{Condvar, Mutex, PoisonError};
 
-use atomos_cryptography::tls::Uninterrupted;
-
+use crate::http::{self, Asked, Cut, Origin};
 use crate::sockets::Diagnostics;
 use crate::timeout::Timeout;
+
+/// Connections kept between requests, each waited on as long as a
+/// scenario's client may leave it idle; as many at once as the fetchers of
+/// a test hold -- sixteen a host, two fetchers at once -- and many more; a
+/// body is none of a `GET`'s.
+const SETTINGS: http::Settings = http::Settings {
+    name: "the hosted files",
+    idle: Timeout::Scenario,
+    at_once: 256,
+    persistent: true,
+    largest_body: 64 << 10,
+};
 
 /// How a file is served badly.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -100,17 +109,7 @@ struct Files {
 /// Files hosted on the loopback, until this is dropped.
 #[derive(Debug)]
 pub struct Hosted {
-    address: SocketAddr,
-    files: Arc<Mutex<Files>>,
-    heard: Arc<Mutex<Vec<Request>>>,
-    gathering: Arc<(Mutex<usize>, Condvar)>,
-    most_open: Arc<AtomicUsize>,
-    held: Arc<Mutex<Held>>,
-    accepted: Arc<AtomicUsize>,
-    ranges: Arc<AtomicBool>,
-    stop: Arc<AtomicBool>,
-    connections: Arc<Mutex<Vec<TcpStream>>>,
-    thread: Option<JoinHandle<()>>,
+    server: http::Server<Host>,
 }
 
 impl Hosted {
@@ -121,58 +120,19 @@ impl Hosted {
     /// If no port on the loopback can be had.
     #[must_use]
     pub fn start() -> Self {
-        // A port of the server's own bind: proven by construction (§5d rule
-        // 37), and held until the host is dropped.
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
-        let mut hosted = Self {
-            address,
-            files: Arc::default(),
-            heard: Arc::default(),
-            gathering: Arc::default(),
-            most_open: Arc::default(),
-            held: Arc::default(),
-            accepted: Arc::default(),
-            ranges: Arc::new(AtomicBool::new(true)),
-            stop: Arc::default(),
-            connections: Arc::default(),
-            thread: None,
-        };
-        let serving = Serving {
-            files: Arc::clone(&hosted.files),
-            heard: Arc::clone(&hosted.heard),
-            gathering: Arc::clone(&hosted.gathering),
-            address,
-            most_open: Arc::clone(&hosted.most_open),
-            held: Arc::clone(&hosted.held),
-            ranges: Arc::clone(&hosted.ranges),
-            stop: Arc::clone(&hosted.stop),
-        };
-        let (accepted, stop, connections) = (
-            Arc::clone(&hosted.accepted),
-            Arc::clone(&hosted.stop),
-            Arc::clone(&hosted.connections),
-        );
-        let thread = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
-            )]
-            serving.accepting(
-                listener
-                    .incoming()
-                    .take_while(|_| !stop.load(Ordering::SeqCst)),
-                (&accepted, &connections),
-                std::thread::sleep,
-            );
-        });
-        hosted.thread = Some(thread);
-        hosted
+        Self {
+            server: http::Server::start(Host::new(), SETTINGS),
+        }
     }
 
     /// Host `bytes` at `path`, served as `fault` says.
     pub fn host(&self, path: &str, bytes: Vec<u8>, fault: Fault) {
-        let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
+        let mut files = self
+            .server
+            .origin()
+            .files
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner);
         files.served.insert(path.to_owned(), (bytes, fault));
         files.spoiled.remove(path);
         files.ranged.remove(path);
@@ -182,22 +142,29 @@ impl Hosted {
     /// Whether a request for a range is answered with it, or with the whole
     /// file as a host that gives no ranges answers.
     pub fn give_ranges(&self, ranges: bool) {
-        self.ranges.store(ranges, Ordering::SeqCst);
+        self.server.origin().ranges.store(ranges, Ordering::SeqCst);
     }
 
     /// The address of `path` on this host.
     #[must_use]
     pub fn url(&self, path: &str) -> String {
-        format!("http://{}{path}", self.address)
+        format!("http://{}{path}", self.server.address())
     }
 
     /// Every request heard, in the order each was answered.
     #[must_use]
     pub fn heard(&self) -> Vec<Request> {
-        self.heard
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .clone()
+        self.server.record(|record| {
+            record
+                .exchanges
+                .iter()
+                .map(|exchange| Request {
+                    path: exchange.request.target().to_owned(),
+                    range: exchange.request.fields().text("Range").map(str::to_owned),
+                    status: exchange.status,
+                })
+                .collect()
+        })
     }
 
     /// The most connections its clients held open at once, as the kernel
@@ -214,50 +181,31 @@ impl Hosted {
     /// could not be asked: then nothing was counted.
     #[must_use]
     pub fn most_open(&self) -> usize {
-        let held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let host = self.server.origin();
+        let held = host.held.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(why) = &held.failed {
             panic!("the connections held open could not be counted: {why}");
         }
-        self.most_open.load(Ordering::SeqCst)
+        host.most_open.load(Ordering::SeqCst)
     }
 
     /// How many connections were accepted.
     #[must_use]
     pub fn accepted(&self) -> usize {
-        self.accepted.load(Ordering::SeqCst)
+        self.server.record(|record| record.accepted)
     }
 }
 
-impl Drop for Hosted {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        for connection in self
-            .connections
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .drain(..)
-        {
-            let _ = connection.shutdown(Shutdown::Both);
-        }
-        // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(self.address);
-        let _ = self.thread.take().map(JoinHandle::join);
-    }
-}
-
-/// What every connection's thread shares.
-#[derive(Debug, Clone)]
-struct Serving {
-    files: Arc<Mutex<Files>>,
-    heard: Arc<Mutex<Vec<Request>>>,
+/// What the host answers from and counts by, shared by every connection's
+/// thread.
+#[derive(Debug)]
+struct Host {
+    files: Mutex<Files>,
     /// How many answers of a [`Fault::gathered`] were held, told to each.
-    gathering: Arc<(Mutex<usize>, Condvar)>,
-    /// The host's own address: what each client's end is connected to.
-    address: SocketAddr,
-    most_open: Arc<AtomicUsize>,
-    held: Arc<Mutex<Held>>,
-    ranges: Arc<AtomicBool>,
-    stop: Arc<AtomicBool>,
+    gathering: (Mutex<usize>, Condvar),
+    most_open: AtomicUsize,
+    held: Mutex<Held>,
+    ranges: AtomicBool,
 }
 
 /// The connections a host counts as its clients hold them.
@@ -341,18 +289,9 @@ impl Held {
     }
 }
 
-/// How a connection goes on after an answer.
-enum Ending {
-    /// Kept, for the next request.
-    Kept,
-    /// Closed in order.
-    Closed,
-    /// Reset.
-    Reset,
-}
-
-/// What a request is answered with.
-struct Answer {
+/// What a request is answered with, as the host chose it, before it is
+/// put in the words of HTTP.
+struct Chosen {
     status: u16,
     body: Vec<u8>,
     /// The first byte of the file the body holds, and the file's size.
@@ -363,43 +302,22 @@ struct Answer {
     spoiled: bool,
 }
 
-impl Serving {
-    /// Each of `connections` served on a thread of its own, counted in
-    /// `accepted` and kept in `kept` for the host to shut at its end; one
-    /// that could not be accepted waited for by `pause`.
-    fn accepting(
-        &self,
-        connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
-        (accepted, kept): (&AtomicUsize, &Arc<Mutex<Vec<TcpStream>>>),
-        pause: impl FnMut(Duration),
-    ) {
-        atomos_journal::accepting::serve(
-            connections,
-            "the hosted files",
-            |connection: TcpStream| {
-                accepted.fetch_add(1, Ordering::SeqCst);
-                // One that cannot be cloned is not kept: it ends with its
-                // requests all the same.
-                kept.lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .extend(connection.try_clone());
-                // Counted before it is served: its client has had no answer
-                // yet, so it cannot have read one and gone. None where the
-                // client has reset it already: not open.
-                self.count(connection.peer_addr().ok());
-                let serving = self.clone();
-                let kept = Arc::clone(kept);
-                std::thread::spawn(move || serving.connection(connection, &kept));
-            },
-            pause,
-            |_, _| {},
-        );
+impl Host {
+    /// A host of no files, giving ranges, that has counted nothing yet.
+    fn new() -> Self {
+        Self {
+            files: Mutex::default(),
+            gathering: (Mutex::new(0), Condvar::new()),
+            most_open: AtomicUsize::new(0),
+            held: Mutex::default(),
+            ranges: AtomicBool::new(true),
+        }
     }
 
-    /// The connections its clients hold open now, `peer`'s just accepted
-    /// among them, as the kernel and this process's descriptors say of the
-    /// client's end of each (see [`crate::sockets`]): the most counted so far
-    /// raised to it. Every end the client closed before it asked for
+    /// The connections its clients hold open now, of the host at
+    /// `address`, `peer`'s just accepted among them, as the kernel and this
+    /// process's descriptors say of the client's end of each (see
+    /// [`crate::sockets`]): the most counted so far raised to it. Every end the client closed before it asked for
     /// `peer`'s connection is no descriptor of its at this look, whoever
     /// still holds its socket -- a program another thread started, an agent
     /// reading /proc -- and every one counted was open when the look began:
@@ -408,15 +326,15 @@ impl Serving {
     /// never naming it again. So the count is never more than were open at
     /// once. The descriptors are read only where the sockets open could
     /// raise the count: no more than [`Held::peers`] can be held.
-    fn count(&self, peer: Option<SocketAddr>) {
+    fn count(&self, address: SocketAddr, peer: Option<SocketAddr>) {
         let mut held = self.held.lock().unwrap_or_else(PoisonError::into_inner);
         let held = &mut *held;
         let looked = match held.diagnostics.take() {
             Some(diagnostics) => Ok(diagnostics),
-            None => Diagnostics::new(self.address),
+            None => Diagnostics::new(address),
         }
         .and_then(|mut diagnostics| {
-            let still = held.looked(peer, |asked| diagnostics.open(asked, self.address));
+            let still = held.looked(peer, |asked| diagnostics.open(asked, address));
             held.diagnostics = Some(diagnostics);
             still
         });
@@ -430,79 +348,10 @@ impl Serving {
         }
     }
 
-    /// Requests over one connection, answered in turn until it closes.
-    fn connection(&self, connection: TcpStream, kept: &Mutex<Vec<TcpStream>>) {
-        // Shut down when its requests end, whatever ended them: the host
-        // keeps a handle on every connection to shut at its end, which
-        // would keep this one open for the client to wait on.
-        let closing = connection.try_clone();
-        let peer = connection.peer_addr().ok();
-        let ending = self.requests(connection);
-        if let Ok(Ending::Reset) = ending {
-            // Reset: the socket closes with its last descriptor, the host's
-            // handle among them, and never shut down first -- a shutdown
-            // is an orderly FIN.
-            kept.lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .retain(|kept| kept.peer_addr().ok() != peer);
-            drop(closing);
-        } else {
-            let _ = closing.and_then(|closing| closing.shutdown(Shutdown::Both));
-        }
-    }
-
-    fn requests(&self, mut connection: TcpStream) -> Result<Ending, std::io::Error> {
-        let mut reader = BufReader::new(Uninterrupted::new(
-            connection.try_clone()?,
-            Timeout::Scenario.duration(),
-        ));
-        loop {
-            let mut line = String::new();
-            if reader.read_line(&mut line)? == 0 || self.stop.load(Ordering::SeqCst) {
-                return Ok(Ending::Closed);
-            }
-            let path = line
-                .split_whitespace()
-                .nth(1)
-                .unwrap_or_default()
-                .to_owned();
-            let mut range = None;
-            loop {
-                let mut header = String::new();
-                if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-                    break;
-                }
-                if let Some((name, value)) = header.split_once(':')
-                    && name.eq_ignore_ascii_case("range")
-                {
-                    range = Some(value.trim().to_owned());
-                }
-            }
-            let answer = self.answer(&path, range.as_deref());
-            if let Some(least) = answer.fault.gathered.filter(|_| answer.spoiled) {
-                self.gather(least);
-            }
-            self.heard
-                .lock()
-                .unwrap_or_else(PoisonError::into_inner)
-                .push(Request {
-                    path,
-                    range,
-                    status: answer.status,
-                });
-            match Self::send(&mut connection, answer)? {
-                Ending::Kept => {}
-                // Shut down by its caller.
-                Ending::Closed => return Ok(Ending::Closed),
-                Ending::Reset => return Ok(Ending::Reset),
-            }
-        }
-    }
-
     /// One answer more held, until `least` are, or [`Timeout::Answer`] has
     /// passed.
     fn gather(&self, least: usize) {
-        let (held, told) = &*self.gathering;
+        let (held, told) = &self.gathering;
         let mut count = held.lock().unwrap_or_else(PoisonError::into_inner);
         *count += 1;
         told.notify_all();
@@ -512,9 +361,9 @@ impl Serving {
     }
 
     /// What `path` is answered with, for a request of `range`.
-    fn answer(&self, path: &str, range: Option<&str>) -> Answer {
+    fn chosen(&self, path: &str, range: Option<&str>) -> Chosen {
         let mut files = self.files.lock().unwrap_or_else(PoisonError::into_inner);
-        let missing = Answer {
+        let missing = Chosen {
             status: 404,
             body: Vec::new(),
             first: 0,
@@ -526,7 +375,7 @@ impl Serving {
             return missing;
         };
         if fault.moved_to.is_some() {
-            return Answer {
+            return Chosen {
                 status: 301,
                 fault,
                 ..missing
@@ -567,7 +416,7 @@ impl Serving {
             Some(refused) if spoiled => refused,
             _ => status,
         };
-        Answer {
+        Chosen {
             status,
             body,
             first,
@@ -576,80 +425,74 @@ impl Serving {
             spoiled,
         }
     }
+}
 
-    /// `answer` sent: how the connection goes on.
-    fn send(connection: &mut TcpStream, answer: Answer) -> Result<Ending, std::io::Error> {
-        let Answer {
+impl Origin for Host {
+    /// Counted before it is served: its client has had no answer yet, so it
+    /// cannot have read one and gone. Its peer none where the client has
+    /// reset it already: not open.
+    fn accepted(&self, connection: &TcpStream) {
+        // An accepted connection has its own end on the host's port; a
+        // kernel that cannot say it is a harness that cannot count.
+        let address = connection
+            .local_addr()
+            .expect("an accepted connection's own address");
+        self.count(address, connection.peer_addr().ok());
+    }
+
+    fn answer(&self, asked: &Asked<'_>) -> http::Answer {
+        let request = asked.request();
+        let chosen = self.chosen(request.target(), request.fields().text("Range"));
+        if let Some(least) = chosen.fault.gathered.filter(|_| chosen.spoiled) {
+            self.gather(least);
+        }
+        chosen.worded()
+    }
+}
+
+impl Chosen {
+    /// The answer, in HTTP's words: a refusal, a move or a file gone with
+    /// no body; a file, or a range of it, with its length and the range,
+    /// spoiled as its fault says.
+    fn worded(self) -> http::Answer {
+        let Self {
             status,
             mut body,
             first,
             size,
             fault,
             spoiled,
-        } = answer;
+        } = self;
         if !matches!(status, 200 | 206) {
-            let mut head = format!(
-                "HTTP/1.1 {status} {}\r\nContent-Length: 0\r\n",
-                reason(status)
-            );
+            let mut answer = http::Answer::new(status);
             if let Some(to) = fault.moved_to.as_deref().filter(|_| status == 301) {
-                head = format!("{head}Location: {to}\r\n");
+                answer = answer.with("Location", to);
             }
             if let Some(after) = fault.retry_after.as_deref().filter(|_| spoiled) {
-                head = format!("{head}Retry-After: {after}\r\n");
+                answer = answer.with("Retry-After", after);
             }
-            head.push_str("\r\n");
-            connection.write_all(head.as_bytes())?;
-            return Ok(Ending::Kept);
+            return answer;
         }
         if spoiled && let Some(at) = fault.changed_at {
             body[at - first] ^= 0xff;
         }
-        let mut head = format!(
-            "HTTP/1.1 {status} {}\r\nContent-Length: {}\r\nAccept-Ranges: bytes\r\n",
-            reason(status),
-            body.len()
-        );
+        let mut answer = http::Answer::new(status).with("Accept-Ranges", "bytes");
         if status == 206 {
             let last = first + body.len() - 1;
             let range = match fault.content_range.as_deref().filter(|_| spoiled) {
                 Some(said) => said.to_owned(),
                 None => format!("bytes {first}-{last}/{size}"),
             };
-            head = format!("{head}Content-Range: {range}\r\n");
+            answer = answer.with("Content-Range", range);
         }
-        head.push_str("\r\n");
-        connection.write_all(head.as_bytes())?;
-        let cut = fault.cut_after.filter(|_| spoiled);
-        let slow = fault.slow.filter(|_| spoiled);
-        let length = cut.map_or(body.len(), |cut| cut.min(body.len()));
-        let step = slow.map_or(body.len().max(1), |rate| (rate / 20).max(1));
-        for chunk in body[..length].chunks(step) {
-            connection.write_all(chunk)?;
-            if let Some(rate) = slow {
-                let (sent, rate) = (
-                    u32::try_from(chunk.len()).unwrap_or(u32::MAX),
-                    u32::try_from(rate).unwrap_or(u32::MAX).max(1),
-                );
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "the fault's subject: a slow server, which sends its body at the rate the fault names"
-                )]
-                std::thread::sleep(Duration::from_secs(1) * sent / rate);
-            }
+        let mut answer = answer.with_body(body);
+        if let Some(rate) = fault.slow.filter(|_| spoiled) {
+            answer = answer.paced(rate);
         }
-        Ok(match cut {
-            None => Ending::Kept,
-            Some(_) if fault.reset => {
-                // A linger of nought: closing sends a reset, not a FIN.
-                atomos_syscall::net::sockopt::set_socket_linger(
-                    &*connection,
-                    Some(Duration::ZERO),
-                )?;
-                Ending::Reset
-            }
-            Some(_) => Ending::Closed,
-        })
+        if let Some(cut) = fault.cut_after.filter(|_| spoiled) {
+            answer = answer.cut_after(cut, if fault.reset { Cut::Reset } else { Cut::Closed });
+        }
+        answer
     }
 }
 
@@ -667,27 +510,16 @@ fn asked(range: &str, size: usize) -> Option<(usize, usize)> {
     (first <= last).then_some((first, last))
 }
 
-fn reason(status: u16) -> &'static str {
-    match status {
-        200 => "OK",
-        206 => "Partial Content",
-        301 => "Moved Permanently",
-        404 => "Not Found",
-        410 => "Gone",
-        416 => "Range Not Satisfiable",
-        429 => "Too Many Requests",
-        503 => "Service Unavailable",
-        _ => "Status",
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{ErrorKind, Read as _, Write as _};
     use std::net::{SocketAddr, TcpStream};
     use std::sync::PoisonError;
 
-    use super::{Fault, Held, Hosted, Request, asked};
+    use atomos_http::{Limits, Response};
+
+    use super::{Fault, Held, Host, Hosted, Request, SETTINGS, asked};
+    use crate::http::Serving;
 
     fn asked_of(hosted: &Hosted, request: &str) -> String {
         String::from_utf8_lossy(&answered(hosted, request)).into_owned()
@@ -902,6 +734,8 @@ mod tests {
         std::thread::scope(|scope| {
             let first = scope.spawn(|| asked_of(&hosted, "GET /burst HTTP/1.1\r\n\r\n"));
             while *hosted
+                .server
+                .origin()
                 .gathering
                 .0
                 .lock()
@@ -959,7 +793,7 @@ mod tests {
         for (status, line) in [
             (410, "HTTP/1.1 410 Gone\r\n"),
             (416, "HTTP/1.1 416 Range Not Satisfiable\r\n"),
-            (403, "HTTP/1.1 403 Status\r\n"),
+            (403, "HTTP/1.1 403 Forbidden\r\n"),
         ] {
             hosted.host(
                 "/refused",
@@ -981,16 +815,17 @@ mod tests {
     /// answer of `length` bytes of body, kept open as a client keeps one
     /// for its next request.
     fn kept(hosted: &Hosted, path: &str, length: usize) -> TcpStream {
-        let mut connection = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut connection =
+            TcpStream::connect(hosted.server.address()).expect("the host is there");
         connection
             .write_all(format!("GET {path} HTTP/1.1\r\n\r\n").as_bytes())
             .expect("asked");
-        let mut head = Vec::new();
-        while !head.ends_with(b"\r\n\r\n") {
-            let mut byte = [0u8; 1];
-            connection.read_exact(&mut byte).expect("its head");
-            head.push(byte[0]);
-        }
+        // Its head taken by the one reader of heads, which leaves the body
+        // where it is.
+        let answer = atomos_http::receive::<Response>(&mut connection, &Limits::STANDARD)
+            .expect("its head reads")
+            .expect("its head whole");
+        assert_eq!(answer.status(), 200);
         let mut body = vec![0u8; length];
         connection.read_exact(&mut body).expect("its body");
         connection
@@ -1010,7 +845,7 @@ mod tests {
         );
         // Closed by the host after eight bytes, its client's end still held:
         // the host's own end is closed, and it is not open beside the next.
-        let mut cut = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut cut = TcpStream::connect(hosted.server.address()).expect("the host is there");
         cut.write_all(b"GET /cut HTTP/1.1\r\n\r\n").expect("asked");
         let mut answer = Vec::new();
         cut.read_to_end(&mut answer).expect("answered, then closed");
@@ -1043,12 +878,12 @@ mod tests {
                 ..Fault::default()
             },
         );
-        let mut first = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut first = TcpStream::connect(hosted.server.address()).expect("the host is there");
         first
             .write_all(b"GET /held HTTP/1.1\r\n\r\n")
             .expect("asked");
         drop(first);
-        let mut second = TcpStream::connect(hosted.address).expect("the host is there");
+        let mut second = TcpStream::connect(hosted.server.address()).expect("the host is there");
         second
             .write_all(b"GET /held HTTP/1.1\r\n\r\n")
             .expect("asked");
@@ -1153,7 +988,12 @@ mod tests {
         assert_eq!(unread.failed.as_deref(), Some("entity not found"));
         // A host that could not ask says so, rather than a count of nothing.
         let hosted = Hosted::start();
-        *hosted.held.lock().unwrap_or_else(PoisonError::into_inner) = held;
+        *hosted
+            .server
+            .origin()
+            .held
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner) = held;
         let said = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| hosted.most_open()))
             .expect_err("no count");
         assert_eq!(
@@ -1164,29 +1004,16 @@ mod tests {
 
     #[test]
     fn a_connection_that_could_not_be_accepted_is_waited_out_and_never_served() {
-        let serving = super::Serving {
-            files: std::sync::Arc::default(),
-            heard: std::sync::Arc::default(),
-            gathering: std::sync::Arc::default(),
-            address: std::net::SocketAddr::from(([127, 0, 0, 1], 0)),
-            most_open: std::sync::Arc::default(),
-            held: std::sync::Arc::default(),
-            ranges: std::sync::Arc::default(),
-            stop: std::sync::Arc::default(),
-        };
-        let (accepted, kept) = (
-            std::sync::atomic::AtomicUsize::new(0),
-            std::sync::Arc::new(std::sync::Mutex::new(Vec::new())),
-        );
+        let serving = Serving::new(Host::new(), SETTINGS);
         let mut paused = Vec::new();
         serving.accepting(
             [Err(std::io::Error::other("no file descriptor left"))],
-            (&accepted, &kept),
+            &std::sync::atomic::AtomicBool::new(false),
             |waited| paused.push(waited),
         );
         assert_eq!(paused.len(), 1, "waited once");
-        assert_eq!(accepted.into_inner(), 0);
-        assert!(kept.lock().expect("held by nobody").is_empty());
+        assert_eq!(serving.record(|record| record.accepted), 0);
+        assert!(serving.record(|record| record.exchanges.is_empty()));
     }
 
     #[test]
@@ -1194,25 +1021,16 @@ mod tests {
         // As on a kernel without TCP's diagnostics, which finds no socket at
         // all: here a port bound and never listening stands for the host's.
         let (_bound, at) = crate::listening::refusing();
-        let serving = super::Serving {
-            files: std::sync::Arc::default(),
-            heard: std::sync::Arc::default(),
-            gathering: std::sync::Arc::default(),
-            address: SocketAddr::V4(at),
-            most_open: std::sync::Arc::default(),
-            held: std::sync::Arc::default(),
-            ranges: std::sync::Arc::default(),
-            stop: std::sync::Arc::default(),
-        };
+        let host = Host::new();
         let peer = SocketAddr::from(([127, 0, 0, 1], 4711));
-        serving.count(Some(peer));
-        serving.count(None);
+        host.count(SocketAddr::V4(at), Some(peer));
+        host.count(SocketAddr::V4(at), None);
         assert_eq!(
-            serving.most_open.load(std::sync::atomic::Ordering::SeqCst),
+            host.most_open.load(std::sync::atomic::Ordering::SeqCst),
             0,
             "not raised by a look that failed"
         );
-        let held = serving.held.lock().unwrap_or_else(PoisonError::into_inner);
+        let held = host.held.lock().unwrap_or_else(PoisonError::into_inner);
         assert!(held.diagnostics.is_none(), "asked again at the next");
         assert_eq!(held.peers, []);
         assert_eq!(

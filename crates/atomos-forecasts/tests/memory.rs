@@ -14,18 +14,18 @@
 
 mod common;
 
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{TcpListener, TcpStream};
+use std::io::Write as _;
 use std::path::Path;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
 
-use atomos_cryptography::tls::{Server, Uninterrupted};
+use atomos_cryptography::tls::Server;
 use atomos_forecasts::cell::Cell;
 use atomos_forecasts::fetch::{Fetcher, LARGEST_TRANSFER, configuration};
 use atomos_forecasts::forecast::{LARGEST, STEPS};
 use atomos_forecasts::interface::Request;
 use atomos_forecasts::program::{CONNECTIONS, CONNECTIONS_A_USER, SERVICE_UNIT};
 use atomos_forecasts::service::{Answer, Service};
+use atomos_testkit::http::{self, Asked, Greeting, Origin, Settings};
 use atomos_testkit::timeout::Timeout;
 use serde_json::{Value, json};
 
@@ -97,63 +97,57 @@ fn largest_stored() -> Vec<u8> {
     packed
 }
 
-/// A publisher on the loopback that stands for MET, answering each of
-/// `count` connections on a thread of its own with `packed`, once all
-/// `count` asked -- so that every answer is read at once.
-fn gathering(packed: Vec<u8>, count: usize) -> (String, String) {
-    let server = Arc::new(Server::self_certified("localhost").expect("a server"));
-    let pem = server.certificate().to_owned();
-    let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-    let port = listener.local_addr().expect("its address").port();
-    let answer: Arc<[u8]> = format!(
-        "HTTP/1.1 200 Said\r\nConnection: close\r\nContent-Encoding: gzip\r\n\
-         Content-Length: {}\r\n\r\n",
-        packed.len()
-    )
-    .into_bytes()
-    .into_iter()
-    .chain(packed)
-    .collect();
-    let asked = Arc::new((Mutex::new(0_usize), Condvar::new()));
-    std::thread::spawn(move || {
-        for stream in listener.incoming().take(count) {
-            let (server, answer, asked) =
-                (Arc::clone(&server), Arc::clone(&answer), Arc::clone(&asked));
-            std::thread::spawn(move || answered_together(stream, &server, &answer, &asked, count));
-        }
-    });
-    (format!("https://localhost:{port}{PATH}"), pem)
+/// The publisher MET is stood for by: over TLS, as `tls` speaks it, each
+/// request answered with `packed` once `count` requests were read, as
+/// `asked` counts them -- so that every answer is read at once.
+struct Gathering {
+    tls: Arc<Server>,
+    packed: Vec<u8>,
+    count: usize,
+    asked: (Mutex<usize>, Condvar),
 }
 
-/// The connection `stream`, its request read whole, answered with `answer`
-/// once `count` requests were read, as `asked` counts them.
-fn answered_together(
-    stream: std::io::Result<TcpStream>,
-    server: &Server,
-    answer: &[u8],
-    asked: &(Mutex<usize>, Condvar),
-    count: usize,
-) {
-    let stream = stream.expect("a connection");
-    let mut tls = server
-        .accept(Uninterrupted::new(stream, Timeout::Answer.duration()))
-        .expect("a handshake");
-    let mut reader = BufReader::new(&mut tls);
-    let mut line = String::new();
-    while reader.read_line(&mut line).expect("the request") > 2 {
-        line.clear();
+impl Origin for Gathering {
+    fn greeting(&self) -> Greeting {
+        Greeting::Tls(Arc::clone(&self.tls))
     }
-    let (counted, all) = asked;
-    let mut read = counted.lock().unwrap_or_else(PoisonError::into_inner);
-    *read += 1;
-    all.notify_all();
-    let (read, waited) = all
-        .wait_timeout_while(read, Timeout::Answer.duration(), |read| *read < count)
-        .unwrap_or_else(PoisonError::into_inner);
-    assert!(!waited.timed_out(), "{} of {count} asked", *read);
-    drop(read);
-    tls.write_all(answer).expect("answered");
-    tls.close();
+
+    fn answer(&self, _: &Asked<'_>) -> http::Answer {
+        let (counted, all) = &self.asked;
+        let mut read = counted.lock().unwrap_or_else(PoisonError::into_inner);
+        *read += 1;
+        all.notify_all();
+        let (read, waited) = all
+            .wait_timeout_while(read, Timeout::Answer.duration(), |read| *read < self.count)
+            .unwrap_or_else(PoisonError::into_inner);
+        assert!(!waited.timed_out(), "{} of {} asked", *read, self.count);
+        drop(read);
+        http::Answer::new(200)
+            .with("Content-Encoding", "gzip")
+            .with_body(self.packed.clone())
+    }
+}
+
+/// A publisher on the loopback that stands for MET, answering each of
+/// `count` connections at once with `packed`, once all `count` asked: the
+/// server, the address to ask, and the certificate to trust.
+fn gathering(packed: Vec<u8>, count: usize) -> (http::Server<Gathering>, String, String) {
+    let tls = Arc::new(Server::self_certified("localhost").expect("a server"));
+    let pem = tls.certificate().to_owned();
+    let server = http::Server::start(
+        Gathering {
+            tls,
+            packed,
+            count,
+            asked: (Mutex::new(0), Condvar::new()),
+        },
+        Settings {
+            at_once: count,
+            ..Settings::closing("the publisher MET is stood for by")
+        },
+    );
+    let url = format!("https://localhost:{}{PATH}", server.address().port());
+    (server, url, pem)
 }
 
 /// The service, asked by [`CONNECTIONS`] callers at once -- each user with
@@ -272,7 +266,7 @@ fn as_many_fetches_of_the_largest_answer_at_once_as_answered_stay_under_the_unit
 
 /// The peak of the child started on a publisher of `packed`, in KiB.
 fn peak(packed: Vec<u8>) -> u64 {
-    let (url, pem) = gathering(packed, CONNECTIONS);
+    let (_publisher, url, pem) = gathering(packed, CONNECTIONS);
     let directory = tempfile::Builder::new()
         .prefix("atomos-forecasts-memory-")
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
