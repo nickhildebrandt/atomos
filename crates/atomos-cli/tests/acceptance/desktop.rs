@@ -1869,7 +1869,7 @@ fn screens_kept(screens: &Path, name: &str, drawn: &Picture, reference: &Path) {
     }
 }
 
-/// An alarm rung while the Clocks are closed opens them, where no/// An alarm rung while the Clocks are closed opens them, where no
+/// An alarm rung while the Clocks are closed opens them, where no
 /// notification server runs to show its Stop and Snooze: the stand-in for
 /// the notification daemon (M22.12). The alarm, set through the alarm
 /// service's interface to ring two minutes on, rings; the bus starts the
