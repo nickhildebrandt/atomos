@@ -1,0 +1,1 @@
+su -s /bin/sh nobody -c 'grep -c x /proc/meminfo'

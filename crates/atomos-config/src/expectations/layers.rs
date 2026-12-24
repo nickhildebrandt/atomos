@@ -146,17 +146,20 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   2026-12-26 failed by that wait, and its record held no stack to say
 ///   so);
 /// - `attack` starts `$1` units in the workload running the script `$3`,
-///   with `$PROPERTIES` -- kept once failed, so that one stopped by its time
-///   is seen to have been -- after `ending` was set to end them `$2`
-///   seconds on, each held at a FIFO of the claim's until every one has
-///   started, and then releases them together, a line each -- the FIFO's
-///   path kept until the cleanup, so that a unit whose shell opens it after
-///   the release still finds it and its line (V's effect of 2026-12-26: the
-///   fourth unit found no path and bombed at once) -- started one
-///   after another, the first bomb of the lobby's kiosk at its least memory
-///   filled the workload's 96 tasks before the third unit could start in
-///   it, and the attack ran short of itself; a start refused is said by its
-///   unit's number;
+///   with the property `$PROPERTY` where a claim sets one -- kept once
+///   failed, so that one stopped by its time is seen to have been -- after
+///   `ending` was set to end them `$2` seconds on, each held at a FIFO of
+///   the claim's until every one has started, and then releases them
+///   together, a line each -- the FIFO's path kept until the cleanup, so
+///   that a unit whose shell opens it after the release still finds it and
+///   its line (V's effect of 2026-12-26: the fourth unit found no path and
+///   bombed at once) -- started one after another, the first bomb of the
+///   lobby's kiosk at its least memory filled the workload's 96 tasks
+///   before the third unit could start in it, and the attack ran short of
+///   itself; a start refused is said by its unit's number. Each unit's
+///   shell waits at the FIFO, named by its first argument, and then gives
+///   itself over to the script, its second (`exec`), so that the script is
+///   a word of the call the reader of a claim's programs reads;
 /// - `ending` starts, before any attacker, what ends the attack at its
 ///   bound however the claim fares: a subshell of bash's own words alone,
 ///   which waits `$1` seconds on a FIFO nobody writes to (`read -t`), then
@@ -175,9 +178,13 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   `unit_kill_context`) -- at [`ENDING`] seconds after `$2`, should the
 ///   claim and what ends it both be gone; `cleanup` stops what ends it;
 /// - `counted` says the value of the key `$2` in the file `$1`, `within`
-///   runs the rest of its words every fifth of a second until they succeed,
-///   for `$1` seconds at most, and `noted` writes what a claim measured to
-///   the journal, where a run that failed is read back.
+///   runs its words from the second on every fifth of a second until they
+///   succeed, for `$1` seconds at most, and `noted` writes what a claim
+///   measured to the journal, where a run that failed is read back.
+///
+/// Each command is written out or a function's argument a call writes out,
+/// so that the reader of a claim's programs reads every program the claim
+/// runs ([`super::programs`]).
 ///
 /// One line: the daemon says a failed claim's command on one, and what it
 /// printed after it.
@@ -191,7 +198,7 @@ pub(super) fn prelude() -> String {
 
 /// [`prelude`]'s words up to `attack`.
 const PRELUDE_BEGINS: &str = "set -u; \
-    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTIES=; \
+    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTY=; \
     killed() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; }; \
@@ -272,14 +279,15 @@ const PRELUDE_BEGINS: &str = "set -u; \
 /// bound at the latest.
 fn attack_words() -> String {
     format!(
-        "attack() {{ ending \"$2\"; local release=/run/atomos-attack-release.$$; rm -f \
-         \"$release\"; mkfifo -m 600 \"$release\" && exec {{released}}<>\"$release\" || fail \"the \
-         attack's release could not be set: no FIFO at $release\"; for i in $(seq 1 \"$1\"); do \
-         systemd-run --quiet --slice=workload.slice --unit=\"atomos-attack-$i\" \
-         --expand-environment=no -p RuntimeMaxSec=\"$(($2 + {ENDING}))\" -p KillSignal=SIGKILL -p \
-         SendSIGKILL=no $PROPERTIES bash -c \"read -r _ < $release; $3\" || fail \"the attack's \
-         unit $i did not start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; \
-         done; }}; "
+        "attack() {{ ending \"$2\"; ended_at=$(($2 + {ENDING})); local \
+         release=/run/atomos-attack-release.$$; rm -f \"$release\"; mkfifo -m 600 \"$release\" && \
+         exec {{released}}<>\"$release\" || fail \"the attack's release could not be set: no FIFO \
+         at $release\"; for i in $(seq 1 \"$1\"); do systemd-run --quiet --slice=workload.slice \
+         --unit=\"atomos-attack-$i\" --expand-environment=no -p RuntimeMaxSec=\"$ended_at\" -p \
+         KillSignal=SIGKILL -p SendSIGKILL=no \
+         --property=\"${{PROPERTY:-RuntimeMaxSec=$ended_at}}\" bash -c 'read -r _ < \"$1\"; exec \
+         bash -c \"$2\"' atomos-attack \"$release\" \"$3\" || fail \"the attack's unit $i did not \
+         start\"; done; for i in $(seq 1 \"$1\"); do echo go >&\"$released\"; done; }}; "
     )
 }
 
@@ -304,7 +312,7 @@ fn gone_words() -> String {
 }
 
 /// [`prelude`]'s words after `attack`.
-const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
+const PRELUDE_ENDS: &str = "within() { local end=$((SECONDS + $1)); until \"${@:2}\"; do [ \"$SECONDS\" -lt \
     \"$end\" ] || return 1; sleep 0.2; done; }; \
     noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 
@@ -326,8 +334,9 @@ pub(super) fn judged(while_what: &str) -> String {
     format!(
         "stall=$(( $(stalled) - stall )); refaults=$(( $(refaulted) - refaults )); \
          where=$(stalls | grown \"$stalls_were\"); killed=$(kills | grown \"$kills_were\"); \
-         stolen=$(( $(stolen) - stolen_was )); read -r direct compacted <<< \"$(reclaims)\"; \
-         direct=$((direct - direct_was)); compacted=$((compacted - compacted_was)); \
+         stolen=$(( $(stolen) - stolen_was )); reclaimed=$(reclaims); \
+         direct=$((${{reclaimed% *}} - direct_was)); \
+         compacted=$((${{reclaimed#* }} - compacted_was)); \
          beside=\"the hypervisor took $stolen microseconds of steal time meanwhile, and the \
          machine's allocations reclaimed memory directly $direct times and compacted it \
          $compacted times\"; \
@@ -379,7 +388,8 @@ pub(super) const MEASURED: &str = "cleanup; sentinel || fail \"the base's sentin
                                    held=$(held); stall=$(stalled); refaults=$(refaulted); \
                                    stalls_were=$(stalls); kills_were=$(kills); \
                                    stolen_was=$(stolen); \
-                                   read -r direct_was compacted_was <<< \"$(reclaims)\"; \
+                                   reclaimed=$(reclaims); direct_was=${reclaimed% *}; \
+                                   compacted_was=${reclaimed#* }; \
                                    [ -n \"$stall\" ] || fail \"the base's stall for memory \
                                    could not be read: no pressure stall information\"; ";
 
@@ -579,8 +589,8 @@ fn tasks_from_the_start() -> Expectation {
                      pid_max '$word', not {PID_MAX}\"; \
                      kernel=$(/usr/lib/atomos/atomos-testd read-journal -k -b -o cat \
                      --no-pager) || fail \"the kernel's lines of this boot could not be read \
-                     whole\"; refused=$(grep -F -e \"{REFUSED}\" -e \"{UNREACHED}\" <<< \
-                     \"$kernel\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
+                     whole\"; refused=$(printf '%s\\n' \"$kernel\" | grep -F -e \"{REFUSED}\" -e \
+                     \"{UNREACHED}\"); [ -z \"$refused\" ] || fail \"the kernel did not take the \
                      command line's pid_max: $refused\"; \
                      [ \"$(cat /proc/sys/kernel/pid_max)\" = {PID_MAX} ] || fail \"the kernel \
                      holds pid_max at $(cat /proc/sys/kernel/pid_max), not {PID_MAX}\"; \

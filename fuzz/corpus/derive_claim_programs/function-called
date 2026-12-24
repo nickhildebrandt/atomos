@@ -1,0 +1,1 @@
+attack() { for i in $(seq 1 "$1"); do systemd-run --quiet --property="${PROPERTY:-RuntimeMaxSec=$2}" bash -c "$3" || fail "$i"; done; }; fail() { noted "$*"; exit 1; }; noted() { echo "$*" | systemd-cat -t x; }; within() { until "${@:2}"; do sleep 0.2; done; }; attack 2 30 'while :; do echo x; done'; within 10 eval '[ -e /run/x ]' || fail late

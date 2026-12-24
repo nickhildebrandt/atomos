@@ -163,12 +163,10 @@ pub(crate) mod tests {
             Err("not asked".to_owned())
         }
 
-        fn shown(&mut self, _: &str) -> Result<String, String> {
-            Ok(if self.0 {
-                "    prog/xdp id 9 name atomos_ingress tag 3b185187f1855c4c jited\n".to_owned()
-            } else {
-                String::new()
-            })
+        fn program(&mut self, _: &str) -> Result<Option<(String, u64)>, String> {
+            Ok(self
+                .0
+                .then(|| ("atomos_ingress".to_owned(), 0x3b18_5187_f185_5c4c)))
         }
 
         fn verdicts(

@@ -2,19 +2,18 @@
 
 //! Which way out the machine reaches the world by (Q-272, multi-WAN): the
 //! interface the kernel routes a packet to an address of the world's
-//! through, and whether the world answers there -- asked on the daemon's
-//! line while one of several ways out fails and is back, which is how the
-//! test sees the machine's traffic leave by the next and come back to the
-//! first (docs/boot/testd.md, "Asked on its line").
+//! through -- asked of the kernel over route netlink (`interfaces`), as
+//! iproute2 leaves the image with Debian -- and whether the world answers
+//! there: asked on the daemon's line while one of several ways out fails
+//! and is back, which is how the test sees the machine's traffic leave by
+//! the next and come back to the first (docs/boot/testd.md, "Asked on its
+//! line").
 
-use std::net::{Ipv4Addr, SocketAddrV4, TcpStream};
+use std::net::{IpAddr, Ipv4Addr, SocketAddrV4, TcpStream};
 use std::time::Duration;
 
 /// How long the world is given to answer.
 const PATIENCE: Duration = Duration::from_secs(2);
-
-/// What asks the kernel the route to an address, the address after it.
-const ROUTE: &[&str] = &["ip", "-4", "-o", "route", "get"];
 
 /// The port the world's resolver takes a connection on: DNS over TCP (RFC
 /// 7766), which it serves at every address it stands at, asked over TLS or
@@ -29,10 +28,12 @@ const RESOLVER: u16 = 53;
     reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
 )]
 pub(crate) fn tell(address: Ipv4Addr) {
-    println!(
-        "{}",
-        line(address, &out(ROUTE, SocketAddrV4::new(address, RESOLVER)))
-    );
+    println!("{}", said(address));
+}
+
+/// What [`tell`] says of `address`: the way it was found to go.
+fn said(address: Ipv4Addr) -> String {
+    line(address, &out(SocketAddrV4::new(address, RESOLVER)))
 }
 
 /// The line [`tell`] says of `address` and the way it was found to go.
@@ -43,34 +44,16 @@ fn line(address: Ipv4Addr, way: &Result<String, (String, String)>) -> String {
     }
 }
 
-/// The way out a packet to `at` leaves by, as `route` and the address say,
-/// where what listens at `at` answered there; or that way -- `-` where no
-/// route leads there -- and why not.
-fn out(route: &[&str], at: SocketAddrV4) -> Result<String, (String, String)> {
-    let address = at.ip().to_string();
-    let mut asked = route.to_vec();
-    asked.push(&address);
-    let said =
-        crate::answer::output_within(&asked, PATIENCE).map_err(|why| ("-".to_owned(), why))?;
-    let Some(by) = device(&said.printed).filter(|_| said.worked) else {
-        return Err((
-            "-".to_owned(),
-            format!("no route to {address}: {}", said.said.trim()),
-        ));
-    };
-    let by = by.to_owned();
+/// The way out a packet to `at` leaves by, as the kernel routes it, where
+/// what listens at `at` answered there; or that way -- `-` where no route
+/// leads there -- and why not.
+fn out(at: SocketAddrV4) -> Result<String, (String, String)> {
+    let by =
+        crate::interfaces::way_to(IpAddr::V4(*at.ip())).map_err(|why| ("-".to_owned(), why))?;
     match answered(at, PATIENCE) {
         Ok(()) => Ok(by),
         Err(why) => Err((by, why)),
     }
-}
-
-/// The interface a route as `ip route get` says it leaves by: the word
-/// after `dev`.
-fn device(said: &str) -> Option<&str> {
-    let mut words = said.split_whitespace();
-    words.find(|word| *word == "dev")?;
-    words.next()
 }
 
 /// Whether whatever listens at `at` answers within `patience`: a TCP
@@ -133,21 +116,6 @@ mod tests {
     }
 
     #[test]
-    fn the_way_is_the_word_after_dev() {
-        assert_eq!(
-            super::device(
-                "9.9.9.9 via 198.51.100.1 dev fibre src 198.51.100.20 uid 0 \\    cache "
-            ),
-            Some("fibre")
-        );
-        assert_eq!(super::device("9.9.9.9 dev"), None);
-        assert_eq!(
-            super::device("RTNETLINK answers: Network is unreachable"),
-            None
-        );
-    }
-
-    #[test]
     fn the_world_answers_a_handshake_in_which_nothing_is_said() {
         // The world answers, and is said nothing: no byte of a question
         // crosses the wire.
@@ -182,33 +150,15 @@ mod tests {
     #[test]
     fn the_way_to_the_world_on_the_loopback_is_the_loopback() {
         let (answering, at) = world();
-        assert_eq!(super::out(super::ROUTE, at), Ok("lo".to_owned()));
+        assert_eq!(super::out(at), Ok("lo".to_owned()));
         answering.join().expect("the world");
         // Where nobody answers, the way is said, and why.
         let (_held, empty) = nobody();
-        let Err((by, why)) = super::out(super::ROUTE, empty) else {
+        let Err((by, why)) = super::out(empty) else {
             panic!("an answer where nobody listens");
         };
         assert_eq!(by, "lo");
         assert!(why.contains("did not answer"), "{why}");
-    }
-
-    #[test]
-    fn a_way_the_kernel_does_not_say_is_none() {
-        let at = SocketAddrV4::new(Ipv4Addr::new(192, 0, 2, 1), 53);
-        // A route asked of something that says nothing, and fails.
-        let Err((by, why)) = super::out(&["false"], at) else {
-            panic!("a way where nothing was said");
-        };
-        assert_eq!(
-            (by.as_str(), why.as_str()),
-            ("-", "no route to 192.0.2.1: ")
-        );
-        // And of something that is not there to ask.
-        let Err((by, _)) = super::out(&["/nonexistent/atomos-route"], at) else {
-            panic!("a way where nothing could be asked");
-        };
-        assert_eq!(by, "-");
     }
 
     #[test]
@@ -222,8 +172,15 @@ mod tests {
             super::line(world, &Err(("lte".to_owned(), "silent".to_owned()))),
             "TESTD way 9.9.9.9 lte\tsilent"
         );
-        // Said on the daemon's line, of a world nothing here routes or answers
-        // for in time.
-        super::tell(Ipv4Addr::new(192, 0, 2, 1));
+        // Said on the daemon's line, of the loopback: the way the kernel
+        // routes it, whether anything answers at the resolver's port there
+        // or not.
+        let loopback = super::said(Ipv4Addr::LOCALHOST);
+        assert!(
+            loopback == "TESTD way 127.0.0.1 lo"
+                || loopback.starts_with("TESTD way 127.0.0.1 lo\t"),
+            "{loopback}"
+        );
+        super::tell(Ipv4Addr::LOCALHOST);
     }
 }
