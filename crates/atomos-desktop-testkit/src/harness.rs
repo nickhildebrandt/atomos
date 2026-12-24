@@ -49,6 +49,26 @@ use crate::warnings;
 /// The variable that tells the child it is one.
 const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
 
+/// The test this process runs now, as the harness named it: a window
+/// target runs every test of its own in one process, on GTK's one thread,
+/// so a test's name is the harness's to say, not the thread's.
+static RUNNING: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+/// The name of the test the harness runs in this process now, where it
+/// runs one: what a failed test keeps is kept by it ([`crate::picture`]).
+pub(crate) fn running() -> Option<&'static str> {
+    *RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Says `name` as the test running now, or none.
+fn run_as(name: Option<&'static str>) {
+    *RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = name;
+}
+
 /// The variables of the parent's environment the child is given: those a
 /// run of tests is configured by, and none of a desktop session's -- the
 /// zone among them, which the flakes stage varies to find a test that
@@ -339,10 +359,13 @@ fn trials(tests: &[Test]) -> Vec<Trial> {
     tests
         .iter()
         .map(|test| {
-            let body = test.body;
+            let (name, body) = (test.name, test.body);
             Trial::test(test.name, move || {
                 let before = gtk::Window::list_toplevels();
-                if let Err(failure) = std::panic::catch_unwind(body) {
+                run_as(Some(name));
+                let ran = std::panic::catch_unwind(body);
+                run_as(None);
+                if let Err(failure) = ran {
                     // Every toplevel of GTK 4 is a window.
                     for window in opened_since(&before, gtk::Window::list_toplevels())
                         .into_iter()

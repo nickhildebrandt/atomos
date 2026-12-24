@@ -59,6 +59,10 @@ fn main() -> ExitCode {
             kept_in_the_run,
         ),
         Test::new(
+            "a_failed_comparison_of_the_same_reference_keeps_its_own",
+            kept_by_each_test,
+        ),
+        Test::new(
             "a_missing_reference_is_said_with_the_remedy",
             missing_reference,
         ),
@@ -229,9 +233,13 @@ fn label_changed() {
     let said = atomos_error::said(&differs);
     assert!(said.contains("ATOMOS_BLESS=1"), "{said}");
     assert!(said.contains(&kept.display().to_string()), "{said}");
-    // Kept in the process's own directory, below the reference's path from
-    // its package's parent, the three pictures side by side.
-    let place = kept_place(evidence.path());
+    // Kept in the process's own directory and the test's, below the
+    // reference's path from its package's parent, the three pictures side
+    // by side.
+    let place = kept_place(
+        evidence.path(),
+        "a_changed_label_differs_from_its_reference",
+    );
     assert_eq!(*kept, place.join("label.drawn.png"));
     assert_eq!(
         files(&place),
@@ -265,10 +273,11 @@ fn label_changed() {
 }
 
 /// Where this process keeps the pictures of the label's reference in
-/// `evidence`.
-fn kept_place(evidence: &Path) -> PathBuf {
+/// `evidence` for its test `test`.
+fn kept_place(evidence: &Path, test: &str) -> PathBuf {
     evidence
         .join(std::process::id().to_string())
+        .join(test)
         .join("atomos-desktop-testkit/tests/golden/picture")
 }
 
@@ -336,7 +345,7 @@ fn other_size() {
         panic!("{refused:?}");
     };
     // Of two sizes, there is no difference to keep.
-    let place = kept_place(evidence.path());
+    let place = kept_place(evidence.path(), "a_reference_of_another_size_is_refused");
     assert_eq!(*kept, place.join("label.drawn.png"));
     assert_eq!(files(&place), ["label.drawn.png", "label.reference.png"]);
     assert_eq!(
@@ -387,24 +396,13 @@ fn kept_in_the_run() {
         panic!("{}", atomos_error::said(&differs));
     }
     let failed = |run: Option<&Path>| {
-        let binary = std::env::current_exe()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let mut command = atomos_testkit::run::command(binary);
-        command
-            .args([
+        failed_in(
+            &[
                 "--exact",
                 "a_failed_comparison_keeps_its_pictures_in_the_run",
-            ])
-            .env(EVIDENCE, "1");
-        match run {
-            Some(run) => command.env(picture::RUN, run),
-            None => command.env_remove(picture::RUN),
-        };
-        let output = command
-            .output()
-            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        assert!(!output.status.success());
-        String::from_utf8_lossy(&output.stdout).into_owned()
+            ],
+            run,
+        )
     };
     let run = directory();
     let said = failed(Some(run.path()));
@@ -416,6 +414,7 @@ fn kept_in_the_run() {
     assert!(process.parse::<u32>().is_ok(), "{process}");
     let kept = pictures
         .join(process)
+        .join("a_failed_comparison_keeps_its_pictures_in_the_run")
         .join("atomos-desktop-testkit/tests/golden/picture/label.drawn.png");
     assert!(
         said.contains(&format!("kept at {}", kept.display())),
@@ -433,6 +432,67 @@ fn kept_in_the_run() {
                 "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN"
             ),
             "{said}"
+        );
+    }
+}
+
+/// What the tests `arguments` name, started as a process of their own in
+/// the run `run` -- none: outside a run -- each comparing in that process,
+/// said on its standard output.
+fn failed_in(arguments: &[&str], run: Option<&Path>) -> String {
+    let binary =
+        std::env::current_exe().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let mut command = atomos_testkit::run::command(binary);
+    command.args(arguments).env(EVIDENCE, "1");
+    match run {
+        Some(run) => command.env(picture::RUN, run),
+        None => command.env_remove(picture::RUN),
+    };
+    let output = command
+        .output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert!(!output.status.success());
+    String::from_utf8_lossy(&output.stdout).into_owned()
+}
+
+/// Two tests of one target fail against one reference in one process --
+/// a window target's tests share it -- and each keeps its pictures under
+/// its own name, so that neither overwrites the other's (roadmap M0.254,
+/// widened 2026-12-24): in the process this test starts, both tests
+/// compare; in this one, it reads what each kept.
+fn kept_by_each_test() {
+    if std::env::var_os(EVIDENCE).is_some() {
+        let differs = picture::compare(&label("at0mos"), &golden("picture", "label.png"))
+            .map(|()| "the same")
+            .expect_err("a changed label");
+        panic!("{}", atomos_error::said(&differs));
+    }
+    let run = directory();
+    // Both tests' names begin so, and no other's.
+    let said = failed_in(&["a_failed_comparison_"], Some(run.path()));
+    let pictures = run.path().join("atomos-pictures");
+    let [process] = files(&pictures)
+        .try_into()
+        .unwrap_or_else(|names| panic!("one process's pictures: {names:?}"));
+    let mut tests = files(&pictures.join(&process));
+    tests.sort();
+    assert_eq!(
+        tests,
+        [
+            "a_failed_comparison_keeps_its_pictures_in_the_run",
+            "a_failed_comparison_of_the_same_reference_keeps_its_own",
+        ],
+        "{said}"
+    );
+    for test in tests {
+        let kept = pictures
+            .join(&process)
+            .join(&test)
+            .join("atomos-desktop-testkit/tests/golden/picture/label.drawn.png");
+        assert_eq!(
+            picture::difference(&texture(&kept), &label("at0mos")),
+            Some(picture::Difference::default()),
+            "{test}"
         );
     }
 }

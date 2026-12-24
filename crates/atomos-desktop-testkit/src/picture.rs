@@ -15,6 +15,7 @@
 //! processor's SIMD unit rounds differently, and nothing a person sees.
 
 use std::cell::Cell;
+use std::io::Write as _;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{Duration, Instant};
@@ -119,6 +120,29 @@ pub enum Kept {
     /// Not kept: they could not be written.
     #[error("the pictures could not be kept")]
     Not(#[source] Unwritten),
+    /// Not kept: the run holds the pictures of as many failed comparisons,
+    /// or as many bytes, as it keeps ([`RUN_BOUND`]); this one is counted
+    /// beyond them, by a line of `list`.
+    #[error(
+        "the pictures are not kept: a run keeps those of its first {} failed comparisons, \
+         {} MiB at most, and holds {kept} in {} KiB; {beyond} comparison(s) beyond that so far, \
+         each a line of {}",
+        RUN_BOUND.comparisons,
+        RUN_BOUND.bytes >> 20,
+        bytes >> 10,
+        list.display()
+    )]
+    Beyond {
+        /// How many comparisons' pictures the run holds.
+        kept: usize,
+        /// How many bytes they are.
+        bytes: u64,
+        /// How many comparisons were counted beyond the bound, this one
+        /// among them.
+        beyond: usize,
+        /// The list that names each.
+        list: PathBuf,
+    },
     /// Not kept: the comparison ran outside a run of the CI driver.
     #[error(
         "the pictures are not kept outside a run of the CI driver: set ATOMOS_CI_RUN to a \
@@ -139,6 +163,9 @@ pub enum Unwritten {
     /// Its reference could not be copied beside it.
     #[error("its reference could not be copied beside it")]
     Copy(#[source] std::io::Error),
+    /// Beyond the run's bound, it could not be counted in the list.
+    #[error("it is beyond the run's bound, and could not be counted in its list")]
+    Counted(#[source] std::io::Error),
 }
 
 /// Presents a window and returns once it has settled: drawn, and drawn
@@ -332,6 +359,31 @@ pub const RUN: &str = "ATOMOS_CI_RUN";
 /// failed are kept in.
 const PICTURES: &str = "atomos-pictures";
 
+/// How much of the pictures of failed comparisons one run keeps: a whole
+/// window target fails at once where its theme or fonts change, and a gate
+/// brings the run's directory home -- the first ones are kept, enough to
+/// see what changed, and the rest counted and named, each a line of
+/// `atomos-pictures/beyond-the-bound.txt`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Bound {
+    /// The most comparisons whose pictures a run keeps.
+    pub comparisons: usize,
+    /// The most bytes of pictures a run keeps; the comparison that passes
+    /// it is still kept whole.
+    pub bytes: u64,
+}
+
+/// A run's bound: 40 comparisons -- a window's three pictures are some
+/// tens of KiB each -- and 64 MiB.
+pub const RUN_BOUND: Bound = Bound {
+    comparisons: 40,
+    bytes: 64 << 20,
+};
+
+/// The list, in the run's pictures, of the comparisons counted beyond the
+/// bound: a line each, the process, the test and the reference.
+const BEYOND: &str = "beyond-the-bound.txt";
+
 /// Where the pictures of the comparisons that fail are kept ([`Kept`]):
 /// in the CI driver's run, whose directory a gate brings home with its
 /// evidence; outside a run, nowhere.
@@ -355,12 +407,14 @@ pub fn compare(drawn: &gdk::Texture, reference: &Path) -> Result<(), Error> {
 
 /// [`compare`], keeping the pictures of a comparison that fails in
 /// `evidence`, in a directory of the process's own, its id -- a test the
-/// `flakes` stage runs again keeps each failure -- below the reference's
-/// path from its package's parent: a window test runs in its package's
+/// `flakes` stage runs again keeps each failure -- and in it the test's,
+/// its name -- the tests of a window target share a process, and two
+/// against one reference keep each its own -- below the reference's path
+/// from its package's parent: a window test runs in its package's
 /// directory, so the reference `tests/golden/dark/document.png` of
-/// `atomos-document-scanner` is kept as
-/// `<id>/atomos-document-scanner/tests/golden/dark/document.drawn.png`
-/// there.
+/// `atomos-document-scanner` is kept by its test `a_page_is_drawn` as
+/// `<id>/a_page_is_drawn/atomos-document-scanner/tests/golden/dark/document.drawn.png`
+/// there; within [`RUN_BOUND`], and beyond it counted.
 ///
 /// # Errors
 ///
@@ -385,10 +439,16 @@ fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> 
     let keep = |difference: Option<&gdk::Texture>| {
         evidence.map_or(Kept::Unasked, |evidence| {
             let current = std::env::current_dir().ok();
-            let place = evidence
-                .join(std::process::id().to_string())
-                .join(kept_name(reference, current.as_deref()));
-            kept(drawn, reference, difference, &place)
+            let place = kept_place(
+                evidence,
+                std::process::id(),
+                &test_name(),
+                reference,
+                current.as_deref(),
+            );
+            within(RUN_BOUND, evidence, &place, || {
+                kept(drawn, reference, difference, &place)
+            })
         })
     };
     let Some(difference) = difference(drawn, &expected) else {
@@ -408,6 +468,96 @@ fn compared(drawn: &gdk::Texture, reference: &Path, evidence: Option<&Path>) -> 
         largest: difference.largest,
         kept: keep(marked(drawn, &expected).as_ref()),
     })
+}
+
+/// The name of the test that compares: the harness's ([`crate::harness`]),
+/// whose tests share GTK's one thread, else the thread's, as libtest names
+/// a test's, else `unnamed`.
+fn test_name() -> String {
+    crate::harness::running()
+        .map(str::to_owned)
+        .or_else(|| {
+            std::thread::current()
+                .name()
+                .filter(|name| *name != "main")
+                .map(str::to_owned)
+        })
+        .map_or_else(|| "unnamed".to_owned(), |name| name.replace('/', "_"))
+}
+
+/// Where a comparison's pictures are kept in `evidence`: the process's
+/// directory, `process`, the test's, `test`, and the reference's
+/// [`kept_name`].
+fn kept_place(
+    evidence: &Path,
+    process: u32,
+    test: &str,
+    reference: &Path,
+    current: Option<&Path>,
+) -> PathBuf {
+    evidence
+        .join(process.to_string())
+        .join(test)
+        .join(kept_name(reference, current))
+}
+
+/// What `keep` keeps at `place`, where the run's pictures in `evidence`
+/// are within `bound`; else nothing, the comparison counted beyond it by
+/// a line of [`BEYOND`]. Processes that keep at once may each pass the
+/// bound by one comparison: the bound is the gate's, not a lock.
+fn within(bound: Bound, evidence: &Path, place: &Path, keep: impl FnOnce() -> Kept) -> Kept {
+    let (kept, bytes) = held(evidence);
+    if kept < bound.comparisons && bytes < bound.bytes {
+        return keep();
+    }
+    let list = evidence.join(BEYOND);
+    let named = place.strip_prefix(evidence).unwrap_or(place);
+    let counted = std::fs::create_dir_all(evidence).and_then(|()| {
+        std::fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(&list)?
+            .write_all(format!("{}\n", named.display()).as_bytes())
+    });
+    match counted {
+        Ok(()) => Kept::Beyond {
+            kept,
+            bytes,
+            beyond: std::fs::read_to_string(&list).map_or(0, |listed| listed.lines().count()),
+            list,
+        },
+        Err(error) => Kept::Not(Unwritten::Counted(error)),
+    }
+}
+
+/// How many comparisons' pictures `evidence` holds -- a picture drawn each
+/// -- and how many bytes all its pictures are; nothing where it is none.
+fn held(evidence: &Path) -> (usize, u64) {
+    let mut held = (0, 0);
+    let mut directories = vec![evidence.to_owned()];
+    while let Some(directory) = directories.pop() {
+        let Ok(entries) = std::fs::read_dir(&directory) else {
+            continue;
+        };
+        for entry in entries.flatten() {
+            let Ok(kind) = entry.file_type() else {
+                continue;
+            };
+            if kind.is_dir() {
+                directories.push(entry.path());
+            } else if entry
+                .path()
+                .extension()
+                .is_some_and(|extension| extension == "png")
+            {
+                held.1 += entry.metadata().map_or(0, |metadata| metadata.len());
+                if entry.file_name().to_string_lossy().ends_with(".drawn.png") {
+                    held.0 += 1;
+                }
+            }
+        }
+    }
+    held
 }
 
 /// The name a comparison's pictures are kept by: `reference`'s path below
@@ -563,7 +713,97 @@ fn pixels(texture: &gdk::Texture) -> (glib::Bytes, usize) {
 mod tests {
     use std::path::{Path, PathBuf};
 
-    use super::kept_name;
+    use super::{BEYOND, Bound, Kept, held, kept_name, kept_place, within};
+
+    /// A comparison kept at `place`, as [`super::kept`] keeps one: its
+    /// picture drawn, `bytes` long.
+    fn keeping(place: &Path, bytes: usize) -> Kept {
+        let drawn = place.with_extension("drawn.png");
+        std::fs::create_dir_all(drawn.parent().expect("a parent")).expect("its directory");
+        std::fs::write(&drawn, vec![0; bytes]).expect("written");
+        Kept::At(drawn)
+    }
+
+    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24.
+    /// Technique: partition.
+    #[test]
+    fn two_tests_against_one_reference_keep_each_its_own() {
+        // A window target's tests share a process: each keeps under its
+        // name, so neither overwrites the other's pictures.
+        let reference = Path::new("/w/crates/atomos-alpha/tests/golden/label.png");
+        let current = Some(Path::new("/w/crates/atomos-alpha"));
+        let one = kept_place(Path::new("/run/p"), 7, "a_label", reference, current);
+        let other = kept_place(Path::new("/run/p"), 7, "a_label_again", reference, current);
+        assert_eq!(
+            one,
+            PathBuf::from("/run/p/7/a_label/atomos-alpha/tests/golden/label.png")
+        );
+        assert_ne!(one, other);
+    }
+
+    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24.
+    /// Technique: boundary.
+    #[test]
+    fn a_run_keeps_its_first_comparisons_and_counts_and_says_the_rest() {
+        let run = atomos_testkit::shallow::directory("pictures").expect("a directory");
+        let evidence = run.path().join("atomos-pictures");
+        let bound = Bound {
+            comparisons: 2,
+            bytes: 1 << 20,
+        };
+        let place = |test: &str| evidence.join("7").join(test).join("label.png");
+        for test in ["first", "second"] {
+            let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
+            assert!(matches!(kept, Kept::At(_)), "{kept:?}");
+        }
+        for (test, beyond) in [("third", 1), ("fourth", 2)] {
+            let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
+            let Kept::Beyond {
+                kept: held,
+                bytes,
+                beyond: counted,
+                list,
+            } = &kept
+            else {
+                panic!("{kept:?}");
+            };
+            assert_eq!((*held, *bytes, *counted), (2, 20, beyond));
+            assert_eq!(list, &evidence.join(BEYOND));
+            let said = atomos_error::said(&kept);
+            assert!(
+                said.contains("a run keeps those of its first 40 failed comparisons")
+                    && said.contains(&format!("{beyond} comparison(s) beyond that so far")),
+                "{said}"
+            );
+        }
+        assert_eq!(
+            std::fs::read_to_string(evidence.join(BEYOND)).expect("the list"),
+            "7/third/label.png\n7/fourth/label.png\n"
+        );
+        assert!(!place("third").with_extension("drawn.png").exists());
+        assert_eq!(held(&evidence), (2, 20));
+    }
+
+    /// Roadmap M0.254, as the coordinator widened it on 2026-12-24.
+    /// Technique: boundary.
+    #[test]
+    fn a_run_s_bytes_bound_keeps_the_comparison_that_reaches_it_whole() {
+        let run = atomos_testkit::shallow::directory("pictures").expect("a directory");
+        let evidence = run.path().join("atomos-pictures");
+        let bound = Bound {
+            comparisons: 100,
+            bytes: 16,
+        };
+        let place = |test: &str| evidence.join("7").join(test).join("label.png");
+        // 10 bytes held, under 16: kept whole, to 20; then none.
+        for (test, is_kept) in [("first", true), ("second", true), ("third", false)] {
+            let kept = within(bound, &evidence, &place(test), || keeping(&place(test), 10));
+            assert_eq!(matches!(kept, Kept::At(_)), is_kept, "{test}: {kept:?}");
+        }
+        assert_eq!(held(&evidence), (2, 20));
+        // Where nothing is held -- no directory at all -- nothing counts.
+        assert_eq!(held(&run.path().join("none")), (0, 0));
+    }
 
     #[test]
     fn a_reference_is_kept_by_its_path_from_its_package_s_parent() {
