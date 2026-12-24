@@ -18,7 +18,14 @@
 //!
 //! A document type declaration is refused: it is how a document declares
 //! entities of its own, an entity that expands into others the oldest way
-//! to make a small document large (the "billion laughs"). Every reference
+//! to make a small document large (the "billion laughs"). A format whose
+//! documents declare their type by convention -- polkit's actions name
+//! `policyconfig` and its DTD in every file -- is read by
+//! [`read_declared`], which takes a declaration of that one type with no
+//! internal subset, by its external identifier or by its name alone:
+//! entities are declared in a document's internal subset, which is
+//! refused, or in the external DTD, which is never fetched, so that no
+//! entity of its own reaches the reader either way. Every reference
 //! but XML's five predefined entities and a character's is refused, and so
 //! is an encoding other than UTF-8, a character XML 1.0 cannot hold, a
 //! prefix no declaration binds, an attribute given twice under one
@@ -198,11 +205,31 @@ pub enum Error {
         /// The bound.
         limit: usize,
     },
-    /// A document type declaration.
+    /// A document type declaration, where none is read, or one with an
+    /// internal subset.
     #[error(
         "the document declares a document type, and so entities of its own, which are not read"
     )]
     Declared,
+    /// A document type declaration of another type than the one its
+    /// reader takes ([`read_declared`]).
+    #[error("the document declares the document type `{found}`, where `{taken}` is read")]
+    Typed {
+        /// The type its reader takes.
+        taken: String,
+        /// The type it declares, its first characters.
+        found: String,
+    },
+    /// A root element of another name than the document type declares.
+    #[error(
+        "the document declares the document type `{declared}` and its root element is `{found}`"
+    )]
+    Rooted {
+        /// The type it declares.
+        declared: String,
+        /// Its root element's name, its first characters.
+        found: String,
+    },
     /// A reference to an entity of the document's own.
     #[error("the document refers to `&{0};`, an entity of its own, which is not read")]
     Entity(String),
@@ -430,6 +457,37 @@ impl<S: Spaces> Tree<S> {
 ///
 /// [`Error`], naming the bound exceeded or what is malformed.
 pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Error> {
+    document(input, bounds, None)
+}
+
+/// The root element of `input`, as [`read`] reads it, where the document
+/// may declare that its type is `root` with no internal subset --
+/// `<!DOCTYPE policyconfig PUBLIC "..." "...">`, or with no external
+/// identifier either -- or declare none: the
+/// external DTD is never fetched, and a declaration with an internal
+/// subset is refused as [`read`] refuses every one. A document that
+/// declares its type has a root element of that name.
+///
+/// # Errors
+///
+/// [`Error`], naming the bound exceeded or what is malformed;
+/// [`Error::Typed`] for a declaration of another type, [`Error::Rooted`]
+/// for a root element the declaration does not name.
+pub fn read_declared<S: Spaces>(
+    input: &[u8],
+    bounds: &Bounds,
+    root: &str,
+) -> Result<Element<S>, Error> {
+    document(input, bounds, Some(root))
+}
+
+/// [`read`] where `taken` is none, [`read_declared`] of `taken` where it is
+/// one.
+fn document<S: Spaces>(
+    input: &[u8],
+    bounds: &Bounds,
+    taken: Option<&str>,
+) -> Result<Element<S>, Error> {
     if input.len() > bounds.bytes {
         return Err(Error::Large {
             limit: bounds.bytes,
@@ -447,6 +505,7 @@ pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Erro
         in_scope: 0,
         comment: None,
     };
+    let mut declared = None;
     loop {
         let (resolved, event) = match reader.read_resolved_event() {
             Ok((resolved, event)) => (namespace(&resolved).map(S::named), event),
@@ -484,7 +543,13 @@ pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Erro
                     }
                 }
             }
-            Event::DocType(_) => return Err(Error::Declared),
+            Event::DocType(declaration) => {
+                // A document declares its type once, before its root element.
+                if declared.is_some() || !tree.open.is_empty() || tree.root.is_some() {
+                    return Err(Error::Declared);
+                }
+                declared = Some(typed(&declaration, taken)?);
+            }
             Event::Eof => break,
             Event::Comment(written) => {
                 let written = written
@@ -496,8 +561,38 @@ pub fn read<S: Spaces>(input: &[u8], bounds: &Bounds) -> Result<Element<S>, Erro
         }
     }
     match (tree.open.is_empty(), tree.root) {
-        (true, Some(root)) => Ok(root),
+        (true, Some(root)) => match declared {
+            Some(declared) if root.name != declared => Err(Error::Rooted {
+                declared: declared.to_owned(),
+                found: abridged(root.name.as_bytes()),
+            }),
+            _ => Ok(root),
+        },
         _ => Err(Error::Unended),
+    }
+}
+
+/// The type a document type declaration, the text between `<!DOCTYPE` and
+/// its `>`, declares, where it is `taken` given by its name and an external
+/// identifier alone: a declaration where none is taken, or one with an
+/// internal subset, is [`Error::Declared`], and one of another type
+/// [`Error::Typed`].
+fn typed<'t>(declaration: &[u8], taken: Option<&'t str>) -> Result<&'t str, Error> {
+    let taken = taken.ok_or(Error::Declared)?;
+    if declaration.contains(&b'[') {
+        return Err(Error::Declared);
+    }
+    let found = declaration
+        .split(u8::is_ascii_whitespace)
+        .find(|word| !word.is_empty())
+        .unwrap_or_default();
+    if found == taken.as_bytes() {
+        Ok(taken)
+    } else {
+        Err(Error::Typed {
+            taken: taken.to_owned(),
+            found: abridged(found),
+        })
     }
 }
 
