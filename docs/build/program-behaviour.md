@@ -1,4 +1,4 @@
-# What Debian's programs take when they run
+# What the programs atomos's images install take when they run
 
 Two packages can each be installed and still not run together: two DNS
 servers that both bind port 53 on every address, two time daemons that both
@@ -13,10 +13,11 @@ Much of that is in no metadata. What a daemon binds follows from its
 configuration and from defaults its documentation may or may not state: of
 two resolvers one binds the wildcard on 53 and Unbound the loopback only;
 connman runs a DNS proxy on 127.0.0.1; chrony steps the clock and refuses to
-start where it may not. So atomos measures it: it runs each program as its
-unit would, with the configuration its package ships, and records what the
-program held and what it attempted. The result is the **program behaviour
-catalogue**, two tables in
+start where it may not. So atomos measures it: it runs each program of the
+packages its example images install as its unit would, with the
+configuration its package ships, and records what the program held and what
+it attempted. The result is the **program behaviour catalogue**, two tables
+in
 [`crates/atomos-config/data`](../../crates/atomos-config/data/):
 
 | Table | What it holds | Written by |
@@ -26,7 +27,19 @@ catalogue**, two tables in
 
 The catalogue judges nothing. The conflict judgement (roadmap M3.167) and the
 configuration readers (M3.168) read it; a reader's prediction for a packaged
-configuration is held to what was observed here.
+configuration is held to what was observed here. Its observer -- the
+generator's `observe`, which runs one package's programs in a root that is
+there, given as its layers -- is the oracle a module's declared claims are
+held to: the root an image's module configured, observed as the image would
+run it (roadmap M3.166).
+
+**What it measures** is what atomos's images install, not Debian's archive
+(re-scoped 2026-12-24, block conflictrescope: people's own Debian additions
+fell with the owner's decision of 2026-12-23 06:53 and with the Debian exit). Until
+the Debian path ends (roadmap M24.29) those are the Debian packages of the
+[examples](../../examples/), at the archive state the repository's lock
+pins; from then on the recipes' outputs take their place, keyed by the
+signed base-line index (M24.7) as they are keyed by the lock now.
 
 ## The facts
 
@@ -38,15 +51,15 @@ SHA-256 (its first 16 digits). The facts:
 
 | Fact | Value | Example |
 | --- | --- | --- |
-| `selected` | Each criterion the package met (below) | `capabilities chrony.service SYS_TIME` |
-| `role` | A relation of the control file to a role virtual of Debian's virtual package list (`time-daemon`, `mail-transport-agent`, `httpd`, `ssh-server`, `resolvconf`, `dhcp-client`, `dbus-system-bus`), with its version range | `conflicts resolvconf (<< 1.15)` |
-| `unit-conflicts` | A unit's `Conflicts=`, but the targets of shutdown and rescue every unit names | `ntpsec.service` conflicts `systemd-timesyncd.service` |
+| `selected` | Each criterion the package met (below) | `capabilities chronyd-restricted.service SYS_TIME` |
+| `role` | A relation of the control file to a role virtual of Debian's virtual package list (`time-daemon`, `mail-transport-agent`, `httpd`, `ssh-server`, `resolvconf`, `dhcp-client`, `dbus-system-bus`), with its version range | `conflicts time-daemon` |
+| `unit-conflicts` | A unit's `Conflicts=`, but the targets of shutdown and rescue every unit names | `chronyd-restricted.service` conflicts `systemd-timesyncd.service` |
 | `outcome` | How the start ended: `running`, `completed` (a oneshot), `exited 0`, `does-not-start` with why, or `not-started` with why | `does-not-start ended 1: ... adjtimex(0x8001) failed : Operation not permitted` |
-| `listen` | A socket the program held after it settled | `udp ipv4 0.0.0.0:67 dev=eth0 v6only=- reuseport=0` |
+| `listen` | A socket the program held after it settled | `tcp ipv6 [::]:22 dev=- v6only=1 reuseport=0` |
 | `listen-declared` | What a socket unit binds, as systemd.socket(5) says | `tcp ipv6 [::]:22 dev=- v6only=0 reuseport=0` |
-| `bus` | A bus name the program took, with its bus | `system org.freedesktop.timesync1` |
-| `bus-declared` | A name an activation file or a policy's `own` names | `system activation org.freedesktop.Avahi by avahi-daemon.service` |
-| `attempt` | A privileged operation the trace shows | `clock clock_adjtime EPERM`, `netfilter nftables NFT_MSG_NEWTABLE`, `rtnetlink RTM_NEWLINK dev=eth0`, `sysctl net.ipv4.ip_forward`, `resolver /etc/resolv.conf`, `watchdog /dev/watchdog` |
+| `bus` | A bus name the program took, with its bus | `system org.freedesktop.NetworkManager` |
+| `bus-declared` | A name an activation file or a policy's `own` names | `system activation org.freedesktop.nm_dispatcher by NetworkManager-dispatcher.service` |
+| `attempt` | A privileged operation the trace shows | `clock clock_adjtime EPERM`, `netfilter nftables NFT_MSG_NEWTABLE`, `rtnetlink RTM_NEWLINK dev=lo`, `sysctl kernel.pid_max`, `resolver /etc/resolv.conf`, `watchdog /dev/watchdog` |
 
 An inet socket is written with the protocol, the family, the address or
 wildcard, the port, the device it is bound to (`SO_BINDTODEVICE`),
@@ -93,8 +106,8 @@ $ python3 -I crates/atomos-config/data/program-behaviour.py generate \
 atomos-conformance's rule C-BEHAVIOUR-1 (CONTRIBUTING §13), in the lint stage, holds the table and the
 lock to one state -- the table's header is the lock's own `archive`,
 `release` and `index` lines -- so a raise of the lock that leaves the table
-behind fails it: a raise is a generation, about an hour on a
-build VM that has strace. Two raises of the lock in one batch of QA's are
+behind fails it: a raise is a generation, about six minutes on a build VM
+that has strace. Two raises of the lock in one batch of QA's are
 one raise: the table is generated once, on the batch's top, at the state its
 lock names. A package whose version the table already measured keeps its
 rows while they are of the generator's measurement; `--all` measures every
@@ -117,19 +130,36 @@ Python 3.13 dumps it, docstrings and
 comments left out), fails when the code changes and the number does not,
 and says which of the two to write.
 
-Each package's rows are kept in the work directory as they are measured: a
-run stopped -- by a fault of the generator, by the machine -- and started
-again with the same work directory, on the same state, settle and
-measurement and by the same generator, goes on where it stopped, as the
-same run. A run that wrote its table leaves nothing to be taken up: the
-next run in the same work directory measures anew.
+A run stopped -- by a fault of the generator, by the machine -- is run
+again whole: it measures tens of packages, and nothing of a stopped run is
+kept.
 
 ### 2. The selection
 
-From the `Contents` indexes, every package that ships a system unit, a
-D-Bus activation or policy file, and from the package indexes every one that
-provides a role virtual. Each candidate's `.deb` is fetched, held to the
-index's SHA-256, and read: it is selected for each criterion it meets.
+The packages the example images install, and nothing else of the archive:
+
+- **What each machine installs, by name**, is
+  [`crates/atomos-modules/data/example-installs.tab`](../../crates/atomos-modules/data/example-installs.tab):
+  a line a machine of every project under `examples/`, with every name a
+  step of its plan declares it installs (Q-090). atomos-modules' test
+  `the_list_of_what_each_example_machine_installs_is_its_plan_s` derives
+  the plans and holds the list to them byte for byte, so a module or an
+  example that installs something else fails it until the list is written
+  again (`cargo xtask bless atomos-modules installs`) -- and the catalogue
+  is generated again at the next raise of the lock.
+- **What those names install** is each machine's names resolved in the base
+  (below), as its image installs them: apt's simulation, Depends and
+  Pre-Depends only, in the base mounted read-only. apt stands in for
+  atomos's own resolver (`atomos_engine::resolve`, [the
+  packages](packages.md)), which installs an image step by step: the two
+  agree on what a name depends on, and may choose differently between the
+  alternatives of a relation or the providers of a virtual package. With
+  the base's own packages -- every image's root -- they are the
+  candidates, each at the version the archive's index names, or the run
+  stops: the base and the index are of one state.
+
+Each candidate's `.deb` is fetched, held to the index's SHA-256, and read:
+it is selected for each criterion it meets.
 
 | Criterion | Met by |
 | --- | --- |
@@ -151,7 +181,7 @@ file meant.
 
 ### 3. The roots
 
-Each package runs in a root it is installed in as an image installs it: on
+Each selected package runs in a root it is installed in as an image installs it: on
 Debian's essential and required packages, the root every image starts from
 (the [`apt`](../modules/apt.md) module's `ROOT`), and systemd, which every
 image boots; the package installed by apt with `Depends` and `Pre-Depends`
@@ -288,10 +318,12 @@ may write the firewall, not that it does. An attempt maps to a control as:
 | `journal` | `journal` |
 
 A control ending in `@` takes its instance -- an interface -- from the
-program's configuration. Three are written by hand only, with no attempt
+program's configuration. Four are written by hand only, with no attempt
 that shows them: `wireless-supplicant@` (a supplicant's nl80211 commands are
 generic netlink, whose commands strace does not decode, to a wireless device
-the namespace does not have), `power` and `screen`. The functions a network
+the namespace does not have), `wired-supplicant@` (a supplicant's EAPOL,
+IEEE 802.1X on a wired interface, begins only when an authenticator
+answers, and the namespace has none), `power` and `screen`. The functions a network
 offers (`dns@<net>`, `dhcpv4@<net>`, `ntp@<net>`) are not rows: they follow
 from the listens. Nor are writes under `/proc/sys`: a sysctl is an
 ownership key of its own (`sysctl:`, decision 0275), which the table records
@@ -299,38 +331,58 @@ as an attempt for the judgement to read.
 
 ## What a run costs
 
-The table of the archive state of 2026-12-22 ([measurement
+The table of the archive state of 2026-12-24 (`1c6eeb8f`; [measurement
 0198](../measurements/0198-the-program-behaviour-catalogue-generated.md),
-run 13): 1,706 of 1,807 candidate packages selected, 7,898 facts in 902 kB.
-A package's root took 6.0 s and its observation 3.0 s (medians); the run,
-12 packages at a time on a build VM other work shared, 66 minutes.
-The conflict detection's lab, which laid each root by mmdebstrap, took 67 to
-169 s a root: the base laid once and copied by reflink is what makes a root
-per package affordable.
+its amendment): the 9 machines of the examples install 660 packages with
+the base's, of which 27 are selected; a run took 332 s on an idle build VM
+and 410 s on a loaded one -- the base 8 s, the resolution 11 to 30 s, the
+selection 8 s, the observation 305 to 363 s, nearly all of it systemd's
+own units, one after another in one package's root -- and wrote 49,608
+bytes. The two runs measured the same rows. Before the re-scope the
+catalogue selected 1,706 of 1,807 of Debian's packages, a run took 66
+minutes and its table was 902 kB; what an image does not install is no
+longer measured.
 
-Two runs differ in 28 to 29 of the 1,706 packages: names a program draws
-at random (a socket's, a temporary file's), ports it draws, last words with
-a number the generator does not yet take out, and a few whose facts depend
-on timing. With the settle fixed at six seconds nine were of timing; with
-it following the load (above) three are, and four D-Bus helpers that exit
-when idle are seen running or exited as the load lengthens the settle. A
-raise's review reads those as noise until the generator says them alike.
+Two runs of the archive selection differed in 28 to 29 of the 1,706
+packages: names a program draws at random (a socket's, a temporary
+file's), ports it draws, last words with a number the generator does not
+yet take out, and a few whose facts depend on timing. With the settle
+following the load (above) three were of timing, and four D-Bus helpers
+that exit when idle were seen running or exited as the load lengthened the
+settle. A raise's review reads such rows as noise until the generator says
+them alike.
 
 ## What it does not see
 
-- **What only a peer starts.** A time daemon that reaches no server never
-  adjusts the clock: `systemd-timesyncd` runs and takes its bus name, and
-  its clock is a row that says `unobservable:`. A DHCP client that gets no
-  offer writes no resolver configuration.
+- **What only a peer starts.** What a program does once a peer answers
+  is not seen: a DHCP client that gets no offer writes no resolver
+  configuration, and a supplicant that meets no authenticator takes no
+  port (`wired-supplicant@`'s row says `unobservable:`). A time daemon
+  that reaches no server is seen adjusting the clock only where it tries
+  at its start, as chrony does.
 - **What only systemd as PID 1 gives.** A program that asks systemd's own
   bus, a socket-activated one handed no socket, one that needs a cgroup
   delegated to it: each says how it ended.
 - **What a package's configuration does not enable.** A daemon whose
   packaged configuration starts nothing records nothing; what it would take
   configured otherwise is the configuration readers' to predict (M3.168).
-- **Units that only a later security version ships.** The security archive
-  publishes no `Contents` index, so a package is a candidate by what
-  trixie's and trixie-updates' indexes say it ships.
+- **A package no example installs.** The catalogue is of atomos's images,
+  not of the archive: a package a project adds of its own is that
+  project's to tend (the owner, 2026-12-23 06:53).
+- **A package in the image's company.** Each package runs in a root of its
+  own (above), not in the image's whole set: a program whose behaviour
+  another package of its image changes -- a configuration it reads, a
+  plug-in it loads, its very binary -- is observed without it. Two of the
+  images' central daemons are seen so: `nginx.service` is not started,
+  its unit being `nginx-common`'s and its binary `nginx`'s, and Unbound
+  does not start without `dns-root-data`, which gw01 and the studio's
+  router install beside it. One root per machine is planned (roadmap
+  M3.269).
+- **An example's change, until the lock is raised.** The table is not tied
+  to the list it was measured from: a module that comes to install
+  another daemon is measured at the next raise of the lock, when §13 has
+  the table generated again. The judgement's block (roadmap M3.167), the
+  table's first reader, ties them.
 - **A dependency's change.** A package is measured again when its own
   version changes. A new version of what it depends on -- `dns-root-data`
   under Unbound -- leaves its rows as they are until `--all`.
