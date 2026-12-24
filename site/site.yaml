@@ -75,12 +75,6 @@ terminals:
     command: $ atomos validate docs/listings/refused/misspelled/gw.atomos.yaml
     title: "atomos validate, a misspelled key"
     about: "refused before anything is built"
-  - id: build
-    source: docs/cli.md
-    command: $ atomos build examples/office/gw01.atomos.yaml --output gw.efi
-    until: "│ Steps "
-    title: "atomos build"
-    about: "every step from the configuration to a signed image"
   - id: test
     source: docs/cli.md
     command: $ atomos test gw.efi
