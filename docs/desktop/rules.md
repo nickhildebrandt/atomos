@@ -1381,7 +1381,17 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   protocol `atomos_shell_v1` (`atomos-wayland`'s `shell` module) on a second
   pre-connected socket, and are GTK `xdg_toplevel`s the compositor places by
   their role: GTK 4 reaches layer-shell only through gtk4-layer-shell, which
-  interposes libwayland's symbols.
+  interposes libwayland's symbols. *Amended 2026-12-24 (roadmap
+  M22.227, block promptlayer):* a third origin of a
+  privileged connection beside the compositor's own pre-connected pairs:
+  the protected dialog's (the Prompt role) is one end of a socket pair the
+  login daemon makes for one live question and sends the compositor with
+  the question's cookie, served only while that cookie is live. The
+  dialog is started by the system, not by the compositor (the study
+  trusteddialog), so the compositor cannot hand it a pair; the rule's point
+  stands -- a connection no other client can obtain -- since the daemon,
+  which both reach as a peer the kernel names, makes it for that question
+  alone.
 - **R22.35** A privileged D-Bus or Varlink method checks its caller through
   a pidfd: the unit, not transient, its fragment under `/usr`, the pidfd
   alive after the check; never a bus name or a pid alone (SE-18).

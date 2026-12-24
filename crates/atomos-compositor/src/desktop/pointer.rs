@@ -39,6 +39,7 @@ use wayland_server::Resource;
 use wayland_server::backend::{ClientId, ObjectId};
 
 use super::outputs::centred;
+use super::prompt::takes_pointer;
 use super::window::{Mode, Side, Snap};
 use super::{Desktop, Placed, Press};
 use crate::cursor;
@@ -266,15 +267,17 @@ impl Pointer {
     }
 
     /// The pointer's texture and where it goes, `drawn` giving a client's
-    /// surface's: none until a pointer was used.
+    /// surface's, the theme's alone where it is the compositor's `own`:
+    /// none until a pointer was used.
     pub(super) fn drawn<'a>(
         &'a self,
+        own: bool,
         drawn: impl Fn(&WlSurface) -> Option<(&'a Texture, Size<Logical>)>,
     ) -> Option<(&'a Texture, Rectangle<Logical>)> {
         if !self.used {
             return None;
         }
-        let (texture, size, hotspot) = self.image(drawn)?;
+        let (texture, size, hotspot) = self.image(own, drawn)?;
         let corner = Point::new(
             whole(self.x).saturating_sub(hotspot.x),
             whole(self.y).saturating_sub(hotspot.y),
@@ -284,12 +287,16 @@ impl Pointer {
 
     /// The image the pointer shows, or will once a pointer is used: its
     /// texture, its size and its hotspot, `drawn` giving a client's
-    /// surface's; none where it is hidden or has no texture yet.
+    /// surface's; the theme's whatever a client set where the pointer is the
+    /// compositor's `own` (`Desktop::guards_pointer`); none where it is
+    /// hidden or has no texture yet.
     pub(super) fn image<'a>(
         &'a self,
+        own: bool,
         drawn: impl Fn(&WlSurface) -> Option<(&'a Texture, Size<Logical>)>,
     ) -> Option<(&'a Texture, Size<Logical>, Point<Logical>)> {
-        match &self.shown {
+        let shown = if own { &Shown::Theme } else { &self.shown };
+        match shown {
             Shown::Hidden => None,
             Shown::Theme => {
                 let image = self.image.as_ref()?;
@@ -520,7 +527,7 @@ impl Desktop {
         else {
             return;
         };
-        if window.mode != Mode::Floating || window.fullscreen {
+        if window.mode != Mode::Floating || window.fullscreen || window.part.is_some() {
             return;
         }
         let size = self.geometry(toplevel).size;
@@ -666,7 +673,7 @@ impl Desktop {
         // In the overview, the window under it is highlighted where nothing
         // of the shell's is -- once a pointer was used: one never moved
         // points at nothing a person chose.
-        if self.pointer.used {
+        if self.pointer.used && !self.is_prompting() {
             self.hover_overview(target.is_some(), self.pointer.x, self.pointer.y);
         }
         let unchanged = match (&self.pointer.focus, &target) {
@@ -826,6 +833,11 @@ impl Desktop {
     /// of it; whether the press is the compositor's alone.
     fn first_press(&mut self, button: u32, logo: bool) -> bool {
         let picked = self.pick(self.pointer.x, self.pointer.y);
+        if picked.is_none() && self.is_prompting() {
+            // Outside the protected dialog: the compositor's, and nothing
+            // beneath it hears of it.
+            return true;
+        }
         let grabbing = self.grab_client();
         if let Some(client) = grabbing
             && picked
@@ -918,7 +930,9 @@ impl Desktop {
     /// session locked, and nothing behind the lock may hear of the pointer
     /// any more. The buttons still held stay held and reach no one, their
     /// releases neither, as a press the compositor took; the next motion or
-    /// frame gives the focus to what is under the pointer.
+    /// frame gives the focus to what is under the pointer, and until a
+    /// surface there sets its own, the pointer shows the theme's cursor --
+    /// never the image a client behind the lock set.
     pub(super) fn end_pointer_grabs(&mut self) {
         let held = std::mem::take(&mut self.pointer.buttons);
         self.let_go_of_buttons();
@@ -927,6 +941,7 @@ impl Desktop {
         self.pointer.focus = None;
         self.pointer.stale = true;
         self.seat.set_pointer_focus(None, 0);
+        self.show(Shown::Theme);
     }
 
     /// What the pointer's focus should be: the surface under it, held by
@@ -958,6 +973,7 @@ impl Desktop {
                 .filter(|(surface, ..)| surface.client().is_some_and(|its| its.id() == client)),
             None => target,
         }
+        .filter(|(surface, ..)| takes_pointer(self.is_prompting(), surface))
     }
 
     /// Whether `client` has the pointer's focus (`pointer`), or the
@@ -978,8 +994,10 @@ impl Desktop {
 
     /// The topmost surface shown whose input region holds `x`, `y`, and
     /// where on it the point is; a popup takes it only inside the geometry
-    /// it was configured with.
+    /// it was configured with. While a question of the protected dialog is
+    /// shown, only its surfaces are picked (`prompt::takes_pointer`).
     pub(super) fn pick(&self, x: f64, y: f64) -> Option<(WlSurface, f64, f64)> {
+        let prompting = self.is_prompting();
         self.placed()
             .into_iter()
             .rev()
@@ -993,6 +1011,7 @@ impl Desktop {
                 } => Some((root, at, clip)),
                 Placed::Surface { .. } | Placed::Fill { .. } | Placed::Close { .. } => None,
             })
+            .filter(|(root, ..)| takes_pointer(prompting, root))
             .find_map(|(root, at, clip)| {
                 let held = clip.is_none_or(|clip| {
                     (f64::from(clip.location.x)
@@ -1190,6 +1209,7 @@ mod tests {
         pointer.upload_image(&mut renderer, &mut said);
         assert_eq!(said.len(), 1, "tried once");
         pointer.used = true;
-        assert!(pointer.drawn(|_| None).is_none());
+        assert!(pointer.drawn(false, |_| None).is_none());
+        assert!(pointer.drawn(true, |_| None).is_none());
     }
 }

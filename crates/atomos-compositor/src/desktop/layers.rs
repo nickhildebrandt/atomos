@@ -90,6 +90,7 @@ impl Desktop {
                 root: root.clone(),
                 at: place.location,
                 clip: None,
+                shadow: false,
                 into: None,
                 opacity: 1.0,
             });

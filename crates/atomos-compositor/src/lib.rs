@@ -14,7 +14,9 @@
 //! ([`compose`]), a headless screen ([`headless`]) and a DRM one
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
 //! ([`statistics`]) and ends them ([`ending`]), the shell's components it
-//! starts and keeps running ([`shell`]), the kiosk it is instead of a
+//! starts and keeps running ([`shell`]), its half of what it says with the
+//! login daemon as its session's leader -- the protected dialog's
+//! connections among it ([`questions`]) --, the kiosk it is instead of a
 //! desktop on a kiosk machine ([`kiosk`]), and the filter it puts itself
 //! under first, against switching the consoles ([`console`]). The map of
 //! what follows, and of what of Mutter each part ports, is
@@ -39,6 +41,7 @@ pub mod kms;
 pub mod logind;
 pub mod monitor;
 pub mod paint;
+pub mod questions;
 pub mod scene;
 pub mod screen_lock;
 pub mod session;

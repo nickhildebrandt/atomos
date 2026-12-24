@@ -266,6 +266,15 @@ impl Desktop {
     /// will.
     pub(super) fn configure_first(&mut self, index: usize) {
         let output = self.output_rect().size;
+        // The parent a window names is known at its first commit, not when
+        // it was made: the protected dialog's window under its question is
+        // its badge.
+        if let Some(client) = self.windows[index].toplevel.wl_surface().client()
+            && let Some(role) = access::role_of(&client)
+        {
+            let has_parent = self.windows[index].toplevel.parent().is_some();
+            self.windows[index].part = ShellSurface::of_window(role, has_parent);
+        }
         let part = self.windows[index].part;
         let kiosk = self.is_kiosk_program(index);
         self.windows[index].fullscreen |= kiosk;
@@ -279,6 +288,7 @@ impl Desktop {
             pending.bounds = Some(bounds);
             pending.size = match part {
                 Some(ShellSurface::Panel) => Some(Size::new(output.width, 0)),
+                Some(ShellSurface::Badge) => Some(self.top_bar_region().size),
                 Some(ShellSurface::Overview) => Some(output),
                 _ if kiosk => Some(output),
                 _ => pending.size,
@@ -309,9 +319,13 @@ impl Desktop {
         let surface = self.windows[index].toplevel.wl_surface().clone();
         let size = self.geometry(&surface).size;
         if let Some(part) = self.windows[index].part {
+            let was_prompting = self.is_prompting();
             self.windows[index].location = Some(self.part_place(part, size));
             self.damaged = true;
             self.follow_work_area();
+            if part.is_prompt() {
+                self.prompt_shown(part, was_prompting);
+            }
             return;
         }
         let workspace = self.management.workspaces.active();
@@ -391,6 +405,7 @@ impl Desktop {
                     .saturating_add((output.size.height - size.height) / 2),
             ),
             ShellSurface::Notifications => Point::new(centred_x, self.work_area().location.y),
+            ShellSurface::Prompt | ShellSurface::Badge => self.prompt_place(part, size),
         }
     }
 

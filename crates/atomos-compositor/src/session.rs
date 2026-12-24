@@ -72,7 +72,6 @@ use atomos_wayland::socket::{Accepted, ListeningSocketSource};
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::{
     Kind, WpPresentationFeedback,
 };
-use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
@@ -92,8 +91,9 @@ use crate::kiosk::{Blanking, Heard, Kiosk};
 use crate::kms;
 use crate::logind::{self, Change, DeviceNumber, Logind, Pausing};
 use crate::monitor::Scale;
+use crate::questions::{Cancel, Event as Question, Presence, Questions};
 use crate::scene::Painted;
-use crate::shell::{self, supervisor::Started, supervisor::Supervisor};
+use crate::shell::{self, HandedRole, supervisor::Started, supervisor::Supervisor};
 use crate::statistics::{Statistics, is_late};
 use crate::time::{callback_time, now_us};
 
@@ -488,6 +488,9 @@ struct Waiting {
     drew: Drew,
     /// Whether a lock waited for this frame to be shown.
     locking: bool,
+    /// Where a question of the protected dialog waited for this frame to be
+    /// shown before it takes the keyboard, the number of its showing.
+    prompting: Option<u64>,
     /// When the kiosk's program connected, where this frame is the first
     /// that shows it since.
     first_frame: Option<i64>,
@@ -660,6 +663,9 @@ pub struct Session<S> {
     /// after logind accepted a switch it asked: then, still in front, it
     /// draws its screen again ([`SWITCH_WAIT_US`]).
     switching_until_us: Option<i64>,
+    /// The connection to the login daemon as the session's leader, while
+    /// it attends to the session's questions ([`crate::questions`]).
+    questions: Option<Questions>,
 }
 
 impl<S: Screen> Session<S> {
@@ -704,6 +710,7 @@ impl<S: Screen> Session<S> {
             blanking: None,
             kiosk_client: None,
             switching_until_us: None,
+            questions: None,
         };
         session.take_seat(now_us()?)?;
         Ok(session)
@@ -1008,7 +1015,7 @@ impl<S: Screen> Session<S> {
     fn serve_components(&mut self, started: Vec<Started>) {
         for component in started {
             self.started_components.push(component.process);
-            let role = component.role;
+            let role = component.role.shell_role();
             for stream in component.sockets {
                 self.accept_as(Accepted::Client(stream), || ClientAccess::shell(role));
             }
@@ -1037,7 +1044,10 @@ impl<S: Screen> Session<S> {
     /// that program holds (rules R22.34): a component of the shell, or the
     /// input method. It sees the privileged globals its role is given
     /// (desktop-quality SE-17), and no other client ever can. A program may
-    /// hold more than one such connection.
+    /// hold more than one such connection. The protected dialog is no
+    /// program the compositor starts: its role comes only with a live
+    /// question's cookie, from the login daemon ([`Session::attend_questions`]),
+    /// so `role` is one the compositor hands ([`HandedRole`]).
     ///
     /// # Errors
     ///
@@ -1045,9 +1055,9 @@ impl<S: Screen> Session<S> {
     pub fn insert_shell_client(
         &mut self,
         stream: UnixStream,
-        role: ShellRole,
+        role: HandedRole,
     ) -> Result<(), io::Error> {
-        self.insert(stream, ClientAccess::shell(role))
+        self.insert(stream, ClientAccess::shell(role.shell_role()))
     }
 
     /// Serves `stream` as a client of `access`, dispatched on its own
@@ -1212,11 +1222,193 @@ impl<S: Screen> Session<S> {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
         self.kiosk_client_left();
+        self.follow_questions();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.place_cursor(None);
         self.want_frames(now_us);
         self.flush();
         Ok(())
+    }
+
+    /// Attends to the questions of the session `session` -- logind's name
+    /// of it -- on `stream`, the compositor's connection to the login
+    /// daemon as the session's leader: from now on, a connection the daemon
+    /// makes for a live question of this session is served in the Prompt
+    /// role while its cookie is live, and the daemon is told what only the
+    /// compositor knows of the session (`crate::questions`).
+    pub fn attend_questions(&mut self, stream: UnixStream, session: &str) {
+        self.questions = Some(Questions::attend(stream, session));
+        self.follow_questions();
+    }
+
+    /// The socket of the connection to the login daemon, where the session
+    /// attends to its questions: what the loop watches ([`watch_questions`]).
+    ///
+    /// # Errors
+    ///
+    /// When it cannot be duplicated.
+    pub fn questions_descriptor(&self) -> Option<Result<OwnedFd, io::Error>> {
+        self.questions.as_ref().map(Questions::descriptor)
+    }
+
+    /// Reads what the login daemon said and acts on it: a question's
+    /// connection served or refused, a question ended. Where the connection
+    /// failed, or the daemon said what is not read, the connection is given
+    /// up and every question ended with it: none is live without the
+    /// daemon.
+    pub fn read_questions(&mut self) {
+        // Held apart while its events are acted on, and put back.
+        let Some(mut questions) = self.questions.take() else {
+            return;
+        };
+        let read = questions.events();
+        match read {
+            Ok(events) => {
+                for event in events {
+                    self.question(&mut questions, event);
+                }
+                self.questions = Some(questions);
+            }
+            Err(error) => {
+                self.questions = Some(questions);
+                self.said.push((
+                    Priority::Warning,
+                    format!(
+                        "the protected dialog's questions are given up: {}",
+                        atomos_error::said(&error)
+                    ),
+                ));
+                self.end_questions(None);
+                self.questions = None;
+            }
+        }
+        self.follow_questions();
+    }
+
+    /// Acts on one event of the login daemon's, read on `questions`.
+    fn question(&mut self, questions: &mut Questions, event: Question) {
+        match event {
+            Question::Opened {
+                cookie,
+                session,
+                kind,
+                end,
+            } => {
+                // In front and not leaving: a background session shows no
+                // question (decision 0293 rules 2 to 4).
+                let front = self.in_front && self.switching_until_us.is_none();
+                let admitted =
+                    questions
+                        .book()
+                        .admits(questions.session(), front, &cookie, &session, kind);
+                let kind = match admitted {
+                    Ok(kind) => kind,
+                    Err(refusal) => {
+                        drop(end);
+                        questions.tell_refused(&cookie);
+                        self.said.push((
+                            Priority::Warning,
+                            format!(
+                                "refused a connection of the question {cookie}: {}",
+                                atomos_error::said(&refusal)
+                            ),
+                        ));
+                        return;
+                    }
+                };
+                let access = Arc::new(ClientAccess::shell(kind.role()));
+                match self
+                    .clients
+                    .insert(&mut self.display.handle(), UnixStream::from(end), access)
+                {
+                    Ok(client) => questions.book_mut().serve(cookie, client.id()),
+                    Err(error) => {
+                        questions.tell_refused(&cookie);
+                        self.client_refused(&error);
+                    }
+                }
+            }
+            Question::Ended(cookie) => {
+                if let Some(client) = questions.book_mut().end(&cookie) {
+                    self.end_prompt_client(client);
+                }
+            }
+            Question::Unreceived(cookie) => {
+                // The compositor could open no more descriptors: this
+                // question is lost, the daemon is heard on (R21-11).
+                questions.tell_refused(&cookie);
+                self.said.push((
+                    Priority::Warning,
+                    format!(
+                        "refused a connection of the question {cookie}: its end could not be \
+                         received, the compositor can open no more descriptors"
+                    ),
+                ));
+            }
+        }
+    }
+
+    /// Ends the connection of `client`, of the Prompt role: its windows are
+    /// withdrawn at once, its objects go at the next dispatch.
+    fn end_prompt_client(&mut self, client: ClientId) {
+        self.desktop.withdraw_prompt_client(client.clone());
+        self.display.handle().backend_handle().kill_client(
+            client,
+            wayland_server::backend::DisconnectReason::ConnectionClosed,
+        );
+    }
+
+    /// Ends every live question's connection, telling the daemon why where
+    /// `cancel` names it and the connection is still there.
+    fn end_questions(&mut self, cancel: Option<Cancel>) {
+        let Some(questions) = &mut self.questions else {
+            return;
+        };
+        let ended = questions.book_mut().end_all();
+        for (cookie, client) in ended {
+            if let (Some(cancel), Some(questions)) = (cancel, &mut self.questions) {
+                questions.tell_cancelled(&cookie, cancel);
+            }
+            self.end_prompt_client(client);
+        }
+    }
+
+    /// What follows from the turn for the session's questions: the ending
+    /// the desktop asked -- the session locked -- done; the questions whose
+    /// dialog left forgotten; the daemon told the session's presence where
+    /// it changed; and what is queued for it sent.
+    fn follow_questions(&mut self) {
+        if let Some(cancel) = self.desktop.take_prompt_cancel() {
+            self.end_questions(Some(cancel));
+        }
+        let Some(questions) = &mut self.questions else {
+            return;
+        };
+        let display = self.display.handle();
+        questions.book_mut().forget_gone(|client| {
+            display
+                .backend_handle()
+                .get_client_data(client.clone())
+                .is_err()
+        });
+        let presence = Presence {
+            locked: self.desktop.is_locked(),
+            front: self.in_front,
+            focused: self.desktop.focused_client(),
+        };
+        let clients = &self.clients;
+        questions.tell_presence(&presence, |client| clients.peer_pidfd(client)?.ok());
+        if let Err(error) = questions.flush() {
+            self.said.push((
+                Priority::Warning,
+                format!(
+                    "the protected dialog's questions are given up: {}",
+                    atomos_error::said(&error)
+                ),
+            ));
+            self.end_questions(None);
+            self.questions = None;
+        }
     }
 
     /// Hands `event` of the devices to whom it is for, and does what a key
@@ -1327,6 +1519,10 @@ impl<S: Screen> Session<S> {
     /// is cancelled; nothing is drawn.
     fn leave_front(&mut self, now_us: i64) -> Result<(), Error> {
         self.in_front = false;
+        // A background session shows no question (decision 0293 rules 2
+        // to 4, roadmap M22.227).
+        self.desktop.cancel_prompts(Cancel::Switched);
+        self.follow_questions();
         self.switching_until_us = None;
         // Another holder draws now: what is on the screen is not ours.
         for head in &mut self.heads {
@@ -1467,6 +1663,11 @@ impl<S: Screen> Session<S> {
                     // In front already: logind switches nothing.
                     return;
                 }
+                // Announced: every question ends as the person asks to
+                // leave, before logind is asked and the screen let go of
+                // (decision 0294 point 6), whatever logind answers.
+                self.desktop.cancel_prompts(Cancel::Switched);
+                self.follow_questions();
                 // A session with no terminal of its own is refused by
                 // `switch_to` before logind is asked, and keeps its
                 // picture: a yes always comes from a session in front.
@@ -1543,6 +1744,9 @@ impl<S: Screen> Session<S> {
     /// have more to be told: the loop wakes once one has
     /// ([`serve_clients`]' source of [`Clients::room_waker`]).
     pub fn flush(&mut self) {
+        // The login daemon is told what changed of the session too: a
+        // click or a key that moved the focus is followed by a flush.
+        self.follow_questions();
         let display = self.display.handle();
         let clients = &self.clients;
         self.desktop
@@ -2021,6 +2225,9 @@ impl<S: Screen> Session<S> {
                 Drew::Content
             },
             locking,
+            // The question shows on the primary output: a frame of it,
+            // drawn since the question showed, is one it was seen in.
+            prompting: self.desktop.awaits_prompt_frame().filter(|_| index == 0),
             first_frame,
         });
         self.follow_motion(index, now_us);
@@ -2141,6 +2348,7 @@ impl<S: Screen> Session<S> {
             overdue_said: false,
             drew: Drew::Nothing,
             locking,
+            prompting: None,
             first_frame: None,
         });
     }
@@ -2172,6 +2380,7 @@ impl<S: Screen> Session<S> {
             overdue_said: false,
             drew: Drew::Nothing,
             locking: false,
+            prompting: None,
             first_frame: None,
         });
         self.said.push((
@@ -2255,6 +2464,12 @@ impl<S: Screen> Session<S> {
                 }
                 self.desktop.lock_frame_presented();
             }
+        }
+        // A question takes the keyboard once a frame that shows it was
+        // presented: what was typed before it could be seen never reaches
+        // it (roadmap M22.227).
+        if let Some(showing) = waiting.prompting {
+            self.desktop.prompt_frame_presented(showing);
         }
         if waiting.drew != Drew::Nothing {
             let clock = &mut self.heads[index].clock;
@@ -2507,7 +2722,34 @@ pub fn event_loop<S: Screen + 'static>(
     })?;
     session.screen.register(&handle)?;
     watch_seat(&handle, session)?;
+    watch_questions(&handle, session)?;
     Ok((event_loop, listening))
+}
+
+/// Adds the connection to the login daemon, where the session attends to
+/// its questions ([`Session::attend_questions`]), to the loop of `handle`:
+/// read when the daemon said something.
+///
+/// # Errors
+///
+/// When its descriptor cannot be duplicated, or the loop refuses it.
+pub fn watch_questions<S: Screen + 'static>(
+    handle: &LoopHandle<Session<S>>,
+    session: &Session<S>,
+) -> Result<(), Error> {
+    let Some(descriptor) = session.questions_descriptor() else {
+        return Ok(());
+    };
+    handle.insert_source(Generic::new(descriptor?), |(), session: &mut Session<S>| {
+        session.read_questions();
+        // A connection given up is read no more.
+        Ok(if session.questions.is_some() {
+            PostAction::Continue
+        } else {
+            PostAction::Remove
+        })
+    })?;
+    Ok(())
 }
 
 /// Adds the sources of `session`'s seat, where it has one, to the loop of

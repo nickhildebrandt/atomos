@@ -15,6 +15,7 @@ use std::rc::Rc;
 use std::time::Instant;
 
 use atomos_compositor::session::SessionLocations;
+use atomos_compositor::shell::HandedRole;
 use atomos_compositor::shell::backoff::{FIRST_DELAY_US, RESTARTS};
 use atomos_compositor::shell::supervisor::{
     PASSED, PROGRAM, SHELL_SOCKET, SHELL_SOCKET_NUMBER, Started, Supervisor, WAYLAND_SOCKET,
@@ -28,10 +29,9 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::run::watched;
 use atomos_testkit::timeout::Timeout;
-use atomos_wayland_protocols::role::ShellRole;
 
 /// The tests' components: two of the shell's three.
-const ROLES: [ShellRole; 2] = [ShellRole::Panel, ShellRole::Switcher];
+const ROLES: [HandedRole; 2] = [HandedRole::Panel, HandedRole::Switcher];
 
 /// A program at `directory/name` that runs `body` as a shell script.
 fn program(directory: &Path, name: &str, body: &str) -> std::path::PathBuf {
@@ -145,8 +145,8 @@ fn a_component_is_handed_its_role_its_two_sockets_and_its_environment_alone() {
             (Priority::Info, "started the shell's switcher".to_owned())
         ]
     );
-    let roles: Vec<ShellRole> = started.iter().map(|component| component.role).collect();
-    assert_eq!(roles, [ShellRole::Panel, ShellRole::Switcher]);
+    let roles: Vec<HandedRole> = started.iter().map(|component| component.role).collect();
+    assert_eq!(roles, [HandedRole::Panel, HandedRole::Switcher]);
     let mut components = started.into_iter();
     let [mut panel_shell, mut panel_wayland] = components.next().expect("the panel").sockets;
     assert_eq!(read(&mut panel_wayland), "w");
@@ -372,7 +372,7 @@ fn an_ending_component_comes_back_with_backoff_and_is_given_up_at_its_sixth_end(
     }
     assert_eq!(waits, [100_000, 200_000, 400_000, 800_000, 1_600_000]);
     assert_eq!(starts, RESTARTS + 1);
-    assert_eq!(supervisor.given_up(), [ShellRole::Panel]);
+    assert_eq!(supervisor.given_up(), [HandedRole::Panel]);
 }
 
 #[test]
@@ -407,7 +407,7 @@ fn a_program_that_cannot_be_started_is_tried_again_with_backoff_then_given_up() 
     );
     assert_eq!(said.len(), RESTARTS);
     assert_eq!(inserted, 0);
-    assert_eq!(supervisor.given_up(), [ShellRole::Panel]);
+    assert_eq!(supervisor.given_up(), [HandedRole::Panel]);
     assert!(now > 0);
 }
 
@@ -428,5 +428,5 @@ fn a_running_component_ends_with_the_compositor() {
     for mut stream in near {
         assert_eq!(stream.read(&mut byte).expect("read"), 0);
     }
-    assert_eq!(supervisor.given_up(), Vec::<ShellRole>::new());
+    assert_eq!(supervisor.given_up(), Vec::<HandedRole>::new());
 }

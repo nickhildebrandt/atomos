@@ -664,6 +664,9 @@ fn a_connection_not_inserted_as_a_component_of_the_shell_is_never_served_atomos_
                 "zwp_input_method_manager_v2",
                 "zwp_virtual_keyboard_manager_v1",
             ],
+            // No component: its connection comes with a live question from
+            // the login daemon alone; what it sees is held in `prompt.rs`.
+            ShellRole::Prompt => continue,
         };
         let component = world.shell(role);
         assert_eq!(interfaces(&component.told), named(privileged), "{role:?}");

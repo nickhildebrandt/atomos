@@ -6,7 +6,7 @@
 //! [`backoff`](super::backoff) when it ends.
 //!
 //! A component is the shell's program, [`PROGRAM`], with its role's word
-//! ([`ShellRole::word`]) as its one argument, started by `atomos-syscall`'s
+//! ([`HandedRole::word`]) as its one argument, started by `atomos-syscall`'s
 //! `pidfd_spawn` with an explicit map of descriptors and nothing else
 //! (CONTRIBUTING §3, decision 0139): standard input `/dev/null`, standard
 //! output and error the compositor's, so that the component's lines go to
@@ -51,8 +51,8 @@ use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
 use atomos_syscall::spawn::{Descriptor, pidfd_spawn};
 use atomos_syscall_process::process::{Signal, WaitIdOptions};
-use atomos_wayland_protocols::role::ShellRole;
 
+use super::HandedRole;
 use super::backoff::{Backoff, Next};
 use crate::session::SessionLocations;
 
@@ -114,7 +114,7 @@ const SOCKET_VARIABLES: [&CStr; 2] = [c"ATOMOS_SHELL_SOCKET=3", c"WAYLAND_SOCKET
 #[derive(Debug)]
 pub struct Started {
     /// The component's role.
-    pub role: ShellRole,
+    pub role: HandedRole,
     /// The near ends: the private protocol's socket, then GTK's.
     pub sockets: [UnixStream; 2],
     /// The component's pidfd, shared with the supervisor, which waits for
@@ -126,7 +126,7 @@ pub struct Started {
 /// process while it runs.
 #[derive(Debug)]
 struct Component {
-    role: ShellRole,
+    role: HandedRole,
     running: Option<Running>,
     backoff: Backoff,
     /// When it is to be started again, where it is.
@@ -156,13 +156,13 @@ pub struct Supervisor {
 
 impl Supervisor {
     /// The components of `roles`, each started with its role's word
-    /// ([`ShellRole::word`]) as its program's argument, from `program` with
+    /// ([`HandedRole::word`]) as its program's argument, from `program` with
     /// the variables of [`PASSED`] that `environment` has, and the
     /// session's `locations`. None runs until [`Self::start`].
     #[must_use]
     pub fn new(
         program: &Path,
-        roles: &[ShellRole],
+        roles: &[HandedRole],
         environment: impl IntoIterator<Item = (OsString, OsString)>,
         locations: &SessionLocations,
     ) -> Self {
@@ -276,7 +276,7 @@ impl Supervisor {
 
     /// The roles given up: ended too often to be started again.
     #[must_use]
-    pub fn given_up(&self) -> Vec<ShellRole> {
+    pub fn given_up(&self) -> Vec<HandedRole> {
         self.components
             .iter()
             .filter(|component| component.given_up)

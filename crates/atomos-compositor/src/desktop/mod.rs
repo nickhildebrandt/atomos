@@ -65,6 +65,7 @@ mod overview;
 pub mod place;
 mod pointer;
 mod popup;
+mod prompt;
 mod sandbox;
 mod shell;
 mod switcher;
@@ -159,6 +160,14 @@ pub const HELD_CALLBACKS: usize = 4096;
 /// has a new buffer size refused, and keeps the pixels shown. Sixteen
 /// windows of 3840x2160, four bytes a pixel.
 pub const TEXTURE_BYTES: u64 = 16 * 3840 * 2160 * 4;
+
+/// The most a client's cursor surface is drawn on each side, in logical
+/// pixels: a cursor is a small picture beside the point, and one the size
+/// of the output would be a window drawn above every other, the protected
+/// dialog's too (roadmap M22.227; the study's attacker review, F3). A larger
+/// buffer is drawn scaled into it, and a surface's viewport is no cursor's:
+/// a cursor is drawn at its buffer's size and scale alone.
+pub const CURSOR_MOST: i32 = 256;
 
 /// The most bytes a row of a buffer may hold beyond its pixels: alignment
 /// padding of up to a page. A buffer whose stride is longer is refused
@@ -347,6 +356,9 @@ pub struct Desktop {
     imported: HashMap<u64, Rc<Texture>>,
     /// The close button's pictures on the GPU ([`chrome`]).
     close_button: chrome::CloseButton,
+    /// What is held of the protected dialog beyond its windows
+    /// ([`prompt`]).
+    prompting: prompt::Prompting,
     /// Whose windows these are: a desktop's, or a kiosk's -- every one
     /// without a parent full screen, and none moved, resized or floated by
     /// its client.
@@ -367,14 +379,17 @@ enum Profile {
 pub(crate) enum Placed {
     /// A root surface: where its window geometry's corner is, the geometry
     /// a popup was configured with, outside which nothing of it shows or
-    /// takes input, and, for a window laid out in the overview, the
-    /// rectangle its window geometry is drawn scaled into, where it takes
-    /// no input; drawn at `opacity`, from 0 to 1, as a fading switcher's
-    /// pictures are.
+    /// takes input -- but its shadow, [`SHADOW`] around it, where `shadow`
+    /// -- and, for a window laid out in the overview, the rectangle its
+    /// window geometry is drawn scaled into, where it takes no input;
+    /// drawn at `opacity`, from 0 to 1, as a fading switcher's pictures
+    /// are. The protected dialog's surfaces are held to their clip
+    /// exactly, with no shadow beyond it.
     Surface {
         root: WlSurface,
         at: Point<Logical>,
         clip: Option<Rectangle<Logical>>,
+        shadow: bool,
         into: Option<Rectangle<Logical>>,
         opacity: f64,
     },
@@ -526,6 +541,7 @@ impl Desktop {
             dmabuf: None,
             imported: HashMap::new(),
             close_button: chrome::CloseButton::default(),
+            prompting: prompt::Prompting::default(),
             profile: Profile::Desktop,
         };
         // The primary selection: public, offered as the clipboard is
@@ -955,10 +971,20 @@ impl Desktop {
     /// background and bottom layers, the windows ([`Self::placed_windows`]),
     /// and those of the top and overlay layers -- the top layer beneath a
     /// window shown full screen, as wlr-layer-shell stacks one above it.
+    /// Above all of it, the protected dialog's layer, where a question is
+    /// shown ([`Self::placed_prompt`]).
     pub(crate) fn placed(&self) -> Vec<Placed> {
-        if self.lock.is_engaged() {
-            return self.placed_lock();
-        }
+        let mut placed = if self.lock.is_engaged() {
+            self.placed_lock()
+        } else {
+            self.placed_session()
+        };
+        placed.extend(self.placed_prompt());
+        placed
+    }
+
+    /// What an unlocked session shows beneath the protected dialog's layer.
+    fn placed_session(&self) -> Vec<Placed> {
         let mut placed = self.placed_layer(Layer::Background);
         placed.extend(self.placed_layer(Layer::Bottom));
         let covered = self.fullscreen_shown();
@@ -999,25 +1025,18 @@ impl Desktop {
         } else {
             self.place_desktop(&mut placed);
         }
-        let fullscreen = self.fullscreen_shown();
-        for part in [
-            ShellSurface::Overview,
-            ShellSurface::Panel,
-            ShellSurface::Notifications,
-            ShellSurface::Switcher,
+        // Each part, whether it is hidden, and its opacity; the protected
+        // dialog's windows are its own layer's, above all
+        // (`Desktop::placed_prompt`).
+        for (part, hidden, opacity) in [
+            (ShellSurface::Overview, !self.management.overview.shown, 1.0),
+            (ShellSurface::Panel, self.fullscreen_shown(), 1.0),
+            (ShellSurface::Notifications, false, 1.0),
+            (ShellSurface::Switcher, false, self.switcher_opacity()),
         ] {
-            let hidden = match part {
-                ShellSurface::Overview => !self.management.overview.shown,
-                ShellSurface::Panel => fullscreen,
-                ShellSurface::Notifications | ShellSurface::Switcher => false,
-            };
             if hidden {
                 continue;
             }
-            let opacity = match part {
-                ShellSurface::Switcher => self.switcher_opacity(),
-                ShellSurface::Overview | ShellSurface::Panel | ShellSurface::Notifications => 1.0,
-            };
             for window in self
                 .windows
                 .iter()
@@ -1056,6 +1075,7 @@ impl Desktop {
             root: root.clone(),
             at,
             clip: None,
+            shadow: false,
             into: None,
             opacity,
         });
@@ -1072,6 +1092,7 @@ impl Desktop {
                 root: popup.popup.wl_surface().clone(),
                 at,
                 clip: Some(Rectangle::new(at, popup.size)),
+                shadow: true,
                 into: None,
                 opacity,
             })
@@ -1147,6 +1168,7 @@ impl Desktop {
                 root: root.clone(),
                 at,
                 clip: None,
+                shadow: false,
                 into: Some(into),
                 opacity: 1.0,
             });
@@ -1185,6 +1207,7 @@ impl Desktop {
                     root: root.clone(),
                     at,
                     clip: Some(thumbnail),
+                    shadow: false,
                     into: Some(miniature(real, output, thumbnail)),
                     opacity: 1.0,
                 });
@@ -1237,11 +1260,13 @@ impl Desktop {
                         root,
                         at,
                         clip,
+                        shadow,
                         into,
                         opacity,
                     } => {
                         let shown = match into {
-                            None => clip.map(|clip| grown(clip, SHADOW)),
+                            None if shadow => clip.map(|clip| grown(clip, SHADOW)),
+                            None => clip,
                             Some(into) => clip.or(Some(into)),
                         };
                         self.drawn_tree(&root, at, shown, into, output, alpha(opacity))
@@ -1250,10 +1275,14 @@ impl Desktop {
             })
             .chain(
                 // A drag's icon, above every window and under the pointer;
-                // it takes no input, so is in no list `pick` reads.
-                self.drag_icon().into_iter().flat_map(move |(icon, at)| {
-                    self.drawn_tree(&icon, at, None, None, output, alpha(1.0))
-                }),
+                // it takes no input, so is in no list `pick` reads. None
+                // while the pointer is the compositor's own.
+                self.drag_icon()
+                    .filter(|_| !self.guards_pointer())
+                    .into_iter()
+                    .flat_map(move |(icon, at)| {
+                        self.drawn_tree(&icon, at, None, None, output, alpha(1.0))
+                    }),
             )
     }
 
@@ -1297,10 +1326,13 @@ impl Desktop {
     }
 
     /// The pointer's image and where it goes, where it shows one: the
-    /// surface its client set, or the theme's cursor.
+    /// surface its client set, or the theme's cursor -- the theme's alone
+    /// while the pointer is the compositor's own
+    /// ([`Self::guards_pointer`]).
     #[must_use]
     pub fn cursor(&self) -> Option<(&Texture, Rectangle<Logical>)> {
-        self.pointer.drawn(|surface| self.drawn(surface))
+        self.pointer
+            .drawn(self.guards_pointer(), |surface| self.cursor_drawn(surface))
     }
 
     /// The pointer's image, its size and its hotspot -- the point of it
@@ -1309,7 +1341,24 @@ impl Desktop {
     /// move.
     #[must_use]
     pub fn cursor_image(&self) -> Option<(&Texture, Size<Logical>, Point<Logical>)> {
-        self.pointer.image(|surface| self.drawn(surface))
+        self.pointer
+            .image(self.guards_pointer(), |surface| self.cursor_drawn(surface))
+    }
+
+    /// The texture a client's cursor surface `surface` shows and its size
+    /// in logical pixels: its buffer's at its scale, its viewport not
+    /// honoured, at most [`CURSOR_MOST`] on each side.
+    fn cursor_drawn(&self, surface: &WlSurface) -> Option<(&Texture, Size<Logical>)> {
+        let content = self.contents.get(&surface.id())?;
+        let texture = content.texture.as_deref()?;
+        let pixels = texture.size();
+        let scale = content.scale.max(1);
+        let logical =
+            |count: u32| (i32::try_from(count).unwrap_or(i32::MAX) / scale).min(CURSOR_MOST);
+        Some((
+            texture,
+            Size::new(logical(pixels.width), logical(pixels.height)),
+        ))
     }
 
     /// The texture `surface` shows and its size in logical pixels: the
