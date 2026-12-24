@@ -1427,6 +1427,7 @@ can test.
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
 | `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
+| `atomos-pipewire` | PipeWire's native protocol as atomos speaks it: SPA's POD read and written, bounded and checked in full, the protocol's messages and their footer, and a synchronous client on one thread that reads the registry and reads and sets a client's permissions (decision 0332) |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
