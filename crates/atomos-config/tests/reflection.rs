@@ -544,7 +544,7 @@ proptest! {
     // Each case assembles a project of up to two machines in about a
     // millisecond: 256 cover the slots' kinds, both directions and the
     // server's places many times over.
-    #![proptest_config(ProptestConfig::with_cases(256))]
+    #![proptest_config(atomos_testkit::properties::with_cases(256))]
 
     /// What the pairs allow is exactly what the routes and the server's
     /// openings permit, for any set of routes.

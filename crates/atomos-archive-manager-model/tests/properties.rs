@@ -41,6 +41,7 @@ fn ancestors(path: &EntryPath) -> Vec<EntryPath> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_name_read_is_safe_and_reads_back_the_same(raw in proptest::collection::vec(any::<u8>(), 0..40)) {
         if let Ok(path) = EntryPath::read(&raw, &Limits::default()) {

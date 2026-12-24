@@ -742,6 +742,7 @@ fn any_variable() -> impl Strategy<Value = (String, u8, u32, u64, [u8; 16], u32,
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_store_of_variables_reads_back_as_it_was_laid_out(
         variables in prop::collection::vec(any_variable(), 0..8),

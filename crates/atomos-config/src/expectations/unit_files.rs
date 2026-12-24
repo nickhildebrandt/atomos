@@ -237,6 +237,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_drop_in_lies_in_its_unit_s_directory_and_holds_its_lines_as_written(
             unit in "[a-zA-Z0-9@:_.\\\\' -]{1,40}",

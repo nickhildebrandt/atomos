@@ -266,6 +266,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-34. Technique: property. Oracle: invariant.
         /// Nothing read within the grace goes, whatever the sweeps and the
         /// other units of its slot: a build may still be using it.

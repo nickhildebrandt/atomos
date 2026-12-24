@@ -168,6 +168,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property: every record the steerer writes is read back as
         /// itself (round trip); a step spelled any way is read where `i64`
         /// writes it so, as the very line it was read from, and is no

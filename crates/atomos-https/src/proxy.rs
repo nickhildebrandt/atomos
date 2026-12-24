@@ -1384,6 +1384,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a variable holds, it reads or is refused, and what
         /// reads has a host and a port.
         #[test]

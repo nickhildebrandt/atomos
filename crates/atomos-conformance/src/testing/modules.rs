@@ -718,6 +718,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: property. Oracle: invariant --
         /// any text under src/ is read without a panic, and every finding
         /// is of that file.

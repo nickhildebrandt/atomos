@@ -153,6 +153,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// What is written is read back, whatever padding follows, and
         /// whatever arrives is read or refused, never a panic.
         #[test]

@@ -252,6 +252,7 @@ fn a_region_far_inside_a_large_photo_is_the_same_place_of_the_whole() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn an_edit_saved_and_reopened_renders_the_same_pixels(edit in edit(), length in any::<u64>()) {
         prop_assert_eq!(edit.check(), Ok(()));

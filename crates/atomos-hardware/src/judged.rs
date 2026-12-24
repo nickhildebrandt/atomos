@@ -649,6 +649,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn more_of_anything_never_makes_a_machine_fall_short(
             memory in 0_u64..16 << 30,

@@ -487,6 +487,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_side_left_as_the_base_takes_the_other_whole(
             base in proptest::collection::vec("[a-d]", 0..30),

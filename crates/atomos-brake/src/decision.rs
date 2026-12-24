@@ -710,6 +710,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn more_acts_counted_never_judge_an_act_more_leniently(
             weights in proptest::collection::vec(1u64..20, 0..12),

@@ -667,6 +667,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// A byte changed anywhere in an issued certificate is refused:
         /// every byte before the signature is signed, and the signature's
         /// own are Ed25519's, which no changed byte keeps valid.

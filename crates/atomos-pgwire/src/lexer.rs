@@ -1000,6 +1000,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn tokens_are_ordered_and_never_overlap(sql in proptest::collection::vec(any::<u8>(), 0..96), standard in any::<bool>()) {
             if let Ok(tokens) = lex(&sql, standard) {

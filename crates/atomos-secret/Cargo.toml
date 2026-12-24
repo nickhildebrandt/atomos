@@ -17,6 +17,9 @@ thiserror = { workspace = true }
 zeroize = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Any secret, of any length, kept and read back whole (§7).
 proptest = { workspace = true }
 # A test's credentials directory, removed when the test ends (§5d rule 31,

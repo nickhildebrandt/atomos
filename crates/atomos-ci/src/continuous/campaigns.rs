@@ -183,6 +183,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (round trip): every campaign's line reads as it.
         #[test]
         fn a_campaign_s_line_reads_as_itself(

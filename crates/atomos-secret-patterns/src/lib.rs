@@ -1792,6 +1792,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_are_scanned_and_every_suspect_is_on_a_line_of_them(
             bytes in proptest::collection::vec(any::<u8>(), 0..600),

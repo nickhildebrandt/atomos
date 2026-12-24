@@ -239,6 +239,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn no_answer_makes_the_verifier_panic(
             answer in proptest::collection::vec(proptest::num::u8::ANY, 0..400),

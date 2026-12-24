@@ -94,6 +94,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Pins OS-7 for `Deref`: every number's text, either base, is
         /// ASCII, and it is the number written in that base.
         #[test]

@@ -198,6 +198,7 @@ fn flipped(name: &Name, flips: &[bool]) -> Name {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_message_written_reads_back_as_it_was(message in a_message()) {
         let bytes = message.bytes().expect("written");

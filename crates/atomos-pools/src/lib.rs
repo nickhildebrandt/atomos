@@ -1200,6 +1200,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn whatever_a_disk_holds_is_read_without_a_panic(
             bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..4096),

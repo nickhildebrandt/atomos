@@ -402,6 +402,7 @@ fn xml_holds_what_its_production_allows_and_nothing_else() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn reading_any_bytes_ends_in_a_tree_or_a_refusal(
         bytes in proptest::collection::vec(any::<u8>(), 0..512),

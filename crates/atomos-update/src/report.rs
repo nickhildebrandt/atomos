@@ -322,6 +322,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_read_as_a_report_or_are_refused(bytes: Vec<u8>) {
             // §7: a reader of what the network hands it panics on nothing.

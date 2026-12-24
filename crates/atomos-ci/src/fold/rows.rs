@@ -878,6 +878,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn rows_of_unique_keys_merge_as_sets_of_their_keys(
             base in proptest::collection::btree_set(0_u8..12, 0..10),

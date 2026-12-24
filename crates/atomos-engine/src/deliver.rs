@@ -2605,17 +2605,11 @@ mod tests {
         }
     }
 
-    /// Requirement: Q-325 and decision 0067 -- the newest UKI's name is
-    /// started first, as no UKI says a version systemd-boot ranks by --
-    /// with M24.56's `VERSION_ID` in the image's own file. Technique:
-    /// property over every arrangement of the four ranked fields among
-    /// others. Oracle: systemd 257's `bootspec_pick_name_version_sort_key`,
-    /// which takes the version from `IMAGE_VERSION`, `VERSION`, `VERSION_ID`
-    /// or `BUILD_ID` alone.
-    #[test]
-    fn the_menu_s_release_says_no_version_and_keeps_every_other_line() {
+    /// A line of the menu's os-release(5): each of the four fields
+    /// systemd-boot ranks by, others beside them, a comment and an empty line.
+    fn release_line() -> impl proptest::strategy::Strategy<Value = String> {
         use proptest::prelude::*;
-        let line = prop_oneof![
+        prop_oneof![
             Just("IMAGE_VERSION=20261223T0409Z\n".to_owned()),
             Just("VERSION=\"0.1.0\"\n".to_owned()),
             Just("VERSION_ID=0.1.0\n".to_owned()),
@@ -2627,8 +2621,23 @@ mod tests {
             Just("VERSION_CODENAME=none\n".to_owned()),
             Just("# VERSION_ID=in a comment\n".to_owned()),
             Just("\n".to_owned()),
-        ];
-        proptest!(|(lines in proptest::collection::vec(line, 0..12))| {
+        ]
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
+        /// Requirement: Q-325 and decision 0067 -- the newest UKI's name is
+        /// started first, as no UKI says a version systemd-boot ranks by --
+        /// with M24.56's `VERSION_ID` in the image's own file. Technique:
+        /// property over every arrangement of the four ranked fields among
+        /// others. Oracle: systemd 257's `bootspec_pick_name_version_sort_key`,
+        /// which takes the version from `IMAGE_VERSION`, `VERSION`, `VERSION_ID`
+        /// or `BUILD_ID` alone.
+        #[test]
+        fn the_menu_s_release_says_no_version_and_keeps_every_other_line(
+            lines in proptest::collection::vec(release_line(), 0..12),
+        ) {
             let release = lines.concat();
             let said = String::from_utf8(menu_release(release.as_bytes())).expect("text");
             let kept: String = lines
@@ -2639,8 +2648,8 @@ mod tests {
                 })
                 .map(String::as_str)
                 .collect();
-            prop_assert_eq!(said, kept);
-        });
+            proptest::prop_assert_eq!(said, kept);
+        }
     }
 
     #[test]

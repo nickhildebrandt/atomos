@@ -142,6 +142,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_time_is_a_share_of_the_way_that_rises_with_it(
             earlier in proptest::num::f64::ANY,

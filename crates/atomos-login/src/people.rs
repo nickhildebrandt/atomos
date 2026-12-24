@@ -117,15 +117,36 @@ mod tests {
         );
     }
 
+    /// The cases the property below draws since its class is Unicode's,
+    /// pinned: a full name of Unicode's white space alone shows the
+    /// account's name, and one with it around shows the name without it.
+    /// Technique: equivalence partition (ASCII's white space and Unicode's).
+    /// Oracle: specification -- the name shown is the full name trimmed, or
+    /// the account's where nothing is left of it.
+    #[test]
+    fn a_full_name_of_unicode_s_white_space_alone_shows_the_account_s_name() {
+        assert_eq!(
+            read("ida:x:1000:1000:\u{3000}:/home/ida:/bin/bash\n"),
+            [account("ida", "ida", 1000)]
+        );
+        assert_eq!(
+            read("jo:x:1001:1001:\u{a0}Jo M\u{fc}ller\u{a0},,,:/home/jo:/bin/bash\n"),
+            [account("jo", "Jo M\u{fc}ller", 1001)]
+        );
+    }
+
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a line holds, a person read from it has an account's
-        /// name and an id in the persons' range.
+        /// name, an id in the persons' range and a name to show that is
+        /// more than white space -- Unicode's, which a full name may hold
+        /// as much as an ASCII space.
         #[test]
-        fn any_line_is_read_as_a_person_or_not(line in "[a-z0-9:,/ -]{0,60}") {
+        fn any_line_is_read_as_a_person_or_not(line in "[a-z0-9:,/ \u{a0}\u{3000}-]{0,60}") {
             for read in read(&line) {
                 proptest::prop_assert!(is_account_name(&read.person.account));
                 proptest::prop_assert!((super::FIRST..=super::LAST).contains(&read.uid));
-                proptest::prop_assert!(!read.person.name.is_empty());
+                proptest::prop_assert!(read.person.name.chars().any(|c| !c.is_whitespace()));
             }
         }
     }

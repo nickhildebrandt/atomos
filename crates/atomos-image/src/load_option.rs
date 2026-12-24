@@ -1098,6 +1098,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Any entry written reads back as it was.
         #[test]
         fn any_entry_written_reads_back_as_it_was(

@@ -481,6 +481,7 @@ fn unit_at(category: usize, unit: usize) -> &'static units::Unit {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A conversion there and back gives the value again: exactly where
     /// the conversion was exact, to the precision's last bits otherwise.
     #[test]

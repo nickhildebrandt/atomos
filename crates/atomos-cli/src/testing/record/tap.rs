@@ -160,6 +160,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_record_is_a_tap_14_document_of_a_point_each(record in records()) {
             let written = document(&record);

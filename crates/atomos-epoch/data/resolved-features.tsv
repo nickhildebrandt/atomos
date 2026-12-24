@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	8a83d24fde15b91b
+inputs	ba737384452dae24
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -896,7 +896,7 @@ workspace-tests	string_cache 0.9.0	-
 workspace-tests	string_cache_codegen 0.6.1	-
 workspace-tests	strsim 0.11.1	-
 workspace-tests	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
-workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut
 workspace-tests	syn 3.0.10	full,parsing,printing,visit
 workspace-tests	system-deps 7.0.8	-
 workspace-tests	system-deps 9.0.1	default

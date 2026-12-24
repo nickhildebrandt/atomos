@@ -1138,6 +1138,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-NETLINK-6. Technique: property. Oracle: specification.
         /// Property: every rule of an IP family the kernel says is read,
         /// never missing -- of the Network Manager's kind, with every

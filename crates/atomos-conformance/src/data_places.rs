@@ -7,8 +7,10 @@
 //!   is in its `data/`.
 //! - A test's inputs are in `tests/fixtures/<topic>/` and its goldens in
 //!   `tests/golden/<id>/`: every file under a crate's `tests/` that is no
-//!   Rust lies in one of the two, but proptest's
-//!   `*.proptest-regressions`, which proptest keeps beside the test.
+//!   Rust lies in one of the two.
+//! - But for the failing cases of a property test, `*.proptest-regressions`,
+//!   which proptest keeps beside the test's own file, under `src/` or
+//!   `tests/` (§5d rule 51, whose rule holds each beside its Rust).
 //! - A crate reads nothing from another crate's `src/` or `tests/`: what
 //!   two crates need sits in the `data/` of the crate that owns it. A path
 //!   a string literal of a crate's Rust climbs (`..`) into
@@ -142,7 +144,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 /// What is wrong with where a file lies, at `inside` of its crate, a
 /// `rust` file or not; none where it lies right.
 fn misplaced(inside: &str, rust: bool) -> Option<&'static str> {
-    if rust {
+    // The failing cases a property test keeps, beside its own file.
+    if rust || inside.ends_with(".proptest-regressions") {
         return None;
     }
     if inside.starts_with("src/") {
@@ -158,11 +161,7 @@ fn misplaced(inside: &str, rust: bool) -> Option<&'static str> {
             .and_then(|topic| topic.split_once('/'))
             .is_some_and(|(topic, file)| !topic.is_empty() && !file.is_empty())
     });
-    let regressions = !under.contains('/')
-        && under
-            .strip_suffix(".proptest-regressions")
-            .is_some_and(|name| !name.is_empty());
-    (!placed && !regressions).then_some(
+    (!placed).then_some(
         "is in neither tests/fixtures/<topic>/ nor tests/golden/<id>/ (§5d rule 32): move it \
          under the topic of the tests that read it, and follow every path that names it",
     )
@@ -341,6 +340,11 @@ pub(crate) const RULE: Rule = Rule {
             ("crates/atomos-a/tests/fixtures/topic/input.yaml", "a: b\n"),
             ("crates/atomos-a/tests/golden/id/out.txt", "x\n"),
             ("crates/atomos-a/tests/rules.proptest-regressions", "cc 0\n"),
+            ("crates/atomos-a/src/search.proptest-regressions", "cc 0\n"),
+            (
+                "crates/atomos-a/tests/window/menu.proptest-regressions",
+                "cc 0\n",
+            ),
             (
                 LISTED,
                 "crates/atomos-a/build.rs\thashes the sources of atomos-b\n",

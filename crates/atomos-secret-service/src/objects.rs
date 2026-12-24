@@ -157,6 +157,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a path says, what is read of it is written as that
         /// very path, or it names nothing.
         #[test]

@@ -100,6 +100,7 @@ fn the_fuzzer_s_seeds_are_what_conflict_detection_hears() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn an_arp_packet_written_reads_back_as_itself(
         reply in any::<bool>(),

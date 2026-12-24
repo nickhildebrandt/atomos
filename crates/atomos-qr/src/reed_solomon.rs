@@ -242,6 +242,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_errors_up_to_half_the_parity_are_corrected(
             data in collection::vec(any::<u8>(), 1..120),

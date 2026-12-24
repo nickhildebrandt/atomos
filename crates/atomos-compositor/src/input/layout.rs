@@ -513,6 +513,7 @@ mod tests {
         use super::super::{is_xkb, read};
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_read_layout_holds_xkb_characters_alone(text in "\\PC{0,200}") {
                 if let Ok(layout) = read(&text) {

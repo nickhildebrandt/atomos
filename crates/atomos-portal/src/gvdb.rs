@@ -549,6 +549,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn values_written_as_glib_writes_them_read_back_by_name(
             values in proptest::collection::btree_map("[a-z/.]{1,12}", proptest::collection::vec(any::<u8>(), 0..16), 0..16)

@@ -588,6 +588,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_reader_takes_any_input_without_a_panic(written in "\\PC{0,40}") {
             let _ = read(&written);

@@ -248,6 +248,7 @@ fn any_tree() -> impl proptest::strategy::Strategy<Value = (String, String)> {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_module_loads_after_everything_it_needs_each_once(
         (dependencies_text, soft_text) in any_tree(),

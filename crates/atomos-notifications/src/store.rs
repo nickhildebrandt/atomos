@@ -855,6 +855,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn bounding_twice_is_bounding_once(
             body in "(<[/]?[biu]>|&[#a-z0-9]{0,4};?|[<>&]|[a-z\u{e9}]{0,3}){0,2000}",

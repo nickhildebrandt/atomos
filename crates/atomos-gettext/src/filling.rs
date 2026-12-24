@@ -220,6 +220,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn text_without_a_percent_sign_is_kept(template in "[^%]{0,40}", value in ".{0,10}") {
             prop_assert_eq!(filled(&template, &[value]), template);

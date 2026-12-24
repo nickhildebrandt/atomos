@@ -210,6 +210,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_product_is_the_reduced_polynomial_product(left in any::<u8>(), right in any::<u8>()) {
             prop_assert_eq!((Element(left) * Element(right)).0, product_by_definition(left, right));

@@ -519,6 +519,7 @@ fn the_constants_and_the_functions_are_read_as_named() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_text_is_read_or_refused_and_never_ends_the_reader(answer in any::<String>()) {
         let _ = read(&answer, 4);

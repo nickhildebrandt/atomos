@@ -1679,6 +1679,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (metamorphic): for any step of a second or more either
         /// way, every entry stamped before it is dated by its stamp moved
         /// by the step, and every entry after its record by its stamp --

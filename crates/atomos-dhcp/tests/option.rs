@@ -262,6 +262,7 @@ fn the_codes_are_rfc_2132_s_and_those_after_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn classless_routes_written_read_back_as_themselves(
         routes in proptest::collection::vec((any::<u32>(), 0u8..=32, any::<u32>()), 1..8),
