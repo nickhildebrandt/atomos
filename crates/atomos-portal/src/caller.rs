@@ -14,11 +14,11 @@
 //! the app's in `app.slice`, named by systemd's convention -- its own
 //! service, `app-<id>.service` (decision 0239, roadmap M22.3), or an
 //! instance or a scope of the app's (`atomos_peer::unit::Placement::app`): that is
-//! [`App::Confined`], the app `<id>`. Anything else in the apps' slice,
+//! [`Principal::App`], the app `<id>`. Anything else in the apps' slice,
 //! and an app's unit anywhere else, is refused
 //! ([`Error::Unrecognised`]): it fails closed, never the host. Every
 //! other process of the person -- a terminal's, a unit of the session's --
-//! is [`App::Host`], unconfined and able to do all the person may.
+//! is [`Principal::Host`], unconfined and able to do all the person may.
 //!
 //! **Why no `.flatpak-info`, no number and no registration.** xdg-desktop-
 //! portal identifies a confined app by the file Flatpak lays into its
@@ -33,7 +33,7 @@
 //! hurdle, not a boundary. A process in an app's unit is held to what the
 //! app may: a confined app cannot leave its group, and an unconfined
 //! process that moves itself into one only restricts itself. Being
-//! [`App::Host`] grants nothing a process of the person's could not do
+//! [`Principal::Host`] grants nothing a process of the person's could not do
 //! anyway.
 
 use std::path::Path;
@@ -41,7 +41,7 @@ use std::path::Path;
 use atomos_dbus::connection::{Connection, Credentials};
 use atomos_dbus::message::Message;
 use atomos_peer::Refusal;
-use atomos_peer::unit::{self, AppId};
+use atomos_peer::unit::{self, Principal};
 
 /// Why a caller could not be told.
 #[derive(Debug, thiserror::Error)]
@@ -84,32 +84,6 @@ pub enum Error {
     },
 }
 
-/// What a caller is.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum App {
-    /// A process of the person's outside every app's unit: unconfined.
-    Host,
-    /// The app of this id, in its own unit.
-    Confined(String),
-}
-
-impl From<Option<AppId>> for App {
-    /// The app `app` names, the host for none ([`unit::app_of`]).
-    fn from(app: Option<AppId>) -> Self {
-        app.map_or(Self::Host, |id| Self::Confined(id.to_string()))
-    }
-}
-
-impl std::fmt::Display for App {
-    /// `the host`, or `app <id>`.
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        match self {
-            Self::Host => formatter.write_str("the host"),
-            Self::Confined(id) => write!(formatter, "app {id}"),
-        }
-    }
-}
-
 /// A caller: the connection a call came on, by the unique name the bus
 /// gave it, and the app that connection was told as. A request or a
 /// session is its caller's ([`crate::handle`]).
@@ -118,7 +92,7 @@ pub struct Caller {
     /// The connection's unique name.
     pub name: String,
     /// The app.
-    pub app: App,
+    pub app: Principal,
 }
 
 /// Who sent `call`, asked of the bus on `connection` within `within`
@@ -162,7 +136,7 @@ fn identified(
     match unit::app_of(&credentials.process, credentials.uid, uid, processes) {
         Ok(app) => Ok(Caller {
             name: sender,
-            app: App::from(app),
+            app: Principal::from(app),
         }),
         Err(Refusal::Stranger { uid }) => Err(Error::Stranger { sender, uid }),
         Err(Refusal::NoApp(source)) => Err(Error::Unrecognised { sender, source }),
@@ -175,24 +149,9 @@ mod tests {
     use std::path::{Path, PathBuf};
 
     use atomos_dbus::connection::Credentials;
-    use atomos_peer::unit::AppId;
+    use atomos_peer::unit::Principal;
 
-    use super::{App, Caller, Error, identified};
-
-    /// Verifies: R22.35. Technique: partition. Oracle: specification --
-    /// decision 0227: an app's unit is the app, said `app <id>`; every other
-    /// process of the person's is the host.
-    #[test]
-    fn an_app_is_told_by_its_id_and_none_is_the_host() {
-        let calculator: AppId = "org.gnome.Calculator".parse().expect("an app's id");
-        assert_eq!(
-            App::from(Some(calculator)),
-            App::Confined("org.gnome.Calculator".to_owned())
-        );
-        assert_eq!(App::from(None), App::Host);
-        assert_eq!(App::Confined("org.x".to_owned()).to_string(), "app org.x");
-        assert_eq!(App::Host.to_string(), "the host");
-    }
+    use super::{Caller, Error, identified};
 
     /// What the bus says of this process: user `uid` and a pidfd of it.
     fn this_process(uid: u32) -> Credentials {
@@ -238,7 +197,7 @@ mod tests {
             .expect("told"),
             (
                 ":1.7".to_owned(),
-                App::Confined("org.gnome.Maps".to_owned())
+                Principal::App("org.gnome.Maps".to_owned())
             )
         );
         let session = at("session.slice/atomos-clocks-alarms.service");
@@ -250,7 +209,7 @@ mod tests {
                 &session
             ))
             .expect("told"),
-            (":1.7".to_owned(), App::Host)
+            (":1.7".to_owned(), Principal::Host)
         );
         assert!(matches!(
             identified(
