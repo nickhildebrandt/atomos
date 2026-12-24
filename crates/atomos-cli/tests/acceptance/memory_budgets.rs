@@ -1,0 +1,800 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What the atomos Desktop holds in memory, held to its budgets (rulebook
+//! R22.7 and R22.9; roadmap M22.165, of M22.32): each app's proportional set size once
+//! it has drawn and idles alone in the session, and the memory the machine
+//! holds once the session idles with no app -- each against its row of
+//! `tests/fixtures/desktop/memory-budgets.tsv`, so that a change that makes
+//! an app or the session larger turns the desktop's QEMU test red rather
+//! than being found on a person's machine. Beside each number the test says
+//! what it is made of -- an app's largest mappings and threads, the
+//! machine's memory by the kernel's own accounting -- so that a failure is
+//! read, not guessed. What it judges is read by the desktop machine's one
+//! memory reader, [`readout`](super::desktop_memory::readout), as root.
+//!
+//! And whether the desktop draws on a GPU where the machine has one
+//! (rulebook R20.1): where a render node of a GPU's driver is in
+//! `/sys/class/drm` -- a software driver's, as vgem's, aside -- the
+//! compositor and every app must have had work run on the GPU's render
+//! engine, as the DRM descriptors they hold count it in
+//! `/proc/<pid>/fdinfo`, read by the hardware harness's one reader of
+//! `drm-usage-stats` (a descriptor of the GPU alone is not enough: the
+//! laptop's compositor held the card and drew in software, 2026-12-22). A
+//! driver whose render engine that reader does not know is not judged, as
+//! the harness's own claim does not judge it. The test's own machine has no GPU -- its
+//! screen is QEMU's VGA, bochs-drm, with no render node -- so there it says
+//! that each draws in software, and through what; the check bites only
+//! where a test boots on a GPU.
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use std::fmt::Write as _;
+use std::path::Path;
+
+use atomos_hardware_harness::claims::gpu::SOFTWARE_DRIVERS;
+use atomos_programs::{Program, Role};
+use atomos_testkit::timeout::Timeout;
+
+use super::desktop_memory::{Process, UNNAMED, compositor, meminfo, processes};
+
+/// The budgets, one row each.
+const BUDGETS: &str = include_str!("../fixtures/desktop/memory-budgets.tsv");
+
+/// The row of the memory the machine holds with the session idle and no
+/// app.
+const SESSION: &str = "session-idle";
+
+/// The row of the proportional set size of the person's own processes with
+/// the session idle and no app, the compositor's login session aside: the
+/// sound server, her service manager, the buses.
+const SESSION_PROCESSES: &str = "session-processes";
+
+/// The row of the proportional set size of the compositor's login session
+/// -- its control group: the compositor and its PAM helper -- with the
+/// session idle and no app, judged apart from the person's other
+/// processes, so that the compositor's growth is seen as its own.
+const COMPOSITOR_SESSION: &str = "compositor";
+
+/// What a breaker's ballast holds beyond the budget's margin, in MiB.
+const BALLAST_EXCESS_MIB: u64 = 32;
+
+/// The thread name Mesa's software rasteriser gives each of its threads,
+/// followed by the thread's number.
+const SOFTWARE_RASTERISER: &str = "llvmpipe-";
+
+/// The compositor's process name, as the kernel cuts it to 15 bytes; its
+/// process runs in the person's login session, which PAM moves it into, not
+/// in the system unit that starts it.
+const COMPOSITOR: &str = "atomos-composit";
+
+/// One row of the budgets.
+#[derive(Debug)]
+pub(crate) struct Budget {
+    /// An app's program, [`SESSION`], [`SESSION_PROCESSES`] or
+    /// [`COMPOSITOR_SESSION`].
+    what: String,
+    /// The most it may hold, in MiB.
+    mebibytes: u32,
+}
+
+/// The budgets, read and checked: every row has its budget, the median it
+/// rests on below it, a measurement of `docs/measurements/` that exists,
+/// and a reason; every app of the kit, the session, its processes and the
+/// compositor's login session have one row, and nothing else has any.
+pub(crate) fn budgets() -> Vec<Budget> {
+    let measurements = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../docs/measurements");
+    let mut rows = Vec::new();
+    let mut header = false;
+    for line in BUDGETS.lines() {
+        if line.starts_with('#') || line.trim().is_empty() {
+            continue;
+        }
+        let fields: Vec<&str> = line.split('\t').collect();
+        if !header {
+            assert_eq!(
+                fields,
+                [
+                    "what",
+                    "budget_mib",
+                    "measured_mib",
+                    "measurement",
+                    "reason"
+                ],
+                "the budgets' header"
+            );
+            header = true;
+            continue;
+        }
+        let [what, budget, measured, measurement, reason] = fields[..] else {
+            panic!("a budget's row has five columns, separated by tabs: {line:?}");
+        };
+        let mebibytes: u32 = budget
+            .parse()
+            .unwrap_or_else(|_| panic!("{what}'s budget is no whole number of MiB: {budget:?}"));
+        let median: f64 = measured
+            .parse()
+            .unwrap_or_else(|_| panic!("{what}'s median is no number of MiB: {measured:?}"));
+        assert!(
+            median > 0.0 && median <= f64::from(mebibytes),
+            "{what}'s budget, {mebibytes} MiB, is below the median it rests on, {median} MiB"
+        );
+        assert!(
+            measurement
+                .strip_prefix("docs/measurements/")
+                .is_some_and(|record| measurements.join(record).is_file()),
+            "{what}'s budget rests on no measurement of docs/measurements/: {measurement:?}"
+        );
+        assert!(!reason.trim().is_empty(), "{what}'s budget gives no reason");
+        rows.push(Budget {
+            what: what.to_owned(),
+            mebibytes,
+        });
+    }
+    let mut named: Vec<&str> = rows.iter().map(|row| row.what.as_str()).collect();
+    named.sort_unstable();
+    let mut expected: Vec<&str> = atomos_programs::desktop()
+        .into_iter()
+        .filter(|program| program.role == Role::App)
+        .map(|app| app.name)
+        .collect();
+    expected.extend([SESSION, SESSION_PROCESSES, COMPOSITOR_SESSION]);
+    expected.sort_unstable();
+    assert_eq!(
+        named, expected,
+        "the budgets name every app of the kit, the session and the compositor, each once, and \
+         nothing else"
+    );
+    rows
+}
+
+/// `kib` in MiB, to a tenth.
+fn mib(kib: u64) -> String {
+    format!("{}.{}", kib / 1024, kib % 1024 * 10 / 1024)
+}
+
+/// The budget of `what`, in KiB.
+fn budget_of(budgets: &[Budget], what: &str) -> u64 {
+    budgets.iter().find(|row| row.what == what).map_or_else(
+        || panic!("no budget for {what}"),
+        |row| u64::from(row.mebibytes) * 1024,
+    )
+}
+
+/// The machine's render nodes of a GPU's driver, as a readout's
+/// `render-node` lines say them.
+fn gpus(said: &str) -> Vec<String> {
+    said.lines()
+        .filter_map(|line| line.strip_prefix("render-node "))
+        .filter(|node| {
+            node.split_whitespace()
+                .nth(1)
+                .is_some_and(|driver| !SOFTWARE_DRIVERS.contains(&driver))
+        })
+        .map(str::to_owned)
+        .collect()
+}
+
+/// Whether a GPU's render engine ran work for `process`.
+fn drew_on_a_gpu(process: &Process) -> bool {
+    process
+        .devices
+        .iter()
+        .any(|device| device.render.is_some_and(|work| work > 0))
+}
+
+/// A device `process` holds of a GPU's driver whose render engine the
+/// reader of `drm-usage-stats` does not know, or which keeps no statistics:
+/// what it draws with there is not judged.
+fn unjudged_gpu(process: &Process) -> Option<&str> {
+    process
+        .devices
+        .iter()
+        .find(|device| {
+            device.render.is_none()
+                && device.driver != UNNAMED
+                && !SOFTWARE_DRIVERS.contains(&device.driver.as_str())
+        })
+        .map(|device| device.driver.as_str())
+}
+
+/// Its threads of Mesa's software rasteriser.
+fn rasteriser_threads(process: &Process) -> usize {
+    process
+        .threads
+        .iter()
+        .filter(|name| name.starts_with(SOFTWARE_RASTERISER))
+        .count()
+}
+
+/// Whether `process` draws as the machine allows: on the GPU where the
+/// machine has one, in software where it has none. Answers what it draws
+/// with, or why it draws as it may not.
+fn drawn_as_it_may(process: &Process, gpus: &[String], who: &str) -> Result<String, String> {
+    let held: Vec<String> = process
+        .devices
+        .iter()
+        .map(|device| match device.render {
+            Some(work) => format!("{} ({work} of its render engine's work)", device.driver),
+            None => format!("{} (no render engine's work said)", device.driver),
+        })
+        .collect();
+    if drew_on_a_gpu(process) {
+        return Ok(format!("on the GPU: {}", held.join(", ")));
+    }
+    if let Some(driver) = unjudged_gpu(process) {
+        return Ok(format!(
+            "on {driver}, whose render engine's work is not known: not judged ({})",
+            held.join(", ")
+        ));
+    }
+    let rasterisers = rasteriser_threads(process);
+    let software = if rasterisers > 0 {
+        format!("in software, Mesa's llvmpipe with {rasterisers} thread(s)")
+    } else if held.is_empty() {
+        "in software, holding no DRM device".to_owned()
+    } else {
+        format!(
+            "in software on a DRM device whose render engine ran nothing for it: {}",
+            held.join(", ")
+        )
+    };
+    if gpus.is_empty() {
+        Ok(format!("{software}, as a machine with no GPU must"))
+    } else {
+        Err(format!(
+            "the machine has a GPU (render node {}), and {who} ({}) draws {software} \
+             (rulebook R20.1)",
+            gpus.join(", render node "),
+            process.name
+        ))
+    }
+}
+
+/// Whether `kib` of `what` is within its budget of `budget` KiB; why not
+/// where it is not.
+fn within(what: &str, kib: u64, budget: u64) -> Result<(), String> {
+    if kib <= budget {
+        Ok(())
+    } else {
+        Err(format!(
+            "{what} holds {} MiB, past its budget of {} MiB \
+             (tests/fixtures/desktop/memory-budgets.tsv): what it holds is said above",
+            mib(kib),
+            budget / 1024
+        ))
+    }
+}
+
+/// A breaker's ballast: `mebibytes` MiB of a shell's string, resident, in a
+/// service of the person's own service manager, until the test stops it.
+/// The shell writes its process into a FIFO once the string is whole, and
+/// the script's read of the FIFO returns on that write -- an event, waited
+/// for within [`Timeout::Start`]; a command after its `sleep` keeps bash
+/// from replacing itself with `sleep`, which would free the string; systemd
+/// expands no variable of the command (`$$` would be its own escape of a
+/// `$`). The line `ballast PID` says which process holds it, and
+/// `ballast-holds` what it holds.
+fn ballast(mebibytes: u64) -> String {
+    format!(
+        r#"fifo="$XDG_RUNTIME_DIR/atomos-test-ballast"
+rm -f "$fifo"
+set -e
+mkfifo -m 600 "$fifo"
+systemd-run --user --quiet --collect --expand-environment=no --unit=atomos-test-ballast bash -c 'x=$(head -c {bytes} /dev/zero | tr "\0" a); echo $$ > "$XDG_RUNTIME_DIR/atomos-test-ballast"; sleep infinity; :'
+pid=$(timeout {seconds} cat "$fifo")
+rm -f "$fifo"
+echo "ballast $pid"
+grep -E '^(Rss|Pss):' /proc/$pid/smaps_rollup | sed "s/^/ballast-holds /"
+"#,
+        bytes = mebibytes * 1024 * 1024,
+        seconds = Timeout::Start.duration().as_secs()
+    )
+}
+
+/// The ballast's process, as [`ballast`]'s script says it.
+fn ballast_said(said: &str) -> String {
+    said.lines()
+        .find_map(|line| line.strip_prefix("ballast "))
+        .filter(|pid| !pid.is_empty() && pid.chars().all(|c| c.is_ascii_digit()) && *pid != "0")
+        .unwrap_or_else(|| panic!("the ballast did not start:\n{said}"))
+        .to_owned()
+}
+
+/// Stops the ballast, `pid`, and its service.
+fn ballast_stopped(pid: &str, ask: &dyn Fn(&str, &str) -> String) {
+    ask(
+        &format!(
+            "kill {pid}; systemctl --user stop atomos-test-ballast 2>/dev/null; \
+             rm -f \"$XDG_RUNTIME_DIR/atomos-test-ballast\"; true"
+        ),
+        "the ballast could not be stopped",
+    );
+}
+
+/// The ballast a breaker lays past a budget of `budget` KiB that `held`
+/// KiB are within: the margin and [`BALLAST_EXCESS_MIB`], in MiB.
+fn past(budget: u64, held: u64) -> u64 {
+    budget.saturating_sub(held) / 1024 + BALLAST_EXCESS_MIB
+}
+
+/// The processes of `unit` a readout says: those whose control group is
+/// the unit's.
+fn of_unit(said: &str, unit: &str) -> Vec<Process> {
+    let group = format!("/{unit}");
+    processes(said)
+        .into_iter()
+        .filter(|process| process.cgroup.ends_with(&group))
+        .collect()
+}
+
+/// The proportional set size of `all`. A process whose proportional set
+/// size was not read had ended by then -- the readout reads as root, which
+/// may read every process -- and holds nothing: it is left out of the sum,
+/// and said. The processes a judgement rests on -- an app's own, the
+/// compositor -- are each held to have been read where they are found.
+fn summed(all: &[&Process]) -> u64 {
+    all.iter()
+        .filter_map(|process| {
+            if process.pss.is_none() {
+                println!(
+                    "process {} ({:?}) ended while it was read: it holds nothing",
+                    process.pid, process.name
+                );
+            }
+            process.pss
+        })
+        .sum()
+}
+
+/// The app's own process among `all`, the processes of its unit: the unit's
+/// main process, `main_pid` as its service manager says it -- never one
+/// found by its name, which the kernel cuts to 15 bytes, so that a helper
+/// of the unit (the Archive Manager's `atomos-archive-reader`, cut to
+/// `atomos-archive-` as the app is) could be taken for it. Answers why not
+/// where the main process is not among them, was not read whole, or is not
+/// the app's program.
+fn own_process<'a>(all: &[&'a Process], main_pid: &str, app: &str) -> Result<&'a Process, String> {
+    let main = all
+        .iter()
+        .copied()
+        .find(|process| process.pid == main_pid)
+        .ok_or_else(|| format!("{app}'s main process, {main_pid:?}, is not of its unit"))?;
+    if main.pss.is_none() {
+        return Err(format!(
+            "{app}'s own process, {main_pid}, ended while it was read"
+        ));
+    }
+    if main.name.is_empty() || !app.starts_with(&main.name) {
+        return Err(format!(
+            "{app}'s main process, {main_pid}, is {:?}, not the app",
+            main.name
+        ));
+    }
+    Ok(main)
+}
+
+/// `app`, started alone by its `unit` and idle once it has drawn: the
+/// proportional set size of every process of the unit, held to the app's
+/// budget, and what its own process -- the unit's main process -- draws
+/// with. Says each process's memory, threads, DRM devices and largest
+/// mappings.
+///
+/// With `broken`, the breakers too: ballast past the app's margin, moved
+/// into the unit's control group, makes the app past its budget; and on a
+/// machine with no GPU, the app's own process, judged as if the machine had
+/// one, draws as it may not. `ask` runs a script as the person, `read`
+/// reads the machine's memory, saying when.
+pub(crate) fn an_app_s_memory(
+    budgets: &[Budget],
+    (app, unit): (&Program, &str),
+    broken: bool,
+    ask: &dyn Fn(&str, &str) -> String,
+    read: &dyn Fn(&str) -> String,
+) {
+    let main_pid = ask(
+        &format!("systemctl --user show -p MainPID --value {unit}"),
+        &format!("{unit}'s main process could not be read"),
+    );
+    let said = read(&format!("{} idle and alone", app.name));
+    let gpus = gpus(&said);
+    let all = of_unit(&said, unit);
+    let all: Vec<&Process> = all.iter().collect();
+    let pss = summed(&all);
+    let main =
+        own_process(&all, main_pid.trim(), app.name).unwrap_or_else(|why| panic!("{why}\n{said}"));
+    let drawn = drawn_as_it_may(main, &gpus, app.name).unwrap_or_else(|why| panic!("{why}"));
+    let budget = budget_of(budgets, app.name);
+    println!(
+        "{}: {} KiB ({} MiB) proportional set size in {} process(es), budget {} MiB; it \
+         draws {drawn}",
+        app.name,
+        pss,
+        mib(pss),
+        all.len(),
+        budget / 1024
+    );
+    within(app.name, pss, budget).unwrap_or_else(|why| panic!("{why}"));
+    if !broken {
+        return;
+    }
+    if gpus.is_empty() {
+        let refused = drawn_as_it_may(main, &["renderD128 i915".to_owned()], app.name)
+            .err()
+            .unwrap_or_else(|| panic!("{} drawing in software was taken for the GPU's", app.name));
+        println!("broken: judged as if the machine had a GPU, {refused}");
+    }
+    let ballast_mib = past(budget, pss);
+    let laid = ask(
+        &format!(
+            "set -e\n{}group=$(systemctl --user show -p ControlGroup --value {unit})\n\
+             echo $pid > /sys/fs/cgroup$group/cgroup.procs\n\
+             grep -qx $pid /sys/fs/cgroup$group/cgroup.procs",
+            ballast(ballast_mib)
+        ),
+        &format!("the ballast could not be laid into {unit}"),
+    );
+    println!("{laid}");
+    let pid = ballast_said(&laid);
+    let moved = read(&format!("{} with {ballast_mib} MiB of ballast", app.name));
+    ballast_stopped(&pid, ask);
+    let all = of_unit(&moved, unit);
+    assert!(
+        all.iter().any(|process| process.pid == pid),
+        "the ballast, {pid}, is not in {unit}:\n{moved}"
+    );
+    let heavier = summed(&all.iter().collect::<Vec<_>>());
+    let refused = within(app.name, heavier, budget).err().unwrap_or_else(|| {
+        panic!(
+            "{} with {ballast_mib} MiB of ballast in its unit was within its budget:\n{moved}",
+            app.name
+        )
+    });
+    println!("broken: with {ballast_mib} MiB of ballast in its unit, {refused}");
+}
+
+/// What the person's session holds, as a readout says it: the proportional
+/// set size of the compositor's login session -- the processes of the
+/// compositor's control group, the compositor and its PAM helper -- and of
+/// the person's other processes, those of the user the compositor runs as.
+#[derive(Debug, PartialEq, Eq)]
+struct Person {
+    /// The compositor's control group, from the hierarchy's root.
+    scope: String,
+    /// The compositor's login session's processes' proportional set size,
+    /// in KiB.
+    compositor: u64,
+    /// The person's other processes' proportional set size, in KiB.
+    others: u64,
+}
+
+/// The person's session in `said` ([`Person`]), the compositor found as
+/// the main process of the session's unit and held to have been read.
+fn the_person_s(said: &str) -> Person {
+    let all = processes(said);
+    let pid = compositor(said);
+    let main = all
+        .iter()
+        .find(|process| process.pid == pid)
+        .filter(|process| process.name == COMPOSITOR)
+        .unwrap_or_else(|| {
+            panic!("the session unit's main process, {pid}, is no compositor:\n{said}")
+        });
+    assert!(
+        main.pss.is_some() && !main.owner.is_empty() && !main.cgroup.is_empty(),
+        "the compositor, {pid}, ended while it was read:\n{said}"
+    );
+    let (scope, person) = (main.cgroup.clone(), main.owner.clone());
+    let compositor = summed(
+        &all.iter()
+            .filter(|process| process.cgroup == scope)
+            .collect::<Vec<_>>(),
+    );
+    let others = summed(
+        &all.iter()
+            .filter(|process| process.owner == person && process.cgroup != scope)
+            .collect::<Vec<_>>(),
+    );
+    Person {
+        scope,
+        compositor,
+        others,
+    }
+}
+
+/// The memory the machine holds -- `MemTotal` less `MemAvailable`, less the
+/// free pages on the processors' own lists, which `MemAvailable` counts as
+/// in use though they are free -- and the kernel's own account of the
+/// machine's memory with the person's session's ([`Person`]), a line each.
+/// The processors' lists are the kernel's to fill: between runs of the same
+/// machine they held 34 to 103 MiB, and an allocation takes from them
+/// first, which moves `MemAvailable` not at all (measurement 0186); held
+/// without them, the figure is what the services and the session hold, and
+/// grows by what they take.
+fn accounted(said: &str, person: &Person) -> (u64, String) {
+    let field = |name: &str| meminfo(said, name);
+    // zram's `mm_stat`, the line after its name: the third number is the
+    // memory its compressed pages take.
+    let zram = said
+        .lines()
+        .skip_while(|line| !line.starts_with("== /sys/block/zram0/mm_stat"))
+        .nth(1)
+        .and_then(|line| line.split_whitespace().nth(2)?.parse::<u64>().ok())
+        .unwrap_or(0)
+        / 1024;
+    // dm-bufio's cache, the hash blocks dm-verity has read, is pages of
+    // the kernel's own allocator: on no list and in no counter above.
+    let bufio = said
+        .lines()
+        .find_map(|line| line.strip_prefix("dm-bufio "))
+        .and_then(|bytes| bytes.trim().parse::<u64>().ok())
+        .unwrap_or(0)
+        / 1024;
+    // The free pages each processor keeps on its own list, which the zones
+    // no longer count as free.
+    let processors = said
+        .lines()
+        .find_map(|line| line.strip_prefix("processors-free-pages "))
+        .and_then(|pages| pages.trim().parse::<u64>().ok())
+        .unwrap_or_else(|| panic!("the processors' lists of free pages unread:\n{said}"))
+        * 4;
+    let total = field("MemTotal");
+    let used = total.saturating_sub(field("MemAvailable"));
+    let held = used.saturating_sub(processors);
+    let lists = field("Active") + field("Inactive") + field("Unevictable");
+    // Kernel stacks are mapped by vmalloc (Debian's kernels map them
+    // virtually), so `VmallocUsed` holds them already.
+    let kernel = field("Slab") + field("PageTables") + field("Percpu") + field("VmallocUsed");
+    let unexplained =
+        total.saturating_sub(field("MemFree") + lists + kernel + zram + bufio + processors);
+    // What MemAvailable leaves out of the free memory, the page cache and
+    // the reclaimable slab it counts: the zones' watermarks and reserves,
+    // which the kernel keeps free -- larger where transparent huge pages
+    // raise `min_free_kbytes` -- and so "in use" without being held.
+    let reserved = (field("MemFree")
+        + field("Active(file)")
+        + field("Inactive(file)")
+        + field("SReclaimable"))
+    .saturating_sub(field("MemAvailable"));
+    let mut account = String::new();
+    for (what, kib) in [
+        ("in use (MemTotal less MemAvailable)", used),
+        ("held (in use less the processors' free lists)", held),
+        (
+            "of it kept free by the kernel's watermarks and reserves",
+            reserved,
+        ),
+        ("free pages on the processors' own lists", processors),
+        ("processes' anonymous pages", field("AnonPages")),
+        ("shared memory and tmpfs", field("Shmem")),
+        (
+            "page cache besides that",
+            field("Cached").saturating_sub(field("Shmem")),
+        ),
+        ("slab, reclaimable", field("SReclaimable")),
+        ("slab, unreclaimable", field("SUnreclaim")),
+        ("vmalloc", field("VmallocUsed")),
+        ("of it, kernel stacks", field("KernelStack")),
+        ("page tables", field("PageTables")),
+        ("per-processor areas", field("Percpu")),
+        ("zram's compressed pages", zram),
+        ("dm-bufio's cache of dm-verity's hash blocks", bufio),
+        ("on no list and in no counter above", unexplained),
+        (
+            "the compositor's login session, proportional",
+            person.compositor,
+        ),
+        ("the person's other processes, proportional", person.others),
+    ] {
+        let _ = writeln!(account, "  {what}: {kib} KiB ({} MiB)", mib(kib));
+    }
+    (held, account)
+}
+
+/// The memory the machine holds once the session idles with no app,
+/// `MemTotal` less `MemAvailable` less the processors' free lists, the
+/// proportional set size of the compositor's login session and that of the
+/// person's other processes, each held to its budget. Says them by the
+/// kernel's own accounting -- what processes, the page cache, shared
+/// memory and the kernel's own allocators hold, zram's compressed pages,
+/// dm-bufio's cache of dm-verity's hash blocks, what the kernel's
+/// watermarks and the processors' free lists keep free and `MemAvailable`
+/// therefore counts as in use, what is left unexplained -- and what the
+/// compositor draws with.
+///
+/// Then the breakers: ballast past every margin in the person's service
+/// manager makes the machine and her other processes past their budgets;
+/// the same ballast moved by root (`as_root`) into the compositor's control
+/// group makes the compositor's login session past its own. `ask` runs a
+/// script as the person, `read` reads the machine's memory, saying when.
+pub(crate) fn the_session_s_memory(
+    budgets: &[Budget],
+    ask: &dyn Fn(&str, &str) -> String,
+    as_root: &dyn Fn(&str) -> String,
+    read: &dyn Fn(&str) -> String,
+) {
+    let said = read("the session idle with no app");
+    let gpus = gpus(&said);
+    let pid = compositor(&said);
+    let main = processes(&said)
+        .into_iter()
+        .find(|process| process.pid == pid)
+        .unwrap_or_else(|| panic!("the compositor, {pid}, is not in the readout:\n{said}"));
+    println!(
+        "the compositor draws {}",
+        drawn_as_it_may(&main, &gpus, "the compositor").unwrap_or_else(|why| panic!("{why}"))
+    );
+    let person = the_person_s(&said);
+    let (held, account) = accounted(&said, &person);
+    let rows = [
+        ("the idle session's machine", SESSION),
+        ("the compositor's login session", COMPOSITOR_SESSION),
+        ("the sum of the person's other processes", SESSION_PROCESSES),
+    ];
+    let figures = |held: u64, person: &Person| [held, person.compositor, person.others];
+    println!(
+        "{SESSION}: the machine's memory, accounted:\n{account}  budgets: {} MiB held, {} MiB \
+         for the compositor's login session, {} MiB for the person's other processes",
+        budget_of(budgets, SESSION) / 1024,
+        budget_of(budgets, COMPOSITOR_SESSION) / 1024,
+        budget_of(budgets, SESSION_PROCESSES) / 1024
+    );
+    for ((what, row), kib) in rows.iter().zip(figures(held, &person)) {
+        within(what, kib, budget_of(budgets, row)).unwrap_or_else(|why| panic!("{why}"));
+    }
+    let ballast_mib = rows
+        .iter()
+        .zip(figures(held, &person))
+        .map(|((_, row), kib)| past(budget_of(budgets, row), kib))
+        .max()
+        .unwrap_or(BALLAST_EXCESS_MIB);
+    let laid = ask(
+        &ballast(ballast_mib),
+        "the ballast could not be laid into the session",
+    );
+    println!("{laid}");
+    let pid = ballast_said(&laid);
+    let loaded = read(&format!(
+        "the session idle with {ballast_mib} MiB of ballast"
+    ));
+    let loaded_person = the_person_s(&loaded);
+    let (heavier, account) = accounted(&loaded, &loaded_person);
+    for (index, (what, row)) in rows.iter().enumerate() {
+        if *row == COMPOSITOR_SESSION {
+            continue;
+        }
+        let kib = figures(heavier, &loaded_person)[index];
+        let refused = within(what, kib, budget_of(budgets, row))
+            .err()
+            .unwrap_or_else(|| {
+                panic!("{what} with {ballast_mib} MiB of ballast was within its budget:\n{account}")
+            });
+        println!("broken: with {ballast_mib} MiB of ballast, {refused}");
+    }
+    let group = format!("/sys/fs/cgroup{}/cgroup.procs", person.scope);
+    as_root(&format!("echo {pid} > {group} && grep -qx {pid} {group}"));
+    let moved = read(&format!(
+        "the session idle with {ballast_mib} MiB of ballast in the compositor's login session"
+    ));
+    ballast_stopped(&pid, ask);
+    let moved_person = the_person_s(&moved);
+    let refused = within(
+        "the compositor's login session",
+        moved_person.compositor,
+        budget_of(budgets, COMPOSITOR_SESSION),
+    )
+    .err()
+    .unwrap_or_else(|| {
+        panic!(
+            "the compositor's login session with {ballast_mib} MiB of ballast was within its \
+             budget:\n{moved}"
+        )
+    });
+    println!(
+        "broken: with {ballast_mib} MiB of ballast in the compositor's login session, {refused}"
+    );
+}
+
+#[cfg(test)]
+mod tests {
+    use std::fmt::Write as _;
+
+    use super::{COMPOSITOR_SESSION, Person, budgets, own_process, the_person_s};
+    use crate::acceptance::desktop_memory::{Process, processes};
+
+    /// A readout's lines of one process: its name, owner, control group
+    /// and proportional set size, the last left out where `pss` is none.
+    fn said(pid: u32, name: &str, owner: u32, cgroup: &str, pss: Option<u64>) -> String {
+        let mut lines =
+            format!("process {pid} {name}\nowner {pid} {owner}\ncgroup {pid} {cgroup}\n");
+        if let Some(kib) = pss {
+            let _ = writeln!(lines, "rollup {pid} Pss: {kib} kB");
+        }
+        lines
+    }
+
+    const UNIT: &str = "/user.slice/user-1000.slice/user@1000.service/app.slice/app-x.service";
+
+    #[test]
+    fn an_app_s_own_process_is_its_unit_s_main_process_whatever_shares_its_name() {
+        // The Archive Manager and its reader both cut to `atomos-archive-`.
+        let readout = said(10, "atomos-archive-", 1000, UNIT, Some(150_000))
+            + &said(11, "atomos-archive-", 1000, UNIT, Some(9_000));
+        let all = processes(&readout);
+        let all: Vec<&Process> = all.iter().collect();
+        let main = own_process(&all, "10", "atomos-archive-manager").expect("the app");
+        assert_eq!(main.pid, "10");
+        let helper = own_process(&all, "11", "atomos-archive-manager").expect("the main one");
+        assert_eq!(
+            helper.pid, "11",
+            "the unit's main process, as its manager says it"
+        );
+    }
+
+    #[test]
+    fn an_app_s_own_process_is_refused_where_its_main_process_is_absent_unread_or_another() {
+        let readout = said(10, "atomos-clocks", 1000, UNIT, None)
+            + &said(12, "bash", 1000, UNIT, Some(2_000));
+        let all = processes(&readout);
+        let all: Vec<&Process> = all.iter().collect();
+        for (main_pid, expected) in [
+            ("99", "is not of its unit"),
+            ("10", "ended while it was read"),
+            ("12", "\"bash\", not the app"),
+        ] {
+            let why = own_process(&all, main_pid, "atomos-clocks").expect_err(expected);
+            assert!(why.contains(expected), "{why}");
+        }
+    }
+
+    #[test]
+    fn the_compositor_s_login_session_is_counted_apart_from_the_person_s_other_processes() {
+        let scope = "/user.slice/user-1000.slice/session-c1.scope";
+        let manager = "/user.slice/user-1000.slice/user@1000.service/init.scope";
+        let readout = String::from("compositor 20\n")
+            + &said(20, "atomos-composit", 1000, scope, Some(190_000))
+            + &said(21, "(sd-pam)", 1000, scope, Some(1_800))
+            + &said(22, "wireplumber", 1000, manager, Some(8_700))
+            + &said(23, "systemd", 1000, manager, Some(4_400))
+            + &said(
+                24,
+                "systemd-logind",
+                0,
+                "/system.slice/systemd-logind.service",
+                Some(3_000),
+            )
+            + &said(25, "pipewire", 1000, manager, None);
+        assert_eq!(
+            the_person_s(&readout),
+            Person {
+                scope: scope.to_owned(),
+                compositor: 191_800,
+                others: 13_100,
+            }
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "is no compositor")]
+    fn a_session_whose_main_process_is_no_compositor_is_refused() {
+        let readout = String::from("compositor 20\n")
+            + &said(
+                20,
+                "bash",
+                1000,
+                "/user.slice/user-1000.slice/session-c1.scope",
+                Some(1),
+            );
+        let _ = the_person_s(&readout);
+    }
+
+    #[test]
+    fn the_table_names_the_compositor_s_login_session_with_every_app_and_the_session() {
+        assert!(
+            budgets().iter().any(|row| row.what == COMPOSITOR_SESSION),
+            "the compositor's row"
+        );
+    }
+}

@@ -411,7 +411,12 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     );
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
-    every_app_draws(&machine, port, &key, &at.directory("screens"));
+    every_app_draws(
+        &machine,
+        port,
+        (&key, &at.join("keys/ssh-root")),
+        &at.directory("screens"),
+    );
     acceptance::desktop_menus::a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
         &machine,
         port,
