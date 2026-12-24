@@ -127,6 +127,12 @@ impl Desktop {
         self.run("ada", script)
     }
 
+    /// Whether `script`, run by `ada`, ended with 0, and what it said: for
+    /// a script whose failure the caller judges itself.
+    pub(crate) fn tried_as_ada(&self, script: &str) -> (bool, String) {
+        logged_in_as("ada", self.port, &self.key, script)
+    }
+
     /// What `script` says, run by root.
     pub(crate) fn as_root(&self, script: &str) -> String {
         self.run("root", script)
@@ -198,6 +204,16 @@ pub(crate) fn a_desktop_with(
     at: &Path,
     hardware: impl Fn(machine::Network) -> machine::Machine,
 ) -> Desktop {
+    a_desktop_carrying(at, "", hardware)
+}
+
+/// [`a_desktop_with`], its machine's file carrying `lines` besides: a
+/// block of the configuration's, `packages: [...]` say.
+pub(crate) fn a_desktop_carrying(
+    at: &Path,
+    lines: &str,
+    hardware: impl Fn(machine::Network) -> machine::Machine,
+) -> Desktop {
     let key = at.join("key");
     let made = atomos_testkit::run::command("ssh-keygen")
         .args(["-q", "-t", "ed25519", "-N", "", "-C", "alarms@test", "-f"])
@@ -208,7 +224,7 @@ pub(crate) fn a_desktop_with(
     let public = std::fs::read_to_string(at.join("key.pub")).expect("its public half");
     let configuration = changed_in_its_project(at, BOUNDED_CONFIGURATION, |fixture| {
         format!(
-            "{}\ndesktop:\n  users: [ada]\n",
+            "{}\ndesktop:\n  users: [ada]\n{lines}",
             edited(&fixture, EXAMPLE_KEY, public.trim())
         )
     });

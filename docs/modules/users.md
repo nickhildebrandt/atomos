@@ -102,6 +102,7 @@ step refuses every field that would contradict one of them.
 | `users:no_password/<name>` | L2 | `passwd -S <name>` reports the account locked (`L`) — not merely no `P`, because `NP`, an empty password field, lets a login with no password in | The negative claim, and the one that matters: nobody gets in with a password. The account database's answer: asking the running system would need a password to try |
 | `users:runs_as/<name>` | L3 | `runuser -u <name> -- id -un` prints the name | A process can run as the account, and is it |
 | `users:group/<name>/<group>` | L3 | A process running as the account (`runuser … id -nG`) has the group, as a whole word | The membership is in effect, not only written. One per group |
+| `users:subordinate/<name>` | L2 | `/etc/subuid` and `/etc/subgid` each hold `<name>:<first>:65536`, a whole block of 65536 ids between `0x70000000` and `0x7FFE0000`, the one the person's name leads to (the next free one where two names lead to one, the first by name keeping it) | A person's user namespace maps a range of ids of its own, as rootless containers need (Q-575; the workflow suite proves the namespace); the range stays with the name, so what a container left in the home keeps its owners, and stays clear of systemd's container ranges and of 2^31. Persons only |
 
 One more is made about every image, with or without this block:
 `system:root/no_password`, L2 — `root` is locked too.

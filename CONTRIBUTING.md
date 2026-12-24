@@ -7443,6 +7443,55 @@ validation rejects the attempt to expose DNS, DHCP, or NTP externally.
 The `contract` stage fails when a generated unit template loses a directive from
 the hardening baseline.
 
+### Isolation never stands in the way of use
+
+The owner's isolation rule (2026-12-20), which the maxim above makes
+concrete for confinement: **every applicable systemd restriction, AppArmor
+where it makes sense, least privilege everywhere — and never at the cost of
+use.** A person is never asked to allow an ordinary action, and where a
+restriction does refuse something, the refusal explains itself and names
+the way forward; a silent `Operation not permitted` is a fault of ours.
+
+Every process belongs to one of four classes, and each class has **one
+owner of its confinement** (Q-576, the confinement architecture's §1 to
+§3). A second enforcer is allowed only where it is compiled from the same
+source, never as a second policy written by hand.
+
+| Class | What | Owner of its confinement |
+| --- | --- | --- |
+| **S**, system services | the daemons atomos and its packages start | the systemd unit (the baseline above), and AppArmor generated from the same description (M4.9) |
+| **T**, trusted session services | the compositor, the keyring, the portals' front and back ends, the login stack, the sound server | the same as S; every one that holds a secret makes itself undumpable (Q-577) |
+| **A**, apps and helpers | every app of the desktop, and the helpers that read untrusted data | the atomos sandbox: namespaces and the mount view, Landlock, seccomp, the portal's identity (decision 0139, M22.3) |
+| **U**, the person | the terminal, an IDE, and whatever the person runs from them | nobody: the person's commands are the person's (Q-575). U is protected around, never confined |
+
+What follows from U for the kernel's own settings is decided from the
+image's contents, in one function: Yama's ptrace scope is `1` wherever a
+desktop session is configured — a debugger, `strace` and `rr` trace what
+they start, and nothing traces a stranger — and `2` on every other image
+(Q-577; [the hardening module](docs/modules/hardening.md)).
+
+**Every restriction atomos ships is to name the workflow that proves it
+takes nothing a person uses.** What holds today is the sum: the workflow
+suite (roadmap M4.79) runs the real programs — a browser and its developer
+tools, a compiler, a debugger, a user namespace of the person's own, a
+virtual machine, git over SSH, a server on a port — as the person, from a
+terminal of a desktop session, on one boot of an image built with every
+restriction it ships, and counts every refusal any case meets as a **wall
+hit**: the program's own error, the kernel's seccomp and AppArmor records,
+and the firewall's refusing rules. The expected count is zero; a wall
+fails the case, naming its layer and its record — the rule, for the
+firewall. Beside the workflows, **breakers** prove the protection is still
+there: a program of the person's attaching to one it did not start, and to
+the Secret Service, a secret holder of class T, are refused. Which case
+proves which restriction is not yet recorded restriction by restriction,
+and nothing yet fails a restriction added without its case: the registry
+that maps each to its case, held by a check, is roadmap M4.173. Of the
+class T holders, the Secret Service makes itself undumpable today; the
+portals' back ends and the Polkit agent are laid into no image yet and
+make themselves undumpable when they are, and the breaker that an app's
+helper cannot trace the person's programs waits for the helpers' lanes
+(M4.79's "Waits for").
+
 ### Module loading stays open — a guarantee given up, on purpose
 
 Images used to **lock module loading** once the machine was up

@@ -15,8 +15,9 @@
 //! session as its person finds it under Secure Boot, where every app draws
 //! (M12.1), and its time from the kernel's start to the compositor serving
 //! (measurement 0208); kept when logins fill the machine's memory (Q-229,
-//! measurement 0193); and a secret an app keeps that no monitor of the
-//! session bus reads (decision 0242).
+//! measurement 0193); a secret an app keeps that no monitor of the
+//! session bus reads (decision 0242); and a developer's workflows, which
+//! hit no wall, beside what must stay refused (M4.79).
 
 use std::path::Path;
 use std::time::Duration;
@@ -192,6 +193,77 @@ fn a_desktop_app_keeps_a_secret_that_no_monitor_of_the_session_bus_reads() {
 
     let at = workspace();
     a_secret_is_kept_and_read_and_never_seen_on_the_bus(&a_desktop_to_log_in_to(&at));
+}
+
+/// Verifies: R18.4, R18.9. Technique: scenario. Oracle: specification.
+#[test]
+fn a_developer_s_workflows_hit_no_wall_and_what_must_be_refused_is() {
+    // The workflow suite (M4.79; CONTRIBUTING §12, "Isolation never stands
+    // in the way of use"): on one boot of a desktop session with a
+    // developer's packages, every restriction the image ships in force,
+    // each workflow runs as ada's Console runs her shell -- gcc, gdb and
+    // strace (Yama's scope 1, Q-577), cargo and npm offline, a user
+    // namespace of her own, git over SSH, a virtual machine, a server
+    // on a port, Chromium and its developer tools -- and ends with what its program documents,
+    // hitting no wall: no refusal by the program, the kernel's seccomp or
+    // AppArmor, or the firewall. Beside them, what must stay refused is:
+    // attaching to a program of hers that she did not start, and to her
+    // Secret Service, a secret holder of class T, undumpable. Every case's
+    // evidence and the total of walls are printed for the run's log.
+    use acceptance::workflows::{
+        Outcome, a_developer_s_desktop, breakers, broken, cases, evidence, outcome_of, refusals,
+    };
+
+    let at = workspace();
+    let began = std::time::Instant::now();
+    let desktop = a_developer_s_desktop(&at);
+    println!(
+        "the developer's desktop booted and logged in: {:?}",
+        began.elapsed()
+    );
+    // Her key for git over SSH: the one the test logs in with, so that her
+    // own machine's sshd takes it as hers.
+    desktop.as_ada("mkdir -p ~/.ssh && chmod 700 ~/.ssh");
+    desktop.write_as_ada(
+        ".ssh/workflow",
+        &std::fs::read(at.join("key")).expect("the test's key"),
+    );
+    desktop.as_ada("chmod 600 ~/.ssh/workflow");
+
+    let workflows: Vec<Outcome> = cases()
+        .iter()
+        .map(|case| outcome_of(&desktop, case))
+        .collect();
+    let refused: Vec<Outcome> = breakers()
+        .iter()
+        .map(|case| outcome_of(&desktop, case))
+        .collect();
+    println!("{}", evidence(&workflows));
+    println!("{}", refusals(&refused));
+    println!("the suite took {:?} from power-on", began.elapsed());
+
+    let failed: Vec<String> = workflows
+        .iter()
+        .filter(|outcome| !outcome.held())
+        .map(|outcome| format!("{}:\n{}", outcome.name, outcome.said))
+        .collect();
+    assert!(
+        failed.is_empty(),
+        "workflows that hit a wall or did not do what they document:\n{}\n{}",
+        evidence(&workflows),
+        failed.join("\n")
+    );
+    let open: Vec<String> = refused
+        .iter()
+        .filter(|outcome| !broken(outcome))
+        .map(|outcome| format!("{}:\n{}", outcome.name, outcome.said))
+        .collect();
+    assert!(
+        open.is_empty(),
+        "what must be refused was not:\n{}\n{}",
+        refusals(&refused),
+        open.join("\n")
+    );
 }
 
 #[test]
