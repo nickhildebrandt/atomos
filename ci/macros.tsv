@@ -37,6 +37,7 @@ crates/atomos-jinja/src/value/object.rs	1	repetition: the object helpers for eac
 crates/atomos-jinja/src/vm/mod.rs	7	until: 2027-02-28	row: M0.166	debt: recurse_loop, bail, ctx_ok and assert_valid are control flow in the machine's logic, adopted from minijinja, to be functions; the three binop macros are repetition
 crates/atomos-keyring/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
 crates/atomos-login/src/lib.rs	1	repetition: say! forwards format!'s arguments, which only a macro can
+crates/atomos-metrics/src/name.rs	2	repetition: a family's and a field's name checked as the program is compiled, the same const block for every constant name, which concat! joins with its interface as a macro alone can
 crates/atomos-multiprecision/src/integer.rs	1	repetition: the four forms of each binary operator of integers
 crates/atomos-multiprecision/src/rational.rs	1	repetition: the four forms of each binary operator of rationals
 crates/atomos-namespace/src/lib.rs	3	repetition: the reverse domain as one literal, which concat! joins into every name atomos coins and takes from a macro alone, the same name typed in a constant, and a Varlink service's socket at that name in its program's runtime directory

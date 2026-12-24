@@ -1293,15 +1293,29 @@ fn what_the_brake_counts_is_shown_alerts_first_and_exposed() {
         assert!(shown.contains(said), "{said:?} in {shown}");
     }
     assert!(shown.find("ALERT") < shown.find("publications: at most"));
-    let exposed = atomos_brake::metrics::exposition(
+    let exposed = atomos_brake::metrics::families(
         &ledger(&machine),
         &Limits::default(),
         &now,
         &["nick".to_owned()],
     );
-    assert!(
-        exposed.contains("atomos_brake_blocked{class=\"publications\"} 1"),
-        "{exposed}"
+    let blocked = exposed
+        .iter()
+        .find(|family| family.name().as_str() == "de.ts13.atomos.Brake.Blocked")
+        .expect("the blocked family");
+    let atomos_metrics::Points::Gauge(values) = blocked.points() else {
+        panic!("a gauge: {blocked:?}");
+    };
+    assert_eq!(
+        values
+            .iter()
+            .find(|(subject, _)| subject
+                .labels
+                .iter()
+                .any(|(field, value)| field.as_str() == "class" && value == "publications"))
+            .map(|(_, value)| *value),
+        Some(atomos_metrics::Number::from(1_u32)),
+        "{blocked:?}"
     );
     // An act that names no object, decided twice: said once, as decided
     // last.

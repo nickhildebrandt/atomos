@@ -89,6 +89,25 @@ fn a_call_is_answered_and_further_replies_come_where_more_was_asked() {
     assert!(!last.reply.continues);
 }
 
+/// Boundary value: the bytes received count each reply as it was on the
+/// wire, its NUL among them, white space a service padded it with too --
+/// not as it reads.
+#[test]
+fn the_bytes_received_are_the_replies_as_they_came() {
+    let (client, mut server) = UnixStream::pair().expect("a socket pair");
+    let mut client = Client::over(client, 1 << 16);
+    assert_eq!(client.received_bytes(), 0);
+    let padded = format!("{{\"parameters\":{{}}{}}}\0", " ".repeat(1000));
+    server
+        .write_all(format!("{{\"parameters\":{{}}}}\0{padded}").as_bytes())
+        .expect("written");
+    let within = Timeout::Answer.duration();
+    client.receive(within).expect("the first");
+    assert_eq!(client.received_bytes(), 18);
+    client.receive(within).expect("the padded");
+    assert_eq!(client.received_bytes(), 18 + padded.len() as u64);
+}
+
 #[test]
 fn descriptors_go_with_a_call_and_come_back_with_its_reply() {
     let mut client = served(|_, descriptors| {

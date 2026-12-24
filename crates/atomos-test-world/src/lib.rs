@@ -137,7 +137,9 @@ pub enum Kind {
     /// its project, and the machine's own.
     Hub,
     /// The receiver the machine ships its journal to (roadmap M7.5): its
-    /// address, as the project's `telemetry.to` names it.
+    /// address, as the project's `telemetry.to` names it, and `metrics`
+    /// where the machine ships its metrics there too (roadmap M7.2), `-`
+    /// where it does not.
     Telemetry,
     /// A file an operator's test places on the machine just before it is
     /// asked, and removes after it (roadmap M3.151, decision 0277 §4): the
@@ -214,18 +216,14 @@ impl Kind {
     #[must_use]
     pub const fn fields(self) -> usize {
         match self {
-            Self::Clock
-            | Self::Offset
-            | Self::Vault
-            | Self::Telemetry
-            | Self::Screen
-            | Self::Member => 1,
+            Self::Clock | Self::Offset | Self::Vault | Self::Screen | Self::Member => 1,
             Self::Resolver
             | Self::Gateway
             | Self::Name
             | Self::Partition
             | Self::Hub
-            | Self::Floor => 2,
+            | Self::Floor
+            | Self::Telemetry => 2,
             Self::Provider | Self::Pool | Self::Radio | Self::Feed => 3,
             Self::Mount | Self::Fixture => 4,
             Self::Tunnel | Self::Page => 5,

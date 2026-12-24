@@ -147,7 +147,12 @@ mod tests {
             .iter()
             .chain(zones)
             .map(OsString::from);
-        let status = run(arguments, context, &mut journal);
+        let status = run(
+            arguments,
+            context,
+            (&mut &b""[..], &mut std::io::sink()),
+            &mut journal,
+        );
         (status, String::from_utf8(journal).expect("text"))
     }
 
@@ -255,8 +260,8 @@ mod tests {
                 said,
                 format!(
                     "<3>atomos-feeds: asked {asked:?}: atomos-feeds is started as `fetch`, \
-                     `load`, `settle`, `take changed`, `take listed` or `reload` and the zones \
-                     it names by its units\n"
+                     `load`, `settle`, `metrics`, `take changed`, `take listed` or `reload` and \
+                     the zones it names by its units\n"
                 )
             );
         }
@@ -267,6 +272,14 @@ mod tests {
             OsString::from("reload"),
             <OsString as std::os::unix::ffi::OsStringExt>::from_vec(vec![0xff]),
         ];
-        assert_eq!(run(arguments, &context, &mut journal), 2);
+        assert_eq!(
+            run(
+                arguments,
+                &context,
+                (&mut &b""[..], &mut std::io::sink()),
+                &mut journal
+            ),
+            2
+        );
     }
 }
