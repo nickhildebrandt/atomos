@@ -69,6 +69,15 @@ pub const LEAVES_NOTHING: &str = "X-AtomosLeavesNothing";
 /// by systemd, as [`LEAVES_NOTHING`] is, and read by the build's audit.
 pub const MACHINE_PIDS: &str = "X-AtomosMachinePIDs";
 
+/// What a unit of root's written for the machine says, positively, where it
+/// reaches systemd's manager over the system bus, which takes a process of
+/// root's for an administrator whatever its capabilities: why it acts on
+/// the manager -- the keyring restarting a unit whose credential it renewed.
+/// Read past by systemd, as [`LEAVES_NOTHING`] is, and read by the claim
+/// `hardening:manager_out_of_reach`, which holds every other unit of root's
+/// that may open a local socket to reaching no bus at all.
+pub const MANAGER_BY_BUS: &str = "X-AtomosManagerByBus";
+
 /// What a unit written for the machine that keeps the baseline says,
 /// positively, where it sees the whole of `/proc` rather than its own
 /// processes (`ProcSubset=pid` lifted): why -- which only an exception

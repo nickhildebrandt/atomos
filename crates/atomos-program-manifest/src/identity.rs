@@ -47,7 +47,10 @@ pub enum User {
 /// makes everything but its own paths read-only, and it opens no socket of
 /// any family -- root reaching `/run/systemd/private` or D-Bus is root --
 /// but a local one where its case answers or asks over one, and never the
-/// network (`Root::local_sockets`).
+/// network (`Root::local_sockets`). Such a case sees a `/run` of its own,
+/// in which the manager's private socket and its Varlink services are not,
+/// and the bus only where its case says why it acts on the manager
+/// (`Root::acts_on_the_manager`).
 ///
 /// And it signals nobody: each process it runs is the first of a PID
 /// namespace of its own (`PrivatePIDs=yes`, systemd 257). `kill(2)` lets a
@@ -193,6 +196,13 @@ impl Root {
 
     /// Whether it may open local sockets (`AF_UNIX`) and no other: a case
     /// that answers or asks over one, argued above. Never the network.
+    ///
+    /// Such a case sees a `/run` of its own whatever its caller says
+    /// ([`crate::ProgramManifest::own_run`]): systemd takes any process of
+    /// root's that reaches `/run/systemd/private` for an administrator and
+    /// starts what it asks outside every confinement, and so it does over
+    /// each of its Varlink services that acts. What it is shown of the
+    /// machine's `/run` is named; what a later systemd adds there is not.
     #[must_use]
     pub fn local_sockets(self) -> bool {
         match self {
@@ -208,6 +218,66 @@ impl Root {
             | Self::Sizing
             | Self::ClusterAuthorities
             | Self::ContainerHost => false,
+        }
+    }
+
+    /// Why a case that may open a local socket runs in the machine's user
+    /// namespace rather than one of its own (`PrivateUsers=yes`), if it
+    /// does: said in its unit where the directive would be. In one of its
+    /// own, root is still root to everything it reaches -- the kernel maps
+    /// it to root -- but it may trace no process outside it, so that no
+    /// other process's root, working directory or descriptors open to it
+    /// through `/proc/<pid>` (ptrace's access check across user
+    /// namespaces): a process of root's that holds no capability and sees
+    /// the machine's `/run` would otherwise lead it to the manager's
+    /// private socket.
+    #[must_use]
+    pub fn initial_user_namespace(self) -> Option<&'static str> {
+        match self {
+            Self::EarlyKey => Some(
+                "zfs get reads the sealed early key in its start, and OpenZFS shows a pool's \
+                 datasets to the machine's user namespace alone (measured on 257.13: \"dataset \
+                 does not exist\")",
+            ),
+            Self::Vault
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => None,
+        }
+    }
+
+    /// Why it reaches systemd's manager over the system bus, where systemd
+    /// takes a process of root's for an administrator whatever its
+    /// capabilities: said in its unit as `X-AtomosManagerByBus=`
+    /// (`atomos_config::accounts::MANAGER_BY_BUS`), which the claim
+    /// `hardening:manager_out_of_reach` reads, and the bus's directory
+    /// shown to it ([`crate::BUS_DIRECTORY`]). `None` for a case shown no
+    /// bus.
+    #[must_use]
+    pub fn acts_on_the_manager(self) -> Option<&'static str> {
+        match self {
+            Self::Vault => Some(
+                "it restarts a unit whose credential it renewed (TryRestartUnit), and answers \
+                 NetworkManager, over the system bus",
+            ),
+            Self::EarlyKey
+            | Self::PasswordAgent
+            | Self::Storage
+            | Self::JournalRetention
+            | Self::HostKey
+            | Self::Update
+            | Self::VaultPassphrase
+            | Self::Consoles
+            | Self::Sizing
+            | Self::ClusterAuthorities
+            | Self::ContainerHost => None,
         }
     }
 

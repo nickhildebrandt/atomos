@@ -9070,7 +9070,20 @@ local one and says why -- the keyring, its early half and the password agent,
 D-Bus take any process of
 root's that reaches them for an administrator, whatever its capabilities,
 and the keyring takes a process of root's in a unit for systemd setting
-that unit's credentials up. **Root signals nobody**: each process of a unit
+that unit's credentials up. **So such a case never reaches the manager
+but where its case says why** ([decision
+0327](docs/decisions/0327-who-acts-on-the-service-manager.md)): it sees a
+`/run` of its own, written by the unit module whatever its caller says, in
+which the manager's private socket and its Varlink services are not -- nor
+any a later systemd adds -- and the system bus only where its case acts on
+the manager over it and its unit says why (`X-AtomosManagerByBus=`): the
+keyring, which restarts a unit whose credential it renewed. And it runs in
+a user namespace of its own (`PrivateUsers=yes`), so that no other
+process's root opens to it through `/proc/<pid>` -- but where its case
+reads ZFS's datasets, which ZFS shows the machine's namespace alone, said
+in its unit: the early key. The claim `hardening:manager_out_of_reach`
+asks it of every such unit running when it is asked, from inside its own
+confinement. **Root signals nobody**: each process of a unit
 of root's is the first of a PID namespace of its own (`PrivatePIDs=yes`),
 since `kill(2)` lets root signal every process of root's -- the keyring and
 PID 1 among them -- capability or none; so root runs only what runs to its

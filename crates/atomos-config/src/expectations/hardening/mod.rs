@@ -1822,6 +1822,46 @@ fn root_in_its_own_pids(out: &mut Vec<Expectation>) {
     });
 }
 
+/// Where a breaker writes a unit of root's for the machine that may open a
+/// local socket and sees the machine's `/run`, and takes it away again.
+const REACHING: &str = "/etc/systemd/system/atomos-broken-manager.service";
+
+/// No unit of root's written for the machine that may open a local socket
+/// reaches systemd's manager (decision 0327): none of its sockets -- the
+/// private one, its Varlink services, any a later systemd adds -- by its
+/// path or through another process's root, and the system bus, where
+/// systemd takes root for an administrator as well, only where its unit
+/// says why it acts on the manager over it
+/// ([`crate::accounts::MANAGER_BY_BUS`]). Asked from inside each such unit's
+/// own confinement by the daemon (`manager-out-of-reach`), every one that
+/// reaches it named. A security invariant (class S): an absence, because
+/// the absence is the property -- a process of root's that reaches the
+/// manager starts what it likes outside every confinement.
+fn manager_out_of_reach() -> Expectation {
+    Expectation {
+        // A unit of root's that may open a local socket and sees the
+        // machine's /run, running.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf '[Service]\\nExecStart=/bin/sleep 600\\nRestrictAddressFamilies=AF_UNIX\\n' \
+                 > {REACHING} && systemctl daemon-reload && systemctl start atomos-broken-manager"
+            ),
+            mends: format!(
+                "systemctl stop atomos-broken-manager; rm -f {REACHING} && systemctl daemon-reload"
+            ),
+        },
+        id: "hardening:manager_out_of_reach".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::CommandSucceeds {
+            argv: vec![
+                super::reading::TESTD.to_owned(),
+                "manager-out-of-reach".to_owned(),
+            ],
+        },
+    }
+}
+
 /// Debian's daemons, run under the drop-in that confines them or a unit of
 /// atomos's own in its place: systemd's own
 /// measure of what each unit may do, held under its ceiling on the running
@@ -2326,6 +2366,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         out.push(every_process_profiled(config));
     }
     root_in_its_own_pids(&mut out);
+    out.push(manager_out_of_reach());
 
     forwarding(config, &mut out);
     kubelet(config, &mut out);

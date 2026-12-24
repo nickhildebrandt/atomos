@@ -276,6 +276,29 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         .map(|then| format!("{then:?} is not a service's name"))
 }
 
+/// Whether a caller may show `path` (under `/run`, already held to that) to
+/// a service with a `/run` of its own: anything but systemd's directory, the
+/// bus's and the users' ([`USERS`]) -- each component's own, never a prefix
+/// of a name -- of which the password agents' directory alone
+/// ([`atomos_program_manifest::PASSWORD_QUESTIONS`]). The manager's sockets, and each user
+/// manager's, are never a caller's to show, and the notify socket and the
+/// bus are the unit module's (`run_shown`).
+fn shown_by_its_caller(path: &str) -> bool {
+    let within = |directory: &str| {
+        path.strip_prefix(directory)
+            .is_some_and(|rest| rest.is_empty() || rest.starts_with('/'))
+    };
+    path == atomos_program_manifest::PASSWORD_QUESTIONS
+        || !(within("/run/systemd")
+            || within(atomos_program_manifest::BUS_DIRECTORY)
+            || within(USERS))
+}
+
+/// The users' runtime directories, each with its user's own manager's
+/// private socket and bus (`/run/user/<uid>/systemd/private`, `.../bus`):
+/// root's among them, whose manager is root's as well.
+const USERS: &str = "/run/user";
+
 /// What of the `/run`, the boot's identifier and the directories a service
 /// sees a unit cannot say, if anything.
 fn unsayable_run(service: &Service) -> Option<String> {
@@ -285,10 +308,51 @@ fn unsayable_run(service: &Service) -> Option<String> {
                 .path
                 .chars()
                 .any(|c| c.is_whitespace() || c.is_control() || c == '%' || c == '\\')
+            // Each component a name: what it names is where it is.
+            || shown.path[1..]
+                .split('/')
+                .any(|component| matches!(component, "" | "." | ".."))
     }) {
         return Some(format!(
             "{:?} is not a path of /run a unit can show as it is",
             path.path
+        ));
+    }
+    if let Some(path) = service
+        .program
+        .own_run
+        .iter()
+        .flatten()
+        .find(|shown| !shown_by_its_caller(&shown.path))
+    {
+        return Some(format!(
+            "{:?} is the manager's, a user manager's or the bus's: of /run/systemd a caller \
+             shows the password agents' directory ({}) alone, and the unit module shows the \
+             notify socket and the bus by the service's kind and case",
+            path.path,
+            atomos_program_manifest::PASSWORD_QUESTIONS
+        ));
+    }
+    if super::run_shown(service).is_some()
+        && let Some(path) = [
+            &service.program.writable,
+            &service.program.readable,
+            &service.program.hidden,
+        ]
+        .into_iter()
+        .flatten()
+        .find(|path| {
+            let path = path.trim_start_matches('-');
+            path == "/run" || path.starts_with("/run/")
+        })
+    {
+        // Measured on 257.13: a path its tmpfs does not hold, named in
+        // `ReadWritePaths=`, `ReadOnlyPaths=` or `InaccessiblePaths=`,
+        // keeps the unit from starting (226/NAMESPACE), or with `-` is
+        // passed over -- either way, not the machine's path.
+        return Some(format!(
+            "{path:?} is a path of the machine's /run, and it sees one of its own: shown to \
+             read or to write, never listed"
         ));
     }
     if let Some(name) = &service.program.boot_in {
