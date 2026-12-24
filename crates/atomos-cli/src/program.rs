@@ -60,7 +60,9 @@ pub fn run(cli: &Cli, output: &Output) -> ExitCode {
 /// anything is done; a file that cannot be made stops the command before
 /// it starts, since whoever asked for it is measuring.
 fn timed(output: &Output) -> Result<(), Error> {
-    let Some(path) = std::env::var_os("ATOMOS_TIMINGS").filter(|path| !path.is_empty()) else {
+    let Some(path) =
+        std::env::var_os(atomos_output::timeline::VARIABLE).filter(|path| !path.is_empty())
+    else {
         return Ok(());
     };
     let path = PathBuf::from(path);

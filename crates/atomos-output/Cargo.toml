@@ -25,9 +25,9 @@ atomos-syscall-process = { workspace = true }
 # The one envelope of every `--json` answer (roadmap M3.19): its findings
 # and its result written as JSON, a failure to write it returned.
 serde = { features = ["derive"], workspace = true }
-# The command's timeline, an event a JSON object of the Trace Event Format,
-# each name and argument escaped as JSON escapes it (roadmap M15.49); and the
-# one envelope's findings and result.
+# The one envelope's findings and result written as JSON; and, in the
+# tests, the timeline read back as JSON and its strings held to how
+# serde_json quotes them (roadmap M0.268).
 serde_json = { workspace = true }
 # The timeline's error, each condition a variant (§5d rule 22).
 thiserror = { workspace = true }
