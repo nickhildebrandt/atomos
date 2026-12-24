@@ -1,0 +1,10 @@
+plane[31]: plane 1A
+	crtc=pipe A
+crtc[51]: pipe A
+	enable=1
+	active=1
+crtc[52]: pipe B
+	enable=0
+	active=0
+connector[236]: eDP-1
+	crtc=pipe A
