@@ -53,7 +53,10 @@
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
+use atomos_config::expectations::{
+    CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE, USB_HOLDING, USB_HOLDING_SHIPPED,
+    USB_HOLDING_UNRELAYED,
+};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_kernel_modules::Name;
@@ -386,7 +389,11 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
-    for word in KERNEL_COMMAND_LINE.iter().chain(screen) {
+    for word in KERNEL_COMMAND_LINE
+        .iter()
+        .chain(USB_HOLDING_SHIPPED)
+        .chain(screen)
+    {
         line.push(' ');
         line.push_str(word);
     }
@@ -403,6 +410,22 @@ fn cmdline(booted: Booted<'_>, measured: bool) -> String {
         line.push_str(VM_CONSOLE);
     }
     line
+}
+
+/// The image's own command line `cmdline` refused where it holds a word of
+/// [`USB_HOLDING_UNRELAYED`]: no image carries the switch of decision 0310
+/// before presence reaches its service from a process that is not root
+/// (roadmap M4.176).
+fn unrelayed(cmdline: &str) -> Result<(), Error> {
+    match cmdline
+        .split(' ')
+        .find(|word| USB_HOLDING_UNRELAYED.contains(word))
+    {
+        Some(word) => Err(Error::Unrelayed {
+            word: word.to_owned(),
+        }),
+        None => Ok(()),
+    }
 }
 
 /// What a machine's command line says of the machine beyond the words
@@ -432,6 +455,20 @@ const BUILT_IN: &[(&str, &str)] = &[("CONFIG_SQUASHFS_ZSTD", "read this image's 
 /// What can go wrong turning an image into something bootable.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
+    /// The image's own command line holds the kernel's hold of new USB
+    /// devices before presence reaches the admission service from a
+    /// process that is not root.
+    #[error(
+        "the image's command line holds `{word}`, which no image carries before presence reaches \
+         the USB admission service from a process that is not root: the service hears it as \
+         root with the system bus in reach, a full administrator (decision 0310, \"The unit\"; \
+         roadmap M4.176) -- only a test's fitting adds it"
+    )]
+    Unrelayed {
+        /// The word the line holds.
+        word: String,
+    },
+
     /// The image holds no kernel.
     #[error(
         "the image holds no kernel under /boot, and a Unified Kernel Image needs one: the \
@@ -1029,6 +1066,8 @@ pub struct TestParts<'a> {
     pub short: bool,
     /// The WLANs the image joins, whose access points the test stands for.
     pub aired: &'a [Aired<'a>],
+    /// What the machine's kernel does with a new USB device.
+    pub usb: Usb,
     /// Whether the test stands in for atomos Setup (M8.24), for an image
     /// whose TPM opens its vault (decision 0258): at the machine's first
     /// start, the passphrase of the test's copy of the vault, handed as the
@@ -1037,6 +1076,20 @@ pub struct TestParts<'a> {
     /// the ESP, and the machine started again, so that `atomos-init` reads
     /// it there and hands it on as it hands on what Setup staged.
     pub setup: bool,
+}
+
+/// What the kernel of a test's machine does with a new USB device
+/// (decision 0310).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Usb {
+    /// What its image says ([`USB_HOLDING_SHIPPED`]).
+    #[default]
+    AsShipped,
+    /// Every new device held until the admission service decides:
+    /// [`USB_HOLDING`] on its command line, which no shipped image carries
+    /// before the test laptop proves it -- the QEMU world of new hardware at
+    /// a locked machine.
+    Held,
 }
 
 /// The credential the test hands a machine whose TPM opens its vault, which
@@ -1349,6 +1402,7 @@ pub fn bootable(
 ) -> Result<Vec<u8>, Error> {
     let measured = !parts.measurement.is_empty();
     let cmdline = cmdline(booted, measured);
+    unrelayed(&cmdline)?;
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -2057,11 +2111,17 @@ fn fitted(
         })
     };
     let cmdline = text(Section::Cmdline)?;
+    // The kernel holding every new USB device, for a test of new hardware
+    // at a locked machine (decision 0310): before the test fitting.
+    let holding = match parts.usb {
+        Usb::AsShipped => String::new(),
+        Usb::Held => format!(" {USB_HOLDING}"),
+    };
     let cmdline = format!(
-        "{}{}{}{TEST_FITTING}",
+        "{}{}{}{holding}{TEST_FITTING}",
         cmdline.strip_suffix(VM_CONSOLE).unwrap_or(cmdline),
         if parts.breaking { BREAKING } else { "" },
-        if parts.short { SHORT_PERIODS } else { "" }
+        if parts.short { SHORT_PERIODS } else { "" },
     );
     let breakers = text(Section::Breakers)?;
     let mut layer = test_layer(
@@ -2360,9 +2420,30 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release,
-        setup_release, stands_in_for_setup,
+        Aired, Booted, Error, SCREEN_COMMAND_LINE, USB_HOLDING, cmdline, directory, followed,
+        menu_release, setup_release, stands_in_for_setup, unrelayed,
     };
+
+    /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("The unit"), the
+    /// coordinator's ruling of 2026-12-24 10:05. Technique: equivalence
+    /// partitioning of an image's line -- the line every image has, and
+    /// it with the hold of new USB devices. Oracle: the ruling: no image
+    /// carries the switch before roadmap M4.176.
+    #[test]
+    fn an_image_s_line_that_holds_new_usb_devices_is_refused_until_presence_is_relayed() {
+        let booted = Booted {
+            virtual_machine: false,
+            screen: true,
+            verity: "roothash=0",
+        };
+        let line = cmdline(booted, false);
+        assert!(unrelayed(&line).is_ok(), "{line}");
+        let held = format!("{line} {USB_HOLDING}");
+        match unrelayed(&held) {
+            Err(Error::Unrelayed { word }) => assert_eq!(word, USB_HOLDING),
+            other => panic!("{other:?}"),
+        }
+    }
 
     #[test]
     fn a_machine_with_a_screen_keeps_the_firmware_s_logo_by_its_command_line() {

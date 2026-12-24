@@ -248,6 +248,7 @@ pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
                     shadow: None,
                     breaking: true,
                     short: false,
+                    usb: atomos_engine::deliver::Usb::AsShipped,
                     aired: &[],
                     setup: false,
                 },

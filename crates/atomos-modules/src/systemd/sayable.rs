@@ -433,10 +433,14 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // socket or D-Bus for an administrator, whatever its capabilities,
         // and starts what it asks for outside every confinement; a socket
         // of any family is a way there -- taken by the cases that answer or
-        // ask over a local one, and only those.
+        // ask over a local one, and the admission service, which hears the
+        // kernel's announcements beside it, and only those, each as its
+        // case says.
         User::Root(case)
             if families(service) != Network::None.families()
-                && !(case.local_sockets() && families(service) == Network::Unix.families()) =>
+                && !case.sockets().is_some_and(|network| {
+                    service.network == network && families(service) == network.families()
+                }) =>
         {
             return Some(format!(
                 "it runs as root and may open sockets ({}), and a process of root's that \
@@ -453,12 +457,28 @@ fn unsayable_user(service: &Service) -> Option<String> {
         // of one.
         User::Root(case)
             if case.shares_processes().is_none()
+                && !case.handles_its_stop()
                 && !matches!(service.kind, Kind::Oneshot | Kind::Standing | Kind::Held) =>
         {
             return Some(
                 "it runs as root and keeps running, and root runs each process the first of a \
                  PID namespace of its own, which no signal reaches that it has no handler for: \
-                 root runs what runs to its end (§12b)"
+                 root runs what runs to its end, but the case that handles its own stop (§12b)"
+                    .to_owned(),
+            );
+        }
+        // A case whose argument is ownership alone holds nothing else: no
+        // capability, and a `/dev` of its own with no device of the
+        // machine's in it.
+        User::Root(case)
+            if case.holds_nothing()
+                && (!service.capabilities.is_empty()
+                    || !service.devices.is_empty()
+                    || !service.private_devices) =>
+        {
+            return Some(
+                "it runs as root for the ownership of what it writes alone, so it holds no \
+                 capability and no device, and sees a /dev of its own (§12b)"
                     .to_owned(),
             );
         }

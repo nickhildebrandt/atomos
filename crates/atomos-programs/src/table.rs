@@ -240,7 +240,7 @@ pub const HOTPLUG: Program = Program {
     data: &[],
     session: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 

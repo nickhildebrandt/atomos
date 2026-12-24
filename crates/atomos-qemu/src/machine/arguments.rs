@@ -95,8 +95,12 @@ impl Machine {
             "chardev=monitor,mode=control".to_owned(),
         ]);
         told.extend(self.tpm_told()?);
+        // A USB disk after the controller it is plugged into, which comes
+        // with the devices.
         for (index, (disk, place)) in self.disks.iter().zip(&slots.disks).enumerate() {
-            told.extend(disk.told(index, *place)?);
+            if *place != Place::Usb {
+                told.extend(disk.told(index, *place)?);
+            }
         }
         for (index, (card, slot)) in self.cards.iter().zip(&slots.cards).enumerate() {
             told.extend(card.told(index, *slot, &self.directory)?);
@@ -117,12 +121,17 @@ impl Machine {
             ]);
         }
         told.extend(self.devices(&slots)?);
+        for (index, (disk, place)) in self.disks.iter().zip(&slots.disks).enumerate() {
+            if *place == Place::Usb {
+                told.extend(disk.told(index, *place)?);
+            }
+        }
         Ok(told)
     }
 
     /// What QEMU is told of its ports, its watchdog, its screen, its sound
-    /// card and its measurement's share, each in its slot: the devices after
-    /// its disks and cards.
+    /// card, its measurement's share and its USB controller, each in its
+    /// slot: the devices after its disks and cards.
     fn devices(&self, slots: &Slots) -> Result<Vec<String>, Error> {
         let mut told = Vec::new();
         if let Some(slot) = slots.ports {
@@ -165,6 +174,12 @@ impl Machine {
             );
         }
         told.extend(self.measurement_told(slots.measurement)?);
+        if let Some(slot) = slots.usb {
+            told.extend([
+                "-device".to_owned(),
+                format!("qemu-xhci,id=usb,addr={slot:#04x}"),
+            ]);
+        }
         Ok(told)
     }
 
@@ -319,6 +334,7 @@ impl Disk {
             Place::Virtio(slot) => format!("virtio-blk-pci,drive=disk{index},addr={slot:#04x}"),
             Place::Nvme(slot) => format!("nvme,drive=disk{index},addr={slot:#04x}"),
             Place::Sata(port) => format!("ide-hd,drive=disk{index},bus=ide.{port}"),
+            Place::Usb => format!("usb-storage,drive=disk{index},bus=usb.0"),
         };
         if let Some(serial) = &self.serial {
             let _ = write!(device, ",serial={}", escaped(serial.as_str()));

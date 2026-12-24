@@ -21,7 +21,7 @@ use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
     Identity, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound, Start,
-    TESTD_PORT, Written,
+    TESTD_PORT, Usb, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::{SECURE_FIRMWARE, VARIABLES, monitor};
@@ -182,6 +182,7 @@ pub fn described(workspace: &Path) -> machine::Machine {
         display: Display::None,
         sound: Sound::None,
         measurement: None,
+        usb: Usb::None,
     }
 }
 
@@ -220,8 +221,8 @@ pub fn esp(directory: &Path) -> Disk {
     }
 }
 
-/// The `n`th disk beside a machine's own, a raw file on `bus`: on virtio a
-/// file system somebody else made, found by what it is; on SATA, an ATA
+/// The `n`th disk beside a machine's own, a raw file on `bus`: on virtio or
+/// USB a file system somebody else made, found by what it is; on SATA, an ATA
 /// disk that answers SMART, and on `NVMe` one that answers for its health
 /// as `NVMe` does, each with the serial `ATOMOS-SATA-<n>` or
 /// `ATOMOS-NVME-<n>`.
@@ -231,7 +232,7 @@ pub fn beside(file: &Path, bus: Bus, n: usize) -> Disk {
         format: Format::Raw,
         bus,
         serial: match bus {
-            Bus::Virtio => None,
+            Bus::Virtio | Bus::Usb => None,
             Bus::Sata => Some(serial_number(&format!("ATOMOS-SATA-{n}"))),
             Bus::Nvme => Some(serial_number(&format!("ATOMOS-NVME-{n}"))),
         },
@@ -537,6 +538,26 @@ impl Machine {
     /// When QEMU cannot be asked, or the machine has no such card.
     pub fn cable(&self, index: usize, plugged: bool) -> Result<(), monitor::Error> {
         monitor::cable(&self.qmp, &format!("card{index}"), plugged)
+    }
+
+    /// Plug `device` into its USB controller as `id`, as a person plugs one
+    /// into a port (`machine::Usb::Xhci`).
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or refuses: a machine without the
+    /// controller, an `id` it has already.
+    pub fn plug(&self, id: &str, device: monitor::UsbDevice<'_>) -> Result<(), monitor::Error> {
+        monitor::plug(&self.qmp, id, device)
+    }
+
+    /// Pull the USB device `id` out again.
+    ///
+    /// # Errors
+    ///
+    /// When QEMU cannot be asked, or has no such device.
+    pub fn unplug(&self, id: &str) -> Result<(), monitor::Error> {
+        monitor::unplug(&self.qmp, id)
     }
 
     /// A connection of the test's own to the machine's QMP, for the events
@@ -1479,6 +1500,7 @@ mod tests {
     use atomos_qemu::machine::{
         BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
     };
+    use atomos_qemu::monitor;
     use atomos_qemu::tpm::Tpm;
 
     use super::{
@@ -1717,6 +1739,22 @@ mod tests {
             ),
             "could not set up host forwarding rule\n"
         );
+    }
+
+    #[test]
+    fn a_usb_device_plugged_into_a_machine_whose_qemu_ended_is_said_to_fail() {
+        // Verifies: decision 0310's QEMU world. Technique: error guessing
+        // -- the machine's monitor gone. Oracle: QMP's socket refuses.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let machine = ended_before_its_line(temporary.path(), "");
+        let medium = temporary.path().join("stick.img");
+        assert!(machine.plug("kbd", monitor::UsbDevice::Keyboard).is_err());
+        assert!(
+            machine
+                .plug("stick", monitor::UsbDevice::Storage { medium: &medium })
+                .is_err()
+        );
+        assert!(machine.unplug("kbd").is_err());
     }
 
     #[test]
@@ -2014,7 +2052,7 @@ mod tests {
             (Format::Directory, Bus::Sata)
         );
         // Beside it, a serial where its bus shows one.
-        let serials: Vec<Option<String>> = [Bus::Virtio, Bus::Sata, Bus::Nvme]
+        let serials: Vec<Option<String>> = [Bus::Virtio, Bus::Sata, Bus::Nvme, Bus::Usb]
             .into_iter()
             .enumerate()
             .map(|(n, bus)| {
@@ -2028,7 +2066,8 @@ mod tests {
             [
                 None,
                 Some("ATOMOS-SATA-1".to_owned()),
-                Some("ATOMOS-NVME-2".to_owned())
+                Some("ATOMOS-NVME-2".to_owned()),
+                None
             ]
         );
         assert_eq!(asked(at).socket, at.join("asked.sock"));

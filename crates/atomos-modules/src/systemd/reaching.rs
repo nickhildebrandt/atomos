@@ -34,6 +34,13 @@ pub enum Network {
     /// sockets and IPv4's -- what a service of the networks atomos serves
     /// reaches, which are IPv4 alone (Q-570). No IPv6, and no packet socket.
     Ipv4,
+    /// The kernel's announcements and local sockets, nothing of the network
+    /// itself: a network namespace of its own, netlink -- the kernel's
+    /// announcements of a device that comes or goes
+    /// (`NETLINK_KOBJECT_UEVENT`), which reach every network namespace the
+    /// initial user namespace owns since Linux 4.18 -- and local sockets.
+    /// What the USB admission service reaches ([`super::Root::Peripherals`]).
+    KernelAndUnix,
 }
 
 impl Network {
@@ -53,6 +60,7 @@ impl Network {
             Self::Kernel => "AF_NETLINK",
             Self::Link => "AF_UNIX AF_INET AF_PACKET",
             Self::Ipv4 => "AF_UNIX AF_INET",
+            Self::KernelAndUnix => "AF_UNIX AF_NETLINK",
         }
     }
 }
