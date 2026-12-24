@@ -121,6 +121,19 @@ enum Saving {
     Automatically,
 }
 
+/// Where the text a read leaves in a document came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Origin {
+    /// The document's draft.
+    Draft,
+    /// The document's file.
+    File,
+    /// Nowhere: neither a draft nor a file was there, and the read left
+    /// the text as it found it -- what a person typed while it ran, or what
+    /// an earlier read left, its file gone since -- held nowhere else.
+    Nowhere,
+}
+
 /// What a load found of the file it read.
 #[derive(Debug, Clone, Default)]
 pub struct Loaded {
@@ -628,8 +641,17 @@ impl Document {
 
     /// Reads the document: from its draft where one exists, else from its
     /// file, in `charset` where a person chose one, else in the encoding
-    /// GtkSourceView detects; else leaves it empty. `syntax` is the language
-    /// a person chose for it before, which the session remembers.
+    /// GtkSourceView detects; else leaves it as it is -- empty, or with
+    /// what a person typed while it was read, which is then modified and
+    /// due its draft. So is the part an earlier read in part took in, where
+    /// this one finds its draft and its file gone -- Retry, say: held
+    /// nowhere else, it is kept, and is the document's remnant (see
+    /// [`Self::remnant`]) until it is saved or read from its file: the
+    /// person is told that the file could be read only in part and is
+    /// gone, over the text, in the question at closing, and again where
+    /// the draft is read back -- a remnant's draft restores a remnant, the
+    /// session marking the document so. `syntax` is the language a person
+    /// chose for it before, which the session remembers.
     ///
     /// # Errors
     ///
@@ -641,6 +663,9 @@ impl Document {
         charset: Option<&str>,
     ) -> Result<Loaded, glib::Error> {
         self.idle()?;
+        // The part an earlier read in part took in, which this read may
+        // find nothing to replace.
+        let part = self.is_partial() && self.char_count() > 0;
         self.mark_busy();
         self.set_loading(true);
         self.clear_failure();
@@ -649,9 +674,22 @@ impl Document {
         if let Err(error) = &result {
             self.track(error);
         }
-        self.read_ended(false);
+        // Text a read of nothing leaves, held nowhere else, is due its
+        // draft, as standard input's is.
+        let unwritten = result
+            .as_ref()
+            .is_ok_and(|(_, origin)| self.held_nowhere_else(*origin));
+        let remnant = match &result {
+            // The draft holds what it was written from: a remnant's draft
+            // is read back as one; a read that failed changed nothing.
+            Ok((_, Origin::Draft)) | Err(_) => self.remnant(),
+            Ok((_, Origin::Nowhere)) => (part || self.remnant()) && unwritten,
+            Ok((_, Origin::File)) => false,
+        };
+        self.set_remnant(remnant);
+        self.read_ended(unwritten);
         self.unmark_busy();
-        result
+        result.map(|(loaded, _)| loaded)
     }
 
     /// Reads the document again from its file, in `charset` where given,
@@ -675,6 +713,7 @@ impl Document {
             Ok(_) => {
                 self.set_modified(false);
                 self.set_was_restored(false);
+                self.set_remnant(false);
                 self.restore_cursor(line, offset);
                 self.discard_draft();
                 self.weigh();
@@ -686,12 +725,14 @@ impl Document {
         result
     }
 
-    /// The reading of [`Self::load`].
+    /// The reading of [`Self::load`], and where its text came from. A text
+    /// held nowhere else ([`Self::held_nowhere_else`]) is modified; one of
+    /// a file is not, and a draft's is.
     async fn read(
         &self,
         syntax: Option<&SessionLanguage>,
         charset: Option<&str>,
-    ) -> Result<Loaded, glib::Error> {
+    ) -> Result<(Loaded, Origin), glib::Error> {
         let draft = self.draft_file();
         let draft_exists = draft
             .query_info_future(
@@ -701,31 +742,31 @@ impl Document {
             )
             .await
             .is_ok();
-        let loaded = if draft_exists {
+        let (loaded, origin) = if draft_exists {
             let loaded = self.read_draft(&draft).await?;
             self.set_was_restored(true);
             self.set_modified(true);
-            loaded
+            (loaded, Origin::Draft)
         } else if let Some(file) = self.file() {
             match self.read_file(&file, charset).await {
-                Ok(loaded) => loaded,
+                Ok(loaded) => (loaded, Origin::File),
                 Err(error) if error.matches(gio::IOErrorEnum::NotFound) => {
                     // A file named on the command line that is not there
                     // yet: the document is its first text (upstream).
                     self.set_read_only(false);
-                    Loaded::default()
+                    (Loaded::default(), Origin::Nowhere)
                 }
                 Err(error) => return Err(error),
             }
         } else {
-            Loaded::default()
+            (Loaded::default(), Origin::Nowhere)
         };
         let start = self.start_iter();
         self.imp().quiet.set(true);
         self.select_range(&start, &start);
         self.imp().quiet.set(false);
-        if !draft_exists {
-            self.set_modified(self.is_draft() && self.char_count() > 0);
+        if origin != Origin::Draft {
+            self.set_modified(self.held_nowhere_else(origin));
         }
         let manager = sourceview5::LanguageManager::default();
         // The language is decided anew: none an earlier read set aside.
@@ -742,7 +783,13 @@ impl Document {
             _ => self.guess_language(loaded.content_type.as_deref()),
         }
         self.weigh();
-        Ok(loaded)
+        Ok((loaded, origin))
+    }
+
+    /// Whether the text a read of `origin` left is held nowhere else: it
+    /// came from nowhere (see [`Origin::Nowhere`]), and there is some.
+    fn held_nowhere_else(&self, origin: Origin) -> bool {
+        origin == Origin::Nowhere && self.char_count() > 0
     }
 
     /// Reads the document's file -- in `charset` where given, else through
@@ -1011,6 +1058,7 @@ impl Document {
         };
         if let Ok(file) = &written {
             self.set_was_restored(false);
+            self.set_remnant(false);
             self.set_externally_modified(false);
             if self.imp().changes.get() == changes {
                 self.imp().needs_draft.set(false);
@@ -1308,6 +1356,19 @@ impl Document {
     fn set_was_restored(&self, restored: bool) {
         if self.imp().was_restored.replace(restored) != restored {
             self.notify_was_restored();
+        }
+    }
+
+    /// Marks the document, not read yet, as the remnant its draft holds
+    /// (the session's list says so), which its read from the draft keeps.
+    pub(crate) fn mark_remnant(&self) {
+        self.set_remnant(true);
+    }
+
+    /// Sets whether the text is a remnant, told where it changes.
+    fn set_remnant(&self, remnant: bool) {
+        if self.imp().remnant.replace(remnant) != remnant {
+            self.notify_remnant();
         }
     }
 

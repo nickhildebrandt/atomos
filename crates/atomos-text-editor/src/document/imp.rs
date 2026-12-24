@@ -63,6 +63,10 @@ pub struct Document {
     /// Whether the file was changed by another program since it was read.
     #[property(get, explicit_notify)]
     pub(super) externally_modified: Cell<bool>,
+    /// Whether the text is only the part an earlier read in part took in,
+    /// the draft and the file gone since it: a read again found nothing.
+    #[property(get, explicit_notify)]
+    pub(super) remnant: Cell<bool>,
     /// Whether the last load failed, and why.
     #[property(name = "had-error", get = |imp: &Self| imp.failure.borrow().is_some(), type = bool)]
     pub(super) failure: RefCell<Option<glib::Error>>,
@@ -135,6 +139,7 @@ impl Default for Document {
             reads: Cell::new(0),
             was_restored: Cell::new(false),
             externally_modified: Cell::new(false),
+            remnant: Cell::new(false),
             failure: RefCell::new(None),
             suggest_admin: Cell::new(false),
             editing: Cell::new(false),
