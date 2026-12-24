@@ -28,7 +28,7 @@ use pulldown_cmark::LinkType;
 
 use super::{anchor, missing, read};
 use crate::syntax;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}8";
@@ -40,6 +40,7 @@ pub(crate) const RULE: Rule = Rule {
     // The links matched to the tree they name.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &[""],
     check,
     breakers: &[
