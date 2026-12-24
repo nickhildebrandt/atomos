@@ -70,7 +70,7 @@ use proc_macro2::{Delimiter, Ident, TokenStream, TokenTree};
 use syn::ext::IdentExt as _;
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 mod dependencies;
 mod lifted;
@@ -1133,6 +1133,7 @@ pub(crate) const RULE: Rule = Rule {
     // to the one table, and the table's grants to the code.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

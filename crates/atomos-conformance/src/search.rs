@@ -36,7 +36,7 @@ use atomos_xml::{Bounds, Element, Spaces};
 use syn::visit::{self, Visit};
 
 use crate::syntax::{self, is_production, is_test, within_crate};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id, its number in the desktop's rulebook.
 const ID: &str = "R23.4";
@@ -379,6 +379,12 @@ pub(crate) const RULE: Rule = Rule {
     // typed before a key acts, and no other code joins a search entry.
     class: Class::Construction,
     set: Set::Lint,
+    // A file's: each finding is a join in the Rust file or the interface
+    // definition it is about.
+    reach: Reach::File {
+        kinds: &["rs", "ui"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[
