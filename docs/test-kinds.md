@@ -80,6 +80,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-console-host | yes | yes | yes | yes |
 | atomos-activation | no -- its whole surface is public and held by `tests/`: names, paths, platform data and each request's form, and the call on a private bus by the desktop kit's `activation` test | yes | yes | no -- it reads nothing: a desktop file ID is the caller's, checked against the D-Bus Specification's name rules, which the property tests cover |
 | atomos-matching | yes | yes | yes | yes |
+| atomos-metrics | yes | no -- its reader and its server meet over a socket in its unit tests, and atomos-node's `sampled.rs` holds a provider read and shipped end to end against the test receiver | yes | yes |
 | atomos-search | yes | yes | yes | yes |
 | atomos-search-feed | yes | yes | yes | yes |
 | atomos-secret | yes | no -- each reader is a function of a stream or of a file, held by its unit tests on files of a directory of the test's own; the services that read through it hold it in theirs | yes | yes |

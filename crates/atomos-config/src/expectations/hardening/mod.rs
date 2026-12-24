@@ -266,6 +266,27 @@ pub const TELEMETRY_EXPOSURE: u32 = 20;
 /// room a systemd update moving a weight needs, as the other ceilings do.
 pub const K3S_AUTHORITIES_EXPOSURE: u32 = 14;
 
+/// The ceiling for `atomos-node-metrics`, the shipper of the machine's
+/// metrics (roadmap M7.2), in tenths: a unit of atomos's own, written
+/// through the unit module and so under its baseline -- the journal
+/// shipper's account, the internet, its state directory, and the
+/// providers' sockets in `/run/systemd/report` -- scoring 1.6 (systemd
+/// 257, `systemd-analyze security --offline`, 2026-12-23), held where the
+/// journal shipper is, whose confinement it shares but for the journal's
+/// group: 2.0 leaves the room a systemd update moving a weight needs.
+pub const TELEMETRY_METRICS_EXPOSURE: u32 = 20;
+
+/// The ceiling for each provider of metrics' service, an instance a
+/// connection to its socket (roadmap M7.2), in tenths: a unit of atomos's
+/// own, written through the unit module and so under its baseline -- its
+/// declared account, no network, no address family, of `/run` what it reads
+/// alone -- scoring 1.1 for the brake's, which runs as root (systemd 257,
+/// `systemd-analyze security --offline`, 2026-12-23, the instance
+/// `atomos-brake-metrics@0.service`; the sets', as the feeds' account, 0.8).
+/// 1.5 leaves the room a systemd update
+/// moving a weight needs, as the other ceilings do.
+pub const TELEMETRY_PROVIDER_EXPOSURE: u32 = 15;
+
 /// The ceiling for `atomos-feeds`, the fetcher of the DNS threat feeds
 /// (decision 0089), in tenths: a unit of atomos's own, written through the
 /// unit module and so under its baseline, scoring 1.6 -- its own account,
@@ -1551,6 +1572,9 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled("atomos-ingress-clients.service"),
     unprofiled("atomos-dyndns.service"),
     unprofiled("atomos-node-journal.service"),
+    unprofiled("atomos-node-metrics.service"),
+    unprofiled("atomos-brake-metrics@*.service"),
+    unprofiled("atomos-feeds-metrics@*.service"),
     unprofiled("atomos-lease-names.service"),
     unprofiled("atomos-kea@*.service"),
     unprofiled("atomos-reflect@*.service"),
@@ -2055,14 +2079,14 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     // And the fetcher of the threat feeds, where it fetches any; the
     // resolver's loader, where the resolver asks the internet (decision
     // 0089); and the firewall's, where its sets are filled (decision 0092).
-    if let Some(fetched) = crate::threats::fetched(config) {
+    if crate::threats::fetched(config).is_some() {
         daemons.push((ONCE[0].to_owned(), THREATS_EXPOSURE));
         if crate::threats::of(config).is_some() {
             daemons.push((ONCE[1].to_owned(), THREATS_LOADER_EXPOSURE));
         }
-        if !fetched.blocked.is_empty() || !fetched.countries.is_empty() {
-            daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
-        }
+    }
+    if crate::threats::fills_sets(config) {
+        daemons.push((ONCE[2].to_owned(), THREATS_SETS_EXPOSURE));
     }
     daemons.extend(ingress(config));
     // And the reflector's two instances, where anything is reflected (roadmap M5.68).
@@ -2080,13 +2104,7 @@ fn confined(config: &Config) -> Vec<(String, u32)> {
     if config.keeps_its_domain() {
         daemons.push((crate::schema::dyndns::UNIT.to_owned(), DYNDNS_EXPOSURE));
     }
-    // And the shipper of the journal, where it is shipped.
-    if config.ships_its_journal() {
-        daemons.push((
-            crate::schema::telemetry::UNIT.to_owned(),
-            TELEMETRY_EXPOSURE,
-        ));
-    }
+    daemons.extend(shipping(config));
     // And the grant of realtime scheduling and the session manager of the
     // person the session opens for, wherever a desktop opens a person's
     // session, as the desktop module lays them there.
@@ -2161,6 +2179,25 @@ fn radios(config: &Config) -> Vec<(String, u32)> {
     }
     if declared(Hardware::Bluetooth) {
         daemons.push((BLUETOOTH.to_owned(), BLUETOOTH_EXPOSURE));
+    }
+    daemons
+}
+
+/// The shipper of the journal, where it is shipped, and of the metrics of
+/// atomos's own programs, where one reports them, each with its ceiling.
+fn shipping(config: &Config) -> Vec<(String, u32)> {
+    let mut daemons = Vec::new();
+    if config.ships_its_journal() {
+        daemons.push((
+            crate::schema::telemetry::UNIT.to_owned(),
+            TELEMETRY_EXPOSURE,
+        ));
+        if !crate::schema::telemetry::providers(config).is_empty() {
+            daemons.push((
+                crate::schema::telemetry::METRICS_UNIT.to_owned(),
+                TELEMETRY_METRICS_EXPOSURE,
+            ));
+        }
     }
     daemons
 }
