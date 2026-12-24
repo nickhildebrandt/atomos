@@ -105,9 +105,7 @@ pub fn until_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
 /// As [`until`], saying `state` besides.
 #[track_caller]
 pub fn until_telling(what: &str, done: impl Fn() -> bool, state: impl Fn() -> String) {
-    if let Err(missed) = waited(Timeout::Answer, done) {
-        panic!("{what} {}; then {}", atomos_error::said(&missed), state());
-    }
+    told(what, waited(Timeout::Answer, done), state);
     settled();
 }
 
@@ -137,6 +135,16 @@ fn until_unsettled_within(what: &str, bound: Timeout, done: impl Fn() -> bool) {
 fn required(what: &str, waited: Result<(), Missed>) {
     if let Err(missed) = waited {
         panic!("{what} {}", atomos_error::said(&missed));
+    }
+}
+
+/// Nothing, where the wait held; else the test failing where it waited,
+/// saying `what` it waited for, how the wait missed it, and what `state`
+/// says of the moment it ended.
+#[track_caller]
+fn told(what: &str, waited: Result<(), Missed>, state: impl Fn() -> String) {
+    if let Err(missed) = waited {
+        panic!("{what} {}; then {}", atomos_error::said(&missed), state());
     }
 }
 
@@ -303,7 +311,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use gtk::glib;
 
-    use super::{Bound, Missed, Waited, held, ran_on, required, settled_on};
+    use super::{Bound, Missed, Waited, held, ran_on, required, settled_on, told};
 
     /// An idle on `context` that sets the flag it returns when it is
     /// dispatched.
@@ -499,6 +507,7 @@ mod tests {
             Err(Missed::Out(Timeout::Boot))
         );
         required("a state that held", Ok(()));
+        told("a state that held", Ok(()), String::new);
     }
 
     /// Error guessing, oracle the panic's words: a wait that missed fails
@@ -509,5 +518,20 @@ mod tests {
     #[should_panic(expected = "the window shown did not happen within 30s, Answer's bound")]
     fn a_missed_wait_fails_saying_what_it_waited_for() {
         required("the window shown", Err(Missed::Out(Timeout::Answer)));
+    }
+
+    /// Error guessing, oracle the panic's words: a wait that missed and
+    /// tells fails the test where it waited, saying what it waited for, how
+    /// it missed it, and the state it ended on.
+    /// Verifies: STD-TEST-12
+    #[test]
+    #[should_panic(
+        expected = "the toast shown did not happen within 30s, Answer's bound; then the work \
+                    still running"
+    )]
+    fn a_missed_wait_that_tells_fails_saying_the_state_it_ended_on() {
+        told("the toast shown", Err(Missed::Out(Timeout::Answer)), || {
+            "the work still running".to_owned()
+        });
     }
 }
