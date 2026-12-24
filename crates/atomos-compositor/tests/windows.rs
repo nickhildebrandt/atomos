@@ -13,17 +13,18 @@ mod common;
 use std::path::PathBuf;
 
 use atomos_compositor::desktop::{
-    ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, ShellChange, Side, Snap,
-    WindowNumber,
+    ANIMATION_US, Direction, MINIMUM_WORKSPACES, Mode, OutOfRange, SUSPEND_AFTER_US, ShellChange,
+    Side, Snap, Suspension, WindowNumber,
 };
+use atomos_compositor::time::now_us;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel::{ResizeEdge, WmCapabilities};
 use gtk::{gdk, glib, prelude::*};
 use proptest::prelude::*;
 use wayland_client::protocol::wl_seat::WlSeat;
 
-use common::desktop::{active, held};
-use common::world::{HEIGHT, WIDTH, Window, World, background};
+use common::desktop::{active, held, server_id};
+use common::world::{HEIGHT, Told, WIDTH, Window, World, background, states_of};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -410,6 +411,211 @@ fn super_h_minimises_alt_f4_closes_and_the_switcher_brings_a_minimised_window_ba
     world.until(|told| told.closed > closed, "the close");
 }
 
+/// `xdg_toplevel.state.activated`.
+const ACTIVATED: u32 = 4;
+
+/// `xdg_toplevel.state.suspended`.
+const SUSPENDED: u32 = 9;
+
+/// The states of the last toplevel configure `told` was told, activated
+/// among them.
+fn states_of_last(told: &Told) -> Vec<u32> {
+    told.toplevel
+        .last()
+        .map_or_else(Vec::new, |(_, _, states)| states_of(states))
+}
+
+/// A frame the window asked for as its three seconds ran out -- read, but
+/// no frame passed since -- is answered with the suspension too: its
+/// toolkit applies the configure only at the frame it draws.
+#[test]
+fn a_frame_asked_for_as_the_window_is_suspended_is_answered_with_it() {
+    let mut world = World::new(60_000);
+    let window = world.shown(100, 80, RED);
+    let id = server_id(&world, &window);
+    world.session.desktop_mut().minimise(&id);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|held| matches!(held.suspension, Suspension::Hidden { .. }))
+        },
+        "the window hidden",
+    );
+    let due = world
+        .session
+        .desktop()
+        .deadline()
+        .expect("the suspension due");
+    let left = due - now_us().expect("the clock");
+    std::thread::sleep(std::time::Duration::from_micros(
+        u64::try_from(left).unwrap_or(0),
+    ));
+    let handle = world.handle();
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.connection.flush().expect("the requests sent");
+    let now = now_us().expect("the clock");
+    world
+        .session
+        .dispatch_clients(now)
+        .expect("the clients read");
+    world.session.desktop_mut().advance(now);
+    assert_eq!(held(&world, &window).suspension, Suspension::Suspended);
+    let done = world.told.done.len();
+    world.until(
+        |told| told.done.len() > done,
+        "the callback answered with the suspension",
+    );
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
+}
+
+#[test]
+fn a_window_nobody_sees_is_suspended_after_mutter_s_delay_and_told_at_once_when_seen() {
+    let mut world = World::new(60_000);
+    let window = world.shown(100, 80, RED);
+    let id = server_id(&world, &window);
+    assert_eq!(held(&world, &window).suspension, Suspension::Active);
+    let configures = world.told.toplevel.len();
+    let hidden_at = std::time::Instant::now();
+    world.session.desktop_mut().minimise(&id);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|held| matches!(held.suspension, Suspension::Hidden { .. }))
+        },
+        "the window hidden",
+    );
+    // A frame it asks for while hidden waits.
+    let handle = world.handle();
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == 1,
+        "the frame callback held",
+    );
+    let done = world.told.done.len();
+    // Not told before Mutter's three seconds: a window passed over for a
+    // moment is not suspended and woken.
+    world.until(
+        |told| states_of_last(told).contains(&SUSPENDED),
+        "the window suspended",
+    );
+    // Told, its callback is answered, for its toolkit to apply the
+    // configure at the frame it draws.
+    world.until(
+        |told| told.done.len() > done,
+        "the callback answered with the suspension",
+    );
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
+    let after = hidden_at.elapsed();
+    assert!(
+        after.as_micros() >= u128::try_from(SUSPEND_AFTER_US).expect("a delay"),
+        "suspended after {after:?}"
+    );
+    let suspending = world.told.toplevel.len() - 1;
+    assert!(
+        world.told.toplevel[configures..suspending]
+            .iter()
+            .all(|(_, _, states)| !states_of(states).contains(&SUSPENDED)),
+        "told before its time"
+    );
+    assert_eq!(held(&world, &window).suspension, Suspension::Suspended);
+    // Shown again, it is told at the frame that shows it, its layout as it
+    // was: the same size, the same states but this one and the focus.
+    let (width, height, states) = world.told.toplevel[suspending].clone();
+    world.session.desktop_mut().activate(&id);
+    world.until(
+        |told| !states_of_last(told).contains(&SUSPENDED),
+        "the window told it is not suspended",
+    );
+    let (now_width, now_height, now_states) =
+        world.told.toplevel.last().cloned().expect("a configure");
+    assert_eq!((now_width, now_height), (width, height));
+    let layout = |states: &[u8]| -> Vec<u32> {
+        states_of(states)
+            .into_iter()
+            .filter(|state| ![ACTIVATED, SUSPENDED].contains(state))
+            .collect()
+    };
+    assert_eq!(layout(&now_states), layout(&states));
+    assert_eq!(held(&world, &window).suspension, Suspension::Active);
+    // Hidden for less than the delay, it is never told.
+    let told = world.told.toplevel.len();
+    world.session.desktop_mut().minimise(&id);
+    settled(&mut world);
+    world.session.desktop_mut().activate(&id);
+    settled(&mut world);
+    world.until_session(
+        |session| session.desktop().deadline().is_none(),
+        "no suspension pending",
+    );
+    assert!(
+        world.told.toplevel[told..]
+            .iter()
+            .all(|(_, _, states)| !states_of(states).contains(&SUSPENDED)),
+        "a window hidden for a moment was suspended"
+    );
+    assert_eq!(held(&world, &window).suspension, Suspension::Active);
+}
+
+/// A window whose client bound xdg-shell before `suspended` came is never
+/// held hidden: it could not be told it is suspended, and a configure that
+/// says nothing new would only have it draw once more for nobody.
+#[test]
+fn a_window_of_a_client_that_cannot_be_told_it_is_suspended_is_never_hidden() {
+    let mut world = World::new(60_000);
+    let window = world.window_bound_at(5);
+    world.show(&window.surface, 100, 80, RED);
+    let id = server_id(&world, &window);
+    world.session.desktop_mut().minimise(&id);
+    settled(&mut world);
+    assert!(!world.session.desktop().is_exposed(&id));
+    assert_eq!(held(&world, &window).suspension, Suspension::Active);
+    assert_eq!(world.session.desktop().deadline(), None);
+}
+
+#[test]
+fn a_window_on_a_workspace_not_shown_is_hidden_and_a_window_unmapped_starts_anew() {
+    let mut world = World::new(60_000);
+    let _staying = world.shown(60, 40, GREEN);
+    let window = world.shown(100, 80, RED);
+    let id = server_id(&world, &window);
+    // Carried to the second workspace, which shows it, and left there.
+    world.session.desktop_mut().carry_to_workspace(&id, 1);
+    world.session.desktop_mut().show_workspace(0);
+    assert_eq!(held(&world, &window).workspace, 1);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|held| matches!(held.suspension, Suspension::Hidden { .. }))
+        },
+        "the window on the other workspace hidden",
+    );
+    // Its client takes its buffer away: it is not shown, and starts anew.
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .windows()
+                .iter()
+                .any(|held| held.location.is_none() && held.suspension == Suspension::Active)
+        },
+        "the window unmapped and active",
+    );
+    assert_eq!(world.session.desktop().deadline(), None);
+}
+
 #[test]
 fn workspaces_are_made_and_dropped_as_gnome_makes_them() {
     let (mut world, _seat) = with_seat();
@@ -635,12 +841,6 @@ fn the_shell_is_told_the_windows_the_focus_and_the_workspaces_and_is_obeyed() {
         changes.contains(&ShellChange::WindowClosed(WindowNumber(2))),
         "{changes:?}"
     );
-}
-
-/// The server's id of the surface of the window of `window`.
-fn server_id(world: &World, window: &Window) -> wayland_server::backend::ObjectId {
-    use wayland_server::Resource as _;
-    held(world, window).toplevel.wl_surface().id()
 }
 
 /// The client destroys the window of `window`; waits until it is gone.
@@ -1469,7 +1669,6 @@ fn passage_alone(
     end: f64,
     pointed: Option<&wayland_server::backend::ObjectId>,
 ) -> Vec<Frame> {
-    use atomos_compositor::time::now_us;
     let start = std::time::Instant::now();
     let mut drawn = Vec::new();
     let mut last = world.session.desktop().overview_progress();

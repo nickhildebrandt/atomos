@@ -5,11 +5,15 @@
 
 mod common;
 
+use atomos_compositor::desktop::{HELD_CALLBACKS, Suspension};
 use atomos_compositor::scene::Painted;
 use atomos_compositor::session::Screen as _;
-use atomos_compositor::time::{callback_time, now_us};
+use atomos_compositor::time::now_us;
+use atomos_wayland::compositor::COMPOSITOR_VERSION;
+use wayland_client::protocol::wl_compositor;
 
-use common::world::{HEIGHT, WIDTH, World, background, near};
+use common::desktop::{held, server_id};
+use common::world::{HEIGHT, WIDTH, World, background, drawn, frames, location, near, passed};
 
 #[test]
 fn a_window_is_configured_with_the_output_as_its_bounds() {
@@ -310,6 +314,128 @@ fn one_pixel_changed_on_a_full_hd_screen_repaints_that_pixel_alone() {
 }
 
 #[test]
+fn a_window_covered_whole_draws_no_frame_and_its_callback_waits_until_it_is_seen() {
+    // The damage bench of a covered window (rules R22.29): beneath a
+    // window of a format with alpha that says all of it is opaque, as
+    // GTK's windows say their body, a window that draws changes no pixel,
+    // so no frame is drawn, and its frame callback waits -- it would draw
+    // again for nobody -- until a frame shows it.
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let beneath = world.shown(50, 50, 0xff00_00ff);
+    let cover = world.window();
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
+    let region = compositor.create_region(&handle, ());
+    let (width, height) = (
+        i32::try_from(WIDTH).expect("a width"),
+        i32::try_from(HEIGHT).expect("a height"),
+    );
+    region.add(0, 0, width, height);
+    cover.surface.set_opaque_region(Some(&region));
+    world.show(&cover.surface, width, height, 0xff00_ff00);
+    assert_eq!(location(&world, &cover), Some((0, 0)));
+    let drawn = world.session.statistics().drawn();
+    let answered = world.told.done.len();
+    let second = world.buffer(50, 50, 0xffff_0000);
+    beneath.surface.attach(Some(&second), 0, 0);
+    beneath.surface.damage_buffer(0, 0, 1, 1);
+    let _frame = beneath.surface.frame(&handle, ());
+    beneath.surface.commit();
+    let unchanged = world.session.statistics().unchanged();
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == 1,
+        "the covered window's callback held",
+    );
+    // The frame its commit asked for found nothing changed: not drawn, and
+    // not answering it.
+    assert!(world.session.statistics().unchanged() > unchanged);
+    assert_eq!(world.session.statistics().drawn(), drawn);
+    assert_eq!(world.told.done.len(), answered);
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
+    assert!(matches!(
+        held(&world, &beneath).suspension,
+        Suspension::Hidden { .. }
+    ));
+    assert!(
+        !world
+            .session
+            .desktop()
+            .is_exposed(&server_id(&world, &beneath))
+    );
+    // The cover minimised: the frame that shows the window beneath, its
+    // new pixel among it, answers the callback.
+    let cover_id = server_id(&world, &cover);
+    world.session.desktop_mut().minimise(&cover_id);
+    world.until(
+        |told| told.done.len() > answered,
+        "the callback answered once seen",
+    );
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
+    assert!(
+        world
+            .session
+            .desktop()
+            .is_exposed(&server_id(&world, &beneath))
+    );
+    assert_eq!(held(&world, &beneath).suspension, Suspension::Active);
+    assert!(world.session.statistics().drawn() > drawn);
+    assert!(
+        near(world.pixel(135, 95), [0xff, 0, 0, 0xff]),
+        "{:?}",
+        world.pixel(135, 95)
+    );
+}
+
+#[test]
+fn a_surface_s_opaque_region_is_held_to_it_and_built_in_its_order() {
+    // Added, then a hole taken out, then a part of the hole added back:
+    // the window beneath shows through what is left of the hole alone, and
+    // a callback of it is answered while it does.
+    let mut world = World::new(60_000);
+    let handle = world.handle();
+    let beneath = world.shown(50, 50, 0xff00_00ff);
+    let cover = world.window();
+    let compositor: wl_compositor::WlCompositor = world.bind("wl_compositor", COMPOSITOR_VERSION);
+    let region = compositor.create_region(&handle, ());
+    let (width, height) = (
+        i32::try_from(WIDTH).expect("a width"),
+        i32::try_from(HEIGHT).expect("a height"),
+    );
+    // Beyond the surface too: held to it.
+    region.add(-10, -10, width + 20, height + 20);
+    region.subtract(130, 90, 20, 20);
+    region.add(130, 90, 20, 19);
+    cover.surface.set_opaque_region(Some(&region));
+    world.show(&cover.surface, width, height, 0xff00_ff00);
+    let answered = world.told.done.len();
+    drawn(&mut world, &beneath.surface);
+    assert!(world.told.done.len() > answered);
+    assert!(
+        world
+            .session
+            .desktop()
+            .is_exposed(&server_id(&world, &beneath))
+    );
+    // The row left closed too: hidden whole.
+    region.add(130, 109, 20, 1);
+    cover.surface.set_opaque_region(Some(&region));
+    cover.surface.commit();
+    let _frame = beneath.surface.frame(&handle, ());
+    beneath.surface.commit();
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == 1,
+        "the callback held once the hole is closed",
+    );
+    // Taken away, the region hides nothing: the cover's alpha is its own.
+    cover.surface.set_opaque_region(None);
+    cover.surface.commit();
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == 0,
+        "the callback answered once the region is gone",
+    );
+}
+
+#[test]
 fn a_headless_screen_told_to_draw_whole_repaints_every_pixel() {
     let mut world = World::new(60_000);
     let handle = world.handle();
@@ -434,9 +560,9 @@ fn a_buffer_removed_before_it_is_read_is_released_unread() {
     window.surface.damage_buffer(0, 0, 60, 60);
     window.surface.commit();
     window.surface.attach(None, 0, 0);
-    let _frame = window.surface.frame(&handle, ());
-    window.surface.commit();
-    world.until(|told| told.done.len() == 2, "the unmapped frame");
+    passed(&mut world, &window.surface);
+    // Unmapped, nobody sees it: its callback waits.
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     assert_eq!(world.told.released, 2);
     assert!(world.session.desktop().windows()[0].location.is_none());
     assert!(
@@ -604,9 +730,7 @@ fn a_surface_without_pixels_destroyed_takes_its_subsurfaces_pixels_with_it() {
     // loses it and the leaf, and nothing else says so.
     middle.destroy();
     world.until(|_| true, "the destruction read");
-    let _frame = other.surface.frame(&handle, ());
-    other.surface.commit();
-    world.until(|told| told.done.len() == 2, "the frame without them");
+    passed(&mut world, &other.surface);
     drop(middle_subsurface);
     assert!(
         near(world.pixel(125, 85), [0, 0, 0, 0xff]),
@@ -683,15 +807,14 @@ fn a_subsurface_moved_or_destroyed_is_drawn_where_it_is() {
 #[test]
 fn a_buffer_of_a_surface_no_frame_shows_is_neither_read_nor_released() {
     let mut world = World::new(60_000);
-    let handle = world.handle();
     let bare = world.bare();
     let buffer = world.buffer(64, 64, 0xff00_ff00);
     bare.attach(Some(&buffer), 0, 0);
     bare.damage_buffer(0, 0, 64, 64);
-    let _frame = bare.frame(&handle, ());
-    bare.commit();
-    world.until(|told| told.done.len() == 1, "a frame");
+    passed(&mut world, &bare);
     world.until(|_| true, "anything more");
+    // Shown nowhere, nobody sees it: its callback waits.
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     assert_eq!(world.told.released, 0, "kept, never read");
     let said = world.session.take_said();
     assert!(said.is_empty(), "{said:?}");
@@ -703,14 +826,11 @@ fn a_buffer_of_a_surface_no_frame_shows_is_neither_read_nor_released() {
 #[test]
 fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
     let mut world = World::new(60_000);
-    let handle = world.handle();
     let window = world.window();
     let padded = world.strided(4, 4, 4 * 4 + 4096 + 4, 0xffff_ffff);
     window.surface.attach(Some(&padded), 0, 0);
     window.surface.damage_buffer(0, 0, 4, 4);
-    let _frame = window.surface.frame(&handle, ());
-    window.surface.commit();
-    world.until(|told| told.done.len() == 1, "the refused frame");
+    passed(&mut world, &window.surface);
     let said = world.session.take_said();
     assert_eq!(
         said,
@@ -726,9 +846,9 @@ fn rows_padded_past_a_page_or_textures_past_the_budget_are_refused_unread() {
     let (huge, _file) = world.shrinkable(16_384, 16_384);
     window.surface.attach(Some(&huge), 0, 0);
     window.surface.damage_buffer(0, 0, 16_384, 16_384);
-    let _frame = window.surface.frame(&handle, ());
-    window.surface.commit();
-    world.until(|told| told.done.len() == 2, "the second refused frame");
+    passed(&mut world, &window.surface);
+    // Its pixels never shown, nobody sees it: both callbacks wait.
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 2);
     let said = world.session.take_said();
     assert_eq!(said.len(), 1, "{said:?}");
     assert!(
@@ -790,9 +910,8 @@ fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
     let serial = world.told.configure.take().expect("a serial");
     window.xdg_surface.ack_configure(serial);
     window.surface.attach(None, 0, 0);
-    let _frame = window.surface.frame(&handle, ());
-    window.surface.commit();
-    world.until(|told| told.done.len() == 2, "the unmapped frame");
+    passed(&mut world, &window.surface);
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     assert!(
         near(world.pixel(5, 5), background()),
         "{:?}",
@@ -817,7 +936,9 @@ fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
     window.surface.damage_buffer(0, 0, 320, 240);
     let _frame = window.surface.frame(&handle, ());
     window.surface.commit();
+    // The frame that shows it answers the callback that waited too.
     world.until(|told| told.done.len() == 3, "the window mapped again");
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
     assert!(world.session.desktop().windows()[0].location.is_some());
     assert!(
         near(world.pixel(5, 5), [0xab, 0xcd, 0xef, 0xff]),
@@ -827,29 +948,59 @@ fn a_window_without_a_buffer_is_unmapped_and_shown_again_when_it_maps() {
 }
 
 #[test]
-fn frame_callbacks_past_the_bound_are_answered_at_once() {
+fn frame_callbacks_past_the_bound_are_answered_at_the_next_frame() {
     let mut world = World::new(60_000);
     let handle = world.handle();
     let window = world.window();
     // 65 commits of 64 callbacks each before a frame: 4,160, of which the
-    // 64 past the bound are answered at once, with the time they are.
-    let asked = callback_time(now_us().expect("the clock"));
+    // 64 past the bound are answered at the next frame, whatever it shows
+    // -- never at once, which would let a client paced by its callbacks
+    // draw as fast as it can.
     for _ in 0..65 {
         for _ in 0..64 {
             let _frame = window.surface.frame(&handle, ());
         }
         window.surface.commit();
     }
-    world.until(|told| told.done.len() >= 64, "the callbacks past the bound");
-    let answered = callback_time(now_us().expect("the clock"));
-    assert!(
-        world.told.done[..64]
-            .iter()
-            .all(|time| time.wrapping_sub(asked) <= answered.wrapping_sub(asked)),
-        "{:?} not within {asked}..={answered}",
-        &world.told.done[..64]
+    // Every request read, and every answer sent, without a frame.
+    for _ in 0..50 {
+        let _flushed = world.connection.flush();
+        world
+            .session
+            .dispatch_clients(now_us().expect("the clock"))
+            .expect("the clients read");
+        if let Some(guard) = world.connection.prepare_read() {
+            let _read = guard.read();
+        }
+        world
+            .queue
+            .dispatch_pending(&mut world.told)
+            .expect("the events");
+        std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    assert!(world.told.done.is_empty(), "{}", world.told.done.len());
+    let before = frames(&world.session);
+    world.until(|told| told.done.len() == 64, "the callbacks past the bound");
+    assert!(frames(&world.session) > before);
+    // The window not shown, its callbacks wait for a frame that shows it,
+    // and count against the bound while they do: one more is answered at
+    // the next frame.
+    world.until_session(
+        |session| session.desktop().unexposed_callbacks() == HELD_CALLBACKS,
+        "the callbacks held",
     );
-    world.until(|told| told.done.len() == 65 * 64, "every callback");
+    let _frame = window.surface.frame(&handle, ());
+    window.surface.commit();
+    world.until(|told| told.done.len() == 65, "the callback past the bound");
+    // Shown, every one is answered: the callback of the commit that shows
+    // it, still past the bound, and those that waited, at the frame that
+    // shows it.
+    world.show(&window.surface, 20, 20, 0xff00_00ff);
+    world.until(
+        |told| told.done.len() == 65 * 64 + 2,
+        "the callbacks that waited",
+    );
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 0);
 }
 
 #[test]

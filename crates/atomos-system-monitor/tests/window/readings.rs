@@ -6,6 +6,7 @@
 //! systems unreadable, processes the list cannot hold, and the sampler.
 
 use std::sync::PoisonError;
+use std::time::{Duration, Instant};
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
@@ -30,6 +31,10 @@ pub(crate) fn readings_tests() -> Vec<Test> {
         Test::new("a_refresh_asked_while_reading_follows_it", queued),
         Test::new("each_reading_keeps_its_own_interval", timed),
         Test::new("a_changed_interval_restarts_its_timer", interval_changed),
+        Test::new(
+            "the_readings_pause_while_the_window_is_suspended_and_catch_up_on_its_return",
+            suspended,
+        ),
         Test::new("the_columns_shown_ask_for_their_files", extras),
         Test::new("a_busy_monitor_reads_its_table_less_often", smoothed),
         Test::new("a_sample_too_soon_adds_no_graph_point", too_soon),
@@ -152,6 +157,75 @@ fn interval_changed() {
         .set_int(keys::DISKS_INTERVAL, 2000)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     window.destroy();
+}
+
+/// Runs the main context for `long`, as a person leaves a window alone.
+fn left_alone(long: Duration) {
+    let until = Instant::now() + long;
+    let context = glib::MainContext::default();
+    while Instant::now() < until {
+        context.iteration(false);
+        std::thread::sleep(Duration::from_millis(5));
+    }
+}
+
+/// Suspended, the window reads nothing and draws nothing new -- its
+/// timers stopped, an interval changed meanwhile starting none -- and back,
+/// it reads everything at once and goes on at its intervals. The
+/// compositor's word is followed: not suspended, it reads on; a window
+/// started while suspended reads once it is back.
+fn suspended() {
+    let settings = fresh_settings();
+    settings
+        .set_int(keys::GRAPH_UPDATE_INTERVAL, 500)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let window = Window::new(&registered(), &settings, Some(Box::new(Scripted::new())));
+    window.present();
+    window.start();
+    until("the graphs read twice", || processor_points(&window) >= 2);
+    // The compositor says the window is not suspended: it reads on.
+    window.notify("suspended");
+    assert!(!window.is_paused());
+    window.suspension_changed(true);
+    assert!(window.is_paused());
+    until("the reading under way is shown", || !window.is_reading());
+    let points = processor_points(&window);
+    settings
+        .set_int(keys::GRAPH_UPDATE_INTERVAL, 600)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    left_alone(Duration::from_millis(1500));
+    assert!(!window.is_reading(), "a reading while suspended");
+    assert_eq!(
+        processor_points(&window),
+        points,
+        "a point drawn while suspended"
+    );
+    window.suspension_changed(false);
+    assert!(!window.is_paused());
+    assert!(window.is_reading(), "no reading at the return");
+    until("the graphs read at their interval again", || {
+        processor_points(&window) >= points + 3
+    });
+    // Suspended twice over, or back when it was never paused: nothing
+    // more to do.
+    window.suspension_changed(true);
+    window.suspension_changed(true);
+    assert!(window.is_paused());
+    window.destroy();
+    let later = Window::new(
+        &registered(),
+        &fresh_settings(),
+        Some(Box::new(Scripted::new())),
+    );
+    later.present();
+    later.suspension_changed(true);
+    later.start();
+    assert!(later.is_paused());
+    assert!(!later.is_reading(), "a window started suspended read");
+    later.suspension_changed(false);
+    assert!(later.is_reading());
+    until("the first reading is shown", || !later.is_reading());
+    later.destroy();
 }
 
 /// A reading asks for the files beyond those every table reads only where

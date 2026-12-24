@@ -32,7 +32,7 @@ use wayland_client::protocol::{wl_buffer, wl_registry};
 use wayland_client::{Connection, Dispatch, EventQueue, QueueHandle};
 
 use common::keyboard::us;
-use common::world::{HEIGHT, WIDTH, Window, World, near};
+use common::world::{HEIGHT, WIDTH, Window, World, frames, near};
 
 /// `DRM_FORMAT_ARGB8888`.
 const AR24: u32 = u32::from_le_bytes(*b"AR24");
@@ -498,10 +498,13 @@ fn a_buffer_destroyed_before_a_frame_showed_it_is_said_and_the_window_stays() {
     let window = world.window();
     window.surface.attach(Some(&buffer), 0, 0);
     window.surface.damage_buffer(0, 0, SIDE, SIDE);
+    let since = frames(&world.session);
     let _frame = window.surface.frame(&world.handle(), ());
     window.surface.commit();
     buffer.destroy();
-    world.until(|told| !told.done.is_empty(), "the frame drawn");
+    world.until_session(|session| frames(session) > since, "the frame passed");
+    // Nothing of it shown, nobody sees it: its callback waits.
+    assert_eq!(world.session.desktop().unexposed_callbacks(), 1);
     pump(&mut world, &mut queue, &mut shared);
     let said = world.session.take_said();
     assert_eq!(

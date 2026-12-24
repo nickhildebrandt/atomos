@@ -455,6 +455,23 @@ impl<S: Screen> World<S> {
         self.until(|told| told.done.len() > frames, "the frame drawn");
     }
 
+    /// `surface` given a buffer of `width` x `height`, every pixel
+    /// `pixel`, committed, and a frame passed after it: drawn or found
+    /// unchanged, whether or not a person sees `surface` -- a frame answers
+    /// only the callbacks of a surface seen (rules R22.29).
+    pub(crate) fn committed(
+        &mut self,
+        surface: &wl_surface::WlSurface,
+        width: i32,
+        height: i32,
+        pixel: u32,
+    ) {
+        let buffer = self.buffer(width, height, pixel);
+        surface.attach(Some(&buffer), 0, 0);
+        surface.damage_buffer(0, 0, width, height);
+        passed(self, surface);
+    }
+
     /// The bound global of `interface` at `version`.
     pub(crate) fn bind<I>(&self, interface: &str, version: u32) -> I
     where
@@ -514,9 +531,15 @@ impl<S: Screen> World<S> {
 
     /// A toplevel window, configured and acknowledged, without a buffer.
     pub(crate) fn window(&mut self) -> Window {
+        self.window_bound_at(6)
+    }
+
+    /// A toplevel window, configured and acknowledged, without a buffer,
+    /// of `xdg_wm_base` bound at `version`.
+    pub(crate) fn window_bound_at(&mut self, version: u32) -> Window {
         let compositor: wl_compositor::WlCompositor =
             self.bind("wl_compositor", COMPOSITOR_VERSION);
-        let wm_base: xdg_wm_base::XdgWmBase = self.bind("xdg_wm_base", 6);
+        let wm_base: xdg_wm_base::XdgWmBase = self.bind("xdg_wm_base", version);
         let handle = self.handle();
         let surface = compositor.create_surface(&handle, ());
         let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
@@ -693,6 +716,22 @@ pub(crate) fn drawn<S: Screen>(world: &mut World<S>, surface: &wl_surface::WlSur
     let _frame = surface.frame(&world.handle(), ());
     surface.commit();
     world.until(|told| told.done.len() > frames, "a frame drawn");
+}
+
+/// The frames the session drew or found unchanged so far, on every head:
+/// what grows once a frame passed, whether or not it answered a callback.
+pub(crate) fn frames<S: Screen>(session: &Session<S>) -> u64 {
+    session.statistics().drawn() + session.statistics().unchanged()
+}
+
+/// Waits for a frame after everything so far, asked for by a frame
+/// callback of `surface` and its commit: drawn or found unchanged, whether
+/// or not a person sees `surface` and the frame answers it.
+pub(crate) fn passed<S: Screen>(world: &mut World<S>, surface: &wl_surface::WlSurface) {
+    let since = frames(&world.session);
+    let _frame = surface.frame(&world.handle(), ());
+    surface.commit();
+    world.until_session(|session| frames(session) > since, "a frame passed");
 }
 
 /// The place of the window of `window`.

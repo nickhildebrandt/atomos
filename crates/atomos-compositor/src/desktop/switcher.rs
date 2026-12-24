@@ -268,10 +268,9 @@ impl Desktop {
             .is_some_and(|popup| popup.revealed)
     }
 
-    /// When the desktop next has something to do of its own, in
-    /// microseconds: the switcher's popup to show, or its windows.
-    #[must_use]
-    pub fn deadline(&self) -> Option<i64> {
+    /// When the switcher next has something to do, in microseconds: its
+    /// popup to show, or its windows.
+    pub(super) fn switcher_deadline(&self) -> Option<i64> {
         let popup = self
             .management
             .switcher
@@ -281,9 +280,9 @@ impl Desktop {
         reveal.into_iter().chain(popup.thumbnails_us).min()
     }
 
-    /// Does what is due at `now_us`: the switcher's list shows, and the
-    /// shell is told of it; the chosen application's windows show.
-    pub fn advance(&mut self, now_us: i64) {
+    /// Does what of the switcher is due at `now_us`: its list shows, and
+    /// the shell is told of it; the chosen application's windows show.
+    pub(super) fn advance_switcher(&mut self, now_us: i64) {
         if self
             .management
             .switcher

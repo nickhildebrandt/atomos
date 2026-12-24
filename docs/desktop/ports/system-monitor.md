@@ -400,6 +400,16 @@ dropped dialogs leave the catalogues with them.
 
 - **F9** The graphs keep their histories while another page is shown, so
   switching pages leaves no gap (#372); only their drawing waits.
+- **F9a** While the compositor says the window is suspended -- nobody has
+  seen it for three seconds: minimised, on another workspace or covered
+  whole -- every reading pauses and nothing is drawn; back, everything is
+  read at once and the timers start again, as upstream's
+  `cb_main_window_suspended` freezes and thaws the page shown. Every
+  reading pauses here, since every one runs whichever page is shown (F9);
+  the graphs' first point after the pause is the machine's average over
+  it. On the test laptop, the idle desktop's System Monitor took 90 ticks
+  of processor time and 217 ms of render engine a minute before
+  (laptopheat, 2026-12-23).
 - **F10** The rates are computed by the time between two looks as the
   kernel's own uptime says it, not by the interval a timer was asked for:
   a late timer does not inflate the rate (#193, #225).

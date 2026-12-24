@@ -15,7 +15,7 @@ use atomos_graphics::{Colour, Rect, Size};
 use atomos_wayland::geometry::{Logical, Point, Rectangle};
 
 use crate::desktop::{Desktop, Drawn};
-use crate::scene::{Content, Element};
+use crate::scene::{Content, Element, Opaque};
 
 /// What shows where no window is, until the shell draws a background:
 /// `#241f31`, the darkest colour of GNOME's default background
@@ -46,29 +46,37 @@ pub fn elements(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<
 /// takes ([`crate::capture`]).
 #[must_use]
 pub fn windows(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Vec<Element<'_>> {
-    let whole = Rect::of(size);
-    let origin = area.location;
     desktop
         .visible(area)
-        .map(|drawn| match drawn {
-            Drawn::Texture {
-                texture,
-                source,
-                place,
-                shown,
-                alpha,
-            } => Element {
-                content: Content::Texture { texture, source },
-                destination: rect(place, origin),
-                clip: rect(shown, origin),
-                alpha,
-            },
-            Drawn::Fill {
-                rect: place,
-                colour,
-            } => fill(rect(place, origin), colour, whole),
-        })
+        .map(|drawn| element(&drawn, size, area.location))
         .collect()
+}
+
+/// `drawn`, of the logical space, as the element of the output of `size`
+/// whose top left corner is `origin`.
+#[must_use]
+pub fn element<'a>(drawn: &Drawn<'a>, size: Size, origin: Point<Logical>) -> Element<'a> {
+    match *drawn {
+        Drawn::Texture {
+            texture,
+            source,
+            place,
+            shown,
+            alpha,
+            opaque,
+            ..
+        } => Element {
+            content: Content::Texture { texture, source },
+            destination: rect(place, origin),
+            clip: rect(shown, origin),
+            alpha,
+            opaque,
+        },
+        Drawn::Fill {
+            rect: place,
+            colour,
+        } => fill(rect(place, origin), colour, Rect::of(size)),
+    }
 }
 
 /// The element of the pointer's image of `desktop`, where it shows one, on
@@ -84,6 +92,7 @@ pub fn cursor(desktop: &Desktop, size: Size, area: Rectangle<Logical>) -> Option
         destination: rect(place, area.location),
         clip: Rect::of(size),
         alpha: 1.0,
+        opaque: Opaque::NONE,
     })
 }
 
@@ -94,6 +103,7 @@ const fn fill<'a>(destination: Rect, colour: Colour, clip: Rect) -> Element<'a> 
         destination,
         clip,
         alpha: 1.0,
+        opaque: Opaque::NONE,
     }
 }
 

@@ -1221,3 +1221,177 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     );
     assert!(!method.has_ended());
 }
+
+// --- a window nobody sees draws nothing ------------------------------------
+
+/// The client of the covered test: a window that draws at every frame its
+/// clock gives, saying `tick N` at each, then -- once it ticked ten times --
+/// a second window over the whole screen, of one opaque colour, as GTK
+/// says its opaque body (`wl_surface.set_opaque_region`); it says
+/// `suspended BOOL` at each change of the first window's suspension.
+fn covered_client() {
+    gtk::init().expect("GTK on the compositor's display");
+    let provider = gtk::CssProvider::new();
+    provider.load_from_string("window { background: #c01c28; }");
+    gtk::style_context_add_provider_for_display(
+        &gtk::gdk::Display::default().expect("a display"),
+        &provider,
+        gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
+    );
+    let animated = gtk::Window::builder()
+        .title("animated")
+        .default_width(200)
+        .default_height(120)
+        .decorated(false)
+        .build();
+    let cover = gtk::Window::builder()
+        .title("cover")
+        .decorated(false)
+        .build();
+    let ticks = Cell::new(0_u32);
+    animated.add_tick_callback(move |window, _clock| {
+        ticks.set(ticks.get() + 1);
+        println!("tick {}", ticks.get());
+        window.queue_draw();
+        if ticks.get() == 10 {
+            cover.fullscreen();
+            cover.present();
+        }
+        gtk::glib::ControlFlow::Continue
+    });
+    animated.connect_suspended_notify(|window| {
+        println!("suspended {}", window.is_suspended());
+    });
+    animated.present();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+/// The ticks the covered test's client said, the highest.
+fn ticks(lines: &[String]) -> u32 {
+    lines
+        .iter()
+        .filter_map(|line| line.strip_prefix("tick "))
+        .filter_map(|count| count.parse().ok())
+        .max()
+        .unwrap_or(0)
+}
+
+/// The surface of the window titled `title`, where there is one.
+fn titled(session: &Session<Headless>, title: &str) -> Option<wayland_server::backend::ObjectId> {
+    use wayland_server::Resource as _;
+    session
+        .desktop()
+        .windows()
+        .iter()
+        .find(|window| {
+            window.location.is_some() && window.toplevel.title().as_deref() == Some(title)
+        })
+        .map(|window| window.toplevel.wl_surface().id())
+}
+
+#[test]
+fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered() {
+    if std::env::var_os(CLIENT).is_some() {
+        covered_client();
+        return;
+    }
+    let (runtime, listener) = listening();
+    let mut session = small_session(us());
+    let mut child = client_started(
+        &runtime,
+        "a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered",
+    );
+    let (heard, reader) = lines_of(&mut child);
+    let mut lines = Vec::new();
+    // The cover shows, and the animated window, beneath it, is seen no
+    // more: its frame callback waits.
+    let hidden = |session: &Session<Headless>| {
+        titled(session, "animated").is_some_and(|animated| {
+            titled(session, "cover").is_some()
+                && !session.desktop().is_exposed(&animated)
+                && session.desktop().unexposed_callbacks() > 0
+        })
+    };
+    let start = Instant::now();
+    while !hidden(&session) && start.elapsed() < PATIENCE {
+        turn(&mut session, &listener);
+        lines.extend(heard.try_iter());
+        thread::sleep(Duration::from_millis(2));
+    }
+    let covered = hidden(&session);
+    // Left alone for a second, it draws not a frame more: its ticks are
+    // counted once the lines its last frame said have come.
+    let alone = |session: &mut Session<Headless>, lines: &mut Vec<String>, long| {
+        let start = Instant::now();
+        while covered && start.elapsed() < long {
+            turn(session, &listener);
+            lines.extend(heard.try_iter());
+            thread::sleep(Duration::from_millis(2));
+        }
+        ticks(lines)
+    };
+    let hidden_at = alone(&mut session, &mut lines, Duration::from_millis(250));
+    let still = alone(&mut session, &mut lines, Duration::from_secs(1));
+    // After Mutter's three seconds, it is told it is suspended.
+    let mut state = None;
+    let start = Instant::now();
+    while covered
+        && start.elapsed() < PATIENCE
+        && !lines.iter().any(|line| line == "suspended true")
+    {
+        turn(&mut session, &listener);
+        lines.extend(heard.try_iter());
+        thread::sleep(Duration::from_millis(2));
+        state = session
+            .desktop()
+            .windows()
+            .iter()
+            .find(|window| window.toplevel.title().as_deref() == Some("animated"))
+            .map(|window| {
+                (
+                    window.suspension,
+                    window.toplevel.acknowledged().map(|told| told.states),
+                    session.desktop().unexposed_callbacks(),
+                )
+            });
+    }
+    let suspended = lines.iter().any(|line| line == "suspended true");
+    // Told, it was let draw the one frame it applies the configure at, and
+    // then draws nothing more.
+    let quiet = alone(&mut session, &mut lines, Duration::from_millis(250));
+    let rested = alone(&mut session, &mut lines, Duration::from_secs(1));
+    // The cover minimised: the window is seen, told it is not suspended,
+    // and draws again.
+    if let Some(cover) = titled(&session, "cover") {
+        session.desktop_mut().minimise(&cover);
+    }
+    let woken = suspended
+        && turned_until(&mut session, &listener, &heard, &mut lines, |lines| {
+            lines.iter().any(|line| line == "suspended false") && ticks(lines) > quiet + 5
+        });
+    let _killed = child.kill();
+    let status = child.wait();
+    let _joined = reader.join();
+    let mut errors = String::new();
+    if let Some(mut stderr) = child.stderr.take() {
+        let _read = stderr.read_to_string(&mut errors);
+    }
+    assert!(
+        covered
+            && still == hidden_at
+            && quiet <= hidden_at + 1
+            && rested == quiet
+            && suspended
+            && woken,
+        "covered {covered} at tick {hidden_at}, {still} a second later, {quiet} once suspended, \
+         {rested} a second after,
+         suspended {suspended} (the desktop's word {state:?}), woken {woken}; the client ended {status:?}, said {:?} and:\n{errors}",
+        lines
+            .iter()
+            .filter(|line| !line.starts_with("tick "))
+            .collect::<Vec<_>>()
+    );
+}

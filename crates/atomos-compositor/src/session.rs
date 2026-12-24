@@ -1220,6 +1220,7 @@ impl<S: Screen> Session<S> {
     ///
     /// When the screen fails to draw.
     pub fn advance(&mut self, now_us: i64) -> Result<(), Error> {
+        self.follow_darkness(now_us);
         self.desktop.advance(now_us);
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
@@ -1268,8 +1269,21 @@ impl<S: Screen> Session<S> {
             self.serve_components(started);
         }
         self.blank_when_due(now_us);
+        self.follow_darkness(now_us);
         self.flush();
         Ok(())
+    }
+
+    /// What a person can see follows the screen: every monitor blanked,
+    /// or the session away from the front, hides every surface; lit, what
+    /// was seen is seen again before the first frame
+    /// ([`Desktop::darken`], [`Desktop::light`]).
+    fn follow_darkness(&mut self, now_us: i64) {
+        if self.in_front && !self.is_blanked() {
+            self.desktop.light(now_us);
+        } else {
+            self.desktop.darken(now_us);
+        }
     }
 
     /// Reads the page flips the device completed, and presents them.
@@ -1363,15 +1377,36 @@ impl<S: Screen> Session<S> {
         self.flush();
     }
 
-    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
-        // The primary head paces the clients: it answers the frame
-        // callbacks and the presentation feedback, the others draw what
-        // changed.
-        let (callbacks, feedback) = if index == 0 {
-            (self.desktop.take_callbacks(), self.desktop.take_feedback())
+    /// What the frame of the head at `index`, drawn or found unchanged at
+    /// `now_us`, answers: the primary head paces the clients, and answers
+    /// the frame callbacks of the surfaces a person sees at it, with what
+    /// it found seen, and the presentation feedback; the others draw what
+    /// changed.
+    fn answered(
+        &mut self,
+        index: usize,
+        now_us: i64,
+    ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
+        let feedback = self.feedback_of(index);
+        if index != 0 {
+            return (Vec::new(), feedback);
+        }
+        self.desktop.update_occlusion(now_us);
+        (self.desktop.take_callbacks(), feedback)
+    }
+
+    /// The presentation feedback the frame of the head at `index` answers,
+    /// taken: the primary head's, which paces the clients; the others
+    /// answer none.
+    fn feedback_of(&mut self, index: usize) -> Vec<WpPresentationFeedback> {
+        if index == 0 {
+            self.desktop.take_feedback()
         } else {
-            (Vec::new(), Vec::new())
-        };
+            Vec::new()
+        }
+    }
+
+    fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
         // A lock waits for a frame drawn since it was accepted on every
         // head ([`Session::present`]).
         let locking = self.desktop.awaits_lock_frame();
@@ -1394,6 +1429,7 @@ impl<S: Screen> Session<S> {
         self.desktop.set_flash(flash);
         let head = &self.heads[index];
         if !head.dirty && !self.desktop.is_damaged() {
+            let (callbacks, feedback) = self.answered(index, now_us);
             self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
             return Ok(());
         }
@@ -1410,21 +1446,23 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
+                let (callbacks, feedback) = self.answered(index, now_us);
                 self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
                 // logind took the device before it said the session left
-                // the front: the frame is dropped, its callbacks answered
-                // when the session is in front again, and nothing is drawn
-                // until then.
+                // the front: the frame is dropped, and nothing is drawn
+                // until the session is in front again. Its callbacks stay
+                // held: the first frame shown then answers those of what
+                // it shows.
                 self.screen.set_active(false);
+                // Nothing of the frame is shown: its content never was.
+                atomos_wayland::presentation::discarded(self.feedback_of(index));
                 let head = &mut self.heads[index];
                 head.clock.notify_discarded(now_us);
-                // Nothing of the frame is shown: its content never was.
-                atomos_wayland::presentation::discarded(feedback);
                 head.waiting.push_back(Waiting {
-                    callbacks,
+                    callbacks: Vec::new(),
                     feedback: Vec::new(),
                     at_us: None,
                     sequence: None,
@@ -1443,6 +1481,7 @@ impl<S: Screen> Session<S> {
             Err(error) => return Err(error),
         };
         let done_us = crate::time::now_us()?;
+        let (callbacks, feedback) = self.answered(index, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.clock.record_flip_time(done_us);

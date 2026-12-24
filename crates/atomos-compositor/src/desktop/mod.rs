@@ -57,6 +57,7 @@ mod focus;
 mod input_method;
 mod layers;
 mod lock;
+mod occlusion;
 mod outputs;
 mod overview;
 pub mod place;
@@ -80,8 +81,8 @@ use atomos_journal::Priority;
 use atomos_wayland::access::{self, ClientAccess, Privilege};
 use atomos_wayland::activation::ActivationState;
 use atomos_wayland::compositor::{
-    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Role, buffer_size,
-    layers, role, surface_tree, with_state,
+    Attached, BufferAssignment, CompositorHandler, CompositorState, Damage, Operation, Role,
+    buffer_size, layers, role, surface_tree, with_state,
 };
 use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
@@ -120,10 +121,12 @@ use wayland_server::backend::{ClientId, GlobalId, ObjectId};
 use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
-use crate::time::callback_time;
+use crate::scene::Opaque;
+use crate::scene::region::Region as Covered;
 use overview::{between, close_place, lifted, miniature, scaled};
 use pointer::Pointer;
 
+pub use occlusion::{SUSPEND_AFTER_US, Suspension};
 pub use outputs::RETIRED_FOR;
 pub use overview::{ACCENT, ANIMATION_US, BACKDROP, Direction};
 pub use popup::Popup;
@@ -143,11 +146,13 @@ pub const REPEAT: Repeat = Repeat {
 /// The seat's name, as logind names the one with a screen.
 pub const SEAT: &str = "seat0";
 
-/// The most frame callbacks held for one client for the next frame.
-/// Beyond it the client's callback is answered at once, with the time it
-/// is answered: a client that asks for more than this many within one
-/// refresh learns nothing from waiting, and no other client's are cut
-/// short by it.
+/// The most frame callbacks held for one client until a frame shows their
+/// surfaces, those of surfaces nobody sees counted however long they wait.
+/// Beyond it the client's callback is answered at the primary head's next
+/// frame, whatever it shows -- Mutter's pace for an obscured surface, never
+/// faster than the refresh: a client that asks for more than this many
+/// learns nothing from waiting, and one that asks without waiting for the
+/// answers is not let draw unpaced for a window nobody sees.
 pub const HELD_CALLBACKS: usize = 4096;
 
 /// The most bytes of textures one client's surfaces hold: a client past it
@@ -200,6 +205,11 @@ struct Content {
     /// How its tree was laid out at its last commit: what a frame shows
     /// besides its pixels.
     layout: Layout,
+    /// Its opaque region as its client last set it, and as the scene takes
+    /// it: rectangles in the surface's logical pixels, none overlapping
+    /// another, never more than the region holds ([`opaque_rectangles`]).
+    opaque_from: Option<atomos_wayland::compositor::Region>,
+    opaque: Vec<Rect>,
 }
 
 /// How a surface's level of the tree is laid out: its window geometry, its
@@ -239,6 +249,15 @@ impl Content {
         .flatten()
         .unwrap_or_default()
     }
+}
+
+/// A frame callback held: the surface that asked for it, and its client,
+/// whose callbacks held are counted against [`HELD_CALLBACKS`].
+#[derive(Debug)]
+struct Held {
+    surface: WlSurface,
+    client: Option<ClientId>,
+    callback: WlCallback,
 }
 
 /// A press of a key or a button a client was told of, which a popup's
@@ -287,8 +306,17 @@ pub struct Desktop {
     windows: Vec<Window>,
     popups: Vec<Popup>,
     contents: HashMap<ObjectId, Content>,
-    callbacks: Vec<WlCallback>,
+    /// The frame callbacks committed since the last frame took them.
+    callbacks: Vec<Held>,
+    /// The frame callbacks of surfaces nobody saw at the frames since they
+    /// were committed: answered at the first frame that shows any of their
+    /// surface (rules R22.29).
+    unexposed: Vec<Held>,
+    /// The frame callbacks held of each client, in both.
     held: HashMap<Option<ClientId>, usize>,
+    /// What a person sees, as the last frame of the primary output found
+    /// it ([`occlusion`]).
+    occlusion: occlusion::Occlusion,
     damaged: bool,
     rows: Vec<u8>,
     said: Vec<(Priority, String)>,
@@ -387,6 +415,8 @@ pub enum Drawn<'a> {
     /// A texture: where it goes on the output, and the part of the output
     /// it may show on.
     Texture {
+        /// The surface it is of; none of the compositor's own.
+        surface: Option<ObjectId>,
         /// The pixels.
         texture: &'a Texture,
         /// The part of the texture drawn, in its own pixels.
@@ -397,6 +427,8 @@ pub enum Drawn<'a> {
         shown: Rectangle<Logical>,
         /// How opaque they are drawn, from 0 to 1.
         alpha: f32,
+        /// What of them hides what lies beneath, whatever their format.
+        opaque: Opaque<'a>,
     },
     /// A rectangle of colour, blended over what is beneath.
     Fill {
@@ -494,7 +526,9 @@ impl Desktop {
             popups: Vec::new(),
             contents: HashMap::new(),
             callbacks: Vec::new(),
+            unexposed: Vec::new(),
             held: HashMap::new(),
+            occlusion: occlusion::Occlusion::default(),
             damaged: true,
             rows: Vec::new(),
             said,
@@ -619,11 +653,34 @@ impl Desktop {
         }
     }
 
-    /// Whether a frame is wanted: something changed, or a client waits for
-    /// a frame callback. What moves asks for its own ([`Self::moving_areas`]).
+    /// Whether a frame is wanted: something changed; a client asked for a
+    /// frame callback since the last frame, which that frame answers where
+    /// it shows the surface and sets waiting where it does not; or a
+    /// callback is to be answered at the next frame whatever it shows --
+    /// of a window told it is suspended, or past [`HELD_CALLBACKS`]. What
+    /// moves asks for its own ([`Self::moving_areas`]).
     #[must_use]
     pub fn wants_frame(&self) -> bool {
-        self.damaged || !self.callbacks.is_empty()
+        self.damaged || !self.callbacks.is_empty() || !self.occlusion.released.is_empty()
+    }
+
+    /// When the desktop next has something to do of its own, in
+    /// microseconds: the switcher's popup to show, or its windows, or a
+    /// hidden window to be told it is suspended.
+    #[must_use]
+    pub fn deadline(&self) -> Option<i64> {
+        self.switcher_deadline()
+            .into_iter()
+            .chain(self.suspension_deadline())
+            .min()
+    }
+
+    /// Does what is due at `now_us`: the switcher's list shows, and the
+    /// shell is told of it; the chosen application's windows show; a
+    /// window hidden long enough is told it is suspended.
+    pub fn advance(&mut self, now_us: i64) {
+        self.advance_switcher(now_us);
+        self.advance_suspension(now_us);
     }
 
     /// Whether something moves at the frame being drawn, or is to start
@@ -722,13 +779,6 @@ impl Desktop {
     #[must_use]
     pub const fn frame_time_us(&self) -> i64 {
         self.management.frame_us
-    }
-
-    /// The frame callbacks held for the next frame, taken: the frame
-    /// answers them when it is presented.
-    pub fn take_callbacks(&mut self) -> Vec<WlCallback> {
-        self.held.clear();
-        mem::take(&mut self.callbacks)
     }
 
     /// The presentation feedback committed since the last frame, taken:
@@ -1124,11 +1174,13 @@ impl Desktop {
                         .map(|[plain, under]| {
                             let texture = if hovered { under } else { plain };
                             Drawn::Texture {
+                                surface: None,
                                 texture,
                                 source: Rect::of(texture.size()),
                                 place,
                                 shown: output,
                                 alpha: alpha(opacity),
+                                opaque: Opaque::NONE,
                             }
                         })
                         .into_iter()
@@ -1184,6 +1236,8 @@ impl Desktop {
                     place,
                     shown,
                     alpha,
+                    opaque: self.opaque_of(&surface, size),
+                    surface: Some(surface.id()),
                 })
             })
             .collect()
@@ -1217,6 +1271,20 @@ impl Desktop {
         .flatten()
         .unwrap_or_default();
         Some((texture, logical))
+    }
+
+    /// What of `surface`, drawn at `size`, its client said is opaque.
+    fn opaque_of(&self, surface: &WlSurface, size: Size<Logical>) -> Opaque<'_> {
+        let length = |value: i32| u32::try_from(value).unwrap_or_default();
+        self.contents
+            .get(&surface.id())
+            .map_or(Opaque::NONE, |content| Opaque {
+                region: &content.opaque,
+                size: atomos_graphics::Size {
+                    width: length(size.width),
+                    height: length(size.height),
+                },
+            })
     }
 
     /// The part of `surface`'s texture shown, in its pixels: the viewport's
@@ -1338,14 +1406,15 @@ fn grown(rectangle: Rectangle<Logical>, margin: i32) -> Rectangle<Logical> {
 
 impl Desktop {
     /// What `surface`, of `client`, asked to be told of the next frame:
-    /// its frame callbacks, held up to [`HELD_CALLBACKS`] for its client
-    /// and answered at once past it, and its presentation feedback, which
-    /// replaces the feedback of the surface's earlier commit, told
-    /// `discarded`.
+    /// its frame callbacks, held up to [`HELD_CALLBACKS`] for its client --
+    /// those of surfaces nobody sees counted, however long they wait -- and
+    /// past it answered at the primary head's next frame whatever it
+    /// shows, and its presentation feedback, which replaces the feedback of
+    /// the surface's earlier commit, told `discarded`.
     fn hold_for_frame(
         &mut self,
         surface: &WlSurface,
-        client: Option<ClientId>,
+        client: Option<&ClientId>,
         mut callbacks: Vec<WlCallback>,
         feedback: Vec<WpPresentationFeedback>,
     ) {
@@ -1358,15 +1427,43 @@ impl Desktop {
         if let Some((_, earlier)) = earlier {
             atomos_wayland::presentation::discarded(earlier);
         }
-        let held = self.held.entry(client).or_default();
+        let held = self.held.entry(client.cloned()).or_default();
         let room = HELD_CALLBACKS.saturating_sub(*held);
-        let now = callback_time(self.dispatched_us);
-        for callback in callbacks.drain(room.min(callbacks.len())..) {
-            callback.done(now);
-        }
+        let held_for = |callback| Held {
+            surface: surface.clone(),
+            client: client.cloned(),
+            callback,
+        };
+        self.occlusion
+            .released
+            .extend(callbacks.drain(room.min(callbacks.len())..).map(held_for));
         *held += callbacks.len();
-        self.callbacks.append(&mut callbacks);
+        self.callbacks.extend(callbacks.into_iter().map(held_for));
     }
+}
+
+/// The rectangles of `region`, its client's additions and subtractions
+/// in order, none overlapping another: never a pixel more than the region
+/// holds, and past what a region of the scene holds, less
+/// ([`Covered::add_exact`]): what the scene takes as hidden is never more
+/// than what is.
+fn opaque_rectangles(region: &atomos_wayland::compositor::Region) -> Vec<Rect> {
+    let mut covered = Covered::new();
+    for (operation, rectangle) in &region.rectangles {
+        let rect = Rect {
+            x: rectangle.location.x,
+            y: rectangle.location.y,
+            width: u32::try_from(rectangle.size.width).unwrap_or_default(),
+            height: u32::try_from(rectangle.size.height).unwrap_or_default(),
+        };
+        match operation {
+            Operation::Add => {
+                covered.add_exact(rect);
+            }
+            Operation::Subtract => covered.subtract(rect),
+        }
+    }
+    covered.rectangles().to_vec()
 }
 
 /// The bytes `texture` holds of the compositor's own: what was uploaded
@@ -1567,16 +1664,27 @@ impl CompositorHandler for Desktop {
         // A committing surface's client is alive; the key holds it as the
         // module hands it.
         let client = surface.client().map(|client| client.id());
-        self.hold_for_frame(surface, client.clone(), callbacks, feedback);
+        self.hold_for_frame(surface, client.as_ref(), callbacks, feedback);
         // This commit unmaps a window that showed a buffer: Mutter answers
         // the commit after it, not this one.
         let unmapping = matches!(buffer, Some(BufferAssignment::Removed))
             && self
                 .window_of(surface)
                 .is_some_and(|index| self.windows[index].location.is_some());
+        let opaque_from = with_state(surface, |state| state.opaque_region.clone()).flatten();
         let content = self.contents.entry(surface.id()).or_default();
         content.scale = scale;
         content.client = client;
+        if opaque_from != content.opaque_from {
+            // What it hides changed, and with it what is seen of the
+            // surfaces beneath: drawn anew where pixels changed, which the
+            // scene finds, and seen anew.
+            content.opaque = opaque_from
+                .as_ref()
+                .map_or_else(Vec::new, opaque_rectangles);
+            content.opaque_from = opaque_from;
+            self.damaged = true;
+        }
         let layout = Layout::of(surface, scale);
         if layout != content.layout {
             // A subsurface moved, restacked or went, or the geometry or

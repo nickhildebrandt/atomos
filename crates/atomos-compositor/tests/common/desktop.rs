@@ -29,3 +29,8 @@ pub(crate) fn held<'a>(
         .find(|held| held.part.is_none() && held.toplevel.wl_surface().id().protocol_id() == id)
         .expect("the window held")
 }
+
+/// The compositor's id of the surface of the application's `window`.
+pub(crate) fn server_id(world: &World, window: &Window) -> ObjectId {
+    held(world, window).toplevel.wl_surface().id()
+}

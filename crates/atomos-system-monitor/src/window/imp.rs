@@ -83,8 +83,13 @@ pub struct Window {
     pub(super) page_unsaved: Cell<bool>,
     /// The table's interval, as the smooth refresh adjusts it.
     pub(super) smooth: RefCell<smooth::Refresh>,
-    /// The readings' timers, while the window lives.
+    /// The readings' timers, while the window lives and is not suspended.
     pub(super) timers: RefCell<Vec<(Schedule, glib::SourceId)>>,
+    /// Whether the compositor said the window is suspended.
+    pub(super) suspended: Cell<bool>,
+    /// Whether the readings were started and wait for the window's return
+    /// from its suspension.
+    pub(super) paused: Cell<bool>,
     /// The two tables' columns, kept.
     pub(super) kept: RefCell<Vec<Kept>>,
     /// The process properties dialog shown, which each table updates.
@@ -117,6 +122,8 @@ impl Default for Window {
             page_unsaved: Cell::default(),
             smooth: RefCell::new(smooth::Refresh::new(3000)),
             timers: RefCell::default(),
+            suspended: Cell::default(),
+            paused: Cell::default(),
             kept: RefCell::default(),
             properties: glib::WeakRef::new(),
         }
