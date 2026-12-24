@@ -527,7 +527,7 @@ fn the_screen_blanks_after_its_time_without_input_and_the_input_that_wakes_it_re
 #[test]
 fn a_session_back_in_front_turns_its_blank_screen_on() {
     let bus = Bus::start("compositor-logind");
-    let fake = LogindStandIn::start(&bus, Keeping::default());
+    let stand_in = LogindStandIn::start(&bus, Keeping::default());
     let (screen, clock) = screen_of_the_tests_size();
     let session = Session::new(screen, us(), Some(seat(&bus))).expect("a session");
     let mut world = World::kiosk_stepped(

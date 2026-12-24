@@ -404,7 +404,6 @@ fn a_signal_from_anybody_but_logind_is_not_taken() {
 }
 
 #[test]
-#[test]
 fn the_terminal_is_switched_through_the_seat_where_the_session_has_one() {
     let bus = system_bus();
     let fake = LogindStandIn::start(&bus, Keeping::default());
