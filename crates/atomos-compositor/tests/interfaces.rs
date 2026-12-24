@@ -29,14 +29,14 @@ use atomos_compositor::interfaces::screenshot::{AREA, INTERFACE, SCREEN};
 use atomos_compositor::interfaces::{
     self, INTROSPECTION, Interfaces, JUDGED_WITHIN, JUDGING, NAME, PATH,
 };
-use atomos_compositor::session::Session;
+use atomos_compositor::session::{self, Session};
 use atomos_dbus::authentication::Guid;
 use atomos_dbus::connection::Connection;
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Argument, Kind, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
-use atomos_event_loop::EventLoop;
+use atomos_event_loop::{EventLoop, Generic, LoopHandle, PostAction, RegistrationToken};
 use atomos_journal::Priority;
 use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_peer::{Roots, UserUnit, group_of};
@@ -299,7 +299,13 @@ impl Place {
             }
             assert!(start.elapsed() < PATIENCE, "no answer came");
             let left = PATIENCE.saturating_sub(start.elapsed());
-            let mut sockets = vec![self.interfaces.as_fd(), self.client.as_fd()];
+            // A capture's answer waits for its read back, which the
+            // session's descriptor says has taken a step.
+            let mut sockets = vec![
+                self.interfaces.as_fd(),
+                self.client.as_fd(),
+                self.world.session.readbacks(),
+            ];
             if let Some(manager) = &self.manager {
                 sockets.push(manager.connection.as_fd());
             }
@@ -633,7 +639,12 @@ fn a_capture_that_fails_is_answered_as_failed() {
     assert_eq!(served.call.serial(), Some(serial));
     place
         .interfaces
-        .answer(&served.call, served.judged_in, Err(capture::Error::Away))
+        .answer(
+            &served.call,
+            served.judged_in,
+            None,
+            Err(capture::Error::Away),
+        )
         .expect("answered");
     let answer = place.answer_at(serial, at_us);
     assert_eq!(
@@ -965,6 +976,187 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
 }
 
 #[test]
+fn in_the_session_s_loop_a_capture_is_answered_at_the_turn_its_read_back_brings() {
+    // The compositor's thread never waits for the GPU (roadmap M22.81):
+    // the call judged, its picture drawn and its read back started, the
+    // turn ends; the read backs' descriptor brings the session's source,
+    // which keeps the pixels and pings the interfaces, whose turn answers.
+    // Every step by a source of the loop -- the test's manager answers by
+    // one, and the client reads its answer by one -- none by the test
+    // between turns: a socket outside the loop would leave its turn to the
+    // end of the wait.
+    let Place {
+        mut world,
+        interfaces,
+        mut client,
+        manager,
+        bus: _bus,
+        directory: _directory,
+    } = Place::in_unit(&ASKING);
+    let manager = Rc::new(RefCell::new(manager.expect("a manager")));
+    let _window = world.shown(100, 80, 0xff33_6699);
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
+    session::watch_read_backs(&event_loop.handle(), &world.session).expect("watched");
+    let _answering = manager_in_the_loop(&event_loop.handle(), &manager);
+    let lines = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&lines);
+    interfaces::register(&event_loop.handle(), interfaces, move |priority, line| {
+        heard.borrow_mut().push((priority, line.to_owned()));
+    })
+    .expect("registered");
+    let serial = client.send(&screen(true), PATIENCE).expect("sent");
+    let answer = Rc::new(RefCell::new(None));
+    let taking = Rc::clone(&answer);
+    let socket = client.as_fd().try_clone_to_owned().expect("a copy");
+    event_loop
+        .handle()
+        .insert_source(
+            Generic::new(socket),
+            move |(), _: &mut Session<Headless>| {
+                let taken = answered(&mut client, serial);
+                let done = taken.is_some();
+                *taking.borrow_mut() = taken;
+                Ok(if done {
+                    PostAction::Remove
+                } else {
+                    PostAction::Continue
+                })
+            },
+        )
+        .expect("the client in the loop");
+    dispatched_until(&mut event_loop, &mut world, || answer.borrow().is_some());
+    let (width, height, pixels) = picture(answer.take().expect("an answer"));
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+    let shown = world.session.screen().read().expect("the screen");
+    assert!(
+        pixels == shown,
+        "the picture is the screen, the pointer in it"
+    );
+    let said = lines.borrow();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert_eq!(said[0].0, Priority::Info);
+    let line = &said[0].1;
+    assert!(
+        line.starts_with(&format!("took a picture of {WIDTH}x{HEIGHT} for :1.")),
+        "{line}"
+    );
+    assert!(line.contains(", judged in "), "{line}");
+    assert!(line.contains(" ms, read back in "), "{line}");
+    assert!(line.ends_with(" ms"), "{line}");
+}
+
+#[test]
+fn a_picture_s_line_says_how_long_its_read_back_took_from_the_turn_that_started_it() {
+    // The call judged, and its read back started, at a turn of one time;
+    // its picture answered at a turn of another: the line says the time
+    // between the two, as the session's clock read it at each.
+    let mut place = Place::in_unit(&ASKING);
+    let started_us = place.world.now_us();
+    let read_us = started_us + 1_234_567;
+    let serial = place.client.send(&screen(false), PATIENCE).expect("sent");
+    let _question = place.manager_asked(started_us);
+    let start = Instant::now();
+    while place.interfaces.judging() > 0 {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "the call was not judged");
+        readable(&[place.interfaces.as_fd()], left);
+        place
+            .interfaces
+            .serve(&mut place.world.session, started_us)
+            .unwrap_or_else(|error| panic!("served: {}", atomos_error::said(&error)));
+    }
+    let (width, height, _) = picture(place.answer_at(serial, read_us));
+    assert_eq!((width, height), (WIDTH, HEIGHT));
+    let said = place.said();
+    assert_eq!(said.len(), 1, "{said:?}");
+    assert!(
+        said[0]
+            .1
+            .ends_with(", judged in 0.000 ms, read back in 1234.567 ms"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_bus_that_ends_while_a_capture_is_read_back_leaves_nothing_of_the_interfaces_once_it_is() {
+    // The interfaces end with a capture on its way: the capture's ping,
+    // which the session holds, keeps their turn in the loop until its read
+    // back ends -- the picture dropped as it is delivered, nobody taking
+    // it -- and then nothing of them is left (decision 0219, its bounds).
+    let Place {
+        mut world,
+        interfaces,
+        mut client,
+        manager,
+        mut bus,
+        directory: _directory,
+    } = Place::in_unit(&ASKING);
+    let manager = Rc::new(RefCell::new(manager.expect("a manager")));
+    let mut event_loop = EventLoop::<Session<Headless>>::new().expect("a loop");
+    let handle = event_loop.handle();
+    let lines = Rc::new(RefCell::new(Vec::new()));
+    let heard = Rc::clone(&lines);
+    interfaces::register(&handle, interfaces, move |priority, line| {
+        heard.borrow_mut().push((priority, line.to_owned()));
+    })
+    .expect("registered");
+    // The manager answers at the turn its socket brings. The read back's
+    // first step is told and not taken on: no source of the session's
+    // takes it yet, only the interfaces' next turn would.
+    let answering = manager_in_the_loop(&handle, &manager);
+    let told = Rc::new(Cell::new(false));
+    let telling = Rc::clone(&told);
+    let readbacks = world
+        .session
+        .readbacks()
+        .try_clone_to_owned()
+        .expect("a copy");
+    handle
+        .insert_source(
+            Generic::new(readbacks),
+            move |(), _: &mut Session<Headless>| {
+                telling.set(true);
+                Ok(PostAction::Remove)
+            },
+        )
+        .expect("the read backs watched once");
+    let serial = client.send(&screen(false), PATIENCE).expect("sent");
+    dispatched_until(&mut event_loop, &mut world, || told.get());
+    assert!(
+        answered(&mut client, serial).is_none(),
+        "the capture is on its way"
+    );
+    // The bus gone: the manager's socket out of the loop first, then the
+    // end said once.
+    handle
+        .remove(answering)
+        .expect("the manager out of the loop");
+    bus.stop();
+    dispatched_until(&mut event_loop, &mut world, || {
+        lines
+            .borrow()
+            .iter()
+            .any(|(priority, _)| *priority == Priority::Error)
+    });
+    // Ended, their turn is held by the capture's ping alone.
+    assert_eq!(Rc::strong_count(&lines), 2, "{:?}", lines.borrow());
+    // The read back taken on to its end: delivered to nobody, its ping
+    // dropped, and their turn gone with its source.
+    session::watch_read_backs(&handle, &world.session).expect("watched");
+    dispatched_until(&mut event_loop, &mut world, || {
+        Rc::strong_count(&lines) == 1
+    });
+    assert!(
+        lines
+            .borrow()
+            .iter()
+            .all(|(_, line)| !line.starts_with("took a picture")),
+        "{:?}",
+        lines.borrow()
+    );
+}
+
+#[test]
 fn an_answer_of_another_connection_with_the_question_s_serial_is_passed_over() {
     // The caller is in no unit allowed; a second connection answers every
     // serial the compositor's question may have, as an error: were any of
@@ -1217,7 +1409,12 @@ fn a_manager_stalled_past_a_second_still_judges_by_what_it_says() {
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].1.ends_with(", judged in 1500.000 ms"), "{said:?}");
+    assert!(
+        said[0]
+            .1
+            .ends_with(", judged in 1500.000 ms, read back in 0.000 ms"),
+        "{said:?}"
+    );
     // A caller of a unit of the person's, shadowing the image's: refused by
     // what the manager says, however late it says it.
     let (answer, said) = judged_by_a_stalled_manager(SHADOWED, stalled);
@@ -1270,7 +1467,12 @@ fn answers_come_in_time_but_read_late_by_a_loaded_turn_still_judge() {
     let (width, height, _) = picture(answer);
     assert_eq!((width, height), (WIDTH, HEIGHT));
     assert_eq!(said.len(), 1, "{said:?}");
-    assert!(said[0].1.ends_with(", judged in 12000.000 ms"), "{said:?}");
+    assert!(
+        said[0]
+            .1
+            .ends_with(", judged in 12000.000 ms, read back in 0.000 ms"),
+        "{said:?}"
+    );
     let (answer, said) = judged_by_a_late_turn(SHADOWED);
     let (name, text) = refusal(&answer);
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
@@ -1469,6 +1671,31 @@ fn dispatched_until(
             )
             .expect("a turn");
     }
+}
+
+/// `manager` served in the loop of `handle`: what it is asked is answered
+/// at the turn its socket brings, as the person's manager answers beside
+/// the compositor's loop. The registration, to take it out again.
+fn manager_in_the_loop(
+    handle: &LoopHandle<Session<Headless>>,
+    manager: &Rc<RefCell<Manager>>,
+) -> RegistrationToken {
+    let socket = manager
+        .borrow()
+        .connection
+        .as_fd()
+        .try_clone_to_owned()
+        .expect("a copy");
+    let asked = Rc::clone(manager);
+    handle
+        .insert_source(
+            Generic::new(socket),
+            move |(), _: &mut Session<Headless>| {
+                asked.borrow_mut().serve();
+                Ok(PostAction::Continue)
+            },
+        )
+        .expect("the manager in the loop")
 }
 
 #[test]
