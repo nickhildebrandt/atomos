@@ -70,6 +70,177 @@ fn every_image_is_hardened_without_being_asked() {
 }
 
 #[test]
+fn no_generator_of_systemd_s_opens_a_way_in_by_ssh_the_ssh_block_did_not_declare() {
+    // systemd-ssh-generator binds sshd to vsock and to local sockets of its
+    // own wherever sshd is installed, and fails at every boot of a virtual
+    // machine without vsock: masked on every image, as systemd.generator(7)
+    // disables one, with or without an `ssh` block.
+    let masked = atomos_modulekit::rootfs::Content::Symlink("/dev/null".to_owned());
+    for image in [
+        build("", &Nothing),
+        common::build_config(&provider(), &Nothing),
+    ] {
+        let link = image
+            .entry("/etc/systemd/system-generators/systemd-ssh-generator")
+            .map(|entry| entry.content.clone());
+        assert_eq!(link, Some(masked.clone()));
+    }
+    // Each one masked is said, with why, where the module keeps them.
+    assert!(
+        atomos_config::expectations::MASKED_GENERATORS
+            .iter()
+            .all(|(generator, why)| generator.ends_with("-generator") && !why.is_empty())
+    );
+}
+
+/// The generators, units, services and sockets each image closes to what
+/// the machine is handed from outside it (decision 0337), as one image of
+/// this module's shows them: each path with what is there, past a file's
+/// two lines of header.
+fn closed_to_the_outside(image: &Rootfs) -> Vec<(String, String)> {
+    let laid = |path: &str| match &image.entry(path).expect(path).content {
+        atomos_modulekit::rootfs::Content::Symlink(target) => format!("link to {target}"),
+        atomos_modulekit::rootfs::Content::File(_) => text(image, path)
+            .splitn(3, '\n')
+            .nth(2)
+            .expect("a body")
+            .to_owned(),
+        other => panic!("{path}: {other:?}"),
+    };
+    let mut paths: Vec<String> = expectations::MASKED_GENERATORS
+        .iter()
+        .map(|(generator, _)| format!("{}/{generator}", expectations::GENERATORS))
+        .collect();
+    paths.extend(
+        expectations::MASKED_UNITS
+            .iter()
+            .map(|(unit, _)| format!("/etc/systemd/system/{unit}")),
+    );
+    paths.extend(expectations::CREDENTIAL_IMPORTS.iter().map(|import| {
+        format!(
+            "/etc/systemd/system/{}.d/{}.conf",
+            import.unit,
+            expectations::CREDENTIALS_DROP_IN
+        )
+    }));
+    paths.extend(expectations::VARLINK_FOR_ROOT.iter().map(|socket| {
+        format!(
+            "/etc/systemd/system/{}.d/{}.conf",
+            socket.unit,
+            expectations::VARLINK_DROP_IN
+        )
+    }));
+    paths
+        .into_iter()
+        .map(|path| {
+            let there = laid(&path);
+            (path, there)
+        })
+        .collect()
+}
+
+#[test]
+fn every_image_takes_nothing_of_systemd_s_from_outside_it_but_what_atomos_reads() {
+    // The units of systemd's credentials and the debug shell closed on every
+    // image, with or without a network of its own (decision 0337).
+    for image in [
+        build("", &Nothing),
+        common::build_config(&provider(), &Nothing),
+    ] {
+        let closed = closed_to_the_outside(&image);
+        assert_eq!(
+            closed.len(),
+            expectations::MASKED_GENERATORS.len()
+                + expectations::MASKED_UNITS.len()
+                + expectations::CREDENTIAL_IMPORTS.len()
+                + expectations::VARLINK_FOR_ROOT.len()
+        );
+        for (path, there) in &closed {
+            let wanted = if path.ends_with(&format!("{}.conf", expectations::CREDENTIALS_DROP_IN)) {
+                let import = expectations::CREDENTIAL_IMPORTS
+                    .iter()
+                    .find(|import| path.contains(&format!("/{}.d/", import.unit)))
+                    .expect("one of the list's");
+                format!(
+                    "# Imports no credential the machine was handed at boot (decision 0337):\n\
+                     # {}\n[Service]\nImportCredential=\n",
+                    import.takes
+                )
+            } else if path.ends_with(&format!("{}.conf", expectations::VARLINK_DROP_IN)) {
+                let socket = expectations::VARLINK_FOR_ROOT
+                    .iter()
+                    .find(|socket| path.contains(&format!("/{}.d/", socket.unit)))
+                    .expect("one of the list's");
+                format!(
+                    "# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);\n\
+                     # {}\n[Socket]\nSocketMode=0600\n",
+                    socket.given_up
+                )
+            } else {
+                "link to /dev/null".to_owned()
+            };
+            assert_eq!(there, &wanted, "{path}");
+        }
+    }
+}
+
+#[test]
+fn each_claim_of_what_comes_from_outside_is_held_by_what_the_module_lays() {
+    // The two halves of one statement: every claim of decision 0337's asks
+    // of a place this module lays, and each place is asked of by one.
+    use atomos_config::expectations::Check;
+
+    let claims = expectations::derive(&consumer());
+    let asked = |prefix: &str| -> Vec<String> {
+        claims
+            .iter()
+            .filter_map(|claim| claim.id.strip_prefix(prefix).map(str::to_owned))
+            .collect()
+    };
+    assert_eq!(
+        asked("hardening:generator_masked/"),
+        expectations::MASKED_GENERATORS
+            .iter()
+            .map(|(generator, _)| (*generator).to_owned())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        asked("hardening:unit_masked/"),
+        expectations::MASKED_UNITS
+            .iter()
+            .map(|(unit, _)| (*unit).to_owned())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        asked("hardening:credentials_refused/"),
+        expectations::CREDENTIAL_IMPORTS
+            .iter()
+            .map(|import| import.unit.to_owned())
+            .collect::<Vec<_>>()
+    );
+    assert_eq!(
+        asked("hardening:varlink_for_root/"),
+        expectations::VARLINK_FOR_ROOT
+            .iter()
+            .map(|socket| socket.unit.to_owned())
+            .collect::<Vec<_>>()
+    );
+    let image = build("", &Nothing);
+    for claim in &claims {
+        if let Check::SymlinkTargetEndsWith { path, suffix } = &claim.check
+            && claim.id.starts_with("hardening:generator_masked/")
+        {
+            assert_eq!(
+                image.entry(path).map(|entry| entry.content.clone()),
+                Some(atomos_modulekit::rootfs::Content::Symlink(suffix.clone())),
+                "{}",
+                claim.id
+            );
+        }
+    }
+}
+
+#[test]
 fn ipv6_is_off_rather_than_partially_supported() {
     let settings = text(&build("", &Nothing), "/etc/sysctl.d/90-atomos.conf");
     assert!(
@@ -174,6 +345,12 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
                 || rest.starts_with("kernel/")
                 || rest.starts_with("blocked/")
                 || rest.starts_with("not_shipped/")
+                // What comes from outside the image, each held to what the
+                // module lays by a test of its own below.
+                || rest.starts_with("generator_masked/")
+                || rest.starts_with("unit_masked/")
+                || rest.starts_with("credentials_refused/")
+                || rest.starts_with("varlink_for_root/")
             {
                 continue;
             }
@@ -345,6 +522,20 @@ fn what_the_owner_named_is_blocked_and_what_the_owner_kept_is_not() {
         "romfs",
         "sysv",
         "ufs",
+        // The iSCSI initiator, the workaround GHSA-m8q3-73v4-wvg7 gives
+        // until systemd 261, and every adapter that needs it.
+        "scsi_transport_iscsi",
+        "libiscsi",
+        "libiscsi_tcp",
+        "iscsi_tcp",
+        "libcxgbi",
+        "cxgb3i",
+        "cxgb4i",
+        "bnx2i",
+        "qedi",
+        "be2iscsi",
+        "qla4xxx",
+        "ib_iser",
     ] {
         assert!(every.contains(&named), "{named} is not blocked");
     }

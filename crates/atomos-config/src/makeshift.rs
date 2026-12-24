@@ -388,8 +388,10 @@ pub enum Makeshift {
     Smartmontools,
     /// OpenSSH's service directory for runit, which no atomos machine runs.
     Runit,
-    /// systemd's debug shell, a root shell on a console, started only from the kernel's command
-    /// line.
+    /// systemd's debug shell, a root shell on a console, which systemd starts for
+    /// `systemd.debug_shell` on the kernel's command line and for a device whose udev properties
+    /// want it (`SYSTEMD_WANTS`, GHSA-m8q3-73v4-wvg7): masked on every image (decision 0337), its
+    /// file shipped until systemd's own recipe leaves it out.
     DebugShell,
     /// systemd-networkd started past its unit's capabilities (`!!`), for kernels without ambient
     /// capabilities.
@@ -852,7 +854,7 @@ const RUNIT: Record = Record {
 const DEBUG_SHELL: Record = Record {
     places: &["usr/lib/systemd/system/debug-shell.service"],
     kinds: &[Kind::Interpreted],
-    what: "systemd's debug shell",
+    what: "systemd's debug shell, masked on every image",
     until: "2027-01-15",
     carriers: &["M24.19"],
 };

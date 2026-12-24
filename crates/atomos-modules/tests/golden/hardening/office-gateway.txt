@@ -37,6 +37,128 @@ fs.protected_hardlinks = 1
 dev.tty.legacy_tiocsti = 0
 vm.unprivileged_userfaultfd = 0
 net.ipv4.ip_forward = 1
+== /etc/systemd/system-generators/systemd-debug-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system-generators/systemd-fstab-generator  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/console-getty.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that console-getty.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell on the console, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/container-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that container-getty@.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell on a pseudo-terminal, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/debug-shell.service  link to /dev/null, 0777, 0:0
+== /etc/systemd/system/getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that getty@.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell at the console, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/serial-getty@.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that serial-getty@.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# agetty.autologin and login.noauth: a root shell on the serial line, unasked
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-creds.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
+# Written by atomos: that systemd-creds.socket is root's alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);
+# an account's own encryption with systemd-creds, which nothing of atomos's uses
+[Socket]
+SocketMode=0600
+== /etc/systemd/system/systemd-firstboot.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-firstboot.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# passwd.* and firstboot.*: root's password and shell, the locale
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-hostnamed.socket.d/15-atomos-varlink.conf  file, 0644, 0:0
+# Written by atomos: that systemd-hostnamed.socket is root's alone.
+# Changes here are replaced on the next build; change the configuration instead.
+# Root's alone until systemd 261 (GHSA-5rm9-cc37-35gq, decision 0337);
+# the host name over Varlink; hostnamectl and the desktop ask over D-Bus
+[Socket]
+SocketMode=0600
+== /etc/systemd/system/systemd-journald.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-journald.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# journal.forward_to_socket: the journal sent to a socket of the credential's
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-network-generator.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-network-generator.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# network.*: networkd's links, devices and networks, beside the image's own
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-networkd.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-networkd.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# network.wireguard.*: the private key of a WireGuard device of networkd's
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-sysctl.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-sysctl.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# sysctl.extra: every kernel setting, the hardening's and kernel.modprobe among them
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-sysusers.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-sysusers.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# sysusers.extra and passwd.*: accounts, and root's password
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-clean.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-clean.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file removed as root
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup-dev-early.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup-dev-early.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root, before the machine's own
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup-dev.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup-dev.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-tmpfiles-setup.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-tmpfiles-setup.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# tmpfiles.extra: any file written as root; ssh.authorized_keys.root: root's key
+[Service]
+ImportCredential=
+== /etc/systemd/system/systemd-udev-load-credentials.service.d/15-atomos-credentials.conf  file, 0644, 0:0
+# Written by atomos: that systemd-udev-load-credentials.service imports no credential the machine was handed.
+# Changes here are replaced on the next build; change the configuration instead.
+# Imports no credential the machine was handed at boot (decision 0337):
+# udev.rules.*: rules whose RUN runs a program as root
+[Service]
+ImportCredential=
 == /etc/udev/rules.d/72-atomos-graphics-device.rules  file, 0644, 0:0
 # Written by atomos: decision 0293, rule 1: no person is granted a graphics
 # card's primary node; the session's compositor is handed it by logind.
