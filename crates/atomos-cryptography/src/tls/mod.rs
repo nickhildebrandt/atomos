@@ -10,7 +10,9 @@
 //! clients to ask. And the socket a connection is
 //! made over, read within a bound that no signal ends sooner,
 //! [`Uninterrupted`] -- which OpenSSL, taking an interrupted read for a
-//! failed one, needs under it (CONTRIBUTING.md §5d rule 38). And the mutual
+//! failed one, needs under it (CONTRIBUTING.md §5d rule 38) -- its bound and
+//! deadline reckoned on a [`Clock`], the machine's [`Monotonic`] one unless a
+//! test hands in its own. And the mutual
 //! TLS a version is pushed to a machine over, without a Management Server
 //! (decision 0098): the machine's [`Receiver`], the administrator's
 //! [`Pinned`] client, the [`admission`] certificate an administrator's key
@@ -62,7 +64,7 @@ pub use device::{Device, Fingerprint, Presented, Unfingerprinted};
 pub use mutual::{Identity, Pin, Pinned, Receiver};
 pub use nts::{Dates, NTS_PROTOCOL, NtsClient, NtsServer, Validity, Window};
 pub use server::Server;
-pub use uninterrupted::{Socket, Uninterrupted};
+pub use uninterrupted::{Clock, Monotonic, Socket, Uninterrupted};
 
 /// The groups a client of atomos's agrees a key in, as OpenSSL's list says
 /// them, most wanted first: the policy's ([`policy::TLS_CLIENT`], decision
@@ -814,8 +816,7 @@ pub(crate) mod tests {
                     }
                 }
             });
-            let address = heard
-                .recv_timeout(Timeout::Start.duration())
+            let address = atomos_testkit::waited::received(&heard, Timeout::Start)
                 .expect("s_server says where it listens");
             let port = address
                 .rsplit_once(':')
@@ -833,8 +834,7 @@ pub(crate) mod tests {
 
     impl Drop for Server {
         fn drop(&mut self) {
-            let _ = self.child.kill();
-            let _ = self.child.wait();
+            atomos_testkit::run::stopped(&mut self.child);
         }
     }
 
@@ -866,7 +866,7 @@ pub(crate) mod tests {
             .expect("its input")
             .write_all(b"GET / HTTP/1.0\r\n\r\n")
             .expect("asked");
-        let done = client.wait_with_output().expect("s_client ends");
+        let done = atomos_testkit::run::finished(client, Timeout::Start).expect("s_client ends");
         assert!(
             done.status.success(),
             "{keeping}: {}",
@@ -1037,7 +1037,8 @@ pub(crate) mod tests {
         );
         // A stream that is no server's is said as OpenSSL's refusal.
         let listener = std::net::TcpListener::bind(("127.0.0.1", 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let bound = Port::of_listener(&listener).expect("its port");
+        let port = bound.number();
         std::thread::spawn(move || {
             let (mut accepted, _) = listener.accept().expect("a connection");
             let _ = accepted.write_all(b"SSH-2.0-OpenSSH_10.0\r\n");
@@ -1048,6 +1049,33 @@ pub(crate) mod tests {
             .to_string();
         assert!(said.starts_with("TLS with registry.test: "), "{said}");
         assert!(!said.contains("certificate verify failed"), "{said}");
+    }
+
+    /// A name OpenSSL cannot be given -- one holding a NUL -- fails the
+    /// session's setup, before the handshake: said as OpenSSL's refusal
+    /// for that host, and not one byte written to the stream (equivalence
+    /// class: the setup refused; the oracle is atomos-openssl's words for a
+    /// NUL and the stream left as it was).
+    #[test]
+    fn a_name_openssl_cannot_be_given_is_refused_before_the_handshake() {
+        let temporary = directory("unset");
+        let at = temporary.path();
+        certificates(at, "registry.test");
+        let client = Client::trusting_only(&std::fs::read(at.join("root.crt")).expect("the root"))
+            .expect("a client");
+        let mut stream = std::io::Cursor::new(Vec::new());
+        let refused = client
+            .connect("registry\0.test", &mut stream)
+            .map(|_| ())
+            .expect_err("a NUL");
+        assert!(
+            matches!(&refused, Error::Unmet { host, why }
+                if host == "registry\0.test"
+                    && why.contains("a string given to OpenSSL holds a NUL byte")),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        assert_eq!(stream.into_inner(), Vec::<u8>::new());
     }
 
     /// A file of roots: the test's own root, made in `at`.
@@ -1171,10 +1199,9 @@ pub(crate) mod tests {
         let child = command.spawn().expect("the test again");
         let (said, heard) = std::sync::mpsc::channel();
         std::thread::spawn(move || {
-            let _ = said.send(child.wait_with_output());
+            let _ = said.send(atomos_testkit::run::finished(child, Timeout::Answer));
         });
-        let ran = heard
-            .recv_timeout(Timeout::Start.duration())
+        let ran = atomos_testkit::waited::received(&heard, Timeout::Start)
             .expect("the test run again ends within a minute")
             .expect("its output");
         let stdout = String::from_utf8_lossy(&ran.stdout);

@@ -309,6 +309,7 @@ mod tests {
     use std::net::{SocketAddr, TcpListener, TcpStream};
     use std::time::{Duration, Instant};
 
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::{ATTEMPT_DELAY, interleaved, open, opened, raced};
@@ -321,8 +322,8 @@ mod tests {
     /// end of it.
     fn pair() -> (TcpStream, TcpStream) {
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let client =
-            TcpStream::connect(listener.local_addr().expect("its address")).expect("a connection");
+        let port = Port::of_listener(&listener).expect("its address");
+        let client = TcpStream::connect(port.address()).expect("a connection");
         let (server, _) = listener.accept().expect("accepted");
         (client, server)
     }
@@ -373,17 +374,17 @@ mod tests {
         // broadcast, ENETUNREACH), one that answers with a reset, and a
         // listener. Oracle: the listener's connection, within the time.
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let port = Port::of_listener(&listener).expect("its address");
         let (_held, refusing) = refusing(address(0));
         let broadcast = SocketAddr::from(([255, 255, 255, 255], 80));
         let stream = raced(
-            &[broadcast, refusing, address(port)],
+            &[broadcast, refusing, port.address()],
             Some(Timeout::Answer.duration()),
             // Longer than the bound: waited for, it would fail the test.
             Timeout::Answer.duration() * 2,
         )
         .expect("the third taken");
-        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
+        assert_eq!(stream.peer_addr().expect("its peer").port(), port.number());
         // A socket whose calls wait, as every one this step hands on is.
         let flags = atomos_syscall::fs::fcntl_getfl(&stream).expect("its flags");
         assert!(
@@ -401,10 +402,10 @@ mod tests {
         // made no sooner than the delay.
         let (_listener, _filled, silent) = silent();
         let answering = TcpListener::bind(address(0)).expect("a port");
-        let port = answering.local_addr().expect("its address").port();
+        let port = Port::of_listener(&answering).expect("its address");
         let started = std::time::Instant::now();
         let stream = raced(
-            &[silent, address(port)],
+            &[silent, port.address()],
             Some(Timeout::Answer.duration()),
             ATTEMPT_DELAY,
         )
@@ -414,7 +415,7 @@ mod tests {
             "{:?}",
             started.elapsed()
         );
-        assert_eq!(stream.peer_addr().expect("its peer").port(), port);
+        assert_eq!(stream.peer_addr().expect("its peer").port(), port.number());
     }
 
     /// How long a connection takes to a name whose first family's
@@ -429,15 +430,15 @@ mod tests {
         let (_one, _filled_one, first) = silent();
         let (_two, _filled_two, second) = silent();
         let answering = TcpListener::bind(address(0)).expect("a port");
-        let port = answering.local_addr().expect("its address").port();
+        let port = Port::of_listener(&answering).expect("its address");
         // The silent family stands in for IPv6 here: the loopback's IPv4
         // listeners are interleaved as the other family's would be.
         println!("addresses\tfastest ms\tmedian ms\tslowest ms");
         for (named, addresses) in [
-            ("one silent, one answering", vec![first, address(port)]),
+            ("one silent, one answering", vec![first, port.address()]),
             (
                 "two silent, then two answering",
-                vec![first, second, address(port), address(port)],
+                vec![first, second, port.address(), port.address()],
             ),
         ] {
             let mut runs = Vec::new();
@@ -506,9 +507,9 @@ mod tests {
         assert_eq!(none.to_string(), "no address to connect to");
         // The kernel's own connect, with no bound: the listener takes it.
         let listener = TcpListener::bind(address(0)).expect("a port");
-        let at = listener.local_addr().expect("its address");
-        let stream = opened(&[at], None).expect("taken with no bound");
-        assert_eq!(stream.peer_addr().expect("its peer"), at);
+        let at = Port::of_listener(&listener).expect("its address");
+        let stream = opened(&[at.address()], None).expect("taken with no bound");
+        assert_eq!(stream.peer_addr().expect("its peer"), at.address());
     }
 
     #[test]

@@ -203,6 +203,37 @@ mod tests {
     }
 
     #[test]
+    fn the_arc_s_unit_writes_its_most_or_says_why_not() {
+        let at = tempfile::tempdir().expect("a directory");
+        let on = |name: &str| at.path().join(name);
+        let machine = crate::Machine {
+            places: crate::Places {
+                block: on("sys"),
+                dev: on("dev"),
+                members: on("members.id"),
+                laid: on("laid.id"),
+                started_from: on("started-from"),
+            },
+            hostid: on("hostid"),
+            machine_id: on("machine-id"),
+            record: on("pools.id"),
+            arc_share: on("etc/atomos/zfs-arc-share"),
+            arc_parameter: on("zfs_arc_max"),
+        };
+        let asked = ["arc".to_owned()];
+        let answered = || crate::answered(&asked, &machine);
+        // No share: OpenZFS's own most, said.
+        let unread = atomos_error::said(&answered().expect_err("none"));
+        let read = format!("{} could not be read", machine.arc_share.display());
+        assert!(unread.starts_with(&format!("the ARC's most is OpenZFS's own: {read}")));
+        std::fs::create_dir_all(machine.arc_share.parent().expect("a directory")).expect("made");
+        std::fs::write(&machine.arc_share, "44\n").expect("written");
+        let said = answered().expect("written");
+        assert!(said.starts_with("the ARC holds "), "{said}");
+        assert!(machine.arc_parameter.exists());
+    }
+
+    #[test]
     fn a_most_that_is_not_written_says_which_file_and_why() {
         let at = tempfile::tempdir().expect("a directory");
         let share = at.path().join("zfs-arc-share");

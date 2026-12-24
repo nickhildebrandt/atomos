@@ -610,7 +610,7 @@ esac
             ".cargo/config.toml",
             "[target.x86_64-unknown-linux-gnu]\nrustflags = [\"-C\", \"target-cpu=x86-64-v3\"]\n",
         );
-        std::fs::copy(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
+        atomos_testkit::mode::copied(MEASURE, root.join("ci/fuzz-seeds.py")).expect("copied");
         put(&results, "crashes/edit/c1", "crash one");
         put(&results, "corpus/edit/s1", "new seed");
         let failure = imported(&root, &results, cargo.as_os_str(), &output).expect_err("lacks");

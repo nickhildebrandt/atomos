@@ -71,6 +71,7 @@ fn installed_after(
     step: Step,
 ) -> Result<(), String> {
     let mut image = common::image();
+    let record = image.recorded();
     let ours = Entry::file(ours.as_bytes().to_vec(), 0o644);
     if atomos_config::schema::in_systemd_s_directories(path) {
         // What is ours there is the unit builder's to place.
@@ -83,7 +84,9 @@ fn installed_after(
             .expect("a file of ours");
     }
     if step == Step::Earlier {
-        image.take_changes();
+        record
+            .take_changes(&mut image)
+            .expect("in its record's custody");
     }
 
     let sandbox = Overwriting { path, with: theirs };

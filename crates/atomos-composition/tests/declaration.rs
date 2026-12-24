@@ -560,9 +560,10 @@ fn a_resource_s_text_is_its_kind_s_word_and_its_fields_in_order() {
     }
 }
 
-/// Verifies: REQ-RESOURCE-1. Technique: metamorphic -- two spellings of
-/// one object. Oracle: relation (the two claim one object exclusively, so
-/// they contradict; the composition refuses two claimants of it).
+/// Verifies: REQ-RESOURCE-1. Technique: metamorphic. Oracle: relation (the two claim one
+/// object exclusively, so they contradict; the composition refuses two claimants of it).
+///
+/// The relation: two spellings of one object.
 #[test]
 fn two_spellings_of_one_object_are_one_object_claimed_twice() {
     let file = |text: &str| {
@@ -766,13 +767,14 @@ fn recorded(holdings: &[(&Resource, &[Object])]) -> Result<(), Error> {
     builder.build().map(|_| ())
 }
 
-/// Verifies: REQ-RESOURCE-18. Technique: decision table over resources of
-/// distinct identities at one object: a unit and its being boot-critical
-/// (a contribution beside an exclusive claim), an account's home and a
-/// directory there (two exclusive claims, though an account contributes
-/// what its aggregate holds). Oracle: specification (the review's finding
-/// D4; decision 0275 points 1 and 4) -- a contribution is no claimant of
-/// an object its aggregate holds, and nothing else.
+/// Verifies: REQ-RESOURCE-18. Technique: decision-table. Oracle: specification (the review's
+/// finding D4; decision 0275 points 1 and 4: a contribution is no claimant of an object
+/// its aggregate holds, and nothing else).
+///
+/// The table: resources of distinct identities at one object -- a unit and
+/// its being boot-critical (a contribution beside an exclusive claim), an
+/// account's home and a directory there (two exclusive claims, though an
+/// account contributes what its aggregate holds).
 #[test]
 fn a_contribution_beside_a_claim_is_recorded_and_two_claims_are_not() {
     let unit_x = Resource::Unit(Unit {
@@ -2180,7 +2182,7 @@ mod realisation {
     use atomos_composition::realisers::{Realised, Realiser, Realisers, TwoRealisers};
     use atomos_composition::resource::{Directory, Mode};
     use atomos_composition::{Read, Resource, ResourceKind};
-    use atomos_objects::{Aggregate, Name, NormalPath, Object, ProjectPath};
+    use atomos_objects::{Aggregate, Name, NormalPath, Object, ProjectPath, TreePath};
     use proptest::prelude::{prop_assert_eq, proptest};
 
     use super::{drawn_resources, example, path, valid_name};
@@ -2641,7 +2643,7 @@ mod realisation {
         );
         let entry = Entry {
             body: Body::Link(
-                atomos_objects::TreePath::read("/usr/lib/target")
+                TreePath::read("/usr/lib/target")
                     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),
             ),
             mode: Mode::new(0o777).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error))),

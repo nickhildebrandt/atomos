@@ -259,6 +259,7 @@ fn answer_of(line: &str) -> Answer {
             Verdict::Failed => Answer::Failed(said.reason),
             Verdict::Unbuilt => Answer::Unbuilt(said.reason),
             Verdict::Unjudged => Answer::Unjudged(said.reason),
+            Verdict::Skipped => Answer::Unasked(report::unasked(&said)),
             Verdict::Elsewhere => {
                 Answer::Unasked(format!("{}, and the prober did not ask it", said.reason))
             }
@@ -613,14 +614,23 @@ fn in_its_world(
             Ok::<_, Error>(ran)
         })?;
         let came = match (broken, &ran.last) {
-            (Some(step), Some((id, speaker))) => Some(BrokenClaim {
-                id: test.id.clone(),
-                origin: origin_of(claims, &test.id),
-                broken: route.run(step, || {
-                    world.broken(id, *speaker).map(|came| last_check(id, came))
-                })?,
-                at: None,
-            }),
+            (Some(step), Some((id, speaker))) => {
+                let began = std::time::Instant::now();
+                let (broken, (asked, mended)) = route.run(step, || {
+                    world
+                        .broken(id, *speaker)
+                        .map(|(came, answered)| (last_check(id, came), answered))
+                })?;
+                Some(BrokenClaim {
+                    id: test.id.clone(),
+                    origin: origin_of(claims, &test.id),
+                    broken,
+                    asked,
+                    mended,
+                    took: Some(began.elapsed()),
+                    at: None,
+                })
+            }
             _ => None,
         };
         if let Some(came) = &came {
@@ -687,8 +697,13 @@ fn last_check(id: &str, came: Broken) -> Broken {
 
 impl Booted<'_> {
     /// The check `id`, which `speaker` answered, broken by the image, asked
-    /// -- it must fail -- mended, and asked again -- it must hold.
-    fn broken(&mut self, id: &str, speaker: Speaker) -> Result<Broken, Error> {
+    /// -- it must fail -- mended, and asked again -- it must hold -- and
+    /// what its asker answered each time.
+    fn broken(
+        &mut self,
+        id: &str,
+        speaker: Speaker,
+    ) -> Result<(Broken, breaking::Answered), Error> {
         let Lines { image, prober, .. } = self.machines.lines();
         let prober = prober.filter(|_| speaker == Speaker::Prober);
         breaking::broken_and_mended(image, prober.map(|prober| (prober, None)), id)
@@ -1611,7 +1626,7 @@ mod tests {
     }
 
     impl Asked for Disk {
-        fn said(&self) -> Result<String, Error> {
+        fn said(&mut self) -> Result<String, Error> {
             Ok(self.said.clone())
         }
 

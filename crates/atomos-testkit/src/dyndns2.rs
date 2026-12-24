@@ -252,9 +252,7 @@ mod tests {
         stream.read_exact(&mut body).expect("its answer's body");
         assert_eq!(body, b"good\n", "{head}");
         assert_eq!(
-            targets
-                .recv_timeout(Timeout::Answer.duration())
-                .expect("the target handed on"),
+            crate::waited::received(&targets, Timeout::Answer).expect("the target handed on"),
             target
         );
         assert_eq!(provider.requests(), [format!("GET {target}")]);

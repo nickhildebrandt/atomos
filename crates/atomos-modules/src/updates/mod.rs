@@ -347,13 +347,14 @@ impl Legacy for Updates {
                         BRAKE,
                         brake,
                         "how many acts of each class one administrator and the project may make \
-                     before the velocity brake blocks the next",
+                         before the velocity brake blocks the next of anyone but an owner, and \
+                         alerts an owner's",
                     ),
                     (
                         ENTRIES,
                         entries,
                         "the entries that keep the workloads' data, each one a newer version no \
-                     longer keeps a deletion the velocity brake counts",
+                         longer keeps a deletion the velocity brake counts",
                     ),
                 ]
             }

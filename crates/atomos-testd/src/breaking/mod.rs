@@ -30,7 +30,8 @@ use std::time::{Duration, Instant};
 use atomos_error::said;
 use atomos_image_names::BREAK;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
-use atomos_test_world::answer::Takes;
+use atomos_test_world::answer::{Speaker, Takes};
+use atomos_test_world::broken::Came;
 use atomos_test_world::refusal::Provoked;
 
 use crate::answer::{self, Answer};
@@ -207,6 +208,9 @@ fn stop_of(kind: &str) -> Option<Stop> {
 enum Undo {
     /// The file's content as it was.
     Write(PathBuf, Vec<u8>),
+    /// Each file's content as it was, put back in order: a kernel setting,
+    /// and what the kernel derived from its change after it.
+    Writes(Vec<(PathBuf, Vec<u8>)>),
     /// A path moved aside, moved back.
     Rename { aside: PathBuf, back: PathBuf },
     /// A link pointed elsewhere, pointed where it did.
@@ -241,6 +245,9 @@ impl Undo {
                     said(&error)
                 )
             }),
+            Self::Writes(contents) => contents
+                .into_iter()
+                .try_for_each(|(path, content)| Self::Write(path, content).apply(units)),
             // Over what may have been made there since: the path is put back
             // as it was, as a directory copied aside is filled again.
             Self::Rename { aside, back } => {
@@ -261,6 +268,10 @@ impl Undo {
                         said(&error)
                     )
                 }),
+            #[expect(
+                clippy::disallowed_methods,
+                reason = "a path's mode is put back as it was before its claim was broken"
+            )]
             Self::Chmod(path, mode) => {
                 std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).map_err(
                     |error| {
@@ -366,15 +377,32 @@ fn stopped_and(
 /// untouched; a directory taken away in part filled again from the copy,
 /// which is kept whole until it is.
 fn copied_aside(back: &Path, aside: &Path) -> Result<Undo, String> {
+    let [(copies, uncopies), (takes, puts_back)] = copied_aside_s(back, aside);
+    scripted(&copies, uncopies)?;
+    scripted(&takes, puts_back)
+}
+
+/// Where a path is moved aside to: beside it, its name marked.
+fn aside_of(path: &Path) -> PathBuf {
+    let mut aside = path.as_os_str().to_owned();
+    aside.push(".atomos-broken");
+    PathBuf::from(aside)
+}
+
+/// The scripts [`copied_aside`] runs, each with what mends it: the copy
+/// aside, and the directory taken away.
+fn copied_aside_s(back: &Path, aside: &Path) -> [(String, String); 2] {
     let (back, aside) = (quoted(back), quoted(aside));
-    scripted(&format!("cp -a {back} {aside}"), format!("rm -rf {aside}"))?;
-    scripted(
-        &format!("rm -rf {back}"),
-        format!(
-            "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi && \
-             rm -rf {aside}"
+    [
+        (format!("cp -a {back} {aside}"), format!("rm -rf {aside}")),
+        (
+            format!("rm -rf {back}"),
+            format!(
+                "if [ -e {back} ]; then cp -a {aside}/. {back}/; else cp -a {aside} {back}; fi \
+                 && rm -rf {aside}"
+            ),
         ),
-    )
+    ]
 }
 
 /// Run `script` with `sh -c`, as root, as the daemon is.
@@ -425,6 +453,15 @@ enum ByItsKind {
     /// A `WireGuard` device's port moved, its key or a peer taken away
     /// ([`crate::wireguard::broken`]).
     Wireguard { kind: String, fields: Vec<String> },
+    /// The kernel settings a name matches under a root -- `/proc/sys` --,
+    /// held to a value -- or, not `held`, to another -- the last of them
+    /// given another value, or that one, and the value it held given back.
+    Set {
+        root: PathBuf,
+        name: String,
+        value: String,
+        held: bool,
+    },
 }
 
 /// How `kind` breaks a claim with `fields` -- the table of
@@ -466,6 +503,12 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
             )
         }
         ("keymap", [_]) => ByItsKind::Keymap,
+        (kind @ ("kernel-setting" | "kernel-setting-not"), [name, value]) => ByItsKind::Set {
+            root: PathBuf::from(atomos_testd::setting::ROOT),
+            name: (*name).to_owned(),
+            value: (*value).to_owned(),
+            held: kind == "kernel-setting",
+        },
         // What the start wrote, as recorded when the daemon started,
         // given a path no model declares.
         (crate::written::KIND, _) => ByItsKind::Replaced(
@@ -511,6 +554,34 @@ fn by_its_kind(kind: &str, fields: &[&str]) -> Result<ByItsKind, String> {
     })
 }
 
+/// A claim that the settings `name` matches under `root` hold `value` --
+/// or, not `held`, hold another -- broken: the last of them, in the order
+/// of their paths -- an interface's where the name matches every
+/// interface's, `all` and `default` sorting first -- given another value
+/// ([`atomos_testd::setting::another`]), or the value itself; and what it
+/// held, to give it back -- with what the kernel derives from its change
+/// ([`atomos_testd::setting::derived`]) as it was, given back after it.
+fn set_otherwise(root: &Path, name: &str, value: &str, held: bool) -> Result<Undo, String> {
+    let last = atomos_testd::setting::settings(name, root)
+        .map_err(|error| said(&error))?
+        .last;
+    let value = if held {
+        atomos_testd::setting::another(value)
+    } else {
+        atomos_testd::setting::words(value)
+    };
+    let was = std::fs::read(&last)
+        .map_err(|error| format!("reading {}: {}", last.display(), said(&error)))?;
+    let mut held = vec![(last.clone(), was)];
+    for derived in atomos_testd::setting::derived(root, &last) {
+        let was = std::fs::read(&derived)
+            .map_err(|error| format!("reading {}: {}", derived.display(), said(&error)))?;
+        held.push((derived, was));
+    }
+    atomos_testd::setting::write(&last, &value).map_err(|error| said(&error))?;
+    Ok(Undo::Writes(held))
+}
+
 /// Break a claim as its kind says to, and how to put it back.
 fn applied(planned: ByItsKind) -> Result<Undo, String> {
     let failed = |what: &str, path: &Path, error: std::io::Error| {
@@ -523,11 +594,7 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             Ok(Undo::Write(path, was))
         }
         ByItsKind::MovedAside(path) => {
-            let mut aside = path.clone().into_os_string();
-            aside.push(".atomos-broken");
-            let aside = PathBuf::from(aside);
-            // Moved as rename(2) moves: what an earlier break left aside
-            // under the name gives way to what is moved now.
+            let aside = aside_of(&path);
             match moved(Name::path(&path), Name::path(&aside), Existing::Replaced) {
                 Ok(()) => Ok(Undo::Rename { aside, back: path }),
                 // A directory the image itself holds, which the overlay over
@@ -540,6 +607,11 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
             }
         }
         ByItsKind::Relinked(link, elsewhere) => relinked(&link, &elsewhere),
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "a claim of a path's mode is broken by flipping the others' execute bit, and \
+                      put back afterwards: the breaker's change on the machine under test"
+        )]
         ByItsKind::Flipped(path) => {
             let mode = std::fs::metadata(&path)
                 .map_err(|error| failed("reading", &path, error))?
@@ -595,6 +667,12 @@ fn applied(planned: ByItsKind) -> Result<Undo, String> {
                 .unwrap_or_else(|| Err(format!("no breaker for a {kind} claim")))
                 .map(Undo::Wireguard)
         }
+        ByItsKind::Set {
+            root,
+            name,
+            value,
+            held,
+        } => set_otherwise(&root, &name, &value, held),
     }
 }
 
@@ -711,7 +789,12 @@ fn keymap_broken(directory: &Path, breaks: &str) -> Result<Undo, String> {
         )
     })?;
     run(breaks)?;
-    Ok(Undo::Run(format!("loadkeys -q -u {}", quoted(&cache))))
+    Ok(Undo::Run(loaded_back(&cache)))
+}
+
+/// The script that loads the keymap the build compiled to `cache` back.
+fn loaded_back(cache: &Path) -> String {
+    format!("loadkeys -q -u {}", quoted(cache))
 }
 
 /// A path as a shell takes it, whatever it holds.
@@ -866,34 +949,43 @@ enum Broken {
 }
 
 impl Broken {
-    fn word(&self) -> &'static str {
+    /// How it came out, as the breaking run's line says it.
+    const fn came(&self) -> Came {
         match self {
-            Self::Failed(_) => "failed",
-            Self::Held(_) => "held",
-            Self::Unmended(_) => "unmended",
-            Self::None(_) => "none",
+            Self::Failed(_) => Came::Failed,
+            Self::Held(_) => Came::Held,
+            Self::Unmended(_) => Came::Unmended,
+            Self::None(_) => Came::None,
         }
     }
 
-    /// The line the breaking run says of `claim` -- its id and its origin
-    /// -- as it came out, having taken `took` milliseconds, `at`, in
-    /// milliseconds since the Unix epoch: `TESTD broken <word> <id>
-    /// [<origin>]`, after a tab why -- empty where there is nothing to say,
+    /// The record of how `claim` came out, `asked` as it was answered,
+    /// breaking it having taken `took` milliseconds: written, its why is
     /// escaped as a field is, so that every line of it reaches the run (a
     /// command's why is a script and what it said, over many lines), on the
-    /// one line of the claim -- after another `took=` and how long
-    /// breaking, asking, mending and asking again took, and after a third
-    /// `at=` and when, so that the run's record of the claim says when its
-    /// breaking was judged (roadmap M0.268).
-    fn line(&self, claim: &Claim, (took, at): (u128, u64)) -> String {
+    /// one line of the claim.
+    fn record(self, claim: &Claim, asked: Asked, took: u64) -> atomos_test_world::broken::Broken {
+        let came = self.came();
         let (Self::Failed(why) | Self::Held(why) | Self::Unmended(why) | Self::None(why)) = self;
-        format!(
-            "TESTD broken {} {} [{}]\t{}\ttook={took}\tat={at}",
-            self.word(),
-            claim.id,
-            claim.origin,
-            atomos_test_world::escape(why)
-        )
+        atomos_test_world::broken::Broken {
+            came,
+            id: claim.id.clone(),
+            origin: claim.origin.clone(),
+            why,
+            asked: asked.asked,
+            mended: asked.mended,
+            took: Some(took),
+        }
+    }
+
+    /// The line the breaking run says of `claim`: its record ([`record`]),
+    /// having taken `took` milliseconds, and after a tab `at=` and when, in
+    /// milliseconds since the Unix epoch, so that the run's record of the
+    /// claim says when its breaking was judged (roadmap M0.268).
+    ///
+    /// [`record`]: Self::record
+    fn line(self, claim: &Claim, asked: Asked, (took, at): (u64, u64)) -> String {
+        format!("{}\tat={at}", self.record(claim, asked, took).written())
     }
 }
 
@@ -911,36 +1003,41 @@ fn broken(
     patience: Patience,
     (machine, kept): (systemd::Machine<'_>, Kept),
     ask: &dyn Fn(&Claim) -> Answer,
-) -> Broken {
+) -> (Broken, Asked) {
     let manager = machine.forget;
+    let unasked = |came| (came, Asked::default());
     let window = match declared {
         Some(Declared::Refusing { provoked, .. }) => {
             match crate::denials::highest_serial(machine.journal) {
                 Ok(after) => Some((after, provoked)),
                 Err(why) => {
-                    return Broken::Unmended(format!(
+                    return unasked(Broken::Unmended(format!(
                         "the refusals before it could not be read: {why}"
-                    ));
+                    )));
                 }
             }
         }
         _ => None,
     };
     let undo = match declared {
-        Some(Declared::Unbreakable(why)) => return Broken::None(why.clone()),
+        Some(Declared::Unbreakable(why)) => return unasked(Broken::None(why.clone())),
         Some(Declared::Module { module, voter }) => {
             match taken(*voter, kept)
                 .and_then(|()| systemd::forget_starts(manager))
                 .and_then(|()| by_its_module(module, machine.units))
             {
                 Ok(undo) => undo,
-                Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
+                Err(why) => {
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
+                }
             }
         }
         Some(Declared::Refusing { breaks, mends, .. }) => {
             match systemd::forget_starts(manager).and_then(|()| scripted(breaks, mends.clone())) {
                 Ok(undo) => undo,
-                Err(why) => return Broken::Unmended(format!("it could not be broken: {why}")),
+                Err(why) => {
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
+                }
             }
         }
         // A kind that says how and a breaking that does not work is a
@@ -952,15 +1049,22 @@ fn broken(
             {
                 Ok(Ok(undo)) => undo,
                 Ok(Err(why)) => {
-                    return Broken::Unmended(format!("it could not be broken: {why}"));
+                    return unasked(Broken::Unmended(format!("it could not be broken: {why}")));
                 }
-                Err(why) => return Broken::None(why),
+                Err(why) => return unasked(Broken::None(why)),
             }
         }
     };
-    let failed = why_failed(asked_until((claim, ask), patience.breaking, |answer| {
-        !answer.holds()
-    }));
+    let (while_broken, took) =
+        asked_until((claim, ask), patience.breaking, |answer| !answer.holds());
+    let mut asked = Asked {
+        asked: while_broken
+            .lines(Speaker::Machine, claim, (None, took, crate::answer::now()))
+            .into_iter()
+            .next(),
+        mended: None,
+    };
+    let failed = why_failed(while_broken);
     // What the manager said of the units held stopped, read before the mend
     // starts them: what started one again, or asked to, where something did.
     let said = match (&failed, &undo) {
@@ -974,8 +1078,12 @@ fn broken(
         crate::denials::excuse(machine.journal, after, provoked)
     });
     let mended = mend(undo, machine);
-    let again = asked_until((claim, ask), patience.mending, Answer::holds);
-    match (failed, mended, again, refused) {
+    let (again, took) = asked_until((claim, ask), patience.mending, Answer::holds);
+    asked.mended = again
+        .lines(Speaker::Machine, claim, (None, took, crate::answer::now()))
+        .into_iter()
+        .next();
+    let came = match (failed, mended, again, refused) {
         // Not mended, or what the breaker did is unknown: no verdict on it.
         (_, Err(why), _, _) | (_, Ok(()), _, Err(Unexcused::Unread(why))) => Broken::Unmended(why),
         (_, Ok(()), Answer::Elsewhere(whose), _) => {
@@ -987,7 +1095,17 @@ fn broken(
         (None, Ok(()), _, _) => Broken::Held(format!("it held while it was broken{said}")),
         (Some(why), Ok(()), _, Ok(())) => Broken::Failed(why),
         (Some(_), Ok(()), _, Err(Unexcused::Never(why))) => Broken::Held(why),
-    }
+    };
+    (came, asked)
+}
+
+/// What a claim was answered as the breaking run asked it, each the
+/// answer's line: while it was broken, and once it was mended -- none
+/// where it was not asked, as a claim nothing broke.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+struct Asked {
+    asked: Option<String>,
+    mended: Option<String>,
 }
 
 /// Mend what `undo` puts back, begun with systemd's count of every unit's
@@ -1014,17 +1132,19 @@ fn why_failed(answer: Answer) -> Option<String> {
 }
 
 /// Ask `claim` as `ask` asks until `enough` is true of the answer, or
-/// `patience` is over: the last answer.
+/// `patience` is over: the last answer, and how long asking it took.
 fn asked_until(
     (claim, ask): (&Claim, &dyn Fn(&Claim) -> Answer),
     patience: Duration,
     enough: impl Fn(&Answer) -> bool,
-) -> Answer {
+) -> (Answer, Duration) {
     let started = Instant::now();
     loop {
+        let asking = Instant::now();
         let answer = ask(claim);
+        let took = asking.elapsed();
         if enough(&answer) || started.elapsed() >= patience {
-            return answer;
+            return (answer, took);
         }
         #[expect(
             clippy::disallowed_methods,
@@ -1036,1874 +1156,55 @@ fn asked_until(
 }
 
 /// The breaking run over `claims`, each beside whether it held, by the
-/// breakers `breakers` declares: a line each, with how long breaking,
-/// asking, mending and asking it again took, and a summary, `manager`
-/// asking systemd's manager -- each
+/// breakers `breakers` declares -- but the ones `unbroken` names, an id a
+/// line, answered and not broken here: a line each, with what it was
+/// answered and how long breaking, asking, mending and asking it again
+/// took, and a summary, `manager` asking systemd's manager -- each
 /// operator's test asked with the files it places placed just before each
 /// ask and removed after it (roadmap M3.151). True when no claim held while
 /// broken and every breaker mended what it broke.
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 pub(crate) fn run_over(
     claims: &[Claim],
     held: &[bool],
-    breakers: &str,
+    (breakers, unbroken): (&str, &str),
     machine: systemd::Machine<'_>,
 ) -> bool {
     let declared = declared(breakers);
+    // Answered, and not broken in this run, where it is told so: another
+    // run shows they can fail.
+    let unbroken: std::collections::BTreeSet<&str> = unbroken.lines().collect();
     let (mut failed, mut wrong, mut none) = (0usize, 0usize, 0usize);
     for (claim, _) in claims.iter().zip(held).filter(|(_, held)| **held) {
         let began = Instant::now();
-        let came = broken(
-            (claim, declared.get(&claim.id)),
-            PATIENCE,
-            (machine, crate::quorum::kept),
-            &crate::fixtures::ask,
-        );
-        let took = began.elapsed().as_millis();
+        let (came, asked) = if unbroken.contains(claim.id.as_str()) {
+            (
+                Broken::None("answered, and not broken in this run: --unbroken".to_owned()),
+                Asked::default(),
+            )
+        } else {
+            broken(
+                (claim, declared.get(&claim.id)),
+                PATIENCE,
+                (machine, crate::quorum::kept),
+                &crate::fixtures::ask,
+            )
+        };
+        let took = u64::try_from(began.elapsed().as_millis()).unwrap_or(u64::MAX);
         match &came {
             Broken::Failed(_) => failed += 1,
             Broken::Held(_) | Broken::Unmended(_) => wrong += 1,
             Broken::None(_) => none += 1,
         }
-        println!("{}", came.line(claim, (took, crate::answer::now())));
+        crate::said::line(&came.line(claim, asked, (took, crate::answer::now())));
     }
-    println!(
+    crate::said::line(&format!(
         "TESTD broken summary {failed} failed as they should, {wrong} did not, {none} without a \
          breaker"
-    );
+    ));
     crate::evidence::said("the breaking run");
     crate::sockets::said("the breaking run", claims);
     wrong == 0
 }
 
 #[cfg(test)]
-mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
-    use std::path::{Path, PathBuf};
-    use std::time::Duration;
-
-    use atomos_test_world::refusal::Provoked;
-
-    use super::{
-        BROKEN, Broken, ByItsKind, Declared, Module, OneByOne, Patience, Undo, applied, broken,
-        by_its_kind, declared, keymap_broken, mend, owned, run_over,
-    };
-    use crate::answer::{self, Answer};
-    use crate::claim::Claim;
-    use crate::held::{self, Stop, Stopped};
-    use crate::systemd;
-    use crate::systemd::tests::stand_in::Manager;
-
-    fn claim(kind: &str, fields: &[&str]) -> Claim {
-        Claim {
-            id: "a:b".to_owned(),
-            origin: "a:1".to_owned(),
-            live: false,
-            kind: kind.to_owned(),
-            fields: fields.iter().map(|field| (*field).to_owned()).collect(),
-        }
-    }
-
-    #[test]
-    fn each_line_of_the_breaking_run_says_how_the_claim_came_out_why_and_when() {
-        // Technique: partition of how a claim comes out of being broken,
-        // with a reason and without one. Oracle: the line's form, which
-        // `atomos test` reads (docs/boot/testd.md): the word, the claim,
-        // why after a tab -- empty where nothing is said -- `took=` after
-        // another and `at=` after a third (roadmap M0.268).
-        let at = 1_798_134_594_123;
-        let held = claim("command-succeeds", &["true"]);
-        for (came, said) in [
-            (
-                Broken::Failed("nothing matched".to_owned()),
-                "TESTD broken failed a:b [a:1]\tnothing matched\ttook=212\tat=1798134594123",
-            ),
-            (
-                Broken::Failed(String::new()),
-                "TESTD broken failed a:b [a:1]\t\ttook=212\tat=1798134594123",
-            ),
-            (
-                Broken::Held("it held".to_owned()),
-                "TESTD broken held a:b [a:1]\tit held\ttook=212\tat=1798134594123",
-            ),
-            (
-                Broken::Unmended("why".to_owned()),
-                "TESTD broken unmended a:b [a:1]\twhy\ttook=212\tat=1798134594123",
-            ),
-            (
-                Broken::None("no breaker".to_owned()),
-                "TESTD broken none a:b [a:1]\tno breaker\ttook=212\tat=1798134594123",
-            ),
-        ] {
-            assert_eq!(came.line(&held, (212, at)), said);
-        }
-    }
-
-    /// A test's: what is asked here answers at once.
-    const QUICK: Patience = Patience {
-        breaking: Duration::from_millis(100),
-        mending: Duration::from_millis(100),
-    };
-
-    /// Whether a voter may be taken, where nothing that takes one is
-    /// broken: never asked.
-    fn unasked() -> Result<(), String> {
-        panic!("a breaker that takes no voter asked whether one may be taken")
-    }
-
-    /// `claim` broken as `declared` says, asked, mended and asked again, at
-    /// a test's pace, before a manager that forgets.
-    fn quick(claim: &Claim, declared: Option<&Declared>) -> Broken {
-        let manager = Manager::forgetting();
-        broken(
-            (claim, declared),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        )
-    }
-
-    fn scratch(name: &str) -> tempfile::TempDir {
-        tempfile::Builder::new()
-            .prefix(&format!("atomos-breaking-{name}-"))
-            .tempdir()
-            .expect("a directory of the test's own")
-    }
-
-    #[test]
-    fn a_thing_that_cannot_be_put_back_says_where_and_why() {
-        let temporary = scratch("unmendable");
-        let gone = temporary.path().join("gone");
-        let in_gone = gone.join("file");
-        let undone = [
-            (
-                Undo::Write(in_gone.clone(), b"x".to_vec()),
-                "could not be written back",
-            ),
-            (
-                Undo::Rename {
-                    aside: in_gone.clone(),
-                    back: gone.join("back"),
-                },
-                "could not be moved back",
-            ),
-            (
-                Undo::Relink {
-                    link: in_gone.clone(),
-                    target: gone.clone(),
-                },
-                "could not be linked back",
-            ),
-            (
-                Undo::Chmod(in_gone.clone(), 0o644),
-                "'s mode could not be put back",
-            ),
-            (
-                Undo::Chown(in_gone.clone(), 0, 0),
-                "'s owner could not be put back",
-            ),
-            (
-                Undo::Acl(in_gone.clone(), Vec::new()),
-                "'s access control list could not be put back",
-            ),
-            (Undo::Remove(in_gone.clone()), "could not be taken away"),
-        ];
-        for (undo, says) in undone {
-            let why = undo
-                .apply(held::MACHINE)
-                .expect_err("nothing there to put back");
-            assert!(
-                why.contains(says) && why.ends_with("No such file or directory (os error 2)"),
-                "{why}"
-            );
-        }
-        let why = super::relinked(&in_gone, &gone)
-            .map(|_| ())
-            .expect_err("no link");
-        assert!(why.starts_with("reading the link "), "{why}");
-        assert!(why.ends_with("(os error 2)"), "{why}");
-        let why = super::planted(&gone, "key", b"x")
-            .map(|_| ())
-            .expect_err("nowhere");
-        assert!(
-            why.starts_with("writing ") && why.ends_with("(os error 2)"),
-            "{why}"
-        );
-    }
-
-    #[test]
-    fn a_keymap_is_broken_and_the_compiled_one_loaded_back() {
-        assert!(matches!(
-            by_its_kind("keymap", &["de"]),
-            Ok(ByItsKind::Keymap)
-        ));
-        let temporary = scratch("keymap");
-        let at = temporary.path();
-        let Err(why) = keymap_broken(at, "true") else {
-            panic!("nothing to load back is no breaker");
-        };
-        assert!(
-            why.ends_with("holds no one keymap the build compiled to load back"),
-            "{why}"
-        );
-        let cache = at.join("cached_UTF-8_del.kmap.gz");
-        std::fs::write(&cache, "").expect("written");
-        let Err(why) = keymap_broken(at, "false") else {
-            panic!("a breaker that failed broke nothing");
-        };
-        assert!(why.contains("failed"), "{why}");
-        let Ok(Undo::Run(mends)) = keymap_broken(at, "true") else {
-            panic!("broken, and mended by a command");
-        };
-        assert_eq!(mends, format!("loadkeys -q -u '{}'", cache.display()));
-    }
-
-    #[test]
-    fn a_test_that_uses_its_file_up_finds_it_again_at_each_ask_of_its_breaking() {
-        // Roadmap M3.151, decision 0277 §4 -- requirement: a test's files
-        // are placed just before each ask and removed after it, the
-        // breaking run's asks too, so the ask once mended finds its file as
-        // the one while broken did. Technique: state-transition testing of
-        // the break, ask, mend, ask cycle with an ask that uses its file
-        // up, as an import moves what it imports into its store; placed
-        // once around the cycle, the ask once mended finds nothing and the
-        // breaker is called wrong. Oracles: the cycle's verdict -- failed
-        // while broken, holding again once mended -- and nothing of the
-        // file left at its place afterwards.
-        use crate::fixtures::tests::{Machine, fixture};
-
-        let machine = Machine::with(&[("/srv/import/readings.csv", b"4,2\n", 0o640)]);
-        std::fs::create_dir(machine.at("/srv")).expect("the pool's mount point");
-        let placing = machine.placing(vec![fixture(
-            "tests:imported",
-            "/srv/import/readings.csv",
-            "readings",
-        )]);
-        let temporary = scratch("used-up");
-        let marked = temporary.path().join("broke");
-        let script = module(Module::Commands {
-            breaks: format!("touch '{}'", marked.display()),
-            mends: format!("rm '{}'", marked.display()),
-        });
-        let imported = machine.at("/srv/import/readings.csv");
-        let asks = std::cell::Cell::new(0);
-        let importing = |claim: &Claim| {
-            placing.about(claim, |_| {
-                asks.set(asks.get() + 1);
-                match std::fs::remove_file(&imported) {
-                    Ok(()) if marked.exists() => Answer::Failed("broken".to_owned()),
-                    Ok(()) => Answer::Ok(crate::answer::value("imported")),
-                    Err(error) => {
-                        Answer::Failed(format!("nothing to import: {}", atomos_error::said(&error)))
-                    }
-                }
-            })
-        };
-        let held = Claim {
-            id: "tests:imported".to_owned(),
-            ..claim("command-succeeds", &["true"])
-        };
-        let manager = Manager::forgetting();
-        assert_eq!(
-            broken(
-                (&held, Some(&script)),
-                QUICK,
-                (manager.machine(), unasked),
-                &importing
-            ),
-            Broken::Failed("broken".to_owned())
-        );
-        assert_eq!(asks.get(), 2, "asked while broken and once mended");
-        assert!(!imported.exists());
-        assert!(!machine.at("/srv/import").exists());
-    }
-
-    #[test]
-    fn a_breaker_that_breaks_nothing_fails_the_run_and_its_kind_s_passes_it() {
-        // A breaker that breaks nothing and leaves a mark: run, the claim
-        // holds while broken and the run fails.
-        let temporary = scratch("broken-nothing");
-        let at = temporary.path();
-        let path = at.join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let marked = at.join("broke");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let breakers = format!("{}\tcommands\ttouch {}\ttrue\n", held.id, marked.display());
-        let claims = std::slice::from_ref(&held);
-        let manager = Manager::forgetting();
-        assert!(
-            !run_over(claims, &[true], &breakers, manager.machine()),
-            "it held while broken"
-        );
-        assert!(marked.exists());
-        // Asked before it was broken and before it was mended.
-        assert_eq!(manager.times_asked(), 2);
-        // Broken as its kind is, it fails while broken, as it should: the
-        // run passes, and the file is as it was.
-        assert!(run_over(claims, &[true], "", manager.machine()));
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        assert_eq!(manager.times_asked(), 4);
-    }
-
-    /// Verifies: M4.97 (a declared refusal is excused only while its breaker
-    /// is broken). Technique: state transition -- the refusal comes as the
-    /// breaker mends, after it was asked broken. Oracle: roadmap M4.97 (a
-    /// mend may provoke refusals of its own, which are no break).
-    #[test]
-    fn a_refusal_its_mend_provoked_is_not_excused_and_the_breaker_is_wrong() {
-        use crate::denials::tests::{DENIED, excused_at, journalctl, kernel, quiet};
-        let temporary = scratch("mend-refusing");
-        let at = temporary.path();
-        let path = at.join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        // A refusal of its own time: no other test excuses it.
-        let late = at.join("late");
-        std::fs::write(
-            &late,
-            kernel(&DENIED.replace("1798123974.596", "1798123998.001")) + "\n",
-        )
-        .expect("written");
-        let (journal, read) = journalctl(&quiet());
-        let mending_refuses = Declared::Refusing {
-            breaks: format!("echo broken > {}", path.display()),
-            mends: format!(
-                "echo gw > {} && cat {} >> {}",
-                path.display(),
-                late.display(),
-                journal.path().join("printed").display()
-            ),
-            provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
-        };
-        let manager = Manager::forgetting();
-        let machine = systemd::Machine {
-            journal: &read,
-            ..manager.machine()
-        };
-        let came = broken(
-            (&held, Some(&mending_refuses)),
-            QUICK,
-            (machine, unasked),
-            &answer::about,
-        );
-        assert!(
-            matches!(&came, Broken::Held(why) if why.starts_with("AppArmor never refused")),
-            "{came:?}"
-        );
-        assert!(!excused_at(1_798_123_998, 4));
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-    }
-
-    /// Verifies: M4.97 (a breaker's window that cannot be read is no verdict
-    /// on the breaker). Technique: state transition -- the journal read as
-    /// the breaker breaks, and not as its window closes -- in both breaking
-    /// paths. Oracle: what the breaker did is unknown: `unmended`, with why,
-    /// never `held`.
-    #[test]
-    fn a_window_whose_journal_cannot_be_read_is_unmended_never_held() {
-        use crate::denials::tests::quiet;
-        let temporary = scratch("window-unread");
-        let at = temporary.path();
-        let path = at.join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        // Read as the breaker breaks -- `--sync` and the read -- and gone
-        // after.
-        let (journal, read) = crate::journal::tests::counting(
-            "journalctl",
-            "if [ \"$n\" -gt 2 ]; then echo gone >&2; exit 1; fi; cat \"$(dirname \"$0\")/printed\"",
-        );
-        let printed = journal.path().join("printed");
-        let quiet_journal = quiet().join("\n") + "\n";
-        std::fs::write(&printed, &quiet_journal).expect("written");
-        let declared = Declared::Refusing {
-            breaks: format!("echo broken > {}", path.display()),
-            mends: format!("echo gw > {}", path.display()),
-            provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
-        };
-        let manager = Manager::forgetting();
-        let machine = systemd::Machine {
-            journal: &read,
-            ..manager.machine()
-        };
-        let came = broken(
-            (&held, Some(&declared)),
-            QUICK,
-            (machine, unasked),
-            &answer::about,
-        );
-        assert!(
-            matches!(&came, Broken::Unmended(why) if why.starts_with(
-                atomos_test_world::refusal::REFUSALS_UNREAD
-            )),
-            "{came:?}"
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        // One at a time, as the line tells it: `mended`, with why, which
-        // begins as the command line tells it apart.
-        std::fs::remove_file(journal.path().join("runs")).expect("counted afresh");
-        let line = format!(
-            "{}\trefusing\techo broken > {}\techo gw > {}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
-            held.id,
-            path.display(),
-            path.display()
-        );
-        let mut one = OneByOne::keeping(&line, machine, unasked);
-        assert_eq!(one.broke(std::slice::from_ref(&held), &held.id), Ok(()));
-        assert!(
-            one.mended(&held.id)
-                .is_err_and(|why| why.starts_with(atomos_test_world::refusal::REFUSALS_UNREAD))
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-    }
-
-    /// Verifies: M4.97 (a breaker's own refusal is declared, excused while
-    /// it is broken, and wanted then). Technique: state transition over a
-    /// breaking run -- the declared refusal comes while broken (excused, the
-    /// breaker right), never comes (the breaker wrong), the journal unread
-    /// before the break (not broken). Oracle: roadmap M4.97.
-    #[test]
-    #[expect(
-        clippy::too_many_lines,
-        reason = "one breaking run, read top to bottom: refused, silent, unread, one at a time"
-    )]
-    fn a_refusing_breaker_is_right_where_its_refusal_came_while_broken_and_wrong_where_none_did() {
-        use crate::denials::tests::{DENIED, journalctl, kernel, quiet};
-        let temporary = scratch("refusing");
-        let at = temporary.path();
-        let path = at.join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let refusal = at.join("refusal");
-        // A refusal of its own time: no other test excuses it.
-        std::fs::write(
-            &refusal,
-            kernel(&DENIED.replace("1798123974.596", "1798123999.001")) + "\n",
-        )
-        .expect("written");
-        let provoked = Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow");
-        let (journal, read) = journalctl(&quiet());
-        let printed = journal.path().join("printed");
-        // The break changes the file, and the profile refuses as declared:
-        // its record reaches the journal while the claim is broken.
-        let refusing = Declared::Refusing {
-            breaks: format!(
-                "echo broken > {} && cat {} >> {}",
-                path.display(),
-                refusal.display(),
-                printed.display()
-            ),
-            mends: format!("echo gw > {}", path.display()),
-            provoked: provoked.clone(),
-        };
-        let manager = Manager::forgetting();
-        let machine = systemd::Machine {
-            journal: &read,
-            ..manager.machine()
-        };
-        let came = broken(
-            (&held, Some(&refusing)),
-            QUICK,
-            (machine, unasked),
-            &answer::about,
-        );
-        assert!(matches!(came, Broken::Failed(_)), "{came:?}");
-        assert!(crate::denials::tests::excused_at(1_798_123_999, 4));
-        // Broken again, its refusal is no longer new: it did not break as it
-        // says, and is wrong.
-        let silent = Declared::Refusing {
-            breaks: format!("echo broken > {}", path.display()),
-            mends: format!("echo gw > {}", path.display()),
-            provoked: provoked.clone(),
-        };
-        assert_eq!(
-            broken(
-                (&held, Some(&silent)),
-                QUICK,
-                (machine, unasked),
-                &answer::about
-            ),
-            Broken::Held(
-                "AppArmor never refused what the breaker declares: /usr/sbin/unbound refusing \
-                 open /etc/shadow: it did not break as it says"
-                    .to_owned()
-            )
-        );
-        // A journal that cannot be read before the break: nothing is broken.
-        let unread = systemd::Machine {
-            journal: "/nonexistent/journalctl",
-            ..manager.machine()
-        };
-        assert!(matches!(
-            broken((&held, Some(&silent)), QUICK, (unread, unasked), &answer::about),
-            Broken::Unmended(why) if why.starts_with("the refusals before it could not be read")
-        ));
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        // One at a time, as the line tells it: the same.
-        let line = |breaks: &str| {
-            format!(
-                "{}\trefusing\t{breaks}\techo gw > {}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
-                held.id,
-                path.display()
-            )
-        };
-        // Its own refusal, the next serial: the first is no longer new.
-        let next = at.join("next");
-        std::fs::write(
-            &next,
-            kernel(&DENIED.replace("1798123974.596:4", "1798123999.002:5")) + "\n",
-        )
-        .expect("written");
-        let appended = format!(
-            "echo broken > {} && cat {} >> {}",
-            path.display(),
-            next.display(),
-            printed.display()
-        );
-        let claims = std::slice::from_ref(&held);
-        let mut one = OneByOne::keeping(&line(&appended), machine, unasked);
-        assert_eq!(one.broke(claims, &held.id), Ok(()));
-        assert_eq!(one.mended(&held.id), Ok(()));
-        assert!(crate::denials::tests::excused_at(1_798_123_999, 5));
-        let mut quiet_one = OneByOne::keeping(
-            &line(&format!("echo broken > {}", path.display())),
-            machine,
-            unasked,
-        );
-        assert_eq!(quiet_one.broke(claims, &held.id), Ok(()));
-        assert!(
-            quiet_one
-                .mended(&held.id)
-                .is_err_and(|why| why.starts_with("AppArmor never"))
-        );
-        let mut unread_one = OneByOne::keeping(&line("true"), unread, unasked);
-        assert!(
-            unread_one
-                .broke(claims, &held.id)
-                .is_err_and(|why| why.starts_with("the refusals before it could not be read"))
-        );
-    }
-
-    /// Verifies: M4.97 (a refusing breaker breaks by its own script, as a
-    /// module's does). Technique: fault-injection -- the break changes the
-    /// file and then fails -- in both breaking paths. Oracle: a breaker that
-    /// could not break is wrong: `unmended`, with why, never `held`, and
-    /// nothing left broken one at a time; what it did mended all the same.
-    #[test]
-    fn a_refusing_breaker_that_cannot_break_is_wrong_and_what_it_did_is_mended() {
-        use crate::denials::tests::{journalctl, quiet};
-        let temporary = scratch("refusing-unbroken");
-        let path = temporary.path().join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let (_journal, read) = journalctl(&quiet());
-        let (breaks, mends) = (
-            format!("echo broken > {} && exit 3", path.display()),
-            format!("echo gw > {}", path.display()),
-        );
-        let declared = Declared::Refusing {
-            breaks: breaks.clone(),
-            mends: mends.clone(),
-            provoked: Provoked::of("/usr/sbin/unbound", "open", "/etc/shadow"),
-        };
-        let manager = Manager::forgetting();
-        let machine = systemd::Machine {
-            journal: &read,
-            ..manager.machine()
-        };
-        let unbroken = |why: &str| {
-            why.starts_with("it could not be broken: ") && why.ends_with("what it did is mended")
-        };
-        let came = broken(
-            (&held, Some(&declared)),
-            QUICK,
-            (machine, unasked),
-            &answer::about,
-        );
-        assert!(
-            matches!(&came, Broken::Unmended(why) if unbroken(why)),
-            "{came:?}"
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        // One at a time, as the line tells it: not broken, so nothing to
-        // mend.
-        let line = format!(
-            "{}\trefusing\t{breaks}\t{mends}\t/usr/sbin/unbound\topen\t/etc/shadow\n",
-            held.id
-        );
-        let mut one = OneByOne::keeping(&line, machine, unasked);
-        let why = one
-            .broke(std::slice::from_ref(&held), &held.id)
-            .expect_err("its break failed");
-        assert!(unbroken(&why), "{why}");
-        assert_eq!(one.mended(&held.id), Err("it is not broken".to_owned()));
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-    }
-
-    #[test]
-    fn the_specification_s_breakers_are_read_as_it_writes_them() {
-        let written = SPECIFIED
-            .lines()
-            .skip_while(|line| !line.starts_with("system:hostname/live\tcommands\t"))
-            .take_while(|line| !line.starts_with("```"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let read = declared(&written);
-        assert_eq!(read.len(), 3, "{written}");
-        let Declared::Module {
-            module:
-                Module::Stopped {
-                    stopped,
-                    breaks,
-                    mends,
-                },
-            voter: false,
-        } = &read["memory:zram/swap"]
-        else {
-            panic!("{:?}", read["memory:zram/swap"]);
-        };
-        assert_eq!(
-            stopped,
-            &Stopped {
-                units: vec![
-                    "dev-zram0.swap".to_owned(),
-                    "systemd-zram-setup@zram0.service".to_owned()
-                ],
-                stop: Stop::WithWhatRequiresThem,
-            }
-        );
-        assert_eq!(breaks, &None);
-        assert!(
-            mends
-                .as_deref()
-                .is_some_and(|mends| mends.ends_with("; udevadm settle")),
-            "{mends:?}"
-        );
-    }
-
-    #[test]
-    fn the_breakers_file_is_read_as_the_document_writes_it() {
-        let read = declared(
-            "system:hostname/live\tcommands\thostname broken-by-a-test\thostname 'gw'\n\
-             system:locale/live\tunbreakable\tthe daemon's own environment\n\
-             k3s:running\tcommands\tsystemctl stop k3s.service\tsystemctl start k3s.service\tvoter\n\
-             k3s:ready\tcommands\tstop\tstart\tworkload\n\
-             k3s:node\tcommands\tstop\tstart\tvoter\tvoter\n\
-             k3s:voters\tcommands\tstop\tstart\tthe pool\n\
-             time:kept\tstopped\tatomos-time.service\trm -f /run/x\t\n\
-             ssh:host_key_agent\tstopped-alone\ta.service b.socket a.service\t\tsystemctl start c\n\
-             mounts:mounted/home\tstopped-by-script\thome.mount\tumount --lazy /home\t\n\
-             a:b\tstopped-otherwise\ta.service\t\t\n\
-             a:c\tstopped\t \tx\t\n\
-             a:d\tcommands\tonly a break\n\
-             a:e\tstopped\ta.service\tx\n\
-             hardening:x\trefusing\tdeny\tallow\t/usr/sbin/unbound\tcapable\t-\n\
-             wireguard:joined/vpn/camera\twireguard-peer-removed\tvpn\tAAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n\
-             wireguard:joined/vpn/phone\twireguard-peer-removed\tvpn\n\
-             not a line the build writes\n",
-        );
-        assert_eq!(
-            read["hardening:x"],
-            Declared::Refusing {
-                breaks: "deny".to_owned(),
-                mends: "allow".to_owned(),
-                provoked: Provoked::of("/usr/sbin/unbound", "capable", "-"),
-            }
-        );
-        // A device's joining is broken by its peer taken away: the device
-        // first, the peer's key after it; a line without the key is none
-        // the build writes.
-        assert_eq!(
-            read["wireguard:joined/vpn/camera"],
-            module(Module::WireguardPeer {
-                device: "vpn".to_owned(),
-                key: "AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=".to_owned(),
-            })
-        );
-        assert!(!read.contains_key("wireguard:joined/vpn/phone"), "{read:?}");
-        // Its breaking takes this server's voter.
-        assert_eq!(
-            read["k3s:running"],
-            Declared::Module {
-                module: Module::Commands {
-                    breaks: "systemctl stop k3s.service".to_owned(),
-                    mends: "systemctl start k3s.service".to_owned(),
-                },
-                voter: true,
-            }
-        );
-        assert_eq!(
-            read["time:kept"],
-            module(Module::Stopped {
-                stopped: Stopped {
-                    units: vec!["atomos-time.service".to_owned()],
-                    stop: Stop::WithWhatRequiresThem,
-                },
-                breaks: Some("rm -f /run/x".to_owned()),
-                mends: None,
-            })
-        );
-        assert_eq!(
-            read["ssh:host_key_agent"],
-            module(Module::Stopped {
-                stopped: Stopped {
-                    units: vec!["a.service".to_owned(), "b.socket".to_owned()],
-                    stop: Stop::Alone,
-                },
-                breaks: None,
-                mends: Some("systemctl start c".to_owned()),
-            })
-        );
-        assert_eq!(
-            read["system:hostname/live"],
-            module(Module::Commands {
-                breaks: "hostname broken-by-a-test".to_owned(),
-                mends: "hostname 'gw'".to_owned(),
-            })
-        );
-        assert_eq!(
-            read["system:locale/live"],
-            Declared::Unbreakable("the daemon's own environment".to_owned())
-        );
-        assert_eq!(
-            read["mounts:mounted/home"],
-            module(Module::Stopped {
-                stopped: Stopped {
-                    units: vec!["home.mount".to_owned()],
-                    stop: Stop::ByTheScript,
-                },
-                breaks: Some("umount --lazy /home".to_owned()),
-                mends: None,
-            })
-        );
-        // A unit named twice is held once; a line that names none, stops
-        // otherwise, or is short of a script, is read as no breaker. A breaker says it takes
-        // the voter once, by that word alone: a line that says more, or
-        // another word -- the workload's too, which an attack says and a
-        // breaker never -- is none the build writes.
-        assert!(!read.contains_key("a:c") && !read.contains_key("a:b"));
-        assert!(
-            !read.contains_key("a:d") && !read.contains_key("a:e"),
-            "{read:?}"
-        );
-        assert!(!read.contains_key("k3s:ready"), "{read:?}");
-        assert_eq!(read.len(), 8);
-    }
-
-    #[test]
-    fn a_breaker_that_takes_the_voter_breaks_only_while_the_others_keep_the_quorum() {
-        // Requirement: decision 0148, amended 2026-12-26 -- the same
-        // declaration for a breaker that stops k3s as for a claim: it
-        // breaks only once the others keep the quorum, and where they do
-        // not it is a breaker that could not break, said with why -- never
-        // a pass. Technique: equivalence partitioning over the quorum's
-        // answer, in both the breaking run's cycle and the line's one by
-        // one. Oracle: the breaker's mark, made or not.
-        let kept: crate::quorum::Kept = || Ok(());
-        let short: crate::quorum::Kept = || Err("1 of the 2 other voters reached".to_owned());
-        let temporary = scratch("voter");
-        let at = temporary.path();
-        let path = at.join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let marked = at.join("broke");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let script = Declared::Module {
-            module: Module::Commands {
-                breaks: format!(
-                    "touch '{}' && echo other > '{}'",
-                    marked.display(),
-                    path.display()
-                ),
-                mends: format!("echo gw > '{}'", path.display()),
-            },
-            voter: true,
-        };
-        let manager = Manager::forgetting();
-        assert_eq!(
-            broken(
-                (&held, Some(&script)),
-                QUICK,
-                (manager.machine(), short),
-                &answer::about,
-            ),
-            Broken::Unmended("it could not be broken: 1 of the 2 other voters reached".to_owned())
-        );
-        assert!(!marked.exists(), "its breaker was not run");
-        assert_eq!(manager.times_asked(), 0, "nor systemd asked");
-        assert!(matches!(
-            broken(
-                (&held, Some(&script)),
-                QUICK,
-                (manager.machine(), kept),
-                &answer::about,
-            ),
-            Broken::Failed(_)
-        ));
-        assert!(marked.exists(), "its breaker was run");
-        // One by one, as the line asks it.
-        std::fs::remove_file(&marked).expect("taken away");
-        let breakers = format!(
-            "{}\tcommands\ttouch '{}'\ttrue\tvoter\n",
-            held.id,
-            marked.display()
-        );
-        let mut short_of_it = OneByOne::keeping(&breakers, manager.machine(), short);
-        assert_eq!(
-            short_of_it.broke(std::slice::from_ref(&held), &held.id),
-            Err("it could not be broken: 1 of the 2 other voters reached".to_owned())
-        );
-        assert!(!marked.exists(), "its breaker was not run");
-        let mut keeping = OneByOne::keeping(&breakers, manager.machine(), kept);
-        assert_eq!(keeping.broke(std::slice::from_ref(&held), &held.id), Ok(()));
-        assert!(marked.exists(), "its breaker was run");
-        assert_eq!(keeping.mended(&held.id), Ok(()));
-    }
-
-    /// The module's breaker `module`, whose breaking takes no voter.
-    fn module(module: Module) -> Declared {
-        Declared::Module {
-            module,
-            voter: false,
-        }
-    }
-
-    /// The breaker of a claim untrue while `units` are stopped.
-    fn stopping(units: &[&str], breaks: Option<&str>, mends: Option<&str>) -> Declared {
-        module(Module::Stopped {
-            stopped: Stopped {
-                units: units.iter().map(|unit| (*unit).to_owned()).collect(),
-                stop: Stop::WithWhatRequiresThem,
-            },
-            breaks: breaks.map(str::to_owned),
-            mends: mends.map(str::to_owned),
-        })
-    }
-
-    #[test]
-    fn a_claim_untrue_while_its_unit_is_stopped_fails_while_held_and_holds_once_released() {
-        let manager = Manager::forgetting();
-        let stopped = manager.units.stopped("a.service");
-        // The unit runs while its mark of being stopped is not there.
-        let runs = claim(
-            "command-succeeds",
-            &["test", "!", "-e", &stopped.display().to_string()],
-        );
-        let came = broken(
-            (&runs, Some(&stopping(&["a.service"], None, None))),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert!(matches!(came, Broken::Failed(_)), "{came:?}");
-        // Started again, and nothing of the hold left.
-        assert!(!stopped.exists());
-        assert!(!manager.units.drop_in("a.service").exists());
-        // systemd forgot before the breaking and before the mend.
-        assert_eq!(manager.times_asked(), 2);
-    }
-
-    #[test]
-    fn a_claim_that_held_while_its_units_were_held_says_what_the_manager_said() {
-        let manager = Manager::forgetting();
-        let came = broken(
-            (
-                &claim("command-succeeds", &["true"]),
-                Some(&stopping(&["a.service"], None, None)),
-            ),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert_eq!(
-            came,
-            Broken::Held(
-                "it held while it was broken; the manager said nothing of a.service since it \
-                 was held"
-                    .to_owned()
-            )
-        );
-    }
-
-    #[test]
-    fn a_hold_and_a_script_that_fail_are_said_and_nothing_is_left_held() {
-        let manager = Manager::forgetting();
-        let temporary = scratch("held-scripts");
-        let mended = temporary.path().join("mended");
-        let runs = claim("command-succeeds", &["true"]);
-        // The rest of the breaking fails: the rest mended, the unit released.
-        let came = broken(
-            (
-                &runs,
-                Some(&stopping(
-                    &["a.service"],
-                    Some("echo partway >&2; false"),
-                    Some(&format!("touch {}", mended.display())),
-                )),
-            ),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert_eq!(
-            came,
-            Broken::Unmended(
-                "it could not be broken: \"echo partway >&2; false\" failed: partway; what it \
-                 did is mended"
-                    .to_owned()
-            )
-        );
-        assert!(mended.exists());
-        assert!(!manager.units.stopped("a.service").exists());
-        assert!(!manager.units.drop_in("a.service").exists());
-        // A unit that will not stop: released, and said.
-        let came = broken(
-            (
-                &runs,
-                Some(&stopping(&["refused.service"], Some("false"), None)),
-            ),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        let Broken::Unmended(why) = came else {
-            panic!("{came:?}");
-        };
-        assert!(
-            why.starts_with("it could not be broken: ")
-                && why.ends_with("they are released and started again"),
-            "{why}"
-        );
-        // A mend whose script fails: said, the units released all the same.
-        let came = broken(
-            (
-                &runs,
-                Some(&stopping(
-                    &["a.service"],
-                    None,
-                    Some("echo stuck >&2; false"),
-                )),
-            ),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert_eq!(
-            came,
-            Broken::Unmended("\"echo stuck >&2; false\" failed: stuck".to_owned())
-        );
-        assert!(!manager.units.stopped("a.service").exists());
-        // The breaking, its mend and the start after it failing: each said.
-        let came = broken(
-            (
-                &runs,
-                Some(&stopping(
-                    &["unstartable.service"],
-                    Some("echo partway >&2; false"),
-                    Some("echo stuck >&2; false"),
-                )),
-            ),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        let Broken::Unmended(why) = came else {
-            panic!("{came:?}");
-        };
-        assert!(
-            why.starts_with(
-                "it could not be broken: \"echo partway >&2; false\" failed: partway; and \
-                 mending what it did: \"echo stuck >&2; false\" failed: stuck; "
-            ) && why.ends_with("failed: Failed to start unstartable.service"),
-            "{why}"
-        );
-        assert!(!manager.units.drop_in("unstartable.service").exists());
-    }
-
-    #[test]
-    fn units_held_one_by_one_are_released_as_told_and_a_lost_hold_is_said() {
-        let manager = Manager::forgetting();
-        let held = claim("command-succeeds", &["true"]);
-        let mut one_by_one = OneByOne::new(
-            "a:b\tstopped\ta.service\t\techo stuck >&2; false\n",
-            manager.machine(),
-        );
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
-        );
-        assert!(manager.units.stopped("a.service").exists());
-        // Its drop-in taken away behind the daemon's back, and its mend's
-        // script failing: both said.
-        std::fs::remove_file(manager.units.drop_in("a.service")).expect("taken away");
-        let why = one_by_one.mended("a:b").expect_err("both failed");
-        assert!(
-            why.starts_with("\"echo stuck >&2; false\" failed: stuck; ")
-                && why.contains("a.service.d/atomos-held.conf: "),
-            "{why}"
-        );
-        assert!(!manager.units.stopped("a.service").exists());
-        // Its drop-in taken away alone: the release says so.
-        let mut one_by_one = OneByOne::new("a:b\tstopped\ta.service\t\t\n", manager.machine());
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
-        );
-        std::fs::remove_file(manager.units.drop_in("a.service")).expect("taken away");
-        let why = one_by_one.mended("a:b").expect_err("released partway");
-        assert!(why.contains("a.service.d/atomos-held.conf: "), "{why}");
-        // A hold that fails one by one is said as the breaker's.
-        let mut one_by_one =
-            OneByOne::new("a:b\tstopped\trefused.service\t\t\n", manager.machine());
-        let why = one_by_one
-            .broke(std::slice::from_ref(&held), &held.id)
-            .expect_err("refused");
-        assert!(why.starts_with("it could not be broken: "), "{why}");
-    }
-
-    /// Verifies: REQ-TEST-875. Technique: partition. Oracle: specification.
-    /// A kind of WireGuard's, and a module's peer taken away, are broken by
-    /// the daemon's own reader of the kernel, and what it took is put back
-    /// by it: a claim whose fields say no device, a peer of no key, and a
-    /// device the kernel has not, each said as that reader says it; a kind
-    /// none of WireGuard's is none of its breakers'.
-    #[test]
-    fn a_wireguard_claim_and_a_module_s_peer_are_broken_by_the_daemon_s_own_reader() {
-        let manager = Manager::forgetting();
-        let keyed = claim("wireguard-keyed", &[]);
-        let mut one_by_one = OneByOne::new("", manager.machine());
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&keyed), &keyed.id),
-            Err("it could not be broken: a WireGuard key claim names its device alone".to_owned())
-        );
-        let joined = claim("command-succeeds", &["true"]);
-        let mut one_by_one = OneByOne::new(
-            "a:b\twireguard-peer-removed\tvpn\tAAAA\n",
-            manager.machine(),
-        );
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&joined), &joined.id),
-            Err("it could not be broken: \"AAAA\" is no WireGuard public key".to_owned())
-        );
-        // A device no namespace of the test's has: refused, by the kernel
-        // or for want of the family, and said.
-        let taken = crate::wireguard::Taken::Port {
-            device: "atomos-none".to_owned(),
-            port: 51_820,
-        };
-        assert!(mend(Undo::Wireguard(taken), manager.machine()).is_err());
-        // A kind none of WireGuard's is broken by none of its breakers.
-        let other = ByItsKind::Wireguard {
-            kind: "file-equals".to_owned(),
-            fields: Vec::new(),
-        };
-        assert_eq!(
-            applied(other).map(|_| ()),
-            Err("no breaker for a file-equals claim".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_file_s_claim_fails_while_its_file_is_broken_and_holds_again_once_mended() {
-        let temporary = scratch("file");
-        let at = temporary.path();
-        let path = at.join("hostname");
-        std::fs::write(&path, "gw\n").expect("written");
-        let path = path.display().to_string();
-        // Each says why it failed while broken: what the claim found instead.
-        for (claim, why) in [
-            (
-                claim("file-equals", &[&path, "gw"]),
-                format!("{path} holds \"broken by a test\""),
-            ),
-            (
-                claim("file-contains", &[&path, "gw"]),
-                format!("nothing in {path} matched \"gw\""),
-            ),
-            (
-                claim("path-is", &[&path, "file"]),
-                format!("{path} is not there"),
-            ),
-        ] {
-            assert_eq!(quick(&claim, None), Broken::Failed(why), "{}", claim.kind);
-            assert_eq!(std::fs::read_to_string(&path).expect("put back"), "gw\n");
-        }
-        let link = at.join("localtime");
-        std::os::unix::fs::symlink("/usr/share/zoneinfo/Europe/Berlin", &link).expect("a link");
-        let link = link.display().to_string();
-        assert_eq!(
-            quick(&claim("symlink-ends-with", &[&link, "Europe/Berlin"]), None),
-            Broken::Failed(format!("{link} points at \"/atomos-broken\""))
-        );
-        assert_eq!(
-            std::fs::read_link(&link).expect("put back"),
-            Path::new("/usr/share/zoneinfo/Europe/Berlin")
-        );
-        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o644)).expect("a mode");
-        assert_eq!(
-            quick(&claim("file-mode", &[&path, "644"]), None),
-            Broken::Failed(format!("{path} is 645"))
-        );
-        assert_eq!(
-            std::fs::metadata(&path)
-                .expect("there")
-                .permissions()
-                .mode()
-                & 0o7777,
-            0o644
-        );
-    }
-
-    #[test]
-    fn an_access_control_list_is_taken_away_and_put_back() {
-        let temporary = scratch("acl");
-        let at = temporary.path();
-        let path = at.join("journal");
-        std::fs::create_dir(&path).expect("a directory");
-        let said = path.display().to_string();
-        // The entry names the test's own group, which every user namespace
-        // it can run in maps: a group of another's is nobody where the
-        // namespace does not map it, and the kernel refuses an entry naming
-        // it with EINVAL, as it maps the entry's ID in (acl(5),
-        // user_namespaces(7)). Said as `getfacl` says it, by its name
-        // where the group database gives one.
-        let group = atomos_syscall::process::getegid().as_raw();
-        let entry = format!(
-            "group:{}:r-x",
-            answer::name_in(atomos_accounts::Database::Group, group)
-                .unwrap_or_else(|| group.to_string())
-        );
-        let claim = claim("file-acl", &[&said, &entry]);
-        // The breaker: with no list to take away, nothing is broken, and
-        // the claim it breaks is said to be one whose breaker is wrong.
-        let Broken::Unmended(why) = quick(&claim, None) else {
-            panic!("a list taken away where there is none");
-        };
-        assert!(
-            why.starts_with(&format!(
-                "it could not be broken: reading the access control list of {said}: "
-            )),
-            "{why}"
-        );
-        // owner rwx, group r-x, the test's group r-x, the mask r-x, others
-        // r-x.
-        let mut value = 2u32.to_le_bytes().to_vec();
-        for (tag, bits, id) in [
-            (1u16, 7u16, u32::MAX),
-            (4, 5, u32::MAX),
-            (8, 5, group),
-            (0x10, 5, u32::MAX),
-            (0x20, 5, u32::MAX),
-        ] {
-            value.extend(tag.to_le_bytes());
-            value.extend(bits.to_le_bytes());
-            value.extend(id.to_le_bytes());
-        }
-        atomos_syscall::fs::setxattr(&path, crate::answer::ACL, &value)
-            .expect("an access control list: a filesystem that keeps one");
-        assert_eq!(
-            quick(&claim, None),
-            Broken::Failed(format!("{said} has no access control list"))
-        );
-        let back =
-            atomos_syscall::fs::getxattr(said.as_str(), crate::answer::ACL).expect("put back");
-        assert_eq!(back, value);
-    }
-
-    #[test]
-    fn a_key_or_a_log_where_none_may_be_is_planted_and_taken_away() {
-        let temporary = scratch("planted");
-        let at = temporary.path();
-        let root = at.display().to_string();
-        assert_eq!(
-            quick(&claim("no-private-keys", &[&root]), None),
-            Broken::Failed(format!("{root}/atomos-broken.key looks like a private key"))
-        );
-        assert_eq!(
-            quick(&claim("no-log-files", &[&root]), None),
-            Broken::Failed(format!(
-                "{root}/atomos-broken.log: a file of its own beside the journal"
-            ))
-        );
-        assert_eq!(std::fs::read_dir(at).expect("the directory").count(), 0);
-    }
-
-    /// Requirement: docs/boot/testd.md, the breaking run -- a claim with
-    /// no breaker is said as such, and a breaker after which the claim is
-    /// another's or fails is a breaker that is wrong. Technique:
-    /// equivalence partitioning over what the claim answers once mended and
-    /// over the declarations. Oracle: the outcome and the word the run's
-    /// line says it by.
-    #[test]
-    fn a_claim_unbreakable_or_not_its_own_again_once_mended_is_said_so() {
-        let held = claim("file-equals", &["/nonexistent/hostname", "gw"]);
-        let none = quick(
-            &held,
-            Some(&Declared::Unbreakable(
-                "the daemon's own environment".to_owned(),
-            )),
-        );
-        assert_eq!(
-            none,
-            Broken::None("the daemon's own environment".to_owned())
-        );
-        assert_eq!(none.word(), "none");
-        // Broken and mended by scripts that change nothing, the claim
-        // asked as `answers` answers it, every time.
-        let nothing = Declared::Module {
-            module: Module::Commands {
-                breaks: "true".to_owned(),
-                mends: "true".to_owned(),
-            },
-            voter: false,
-        };
-        let asked = |answers: fn(&Claim) -> Answer| {
-            let manager = Manager::forgetting();
-            broken(
-                (&held, Some(&nothing)),
-                QUICK,
-                (manager.machine(), unasked),
-                &answers,
-            )
-        };
-        let elsewhere = asked(|_| Answer::Elsewhere("the prober's"));
-        assert_eq!(
-            elsewhere,
-            Broken::Unmended("it is asked elsewhere now: the prober's".to_owned())
-        );
-        assert_eq!(elsewhere.word(), "unmended");
-        assert_eq!(
-            asked(|_| Answer::Failed("it says other".to_owned())),
-            Broken::Unmended("it does not hold again: it says other".to_owned())
-        );
-        // In the run, a claim of a kind no breaker breaks is counted
-        // without one, and the run passes.
-        let unbroken = claim("command-succeeds", &["true"]);
-        let manager = Manager::forgetting();
-        assert!(run_over(
-            std::slice::from_ref(&unbroken),
-            &[true],
-            "",
-            manager.machine()
-        ));
-    }
-
-    #[test]
-    fn why_a_claim_failed_while_broken_is_said_whole_on_its_one_line() {
-        // A command's why: the script over lines, a tab, and what it said.
-        let why = "timeout 180 sh -c node=$0\nroot=/sys/fs/cgroup/$1\texited 1: a\\b\r";
-        let held = claim("command-succeeds", &["true"]);
-        let line = Broken::Failed(why.to_owned()).line(&held, (212, 1));
-        assert!(!line.contains(['\n', '\r']), "{line}");
-        let (said, took) = line
-            .strip_prefix("TESTD broken failed a:b [a:1]\t")
-            .and_then(|rest| rest.rsplit_once("\ttook="))
-            .expect(&line);
-        assert_eq!(took, "212\tat=1");
-        assert_eq!(atomos_test_world::unescape(said), why);
-        assert_eq!(
-            Broken::None(String::new()).line(&held, (0, 1)),
-            "TESTD broken none a:b [a:1]\t\ttook=0\tat=1"
-        );
-    }
-
-    #[test]
-    fn a_claim_its_breaker_does_not_break_is_said_to_have_held() {
-        let temporary = scratch("held");
-        let at = temporary.path();
-        let path = at.join("file");
-        std::fs::write(&path, "gw\n").expect("written");
-        let path = path.display().to_string();
-        // A breaker that changes something else: the claim holds through it.
-        let elsewhere = module(Module::Commands {
-            breaks: "true".to_owned(),
-            mends: "true".to_owned(),
-        });
-        assert!(matches!(
-            quick(&claim("file-equals", &[&path, "gw"]), Some(&elsewhere)),
-            Broken::Held(_)
-        ));
-        // One that cannot run is a breaker that is wrong.
-        let refused = module(Module::Commands {
-            breaks: "false".to_owned(),
-            mends: "true".to_owned(),
-        });
-        assert!(matches!(
-            quick(&claim("file-equals", &[&path, "gw"]), Some(&refused)),
-            Broken::Unmended(_)
-        ));
-        // And a command's claim with no breaker of its module's has none.
-        assert!(matches!(
-            quick(&claim("command-succeeds", &["true"]), None),
-            Broken::None(_)
-        ));
-    }
-
-    /// The specification, which says which kinds are broken as they are.
-    const SPECIFIED: &str = include_str!("../../../../docs/boot/testd.md");
-
-    /// The words in backticks.
-    fn quoted(text: &str) -> Vec<&str> {
-        text.split('`').skip(1).step_by(2).collect()
-    }
-
-    /// The kinds a table of the specification names in its first column,
-    /// below `header`.
-    fn tabled(header: &str) -> Vec<&'static str> {
-        SPECIFIED
-            .lines()
-            .skip_while(|line| *line != header)
-            .skip(2)
-            .take_while(|line| line.starts_with('|'))
-            .flat_map(|line| quoted(line.split('|').nth(1).unwrap_or_default()))
-            .collect()
-    }
-
-    /// The kinds the specification says are not broken at all.
-    fn not_broken_at_all() -> Vec<&'static str> {
-        let from = SPECIFIED
-            .find("are not broken at all:")
-            .expect("the specification says which kinds are not broken at all");
-        let to = from + SPECIFIED[from..].find(".\n").expect("a sentence");
-        quoted(&SPECIFIED[from..to])
-    }
-
-    #[test]
-    fn a_kind_is_broken_as_it_is_where_the_specification_says_and_nowhere_else() {
-        let broken = tabled("| Kind | Broken by |");
-        let every = tabled("| Kind | Fields |");
-        assert!(
-            broken.len() > 10 && every.len() > 20,
-            "{broken:?} {every:?}"
-        );
-        // Fields of every shape a kind's claim has: a path, a network and a
-        // port, a network and an address, a TLS server audited, a connection
-        // timed.
-        let shapes: [&[&str]; 8] = [
-            &["/nowhere"; 5],
-            &["private", "tcp/22", "private", "-", "-"],
-            &["private", "192.0.2.1"],
-            &["private", "private", "wiki.example", "443"],
-            &["private", "private", "tcp/443"],
-            &[
-                "private",
-                "private",
-                "http://wiki.example:8080/",
-                "200",
-                "10",
-            ],
-            &[
-                "private",
-                "wiki.example",
-                "private",
-                "internal",
-                "443",
-                "page",
-            ],
-            &["private", "private", "tcp/443", "5"],
-        ];
-        for kind in every.iter().filter(|kind| **kind != "unbuilt") {
-            // Planned for, as many fields as a claim of any kind has: what
-            // would be done, and nothing is.
-            let planned = shapes.iter().any(|shape| {
-                (0..=shape.len()).any(|count| by_its_kind(kind, &shape[..count]).is_ok())
-            });
-            assert_eq!(
-                planned,
-                broken.contains(kind),
-                "{kind}: broken as it is in the specification, or by its module's line"
-            );
-        }
-        for kind in &broken {
-            assert!(every.contains(kind), "{kind} is not a kind of claim");
-        }
-    }
-
-    #[test]
-    fn the_kinds_not_broken_at_all_are_ones_nobody_asks_on_a_running_machine() {
-        // Asked elsewhere -- by the build, not the prober -- and broken by no
-        // kind's breaker.
-        let broken = tabled("| Kind | Broken by |");
-        let unbroken = not_broken_at_all();
-        assert_ne!(unbroken, Vec::<&str>::new());
-        for kind in unbroken {
-            assert!(
-                answer::not_from_here(kind).is_some(),
-                "{kind} is answered here"
-            );
-            assert!(!broken.contains(&kind), "{kind} is broken after all");
-            assert_eq!(
-                by_its_kind(kind, &["private", "tcp/22", "private"]).map(|_| ()),
-                Err(format!(
-                    "no breaker for a {kind} claim: its module says how to break it, or why it \
-                     cannot"
-                ))
-            );
-        }
-    }
-
-    #[test]
-    fn one_claim_is_broken_and_mended_as_it_is_told_and_says_why_not_otherwise() {
-        let temporary = scratch("one-by-one");
-        let at = temporary.path();
-        let path = at.join("file");
-        std::fs::write(&path, "gw\n").expect("written");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let manager = Manager::forgetting();
-        let mut one_by_one = OneByOne::new(
-            "a:b\tunbreakable\twhat nothing on a running machine changes\n",
-            manager.machine(),
-        );
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Err("what nothing on a running machine changes".to_owned()),
-            "its module says why not"
-        );
-        let mut one_by_one = OneByOne::new("", manager.machine());
-        assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
-        // A claim the machine does not have: said so, nothing broken.
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), "a:c"),
-            Err("no such claim".to_owned())
-        );
-        assert_eq!(manager.times_asked(), 0);
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
-        );
-        assert_eq!(std::fs::read(&path).expect("there"), BROKEN);
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Err("it is broken already".to_owned())
-        );
-        assert_eq!(one_by_one.mended("a:b"), Ok(()));
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        // systemd asked to forget before each.
-        assert_eq!(manager.times_asked(), 2);
-    }
-
-    #[test]
-    fn a_manager_that_will_not_forget_keeps_a_claim_from_being_broken_or_mended() {
-        let temporary = scratch("unforgetting");
-        let at = temporary.path();
-        let path = at.join("file");
-        std::fs::write(&path, "gw\n").expect("written");
-        let held = claim("file-equals", &[&path.display().to_string(), "gw"]);
-        let marked = at.join("broke");
-        let script = module(Module::Commands {
-            breaks: format!("touch '{}'", marked.display()),
-            mends: "true".to_owned(),
-        });
-        let refused = "it could not be broken: systemd did not forget its units' starts: Access \
-                       denied";
-
-        // The breaking run's: neither a script nor a kind's breaking begun.
-        let manager = Manager::start(0);
-        let came = broken(
-            (&held, Some(&script)),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert_eq!(came, Broken::Unmended(refused.to_owned()));
-        assert!(!marked.exists(), "its breaker was not run");
-        let came = broken(
-            (&held, None),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert_eq!(came, Broken::Unmended(refused.to_owned()));
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        // Broken, and refused before the mending: mended all the same, and
-        // a breaker that is wrong.
-        let manager = Manager::start(1);
-        let came = broken(
-            (&held, None),
-            QUICK,
-            (manager.machine(), unasked),
-            &answer::about,
-        );
-        assert_eq!(
-            came,
-            Broken::Unmended("systemd did not forget its units' starts: Access denied".to_owned())
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-
-        // One by one: not broken; and refused once broken, mended all the
-        // same, and said.
-        let manager = Manager::start(0);
-        let mut one_by_one = OneByOne::new(
-            &format!("a:b\tcommands\t{}", "true\ttrue"),
-            manager.machine(),
-        );
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Err(refused.to_owned())
-        );
-        let mut one_by_one = OneByOne::new("", manager.machine());
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Err(refused.to_owned())
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        let manager = Manager::start(1);
-        let mut one_by_one = OneByOne::new("", manager.machine());
-        assert_eq!(
-            one_by_one.broke(std::slice::from_ref(&held), &held.id),
-            Ok(())
-        );
-        assert_eq!(
-            one_by_one.mended("a:b"),
-            Err("systemd did not forget its units' starts: Access denied".to_owned())
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
-    }
-
-    #[test]
-    fn a_breaker_that_fails_partway_is_mended_all_the_same_and_says_so() {
-        // A module's script that changed the file before it failed (the
-        // flagship's breaking boot, where Kea's file was edited and the
-        // restart that followed hung): its mending run all the same, and
-        // what that came to said beside why.
-        let temporary = scratch("partway");
-        let path = temporary.path().join("file");
-        std::fs::write(&path, "gw\n").expect("written");
-        let quoted = super::quoted(&path);
-        let path_text = path.display().to_string();
-        let partway = module(Module::Commands {
-            breaks: format!("echo broken > {quoted} && false"),
-            mends: format!("echo gw > {quoted}"),
-        });
-        let came = quick(&claim("file-equals", &[&path_text, "gw"]), Some(&partway));
-        assert!(
-            matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")
-                && why.ends_with("; what it did is mended")),
-            "{came:?}"
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        // A mending that fails too says why, beside the breaking's.
-        let unmendable = module(Module::Commands {
-            breaks: format!("echo broken > {quoted} && false"),
-            mends: "echo cannot >&2; false".to_owned(),
-        });
-        let came = quick(
-            &claim("file-equals", &[&path_text, "gw"]),
-            Some(&unmendable),
-        );
-        assert!(
-            matches!(&came, Broken::Unmended(why) if why.contains("; and mending what it did: ")
-                && why.ends_with("failed: cannot")),
-            "{came:?}"
-        );
-        // One at a time, on its line, the same.
-        std::fs::write(&path, "gw\n").expect("written");
-        let manager = Manager::forgetting();
-        let breakers =
-            format!("a:b\tcommands\techo broken > {quoted} && false\techo gw > {quoted}\n");
-        let mut one_by_one = OneByOne::new(&breakers, manager.machine());
-        let held = claim("file-equals", &[&path_text, "gw"]);
-        let why = one_by_one
-            .broke(std::slice::from_ref(&held), &held.id)
-            .expect_err("it fails partway");
-        assert!(why.ends_with("; what it did is mended"), "{why}");
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-        assert_eq!(one_by_one.mended("a:b"), Err("it is not broken".to_owned()));
-        // And a kind's script, as the prober's kinds are broken.
-        let scripted = super::applied(ByItsKind::Scripted {
-            breaks: format!("echo broken > {quoted} && false"),
-            mends: format!("echo gw > {quoted}"),
-        });
-        assert!(
-            scripted
-                .as_ref()
-                .is_err_and(|why| why.ends_with("; what it did is mended")),
-            "{scripted:?}"
-        );
-        assert_eq!(std::fs::read_to_string(&path).expect("there"), "gw\n");
-    }
-
-    // Requirement: the unowned socket a breaker of `sockets-attributed`
-    // makes is at a port no tunnel of the claim's is at, so that the rule
-    // of a tunnel's port never counts it as that interface's and the claim
-    // fails as it must (roadmap M3.170; the review's finding 4).
-    // Technique: boundary (no tunnel; a tunnel at 4799; tunnels at 4799 and
-    // 4800; fields that are no pairs). Oracle: the device's port, the last
-    // word of the daemon's own `vxlan <name> <identifier> <port>`.
-    #[test]
-    fn an_unowned_socket_is_made_at_a_port_no_tunnel_of_the_claim_s_is_at() {
-        let port = |fields: &[&str]| match by_its_kind("sockets-attributed", fields) {
-            Ok(ByItsKind::Commanded { breaks, .. }) => breaks[0].last().expect("a port").clone(),
-            _ => panic!("an unowned socket's plan"),
-        };
-        assert_eq!(port(&[]), "4799");
-        assert_eq!(port(&["wireguard/vpn", "4799"]), "4800");
-        assert_eq!(
-            port(&[
-                "wireguard/vpn",
-                "4799",
-                "links/vx0",
-                "4800",
-                "wireguard/site",
-                "51820"
-            ]),
-            "4801"
-        );
-        assert!(by_its_kind("sockets-attributed", &["wireguard/vpn"]).is_err());
-    }
-
-    // Requirement: the claims of the machine's sockets are broken by the
-    // daemon's own commands, each a program and its words, no shell, and
-    // mended as far as a breaker went where one fails (Q-230; roadmap
-    // M3.170). Technique: partition (each kind's plan; a breaker that
-    // works, one that fails partway, one that cannot be run). Oracle: the
-    // commands' effects on a file of the test's own, and the plans' words.
-    #[test]
-    fn the_sockets_claims_are_broken_by_commands_and_mended_as_far_as_they_went() {
-        let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind(
-            "listeners-declared",
-            &["lan", "provider", "9,10,22", "uplink", "consumer", "11"],
-        ) else {
-            panic!("a listener's plan");
-        };
-        assert_eq!(
-            breaks,
-            [owned(&[
-                "systemd-run",
-                "--quiet",
-                "--collect",
-                "--unit=atomos-broken-sockets",
-                "/usr/lib/atomos/atomos-testd",
-                "listen",
-                "0.0.0.0",
-                "tcp/12",
-            ])],
-            "the first port no network declares, served or not"
-        );
-        assert_eq!(
-            mends,
-            [owned(&[
-                "systemctl",
-                "stop",
-                "atomos-broken-sockets.service"
-            ])]
-        );
-        assert!(by_its_kind("listeners-declared", &["lan"]).is_err());
-        let Ok(ByItsKind::Commanded { breaks, mends }) = by_its_kind("sockets-attributed", &[])
-        else {
-            panic!("an unowned socket's plan");
-        };
-        assert_eq!(breaks.len(), 1);
-        assert_eq!(
-            breaks[0][..5],
-            owned(&[
-                "systemd-run",
-                "--quiet",
-                "--collect",
-                "--wait",
-                "--unit=atomos-broken-sockets"
-            ])
-        );
-        assert!(breaks[0].ends_with(&owned(&[
-            "/usr/lib/atomos/atomos-testd",
-            "vxlan",
-            "atomos-broken",
-            "4242",
-            "4799"
-        ])));
-        assert_eq!(
-            mends,
-            [owned(&[
-                "/usr/lib/atomos/atomos-testd",
-                "unlink",
-                "atomos-broken"
-            ])],
-            "the daemon's own verbs: an image need carry no ip"
-        );
-
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let mark = directory.path().join("broken");
-        let path = mark.to_str().expect("a path of text");
-        let undo = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["touch", path])],
-            mends: vec![owned(&["rm", path])],
-        })
-        .expect("broken");
-        assert!(mark.exists());
-        undo.apply(held::MACHINE).expect("mended");
-        assert!(!mark.exists());
-        let why = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["touch", path]), owned(&["false"])],
-            mends: vec![owned(&["rm", path])],
-        })
-        .expect_err("it fails partway");
-        assert!(
-            why.starts_with("false failed") && why.ends_with("; what it did is mended"),
-            "{why}"
-        );
-        assert!(!mark.exists());
-        let why = super::applied(ByItsKind::Commanded {
-            breaks: vec![owned(&["/nonexistent/breaker"])],
-            mends: vec![owned(&["false"])],
-        })
-        .expect_err("it cannot be run");
-        assert!(
-            why.starts_with("/nonexistent/breaker ")
-                && why.ends_with("; and mending what it did: false failed: "),
-            "{why}"
-        );
-    }
-
-    #[test]
-    fn a_directory_copied_aside_is_mended_as_far_as_each_step_went() {
-        use std::os::unix::fs::PermissionsExt as _;
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let back = directory.path().join("held");
-        let aside = directory.path().join("held.atomos-broken");
-        std::fs::create_dir(&back).expect("made");
-        std::fs::write(back.join("one"), "1").expect("written");
-        std::fs::write(back.join("two"), "2").expect("written");
-        std::fs::set_permissions(&back, std::fs::Permissions::from_mode(0o750)).expect("its mode");
-        // Copied aside and taken away whole; copied back whole, its own
-        // mode with it, and the copy gone.
-        let undo = super::copied_aside(&back, &aside).expect("moved aside");
-        assert!(!back.exists() && aside.join("two").exists());
-        undo.apply(held::MACHINE).expect("mended");
-        assert_eq!(
-            std::fs::read_to_string(back.join("two")).expect("back"),
-            "2"
-        );
-        assert_eq!(
-            std::fs::metadata(&back).expect("back").permissions().mode() & 0o777,
-            0o750
-        );
-        assert!(!aside.exists());
-        // Taken away in part: filled again from the copy.
-        let undo = super::copied_aside(&back, &aside).expect("moved aside");
-        std::fs::create_dir(&back).expect("what was left");
-        std::fs::write(back.join("one"), "1").expect("written");
-        undo.apply(held::MACHINE).expect("mended");
-        assert_eq!(
-            std::fs::read_to_string(back.join("two")).expect("back"),
-            "2"
-        );
-        assert!(!aside.exists());
-        // A copy that could not be made: what it made taken away, the
-        // directory untouched, and said.
-        let nowhere = directory.path().join("missing/held.atomos-broken");
-        let Err(why) = super::copied_aside(&back, &nowhere) else {
-            panic!("copied where nothing can be");
-        };
-        assert!(why.ends_with("; what it did is mended"), "{why}");
-        assert_eq!(
-            std::fs::read_to_string(back.join("one")).expect("there"),
-            "1"
-        );
-        assert_eq!(
-            std::fs::read_to_string(back.join("two")).expect("there"),
-            "2"
-        );
-    }
-
-    #[test]
-    fn a_kind_that_says_how_and_cannot_is_a_breaker_that_is_wrong() {
-        // A file nothing may write, as the kernel's files are: the claim's
-        // kind says how to break it, and that does not work.
-        let temporary = scratch("unwritable");
-        let at = temporary.path();
-        let missing = at.join("not/there").display().to_string();
-        let came = quick(&claim("file-equals", &[&missing, "gw"]), None);
-        assert!(
-            matches!(&came, Broken::Unmended(why) if why.starts_with("it could not be broken: ")),
-            "{came:?}"
-        );
-    }
-
-    /// Verifies: docs/boot/testd.md ("How each claim is broken"): a
-    /// `timezone` claim of Chatham's is broken to Kathmandu's, every other
-    /// to Chatham's; and a path that is not there is neither moved aside,
-    /// its mode flipped nor reowned, each said with what and where.
-    /// Technique: partition of the kinds' breakings; fault-injection by a
-    /// path that is not there. Oracle: the specification's table, and the
-    /// failure each says.
-    #[test]
-    fn a_zone_is_broken_to_another_s_offset_and_a_path_not_there_is_not_broken() {
-        let elsewhere =
-            |zone: &str| ByItsKind::Relinked(PathBuf::from("/etc/localtime"), PathBuf::from(zone));
-        assert_eq!(
-            by_its_kind("timezone", &["Pacific/Chatham"]),
-            Ok(elsewhere("/usr/share/zoneinfo/Asia/Kathmandu"))
-        );
-        assert_eq!(
-            by_its_kind("timezone", &["Europe/Berlin"]),
-            Ok(elsewhere("/usr/share/zoneinfo/Pacific/Chatham"))
-        );
-        let temporary = scratch("not-there");
-        let missing = temporary.path().join("not-there");
-        for (planned, what) in [
-            (ByItsKind::MovedAside(missing.clone()), "moving"),
-            (ByItsKind::Flipped(missing.clone()), "reading"),
-            (ByItsKind::Reowned(missing.clone()), "reading"),
-        ] {
-            let why = super::applied(planned).err();
-            assert!(
-                why.as_deref()
-                    .is_some_and(|why| why.starts_with(&format!("{what} {}: ", missing.display()))),
-                "{why:?}"
-            );
-        }
-        assert!(!missing.exists(), "nothing was made");
-    }
-
-    #[test]
-    fn why_a_claim_failed_while_broken_is_what_its_answer_said() {
-        use crate::answer::Answer;
-        assert_eq!(
-            super::why_failed(Answer::Ok(crate::answer::value("gw"))),
-            None
-        );
-        assert_eq!(
-            super::why_failed(Answer::Measured("38 ns".to_owned())),
-            None
-        );
-        assert_eq!(
-            super::why_failed(Answer::Failed("found nothing".to_owned())),
-            Some("found nothing".to_owned())
-        );
-        assert_eq!(
-            super::why_failed(Answer::Unbuilt("not yet".to_owned())),
-            Some("not yet".to_owned())
-        );
-        assert_eq!(
-            super::why_failed(Answer::Elsewhere("the prober's")),
-            Some("asked elsewhere: the prober's".to_owned())
-        );
-        // A claim about what is not built, broken as the claim inside it:
-        // its own reason is why it failed.
-        let temporary = scratch("unbuilt-reason");
-        let path = temporary.path().join("file");
-        std::fs::write(&path, "gw\n").expect("written");
-        let path = path.display().to_string();
-        assert_eq!(
-            quick(
-                &claim("unbuilt", &["the installer", "file-equals", &path, "gw"]),
-                None
-            ),
-            Broken::Failed("the installer".to_owned())
-        );
-    }
-
-    #[test]
-    fn a_claim_about_what_is_not_built_is_broken_as_the_claim_inside_it() {
-        assert_eq!(
-            by_its_kind("unbuilt", &["the installer", "file-mode", "/etc/x", "644"]),
-            Ok(ByItsKind::Flipped(PathBuf::from("/etc/x")))
-        );
-        let why = by_its_kind("unbuilt", &["the installer", "command-succeeds", "true"])
-            .expect_err("a command's claim");
-        assert!(why.contains("a command-succeeds claim"), "{why}");
-    }
-}
+mod tests;

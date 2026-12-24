@@ -344,7 +344,7 @@ fn its_end(mut started: Started) -> (bool, String, tempfile::TempDir) {
         run::ended(child, Timeout::Answer).expect("its end waited for"),
         "the program did not stop"
     );
-    let status = child.wait().expect("its status");
+    let status = run::reaped(child, Timeout::Answer).expect("its status");
     let said = said_to_the_end(
         &mut started.lines,
         Instant::now() + Timeout::Answer.duration(),
@@ -1416,6 +1416,31 @@ fn a_kiosk_tells_systemd_it_is_ready_and_serves_one_client_at_a_time_on_wayland_
     );
 }
 
+/// What the main thread of the process `pid` has waited for a processor
+/// since it began, as the kernel counts it (`/proc/<pid>/schedstat`, its
+/// second field, in nanoseconds).
+fn queued_for_a_processor(pid: u32) -> Duration {
+    let schedstat = std::fs::read_to_string(format!("/proc/{pid}/schedstat"))
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let waited = schedstat
+        .split_whitespace()
+        .nth(1)
+        .and_then(|nanoseconds| nanoseconds.parse().ok())
+        .unwrap_or_else(|| panic!("a run queue's wait in {schedstat:?}"));
+    Duration::from_nanos(waited)
+}
+
+/// Boundary of the watchdog's time, two seconds; oracle systemd's watchdog
+/// (`WatchdogSec=`, `sd_watchdog_enabled(3)`): a sign of life comes before
+/// `WATCHDOG_USEC` has passed, which the program sends every half of it.
+/// The time between two signs is counted as the program and the test
+/// spend it (CONTRIBUTING rule 45): the test's own time waiting for the second sign
+/// -- the clock less what its thread waited for a processor -- less what
+/// the program's main thread, its loop, waited for one meanwhile. A loop
+/// that stands still, or one that sends at the watchdog's time, passes the
+/// two seconds; a loaded machine's run queues do not count. That the signs
+/// are half the time apart, not sent at once, is a lower bound on the
+/// clock, which load only lengthens.
 #[test]
 fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time() {
     // systemd's watchdog (WatchdogSec=, sd_watchdog_enabled(3)): told from
@@ -1424,12 +1449,22 @@ fn a_watched_kiosk_tells_systemd_it_is_alive_every_half_of_the_watchdog_s_time()
     let (program, systemd, _directory) = started_as_watched_kiosk(Some("2000000"));
     assert_eq!(systemd_was_told(&systemd), "READY=1");
     assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
+    let pid = program.child.0.id();
     let first = std::time::Instant::now();
-    assert_eq!(systemd_was_told(&systemd), "WATCHDOG=1");
+    let queued_before = queued_for_a_processor(pid);
+    let (told, waited) = atomos_testkit::own_time::own_time(|| systemd_was_told(&systemd));
+    let queued = queued_for_a_processor(pid).saturating_sub(queued_before);
     let between = first.elapsed();
+    assert_eq!(told, "WATCHDOG=1");
     assert!(
-        between >= Duration::from_millis(500) && between < Duration::from_secs(2),
+        between >= Duration::from_millis(500),
         "{between:?} between two signs of life"
+    );
+    let own = waited.saturating_sub(queued);
+    assert!(
+        own < Duration::from_secs(2),
+        "{own:?} between two signs of life as the program and the test spent it: \
+         {between:?} by the clock, {queued:?} of it the program's loop waited for a processor"
     );
     let (succeeded, said, _runtime) = stopped(program);
     assert!(succeeded, "{said}");
@@ -1521,9 +1556,8 @@ fn nested_in_a_person_s_session_ctrl_c_ends_it_and_leaves_her_graphical_session(
     // Her manager was asked nothing by it: the first call it had is the
     // test's own, made once the program had ended.
     stop_as_the_test(&bus, "the-test.target");
-    let first = asked
-        .recv_timeout(Timeout::Answer.duration())
-        .expect("the manager was asked");
+    let first =
+        atomos_testkit::waited::received(&asked, Timeout::Answer).expect("the manager was asked");
     assert_eq!(
         first.call.body().expect("its body"),
         ["the-test.target".into(), "replace".into()]
@@ -1695,7 +1729,12 @@ fn a_restarted_desktop_compositor_takes_back_its_lock_s_record_and_starts_as_it_
     let mut child = Killed(child);
     kill_process(process, Signal::TERM).expect("stopped");
     assert!(run::ended(&child.0, Timeout::Answer).expect("its end waited for"));
-    assert!(child.0.wait().expect("its status").success(), "{said}");
+    assert!(
+        atomos_testkit::run::reaped(&mut child.0, atomos_testkit::timeout::Timeout::Answer)
+            .expect("its status")
+            .success(),
+        "{said}"
+    );
     // The record handed back is kept on: nothing stored again.
     assert_eq!(told_to(&systemd), Vec::<String>::new());
     assert!(!said.contains("could not be taken"), "{said}");
@@ -1757,10 +1796,7 @@ fn no_other_process_of_the_person_s_reaches_the_lock_s_record() {
             "{descriptor}"
         );
         assert_eq!(
-            refused(std::fs::set_permissions(
-                &descriptor,
-                std::os::unix::fs::PermissionsExt::from_mode(0o600)
-            )),
+            refused(atomos_testkit::mode::set(&descriptor, 0o600)),
             Err(std::io::ErrorKind::PermissionDenied),
             "{descriptor}"
         );
@@ -1958,8 +1994,7 @@ fn a_record_handed_to_a_compositor_its_person_could_reach_is_in_doubt_and_not_se
     assert_eq!(holds(&record), [lock_record::UNLOCKED]);
     held.release();
     let child = &mut held.child.0;
-    assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
-    let status = child.wait().expect("its status");
+    let status = run::reaped(child, Timeout::Answer).expect("its end waited for");
     let said = said_to_the_end(&mut held.lines, Instant::now() + Timeout::Answer.duration());
     assert_eq!(status.code(), Some(1), "{said}");
     assert!(
@@ -1990,8 +2025,8 @@ fn a_compositor_killed_before_its_first_step_is_followed_by_one_that_starts_lock
     let process = Pid::from_raw(i32::try_from(held.child.0.id()).expect("a pid")).expect("a pid");
     kill_process(process, Signal::KILL).expect("killed");
     let child = &mut held.child.0;
-    assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
-    assert!(!child.wait().expect("its status").success());
+    let status = run::reaped(child, Timeout::Answer).expect("its end waited for");
+    assert!(!status.success());
     assert_eq!(holds(&record), [lock_record::LOCKED]);
     let mut successor = Held::start(&program, &record);
     successor.release();
@@ -2050,10 +2085,7 @@ fn ways_in(id: u32) -> [(&'static str, Result<(), std::io::ErrorKind>); 5] {
         ),
         (
             "the record's mode changed through its descriptor",
-            outcome(std::fs::set_permissions(
-                &descriptor,
-                std::os::unix::fs::PermissionsExt::from_mode(0o666),
-            )),
+            outcome(atomos_testkit::mode::set(&descriptor, 0o666)),
         ),
         (
             "its memory opened",
@@ -2144,8 +2176,7 @@ impl Held {
         std::thread::spawn(move || {
             let _sent = opened.send(std::fs::OpenOptions::new().write(true).open(path));
         });
-        let pipe = waited
-            .recv_timeout(Timeout::Start.duration())
+        let pipe = atomos_testkit::waited::received(&waited, Timeout::Start)
             .expect("the loader opened the pipe")
             .expect("the pipe opened");
         Self {
@@ -2180,8 +2211,7 @@ impl Held {
             Pid::from_raw(i32::try_from(self.child.0.id()).expect("a pid")).expect("a pid");
         kill_process(process, Signal::TERM).expect("stopped");
         let child = &mut self.child.0;
-        assert!(run::ended(child, Timeout::Answer).expect("its end waited for"));
-        let status = child.wait().expect("its status");
+        let status = run::reaped(child, Timeout::Answer).expect("its end waited for");
         let said = said_to_the_end(&mut self.lines, Instant::now() + Timeout::Answer.duration());
         (status.success(), said)
     }

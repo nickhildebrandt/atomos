@@ -16,6 +16,15 @@ data = ["catalogue"]
 desktop = true
 # The login screen, in the login component beside its daemon.
 domain = "desktop/session/login"
+libraries = [
+    "libadwaita-1.so.0",
+    "libc.so.6",
+    "libgcc_s.so.1",
+    "libgio-2.0.so.0",
+    "libglib-2.0.so.0",
+    "libgobject-2.0.so.0",
+    "libgtk-4.so.1",
+]
 needs = ["atomos-login"]
 role = "service"
 
@@ -100,6 +109,9 @@ atomos-syscall = { workspace = true }
 atomos-systemd-client = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database the real daemon asks, served by a multiplexer of the
+# test's own (decision 0317).
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The scripted daemon's side of the connection: Varlink's messages read
 # and written as the daemon reads and writes them.
 atomos-varlink = { workspace = true }

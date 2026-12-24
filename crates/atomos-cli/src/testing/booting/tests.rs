@@ -9,6 +9,8 @@ use atomos_qemu::machine::{Card, Network};
 use atomos_secret::{Buffer, SecretBox};
 use atomos_test_world::answer::Speaker;
 
+use super::super::daemon_line::tests::say;
+use super::super::qemu::tests::heard_on_a_stand_in;
 use super::super::tests::{wire, wired};
 use super::AfterTheRound;
 use crate::testing::disturbing::tests::Scripted;
@@ -240,6 +242,37 @@ fn setup_s_nv_indices_are_stood_in_for_only_where_the_machine_takes_updates() {
     assert_eq!(super::stand_ins_for(setup, None, &carried), (None, None));
 }
 
+/// Verifies: REQ-TEST-3. Technique: partition. Oracle: specification (docs/boot/testd.md's `probing` and `probed nothing` lines, read on the daemon's line).
+#[test]
+fn the_prober_stands_once_it_says_so_and_one_that_can_ask_nothing_is_an_error() {
+    // Partition: the prober standing on its wires, and one that could
+    // stand on none. Oracle: docs/boot/testd.md's `probing` and
+    // `probed nothing` lines, read on its daemon's line.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    say(&at.join("testd.log"), &["TESTD probing: on every wire"]);
+    let mut standing =
+        super::standing_on_its_wires(heard_on_a_stand_in(at, &at.join("serial.log")))
+            .expect("standing");
+    assert_eq!(
+        standing.said().expect("read whole"),
+        "TESTD probing: on every wire\n"
+    );
+    drop(standing);
+    let other = tempfile::tempdir().expect("a directory of the test's own");
+    let at = other.path();
+    say(
+        &at.join("testd.log"),
+        &["TESTD probed nothing\tprivate: no card has the address 52:54:00:a1:00:01"],
+    );
+    let refused = super::standing_on_its_wires(heard_on_a_stand_in(at, &at.join("serial.log")))
+        .expect_err("it can ask nothing");
+    assert_eq!(
+        atomos_error::said(refused.as_ref()),
+        "the prober could ask nothing: private: no card has the address 52:54:00:a1:00:01"
+    );
+}
+
 #[test]
 fn the_answers_are_waited_for_past_the_longest_a_claim_is_given() {
     // QA's effect of 2026-12-26 on build17: exhaustion:fork_bomb was
@@ -320,6 +353,53 @@ fn a_machine_beside_the_image_is_started_with_its_own_memory_and_display_and_not
     assert!(machine.vault.is_none());
     assert!(machine.handed.is_empty() && machine.credentials.is_empty());
     assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+}
+
+#[test]
+fn the_image_is_handed_the_claims_left_out_and_those_left_unbroken_as_credentials() {
+    // Technique: equivalence partition -- neither named, both, and a
+    // place that cannot be written. Oracle: docs/boot/testd.md and
+    // docs/cli.md, the system credentials `atomos.attacks` (decision
+    // 0152: every run asks the attack round), `atomos.left-out` and
+    // `atomos.unbroken` the daemon reads (atomos-testd's `ATTACKING`
+    // and `UNBROKEN`), an id a line, as SMBIOS's
+    // `io.systemd.credential:<name>=<value>`.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let at = temporary.path();
+    let read = |file: &Path| std::fs::read_to_string(file).expect("written");
+    let attacks = super::credentials(at, (None, None), false).expect("the attack round's alone");
+    assert_eq!(attacks, [at.join("attacks.credential")]);
+    assert_eq!(
+        read(&attacks[0]),
+        "io.systemd.credential:atomos.attacks=asked"
+    );
+    let handed = super::credentials(at, (Some("a:one\n"), Some("b:two\nb:three\n")), false)
+        .expect("both written");
+    assert_eq!(
+        handed,
+        [
+            at.join("attacks.credential"),
+            at.join("left-out.credential"),
+            at.join("unbroken.credential")
+        ]
+    );
+    assert_eq!(
+        read(&handed[1]),
+        "io.systemd.credential:atomos.left-out=a:one\n"
+    );
+    assert_eq!(
+        read(&handed[2]),
+        "io.systemd.credential:atomos.unbroken=b:two\nb:three\n"
+    );
+    let nowhere = at.join("nowhere");
+    let why = super::credentials(&nowhere, (None, Some("b:two\n")), false).expect_err("unwritten");
+    assert_eq!(
+        format!("{why:#}"),
+        format!(
+            "writing {}: No such file or directory (os error 2)",
+            nowhere.join("attacks.credential").display()
+        )
+    );
 }
 
 #[test]
@@ -671,7 +751,7 @@ fn the_daemon_is_handed_the_attack_round_and_what_is_left_out_or_unasked_only_wh
     let directory = tempfile::tempdir().expect("a directory of the test's own");
     let at = directory.path();
     let handed = |left: Option<&str>, held: bool| {
-        let files = super::credentials(at, left, held).expect("written");
+        let files = super::credentials(at, (left, None), held).expect("written");
         assert!(files.iter().all(|file| file.parent() == Some(at)));
         files
             .iter()
@@ -689,7 +769,7 @@ fn the_daemon_is_handed_the_attack_round_and_what_is_left_out_or_unasked_only_wh
         [attacks, left, unasked]
     );
     let nowhere = at.join("not made");
-    let refused = super::credentials(&nowhere, None, true).expect_err("nowhere to write");
+    let refused = super::credentials(&nowhere, (None, None), true).expect_err("nowhere to write");
     assert!(
         atomos_error::said(refused.as_ref()).starts_with(&format!(
             "writing {}: ",
@@ -1255,6 +1335,116 @@ fn a_provider_stands_alone_on_a_wire_with_a_password_the_test_opens() {
     );
 }
 
+/// The image a test boots made of `image`, a carried image at `path`
+/// in `run`, with nothing broken and no shadow: its build's record keeps
+/// every package `testd` is linked against, as every image's does
+/// ([`atomos_test_image::LINKS`]).
+fn made_of(
+    image: &super::super::Carried,
+    path: &Path,
+    run: &Path,
+) -> Result<Vec<u8>, anyhow::Error> {
+    let at = path.with_extension("manifest.json");
+    let mut record: atomos_json::Value =
+        atomos_json::from_str(&std::fs::read_to_string(&at).expect("the record beside it"))
+            .expect("a record");
+    let packages: Vec<atomos_engine::manifest::Package> = atomos_test_image::LINKS
+        .iter()
+        .map(|(_, name)| atomos_engine::manifest::Package {
+            name: (*name).to_owned(),
+            version: "1".to_owned(),
+            architecture: "amd64".to_owned(),
+            sha256: None,
+            path: None,
+            built_from: None,
+            source: None,
+            built_using: Vec::new(),
+            static_built_using: Vec::new(),
+        })
+        .collect();
+    record["packages"] = atomos_json::to_value(packages).expect("packages written");
+    std::fs::write(&at, record.to_string()).expect("the record kept");
+    let unbroken = std::collections::BTreeMap::new();
+    let keys = tempfile::tempdir().expect("a keys directory");
+    crate::testing::enrolling::tests::a_db_key(keys.path());
+    let own = super::super::enrolling::enrolled(Some(keys.path()), "gw").expect("enrolled");
+    let recorder = crate::testing::record::Recorder::new(
+        None,
+        crate::testing::record::Subject::new("gw", (path, None, None), run),
+        "",
+    );
+    let boot = super::Boot {
+        path,
+        display: "gw.efi",
+        carried: image,
+        root: run,
+        testd: super::super::fixtures::Daemon::of(&[], &[]),
+        shadow: None,
+        setup: None,
+        prober: None,
+        keys: super::Beside::default(),
+        enrolled: &own,
+        memory: None,
+        capture: false,
+        neighbours: &[],
+        found: super::super::Found::default(),
+        unbroken: &unbroken,
+        recorder: &recorder,
+    };
+    boot.made(None, false)
+}
+
+#[test]
+fn the_image_a_test_boots_holds_new_usb_devices_as_its_image_s_own_line_says() {
+    // Verifies: decision 0310 (item 8: `atomos test` fits the image as it
+    // ships, its USB holding the image's own line's; nothing `atomos
+    // test` runs holds new USB devices). Technique: equivalence
+    // partitioning -- an image whose line says nothing of USB. Oracle:
+    // the line of the UKI made, read by `atomos_image::uki::carried`:
+    // the image's own words and the test's fitting, and no holding
+    // `atomos test` added.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let run = temporary.path();
+    let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+    let path = run.join("image.efi");
+    std::fs::write(&path, uki_of("")).expect("written");
+    let mut image = super::super::carried(&path).expect("carried");
+    // Every section an image of this atomos carries, its line its own.
+    image.image.uki = crate::testing::enrolling::tests::an_image_saying("quiet lockdown=integrity");
+    let made = made_of(&image, &path, run).expect("made");
+    let line =
+        atomos_image::uki::carried(&made, atomos_image::uki::Section::Cmdline).expect("a line");
+    let line = String::from_utf8_lossy(line);
+    assert!(line.starts_with("quiet lockdown=integrity "), "{line}");
+    assert!(
+        !line
+            .split_whitespace()
+            .any(|word| word == atomos_config::expectations::USB_HOLDING),
+        "{line}"
+    );
+}
+
+#[test]
+fn an_image_whose_uki_is_no_uki_is_refused_as_the_image_a_test_boots() {
+    // Verifies: the fitting's refusal of an image it cannot fit.
+    // Technique: error guessing -- the image the test is to be made from
+    // is no PE image. Oracle: `atomos_image::uki::stub_of`: the fitting
+    // refuses it, said under what the boot was making.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let run = temporary.path();
+    let (uki_of, _) = super::super::tests::an_image_carrying(run, "");
+    let path = run.join("image.efi");
+    std::fs::write(&path, uki_of("")).expect("written");
+    let mut image = super::super::carried(&path).expect("carried");
+    image.image.uki = b"no UKI".to_vec();
+    let refused = made_of(&image, &path, run).expect_err("refused");
+    let said = atomos_error::said(refused.as_ref());
+    assert!(
+        said.starts_with("making the image a test boots: "),
+        "{said}"
+    );
+}
+
 #[test]
 fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_starts() {
     // A machine of the project whose vault is opened at boot -- by its
@@ -1324,6 +1514,76 @@ fn a_neighbour_that_opens_its_vault_at_boot_with_no_passphrase_beside_it_never_s
         !at.join("keeper.vault.credential").exists(),
         "no credential written"
     );
+}
+
+#[test]
+fn the_world_beside_the_image_answers_its_neighbours_in_their_order() {
+    // `Boot::worlds`: the world the prober stands for beside the image's
+    // own answers what each neighbour's asks of it, in their order, a
+    // line the image's world has left to the image's, and is certified
+    // for their servers. Technique: two neighbours, one of whose lines
+    // the image's world has. Oracle: `beside_worlds`'s documentation, as
+    // its own test holds it.
+    let temporary = tempfile::tempdir().expect("a directory of the test's own");
+    let run = temporary.path();
+    let path = run.join("image.efi");
+    let keys = tempfile::tempdir().expect("a keys directory");
+    crate::testing::enrolling::tests::a_db_key(keys.path());
+    let enrolled =
+        |name: &str| super::super::enrolling::enrolled(Some(keys.path()), name).expect("enrolled");
+    let neighbour = |name: &str, world: &str| {
+        let mut carried = wired("", "", Vec::new());
+        carried.world = world.to_owned();
+        super::super::Neighbour {
+            name: name.to_owned(),
+            carried,
+            path: run.join(format!("{name}.efi")),
+            vault: None,
+            another: false,
+            fixtures: Vec::new(),
+            enrolled: enrolled(name),
+        }
+    };
+    let neighbours = [
+        neighbour(
+            "desk",
+            "clock\tptbtime1.ptb.de\nclock\tsth1.nts.netnod.se\n",
+        ),
+        neighbour("nas", "page\tstatus.example.net\t443\t/\t200\t\n"),
+    ];
+    let mut image = wired("", "", Vec::new());
+    image.world = "clock\tptbtime1.ptb.de\n".to_owned();
+    let unbroken = std::collections::BTreeMap::new();
+    let own = enrolled("gw");
+    let recorder = crate::testing::record::Recorder::new(
+        None,
+        crate::testing::record::Subject::new("gw", (&path, None, None), run),
+        "",
+    );
+    let boot = super::Boot {
+        path: &path,
+        display: "gw.efi",
+        carried: &image,
+        root: run,
+        testd: super::super::fixtures::Daemon::of(&[], &[]),
+        shadow: None,
+        setup: None,
+        prober: None,
+        keys: super::Beside::default(),
+        enrolled: &own,
+        memory: None,
+        capture: false,
+        neighbours: &neighbours,
+        found: super::super::Found::default(),
+        unbroken: &unbroken,
+        recorder: &recorder,
+    };
+    let (world, certified) = boot.worlds();
+    assert_eq!(
+        world,
+        "clock\tsth1.nts.netnod.se\npage\tstatus.example.net\t443\t/\t200\t\n"
+    );
+    assert_eq!(certified, ["sth1.nts.netnod.se", "status.example.net"]);
 }
 
 /// A broker of the host's memory at `socket` that answers the first

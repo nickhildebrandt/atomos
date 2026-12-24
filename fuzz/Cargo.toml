@@ -76,6 +76,7 @@ atomos-intake = { path = "../crates/atomos-intake" }
 # A repository's `.git/config`, read by the one reader of Git's
 # configuration before atomos tells the repository to sign
 # (`read_git_configuration`).
+atomos-git-configuration = { path = "../crates/atomos-git-configuration" }
 # A table of tab-separated values, read by the workspace's one reader of
 # them (`check_tsv_table`).
 atomos-tsv = { path = "../crates/atomos-tsv" }
@@ -203,6 +204,7 @@ atomos-dns = { path = "../crates/atomos-dns" }
 # The kernel's FUSE requests as the document store reads and its views
 # answer them, and a call to the store (`read_document_store_input`,
 # decision 0334).
+atomos-document-store = { path = "../crates/atomos-document-store" }
 # What the dynamic DNS client reads from servers somebody else runs: a
 # zone's primary's answers (`read_dns_answer`), and a dyndns2 provider's
 # answer and an address service's body (`read_dyndns_answer`).
@@ -415,6 +417,7 @@ atomos-oci = { path = "../crates/atomos-oci" }
 # What the operations service reads (`read_operations_input`, decision
 # 0335): a piece of work's journal, an app's call, and what a job's helper
 # says and is told.
+atomos-operations = { path = "../crates/atomos-operations" }
 # The files a peer is judged by: a control group's processes, a pidfd's
 # information and logind's record of a person (`read_wake_request`);
 # where a process runs in a person's service manager, read from its group
@@ -460,8 +463,9 @@ atomos-qemu = { path = "../crates/atomos-qemu" }
 # clock as the journal's retention reads them (`read_clock_record`),
 # decision 0295.
 atomos-time = { path = "../crates/atomos-time" }
-# The time service's status record (`read_time_status`), decision 0207.
-atomos-time-record = { path = "../crates/atomos-time-record" }
+# The time service's interface, a reply of its `Status` or `Watch` read as
+# its one client reads it (`read_time_status`), decision 0207.
+atomos-time-interface = { path = "../crates/atomos-time-interface" }
 # The base line: the line a fuzzed recipe is planned and keyed in
 # (`read_recipe`), and the recipes a fuzzed toolchain is held to
 # (`read_toolchain`).
@@ -630,6 +634,7 @@ atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 atomos-system-monitor-model = { path = "../crates/atomos-system-monitor-model" }
 # A user's and a group's record as systemd's user database answers them
 # (`read_user_record`, `check_polkit_request`).
+atomos-user-database = { path = "../crates/atomos-user-database" }
 # The power service's state, the Network Manager's answers, XKB's list of
 # layouts, a search of the panels and a person's picture looked at for
 # GNOME's mark of the initials, as the Settings read them
@@ -677,6 +682,7 @@ atomos-mime = { path = "../crates/atomos-mime" }
 # The reports people's own suites write -- JUnit's XML, CTRF and TAP -- as
 # the test daemon reads them for their cases (`read_junit_report`,
 # `read_ctrf_report`, `read_tap_report`, decision 0277 §5).
+atomos-suite-report = { path = "../crates/atomos-suite-report" }
 # The decode helper's messages and requests (`read_picture_message`), and
 # a picture worked as the helper works it, JPEG and PNG
 # (`decode_picture_jpeg`, `decode_picture_png`, decision 0247).
@@ -1246,6 +1252,10 @@ name = "read_manual_page"
 path = "targets/read_manual_page.rs"
 
 [[bin]]
+name = "read_kernel_setting_name"
+path = "targets/read_kernel_setting_name.rs"
+
+[[bin]]
 name = "read_etcd_answers"
 path = "targets/read_etcd_answers.rs"
 
@@ -1316,6 +1326,10 @@ path = "targets/read_upstream_version.rs"
 [[bin]]
 name = "read_index_entry"
 path = "targets/read_index_entry.rs"
+
+[[bin]]
+name = "read_git_configuration"
+path = "targets/read_git_configuration.rs"
 
 [[bin]]
 name = "read_crates_index"
@@ -1604,6 +1618,14 @@ name = "read_endured_line"
 path = "targets/read_endured_line.rs"
 
 [[bin]]
+name = "read_testd_records"
+path = "targets/read_testd_records.rs"
+
+[[bin]]
+name = "read_testd_rounds"
+path = "targets/read_testd_rounds.rs"
+
+[[bin]]
 name = "read_xdp_attachment"
 path = "targets/read_xdp_attachment.rs"
 
@@ -1626,6 +1648,10 @@ path = "targets/read_xdp_object.rs"
 [[bin]]
 name = "read_wake_request"
 path = "targets/read_wake_request.rs"
+
+[[bin]]
+name = "read_operations_input"
+path = "targets/read_operations_input.rs"
 
 [[bin]]
 name = "read_signer_request"
@@ -2464,6 +2490,10 @@ name = "read_portal_input"
 path = "targets/read_portal_input.rs"
 
 [[bin]]
+name = "read_document_store_input"
+path = "targets/read_document_store_input.rs"
+
+[[bin]]
 name = "read_polkit_helper"
 path = "targets/read_polkit_helper.rs"
 
@@ -2742,6 +2772,10 @@ path = "targets/decode_encrypted_key.rs"
 [[bin]]
 name = "decode_key"
 path = "targets/decode_key.rs"
+
+[[bin]]
+name = "decode_base64"
+path = "targets/decode_base64.rs"
 
 [[bin]]
 name = "check_capture"
@@ -3070,6 +3104,26 @@ path = "targets/decode_bzip2.rs"
 [[bin]]
 name = "read_obsolete_list"
 path = "targets/read_obsolete_list.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"
+
+[[bin]]
+name = "read_junit_report"
+path = "targets/read_junit_report.rs"
+
+[[bin]]
+name = "read_ctrf_report"
+path = "targets/read_ctrf_report.rs"
+
+[[bin]]
+name = "read_tap_report"
+path = "targets/read_tap_report.rs"
+
+[[bin]]
+name = "read_user_record"
+path = "targets/read_user_record.rs"
 
 [[bin]]
 name = "read_status_item"

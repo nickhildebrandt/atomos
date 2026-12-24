@@ -9,12 +9,22 @@
 //! the shell's name alone and follows that name's owner, ends with its bus
 //! and when a name of its own is another's, says why it cannot start, says
 //! its version, and links Debian's C library alone.
+//!
+//! The daemon tells a notification's sender by its group under the
+//! machine's `/proc`, and the sender is the test's own process: so the
+//! target's `main` is `atomos_testkit::peers::run_rooted`, which gives the
+//! process a control group namespace of its own, and the daemon reads the
+//! test at its root -- outside every person's service manager, the host
+//! -- wherever the test's runner placed it. Where the runner stands is no
+//! premise of a test: a scope `systemd-run --user --scope` makes in
+//! `app.slice`, as the flakes stage starts its job, is no app's, and its
+//! process is rightly refused (decision 0227).
 
 use std::io::{BufRead as _, BufReader};
 use std::path::Path;
-use std::process::{Child, Stdio};
+use std::process::{Child, ExitCode, Stdio};
 use std::sync::mpsc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::matching::MatchRule;
@@ -23,15 +33,77 @@ use atomos_dbus::signature::Type;
 use atomos_dbus::specified::{BUS, BUS_PATH};
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::ReverseDomainName;
-use atomos_notifications::pacing::{INTERVAL, TURN};
+use atomos_notifications::pacing::TURN;
 use atomos_notifications::service::{FREEDESKTOP, FREEDESKTOP_PATH, INTERFACE, PATH, SHELL};
 use atomos_notifications::store::PER_APP;
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_syscall_process::process::{Pid, Signal, kill_process};
 use atomos_testkit::bus::Bus;
+use atomos_testkit::network_namespace::Test;
 use atomos_testkit::run::{self, Run};
 use atomos_testkit::timeout::Timeout;
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_atomos-notifications");
+
+fn main() -> ExitCode {
+    atomos_testkit::peers::run_rooted(TESTS)
+}
+
+/// This target's tests, each named as its function is.
+const TESTS: &[Test] = &[
+    Test {
+        name: "it_serves_and_keeps_what_it_holds_across_a_restart",
+        body: it_serves_and_keeps_what_it_holds_across_a_restart,
+    },
+    Test {
+        name: "a_burst_is_written_whole_without_a_stop",
+        body: a_burst_is_written_whole_without_a_stop,
+    },
+    Test {
+        name: "sigterm_right_after_a_burst_leaves_every_notification_on_disk",
+        body: sigterm_right_after_a_burst_leaves_every_notification_on_disk,
+    },
+    Test {
+        name: "the_shell_s_name_owner_alone_is_answered_and_signalled",
+        body: the_shell_s_name_owner_alone_is_answered_and_signalled,
+    },
+    Test {
+        name: "a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell",
+        body: a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell,
+    },
+    Test {
+        name: "a_record_it_cannot_read_is_said_and_it_starts_empty",
+        body: a_record_it_cannot_read_is_said_and_it_starts_empty,
+    },
+    Test {
+        name: "a_record_it_cannot_write_is_said_and_it_serves_on",
+        body: a_record_it_cannot_write_is_said_and_it_serves_on,
+    },
+    Test {
+        name: "a_record_it_cannot_write_is_tried_once_more_as_it_stops",
+        body: a_record_it_cannot_write_is_tried_once_more_as_it_stops,
+    },
+    Test {
+        name: "a_flood_of_calls_holds_back_neither_a_stop_nor_its_write",
+        body: a_flood_of_calls_holds_back_neither_a_stop_nor_its_write,
+    },
+    Test {
+        name: "another_owner_of_its_name_ends_it",
+        body: another_owner_of_its_name_ends_it,
+    },
+    Test {
+        name: "without_a_bus_or_a_place_for_its_state_it_says_why_and_ends",
+        body: without_a_bus_or_a_place_for_its_state_it_says_why_and_ends,
+    },
+    Test {
+        name: "a_relative_state_home_is_ignored_for_the_one_in_the_home",
+        body: a_relative_state_home_is_ignored_for_the_one_in_the_home,
+    },
+    Test {
+        name: "the_program_says_its_version_and_the_commit_it_was_built_from",
+        body: the_program_says_its_version_and_the_commit_it_was_built_from,
+    },
+];
 
 /// How long the bus, the daemon and each answer are waited for.
 const PATIENCE: Duration = Timeout::Answer.duration();
@@ -88,8 +160,7 @@ impl Daemon {
     }
 
     fn line(&mut self) -> String {
-        self.said
-            .recv_timeout(PATIENCE)
+        atomos_testkit::waited::received(&self.said, Timeout::Answer)
             .expect("the daemon says a line")
     }
 
@@ -102,7 +173,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived SIGTERM"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         (status.success(), self.line())
     }
 
@@ -125,7 +196,7 @@ impl Daemon {
             run::ended(&self.child, Timeout::Answer).expect("waited for"),
             "the daemon outlived its bus"
         );
-        let status = self.child.wait().expect("its status");
+        let status = run::reaped(&mut self.child, Timeout::Answer).expect("its status");
         assert!(!status.success(), "{status:?}");
         self.line()
     }
@@ -134,8 +205,7 @@ impl Daemon {
 /// A daemon a failed test leaves is not left running.
 impl Drop for Daemon {
     fn drop(&mut self) {
-        let _ = self.child.kill();
-        let _ = self.child.wait();
+        run::stopped(&mut self.child);
     }
 }
 
@@ -182,22 +252,24 @@ fn recorded(path: &Path) -> usize {
     std::fs::read_to_string(path).map_or(0, |kept| kept.matches("\nn\t").count())
 }
 
-/// Waits until the record at `path` holds `count` notifications: how long
-/// that took.
+/// Waits until the record at `path` holds `count` notifications, within
+/// [`PATIENCE`]: its directory made by the daemon's first write, and the
+/// record read again each time a write renames it into place
+/// (`IN_MOVED_TO`).
 fn on_disk(path: &Path, count: usize) {
-    let started = Instant::now();
-    while recorded(path) != count {
-        assert!(
-            started.elapsed() < PATIENCE,
-            "the record holds {} notification(s), not {count}",
-            recorded(path)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the daemon's record read every 10 ms until it holds the count; the event would be the record's file replaced, a watch of its directory (inotify) or the daemon's word that it wrote"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    let directory = path.parent().expect("the record's directory");
+    assert!(
+        atomos_testkit::watched::made(directory, Timeout::Answer),
+        "the record's directory {} was never made",
+        directory.display()
+    );
+    assert!(
+        atomos_testkit::watched::until(directory, WatchFlags::MOVED_TO, Timeout::Answer, || {
+            recorded(path) == count
+        }),
+        "the record holds {} notification(s), not {count}",
+        recorded(path)
+    );
 }
 
 /// A `Notify` of `summary`, as the mail application sends it.
@@ -240,7 +312,6 @@ fn summaries(bus: &mut Connection) -> Vec<String> {
         .collect()
 }
 
-#[test]
 fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
@@ -280,7 +351,6 @@ fn it_serves_and_keeps_what_it_holds_across_a_restart() {
     assert_eq!(recorded(&record), 4);
 }
 
-#[test]
 fn a_burst_is_written_whole_without_a_stop() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
@@ -299,7 +369,6 @@ fn a_burst_is_written_whole_without_a_stop() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-#[test]
 fn sigterm_right_after_a_burst_leaves_every_notification_on_disk() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
@@ -340,7 +409,6 @@ fn shell_signals(bus: &mut Connection) -> Vec<String> {
     members
 }
 
-#[test]
 fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     let state = tempfile::tempdir().expect("a state directory");
     let bus = Bus::start("notifications");
@@ -421,7 +489,6 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
 /// A stranger saying, as the bus would, that it owns the shell's name --
 /// broadcast, and to the daemon alone -- makes nobody the shell: the shell's
 /// interface refuses it and answers the true owner still.
-#[test]
 fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
     let state = tempfile::tempdir().expect("a state directory");
     let bus = Bus::start("notifications");
@@ -456,7 +523,6 @@ fn a_stranger_s_word_that_it_owns_the_shell_s_name_makes_it_no_shell() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-#[test]
 fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
@@ -473,11 +539,13 @@ fn a_record_it_cannot_read_is_said_and_it_starts_empty() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-#[test]
 fn a_record_it_cannot_write_is_said_and_it_serves_on() {
-    // Its directory is a file: neither read nor written.
+    // Its place is a directory: neither read nor written, each try's new
+    // record refused its rename over it.
     let state = tempfile::tempdir().expect("a state directory");
-    std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
+    let directory = state.path().join("atomos");
+    let record = directory.join("notifications");
+    std::fs::create_dir_all(&record).expect("a directory in its place");
     let bus = Bus::start("notifications");
     let (mut daemon, line) = Daemon::start(&bus, state.path());
     assert!(line.starts_with("<4>"), "{line}");
@@ -492,21 +560,32 @@ fn a_record_it_cannot_write_is_said_and_it_serves_on() {
     assert!(refused.starts_with("<3>"), "{refused}");
     assert!(refused.ends_with("; tried again each second"), "{refused}");
     assert_eq!(summaries(&mut shell).len(), 20);
-    // A second try or more, each failing unsaid.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): two of the daemon's write intervals let pass, so that a try or more fails unsaid; the event would be each try, which the daemon by design says once only"
-    )]
-    std::thread::sleep(2 * INTERVAL);
+    // A second try or more, each failing unsaid. Each try opens the
+    // record's directory to sync it and closes it as the try ends, failed
+    // or not: the kernel's `IN_CLOSE_NOWRITE` of the directory itself,
+    // watched only after the first try said its failure, so that the first
+    // word the watch wakes on is a later try's end.
+    let mut looks = 0;
+    assert!(
+        atomos_testkit::watched::until(
+            &directory,
+            WatchFlags::CLOSE_NOWRITE,
+            Timeout::Answer,
+            || {
+                looks += 1;
+                looks > 1
+            }
+        ),
+        "the daemon never tried to write the record again"
+    );
     // The disk is given back: the next try writes what waited.
-    std::fs::remove_file(state.path().join("atomos")).expect("the file removed");
+    std::fs::remove_dir(&record).expect("the directory removed");
     assert_eq!(daemon.line(), "<6>the record is written again");
-    assert_eq!(recorded(&state.path().join("atomos/notifications")), 20);
+    assert_eq!(recorded(&record), 20);
     // Nothing waits as the bus goes: the next line is its going.
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-#[test]
 fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
     let state = tempfile::tempdir().expect("a state directory");
     std::fs::write(state.path().join("atomos"), "").expect("a file in its place");
@@ -528,7 +607,6 @@ fn a_record_it_cannot_write_is_tried_once_more_as_it_stops() {
     assert_eq!(said, "<5>stopping, as SIGTERM asked");
 }
 
-#[test]
 fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
     let state = tempfile::tempdir().expect("a state directory");
     let record = state.path().join("atomos/notifications");
@@ -577,7 +655,6 @@ fn a_flood_of_calls_holds_back_neither_a_stop_nor_its_write() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-#[test]
 fn another_owner_of_its_name_ends_it() {
     let bus = Bus::start("notifications");
     let mut other = bus.connect();
@@ -599,7 +676,6 @@ fn another_owner_of_its_name_ends_it() {
     );
 }
 
-#[test]
 fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
     let no_bus = Run::new(PROGRAM)
         .env_remove("DBUS_SESSION_BUS_ADDRESS")
@@ -650,7 +726,6 @@ fn without_a_bus_or_a_place_for_its_state_it_says_why_and_ends() {
 /// Verifies: R21.2. Technique: example. Oracle: specification -- the XDG
 /// Base Directory Specification: a relative path in `XDG_STATE_HOME` is
 /// invalid and ignored, and the default under `HOME` is used.
-#[test]
 fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
     let home = tempfile::tempdir().expect("a home");
     let bus = Bus::start("notifications");
@@ -668,7 +743,6 @@ fn a_relative_state_home_is_ignored_for_the_one_in_the_home() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-#[test]
 fn the_program_says_its_version_and_the_commit_it_was_built_from() {
     let out = Run::new(PROGRAM)
         .args(["--version"])
@@ -680,12 +754,4 @@ fn the_program_says_its_version_and_the_commit_it_was_built_from() {
         format!("{}\n", atomos_version::Identity::of("atomos-notifications"))
     );
     assert_eq!(String::from_utf8_lossy(&out.stderr), "");
-}
-
-#[test]
-fn it_links_debian_s_c_library_alone() {
-    // No GLib and no libdbus: the bus through atomos-dbus (decision 0150).
-    let linked = atomos_testkit::linked::read(PROGRAM).expect("the program");
-    assert_eq!(linked.loader.as_deref(), Some("ld-linux-x86-64.so.2"));
-    assert_eq!(linked.libraries, ["libc.so.6", "libgcc_s.so.1"]);
 }

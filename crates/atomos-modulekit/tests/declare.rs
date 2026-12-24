@@ -180,7 +180,7 @@ fn finished(modules: Vec<Box<dyn Module>>, selected: &[ModuleId]) -> Finished {
 }
 
 /// As [`composed`], with no fact, the refusal said.
-fn refused(modules: Vec<Box<dyn Module>>, selected: &[ModuleId]) -> Result<(), String> {
+fn refusal_said(modules: Vec<Box<dyn Module>>, selected: &[ModuleId]) -> Result<(), String> {
     composed(modules, selected, &config(""), &Facts::default())
         .map(|_| ())
         .map_err(|error| atomos_error::said(&error))
@@ -361,7 +361,7 @@ fn a_module_uses_another_only_by_a_need_it_declares() {
         uses: vec![OTHER],
     };
     assert_eq!(
-        refused(
+        refusal_said(
             vec![
                 Box::new(user),
                 declaring(BASE, Vec::new()),
@@ -398,7 +398,7 @@ fn a_framing_the_registry_does_not_hold_frames_nothing() {
     assert_eq!(Framing::new(BASE).module(), BASE_FRAMING.module());
     assert_eq!(FORGED.module(), BASE_FRAMING.module());
     assert_eq!(
-        refused(
+        refusal_said(
             vec![Box::new(Forging), declaring(BASE, Vec::new())],
             &[USER]
         ),
@@ -713,7 +713,7 @@ fn two_different_claims_under_one_id_are_refused() {
         })
     };
     assert_eq!(
-        refused(
+        refusal_said(
             vec![
                 stating(USER, expectation("files:first")),
                 stating(OTHER, other_claim)
@@ -803,7 +803,7 @@ fn a_module_that_asks_for_another_s_block_is_refused() {
         }
     }
     assert_eq!(
-        refused(vec![Box::new(Prying)], &[ModuleId::new("ssh")]),
+        refusal_said(vec![Box::new(Prying)], &[ModuleId::new("ssh")]),
         Err("ssh: asks for the block of networks; a module reads its own block alone".to_owned())
     );
 }
@@ -1006,7 +1006,7 @@ fn a_refusal_names_the_module_and_the_value_s_path_and_line() {
         }
     }
     assert_eq!(
-        refused(
+        refusal_said(
             vec![Box::new(Refusing(Some(Location {
                 line: 12,
                 column: 9
@@ -1016,7 +1016,7 @@ fn a_refusal_names_the_module_and_the_value_s_path_and_line() {
         Err("user: `services.web.port` at line 12, column 9: port 0 is no port".to_owned())
     );
     assert_eq!(
-        refused(vec![Box::new(Refusing(None))], &[USER]),
+        refusal_said(vec![Box::new(Refusing(None))], &[USER]),
         Err("user: `services.web.port`: port 0 is no port".to_owned())
     );
     assert_eq!(

@@ -274,7 +274,7 @@ fn a_device_not_there_or_of_another_kind_is_refused() {
 /// over `/usr` and `/etc` in a mount namespace of its own. A user namespace
 /// of its own, which `run::pinned` starts a program in, holds no right over
 /// a network namespace it does not own, where `wg` is refused (`EPERM`).
-fn wg() -> std::process::Command {
+fn wg() -> atomos_testkit::run::Command {
     let mut wg = atomos_testkit::run::command("unshare");
     wg.args([
         "--mount",

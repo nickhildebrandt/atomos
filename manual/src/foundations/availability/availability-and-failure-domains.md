@@ -205,6 +205,18 @@ second machine turns the restart into nothing.
   machine of their site and to other sites, as
   [Replication and failover](../../concepts/replication-and-failover.md)
   explains.
+- A project's rooms, and its sites outside them, are its failure domains.
+  How many independent power feeds supply a room -- or one machine of it,
+  stated on its entry for it alone -- and how many independent switches a
+  machine's bonded sockets reach, are facts the project states, and one is
+  assumed where it states none. Where machines others depend on
+  share one feed, or reach their networks through one switch, the risk
+  analysis raises one finding for the room or the site --
+  `single-power-feed` or `single-switch` -- naming every such machine,
+  which the build waits on until a second feed or switch is stated or the
+  project acknowledges it with a reason. It does so only where the
+  project's size makes the risk severe: a household or a small office,
+  which waits out a cut of its power anyway, is never told.
 
 ## Specifications
 

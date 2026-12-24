@@ -376,8 +376,7 @@ impl Host {
         let mut count = held.lock().unwrap_or_else(PoisonError::into_inner);
         *count += 1;
         told.notify_all();
-        let _ = told
-            .wait_timeout_while(count, Timeout::Answer.duration(), |count| *count < least)
+        let _ = crate::waited::notified(told, count, Timeout::Answer, |count| *count < least)
             .unwrap_or_else(PoisonError::into_inner);
     }
 
@@ -548,6 +547,7 @@ mod tests {
 
     use super::{Fault, Held, Host, Hosted, Request, SETTINGS, asked};
     use crate::http::Serving;
+    use crate::port::Port;
     use crate::timeout::Timeout;
 
     /// What `hosted` answers `request` with, as text, within
@@ -601,7 +601,7 @@ mod tests {
                 "no time was left to connect",
             ))
         } else {
-            TcpStream::connect_timeout(&at, left)
+            crate::waited::connected_by(&at, left)
         }
         .map_err(unsent)?;
         bounded(&connection, deadline)
@@ -663,7 +663,7 @@ mod tests {
     #[test]
     fn a_peer_that_never_closes_ends_the_read_at_its_deadline_and_the_error_names_it() {
         let peer = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback's");
-        let at = peer.local_addr().expect("its address");
+        let at = Port::of_listener(&peer).expect("its address").address();
         let ended = answered(at, "GET / HTTP/1.1\r\n\r\n", Duration::from_millis(200))
             .expect_err("no answer ends while the peer holds its end");
         let said = atomos_error::said(&ended);
@@ -686,7 +686,7 @@ mod tests {
     #[test]
     fn a_deadline_passed_before_the_connection_ends_the_exchange_in_the_error_that_names_it() {
         let peer = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port of the loopback's");
-        let at = peer.local_addr().expect("its address");
+        let at = Port::of_listener(&peer).expect("its address").address();
         let within = Duration::from_millis(200);
         let begun = Instant::now()
             .checked_sub(within)
@@ -1126,7 +1126,11 @@ mod tests {
             "the first was its client's no more when the second was asked for"
         );
         drop(carrying.stdin.take());
-        assert!(carrying.wait().expect("cat ends").success());
+        assert!(
+            crate::run::reaped(&mut carrying, crate::timeout::Timeout::Answer)
+                .expect("cat ends")
+                .success()
+        );
         drop(second);
     }
 

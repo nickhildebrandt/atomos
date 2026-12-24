@@ -289,6 +289,9 @@ impl Program {
         }
         let scaler = ScalerFont::unhinted(font.clone(), Some(UNITS_PER_EM));
         Ok(Self {
+            // Ordering: Relaxed -- a sequence that makes identities unique; the
+            // read-modify-write alone yields distinct values, and no other data is
+            // published through it.
             identity: NEXT_IDENTITY.fetch_add(1, Ordering::Relaxed),
             font,
             scaler,

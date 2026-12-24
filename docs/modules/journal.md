@@ -135,7 +135,9 @@ directories to write:
   said in the journal (`atomos-time: the clock stepped by N nanoseconds`,
   `... the clock is now synchronised ...`, taken only from a line of
   `atomos-time-steer.service`'s stream by the account
-  `atomos-time-steer`'s number -- `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
+  `atomos-time-steer`'s number, 469 -- part of the image, which the build
+  gives no other account, asked of nobody (decision 0295) --
+  `_SYSTEMD_UNIT`, `_TRANSPORT=stdout` and
   `_UID` together, the last of which journald takes from the socket's
   credentials and no process can set but one with the right to change its
   user; root with every right can delete the journal itself, so this is no
@@ -401,6 +403,9 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | Name | Identifier | Priority | Said by |
 | --- | --- | --- | --- |
 | `access-decision` | `d9f7be5b06ff4e8194f5934ced7b67e3` | info for a grant, notice for a question or a refusal | every mediator of access -- the authority, a consent, an admission ([decision 0297](../decisions/0297-one-protected-dialog-for-every-secret-and-approval.md) point 6), through `atomos-access` -- for each decision: who asked, for what, to do what, the verdict, where it came from and whether the person was present; an audit record, never left out for its number, and a record only where a mediator's system unit wrote it |
+| `app-did-not-answer` | `0dd7789f5e9340a38930a4123a8ca00b` | notice; warning from a second | the compositor, of any client that has not answered its ping 250 ms after it was sent a press or a frame of scrolling, a window of it the person laid out anew was configured, it was asked to close a window or, a part of the shell, asked to show, as the quarter second passes and again as it answers or goes unanswered: the app, how long, what it was asked for and whether its window was shown (roadmap M7.81; the desktop's rulebook, R16.4); an app of atomos's own says the same hang from inside as `main-loop-did-not-answer` |
+| `authentication-failed` | `92a8b61d9b0a4ceda9a547d2fcf64ce6` | notice | the login daemon (`atomos-login`), when PAM's authentication of an account did not succeed: `ATOMOS_ACCOUNT`, `ATOMOS_CALLER` and PAM's status, `ATOMOS_STATUS`; a security event, an OCSF Authentication that failed ([telemetry](telemetry.md#the-security-receiver)) |
+| `authentication-succeeded` | `87be9985409446bda54ad784726c6c44` | notice | the login daemon, when it did: `ATOMOS_ACCOUNT` and `ATOMOS_CALLER`; an OCSF Authentication that succeeded |
 | `dataset-missing` | `c8a605f16778f8c10fa9ed48d0591b5e` | error | `atomos-pools lost`, the pool's unit `atomos-pool-lost-<pool>` without root, at every start, for each dataset the pool's record says was made or found that its import or key units found not there (the owner's D-20261225-0413-3, [storage](storage.md#a-dataset-made-once)): `ATOMOS_POOL` and `ATOMOS_DATASET`; it is never made again, empty, its mount is held, and what keeps its state there does not start |
 | `entries-left-out` | `fdace22a75b84508b6bb5001fb225e10` | warning | every program of atomos's, when a line of its source said more than 1,000 entries in 30 seconds: the count, at that line |
 | `frame-rate-fell` | `f9834de1e7614eccb1c71c8a25767664` | notice | the compositor, once as an output's rate falls below half its refresh for a second while what it shows changes (roadmap M7.75): the output, the frames shown and wanted, the refresh and the cause -- `gpu-reset`, `mode-change`, `software-rendering`, `thermal-or-power` (roadmap M7.83), `gpu-drawing`, `processor-drawing`, `late-start`, `display` or `client`, with the window's application id -- and, whatever the cause, what held the hardware back, each part and its reason |
@@ -410,6 +415,7 @@ journalctl -x MESSAGE_ID=fdace22a75b84508b6bb5001fb225e10
 | `hardware-step` | `45442b8452934b0ba8f91088937db3d3` | info | the hardware test harness ([decision 0263](../decisions/0263-the-hardware-test-harness.md)), at a step of a run as it happens: a recording's start and its end |
 | `input-device-taken` | `1918cb869546f1472cfb23c0b4d873c7` | info | the compositor, for each input device it took for its session -- plugged in, made, or taken again as the session came back to the front: the device's name (`ATOMOS_INPUT_NAME`) and event node (`ATOMOS_INPUT_NODE`); the hardware test harness plays a virtual device only once it is said |
 | `keyring-periods` | `7140dfc322fe44f7922280d7458c1fb8` | info as shipped, notice where short | `atomos-keyring`, at every start ([Q-266](../planning/the-long-run.md)): the periods it keeps its certificates by, `ATOMOS_PERIODS` `shipped` or `short`, as its configuration says |
+| `main-loop-did-not-answer` | `6370769387b7404bbaf1320dfa1c802e` | notice; warning from a second | an app of atomos's own, of its main loop, from a thread of its own, as the quarter second passes and as it answers: the work the loop was doing, the system call and kernel function its main thread waited in, and the kind of the file and its file system, never its path or name; with the compositor's `app-did-not-answer` of the same app at an overlapping time, one hang (roadmap M7.81; the desktop's rulebook, R16.5) |
 | `unit-memory-peak` | `69596718e1b3455e80f2933faa90733f` | info | every part of the updater a unit starts, but the brake's metrics, as it ends ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md), amended 2026-12-26): what its unit held at most, `ATOMOS_MEMORY_PEAK` in bytes, which the pushed machine's test holds to a push's share |
 
 The catalogue is written once, in `atomos_journal::message`; a test or a

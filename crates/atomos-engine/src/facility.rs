@@ -641,7 +641,7 @@ fn held_to_pin(
             sha256: found,
         }) => Err(Refusal(format!(
             "{url} is {length} bytes with the SHA-256 {found}, and atomos pins {size} bytes with \
-             {sha256}"
+           {sha256}"
         ))),
     }
 }
@@ -724,7 +724,10 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
     let mut result = Rootfs::new();
     match crate::layer::apply(&mut result, &bytes) {
         Ok(_) => {
-            result.take_changes();
+            // What the layer put there is the recipe's result, no step's
+            // change: the tree taken into a custody of its own, its record
+            // of the layer forgotten.
+            result.recorded();
             Some(result)
         }
         Err(error) => {
@@ -1124,7 +1127,6 @@ mod tests {
 
     #[test]
     fn a_store_that_cannot_keep_costs_a_fetch_or_a_build_and_fails_nothing() {
-        use std::os::unix::fs::PermissionsExt as _;
         let log = atomos_testkit::heard::listen();
         let directory = tempfile::TempDir::new().expect("a directory");
         let cache = Cache::at(directory.path()).expect("a store");
@@ -1156,8 +1158,7 @@ mod tests {
                 }
             }
             for folder in folders {
-                std::fs::set_permissions(&folder, std::fs::Permissions::from_mode(0o500))
-                    .expect("read-only");
+                atomos_testkit::mode::set(&folder, 0o500).expect("read-only");
             }
         }
         let hash = atomos_cryptography::digest::content(b"release");
@@ -1219,11 +1220,8 @@ mod tests {
             )
         );
         for place in ["blobs", "recipes"] {
-            std::fs::set_permissions(
-                directory.path().join(place),
-                std::fs::Permissions::from_mode(0o700),
-            )
-            .expect("its own again, to be removed");
+            atomos_testkit::mode::set(directory.path().join(place), 0o700)
+                .expect("its own again, to be removed");
         }
     }
 

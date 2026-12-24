@@ -17,7 +17,6 @@
 mod common;
 
 use std::collections::BTreeSet;
-use std::os::unix::fs::PermissionsExt;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
@@ -29,18 +28,9 @@ use atomos_testkit::stepped::{
 };
 use atomos_time::program::{self, Directory, HELD, Keeper, Reading, Retained};
 use atomos_time::record::Record;
-use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, Steerer, Unnumbered, Unreadable};
+use atomos_time::retention::{self, Clocks, DAY, Dated, Newest, STEERER, Steerer, Unreadable};
 
 use common::directory::workspace;
-
-/// The steerer the fixtures' records were written by: its account's
-/// number, the one its name leads to (decision 0295).
-const STEERER: Steerer = Steerer::numbered(retention::STEERER_NUMBER);
-
-/// The machine's accounts, the steerer's among them, as `/etc/passwd`
-/// holds them.
-const PASSWD: &str = "root:x:0:0:root:/root:/bin/bash\n\
-                      atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin\n";
 
 /// The machine ID the fixtures were written under.
 const MACHINE: &str = "0a70f1c5f1c5f1c5f1c5f1c5f1c5f1c5";
@@ -223,7 +213,6 @@ fn machine(root: &Path) -> (Retained, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
-        accounts: put(root, "passwd", PASSWD.as_bytes()),
     };
     (retained, journal)
 }
@@ -538,11 +527,9 @@ fn a_file_unread_is_kept_and_said_and_one_that_cannot_go_fails_the_round() {
     let workspace = workspace();
     let (retained, journal) = machine(workspace.path());
     put(&journal, "system@damaged.journal", b"no journal at all");
-    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o555))
-        .expect("made read-only");
+    atomos_testkit::mode::set(&journal, 0o555).expect("made read-only");
     let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    std::fs::set_permissions(&journal, std::fs::Permissions::from_mode(0o755))
-        .expect("made writable");
+    atomos_testkit::mode::set(&journal, 0o755).expect("made writable");
     assert_eq!(exit, ExitCode::FAILURE, "{said}");
     let lines: Vec<&str> = said.lines().collect();
     assert_eq!(lines.len(), 5, "{said}");
@@ -590,59 +577,6 @@ fn a_machine_without_its_id_judges_nothing() {
 }
 
 #[test]
-fn a_machine_whose_accounts_do_not_name_the_steerer_judges_nothing() {
-    // Decision 0295: a record is the steerer's by its account's number
-    // alone. Accounts that cannot be read, that name no steerer, or that
-    // give it another number than older boots' records were taken by,
-    // judge nothing and remove nothing.
-    let workspace = workspace();
-    let (mut retained, journal) = machine(workspace.path());
-    retained.accounts = workspace.path().join("no-passwd");
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert!(
-        said.starts_with(&format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} could not be read: ",
-            retained.accounts.display()
-        )) && said.ends_with("; nothing is judged\n"),
-        "{said}"
-    );
-    retained.accounts = put(
-        workspace.path(),
-        "others",
-        b"root:x:0:0:root:/root:/bin/bash\n",
-    );
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} has no account \
-             atomos-time-steer, whose number the time service's records are taken by; nothing \
-             is judged\n",
-            retained.accounts.display()
-        )
-    );
-    retained.accounts = put(
-        workspace.path(),
-        "renumbered",
-        b"atomos-time-steer:x:470:470::/:/usr/sbin/nologin\n",
-    );
-    let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 2 * DAY);
-    assert_eq!(exit, ExitCode::FAILURE);
-    assert_eq!(
-        said,
-        format!(
-            "<3>atomos-time: the steerer, whose records date the journal: {} gives the account \
-             atomos-time-steer the number 470, not 469, the number its name leads to and older \
-             boots' records were taken by; nothing is judged\n",
-            retained.accounts.display()
-        )
-    );
-    assert_eq!(left(&journal).len(), 4);
-}
-
-#[test]
 fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
     // Decision 0295 as amended 2026-12-26: the steerer's unit alone is no
     // proof -- a stream's header names any unit, from a writer of root's
@@ -677,21 +611,6 @@ fn a_record_is_the_steerer_s_by_its_unit_its_stream_and_its_account_s_number() {
             realtime: STEPPED_AT,
             stepped: Some(STEP),
         })
-    );
-    assert_eq!(Steerer::in_passwd(PASSWD), Ok(STEERER));
-    assert_eq!(
-        Steerer::in_passwd("a line that is no entry\natomos-time-steer:x:469:469::/:/bin/sh\n"),
-        Ok(STEERER),
-        "a line that is no entry is passed"
-    );
-    assert_eq!(
-        Steerer::in_passwd("atomos-time:x:823:823::/:/bin/sh\n"),
-        Err(Unnumbered::Absent)
-    );
-    // Boundary of the kept number: one beside it is another's.
-    assert_eq!(
-        Steerer::in_passwd("atomos-time-steer:x:470:470::/:/bin/sh\n"),
-        Err(Unnumbered::Renumbered(470))
     );
 }
 
@@ -837,11 +756,9 @@ fn a_file_that_cannot_be_read_is_never_removed_by_the_moment_its_name_says() {
         }
         put(&journal, UNSEALED_NAME, b"no journal at all");
         let closed = put(&journal, OPENED_NAME, SET);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o000))
-            .expect("made unreadable");
+        atomos_testkit::mode::set(&closed, 0o000).expect("made unreadable");
         let (exit, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 400 * DAY);
-        std::fs::set_permissions(&closed, std::fs::Permissions::from_mode(0o644))
-            .expect("made readable");
+        atomos_testkit::mode::set(&closed, 0o644).expect("made readable");
         assert_eq!(exit, ExitCode::from(HELD), "{keeper:?}: {said}");
         assert_eq!(
             left(&journal),
@@ -1295,8 +1212,8 @@ fn a_line_whose_unit_was_altered_is_no_record() {
 }
 
 /// A machine's two journald directories under `root`, each holding this
-/// machine's journal directory, empty, its clock kept by the steerer, whose
-/// account its accounts number ([`PASSWD`]), and its journal one day: the
+/// machine's journal directory, empty, its clock kept by the steerer
+/// ([`STEERER`]), and its journal one day: the
 /// pool's named first, memory's last. With the journal directories of the
 /// pool and of memory.
 fn two_directories(root: &Path) -> (Retained, PathBuf, PathBuf) {
@@ -1320,7 +1237,6 @@ fn two_directories(root: &Path) -> (Retained, PathBuf, PathBuf) {
             },
         ],
         machine: root.join("machine-id"),
-        accounts: put(root, "passwd", PASSWD.as_bytes()),
     };
     (retained, pool, memory)
 }
@@ -1571,12 +1487,10 @@ fn a_running_boot_is_never_named_from_an_earlier_boot_s_file() {
         };
         let system = put(&memory, "system.journal", bytes);
         if fault == "unopenable" {
-            std::fs::set_permissions(&system, std::fs::Permissions::from_mode(0o000))
-                .expect("made unreadable");
+            atomos_testkit::mode::set(&system, 0o000).expect("made unreadable");
         }
         let (_, said) = run(&retained, Ok(SET_CLOCK), STEPPED_AT + 600 * SECOND);
-        std::fs::set_permissions(&system, std::fs::Permissions::from_mode(0o644))
-            .expect("made readable");
+        atomos_testkit::mode::set(&system, 0o644).expect("made readable");
         assert!(!said.contains(&the_step_said()), "{fault}: {said}");
         let unnamed = said.contains(
             "<4>atomos-time: the boot that writes the journal could not be named -- no active \

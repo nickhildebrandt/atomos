@@ -236,6 +236,7 @@ mod tests {
         );
         assert_eq!(super::getrlimit(Resource::Nofile), Ok(inherited));
         child.kill().expect("killed");
-        child.wait().expect("waited");
+        atomos_testkit::run::reaped(&mut child, atomos_testkit::timeout::Timeout::Answer)
+            .expect("waited");
     }
 }

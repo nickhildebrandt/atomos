@@ -1,0 +1,1 @@
+trap 'rm -f /run/x' EXIT; eval "ls -l" && find / -name x -exec cat {} +

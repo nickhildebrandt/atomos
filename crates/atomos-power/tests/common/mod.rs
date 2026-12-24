@@ -72,7 +72,7 @@ fn copy(from: &Path, to: &Path) {
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
             copy(&entry.path(), &target);
         } else {
-            std::fs::copy(entry.path(), &target)
+            atomos_testkit::mode::copied(entry.path(), &target)
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         }
     }

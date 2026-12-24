@@ -1112,6 +1112,10 @@ fn forgery(draw: &[u8; DRAWN], own: Ipv4Addr, machine: Ipv4Addr) -> Option<(Sock
 
 /// How many of `flood`'s connections to `to` the kernel's own client made,
 /// each begun about `apart` after the one before and closed at once.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "each connection of the flood is given `within`, the flood's own bound, as the rate asked"
+)]
 fn connected(to: SocketAddrV4, flood: &Flood) -> u32 {
     let started = Instant::now();
     let mut made = 0;
@@ -1138,6 +1142,7 @@ mod tests {
     use atomos_cryptography::tls::Uninterrupted;
     use atomos_ip_address::globally_reachable;
     use atomos_testd::segment::{self, ACK, RST, SYN, Segment};
+    use atomos_testkit::port::Port;
     use atomos_testkit::timeout::Timeout;
 
     use super::super::tests::{answer, datagrams, standing};
@@ -2175,7 +2180,9 @@ mod tests {
     /// A port of the loopback's that is listened on, and where.
     fn listening() -> (TcpListener, SocketAddrV4) {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let std::net::SocketAddr::V4(at) = listener.local_addr().expect("its address") else {
+        let std::net::SocketAddr::V4(at) =
+            Port::of_listener(&listener).expect("its port").address()
+        else {
             panic!("an IPv4 address");
         };
         (listener, at)

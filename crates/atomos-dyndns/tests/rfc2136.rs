@@ -252,7 +252,7 @@ fn nsupdate(server: &Server, certificate: &str) -> std::process::Output {
             .as_bytes(),
         )
         .expect("its script");
-    child.wait_with_output().expect("nsupdate ends")
+    atomos_testkit::run::finished(child, Timeout::Answer).expect("nsupdate ends")
 }
 
 #[test]

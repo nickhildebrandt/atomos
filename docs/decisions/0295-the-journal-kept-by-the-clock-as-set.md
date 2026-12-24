@@ -354,8 +354,12 @@ made, and ends well; and that `journalctl --verify` passes after it.
 > no other account is given (`atomos_config::accounts::NUMBERED_BY_NAME`),
 > and a build where something else holds it is refused, so that an
 > update never makes older boots' records count for nobody; the reader
-> takes records by that number, 469, alone, and a machine whose accounts
-> give the steerer another judges nothing and removes nothing. Its walls stay
+> takes records by that number, 469, alone. The number is part of the
+> image, asked of nobody, neither `/etc/passwd` nor systemd's user database
+> ([decision 0317](0317-programs-ask-systemd-s-user-database.md)): the
+> build makes the account at it or refuses the image, gives it to no other
+> account, and the claim `time:steerer_numbered` asks the running machine
+> that the database gives it to the steerer and to no other name. Its walls stay
 > those of the baseline, which already writes every setting `DynamicUser=`
 > implies. A record written before the account existed is not read: no
 > compatibility before 1.0 (decision 0082).

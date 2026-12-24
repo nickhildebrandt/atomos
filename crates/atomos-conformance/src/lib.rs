@@ -1755,10 +1755,12 @@ mod tests {
     }
 
     proptest! {
-        // Each case runs the 65 rules of two sets four times over -- together,
-        // alone, and a file at a time -- so fewer cases than the tier's
-        // keep the property within the unit tests' time.
-        #![proptest_config(atomos_testkit::properties::with_cases(48))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            48,
+            "Each case runs the 65 rules of two sets four times over -- together, alone, and a \
+            file at a time -- so fewer cases than the tier's keep the property within the unit \
+            tests' time."
+        ))]
 
         /// Verifies: REQ-CI-42 (the oneparse block). Technique:
         /// metamorphic, over generated Rust. Oracle: invariant -- a rule

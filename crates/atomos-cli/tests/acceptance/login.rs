@@ -6,18 +6,21 @@ use std::ffi::OsString;
 use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
-use std::process::{Child, ChildStdin, Command, ExitStatus, Output, Stdio};
+use std::process::{Child, ChildStdin, ExitStatus, Output, Stdio};
 use std::time::{Duration, Instant};
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
+use atomos_testkit::run::Command;
 use atomos_testkit::timeout::Timeout;
 
-use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported, tail};
+use super::booted::{
+    every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
+};
 use super::building::{
     build_from, enrolled_firmware, its_raw_disk, on_what_it_needs, started_from,
 };
-use super::kept::with_ssh_forwarded;
+use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console, with_ssh_forwarded};
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
 
@@ -108,8 +111,9 @@ pub(crate) fn client_options(port: u16) -> Vec<String> {
 }
 
 /// SFTP, as `user` through `port` with `key`, running the commands of the
-/// file `batch`: whether it ended well, and what it said on each stream --
-/// and, where it did not end well, how it ended ([`said`]).
+/// file `batch`, within a scenario's time as a login is: whether it ended
+/// well, and what it said on each stream -- and, where it did not end well,
+/// how it ended ([`said`]).
 pub(crate) fn moved_by_sftp(user: &str, port: u16, key: &Path, batch: &Path) -> (bool, String) {
     let began = Instant::now();
     let out = atomos_testkit::run::command("sftp")
@@ -120,8 +124,9 @@ pub(crate) fn moved_by_sftp(user: &str, port: u16, key: &Path, batch: &Path) -> 
         .arg(batch)
         .arg(format!("{user}@127.0.0.1"))
         .stdin(Stdio::null())
+        .timeout(Timeout::Scenario)
         .output()
-        .expect("sftp runs; the effect stage checks that it is installed");
+        .expect("sftp runs, which the effect stage checks is installed, and ends");
     let well = out.status.success();
     (well, said("sftp", &out, well, began.elapsed()))
 }
@@ -234,7 +239,7 @@ pub(crate) fn handed_as(
         .take()
         .map(|mut stdin| stdin.write_all(input))
         .transpose();
-    let out = ssh.wait_with_output().expect("ssh ends");
+    let out = atomos_testkit::run::finished(ssh, Timeout::Answer).expect("ssh ends");
     let well = out.status.success() && handed.is_ok();
     (well, said("ssh", &out, well, began.elapsed()))
 }
@@ -278,14 +283,13 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     let mut bytes = Vec::new();
     let mut not_shown = None;
     while !text(&bytes).contains(shown) {
-        let rest = match bound.rest() {
-            Ok(rest) => rest,
-            Err(overrun) => {
-                not_shown = Some(overrun.to_string());
-                break;
-            }
-        };
-        match received.recv_timeout(rest) {
+        // Each chunk waited for within an answer's time, none begun once the
+        // bound is overrun: what is shown ends the wait the moment it is.
+        if let Err(overrun) = bound.rest() {
+            not_shown = Some(overrun.to_string());
+            break;
+        }
+        match atomos_testkit::waited::received(&received, Timeout::Answer) {
             Ok(chunk) => bytes.extend(chunk),
             Err(RecvTimeoutError::Timeout) => {}
             Err(RecvTimeoutError::Disconnected) => break,
@@ -294,7 +298,7 @@ pub(crate) fn greeted(user: &str, port: u16, key: &Path, shown: &str) -> String 
     let _ = input.write_all(b"exit\n");
     drop(input);
     let ended = atomos_testkit::run::ended(&ssh, Timeout::Boot).unwrap_or(false);
-    let _ = ssh.wait();
+    let _ = atomos_testkit::run::reaped(&mut ssh, Timeout::Answer);
     let _ = reader.join();
     bytes.extend(received.try_iter().flatten());
     let mut errors = String::new();
@@ -409,7 +413,9 @@ impl HeldLogin {
                 .read_to_string(&mut said)
                 .expect("what SSH said of the login");
         }
-        let status = self.ssh.wait().expect("ssh is waited for");
+        let status =
+            atomos_testkit::run::reaped(&mut self.ssh, atomos_testkit::timeout::Timeout::Answer)
+                .expect("ssh is waited for");
         (status, said)
     }
 }
@@ -417,10 +423,7 @@ impl HeldLogin {
 impl Drop for HeldLogin {
     /// A login a failed test leaves is ended with SSH.
     fn drop(&mut self) {
-        if matches!(self.ssh.try_wait(), Ok(None)) {
-            let _ = self.ssh.kill();
-            let _ = self.ssh.wait();
-        }
+        atomos_testkit::run::stopped(&mut self.ssh);
     }
 }
 
@@ -484,8 +487,8 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
             ),
         )
     });
-    let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
-    it_handed_over(&said);
+    let answered = reported_at(&machine, 0, Timeout::Boot);
+    it_handed_over(&plain(&machine.said()));
     for claim in [
         "memory:logins/session",
         "memory:logins/tmp",
@@ -497,28 +500,23 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
         "memory:logins/account",
     ] {
         assert!(
-            reported(&said)
+            reported(&answered)
                 .iter()
                 .any(|line| line.starts_with(&format!("TESTD ok {claim} "))),
             "{claim} was not answered:\n{}",
-            tail(&said)
+            tail(&answered)
         );
     }
-    every_claim_it_makes_about_itself(&said, &[], 20);
+    every_claim_it_makes_about_itself(&answered, &[], 20);
 
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, &key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "nobody could log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    // Asked once sshd listens and logins are let in, as the machine says.
+    said_on_the_console(&machine, &[SSHD_STARTED, LOGINS_PERMITTED], Timeout::Boot);
+    let (ada, said) = logged_in(port, &key, "true");
+    assert!(
+        ada,
+        "ada could not log in: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
     // And root, by the key its build made it (Q-178), kept in the keys
     // directory the build was given.
     let (root, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "id -u");
@@ -597,7 +595,14 @@ mod tests {
             said[said.len() - 2..],
             [OsStr::new("root@127.0.0.1"), OsStr::new("id -u")]
         );
-        let held = ssh_as("root", 2222, key, "id -u");
-        assert_eq!(held.get_args().collect::<Vec<_>>(), said);
+        // The held login's command, as the test kit's command shows it:
+        // SSH, then the same arguments in the same order.
+        let held = format!("{:?}", ssh_as("root", 2222, key, "id -u"));
+        let words = std::iter::once(OsStr::new("ssh"))
+            .chain(said.iter().copied())
+            .map(|word| format!("{word:?}"))
+            .collect::<Vec<_>>()
+            .join(" ");
+        assert!(held.contains(&words), "{held}");
     }
 }

@@ -67,7 +67,7 @@ fn a_version_on_trial_whose_network_never_answers_is_marked_good() {
     let (machine, port, _peer) = started_unanswered(&at, 0, false);
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         assessed,
     ));
     let failed: Vec<&str> = said
@@ -230,7 +230,7 @@ fn a_reflecting_router_on_trial_whose_uplink_never_answers_is_assessed_before_it
     let (machine, port, _peer) = started_unanswered(&at, 0, false);
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         assessed,
     ));
     let failed: Vec<&str> = said
@@ -244,11 +244,8 @@ fn a_reflecting_router_on_trial_whose_uplink_never_answers_is_assessed_before_it
         tail(&said)
     );
     let failed = "NetworkManager-wait-online.service: Failed with result";
-    let said = plain(
-        &machine.waiting_for(failed, Timeout::Boot.duration(), |said| {
-            plain(said).contains(failed)
-        }),
-    );
+    let said =
+        plain(&machine.waiting_for(failed, Timeout::Boot, |said| plain(said).contains(failed)));
     root_logs_in(&machine, port, &root);
     let reflecting = as_root(
         port,
@@ -390,7 +387,7 @@ fn a_version_on_trial_whose_update_network_s_cable_is_out_is_marked_good() {
     let (machine, port) = started_offline(&at, 0, (true, false));
     let said = plain(&machine.waiting_for(
         &format!("{MARKED_GOOD}, or {NOT_COMPLETE}"),
-        Timeout::Boot.duration(),
+        Timeout::Boot,
         assessed,
     ));
     marked_good_without_waiting_for_the_clock(
@@ -468,7 +465,7 @@ fn a_version_on_trial_whose_update_network_s_profile_is_none_for_its_card_falls_
     let (machine, _port, _peer) = started_unanswered(&at, 0, false);
     let said = plain(&machine.waiting_for(
         &format!("{STARTED_AGAIN:?}, then a restart, or {MARKED_GOOD}"),
-        Timeout::Scenario.duration(),
+        Timeout::Scenario,
         |said| {
             let said = plain(said);
             said.contains(MARKED_GOOD)

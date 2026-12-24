@@ -525,6 +525,7 @@ mod tests {
         descriptors, diagnostics, dumped, looked, lookup, open, part, read, received,
     };
     use crate::listening::Transport;
+    use crate::port::Port;
     use crate::timeout::Timeout;
 
     /// `INET_DIAG_SHUTDOWN` and `INET_DIAG_SKV6ONLY` (`linux/inet_diag.h`):
@@ -814,7 +815,8 @@ mod tests {
                 .collect()
         };
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let client = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).expect("connected");
         let (_accepted, _) = listener.accept().expect("accepted");
         let found = at_loopback(Transport::Tcp, port);
@@ -824,7 +826,8 @@ mod tests {
         let end = client.local_addr().expect("its end").port();
         assert_eq!(at_loopback(Transport::Tcp, end), []);
         let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let datagrams = socket.local_addr().expect("its address").port();
+        let receiving = Port::of_datagrams(&socket).expect("its port");
+        let datagrams = receiving.number();
         assert_eq!(at_loopback(Transport::Udp, datagrams).len(), 1);
         // A datagram socket connected waits for nobody else.
         socket.connect((Ipv4Addr::LOCALHOST, 9)).expect("connected");
@@ -871,7 +874,8 @@ mod tests {
         assert!(refused.is_some(), "{refused:?}");
         // An answer longer than the room for it.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
+        let listening = Port::of_listener(&listener).expect("its port");
+        let port = listening.number();
         let mut room = [0u8; 32];
         let cut = dumped(
             &socket,
@@ -1031,7 +1035,7 @@ mod tests {
     fn the_kernel_says_an_end_is_open_while_its_client_holds_it_and_not_once_its_server_closed_it()
     {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let server = listener.local_addr().expect("its address");
+        let server = Port::of_listener(&listener).expect("its address").address();
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
         let mut open = |client: &TcpStream| {
             diagnostics
@@ -1066,7 +1070,7 @@ mod tests {
     #[test]
     fn a_client_s_end_is_no_descriptor_of_this_process_the_moment_its_close_returns() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let server = listener.local_addr().expect("its address");
+        let server = Port::of_listener(&listener).expect("its address").address();
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
         let mut inode = |client: &TcpStream| {
             diagnostics
@@ -1102,7 +1106,7 @@ mod tests {
         // child with a copy of the client's descriptor -- `cat`'s standard
         // output -- which it closes when its input ends.
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let server = listener.local_addr().expect("its address");
+        let server = Port::of_listener(&listener).expect("its address").address();
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
         let client = TcpStream::connect(server).expect("connected");
         let (accepted, _) = listener.accept().expect("accepted");
@@ -1130,7 +1134,11 @@ mod tests {
         );
         // The copy closed, the socket closes: its FIN reaches the server.
         drop(carrying.stdin.take());
-        assert!(carrying.wait().expect("cat ends").success());
+        assert!(
+            crate::run::reaped(&mut carrying, crate::timeout::Timeout::Answer)
+                .expect("cat ends")
+                .success()
+        );
         let mut reading = Uninterrupted::new(accepted, Timeout::Answer.duration());
         assert_eq!(reading.read(&mut [0u8; 1]).expect("the client's FIN"), 0);
     }
@@ -1143,7 +1151,7 @@ mod tests {
     )]
     fn an_answer_left_from_an_earlier_request_is_read_past_to_this_one_s() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let server = listener.local_addr().expect("its address");
+        let server = Port::of_listener(&listener).expect("its address").address();
         let client = TcpStream::connect(server).expect("connected");
         let local = client.local_addr().expect("its address");
         let mut diagnostics = Diagnostics::new(server).expect("the kernel's socket diagnostics");
@@ -1168,7 +1176,7 @@ mod tests {
     #[test]
     fn diagnostics_are_proven_by_their_listener_and_refused_where_none_listens() {
         let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let server = listener.local_addr().expect("its address");
+        let server = Port::of_listener(&listener).expect("its address").address();
         assert!(Diagnostics::new(server).is_ok());
         // A port bound and never listening, as a kernel without TCP's
         // diagnostics says of every socket: no proof.

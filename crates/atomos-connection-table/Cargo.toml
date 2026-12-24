@@ -13,6 +13,7 @@ description = "The connection table of a machine that carries other machines' co
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 domain = "network"
+libraries = ["libc.so.6", "libgcc_s.so.1"]
 role = "service"
 
 [package.metadata.atomos.origin]
@@ -35,7 +36,8 @@ atomos-version = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
-# What the program is linked against (tests/linked.rs, decision 0039).
+# The program run by the one way a test runs one, its wait bounded (§5d rule
+# 35).
 atomos-testkit = { workspace = true }
 # The size held between the least and the most for any memory (CONTRIBUTING section 7).
 proptest = { workspace = true }

@@ -1035,6 +1035,7 @@ pub fn refusals(
             item: package.clone(),
             owners: wrappers,
             everywhere: false,
+            product: Vec::new(),
             reason,
             comments,
         });

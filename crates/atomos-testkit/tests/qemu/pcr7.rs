@@ -159,7 +159,7 @@ fn read_at_its_start(
             ..described(at)
         },
     );
-    let said = plain(&machine.finished(Timeout::Boot.duration()));
+    let said = plain(&machine.finished(Timeout::Boot));
     let probe = reported(&said);
     assert!(
         probe.contains_key("done"),

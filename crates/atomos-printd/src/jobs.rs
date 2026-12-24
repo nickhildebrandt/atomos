@@ -103,8 +103,7 @@ pub struct Patience {
     /// How long a job its printer took is asked after before the service
     /// leaves it to the printer.
     pub followed: Duration,
-    /// How long what a browse found, and what a printer said of itself,
-    /// is taken as still so.
+    /// How long what a printer said of itself is taken as still so.
     pub fresh: Duration,
     /// How long a job created waits for its document before it is
     /// aborted: IPP's `multiple-operation-time-out`.

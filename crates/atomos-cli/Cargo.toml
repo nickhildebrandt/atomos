@@ -190,6 +190,7 @@ atomos-error = { workspace = true }
 atomos-feeds = { workspace = true }
 # `--sign-commits`: the repository's configuration read as Git reads it,
 # and the key's path written in its grammar (roadmap M3.231).
+atomos-git-configuration = { workspace = true }
 # What an image needs of a machine's hardware and what this machine has:
 # the summary's profile, the installer's check before it writes, and
 # `atomos doctor` (Q-318).
@@ -410,6 +411,7 @@ atomos-statistics = { workspace = true }
 # A person's suite's report read as the test daemon reads it (decision 0277
 # §5): every report `atomos test` writes read back by it, a round trip of
 # the writers and the readers; a development dependency only (§5d rule 3).
+atomos-suite-report = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).
 atomos-synthetic = { workspace = true }

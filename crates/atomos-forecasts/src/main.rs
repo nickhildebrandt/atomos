@@ -12,10 +12,10 @@
 use std::os::unix::net::UnixListener;
 use std::process::ExitCode;
 
-use atomos_forecasts::accounts::PASSWD;
 use atomos_forecasts::journal::Journal;
 use atomos_forecasts::program::{SERVING, run};
 use atomos_journal::Priority;
+use atomos_user_database::Database;
 
 fn main() -> ExitCode {
     // What systemd first, on the process's one thread, before any
@@ -52,7 +52,7 @@ fn main() -> ExitCode {
     let cache = std::env::var_os("CACHE_DIRECTORY").map(std::path::PathBuf::from);
     ExitCode::from(run(
         listener,
-        (cache, std::path::Path::new(PASSWD)),
+        (cache, &Database::machine()),
         SERVING,
         &journal,
     ))

@@ -356,7 +356,7 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
 
     // And the mode after it, which the builder did not set.
     if let Some(mode) = belongs.mode {
-        fs::set_permissions(&target, fs::Permissions::from_mode(mode)).map_err(&at)?;
+        given_mode(&target, mode).map_err(&at)?;
     }
 
     for (name, value) in &belongs.xattrs {
@@ -367,6 +367,19 @@ pub(super) fn belong(root: &Path, belongs: &Belongs) -> Result<(), io::Error> {
             .map_err(|error| at(io::Error::from(error)))?;
     }
     Ok(())
+}
+
+/// What is at `path` given `mode`, the one its manifest records -- or a
+/// recipe's place, or a kept tree, records -- a link followed: the one
+/// place the sandbox sets a mode.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the sandbox's trees -- the image's, a recipe's place, a kept tree -- take the modes \
+              their packages and recipes record, their programs among them, for the sandbox's \
+              programs to run"
+)]
+pub(super) fn given_mode(path: &Path, mode: u32) -> Result<(), io::Error> {
+    fs::set_permissions(path, fs::Permissions::from_mode(mode))
 }
 
 /// What the programs changed, read off the upper layer of the overlay they
@@ -584,9 +597,7 @@ pub(super) fn give_modes(root: &Path, manifest: &Manifest) -> Result<(), io::Err
                 .symlink_metadata()
                 .is_ok_and(|found| found.is_dir())
         });
-    let moded = |(path, mode): &Moded<'_>| {
-        fs::set_permissions(root.join(path), fs::Permissions::from_mode(*mode)).map_err(at(path))
-    };
+    let moded = |(path, mode): &Moded<'_>| given_mode(&root.join(path), *mode).map_err(at(path));
     on_every_core(&rest, moded)
         .into_iter()
         .collect::<Result<(), io::Error>>()?;
@@ -928,10 +939,11 @@ mod tests {
     }
 
     proptest::proptest! {
-        // Fewer than the tier's count: each case makes files on disk and
-        // sets their modes there, where the rule itself is asked of every
-        // mode in memory (`unprivileged`).
-        #![proptest_config(atomos_testkit::properties::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(
+            64,
+            "Fewer than the tier's count: each case makes files on disk and sets their modes \
+             there, where the rule itself is asked of every mode in memory (`unprivileged`)"
+        ))]
 
         /// Verifies: REQ-SEC-3. Technique: property-based, over any mode a
         /// program can leave on a file, a second name of it and a
