@@ -39,9 +39,11 @@
 //! their figures are held all the same.
 
 mod cases;
-mod declaration;
+pub mod debt;
+pub(crate) mod declaration;
+pub mod identity;
 pub(crate) mod records;
-mod row;
+pub(crate) mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
 

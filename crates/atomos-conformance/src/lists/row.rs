@@ -36,7 +36,7 @@ pub(crate) struct Row {
 
 impl Row {
     /// Whether the row says it is a debt.
-    pub(super) fn is_debt(&self) -> bool {
+    pub(crate) fn is_debt(&self) -> bool {
         self.until.is_some() || self.ended_by.is_some()
     }
 }

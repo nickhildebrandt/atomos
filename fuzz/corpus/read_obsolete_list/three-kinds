@@ -1,0 +1,5 @@
+# kind: exceptions
+# columns:	kind	name	decision	why
+test	a/lib/a/old::kept	D-20261224-0210	until: 2027-01-07	row: M0.1	granted: Q-657	why
+program	c/test/whole	Q-1	until: 2027-01-07	row: M0.1	granted: Q-657	why
+claim	system:hostname/live	Q-1	until: 2027-01-07	row: M0.1	granted: Q-657	why

@@ -479,6 +479,17 @@ records by path. The CI's checks written in Rust follow the table; one
 still in shell or Python has its breakers (§10) as its depth until it is
 ported (decision 0200).
 
+**Amended 2026-12-24** (the coordinator's ruling on finding 4 of the
+review of block obsoleterule): a requirement of **updates, rollback,
+backup, the installer or traffic** is at least critical, whatever its
+characteristic. A failure there loses or corrupts data, or leaves a
+machine unbootable or unreachable, more often than it shows itself, and
+the owner's rule of 2026-12-24 (D-20261224-0210, point 4; CONTRIBUTING
+§9) keeps every test of them in every run: the floor makes that rule a
+class the specification's table states, so that no test of them is ever
+left out by `ci/obsolete.tsv`. The specification's
+[README](../specification/README.md) states the floor beside the levels.
+
 The level sets the depth (§7a's table). Every level keeps every line
 covered, every surviving mutant a task and every kind §7 requires.
 Critical adds every **region** covered -- every operand and every arm,

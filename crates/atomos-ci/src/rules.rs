@@ -262,7 +262,7 @@ fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
 }
 
 /// Today, UTC, from the system's clock.
-fn today() -> Day {
+pub(crate) fn today() -> Day {
     let seconds = std::time::SystemTime::now()
         .duration_since(std::time::SystemTime::UNIX_EPOCH)
         .map_or(0, |since| since.as_secs());

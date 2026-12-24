@@ -108,6 +108,10 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// The tests of what is on its way out, `ci/obsolete.tsv`, each row
+    /// judged against the index, its base and the list's history
+    /// ([`crate::obsolete`]).
+    Obsolete,
 }
 
 impl Work {
@@ -248,6 +252,9 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::Obsolete => "the rows of ci/obsolete.tsv against the index, its base and the \
+                               list's history"
+                .to_owned(),
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -495,8 +502,9 @@ fn jobs_of(
         // The script's checks beside the driver's own: its audit of
         // cryptography (slice CI-5c), which reads what Cargo resolved and
         // builds nothing, its job of the toolchain's currency, which reads
-        // the pin and the snapshot, and every test target in the stages of
-        // its suite, which reads what Cargo says and builds nothing.
+        // the pin and the snapshot, every test target in the stages of its
+        // suite, which reads what Cargo says and builds nothing, and the
+        // rows of ci/obsolete.tsv, which reads Git and the source alone.
         Stage::Contract => vec![
             job(
                 "legacy",
@@ -506,6 +514,7 @@ fn jobs_of(
             job("cryptography", Work::Cryptography, OWN),
             job("toolchain", Work::Toolchain, OWN),
             job("suites", Work::Suites, OWN),
+            job("obsolete", Work::Obsolete, OWN),
         ],
         _ => vec![job(
             "legacy",
@@ -851,6 +860,18 @@ mod tests {
                  suite, the driver's own program: cargo xtask job contract/suites"
             );
             assert!(planned.jobs.iter().any(|job| job.id() == "contract/legacy"));
+            let obsolete = planned
+                .jobs
+                .iter()
+                .find(|job| job.id() == "contract/obsolete")
+                .unwrap_or_else(|| panic!("contract/obsolete planned in {tier:?}"));
+            assert_eq!(obsolete.work, Work::Obsolete);
+            assert_eq!(obsolete.need, OWN);
+            assert_eq!(
+                obsolete.does(),
+                "the rows of ci/obsolete.tsv against the index, its base and the list's history, \
+                 the driver's own program: cargo xtask job contract/obsolete"
+            );
         }
     }
 
@@ -1022,6 +1043,7 @@ mod tests {
                     | Work::Cryptography
                     | Work::Toolchain
                     | Work::Suites
+                    | Work::Obsolete
             );
             assert_eq!(light, job.need == OWN, "{}", job.id());
         }
