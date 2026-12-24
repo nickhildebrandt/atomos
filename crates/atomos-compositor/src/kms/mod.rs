@@ -118,6 +118,7 @@ use atomos_syscall::drm::{
     self, AtomicRequest, Blank, BlobId, Buffer, Capability, ClientCapability, Commit, ConnectorId,
     CrtcId, Flip, FramebufferId, Mode, PlaneId, PropertyId,
 };
+use atomos_syscall::malformed::{Malformed, Unreadable};
 use atomos_syscall::{dmabuf, sync_file};
 use atomos_syscall_process::Errno;
 
@@ -151,6 +152,9 @@ pub enum Error {
         #[source]
         source: io::Error,
     },
+    /// What the device gave to read is no events as the kernel writes them.
+    #[error("the DRM device's events are not as the kernel writes them")]
+    Events(#[source] Malformed),
     /// No connector has a display that can be shown.
     #[error("no connected display with a mode, a free CRTC and a primary plane")]
     NoDisplay,
@@ -265,8 +269,8 @@ pub trait Card: Sized + std::fmt::Debug {
     ///
     /// # Errors
     ///
-    /// The kernel's refusal.
-    fn read_flips(&self) -> Result<Vec<Flip>, Errno>;
+    /// The kernel's refusal, or what it gave not as it writes events.
+    fn read_flips(&self) -> Result<Vec<Flip>, Unreadable>;
 
     /// A cursor plane's buffer of `size`, made on `renderer`'s GBM device
     /// ([`CursorBuffer::new`]).
@@ -330,7 +334,7 @@ impl Card for File {
         drm::crtc_sequence(self, crtc)
     }
 
-    fn read_flips(&self) -> Result<Vec<Flip>, Errno> {
+    fn read_flips(&self) -> Result<Vec<Flip>, Unreadable> {
         Flip::read_from(self)
     }
 
@@ -1253,10 +1257,10 @@ impl<C: Card, S: Surface> Kms<C, S> {
     /// ([`Screen::flips`], [`Kms::page_flipped`]); a flip of a cursor's
     /// plane alone is no head's.
     fn flipped(&mut self) -> Result<Vec<(usize, session::Flip)>, session::Error> {
-        let events = self
-            .card
-            .read_flips()
-            .map_err(refused("say what happened"))?;
+        let events = self.card.read_flips().map_err(|error| match error {
+            Unreadable::Kernel(errno) => refused("say what happened")(errno),
+            Unreadable::Malformed(malformed) => Error::Events(malformed),
+        })?;
         let mut flips = Vec::new();
         for flip in events {
             // Known by its commit's number: an event of a head given up,

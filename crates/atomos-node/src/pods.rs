@@ -273,8 +273,7 @@ impl Watch {
         let directory = path.parent().unwrap_or(Path::new("/"));
         let shown = directory.display().to_string();
         let failed = watching(&shown);
-        let descriptor =
-            inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).map_err(failed)?;
+        let descriptor = inotify::init(CreateFlags::NONBLOCK).map_err(failed)?;
         let told = WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE;
         match inotify::add_watch(&descriptor, directory, told) {
             Ok(_) => {}

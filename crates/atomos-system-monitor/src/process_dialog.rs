@@ -91,7 +91,7 @@ mod tests {
         assert_eq!(
             said(&reader::Error::Unreadable {
                 path: PathBuf::from("/proc/7/maps"),
-                source: Errno::from_raw_os_error(2),
+                source: Errno::NOENT,
             }),
             "The process cannot be read: No such file or directory"
         );

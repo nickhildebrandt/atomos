@@ -31,7 +31,7 @@ fn a_terminal() -> (OwnedFd, OwnedFd) {
     let terminal = atomos_syscall::pseudo_terminal::open().expect("a pseudo-terminal");
     let side = atomos_syscall::fs::open(
         terminal.path(),
-        OFlags::RDWR | OFlags::NOCTTY | OFlags::CLOEXEC,
+        OFlags::RDWR | OFlags::NOCTTY,
         Mode::empty(),
     )
     .expect("its terminal side");

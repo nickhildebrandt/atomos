@@ -129,7 +129,7 @@ mod tests {
     /// The kernel's failure of a run, numbered `code`, as atomos-syscall
     /// hands it on.
     fn failed(code: i32) -> Errno {
-        Errno::from_raw_os_error(code)
+        Errno::new(code).expect("an error number, 1 to 4095")
     }
 
     /// A kernel that cuts the first `interruptions` runs short (`EINTR`)

@@ -746,7 +746,7 @@ fn neither_the_input_method_nor_a_virtual_keyboard_reaches_a_question() {
         let mut file = std::fs::File::from(
             atomos_syscall::fs::memfd_create(
                 "atomos-keymap-test",
-                atomos_syscall::fs::MemfdFlags::CLOEXEC,
+                atomos_syscall::fs::MemfdFlags::empty(),
             )
             .expect("a memfd"),
         );

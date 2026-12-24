@@ -12,10 +12,7 @@ use atomos_syscall::net::{SendFlags, sendmsg};
 
 /// A memory file as the program makes a frame's: empty, open to sealing.
 pub(crate) fn memory() -> File {
-    File::from(
-        memfd_create("frame", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-            .expect("a memory file"),
-    )
+    File::from(memfd_create("frame", MemfdFlags::ALLOW_SEALING).expect("a memory file"))
 }
 
 /// `request` sent on `channel` with `memories` beside it: one, as the

@@ -46,14 +46,13 @@ const RESOLVE: ResolveFlags = ResolveFlags::BENEATH
 /// How a thing is opened to be looked at: for nothing but naming it, so
 /// that no device is opened and no pipe waited on, and a symbolic link as
 /// the link it is.
-const LOOKED_AT: OFlags = OFlags::PATH.union(OFlags::NOFOLLOW).union(OFlags::CLOEXEC);
+const LOOKED_AT: OFlags = OFlags::PATH.union(OFlags::NOFOLLOW);
 
 /// How a file gathered is opened to be read: never through a link at its
 /// end, and without waiting on a pipe put in its place.
 const READ: OFlags = OFlags::RDONLY
     .union(OFlags::NOFOLLOW)
-    .union(OFlags::NONBLOCK)
-    .union(OFlags::CLOEXEC);
+    .union(OFlags::NONBLOCK);
 
 /// What an addition is.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -388,7 +387,7 @@ fn inside(
 ) -> Result<Vec<Pending>, Error> {
     let mut names: Vec<Vec<u8>> = Vec::new();
     for entry in Dir::read_from(opened).map_err(refused(source))? {
-        let entry = entry.map_err(refused(source))?;
+        let entry = entry.map_err(|error| unreadable(source, error.into()))?;
         let name = entry.file_name().to_bytes();
         if name != b"." && name != b".." {
             if names.len() == left {

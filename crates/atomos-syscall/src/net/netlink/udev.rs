@@ -424,7 +424,7 @@ pub fn for_each_queued(socket: impl AsFd, each: impl FnMut(&Heard<'_>)) -> Resul
             let sender = received.credentials.map(|sender| sender.uid.as_raw());
             // The datagram's whole length (`MSG_TRUNC`), so that one longer
             // than the buffer is lost, never read as its cut prefix.
-            Ok((received.came, sender))
+            Ok((received.full_length, sender))
         },
         each,
     )
@@ -816,7 +816,7 @@ mod tests {
             Err(Errno::BADF),
             Ok((card_named(), Some(0))),
         ]);
-        assert_eq!(said, ["Move", "Err(Errno(9))"]);
+        assert_eq!(said, ["Move", "Err(EBADF (9): Bad file descriptor)"]);
         assert_eq!(left, 1);
     }
 

@@ -354,7 +354,7 @@ impl<'a> Made<'a> {
     /// `node`'s directory watched for what is made in it.
     fn watching(node: &'a Path) -> Result<Self, std::io::Error> {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-        let events = inotify::init(CreateFlags::CLOEXEC)?;
+        let events = inotify::init(CreateFlags::empty())?;
         inotify::add_watch(
             &events,
             node.parent().unwrap_or(Path::new("/")),

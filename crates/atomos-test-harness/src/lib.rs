@@ -121,6 +121,14 @@ pub struct Failed {
     message: String,
 }
 
+impl Failed {
+    /// What it says.
+    #[must_use]
+    pub fn message(&self) -> &str {
+        &self.message
+    }
+}
+
 impl<M: std::fmt::Display> From<M> for Failed {
     fn from(message: M) -> Self {
         Self {

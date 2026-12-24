@@ -78,7 +78,7 @@ impl Compositor {
     /// `history`, a client of the clipboard history's role.
     fn serving(program: UnixStream, history: UnixStream) -> Self {
         let (commands, received) = mpsc::channel();
-        let wake = File::from(eventfd(0, EventfdFlags::CLOEXEC).expect("an eventfd"));
+        let wake = File::from(eventfd(0, EventfdFlags::empty()).expect("an eventfd"));
         let woken = wake.try_clone().expect("the eventfd again");
         let thread = std::thread::spawn(move || serve(program, history, &received, &woken));
         Self {

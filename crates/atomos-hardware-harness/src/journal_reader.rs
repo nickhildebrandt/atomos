@@ -249,7 +249,7 @@ impl Journals {
     /// An inotify descriptor that tells each file of the directories
     /// written, made or moved in.
     fn watched(&self) -> Result<OwnedFd, Errno> {
-        let watch = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let watch = inotify::init(CreateFlags::NONBLOCK)?;
         for (_, path, _, _) in &self.directories {
             inotify::add_watch(
                 &watch,
@@ -444,7 +444,7 @@ mod tests {
         let (boot, first) = first_of(written);
         let (machine, journal) = laid_out(directory.path(), &boot);
         // The directory's listing closed tells that the reader read it.
-        let listed = inotify::init(CreateFlags::CLOEXEC).expect("inotify");
+        let listed = inotify::init(CreateFlags::empty()).expect("inotify");
         inotify::add_watch(&listed, journal.as_path(), WatchFlags::CLOSE_NOWRITE).expect("watched");
         let writer = std::thread::spawn(move || {
             let mut buffer = [0_u8; 4096];
