@@ -7497,6 +7497,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-text-location",
  "proptest",
+ "regex",
  "serde",
  "thiserror",
 ]
