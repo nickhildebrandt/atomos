@@ -1968,6 +1968,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
                                 host: port,
                                 guest: 22,
                             }],
+                            address: None,
                         },
                     )],
                     ..described(&at)
