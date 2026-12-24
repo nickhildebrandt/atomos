@@ -179,6 +179,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_moment_written_reads_back_as_itself(seconds in 0_i64..253_402_300_800) {
             let days = seconds.div_euclid(86_400);

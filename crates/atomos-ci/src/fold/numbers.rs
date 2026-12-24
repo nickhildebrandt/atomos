@@ -271,6 +271,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_count_is_ours_and_what_theirs_added(
             base in proptest::collection::vec(0_u64..1_000, 1..6),

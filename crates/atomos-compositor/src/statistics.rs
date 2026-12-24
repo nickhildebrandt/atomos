@@ -536,6 +536,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_time_s_bucket_holds_it_within_a_thirty_second_of_itself(render_us in 0_i64..(1 << 24)) {
             let bucket = bucket_of(render_us);

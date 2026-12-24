@@ -480,6 +480,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_program_in_atomos_s_directories_is_named_once_and_nothing_else_there(
             files in proptest::collection::btree_map(

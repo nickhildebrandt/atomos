@@ -1039,6 +1039,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_packet_reads_back_as_it_was_written(
             stratum: u8,

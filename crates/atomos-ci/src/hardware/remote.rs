@@ -302,6 +302,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_quoted_word_is_read_back_by_the_shell_as_itself(word in "[\\PC]{0,40}") {
             // Single quotes keep everything, so the word unquoted is the

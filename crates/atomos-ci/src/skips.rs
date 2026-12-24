@@ -412,6 +412,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-25. Technique: property. Oracle: invariant.
         /// A row without a wildcard allows exactly its own text.
         #[test]

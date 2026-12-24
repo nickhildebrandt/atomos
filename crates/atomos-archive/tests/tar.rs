@@ -540,6 +540,7 @@ fn written(members: &[Planned], format: Format) -> Vec<u8> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_the_writer_writes_reads_back_as_it_was_written(
         members in prop::collection::vec(planned(true), 0..6),

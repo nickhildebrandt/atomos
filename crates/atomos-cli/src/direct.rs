@@ -686,6 +686,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_request_is_widened_to_whole_aligned_blocks_that_hold_it(
             shift in 0u32..25,

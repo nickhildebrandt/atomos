@@ -1011,6 +1011,7 @@ fn a_service_s_acknowledgement_holds_wherever_its_protocols_listen_and_however_t
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-SERVICES-13. Technique: property. Oracle: invariant.
     ///
     /// Whether the internet reaching a service is a finding, and what it

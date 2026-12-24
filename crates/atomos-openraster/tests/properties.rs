@@ -299,6 +299,7 @@ fn project() -> impl Strategy<Value = Project<'static>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_project_written_reads_back_as_itself_and_is_the_same_bytes_each_time(project in project()) {
         let bytes = written(&project);

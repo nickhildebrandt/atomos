@@ -12,6 +12,9 @@ description = "The revision a build is made from, as the tooling states it from 
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Property tests over what the build script says to Cargo (§7).
 proptest = { workspace = true }
 

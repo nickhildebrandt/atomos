@@ -899,6 +899,7 @@ mod tests {
     ];
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property, oracle the rule itself: whatever a scope's lines,
         /// mended -- at a file's scope and in a function's -- the rule
         /// finds nothing in it but what the mending said it left, and

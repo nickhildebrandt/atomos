@@ -2000,7 +2000,7 @@ fn a_port_qemu_forwards_is_proven_its_own_by_its_own_listening_socket() {
 proptest::proptest! {
     // Each case starts QEMU and swtpm: a few dozen are what a run of the
     // acceptance stage affords, against proptest's 256.
-    #![proptest_config(proptest::prelude::ProptestConfig::with_cases(24))]
+    #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
     #[test]
     fn every_machine_described_is_one_qemu_takes_with_each_device_in_its_slot(

@@ -79,6 +79,7 @@ fn what_is_no_path_is_refused() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_location_is_refused_or_on_the_bases_origin(header in any::<String>()) {
         if let Ok(location) = read(BASE, &header) {

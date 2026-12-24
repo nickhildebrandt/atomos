@@ -487,6 +487,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn honest_operators_in_the_majority_decide_whatever_the_others_say(
             honest in 2..5usize,

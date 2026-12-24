@@ -61,6 +61,7 @@ fn offered() -> impl Strategy<Value = Vec<Profile>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_profile_in_force_holds_to_its_rules_through_every_sequence(
         offered in offered(),

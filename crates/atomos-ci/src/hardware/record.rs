@@ -697,6 +697,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_time_written_has_its_form_and_its_seconds(seconds in 0_u64..253_402_300_800) {
             let written = utc(seconds);

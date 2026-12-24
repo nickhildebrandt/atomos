@@ -1203,6 +1203,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_larger_partition_never_holds_less(
             smaller in 0u64..(1 << 44),

@@ -20,6 +20,7 @@ use atomos_openssl::symm::Cipher;
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_base64_writes_reads_back_as_itself(bytes in proptest::collection::vec(any::<u8>(), 0..512)) {
         let text = encode_block(&bytes);

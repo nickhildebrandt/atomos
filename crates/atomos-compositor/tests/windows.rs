@@ -1471,6 +1471,7 @@ fn any_rect() -> impl Strategy<Value = Rectangle<Logical>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn whatever_areas_a_component_asks_are_held_to_the_output(
         windows in any_rect(),

@@ -1547,6 +1547,7 @@ fn breaks_a_rule(message: &Message, own_network: bool) -> Option<String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever the engine tells it, in whatever order: every message it
     /// sends reads back as it was written, carries what its kind must and
     /// nothing it must not -- on a foreign network nothing RFC 7844 keeps

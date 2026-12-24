@@ -973,6 +973,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_literal_pattern_finds_exactly_where_the_text_contains_it(
             needle in "[a-c]{0,4}",

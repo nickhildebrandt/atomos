@@ -440,6 +440,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn whatever_the_body_the_result_is_well_formed(body in "(<[/]?[biua]{0,3}( alt=\"[^\"]{0,5}\")?>|&[#a-z0-9]{0,5};?|[^<&]{0,4}|[<>&]){0,24}") {
             let out = reduced(&body);

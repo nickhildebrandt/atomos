@@ -500,6 +500,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever ends however, the number stays within one and its
         /// most; an ending only ever halves it, a probe only ever doubles
         /// it.

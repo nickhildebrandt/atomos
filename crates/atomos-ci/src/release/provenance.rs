@@ -823,6 +823,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_moment_written_moves_on_by_a_second_as_its_seconds_do(seconds in 0u64..253_402_300_799) {
             // Metamorphic: the next second is the same day's next second,

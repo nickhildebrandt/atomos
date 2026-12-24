@@ -437,6 +437,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_answer_is_read_or_refused_and_a_row_read_is_a_row_written(
             answer in ".{0,200}",

@@ -388,6 +388,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Round trip (§5d rule 17, a writer and its reader): any line
         /// [`EarlyKey::sealed`]'s writing makes -- a cost within the
         /// vault's bounds, any salt, anything sealed -- reads as the sealed

@@ -834,6 +834,7 @@ fn a_route_into_this_network_loopback_or_multicast_leads_nowhere() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_lease_s_times_are_in_order_whatever_the_server_and_the_draw(
         time in 0u32..u32::MAX,

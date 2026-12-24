@@ -1182,6 +1182,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_argument_read_in_place_is_the_value_decoded(
             values in proptest::collection::vec(any_argument(), 0..70),

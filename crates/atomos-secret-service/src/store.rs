@@ -1067,6 +1067,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever bytes come, a store is read whole or refused, never
         /// half read, and what is read writes back as the very bytes.
         #[test]

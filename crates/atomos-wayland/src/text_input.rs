@@ -751,6 +751,7 @@ mod tests {
         use crate::text_input::Surrounding;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn kept_surrounding_text_has_its_offsets_at_boundaries(
                 text in "\\PC{0,40}",

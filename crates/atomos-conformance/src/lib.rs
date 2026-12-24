@@ -78,6 +78,7 @@ mod pauses;
 mod places;
 mod preconditions;
 mod processor;
+mod properties;
 pub mod quarantine;
 mod records;
 mod registry;
@@ -342,7 +343,8 @@ pub enum Set {
     /// the hardening of the units atomos writes, and the rules of the licence
     /// headers, the processor level, the language, the data's places and the
     /// desktop's apps, a float drawn in a property test the one way, a
-    /// window test's waits through the kit, and the accuracy statement.
+    /// window test's waits through the kit, the accuracy statement, and
+    /// every property test's failing cases kept beside it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -374,6 +376,7 @@ pub const RULES: &[Rule] = &[
     records::RULE,
     places::RULE,
     accuracy::RULE,
+    properties::RULE,
     catalogue::RULE,
     accepted::RULE,
     surfaces::RULE,
@@ -577,6 +580,84 @@ mod tests {
         super::of(set).iter().map(|rule| rule.id).collect()
     }
 
+    /// The rules the `lint` stage holds, by their ids, as CONTRIBUTING's
+    /// table of the stages names them: the oracle of
+    /// `each_stage_s_set_is_the_rules_that_name_it`.
+    const LINT_STAGE: &[&str] = &[
+        "C-FORM-3",
+        "C-FORM-4",
+        "C-OWNERS-1",
+        "C-PROCESS-2",
+        "C-YAML-1",
+        "C-SECRET-1",
+        "C-MOTION-1",
+        "C-SPEC-1",
+        "C-SPEC-2",
+        "C-SPEC-3",
+        "C-TESTCODE-6",
+        "C-WAITS-1",
+        "C-COMMIT-1",
+        "C-RECORDS-1",
+        "C-REFUSALS-1",
+        "C-ACCURACY-1",
+        "C-TESTCODE-5",
+        "C-BEHAVIOUR-1",
+        "C-BENCH-1",
+        "C-SURFACE-1",
+        "C-LENGTH-1",
+        "C-BINARIES-1",
+        "C-MACROS-1",
+        "C-GENERATED-2",
+        "C-LINTS-1",
+        "C-FORM-5",
+        "C-RUSTDOC-1",
+        "C-RUSTDOC-2",
+        "C-NAMES-1",
+        "C-NAMES-2",
+        "C-NAMES-3",
+        "C-NAMES-4",
+        "C-HELPERS-1",
+        "C-HELPERS-2",
+        "C-HELPERS-3",
+        "C-HELPERS-4",
+        "C-HELPERS-5",
+        "C-DIGEST-1",
+        "C-HARDENING-1",
+        "C-HARDENING-2",
+        "C-HARDENING-3",
+        "C-FORM-1",
+        "C-FORM-2",
+        "C-ERROR-1",
+        "C-PANIC-1",
+        "C-ERROR-2",
+        "C-ERROR-3",
+        "C-ERROR-4",
+        "C-ERROR-5",
+        "C-ERROR-6",
+        "C-ERROR-7",
+        "C-ERROR-8",
+        "C-MODULES-2",
+        "C-INVENTORY-1",
+        "C-INVENTORY-2",
+        "C-INVENTORY-3",
+        "C-TESTCODE-1",
+        "C-TESTCODE-2",
+        "C-TESTCODE-3",
+        "C-TESTCODE-4",
+        "C-LICENCE-2",
+        "C-PROCESSOR-1",
+        "C-LANGUAGE-1",
+        "C-DATA-1",
+        "R15.3",
+        "R9.5",
+        "R23.4",
+        "C-MODULES-1",
+        "C-TEST-44",
+        "C-CODE-44",
+        "C-GENERATED-1",
+        "C-RULES-1",
+    ];
+
     /// Verifies: REQ-CI-22. Technique: exhaustive. Oracle: specification.
     /// Every rule is run by one stage of stage 1, as CONTRIBUTING's table of
     /// the stages names them: the `deps` stage's among them.
@@ -584,82 +665,7 @@ mod tests {
     fn each_stage_s_set_is_the_rules_that_name_it() {
         // The oracle: the rules each stage holds, by their ids, as
         // CONTRIBUTING's table of the stages names them.
-        assert_eq!(
-            ids(Set::Lint),
-            [
-                "C-FORM-3",
-                "C-FORM-4",
-                "C-OWNERS-1",
-                "C-PROCESS-2",
-                "C-YAML-1",
-                "C-SECRET-1",
-                "C-MOTION-1",
-                "C-SPEC-1",
-                "C-SPEC-2",
-                "C-SPEC-3",
-                "C-TESTCODE-5",
-                "C-WAITS-1",
-                "C-COMMIT-1",
-                "C-RECORDS-1",
-                "C-REFUSALS-1",
-                "C-ACCURACY-1",
-                "C-BEHAVIOUR-1",
-                "C-BENCH-1",
-                "C-SURFACE-1",
-                "C-LENGTH-1",
-                "C-BINARIES-1",
-                "C-MACROS-1",
-                "C-GENERATED-2",
-                "C-LINTS-1",
-                "C-FORM-5",
-                "C-RUSTDOC-1",
-                "C-RUSTDOC-2",
-                "C-NAMES-1",
-                "C-NAMES-2",
-                "C-NAMES-3",
-                "C-NAMES-4",
-                "C-HELPERS-1",
-                "C-HELPERS-2",
-                "C-HELPERS-3",
-                "C-HELPERS-4",
-                "C-HELPERS-5",
-                "C-DIGEST-1",
-                "C-HARDENING-1",
-                "C-HARDENING-2",
-                "C-HARDENING-3",
-                "C-FORM-1",
-                "C-FORM-2",
-                "C-ERROR-1",
-                "C-PANIC-1",
-                "C-ERROR-2",
-                "C-ERROR-3",
-                "C-ERROR-4",
-                "C-ERROR-5",
-                "C-ERROR-6",
-                "C-ERROR-7",
-                "C-ERROR-8",
-                "C-MODULES-2",
-                "C-INVENTORY-1",
-                "C-INVENTORY-2",
-                "C-INVENTORY-3",
-                "C-TESTCODE-1",
-                "C-TESTCODE-2",
-                "C-TESTCODE-3",
-                "C-TESTCODE-4",
-                "C-LICENCE-2",
-                "C-PROCESSOR-1",
-                "C-LANGUAGE-1",
-                "C-DATA-1",
-                "R15.3",
-                "R9.5",
-                "R23.4",
-                "C-MODULES-1",
-                "C-TEST-44",
-                "C-CODE-44",
-                "C-GENERATED-1",
-                "C-RULES-1",
-            ]
-        );
+        assert_eq!(ids(Set::Lint), LINT_STAGE);
         assert_eq!(ids(Set::Unsafe), ["C-UNSAFE-1", "R6.5", "C-UNSAFE-2"]);
         assert_eq!(
             ids(Set::Docs),
@@ -930,6 +936,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_file_in_the_places_is_read_without_a_panic(
             text in ".{0,400}",

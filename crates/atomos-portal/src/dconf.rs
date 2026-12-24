@@ -706,6 +706,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_profile_s_databases_read_back_in_order(
             sources in proptest::collection::vec(("user|system", "[a-z0-9.-]{1,12}"), 0..8)

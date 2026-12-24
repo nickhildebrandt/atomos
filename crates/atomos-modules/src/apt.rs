@@ -1842,6 +1842,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// A request is the names it was asked for, in their order, where
         /// each is a name as Debian policy writes one (5.6.1: the grammar
         /// the good ones are drawn from here); and is refused, naming the

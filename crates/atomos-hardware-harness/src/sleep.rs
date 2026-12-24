@@ -461,6 +461,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_share_below_the_least_is_always_a_fault(
             hardware_ms in 0_i64..20_000, resume_ms in 0_i64..1_000

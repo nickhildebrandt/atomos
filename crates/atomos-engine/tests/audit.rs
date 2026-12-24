@@ -1497,6 +1497,7 @@ fn the_finished_image_is_asked_who_its_services_run_as() {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Whatever a unit file and a drop-in over it say -- a package's are
     /// read as they come -- the rules of who a service runs as answer, and
     /// never panic; and a unit that says why it leaves nothing behind is

@@ -1026,6 +1026,7 @@ fec-offset=1953792,fec-roots=2 console=ttyS0";
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Round trip with the writer (decision 0061): whatever image the
         /// build holds -- any digest, salt and sizes it can write -- the
         /// words `atomos_image::verity::Verity::cmdline` writes read back as

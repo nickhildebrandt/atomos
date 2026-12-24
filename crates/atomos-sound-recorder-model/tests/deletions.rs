@@ -39,10 +39,11 @@ fn closing_hands_over_every_pending_deletion() {
     deletions.defer(3);
     assert_eq!(deletions.undo(kept), Some(1));
     assert_eq!(deletions.drain(), [2, 3]);
-    assert_eq!(deletions.drain(), Vec::new());
+    assert_eq!(deletions.drain(), Vec::<i32>::new());
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_deletion_ends_once(operations in proptest::collection::vec((any::<bool>(), 0_u64..20), 0..60)) {
         let mut deletions = Deletions::new();

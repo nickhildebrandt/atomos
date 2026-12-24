@@ -1862,6 +1862,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_frame_drawn_in_part_shows_what_a_frame_drawn_whole_shows(
             steps in steps(),

@@ -95,6 +95,7 @@ fn the_alarm_dialog_s_hours_go_to_twelve_and_back() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_time_has_its_digits_its_separators_and_its_period(
         hour in 0..24_i8,

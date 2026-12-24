@@ -264,6 +264,7 @@ mod tests {
     use super::{listed, note_lines};
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_a_listing_gives_is_the_same_in_every_order(
             entries in Just(

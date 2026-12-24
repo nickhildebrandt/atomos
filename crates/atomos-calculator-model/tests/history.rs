@@ -162,6 +162,7 @@ fn calculation() -> impl Strategy<Value = Calculation> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_history_never_holds_more_than_the_limit(
         added in proptest::collection::vec(calculation(), 0..(LIMIT * 2)),

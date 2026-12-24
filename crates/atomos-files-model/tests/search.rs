@@ -473,6 +473,7 @@ fn relevance_adds_proximity_recency_and_the_match() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     // The folding is of each character on its own, so a name holds a
     // word's folding whatever stands around the word: any prefix and any
     // suffix, a mark at its start among them, and a word of any

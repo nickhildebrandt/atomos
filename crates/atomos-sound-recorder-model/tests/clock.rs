@@ -38,6 +38,7 @@ fn every_row_of_upstream_s_clock_is_written_so() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_clock_s_fields_add_up_to_its_duration(nanoseconds in any::<u64>()) {
         let clock = Clock::of(nanoseconds);

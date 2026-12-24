@@ -585,6 +585,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever arrives on the wire is read or refused, and what is
         /// read is a segment its packet holds whole.
         #[test]

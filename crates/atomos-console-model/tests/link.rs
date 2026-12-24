@@ -229,6 +229,7 @@ fn the_patterns_are_upstream_s_with_their_line_breaks_removed() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// A file link written as an address is read back as the same file.
     #[test]
     fn a_file_s_address_reads_back(segments in proptest::collection::vec("[^/\u{0}]{1,6}", 1..4)) {

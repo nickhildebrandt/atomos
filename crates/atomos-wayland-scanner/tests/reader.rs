@@ -1559,6 +1559,7 @@ mod arbitrary {
     use proptest::prelude::*;
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_text_is_read_or_refused_at_a_place_within_it(text in ".{0,400}") {
             if let Err(refused) = read(&text, "any.xml") {

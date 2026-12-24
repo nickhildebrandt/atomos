@@ -278,6 +278,7 @@ fn written(status: u16, body: &[u8], chunked: Option<Vec<usize>>, trailer: bool)
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     // Requirement: the framing hands on exactly the response, wherever the
     // transfers cut it, whatever came before and after. Technique:
     // property, metamorphic over the cuts; oracle: the response as written.

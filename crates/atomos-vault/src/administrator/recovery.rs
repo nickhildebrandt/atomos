@@ -1148,6 +1148,7 @@ mod tests {
         use crate::administrator::PrivateKey;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn every_seed_printed_reads_back_as_its_own_key(seed in any::<[u8; 32]>()) {
                 let key = RecoveryKey { key: PrivateKey::from_seed(&seed).expect("a key") };

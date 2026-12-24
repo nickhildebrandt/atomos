@@ -608,6 +608,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_a_manifest_links_is_every_crate_its_dependencies_name(
             names in prop::collection::vec("[a-z][a-z0-9_-]{0,8}", 0..12),

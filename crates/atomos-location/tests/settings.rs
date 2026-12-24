@@ -9,6 +9,7 @@ use atomos_location::settings::{Caller, Lookup, Method, Service, Settings};
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn written_settings_read_back_as_themselves(
         lookup in proptest::option::of(proptest::bool::ANY),

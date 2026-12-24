@@ -606,6 +606,7 @@ mod tests {
         use super::super::unconstrained;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_sliding_popup_that_fits_ends_on_the_screen(
                 x in -2000i32..2000,

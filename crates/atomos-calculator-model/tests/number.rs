@@ -1261,6 +1261,7 @@ fn succeeded<T>(result: Result<T, Error>) -> Result<T, TestCaseError> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Adding a fraction and subtracting it again gives back the exact
     /// rational: addition and subtraction of exact numbers are inverse.
     #[test]

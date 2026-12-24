@@ -373,6 +373,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// The ranges of any file cover it exactly: in order, each after
         /// the last, none empty but a file's of no bytes, the last ending
         /// where the file does.

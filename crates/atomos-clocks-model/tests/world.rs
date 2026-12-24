@@ -84,6 +84,7 @@ fn days_two_apart_are_tomorrow_and_yesterday_as_upstream_said() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_day_follows_the_offset(second in 1_767_225_600_i64..1_830_297_600) {
         let at = jiff::Timestamp::from_second(second).unwrap_or(jiff::Timestamp::UNIX_EPOCH);

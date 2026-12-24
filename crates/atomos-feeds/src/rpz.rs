@@ -308,6 +308,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_name_read_is_one_a_feed_may_list(text in any::<String>()) {
             if let Ok(names) = read(&text) {

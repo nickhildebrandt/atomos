@@ -218,6 +218,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (round trip): any rows, written, read as themselves.
         #[test]
         fn any_rows_written_read_as_themselves(

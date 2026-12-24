@@ -139,6 +139,7 @@ fn any_longitude() -> impl proptest::strategy::Strategy<Value = f64> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_coarsened_position_lies_on_its_grid(
         latitude in any_latitude(),

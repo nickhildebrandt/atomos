@@ -992,6 +992,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a summary holds and however wide its frame, every word of
         /// every cell is on a line of it, whole; no line inside the frame is
         /// empty; and every line is as wide as the frame -- which is never

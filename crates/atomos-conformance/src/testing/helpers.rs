@@ -519,6 +519,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: property. Oracle: invariant --
         /// any text in a file of the tests or the manifest is read without a
         /// panic, and every finding is of the tests or the manifest.

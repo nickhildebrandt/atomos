@@ -211,6 +211,7 @@ fn selected() -> impl Strategy<Value = (Vec<String>, Place, Place)> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Requirement: M12.22, duplicating lines leaves the text with the
     /// lines touched repeated once below them and the selection on the
     /// copy, still within the text and selecting what it selected.

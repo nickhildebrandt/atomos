@@ -18,6 +18,8 @@ atomos-error = { workspace = true }
 # (§5d rule 34); and the one way a test starts a program,
 # atomos_testkit::run::command: no bus of the machine's reaches it
 # (CONTRIBUTING.md §7).
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 

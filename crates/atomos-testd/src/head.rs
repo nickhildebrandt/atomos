@@ -41,6 +41,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever a server answers -- it is the one under test -- the head
         /// is read or refused, and what is read is HTTP's.
         #[test]

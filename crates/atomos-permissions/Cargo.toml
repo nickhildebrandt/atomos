@@ -21,6 +21,9 @@ thiserror = { workspace = true }
 # An error said with every cause under it (§5d rule 39), as the tests
 # hold a table's errors to.
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The tables' and the history's readers and the decision held to any input
 # (§7); the afl targets are fuzz/targets/read_permissions_*.rs.
 proptest = { workspace = true }

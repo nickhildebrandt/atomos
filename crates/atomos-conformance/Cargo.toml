@@ -52,7 +52,9 @@ unicode-normalization = { workspace = true }
 
 [dev-dependencies]
 # A test's bound on the work over a hostile input is one of the test kit's
-# categories of time (§5d rule 35), never a literal.
+# categories of time (§5d rule 35), never a literal; and the configuration
+# every property test runs by, its failing cases kept beside the test (§5d
+# rule 51).
 atomos-testkit = { workspace = true }
 # Every file a rule is handed, arbitrary: it finds or passes, and never
 # panics.

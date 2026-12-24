@@ -2083,6 +2083,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_are_read_as_flips_or_refused_and_never_past_their_end(
             bytes in prop::collection::vec(any::<u8>(), 0..256)

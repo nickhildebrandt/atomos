@@ -41,6 +41,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn arguments_written_with_their_nuls_are_read_back(
             written in vec("[a-z ]{1,8}", 1..6),

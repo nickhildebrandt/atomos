@@ -733,6 +733,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever parameters come, with whatever error, they are read as
         /// a reply or refused, and never more than that.
         #[test]

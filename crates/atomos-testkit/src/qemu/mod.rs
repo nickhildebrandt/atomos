@@ -2803,6 +2803,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(crate::properties::configuration())]
         // Property: a name's first six digits are the checkout's alone, and
         // its last twelve differ wherever the file, the program or the test
         // does -- two tests of a checkout share no directory. Programs as

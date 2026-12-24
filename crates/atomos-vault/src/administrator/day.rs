@@ -226,6 +226,7 @@ mod tests {
         use crate::administrator::day::Day;
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn every_day_is_read_back_as_it_was_written(number in -719_162_i64..2_932_896) {
                 let written = Day(number).to_string();

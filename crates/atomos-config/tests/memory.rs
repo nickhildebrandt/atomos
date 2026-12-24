@@ -461,6 +461,7 @@ fn without_a_desktop_session_nothing_is_kept_and_nothing_swapped() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// On a machine of any size, as systemd and the kernel round each share
     /// to a page: one directory filled is refused before its login is
     /// killed; all three filled meet the login's own bound, never only the

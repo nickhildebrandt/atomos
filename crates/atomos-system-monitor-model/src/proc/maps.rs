@@ -252,13 +252,35 @@ Private_Dirty:      1540 kB\n";
         assert_eq!(maps[0].private_dirty, 0);
     }
 
+    /// The cases the first property below draws since its class holds a
+    /// tab and Unicode's white space, pinned: the tabs and spaces before a
+    /// path are the kernel's blanks and taken off, a no-break space at
+    /// either end of it is the path's own and kept, as is a trailing tab.
+    /// Technique: equivalence partition (the kernel's blanks and a path's
+    /// own white space). Oracle: specification -- the reader takes off the
+    /// blanks before the path, a space and a tab, and nothing else.
+    #[test]
+    fn a_path_keeps_its_own_white_space_and_loses_the_kernel_s_blanks() {
+        for (written, path) in [
+            ("\t \u{a0}/run/a\u{a0}", "\u{a0}/run/a\u{a0}"),
+            (" \t/a b\t", "/a b\t"),
+        ] {
+            let line = format!("10-20 r-xp 0 08:02 9    {written}\n");
+            let maps = read(line.as_bytes()).expect("a file");
+            assert_eq!(maps[0].path, path, "{written:?}");
+        }
+    }
+
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_map_written_is_read_back(
             start in 0_u64..1 << 47,
             length in 0_u64..1 << 30,
             inode in any::<u64>(),
-            path in "[a-z/ ]{0,20}",
+            // The kernel's blanks, a space and a tab, and a white space of
+            // Unicode's, which is a path's own.
+            path in "[a-z/ \t\u{a0}]{0,20}",
             dirty in 0_u64..1 << 40,
         ) {
             let line = format!(
@@ -270,7 +292,7 @@ Private_Dirty:      1540 kB\n";
             prop_assert_eq!(maps[0].size(), length);
             prop_assert_eq!(maps[0].offset, length);
             prop_assert_eq!(maps[0].inode, inode);
-            prop_assert_eq!(&maps[0].path, path.trim_start_matches(' '));
+            prop_assert_eq!(&maps[0].path, path.trim_start_matches([' ', '\t']));
             prop_assert_eq!(maps[0].private_dirty, dirty * 1024);
         }
 

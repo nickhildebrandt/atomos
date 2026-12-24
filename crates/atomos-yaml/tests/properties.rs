@@ -323,6 +323,7 @@ fn literal_able(text: &str) -> bool {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_tree_written_in_a_block_reads_back_as_the_tree(
         tree in tree(),

@@ -493,6 +493,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_resolver_s_bytes_are_read_or_refused_without_a_panic(
             tail in proptest::collection::vec(proptest::num::u8::ANY, 0..120),

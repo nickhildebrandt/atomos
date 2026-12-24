@@ -406,6 +406,7 @@ fn jobs_and_outcomes_cross_to_other_threads() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Any sum of two naturals solves to their sum, and `=` again adds the
     /// second once more.
     #[test]

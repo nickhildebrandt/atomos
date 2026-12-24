@@ -1057,6 +1057,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Property (metamorphic, over the comparison of C-LISTS-2): a list
         /// equal to its base breaks nothing; one shrunk from it -- rows
         /// taken off, figures lowered -- breaks nothing; one whose rows are

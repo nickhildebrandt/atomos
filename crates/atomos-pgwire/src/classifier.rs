@@ -1066,6 +1066,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_sql_is_classified_or_pinned(sql in proptest::collection::vec(any::<u8>(), 0..96)) {
             let effects = effects_of(&sql);

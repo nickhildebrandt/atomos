@@ -489,6 +489,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: R21.7. Technique: property, state-transition. Oracle:
         /// invariant -- whatever the windows, the keys and the clicks, the
         /// choice is always one of the windows held, among the chosen

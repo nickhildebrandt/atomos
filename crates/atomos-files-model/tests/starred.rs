@@ -351,6 +351,7 @@ fn a_starred_list() -> impl Strategy<Value = Vec<PathBuf>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_list_reads_back_from_its_text(paths in a_starred_list()) {
         let mut list = Starred::default();

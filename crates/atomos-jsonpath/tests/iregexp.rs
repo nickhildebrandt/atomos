@@ -1080,6 +1080,7 @@ fn held_to_the_grammar(grammar: &Grammar, text: &str) -> Result<Option<(Regexp, 
 const MUTATIONS: &str = "()[]{}\\|*+?-^,.pPLulnrt019a ";
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Property, oracle RFC 9485's grammar and its restrictions: a regexp
     /// the grammar derives, drawn at random from the RFC's own ABNF, is
     /// read -- unless a range runs downwards, a quantifier's least count

@@ -342,6 +342,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn every_tile_s_path_reads_back_as_the_tile(
             level in 0u8..=63,

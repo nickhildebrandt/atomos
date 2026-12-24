@@ -308,6 +308,7 @@ fn page(ids: &[u8]) -> String {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-CI-69. Technique: property. Oracle: invariant.
     ///
     /// Over two pages of generated ids, an id given twice -- on one page or

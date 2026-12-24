@@ -2978,7 +2978,8 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
 **Enforcement:** the `lint` stage's rule §5d rule 5 (`atomos-conformance`)
 fails a source file of `src/` without its `//!` (a file another `include!`s,
 where rustc refuses an inner doc, says it in a plain comment); the `contract`
-stage fails a `src/bin/`, a crate README and a non-Rust file under `src/`; the
+stage fails a `src/bin/`, a crate README and a non-Rust file under `src/`
+but a property test's kept cases beside its own file (§5d rule 51); the
 `lint` stage's rule of rule 7, atomos-conformance's `data_places`, fails a
 path that reaches into another crate's `src/` or `tests/`, against
 `ci/data-places.tsv`, which only shrinks: two files that read another
@@ -3338,16 +3339,19 @@ again to write it (`atomos_syscall_process::file::openat2`,
     `ci/machine-bound.tsv` with why, and runs there alone where a step
     asks for it.
 34. **A property test runs its tier's case count**, set by `ci/legacy.sh`
-    through `PROPTEST_CASES` (until a tier sets it, proptest's own default,
-    256); a test sets its own only with `ProptestConfig::with_cases` and a
-    comment on the line above saying why. A float is drawn from a range by
+    through `ATOMOS_PROPTEST_CASES` (until a tier sets it, proptest's own
+    default, 256), which the testkit's configuration reads (rule 51) --
+    never through proptest's own `PROPTEST_CASES`, which proptest lays over
+    every block and so over a test's own count too; a test sets its own
+    only with `atomos_testkit::properties::with_cases` and a comment on the
+    line above saying why. A float is drawn from a range by
     `atomos_testkit::floats::within`, an integer scaled onto the range,
     never by the range itself: proptest 1.12.0's sampler of a range of
     floats fails its own debug assertion now and then, before the test's
     body runs (the Image Viewer's model, 2026-12-23).
 
     **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
-    decision 0200), C-TESTCODE-5 (§5d rule 34). It reads every Rust file of the crates and
+    decision 0200), C-TESTCODE-6 (§5d rule 34). It reads every Rust file of the crates and
     the fuzz targets but the tests' fixtures and goldens, and fails a range
     with a float bound -- a float literal, a path through `f32` or `f64`, a
     cast to either, a float constant of the file -- where proptest takes it
@@ -3830,7 +3834,8 @@ than three words; and of §5d rule 33 an `ignore` reason of neither form that
 in `tests/`; in `lint`, the rule of rule 7 a file of a crate's `tests/`
 that is no Rust
 and is in neither `tests/fixtures/<topic>/` nor `tests/golden/<id>/`, but for
-proptest's own `*.proptest-regressions`; `lint`'s rule §5d rule 32 build
+a property test's kept cases, `*.proptest-regressions`, which rule 51
+holds beside their tests; `lint`'s rule §5d rule 32 build
 record of `atomos-conformance` a key only a build's record has -- `outputs`,
 `hardware_warnings`, `initramfs`, `steps`, `tooling` -- written as a JSON key, in a literal or a `json!`, outside
 atomos-engine's manifest module (rule 32; a record of `requirements` alone
@@ -4222,6 +4227,39 @@ the test that ports it or its reason, and whose register of adopted code
 names each program's own name beside upstream's; a suite's checklist of
 cases: review: until 06-waylandspec (wlcs) and 01-wlbackend
 (libwayland's tests).
+
+51. **A property test keeps its failing cases beside it** (C-TESTCODE-5). proptest keeps
+    the seed of every case it found failing, shrunk, in a file it reads
+    again before any new case, so that every later run tries that case
+    first; committed, the file pins the case for everyone. Every block of
+    `proptest!` opens with the testkit's one configuration --
+    `#![proptest_config(atomos_testkit::properties::configuration())]`, or
+    `atomos_testkit::properties::with_cases(n)` under rule 34's comment --
+    which keeps them as `<file>.proptest-regressions` beside the test's own
+    `<file>.rs`, under `src/` and `tests/` alike. proptest's own default
+    looks for a `lib.rs` or a `main.rs` above the test's file, finds none
+    above a crate's `tests/`, and says so at every failure before it keeps
+    the case beside the test after all (archreview-r27 R27-2). A case a red
+    run kept is committed with the change that mends what it found -- the
+    code, or the generator where the code is right and the generator said
+    something else (§7's rule on a found defect). The CI's driver names
+    every case a run's tests added, with its file, in the run's
+    `events.jsonl` -- which a gate's virtual machine sends home with every
+    run, red or green -- and says it in the run's output, so that a case
+    found there is in the record rather than returning, unexplained, in
+    another block's run.
+
+**Enforcement of rule 51:** the lint stage's repository rule C-TESTCODE-5
+(`atomos-conformance`, decision 0200), §5d rule 51. It reads every Rust
+file of the crates but the tests' fixtures and goldens as the compiler
+reads it, and fails each invocation of a macro named `proptest` whose first
+inner attribute is not `proptest_config` with a call of
+`atomos_testkit::properties::configuration()` or `with_cases(n)` by that
+path -- in the testkit's own code, `crate::properties` -- each
+`<file>.proptest-regressions` beside no `<file>.rs` of the index, or
+beside one that holds no block of `proptest!` -- the cases of a test
+gone or moved -- and a file it cannot read. The lint stage's
+rule C-DATA-1 admits such files under `src/` and `tests/`.
 
 ### The glossary
 
@@ -6572,7 +6610,7 @@ than after a QEMU boot, and the tiers that run each:
 | --- | --- | --- |
 | `commit` | every commit message of the scope (§9) | commit, feature, release |
 | `format` | rustfmt | commit, feature, release |
-| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, no conflict's marker (C-COMMIT-1, §9), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-5, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
+| `lint` | the order rules -- derive order (C-FORM-3), import groups (C-FORM-4) --, clippy.toml's and deny.toml's refusals what the owner table generates, its every grant used and every lift naming what its file is granted alone, every path dependency a crate of the workspace (C-OWNERS-1, §7a rule 17, which holds §3's and §15's places to start a program and §15.9's three programs), one file asking the service manager for a transient unit, no starter's system-call number and no starter declared again (C-PROCESS-2, §3 starters), every YAML file beneath a place of the YAML differential (C-YAML-1, §5d.32), no secret printed (C-SECRET-1, §5d.48), the desktop's one motion (C-MOTION-1, §5d.49), the specification of requirements -- every page one table in §7a rule 1's form, every source of the inventory mapped to its requirements, every crate and every module of a crate with critical code levelled by path (C-SPEC-1 to C-SPEC-3, §7a.1, §7a.2, §7a.10) --, no conflict's marker (C-COMMIT-1, §9), each located reader of a text format refusing at its place (C-REFUSALS-1, §6, `ci/text-readers.tsv`), the records level with one another, an index's id naming one row among them (C-RECORDS-1, §8 records), the program behaviour catalogue held to the lock and to its controls (C-BEHAVIOUR-1, §13), the source form of decision 0286 -- a member manifest's keys (C-FORM-1), a crate root's attributes (C-FORM-2), every `Result` in a signature naming its error (C-ERROR-1) -- and every slowdown the bench accepts a line of `ci/bench-accepted.tsv` as its head says (C-BENCH-1, §10); since CI-5c (M0.86) the rules of the `contract` stage that read only the tree: English throughout (C-LANGUAGE-1, §1), the processor level (C-PROCESSOR-1, §5), the data's places (C-DATA-1, §5d rules 7 and 32), the licence notices (C-LICENCE-2, §11), the apps' conformance call and the manual's directory (the desktop's rulebook's R15.3, §23), the languages an app ships (R9.5), every search entry joined through the kit's `search::Search`, so that Enter acts on what is typed (R23.4), and the module contract's test (C-MODULES-1, Q-230); no product code lifting Clippy's `unwrap_used` or `expect_used` (C-PANIC-1, §6); an error's form: no binding `e` or `err` and its name (C-ERROR-2 and C-ERROR-3, §5d rule 16), its derive (C-ERROR-4, §5d rule 22), a library's error typed (C-ERROR-5, §5d rule 22), its cause said once (C-ERROR-6, §6), said whole where reported (C-ERROR-7, §5d rule 39) and no error a secret passes through holding a cause that could echo it (C-ERROR-8, §6); how a test is written: its name a sentence (C-TESTCODE-1, §5d rule 21), its one module (C-TESTCODE-2, §5d rules 20 and 29), a helper written once (C-TESTCODE-3, §5d rule 30), an ignored test an oracle a group runs or a measurement (C-TESTCODE-4, §5d rule 33); the names of §5d rules 14 to 19 (C-NAMES-1 to C-NAMES-4), a suppression's reason (C-LINTS-1, §5d rule 23), no `#[non_exhaustive]`, `#[macro_use]` or silent `unreachable!` (C-FORM-5, §5d rule 26), every source file's `//!` and every item's doc beyond its module (C-RUSTDOC-1 and C-RUSTDOC-2, §5d rules 5 and 13), one public path an item (C-SURFACE-1, §5d rule 11), no file over 3,000 lines but those listed (C-LENGTH-1, §5d rule 10) and no path of the test build's directory in a source but those listed (C-BINARIES-1, §10), every file that defines macros on its row of `ci/macros.tsv` and no crate of procedural macros (C-MACROS-1, §5d rule 46) and generated code in the protocols' crate alone (C-GENERATED-2, M22.74), a helper two places need written once (C-HELPERS-1 to C-HELPERS-5, §5d rules 8, 27, 28 and 32, §7), a name made by the one framed digest (C-DIGEST-1, §13) and the hardening of the units atomos writes (C-HARDENING-1 to C-HARDENING-3, §12); and the tests' inventory: every module's golden cases (C-MODULES-2, Q-230), every module named by a test (C-INVENTORY-1, §7), the core paths (C-INVENTORY-2, §7), and the test kinds' table (C-INVENTORY-3, §7); and a test's pause and a program's poll kept as a debt each with its row of `ci/pauses.tsv` or `ci/polls.tsv` (C-TEST-44, C-CODE-44), and no deadline on the clock in a window test (C-WAITS-1, §5d rule 44 deadlines); a float drawn in a property test by `atomos_testkit::floats::within`, never by proptest's range of floats (C-TESTCODE-6, §5d rule 34); every rounded result's accuracy stated and an unbounded one listed (C-ACCURACY-1, §7 accuracy statement); and every property test's failing cases kept beside it (C-TESTCODE-5, §5d rule 51): `atomos-conformance`'s rules read from the files the index holds, Rust by its syntax tree or its tokens; nothing compiled | commit, feature, release |
 | `unsafe` | `unsafe` only where §3 allows it, each use under its `SAFETY` comment (C-UNSAFE-1), only the gtk-rs macros `ci/gtk-macros.tsv` allows (the desktop's rulebook R6.5), and every precondition of an exception crate held by a running test (C-UNSAFE-2), read from the tokens of every Rust file the index holds | commit, feature, release |
 | `deps` | the dependency rules of `atomos-conformance` over the index (C-DEPS-1, §4; C-CRATES-1, §5; C-DEPS-2 and C-MANIFEST-1, §5d; C-LICENCE-1, §11's fence; and §4's two fences around the cryptography crate, C-CRYPTO-1 and C-CRYPTO-2), and since CI-5c (M0.86) the crates' direction by `ci/dependency-direction.tsv` (C-CRATES-2, §5); the graph both workspaces resolve, from their locks as the index holds them -- Cargo and every tool handed the index's files out of the repository, never the working tree -- the licence boundary, every package published or adopted, every C library Debian's; `cargo deny` over both and over each program a release ships; `cargo audit` against the local advisory snapshot, never fetched; `cargo machete`; adopted code (`ci/adopted.py`); the features cargo resolves held to the file the cache epochs read (§13) | commit, feature, release |
 | `secrets` | private keys, token forms, high-entropy values given to a secret's name, unsealed vault files (`atomos-secret-patterns`' scan, the driver reading with Git); the changed files in a block, staged and as the working tree holds them, every file in a release, and in each every version a commit since the base wrote; `ci/secrets-allowed.tsv` the named exceptions, each one finding by its digest, never a whole file | commit, feature, release |

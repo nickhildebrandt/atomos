@@ -118,6 +118,7 @@ fn graph((nodes, groups, edges): &Lists) -> Graph<String, String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_graph_has_one_text_whatever_order_it_came_in_and_reads_back_as_itself(
         (given, other) in lists()

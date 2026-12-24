@@ -140,6 +140,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_bytes_read_as_an_answer_or_are_refused(bytes in vec(any::<u8>(), 0..64)) {
             // §7: a reader panics on nothing.

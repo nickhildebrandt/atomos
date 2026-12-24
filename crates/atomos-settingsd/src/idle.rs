@@ -487,6 +487,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_phases_come_in_their_order_and_the_warning_before_the_suspend(
             conditions in conditions(),

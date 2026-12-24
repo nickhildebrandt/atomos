@@ -336,6 +336,7 @@ fn any_page() -> impl Strategy<Value = Page> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_crop_stays_within_its_page_after_anything_is_done(
         page in any_page(),

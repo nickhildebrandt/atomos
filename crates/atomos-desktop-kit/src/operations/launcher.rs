@@ -128,6 +128,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Every fraction is a percent from 0 to 100, never moving back as
         /// the fraction moves on.
         #[test]

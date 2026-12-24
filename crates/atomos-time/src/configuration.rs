@@ -446,6 +446,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_written_server_list_reads_back(
             labels in proptest::collection::vec("[a-z][a-z0-9]{0,8}\\.[a-z]{2,6}", 0..6),

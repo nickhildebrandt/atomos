@@ -613,7 +613,7 @@ fn borrowed<'files>(files: &'files [(&'static str, String)]) -> Vec<(&'static st
 proptest! {
     // Each case runs Git twice, a few milliseconds: a count of its own, not
     // the tier's, keeps the oracle's run within seconds.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
     /// Generated files of every construct of gitignore(5), at several
     /// levels, decided by Git 2.47 itself for every entry of a tree. The
@@ -632,6 +632,7 @@ proptest! {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// gitignore(5): a pattern without a wildcard matches the name itself.
     /// The technique is metamorphic: a name escaped whole is a pattern
     /// that ignores that name, a file or a directory, at any depth below

@@ -772,6 +772,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn an_expression_is_met_as_its_boolean_reading(case in expression()) {
             // Oracle: the expression's Boolean value over the licences

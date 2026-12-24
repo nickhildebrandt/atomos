@@ -195,6 +195,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_order_is_total_antisymmetric_and_transitive(
             one in version(), other in version(), third in version()

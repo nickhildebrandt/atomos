@@ -104,6 +104,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_list_written_as_the_kernel_writes_counts_its_ranges(
             lengths in proptest::collection::vec((0_u32..4, 1_u32..64), 1..8)

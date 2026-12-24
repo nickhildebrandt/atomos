@@ -185,6 +185,7 @@ mod tests {
     use super::sector;
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever the fraction, the sector drawn stays on the disc: no
         /// fraction reported -- however far out of range -- draws beyond
         /// the pie.

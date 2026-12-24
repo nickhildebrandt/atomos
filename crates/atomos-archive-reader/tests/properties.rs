@@ -147,7 +147,7 @@ fn beside(root: &std::path::Path, destination: &str) -> BTreeMap<String, Seen> {
 proptest! {
     // 48 cases, fewer than the tier's: each writes an archive, and lists
     // and reads it back through a reader process of its own.
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
     #[test]
     fn every_tree_written_as_an_archive_reads_back_whole(

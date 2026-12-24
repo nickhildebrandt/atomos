@@ -378,6 +378,7 @@ fn any_event() -> impl Strategy<Value = Event> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn over_any_events_the_capture_keeps_its_invariants(
         events in prop::collection::vec((any_event(), prop::sample::select(Mode::ALL.to_vec())), 0..40)

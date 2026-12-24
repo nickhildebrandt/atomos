@@ -2057,6 +2057,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Any text, as a table or a report, is read or refused, never a
         /// panic: what the stage reads comes from any commit.
         #[test]

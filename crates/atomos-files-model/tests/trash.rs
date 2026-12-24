@@ -1013,6 +1013,7 @@ fn deleted() -> impl Strategy<Value = DateTime> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn an_information_file_reads_back_as_it_was_written(
         path in proptest::collection::vec(1_u8..=255, 1..64),

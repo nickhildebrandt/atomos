@@ -11,7 +11,7 @@ use atomos_openssl::nid::Nid;
 use atomos_openssl::pkey::{PKey, Private};
 use atomos_openssl::sign::{Signer, Verifier};
 use proptest::collection::vec;
-use proptest::prelude::{ProptestConfig, any, prop_assert, prop_assert_eq, proptest};
+use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
 /// A P-256 key and an Ed25519 key, made once for every case.
 fn keys() -> &'static (PKey<Private>, PKey<Private>) {
@@ -26,7 +26,7 @@ fn keys() -> &'static (PKey<Private>, PKey<Private>) {
 proptest! {
     // Each case is one parse, fast: more cases than the default 256 reach
     // more of the decoders' headers and lengths in the same second.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
     #[test]
     fn arbitrary_bytes_read_as_a_pem_key_never_panic(bytes in vec(any::<u8>(), 0..2048)) {

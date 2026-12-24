@@ -52,6 +52,7 @@ fn value() -> impl Strategy<Value = Value> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn equal_values_hash_alike(left in value(), right in value()) {
         if left == right {
