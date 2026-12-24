@@ -1113,7 +1113,7 @@ pub(crate) fn strong(passphrase: &SecretBox<str>) -> Result<(), Error> {
         "an empty passphrase -- an empty line, or standard input that ended -- encrypts the key \
          under nothing; no key was made"
     );
-    let list = atomos_password_policy::blocklist::Blocklist::shipped()
+    let list = atomos_password_policy::blocklist::Blocklist::extensive_standard()
         .context("reading the list of compromised passwords this release ships")?;
     let normal = atomos_password_policy::policy::Policy::default()
         .judge(

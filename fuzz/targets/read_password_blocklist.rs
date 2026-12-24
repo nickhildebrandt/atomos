@@ -2,42 +2,70 @@
 
 //! The list of compromised passwords as atomos-password-policy reads it
 //! (decision 0270; §7: every parser boundary). Any bytes are read as a list
-//! or refused, never a panic; a list read is searched for any password
-//! without one; a list built from the input's lines holds each of them a
-//! policy can take; and that list, its bytes changed where the input says,
-//! is read or refused -- its buckets and their order judged, which bytes
-//! too short for a list never reach.
+//! or refused, never a panic -- as they are, and sealed by their SHA-256
+//! again, so that their shape is judged; a list read is searched for any
+//! password without one; a list built from the input's lines holds exactly
+//! those of them it can hold; and that list, a byte of it changed where the
+//! input says, is refused by its SHA-256, and sealed again read or refused.
 
 use atomos_password_policy::blocklist::{self, Blocklist};
 use atomos_password_policy::normalisation::{length, normalised};
-use atomos_password_policy::policy::{FLOOR, LONGEST};
+use atomos_password_policy::policy::{FLOOR, LONGEST, STANDARD_MINIMUM};
 
-/// One run: the bytes as a list, and their lines as the passwords of one.
-fn exercise(data: &[u8]) {
-    if let Ok(list) = Blocklist::read(data) {
-        let _ = list.contains("correct horse battery staple");
-        assert!(list.len() <= data.len() / 4);
+/// `bytes` with their SHA-256 taken again where they begin as a list: so
+/// that a list's shape is judged, which the seal alone would refuse first.
+fn sealed(bytes: &[u8]) -> Vec<u8> {
+    let mut bytes = bytes.to_vec();
+    let seal = blocklist::MAGIC.len()..blocklist::MAGIC.len() + 32;
+    if bytes.len() >= seal.end && bytes.starts_with(blocklist::MAGIC) {
+        let digest = atomos_cryptography::digest::sha256(&bytes[seal.end..]);
+        bytes[seal].copy_from_slice(&digest);
     }
+    bytes
+}
+
+/// `bytes` as a list, or refused: never a panic.
+fn search(bytes: &[u8]) {
+    if let Ok(list) = Blocklist::read(bytes) {
+        let _ = list.contains("correct horse battery staple");
+        // A fingerprint takes a bit at the least.
+        assert!(list.len() <= 8 * bytes.len());
+    }
+}
+
+/// One run: the bytes as a list, as they are and sealed; and their lines
+/// as the passwords of one.
+fn exercise(data: &[u8]) {
+    search(data);
+    search(&sealed(data));
     let text = String::from_utf8_lossy(data);
-    let built = blocklist::build(text.lines());
+    // The first byte chooses the fewest characters a list holds.
+    let shortest =
+        FLOOR + u16::from(data.first().copied().unwrap_or(0)) % (STANDARD_MINIMUM - FLOOR + 1);
+    let built = blocklist::build(text.lines(), shortest).expect("a shortest a list holds");
     let list = Blocklist::read(&built).expect("a list built reads");
     for line in text.lines() {
         let kept = normalised(line);
         let normal = kept.expose_secret();
-        let takeable = (usize::from(FLOOR)..=LONGEST).contains(&length(normal))
+        let takeable = (usize::from(shortest)..=LONGEST).contains(&length(normal))
             && !normal.chars().any(char::is_control);
-        assert!(!takeable || list.contains(normal), "{line:?}");
+        assert_eq!(list.contains(normal), takeable, "{line:?}");
     }
-    // Four bytes a change: three of where, one of what it is turned by.
-    let mut changed = built;
-    for change in data.as_chunks::<4>().0 {
-        let at =
-            usize::from(change[0]) << 16 | usize::from(change[1]) << 8 | usize::from(change[2]);
-        let place = at % changed.len();
-        changed[place] ^= change[3];
-    }
-    if let Ok(list) = Blocklist::read(&changed) {
-        let _ = list.contains("correct horse battery staple");
+    // The first four bytes a change after the magic: three of where, one
+    // of what it is turned by. The SHA-256 refuses every one.
+    if let [high, middle, low, by, ..] = *data
+        && by != 0
+    {
+        let mut changed = built;
+        let at = usize::from(high) << 16 | usize::from(middle) << 8 | usize::from(low);
+        let place = blocklist::MAGIC.len() + at % (changed.len() - blocklist::MAGIC.len());
+        changed[place] ^= by;
+        assert_eq!(
+            Blocklist::read(&changed),
+            Err(blocklist::Unreadable::Changed)
+        );
+        // Sealed again, its shape judges it.
+        search(&sealed(&changed));
     }
 }
 
