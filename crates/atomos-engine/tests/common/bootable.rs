@@ -125,14 +125,21 @@ pub(crate) fn uki_of(
 }
 
 /// How a machine with no session on a screen is booted: a virtual machine
-/// where `virtual_machine`, its system by `verity`.
+/// where `virtual_machine`, its system by `verity`, its kernel hardened as
+/// an image without a desktop session's is.
 pub(crate) fn booted(virtual_machine: bool, verity: &str) -> deliver::Booted<'_> {
     deliver::Booted {
         virtual_machine,
         screen: false,
         verity,
+        hardening: &HARDENING,
     }
 }
+
+/// The words that harden the kernel of an image without a desktop session
+/// ([`super::hardening`]), made once for every machine a test boots.
+static HARDENING: std::sync::LazyLock<Vec<&'static str>> =
+    std::sync::LazyLock::new(super::hardening);
 
 /// The verity partition of `system`, padded to whole blocks, as a build
 /// holds the system image to one.
