@@ -24,10 +24,10 @@ without, as the machine's configuration has it:
   wireless cards, the acceleration of current AMD, Intel and NVIDIA
   graphics — an Intel GPU without its GuC is declared wedged — and Intel's
   audio processors do not start without it;
-- **hardware video decoding through VA-API and VDPAU**, where the machine
-  names a graphics category: Debian builds Mesa's and Intel's drivers for
-  both with H.264, HEVC and VC-1 in them, so none is installed, and the
-  graphics card decodes no video through either, AV1 and VP9 included —
+- **hardware video decoding through VA-API**, where the machine names a
+  graphics category: Debian builds Mesa's and Intel's drivers for it with
+  H.264, HEVC and VC-1 in them, so none is installed, and the graphics
+  card decodes no video through it, AV1 and VP9 included —
   while Mesa's Vulkan drivers, which the category needs, still decode H.264
   and H.265 through Vulkan Video, which Debian builds into them, and Mesa's
   shared library, which OpenGL needs, carries the same decoders, which no

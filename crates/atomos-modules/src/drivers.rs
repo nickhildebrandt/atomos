@@ -12,15 +12,39 @@
 //! ## The video path, and no display server
 //!
 //! A graphics category installs **what makes the card usable**: the firmware,
-//! Mesa's drivers for OpenGL and Vulkan, and both video acceleration interfaces.
-//! It installs **no display server**, and nothing that pulls one in (§12c): the
-//! Xorg video drivers depend on the X server itself, so they are not here, and
-//! a desktop that runs only Wayland does not arrive with an X server it never
-//! asked for. Which display server a machine runs is the business of whatever
-//! module provides one — an X module would bring its own video driver with it.
-//! The oracle checks this against Debian's own dependency graph, so a package
-//! that starts depending on the X server is found rather than shipped.
-//! What is in it is here, and every package comes from official Debian.
+//! Mesa's drivers for OpenGL through EGL and for Vulkan, and video decoding
+//! through VA-API. It installs **no display server**, and nothing that pulls
+//! one in (§12c): the Xorg video drivers depend on the X server itself, so
+//! they are not here, and a desktop that runs only Wayland does not arrive
+//! with an X server it never asked for. Which display server a machine runs
+//! is the business of whatever module provides one — an X module would bring
+//! its own video driver with it. The oracle checks this against Debian's own
+//! dependency graph, so a package that starts depending on the X server is
+//! found rather than shipped. What is in it is here, and every package comes
+//! from official Debian.
+//!
+//! ## Nothing that only an X client uses
+//!
+//! atomos runs Wayland alone, with no X11 in 1.0 (Q-301, amended
+//! 2026-12-20), so a category names nothing whose only use is the X
+//! protocol: not Mesa's GLX (`libglx-mesa0`), the OpenGL of X clients; not
+//! VDPAU (`mesa-vdpau-drivers`, `vdpauinfo`), whose one way to make a
+//! device, `vdp_device_create_x11`, takes an X display; and not Mesa's
+//! demonstration programs (`mesa-utils`), whose `glxinfo` asks an X server
+//! and whose `eglinfo` comes in the same binary package, `mesa-utils-bin`,
+//! which depends on GLX and libX11 all the same. What answers "does this
+//! work" at a console without a display server is `vulkaninfo`, and
+//! `vainfo --display drm` where the project takes the video decoding. What
+//! of X11 an image still carries comes with a package that needs it --
+//! Mesa's own libraries, GTK's, Chromium's, the media stack's, and the two
+//! console diagnostics themselves: `vulkan-tools` depends on libX11 and
+//! libxcb for `vulkaninfo`'s and `vkcube`'s X11 surfaces, `vainfo` on
+//! libva's X11 display, so on a machine with a card alone ten of its
+//! sixteen X11 members are theirs and stay when Mesa is built without
+//! X11. The oracle names each member and the packages that need it.
+//! Neither does a category name libglvnd's `libEGL.so.1` (`libegl1`): it
+//! names Mesa's EGL driver, and a program that draws through EGL depends on
+//! the loader itself.
 //!
 //! ## The project's consent
 //!
@@ -399,40 +423,35 @@ const UNITS: &[&str] = &[SUPPLICANT.unit, BLUEZ.unit];
 /// those is the same stack three times over, so it is named
 /// once. `libgl1-mesa-dri` carries the Gallium drivers themselves — `radeonsi`,
 /// `iris`, `nouveau` — and the rest are the interfaces something draws through.
+/// None of them is GLX, X's own way to OpenGL: OpenGL is reached through
+/// EGL, as a Wayland client and the compositor reach it.
 const GRAPHICS: &[&str] = &[
-    // OpenGL, and the drivers behind it.
+    // OpenGL's drivers.
     "libgl1-mesa-dri",
-    "libglx-mesa0",
-    // EGL and the buffer manager, for anything drawing without an X server.
+    // Mesa's EGL driver and the buffer manager, for anything drawing without
+    // an X server.
     "libegl-mesa0",
     "libgbm1",
     // Vulkan: the loader, and RADV, ANV and NVK behind it.
     "libvulkan1",
     "mesa-vulkan-drivers",
     // And what answers "does any of this work" at a console, which is the same
-    // argument that puts the manual pages in the image (Q-055).
-    "mesa-utils",
+    // argument that puts the manual pages in the image (Q-055): `vulkaninfo`,
+    // which asks the drivers without a display server.
     "vulkan-tools",
 ];
 
-/// Video decoding by the graphics card, both interfaces, through Gallium,
-/// and what answers whether it works -- where the project consents to
-/// codecs under patent pools (Q-521): Debian builds Mesa with
+/// Video decoding by the graphics card through VA-API and Gallium, and what
+/// answers whether it works (`vainfo --display drm`) -- where the project
+/// consents to codecs under patent pools (Q-521): Debian builds Mesa with
 /// `-Dvideo-codecs=all`, so these drivers carry H.264, HEVC and VC-1 beside
 /// AV1 and VP9, and no build of them without is Debian's.
-const VIDEO: &[&str] = &[
-    "mesa-va-drivers",
-    "mesa-vdpau-drivers",
-    "vainfo",
-    "vdpauinfo",
-];
+const VIDEO: &[&str] = &["mesa-va-drivers", "vainfo"];
 
 /// An Intel card's video decoding: Mesa's, and Intel's two VA-API drivers.
 const INTEL_VIDEO: &[&str] = &[
     "mesa-va-drivers",
-    "mesa-vdpau-drivers",
     "vainfo",
-    "vdpauinfo",
     "intel-media-va-driver",
     "i965-va-driver",
 ];

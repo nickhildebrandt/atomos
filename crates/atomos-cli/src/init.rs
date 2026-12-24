@@ -152,7 +152,7 @@ The project states one consent for everything proprietary its images may take:
     commercial use are the project's to hold.
 true takes them where a machine's hardware needs them, and is recommended.
 false keeps them out: no microcode security fixes, most Wi-Fi and GPU
-acceleration missing, no video decoded through VA-API or VDPAU, and no
+acceleration missing, no video decoded through VA-API, and no
 package of Debian's non-free components or of the codecs' sources atomos
 names (FFmpeg, x264, x265 and Chromium among them) in any image. It cannot
 keep out what Debian builds into Mesa: a graphics card's Vulkan drivers

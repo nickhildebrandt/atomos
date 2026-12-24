@@ -504,9 +504,7 @@ fn proprietary(config: &Config) -> Decision {
         taken.push(format!("the firmware of {}", words.join(", ")));
     }
     if parts.codecs && graphics {
-        taken.push(
-            "hardware video decoding through VA-API and VDPAU, H.264 and HEVC among it".to_owned(),
-        );
+        taken.push("hardware video decoding through VA-API, H.264 and HEVC among it".to_owned());
     }
     if crate::media::consented_codecs(config) {
         taken.push(

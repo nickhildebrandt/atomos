@@ -111,7 +111,7 @@ Q-466), in one place, `atomos_config::proprietary`:
 | Microcode, both vendors, loaded early from the UKI | taken | never |
 | The general firmware (`firmware-linux-nonfree`, `firmware-misc-nonfree`) | taken | never |
 | A hardware category's firmware | taken | taken where the category is written |
-| Hardware video decoding (VA-API, VDPAU) of a graphics category | taken | taken where the category is written |
+| Hardware video decoding, VA-API (VDPAU until 2026-12-24, below), of a graphics category | taken | taken where the category is written |
 
 - **Both vendors' microcode**, as before: the processor is not known when
   the image is built, and the other vendor's is inert.
@@ -126,9 +126,20 @@ Q-466), in one place, `atomos_config::proprietary`:
 - **A category's firmware and video decoding** stay with the category
   (0015), and each category's free parts -- Mesa, PipeWire, the
   supplicant, the regulatory database -- are installed either way.
+  **Amended 2026-12-24** (block firmwarefamilies, roadmap M3.255;
+  archreview-r20 G-3): a graphics category's video decoding is VA-API's
+  alone. VDPAU's one device constructor, `vdp_device_create_x11`, takes an
+  X display, and atomos runs Wayland alone (Q-301, amended 2026-12-20), so
+  no category takes `mesa-vdpau-drivers` or `vdpauinfo` under either
+  answer, and `false` costs VA-API's decoding only; under `false` the guard
+  still refuses Mesa's VDPAU drivers by their name, whatever asks for them.
 - **The firmware families** are Debian's per-vendor packages chosen by the
   category; the general firmware stays Debian's metapackage until M3.51
   derives the families from the configuration (Q-466).
+  **Amended 2026-12-24** (block firmwarefamilies; debianexit item 6, the
+  owner 2026-12-23): the families are derived by M24.15, from
+  linux-firmware's own records, not by M3.51; M24.15's row lands with the
+  debianexit blocks.
 
 ### `false`
 
@@ -136,8 +147,9 @@ Q-466), in one place, `atomos_config::proprietary`:
   at the project's line for every machine that would take any of it, each
   part said with what it costs there: no microcode security fixes, a card
   that needs a blob stays dark, most wireless cards and current graphics
-  cards' acceleration missing, no video decoded through VA-API or VDPAU --
-  AV1 and VP9 with H.264 and HEVC, since Debian's drivers cannot be had
+  cards' acceleration missing, no video decoded through VA-API (or VDPAU
+  until 2026-12-24, above) -- AV1 and VP9 with H.264 and HEVC, since
+  Debian's drivers cannot be had
   without them -- and, in the same sentence, what stays: Mesa's Vulkan
   drivers decode H.264 and H.265 through Vulkan Video, and Mesa's shared
   library carries the same decoders, which nothing reaches without the

@@ -33,8 +33,9 @@
 //!   off where CPUID leaf 1 sets ECX bit 31 -- as the host applies its
 //!   processor's, and virtual hardware needs no firmware.
 //! - **Codecs under patent pools** wherever something decodes video or
-//!   sound: the graphics categories' VA-API and VDPAU drivers, which Debian
-//!   builds with H.264, HEVC and VC-1 in them; and, with a desktop session,
+//!   sound: the graphics categories' VA-API drivers, which Debian builds
+//!   with H.264, HEVC and VC-1 in them (VDPAU, whose one device is an X
+//!   display's, no category takes: Q-301); and, with a desktop session,
 //!   GStreamer's bad, ugly and libav sets, which its apps play through (the
 //!   `media` module's, decision 0220).
 //!
@@ -67,7 +68,7 @@ pub struct Parts {
     /// Each hardware category's own firmware: in a project that consents.
     pub firmware: bool,
     /// Codecs under patent pools where the machine decodes media -- a
-    /// graphics category's VA-API and VDPAU drivers, a desktop session's
+    /// graphics category's VA-API drivers, a desktop session's
     /// GStreamer sets: in a project that consents.
     pub codecs: bool,
 }
@@ -197,10 +198,9 @@ pub fn left_out(config: &Config) -> Vec<String> {
     }
     if categories.iter().any(|category| category.is_graphics()) {
         out.push(format!(
-            "hardware video decoding through VA-API and VDPAU: Debian builds Mesa's and Intel's \
-             drivers for both with H.264, HEVC and VC-1 in them, so none is installed, and the \
-             graphics card decodes no video through either, AV1 and VP9 included -- while \
-             {RESIDUE}"
+            "hardware video decoding through VA-API: Debian builds Mesa's and Intel's drivers \
+             for it with H.264, HEVC and VC-1 in them, so none is installed, and the graphics \
+             card decodes no video through it, AV1 and VP9 included -- while {RESIDUE}"
         ));
     }
     if crate::media::framework(config) {

@@ -88,9 +88,12 @@ fn a_graphics_category_brings_the_stack_the_vendor_needs_and_the_one_they_share(
         // "AMD graphics" is not going to think of.
         "mesa-vulkan-drivers",
         "mesa-va-drivers",
-        "mesa-vdpau-drivers",
         "libgl1-mesa-dri",
+        "libegl-mesa0",
         "libvulkan1",
+        // And what says at a console whether it works.
+        "vulkan-tools",
+        "vainfo",
     ] {
         assert!(asked.iter().any(|word| word == name), "{name} is missing");
     }
@@ -117,13 +120,13 @@ fn no_graphics_category_brings_a_display_server() {
             "{name} binds the machine to the X server"
         );
     }
-    // And the video path is whole without it: OpenGL, Vulkan, both video
-    // acceleration interfaces, each vendor's firmware.
+    // And the video path is whole without it: OpenGL through EGL, Vulkan,
+    // video decoding through VA-API, each vendor's firmware.
     for name in [
         "libgl1-mesa-dri",
+        "libegl-mesa0",
         "mesa-vulkan-drivers",
         "mesa-va-drivers",
-        "mesa-vdpau-drivers",
         "firmware-amd-graphics",
         "firmware-intel-graphics",
         "firmware-nvidia-graphics",
@@ -134,6 +137,52 @@ fn no_graphics_category_brings_a_display_server() {
     }
     // Nothing is written to load early: that existed for the module lock only.
     assert!(!image.exists(MODULES_LOAD));
+}
+
+#[test]
+fn a_graphics_category_names_its_vendor_s_part_and_the_wayland_stack_and_nothing_else() {
+    // The whole list, each category alone: what the card needs drawn
+    // through EGL and Vulkan, decoded through VA-API, and the two programs
+    // that say at a console whether it works -- and so nothing an X client
+    // alone uses (Q-301): no GLX, no VDPAU, no `glxinfo`.
+    use atomos_config::schema::hardware::Hardware;
+    use atomos_modules::drivers::packages;
+
+    let shared = [
+        "libegl-mesa0",
+        "libgbm1",
+        "libgl1-mesa-dri",
+        "libvulkan1",
+        "mesa-va-drivers",
+        "mesa-vulkan-drivers",
+        "vainfo",
+        "vulkan-tools",
+    ];
+    let with = |own: &[&str]| -> Vec<String> {
+        let mut names: Vec<String> = shared
+            .iter()
+            .chain(own)
+            .map(|name| (*name).to_owned())
+            .collect();
+        names.sort_unstable();
+        names
+    };
+    assert_eq!(
+        packages(&[Hardware::AmdGraphics], TAKEN),
+        with(&["firmware-amd-graphics"])
+    );
+    assert_eq!(
+        packages(&[Hardware::NvidiaGraphics], TAKEN),
+        with(&["firmware-nvidia-graphics"])
+    );
+    assert_eq!(
+        packages(&[Hardware::IntelGraphics], TAKEN),
+        with(&[
+            "firmware-intel-graphics",
+            "i965-va-driver",
+            "intel-media-va-driver",
+        ])
+    );
 }
 
 #[test]
@@ -192,7 +241,6 @@ fn a_project_that_takes_nothing_proprietary_gets_each_category_s_free_parts_alon
         "firmware-iwlwifi",
         "firmware-realtek",
         "mesa-va-drivers",
-        "mesa-vdpau-drivers",
         "intel-media-va-driver",
         "i965-va-driver",
         "vainfo",
