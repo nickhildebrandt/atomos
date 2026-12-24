@@ -33,6 +33,14 @@
 //! nearer -- and the lid is closed only while the alarm is still
 //! [`HOLDOFF`] plus [`LEAD`] away.
 //!
+//! The resume is split into its phases by the kernel's own trace of it
+//! ([`crate::resume`]), read once the trace has run on for
+//! [`resume::FOLLOWED`] after the harness ran again, so that a resume over
+//! its bound says which of its phases was the longest; the phases are
+//! measured. Its `program` phase holds up to one `LOOK` more than
+//! `suspend`'s: the pause between two looks that the sleep froze runs on to
+//! its end after the thaw.
+//!
 //! The lock is not asked: the lock before sleep and the lock screen as the
 //! first frame after it are roadmap M22.11, not built; until then the claim
 //! is the sleep's alone.
@@ -45,6 +53,8 @@ use crate::input::{self, Lid, Maker, Uinput};
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall, microseconds};
 use crate::record::{Measure, Record, Unit, Verdict};
+use crate::resume;
+use crate::resume::recorder::{self, Recorder};
 use crate::session;
 use crate::sleep::{self, Slept, Statistics};
 
@@ -79,7 +89,9 @@ const LOOK: Duration = Duration::from_millis(10);
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    measured(machine, settings, &mut Wall, &Uinput::of(machine))
+    resume::recording(machine, |recorder| {
+        measured(machine, settings, &mut Wall, &Uinput::of(machine), recorder)
+    })
 }
 
 /// Waits, looking every [`LOOK`], until `done` or `until` on the wall
@@ -97,12 +109,14 @@ fn waited(pace: &mut impl Pace, until: i64, mut done: impl FnMut() -> bool) -> b
 }
 
 /// The claim asked of `machine`, its time read and its waits made by
-/// `pace`, its lid made by `maker`.
-pub fn measured<M: Maker>(
+/// `pace`, its lid made by `maker` and its resume recorded by `recorder`,
+/// where there is one.
+pub fn measured<M: Maker, R: Recorder>(
     machine: &Machine,
     settings: &Settings,
     pace: &mut impl Pace,
     maker: &M,
+    mut recorder: Option<&mut R>,
 ) -> Record {
     let seconds = settings.seconds.unwrap_or(SECONDS);
     let mut record = Record {
@@ -147,6 +161,9 @@ pub fn measured<M: Maker>(
         .evidence
         .push(format!("logind holds the lid's {node}"));
     let sessions = session::compositors(machine);
+    let began = recorder
+        .as_deref_mut()
+        .map(|recorder| recorder.begin(pace.now()));
     let slept = match closed(machine, pace, &lid, seconds, patience) {
         Ok(slept) => slept,
         Err(error) => {
@@ -154,21 +171,23 @@ pub fn measured<M: Maker>(
             return record;
         }
     };
-    record.measures.push(Measure::new(
-        "closed-to-sleep",
-        microseconds(slept.closed),
-        Unit::Microseconds,
-    ));
-    record.measures.push(Measure::new(
-        "resume",
-        microseconds(slept.sleep.resume),
-        Unit::Microseconds,
-    ));
-    record.measures.push(Measure::new(
-        "deepest-state",
-        slept.sleep.hardware_share(),
-        Unit::PerMille,
-    ));
+    record.measures.extend([
+        Measure::new(
+            "closed-to-sleep",
+            microseconds(slept.closed),
+            Unit::Microseconds,
+        ),
+        Measure::new(
+            "resume",
+            microseconds(slept.sleep.resume),
+            Unit::Microseconds,
+        ),
+        Measure::new(
+            "deepest-state",
+            slept.sleep.hardware_share(),
+            Unit::PerMille,
+        ),
+    ]);
     record.evidence.push(format!(
         "logind slept the machine {} ms after the lid closed (to within {} ms); asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
         slept.closed / 1_000_000,
@@ -179,6 +198,9 @@ pub fn measured<M: Maker>(
         slept.sleep.hardware_share()
     ));
     let mut faults = slept.sleep.faults();
+    if let Some((recorder, began)) = recorder.zip(began) {
+        faults.extend(split(&mut record, pace, recorder, began, &slept.sleep));
+    }
     let woke = session::compositors(machine);
     if woke != sessions {
         faults.push(format!(
@@ -190,6 +212,27 @@ pub fn measured<M: Maker>(
     }
     record.evidence.extend(faults);
     record
+}
+
+/// The resume of `slept` split from what `recorder` recorded since it
+/// `began`, once the trace has run on for [`resume::FOLLOWED`]: said in
+/// `record` and its phases measured; where the resume was over its bound,
+/// the fault that names its longest phase.
+fn split(
+    record: &mut Record,
+    pace: &mut impl Pace,
+    recorder: &mut impl Recorder,
+    began: Result<(), recorder::Error>,
+    slept: &Slept,
+) -> Option<String> {
+    pace.pause(resume::FOLLOWED);
+    let split = resume::noted(
+        resume::recorded(recorder, began, pace.now(), slept),
+        "the resume",
+        &mut record.evidence,
+    )?;
+    record.measures.extend(split.measures("resume"));
+    slept.over().then(|| split.grown(&[]).to_string())
 }
 
 /// Why a closing of the lid was not measured as a sleep.
@@ -311,7 +354,12 @@ mod tests {
     use crate::machine::Machine;
     use crate::pace::Pace;
     use crate::record::{Record, Unit, Verdict};
+    use crate::resume::recorder::{Instance, Recorder};
+    use crate::resume::tests::Tracing;
     use crate::sleep::tests::{Ticking, laid_out};
+
+    /// No recorder: the claim's tests that are not about the split.
+    const UNRECORDED: Option<&mut Instance> = None;
 
     /// What the test's logind does once the lid is closed.
     #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -337,6 +385,8 @@ mod tests {
         stall: i64,
         /// When the kernel counts the sleep.
         count: Count,
+        /// Each sleep's alarm and the moment it ended, on the wall clock.
+        sleeps: Rc<RefCell<Vec<(i64, i64)>>>,
     }
 
     /// When the test's kernel counts a sleep.
@@ -365,6 +415,7 @@ mod tests {
                 losing: false,
                 stall: 0,
                 count: Count::AtOnce,
+                sleeps: Rc::new(RefCell::new(Vec::new())),
             }
         }
 
@@ -397,6 +448,7 @@ mod tests {
                 "the machine slept after its alarm: nothing would wake it"
             );
             self.ticking.now = alarm + resume_ms * 1_000_000;
+            self.sleeps.borrow_mut().push((alarm, self.ticking.now));
             let hardware = (alarm - start) / 1_000 * 95 / 100;
             machine
                 .write(
@@ -510,6 +562,18 @@ mod tests {
         refuse: (bool, bool),
         name: Option<&'static str>,
     ) -> Record {
+        asked_recording(machine, world, refuse, name, UNRECORDED)
+    }
+
+    /// The claim asked as [`asked_in`] does, its resume recorded by
+    /// `recorder`.
+    fn asked_recording<R: Recorder>(
+        machine: &Machine,
+        world: World,
+        refuse: (bool, bool),
+        name: Option<&'static str>,
+        recorder: Option<&mut R>,
+    ) -> Record {
         let world = Rc::new(RefCell::new(world));
         let switch = Switch {
             world: Rc::clone(&world),
@@ -528,6 +592,7 @@ mod tests {
             },
             &mut Shared(world),
             &making,
+            recorder,
         )
     }
 
@@ -589,6 +654,89 @@ mod tests {
             machine.text("/sys/class/rtc/rtc0/wakealarm").expect("read"),
             "0",
             "the alarm is cleared after the sleep"
+        );
+    }
+
+    #[test]
+    fn the_resume_is_split_into_its_phases_and_a_slow_one_names_its_longest() {
+        for (resume_ms, verdict, longest) in [
+            (450, Verdict::Held, None),
+            (
+                2_000,
+                Verdict::Failed,
+                Some(
+                    "its longest phase was noirq, 1879.0 ms, with no resume of the run within the bound to hold it to",
+                ),
+            ),
+        ] {
+            let directory = tempfile::tempdir().expect("a directory");
+            let machine = holding(directory.path(), "/dev/input/event23");
+            let world = World::new(
+                &machine,
+                Logind::Sleeps {
+                    after_s: 0,
+                    resume_ms,
+                },
+            );
+            let mut tracing = Tracing::of(&world.sleeps, (false, false));
+            let record = asked_recording(
+                &machine,
+                world,
+                (false, false),
+                Some("input42"),
+                Some(&mut tracing),
+            );
+            assert_eq!(record.verdict, verdict, "{record:?}");
+            let phases = record
+                .evidence
+                .iter()
+                .find(|line| line.starts_with("the resume's phases: wake "))
+                .expect("split");
+            assert!(
+                phases.contains("platform-resume 5.0 ms, noirq "),
+                "{phases}"
+            );
+            let noirq = record
+                .measures
+                .iter()
+                .find(|measure| measure.name == "resume-noirq")
+                .map(|measure| (measure.value, measure.unit));
+            assert_eq!(noirq, Some(((resume_ms - 121) * 1_000, Unit::Microseconds)));
+            assert_eq!(
+                record.evidence.last().map(String::as_str) == longest,
+                longest.is_some(),
+                "{:?}",
+                record.evidence
+            );
+        }
+        // A recorder that could not begin leaves the resume unsplit, said.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = holding(directory.path(), "/dev/input/event23");
+        let world = World::new(
+            &machine,
+            Logind::Sleeps {
+                after_s: 0,
+                resume_ms: 450,
+            },
+        );
+        let mut tracing = Tracing::of(&world.sleeps, (true, false));
+        let record = asked_recording(
+            &machine,
+            world,
+            (false, false),
+            Some("input42"),
+            Some(&mut tracing),
+        );
+        assert_eq!(record.verdict, Verdict::Held);
+        assert!(
+            record.evidence.contains(
+                &"the resume was not split: the recorder failed: \
+                  /sys/kernel/tracing/instances/atomos-hardware-harness/trace could not be \
+                  written: permission denied"
+                    .to_owned()
+            ),
+            "{:?}",
+            record.evidence
         );
     }
 
@@ -765,6 +913,7 @@ mod tests {
             &Settings::default(),
             &mut crate::pace::Wall,
             &making,
+            UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(
@@ -815,7 +964,13 @@ mod tests {
             name: Some("input42"),
         };
         let making = MakingLocking(RefCell::new(Some(Locking(switch, machine.clone()))));
-        let record = measured(&machine, &Settings::default(), &mut Shared(world), &making);
+        let record = measured(
+            &machine,
+            &Settings::default(),
+            &mut Shared(world),
+            &making,
+            UNRECORDED,
+        );
         assert_eq!(record.verdict, Verdict::Failed);
         assert!(
             record.evidence.last().is_some_and(|line| line
