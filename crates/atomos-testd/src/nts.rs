@@ -102,6 +102,10 @@ pub(crate) fn ask(arguments: &[String]) -> Result<(), String> {
 
 /// [`ask`], the time asked on `ntp` where the exchange names no port of its
 /// own.
+#[expect(
+    clippy::print_stdout,
+    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
+)]
 fn asking(arguments: &[String], ntp: u16) -> Result<(), String> {
     let [address, name, port, roots] = arguments else {
         return Err("<address> <name> <port> <roots>".to_owned());

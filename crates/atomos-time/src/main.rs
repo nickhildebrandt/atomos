@@ -102,6 +102,10 @@ fn main() -> ExitCode {
 /// `atomos-time serve`, answering with the time the record at `record`
 /// says: systemd's sockets taken first, before the program opens any
 /// descriptor of its own, and its credentials' directory read.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the server's journal lines go to standard error, which its unit reads: the one place it speaks (CONTRIBUTING.md §6b, §5d rule 27)"
+)]
 fn serve(record: &Path) -> ExitCode {
     let handed = atomos_time::serve::handed(
         std::env::var("LISTEN_PID").ok().as_deref(),
