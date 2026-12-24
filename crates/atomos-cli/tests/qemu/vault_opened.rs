@@ -8,6 +8,10 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_config::expectations::traffic;
+use atomos_config::requirements::{
+    FEEDS, INGRESS, INGRESS_ATTACHED, JOURNAL, KEYRING, Measured, NFTABLES, PUSHES, THE_REST,
+    UNBOUND, UPDATER,
+};
 use atomos_provider_simulator::{Concentrator, Proof, Refusal};
 use atomos_qemu::machine::{self, Capture, Card, Credential};
 use atomos_testkit::qemu::{self, Machine, booted_from, credential, described, plain, workspace};
@@ -17,8 +21,11 @@ use crate::acceptance::atomos_test::{declined_for, provider_saw};
 use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
-use crate::acceptance::building::{enrolled_firmware, its_raw_disk, on_its_floor, started_from};
+use crate::acceptance::building::{
+    enrolled_firmware, its_raw_disk, on_its_floor, output, started_from,
+};
 use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
+use crate::acceptance::shares::{every_part_held_within_its_share, its_uki};
 use crate::acceptance::vaulted::{
     BEHIND_THE_PROVIDER, ISP_PASSWORD, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL,
     VAULTED_CLAIMS, every_secret_reaches_only_its_consumer, its_journal_and_powered_off,
@@ -28,6 +35,20 @@ use crate::acceptance::vaulted::{
 };
 use crate::common::administrator::acknowledging;
 use crate::common::fixtures::edited;
+
+/// The parts the vaulted machine runs, each of which its readout judges.
+const VAULTED: &[Measured] = &[
+    THE_REST,
+    UNBOUND,
+    NFTABLES,
+    INGRESS,
+    INGRESS_ATTACHED,
+    FEEDS,
+    JOURNAL,
+    KEYRING,
+    UPDATER,
+    PUSHES,
+];
 
 /// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.
 #[test]
@@ -59,14 +80,18 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), &at),
             &at,
-            &behind(
-                &at,
-                (&provider, vaulted_office_on(office)),
-                std::iter::once(credential("atomos.vault", &own))
-                    .chain(qemu::failing(&behind_the_provider))
-                    .collect(),
-                None,
-            ),
+            &machine::Machine {
+                // Asked on its line what each part of it held.
+                ports: vec![qemu::asked(&at)],
+                ..behind(
+                    &at,
+                    (&provider, vaulted_office_on(office)),
+                    std::iter::once(credential("atomos.vault", &own))
+                        .chain(qemu::failing(&behind_the_provider))
+                        .collect(),
+                    None,
+                )
+            },
         )
     });
     let said = plain(&machine.until(
@@ -104,6 +129,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "the machine sent its password in the clear: {seen:?}"
     );
     built_without_an_ordering_cycle(&said);
+    // What each part of it held at most, once every claim was answered,
+    // within what the requirements count it by (measurement 0240).
+    let uki = its_uki(&output(&at, "manifest.json"));
+    every_part_held_within_its_share(&mut machine, "vaulted", VAULTED, uki);
     // Read once the keyring gave NetworkManager the password the provider
     // took.
     let journal = its_journal_and_powered_off(&at, &mut machine, port);

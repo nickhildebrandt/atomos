@@ -66,8 +66,7 @@
 //! running slot is neither written nor opened, and its partitions are held
 //! by dm-verity, so that the free slot's are opened exclusively.
 
-use std::io::Seek as _;
-use std::os::unix::fs::{FileExt as _, OpenOptionsExt as _};
+use std::os::unix::fs::OpenOptionsExt as _;
 use std::path::{Path, PathBuf};
 
 use atomos_vault::administrator::Day;
@@ -77,6 +76,7 @@ use crate::esp::{Esp, Unheld, hash_held, streamed};
 use crate::judged::{Refusal, Running, Verdict, judged};
 use crate::machine::{self, Machine, SlotName};
 use crate::manifest::{self, LARGEST, Manifest, Part};
+use crate::settled::{Device, Settling, read_back};
 use crate::source::{Request, Source, bounded};
 use crate::verifier::Ed25519;
 
@@ -517,61 +517,6 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     }
 }
 
-/// A device the writer writes and reads back: a disk's or a partition's,
-/// or what a test stands in for one.
-pub trait Device {
-    /// `bytes` written at byte `at`.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error>;
-
-    /// `bytes` filled from byte `at`.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error>;
-
-    /// What was written on the disk, and what the kernel keeps of it in its
-    /// cache dropped, so that what is read next is the disk's.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn settled(&self) -> Result<(), std::io::Error>;
-
-    /// How many bytes it holds.
-    ///
-    /// # Errors
-    ///
-    /// What the device said.
-    fn length(&self) -> Result<u64, std::io::Error>;
-}
-
-impl Device for std::fs::File {
-    fn store(&self, bytes: &[u8], at: u64) -> Result<(), std::io::Error> {
-        self.write_all_at(bytes, at)
-    }
-
-    fn load(&self, bytes: &mut [u8], at: u64) -> Result<(), std::io::Error> {
-        self.read_exact_at(bytes, at)
-    }
-
-    fn settled(&self) -> Result<(), std::io::Error> {
-        self.sync_all()?;
-        atomos_syscall::fs::fadvise(self, 0, None, atomos_syscall::fs::Advice::DontNeed)
-            .map_err(Into::into)
-    }
-
-    fn length(&self) -> Result<u64, std::io::Error> {
-        // A block device's metadata says no length; its end does.
-        let mut file = self;
-        file.seek(std::io::SeekFrom::End(0))
-    }
-}
-
 /// Nothing taken away or written while names a cut rename may have left on
 /// one chain are on the ESP -- a staged UKI under its alias
 /// ([`Esp::aliased`]), or `version` staged beside a name of its that may
@@ -855,7 +800,7 @@ pub fn cleared(device: &dyn Device) -> Result<(), std::io::Error> {
     let zeros = vec![0u8; usize::try_from(CLEARED.min(length)).unwrap_or(0)];
     device.store(&zeros, 0)?;
     device.store(&zeros, length.saturating_sub(CLEARED))?;
-    device.settled()
+    device.settled(0, None)
 }
 
 /// The partition at `path`, opened to be read and written, exclusively:
@@ -926,30 +871,27 @@ pub fn part_written(
         part,
     };
     let failed = |what| device_failed(what, path);
+    // Settled a piece at a time as it comes, and forgotten as it is read
+    // back: the writer holds a few mebibytes of the kernel's cache, never
+    // the part (measurement 0240).
+    let mut settling = Settling::of(device);
     streamed(
         part.word(),
         held,
         &mut *asked(source, manifest, part)?,
-        |bytes, at| device.store(bytes, at).map_err(failed("writing")),
+        |bytes, at| {
+            settling
+                .store(bytes, at)
+                .map_err(|(step, error)| failed(step.word())(error))
+        },
         |source| Error::Asked {
             asked: request.file(),
             source,
         },
     )?;
-    device.settled().map_err(failed("settling"))?;
+    settling.finished().map_err(failed("settling"))?;
     let mut hasher = atomos_cryptography::digest::Sha256::new();
-    let mut buffer = vec![0u8; 1 << 20];
-    let mut at = 0u64;
-    while at < held.bytes {
-        let length = buffer
-            .len()
-            .min(usize::try_from(held.bytes - at).unwrap_or(usize::MAX));
-        device
-            .load(&mut buffer[..length], at)
-            .map_err(failed("reading back"))?;
-        hasher.update(&buffer[..length]);
-        at += length as u64;
-    }
+    read_back(device, held.bytes, |bytes| hasher.update(bytes)).map_err(failed("reading back"))?;
     hash_held(part.word(), held, hasher.finish()).map_err(|_| Error::ReadBack {
         what: part.word(),
         path: path.to_path_buf(),
