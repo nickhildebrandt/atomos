@@ -264,6 +264,27 @@ pub(crate) struct Listed {
     /// Whether it is a debt: its last day and the roadmap row that ends
     /// it, each of which C-LISTS-1 holds.
     pub(crate) debt: bool,
+    /// The owner's grant it cites, as written: `Q-<n>`.
+    pub(crate) granted: Option<String>,
+}
+
+/// The columns the list `text` declares, each as its declaration writes
+/// it -- a name, `#<unit>` for a figure, `[<key>:]` for a keyed column --
+/// in order; none where its declaration does not read, which is C-LISTS-1's
+/// finding. What a rule that reads a list by its columns' order holds the
+/// list's declaration to.
+pub(crate) fn columns_declared(text: &str) -> Option<Vec<String>> {
+    declared(text, false).ok().map(|declaration| {
+        declaration
+            .columns
+            .iter()
+            .map(|column| match column {
+                Column::Named(name) => name.clone(),
+                Column::Figure(unit) => format!("#{unit}"),
+                Column::Keyed(key) => format!("[{key}:]"),
+            })
+            .collect()
+    })
 }
 
 /// The rows of the list `text`, in their order, read as C-LISTS-1 reads
@@ -281,6 +302,7 @@ pub(crate) fn listed(text: &str) -> Vec<Listed> {
                 why: row.why,
                 debt: row.until.is_some() && row.ended_by.is_some(),
                 keyed: row.keyed,
+                granted: row.granted,
             })
             .collect()
     })

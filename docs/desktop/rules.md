@@ -894,8 +894,9 @@ Every test kind that applies is written (CONTRIBUTING §7, the owner's
   - list views with factories for long lists.
 - **R16.3** The absolute budgets of R22.9 apply as well: warm start
   ≤ 220 ms, cold ≤ 320 ms, PSS with a typical document ≤ 150 MiB. The
-  stricter of R16.1 and R22.9 governs; R22.7 makes each a gate with its
-  noise model.
+  stricter of R16.1 and R22.9 governs; R22.7 holds each by its class
+  with its noise model -- the starts, waits on the wall clock,
+  measurements; the PSS, a count of bytes, a gate.
 
 ## 17. Names
 
@@ -1392,16 +1393,23 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   chunks, walked by the one reader of a PNG's framing (decision 0251), its
   header and their order, no pixel -- by `atomos-openraster` before
   decoding (decision 0248).
-- **R22.7** [A] Every performance budget is a gate with a stated noise
-  model; a change of a budget carries its measurement (SP-23).
+- **R22.7** [A] Every performance budget has a stated noise model and is
+  held by the class CONTRIBUTING §5d rule 45 gives it: a count or a
+  processor time a gate, a slowdown an A/B regression, and a wait on the
+  wall clock -- a start, a frame's latency -- a measurement, taken on a
+  quiet machine and recorded, never a gate (measurement 0208: no
+  wall-clock bound on a shared machine can be one); each a row of
+  `ci/budgets.tsv`, the apps' still to move there (roadmap M0.391); a
+  change of a budget carries its measurement (SP-23).
 
 **Apps**
 
 - **R22.8** [A] The window is presented first; work the first frame does
   not need runs after it (SP-5, SP-11; R16.2).
 - **R22.9** [A] Warm start ≤ 220 ms, cold ≤ 320 ms, PSS with a typical
-  document ≤ 150 MiB, each app's numbers in its budget file; the stricter
-  of these and R16.1 governs (SP-5, SP-22; R16.3).
+  document ≤ 150 MiB, each app's numbers rows of `ci/budgets.tsv`
+  (roadmap M0.391); the stricter of these and R16.1 governs (SP-5,
+  SP-22; R16.3).
 - **R22.10** [A] A widget changes its look per frame only from
   `add_tick_callback` or an `adw::Animation` (respecting
   `enable-animations`), never from `timeout_add`; a tick callback does no
