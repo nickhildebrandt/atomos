@@ -26,9 +26,10 @@
 
 use std::ops::RangeInclusive;
 
+use atomos_metadata::Orientation;
+
 use crate::auto::Suggestion;
 use crate::curve::{Curve, Point};
-use crate::geometry::Orientation;
 use crate::style::Applied;
 
 /// The most red-eye circles an edit holds.
@@ -858,12 +859,13 @@ impl WhiteBalance {
 
 #[cfg(test)]
 mod tests {
+    use atomos_metadata::Orientation;
+
     use super::{
         Adjustments, Aspect, Band, Circle, Crop, Edit, Error, LARGEST_SIZE, SQUARE, Scalar,
         WhiteBalance,
     };
     use crate::curve::Point;
-    use crate::geometry::Orientation;
 
     #[test]
     fn the_default_edit_is_neutral_and_checks() {

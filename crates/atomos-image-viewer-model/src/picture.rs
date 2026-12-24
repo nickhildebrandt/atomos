@@ -8,8 +8,12 @@
 //! deeper than 8 bits, and the colour spaces beyond sRGB, come with the
 //! sandboxed decoder (the research's row E1).
 
-/// The longest side a picture may have, in pixels: PNG's and the
-/// research's limit (§4.2), which also keeps every index in a `usize`.
+/// The longest side a picture may have, in pixels: a JPEG's limit and the
+/// research's (§4.2), which also keeps every index in a `usize`. The decode
+/// helper's bounds (`atomos_picture::protocol`) are its own, sized for its
+/// address space, and must not exceed this one or [`MOST_PIXELS`], for a
+/// frame it decodes whole becomes a [`Picture`]: `tests/frames.rs` holds
+/// them to it.
 pub const LONGEST_SIDE: u32 = 65_535;
 
 /// The most pixels a picture may have: 2^28, a 268-megapixel panorama,
