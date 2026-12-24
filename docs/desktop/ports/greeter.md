@@ -124,6 +124,17 @@ at most one call, and the screen, whenever what is shown changes.
   empties both entries and hides a revealed password before it shows
   anything else, and every change of the model's state is a screen: no
   state carries an answer typed in another.
+- **The entry is emptied while nobody sees it.** Told its window is
+  suspended -- the screen dark or the session away for three seconds,
+  xdg-shell's `suspended` -- the greeter empties both entries by the one
+  emptying every screen does (`Prompt::empty`), the password buffer's
+  bytes wiped. The model is not told: the authentication under way stays
+  where it is, a prompt nobody answers ends by its own deadline, which
+  runs on while the window is suspended, and an answer awaited ends by
+  its reply or its timeout, whose screen empties the entry again. Told it
+  is not, the window draws itself anew: the compositor shows the
+  greeter's window again only as it draws after its return, never its
+  picture from before (`atomos-compositor`'s `desktop::occlusion`).
 - **A password is kept, never copied.** The password entry types into the
   client's `PasswordBuffer`, not GTK's: what the person types is kept in
   512 bytes reserved once (PAM's longest answer) in memory that is wiped
@@ -206,6 +217,11 @@ at most one call, and the screen, whenever what is shown changes.
   and the rows each carry their accessible name, the menus' inner buttons
   too (`atomos_desktop_kit::accessible`); a new message is announced to a
   screen reader as it is shown, a wait once.
+- **F7. Nothing typed outlives the dark.** gnome-shell runs in the
+  compositor and is never told it is suspended; its prompt keeps what was
+  typed while the screen is off, and shows it when it is lit. The greeter
+  is a client, told, and wipes it (section 3); its compositor shows no
+  picture of it from before the dark.
 - **D1. The avatar is the name's initials.** GDM shows AccountsService's
   picture, else a generic icon; atomos has no AccountsService (roadmap
   M12.1), and the desktop's polkit dialog shows initials as well.

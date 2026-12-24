@@ -12,6 +12,14 @@
 //!   click or by the keys alone, and "Not listed?" below it.
 //! - **The prompt** ([`Prompt`]).
 //!
+//! **Suspended.** The compositor tells the window it is suspended once
+//! nobody has seen it for a while -- the screen dark, the session away
+//! (xdg-shell's `suspended`, GTK's [`gdk::ToplevelState::SUSPENDED`]) --
+//! and the window tells the greeter ([`Handlers::suspended`]). Told it is
+//! not, it draws itself anew: atomos's compositor shows the greeter's
+//! window again only as it draws after its return, never its picture from
+//! before (`atomos-compositor`'s `desktop::occlusion`).
+//!
 //! The pages cross-fade, the desktop's one motion for one view's state for
 //! another (decision 0257; `atomos_desktop_kit::motion::content`), where
 //! gnome-shell faded the list out and the prompt in. Escape goes back, as
@@ -29,6 +37,7 @@
 
 mod imp;
 
+use std::cell::Cell;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -38,6 +47,7 @@ use atomos_greeter_model::people::Person;
 use atomos_greeter_model::text;
 use atomos_journal::Priority;
 use atomos_login_client::prompt::Prompt;
+use gtk::gdk;
 
 use crate::clock::{self, Now};
 use crate::messages::{translated, worded};
@@ -57,6 +67,8 @@ pub struct Handlers {
     pub chose: Rc<dyn Fn(usize)>,
     /// The person asked to name an account.
     pub not_listed: Rc<dyn Fn()>,
+    /// The compositor told the window it is suspended: nobody sees it.
+    pub suspended: Rc<dyn Fn()>,
 }
 
 impl Default for Handlers {
@@ -64,6 +76,7 @@ impl Default for Handlers {
         Self {
             chose: Rc::new(drop::<usize>),
             not_listed: Rc::new(|| ()),
+            suspended: Rc::new(|| ()),
         }
     }
 }
@@ -138,6 +151,35 @@ impl Window {
             Some(gtk::NamedAction::new(&format!("{GROUP}.back"))),
         ));
         self.add_controller(escape);
+        self.connect_realize(Self::follow_suspension);
+    }
+
+    /// Follows the toplevel's state from its realisation on: told it is
+    /// suspended, the greeter is told; told it is not, the window draws
+    /// itself anew, by which the compositor shows it again.
+    fn follow_suspension(&self) {
+        let Some(toplevel) = self.surface().and_downcast::<gdk::Toplevel>() else {
+            return;
+        };
+        let suspended =
+            |toplevel: &gdk::Toplevel| toplevel.state().contains(gdk::ToplevelState::SUSPENDED);
+        let was = Cell::new(suspended(&toplevel));
+        toplevel.connect_state_notify(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |toplevel| {
+                let now = suspended(toplevel);
+                if was.replace(now) == now {
+                    return;
+                }
+                if now {
+                    let suspended = window.imp().handlers.borrow().suspended.clone();
+                    suspended();
+                } else {
+                    window.queue_draw();
+                }
+            }
+        ));
     }
 
     /// The accessibility and power menus, and their actions: the power

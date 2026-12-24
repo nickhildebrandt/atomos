@@ -15,6 +15,15 @@
 //! the connection ([`Login::call_with_secret`]) and let go of at once; the
 //! screen that follows, which every such reaction has, empties the entry.
 //!
+//! **Nothing typed while nobody sees it.** Told its window is suspended --
+//! the screen dark, the session away -- the greeter empties the entry, its
+//! buffer wiped, as a screen that follows a failure empties it
+//! ([`atomos_login_client::prompt::Prompt::empty`]): a half-typed password
+//! or account goes. The model is not told: the authentication under way
+//! stays where it is, a prompt answered by nobody ends by its own deadline,
+//! which runs on while the window is suspended, and an answer awaited ends
+//! by its reply or its timeout, its screen emptying the entry again.
+//!
 //! **What is lost is said.** A reply that is not one the call awaited can
 //! be answered with, and a connection lost, are said to the journal with
 //! why, and end the greeter once the person has read "Authentication
@@ -91,6 +100,7 @@ impl Greeter {
         });
         let weak = Rc::downgrade(&inner);
         let choosing = weak.clone();
+        let wiping = weak.clone();
         window.connect(window::Handlers {
             chose: Rc::new(move |index| {
                 choosing
@@ -98,6 +108,11 @@ impl Greeter {
                     .inspect(|inner| inner.on(Event::Chose(index)));
             }),
             not_listed: giving(&weak, Event::NotListed),
+            suspended: Rc::new(move || {
+                wiping
+                    .upgrade()
+                    .inspect(|inner| inner.window.prompt().empty());
+            }),
         });
         let answering = weak.clone();
         window.prompt().connect(prompt::Handlers {
@@ -113,6 +128,15 @@ impl Greeter {
     pub fn start(&self) {
         let reaction = self.inner.model.borrow_mut().start(Instant::now());
         self.inner.carried(reaction);
+    }
+
+    /// When the greeter next acts by itself, as its timer is armed: the
+    /// model's deadline -- a prompt no longer waited on, a message read, a
+    /// second of a wait counted down -- on the monotonic clock, which runs
+    /// on whether or not the window is suspended.
+    #[must_use]
+    pub fn deadline(&self) -> Option<Instant> {
+        self.inner.model.borrow().deadline(Instant::now())
     }
 }
 
