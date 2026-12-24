@@ -731,3 +731,116 @@ fn signals_lost_are_said_and_none_lost_is_not() {
         "{said}"
     );
 }
+
+/// `machine` laid out as a machine's root: its sysfs at `sys`, the runtime
+/// directory its unit makes, the running kernel's release and its modules
+/// where the program reads them.
+fn rooted(machine: &Machine) -> std::path::PathBuf {
+    let root = machine.directory.path().to_path_buf();
+    std::fs::create_dir_all(root.join("run/atomos-hotplug")).expect("the runtime directory");
+    std::fs::create_dir_all(root.join("proc/sys/kernel")).expect("the kernel's settings");
+    std::fs::write(root.join("proc/sys/kernel/osrelease"), "6.12.0-test\n").expect("the release");
+    let modules = root.join("usr/lib/modules/6.12.0-test");
+    std::fs::create_dir_all(&modules).expect("the modules");
+    for entry in std::fs::read_dir(machine.modules()).expect("the tables") {
+        let entry = entry.expect("a table");
+        std::fs::copy(entry.path(), modules.join(entry.file_name())).expect("copied");
+    }
+    root
+}
+
+/// Verifies: REQ-PERIPHERAL-14. Technique: partition. Oracle: specification.
+/// The program started as `open` on a machine's root: every gate opened,
+/// said as critical, and 0; a switch refused, 1.
+#[test]
+fn started_to_open_opens_every_gate_below_the_root() {
+    let machine = Machine::new();
+    machine.plug("1-2", STICK, false);
+    let root = rooted(&machine);
+    let never = || -> Result<Told, kernel::Error> { panic!("nothing is listened to") };
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::started(&["open"], &root, never, None, &mut journal),
+        0
+    );
+    assert_eq!(machine.switch("1-2", "1-2"), "1");
+    assert!(
+        String::from_utf8_lossy(&journal)
+            .starts_with("<2>atomos-hotplug: the service that decides"),
+        "{}",
+        String::from_utf8_lossy(&journal)
+    );
+    let usbcore = machine
+        .sys()
+        .join("module/usbcore/parameters/authorized_default");
+    std::fs::remove_file(&usbcore).expect("removed");
+    std::fs::create_dir(&usbcore).expect("a directory");
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::started(&["open"], &root, never, None, &mut journal),
+        1
+    );
+}
+
+/// Verifies: REQ-PERIPHERAL-19. Technique: partition. Oracle: specification.
+/// The program started as `serve` on a machine's root: announcements that
+/// cannot be listened to end it with 1, said; listened to, it decides what
+/// the machine started with from the running kernel's tables, tells systemd
+/// it is up on the socket systemd named, and ends with 1 once they are no
+/// longer heard; words it does not take, 2.
+#[test]
+fn started_to_serve_listens_tells_systemd_and_ends_where_it_cannot_go_on() {
+    let machine = Machine::new();
+    machine.plug("1-1", KEYBOARD, false);
+    let root = rooted(&machine);
+    let mut journal = Vec::new();
+    let refused = || -> Result<Told, kernel::Error> {
+        Err(kernel::Error::Listen(atomos_syscall_process::Errno::ACCESS))
+    };
+    assert_eq!(
+        program::started(&["serve"], &root, refused, None, &mut journal),
+        1
+    );
+    let said = String::from_utf8_lossy(&journal);
+    assert!(
+        said.starts_with(
+            "<3>atomos-hotplug: the kernel's announcements of its devices cannot be listened to: "
+        ),
+        "{said}"
+    );
+    let mut journal = Vec::new();
+    let seated = ["serve", "--seat", "seat0"];
+    assert_eq!(
+        program::started(&seated, &root, refused, None, &mut journal),
+        1
+    );
+    let systemd = machine.directory.path().join("notify");
+    let socket = std::os::unix::net::UnixDatagram::bind(&systemd).expect("systemd's socket");
+    let (wake, told) = UnixStream::pair().expect("a pair");
+    drop(wake);
+    let mut journal = Vec::new();
+    let notify = systemd.to_str().expect("a path");
+    let status = program::started(
+        &["serve"],
+        &root,
+        || Ok(Told(told)),
+        Some(notify),
+        &mut journal,
+    );
+    assert_eq!(status, 1);
+    let mut told = [0_u8; 64];
+    // Told before the run ended: the datagram waits there already.
+    socket.set_nonblocking(true).expect("not waited for");
+    let length = socket.recv(&mut told).expect("told");
+    assert_eq!(&told[..length], b"READY=1");
+    let said = String::from_utf8_lossy(&journal);
+    assert!(!said.contains("not of their form"), "{said}");
+    // What it started with decided: the keyboard configured, its interface
+    // coming with the next round, which no announcement makes here.
+    assert_eq!(machine.switch("1-1", "1-1"), "1", "{said}");
+    let mut journal = Vec::new();
+    assert_eq!(
+        program::started(&["close"], &root, refused, None, &mut journal),
+        2
+    );
+}
