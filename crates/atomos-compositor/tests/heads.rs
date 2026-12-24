@@ -24,7 +24,9 @@ mod common;
 use std::rc::Rc;
 
 use atomos_compositor::capture::{self, Asked, FLASH_US, Picture};
-use atomos_compositor::desktop::{ANIMATION_US, Desktop, Drawn, Mode, RETIRED_FOR, Side, Snap};
+use atomos_compositor::desktop::{
+    ANIMATION_US, Desktop, Drawn, Mode, RETIRED_FOR, SUSPEND_AFTER_US, Side, Snap, Suspension,
+};
 use atomos_compositor::frame_clock::extrapolate_next_interval_boundary;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
@@ -422,6 +424,45 @@ fn a_window_opens_on_the_monitor_the_pointer_is_on() {
     // Centred on the right monitor: 320 + (320 - 40) / 2, (240 - 30) / 2.
     assert_eq!(first_window(&world).location, Point::new(460, 105));
     assert_eq!(world.told.bounds, Some((320, 240)));
+}
+
+/// A window shown on the second monitor, lit, is seen there though the
+/// primary shows nothing of it: never hidden, never suspended.
+#[test]
+fn a_window_shown_on_a_second_lit_monitor_stays_unsuspended() {
+    use wayland_server::Resource as _;
+    let mut world = pair();
+    world.point(480.0, 100.0);
+    let _window = world.shown(40, 30, 0xff00_00ff);
+    assert_eq!(first_window(&world).location, Point::new(460, 105));
+    let id = world.session.desktop().windows()[0]
+        .toplevel
+        .wl_surface()
+        .id();
+    world.until_session(
+        |session| session.desktop().is_exposed(&id),
+        "the window seen on the second monitor",
+    );
+    // Twice the delay a hidden window is suspended after, the session
+    // driven at each time it names.
+    let until_us = world.now_us() + 2 * SUSPEND_AFTER_US;
+    loop {
+        world.pump();
+        assert_eq!(
+            world.session.desktop().windows()[0].suspension,
+            Suspension::Active
+        );
+        let now = world.now_us();
+        if now >= until_us {
+            break;
+        }
+        let next = world
+            .session
+            .deadline()
+            .map_or(until_us, |due| due.min(until_us));
+        world.reach(next);
+    }
+    assert!(world.session.desktop().is_exposed(&id));
 }
 
 #[test]

@@ -48,7 +48,11 @@ fn component(
     let mut guest = world.shell(role);
     let window = world.as_guest(&mut guest, |world| {
         let _seat = world.seat();
-        world.shown(width, height, pixel)
+        let window = world.window();
+        // A part not shown yet -- the overview's, the switcher's list --
+        // is seen by nobody, and its frame callback waits until it is.
+        world.committed(&window.surface, width, height, pixel);
+        window
     });
     (guest, window)
 }

@@ -1849,6 +1849,7 @@ impl<S: Screen> Session<S> {
                 ),
             ));
         }
+        self.follow_darkness(now_us);
         self.desktop.advance(now_us);
         // The handover frame waited for content until its deadline: what
         // there is is revealed, from the next frame where one is drawn --
@@ -1910,6 +1911,7 @@ impl<S: Screen> Session<S> {
             self.serve_components(started);
         }
         self.blank_when_due(now_us);
+        self.follow_darkness(now_us);
         self.flush();
         Ok(())
     }
@@ -1950,6 +1952,18 @@ impl<S: Screen> Session<S> {
             self.statistics.record_pointer(to_commit_us, to_screen_us);
         }
         self.said.append(&mut self.screen.take_said());
+    }
+
+    /// What a person can see follows the screen: every monitor blanked,
+    /// or the session away from the front, hides every surface; lit, what
+    /// was seen is seen again before the first frame
+    /// ([`Desktop::darken`], [`Desktop::light`]).
+    fn follow_darkness(&mut self, now_us: i64) {
+        if self.in_front && !self.is_blanked() {
+            self.desktop.light(now_us);
+        } else {
+            self.desktop.darken(now_us);
+        }
     }
 
     /// Reads the page flips the device completed, and presents them.
@@ -2096,20 +2110,41 @@ impl<S: Screen> Session<S> {
         self.flush();
     }
 
+    /// What the frame of the head at `index`, drawn or found unchanged at
+    /// `now_us`, answers: the primary head paces the clients, and answers
+    /// the frame callbacks of the surfaces a person sees at it, with what
+    /// it found seen, and the presentation feedback; the others draw what
+    /// changed.
+    fn answered(
+        &mut self,
+        index: usize,
+        now_us: i64,
+    ) -> (Vec<WlCallback>, Vec<WpPresentationFeedback>) {
+        let feedback = self.feedback_of(index);
+        if index != 0 {
+            return (Vec::new(), feedback);
+        }
+        self.desktop.update_occlusion(now_us);
+        (self.desktop.take_callbacks(), feedback)
+    }
+
+    /// The presentation feedback the frame of the head at `index` answers,
+    /// taken: the primary head's, which paces the clients; the others
+    /// answer none.
+    fn feedback_of(&mut self, index: usize) -> Vec<WpPresentationFeedback> {
+        if index == 0 {
+            self.desktop.take_feedback()
+        } else {
+            Vec::new()
+        }
+    }
+
     fn frame(&mut self, index: usize, target: Target, now_us: i64) -> Result<(), Error> {
         // Stopping behind the handover frame, which the frame before drew
         // whole on this head: every frame after it would be the same
         // picture, and drawing one would hold the screen the session is to
         // give up (decision 0294). None is drawn.
         let concealed = self.stopping && self.heads[index].drawn_alone;
-        // The primary head paces the clients: it answers the frame
-        // callbacks and the presentation feedback, the others draw what
-        // changed.
-        let (callbacks, feedback) = if index == 0 {
-            (self.desktop.take_callbacks(), self.desktop.take_feedback())
-        } else {
-            (Vec::new(), Vec::new())
-        };
         // A lock waits for a frame drawn since it was accepted on every
         // head ([`Session::present`]).
         let locking = self.desktop.awaits_lock_frame();
@@ -2126,6 +2161,7 @@ impl<S: Screen> Session<S> {
         self.flash_for(index, frame);
         let head = &self.heads[index];
         if concealed || (!head.dirty && !self.desktop.is_damaged()) {
+            let (callbacks, feedback) = self.answered(index, now_us);
             self.unchanged(index, callbacks, feedback, false, presented_us, now_us);
             return Ok(());
         }
@@ -2148,17 +2184,19 @@ impl<S: Screen> Session<S> {
                 // frame with nothing new, which shows what a lock waits
                 // for already.
                 self.heads[index].dirty = false;
+                let (callbacks, feedback) = self.answered(index, now_us);
                 self.unchanged(index, callbacks, feedback, locking, presented_us, now_us);
                 return Ok(());
             }
             Err(Error::Away) => {
-                self.dropped_away(index, callbacks, feedback, now_us);
+                self.dropped_away(index, now_us);
                 return Ok(());
             }
             Err(error) => return Err(error),
         };
         self.heads[index].drawn_alone = neutral;
         let done_us = self.screen.now_us()?;
+        let (callbacks, feedback) = self.answered(index, now_us);
         let head = &mut self.heads[index];
         head.dirty = false;
         head.before = Before::Pending {
@@ -2342,24 +2380,18 @@ impl<S: Screen> Session<S> {
     }
 
     /// logind took the device before it said the session left the front:
-    /// the frame of the head at `index` is dropped, its `callbacks`
-    /// answered when the session is in front again, and nothing is drawn
-    /// until then.
-    fn dropped_away(
-        &mut self,
-        index: usize,
-        callbacks: Vec<WlCallback>,
-        feedback: Vec<WpPresentationFeedback>,
-        now_us: i64,
-    ) {
+    /// the frame of the head at `index` is dropped, and nothing is drawn
+    /// until the session is in front again. Its callbacks stay held: the
+    /// first frame shown then answers those of what it shows.
+    fn dropped_away(&mut self, index: usize, now_us: i64) {
         self.screen.set_active(false);
+        // Nothing of the frame is shown: its content never was.
+        atomos_wayland::presentation::discarded(self.feedback_of(index));
         let head = &mut self.heads[index];
         head.before = Before::Unchanged;
         head.clock.notify_discarded(now_us);
-        // Nothing of the frame is shown: its content never was.
-        atomos_wayland::presentation::discarded(feedback);
         head.waiting.push_back(Waiting {
-            callbacks,
+            callbacks: Vec::new(),
             feedback: Vec::new(),
             at_us: None,
             sequence: None,
