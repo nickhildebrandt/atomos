@@ -1335,6 +1335,131 @@ mod tests {
         );
     }
 
+    /// Technique: a fault injected at the mode set's test, on a screen
+    /// whose first head has no cursor plane. Oracle: the planes are given
+    /// up past the head without one -- said with the refusal, after the
+    /// line that names that head --, the frames draw the pointer, and no
+    /// mode set after tests a plane again.
+    #[test]
+    fn a_head_without_a_cursor_plane_is_passed_over_as_the_planes_are_given_up() {
+        let (mut kms, script) = screen([false, true]);
+        script.borrow_mut().answers.push_back(Err(Errno::INVAL));
+        set(&mut kms);
+        let tested = shown(101, (0, 0), false, true);
+        assert_eq!(
+            script.borrow().commits,
+            [(Commit::Test, request(&[(3, &tested)]))],
+            "the second head's plane alone"
+        );
+        let lacking = "the pointer is drawn into the frames: Virtual-1 has no cursor plane that \
+                       scans ARGB8888";
+        let warned = format!(
+            "{GIVEN_UP}the device refused it: the DRM device refused to show the pointer on a \
+             cursor plane: Invalid argument (os error 22)"
+        );
+        assert_eq!(
+            said(&kms),
+            [
+                (Priority::Info, String::from(lacking)),
+                (Priority::Warning, warned)
+            ]
+        );
+        assert!(kms.pointer.given_up);
+        assert!(kms.heads[0].cursor.is_none(), "none made for the first");
+        let (_display, mut desktop) = desktop(Some(8));
+        desktop.place_pointer(0, f64::from(POINTED.0), f64::from(POINTED.1));
+        assert!(!place(&mut kms, &mut desktop, None));
+        assert_eq!(frame_pixel(&mut kms, &mut desktop, 0, POINTED), Some(RED));
+        set(&mut kms);
+        assert_eq!(commits(&script).len(), 1, "given up for the session");
+        assert_eq!(said(&kms).len(), 2, "said once");
+    }
+
+    /// Technique: a state transition by the heads' new plan, as a hot
+    /// plug's configuration keeps a head with the plan it makes now.
+    /// Oracle: a head planned with another cursor plane lets the one it
+    /// held go -- its framebuffers removed -- and has the new one prepared
+    /// at the mode set: two new buffers, its showing tested on the head's
+    /// CRTC; a head planned with none lets its plane go and is said to
+    /// have none, while a head whose plane is the same keeps it, untested.
+    #[test]
+    fn a_head_planned_with_another_cursor_plane_lets_the_old_go_and_prepares_the_new() {
+        let (mut kms, script) = screen([true, true]);
+        set(&mut kms);
+        kms.heads[0].plan.cursor = Some(3);
+        kms.heads[1].plan.cursor = Some(1);
+        set(&mut kms);
+        let planes = |kms: &Screen| {
+            kms.heads
+                .iter()
+                .map(|running| running.cursor.as_ref().map(|cursor| cursor.index))
+                .collect::<Vec<_>>()
+        };
+        let removed = |script: &std::rc::Rc<std::cell::RefCell<Script>>| {
+            script
+                .borrow()
+                .removed
+                .iter()
+                .map(|id| id.value())
+                .collect::<Vec<u64>>()
+        };
+        assert_eq!(planes(&kms), [Some(3), Some(1)]);
+        assert_eq!(removed(&script), [101, 102, 103, 104], "the planes held");
+        assert_eq!(script.borrow().framebuffers.len(), 8, "two new a plane");
+        let first = shown(105, (0, 0), false, false);
+        let second = shown(107, (0, 0), false, true);
+        assert_eq!(
+            script.borrow().commits[2..],
+            [
+                (Commit::Test, request(&[(3, &first)])),
+                (Commit::Test, request(&[(1, &second)])),
+            ]
+        );
+        kms.heads[1].plan.cursor = None;
+        set(&mut kms);
+        assert_eq!(planes(&kms), [Some(3), None]);
+        assert_eq!(removed(&script), [101, 102, 103, 104, 107, 108]);
+        assert_eq!(commits(&script).len(), 4, "the plane kept is not tested");
+        let lacking = "the pointer is drawn into the frames: Virtual-2 has no cursor plane that \
+                       scans ARGB8888";
+        assert_eq!(said(&kms), [(Priority::Info, String::from(lacking))]);
+    }
+
+    /// Technique: a state transition by a frame's latch. Oracle: a frame
+    /// that carried no move measures nothing at its latch; a move that
+    /// came while it waited for it is given its point before the next
+    /// latch -- the screen's deadline --, committed there, and measured at
+    /// the latch of its own commit.
+    #[test]
+    fn a_frame_that_carried_no_move_measures_nothing_at_its_latch() {
+        let (mut kms, script, (_display, mut desktop)) = pointed();
+        assert!(kms.commit_cursors(now(), &[None, None]).expect("moved"));
+        assert_eq!(kms.cursor_flip(3, now()), Some(0));
+        assert_eq!(kms.take_cursor_measures().len(), 1, "the first move");
+        kms.commit_with_cursor(0, 7, &flip(0, 0))
+            .expect("a frame alone");
+        let frame = script.borrow().commits[3].clone();
+        assert_eq!(frame, (Commit::Flip(7), request(&[(0, &[("FB_ID", 0)])])));
+        desktop.place_pointer(1, 30.0, 20.0);
+        assert!(place(&mut kms, &mut desktop, Some(now())));
+        let latched = now();
+        kms.cursor_latched(0, 7, latched);
+        let after = now();
+        assert_eq!(kms.take_cursor_measures(), [], "the frame carried none");
+        let next = plan::latch_after(after, latched, interval_of(60_000), 500);
+        let due = kms.cursor_deadline().expect("the move given its point");
+        assert!(
+            (latched..next).contains(&due),
+            "{latched} <= {due} < {next}"
+        );
+        assert!(kms.commit_cursors(due, &[None, None]).expect("committed"));
+        let moved = script.borrow().commits[4].clone();
+        let corner = [("CRTC_X", 29), ("CRTC_Y", 18)];
+        assert_eq!(moved, (Commit::Flip(4), request(&[(1, &corner)])));
+        assert_eq!(kms.cursor_flip(4, due + 1_000), Some(0));
+        assert_eq!(kms.take_cursor_measures().len(), 1, "at its own latch");
+    }
+
     /// Oracle: a pointer with no image -- no theme's, none set -- puts
     /// nothing on the planes, which stay off, and nothing is committed.
     #[test]
