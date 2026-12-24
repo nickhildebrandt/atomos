@@ -6,7 +6,7 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The agent every machine runs (Q-366): its first part, the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base"
+description = "The agent every machine runs (Q-366): the journal shipped as OpenTelemetry's logs over HTTPS with mutual TLS to the project's telemetry receiver, read from journald's own files by a cursor kept per file, so that the journal is the buffer and nothing is lost while the receiver is away; the machine's metrics, read from the providers of `io.systemd.Metrics` its configuration installs at one clock and shipped as OpenTelemetry's metrics over the same client, a buffer on disk while the receiver is away (decision 0324); and, on a member of a site's cluster, the cluster's authorities laid down, how k3s joins and what its kubelet keeps of the machine for the base"
 
 [package.metadata.atomos]
 domain = "machine"
@@ -29,6 +29,16 @@ atomos-init = { workspace = true }
 # A line for the journal, and the journal's files read by the one reader of
 # their format (decision 0095).
 atomos-journal = { workspace = true }
+# Every provider's metrics read by io.systemd.Metrics at its socket, by the
+# one reader of its replies (roadmap M7.2).
+atomos-metrics = { workspace = true }
+# The node's own interface, built from atomos's one namespace (decision
+# 0319).
+atomos-namespace = { workspace = true }
+# Whether the machine runs on its battery, which doubles the interval its
+# metrics are read at, by the power service's one reader of the power
+# supplies (performance-and-power).
+atomos-power = { workspace = true }
 # The certificate's key, read by the one reader of a credential straight
 # into the box every secret is held in, wiped and never printed (decision
 # 0156).
@@ -38,6 +48,9 @@ atomos-secret = { workspace = true }
 # 0125), as atomos-ingress watches Kea's.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
+# The connection's failures told apart: a provider that did not answer from
+# one that answered what is no reading.
+atomos-varlink = { workspace = true }
 # The cluster's entry of the project's vault, read as the build wrote it
 # before k3s's first start on a member of a site's cluster (decision 0148).
 atomos-vault = { workspace = true }
@@ -58,7 +71,8 @@ zstd = { workspace = true }
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
-# fuzz/targets/read_otlp_*.rs and fuzz/targets/read_journal_entries.rs.
+# fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
+# read_otlp_answer) and fuzz/targets/read_journal_entries.rs.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).

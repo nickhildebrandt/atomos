@@ -4,15 +4,20 @@
 //! the project's telemetry is received, the file that holds the one
 //! authority the receiver is checked against -- the project's root, or the
 //! receiver's own authority, as the project names it, where it is outside the
-//! project's domain -- and where the machine's journal is. Written by the build with
-//! [`Settings::written`] and read by the program with [`Settings::read`] --
-//! one format, both sides.
+//! project's domain -- where the machine's journal is, and the providers of
+//! metrics it reads -- each by its interface, its socket in
+//! `/run/systemd/report/` ([`atomos_metrics::socket`]), named by the
+//! configuration that installs it, never found by looking through the
+//! directory. Written by the build with [`Settings::written`] and read by
+//! the program with [`Settings::read`] -- one format, both sides, and both of
+//! the agent's units.
 //!
 //! ```text
 //! # Written by atomos: ...
 //! to https://telemetry.example.org:4318
 //! root /usr/local/share/ca-certificates/atomos-instance.crt
 //! journal /var/log/journal
+//! sources de.ts13.atomos.Brake de.ts13.atomos.FeedsSets
 //! ```
 //!
 //! A line that is empty or begins with `#` is no setting: the build's
@@ -46,6 +51,10 @@ pub const RENEWED_WITHIN: i64 = 30;
 /// (the OTLP specification's default for logs).
 pub const LOGS: &str = "/v1/logs";
 
+/// The path OTLP/HTTP's metrics are sent to, after the receiver's address
+/// (the OTLP specification's default for metrics).
+pub const METRICS: &str = "/v1/metrics";
+
 /// Where journald keeps a journal that outlives a boot.
 pub const PERSISTENT: &str = "/var/log/journal";
 
@@ -70,6 +79,10 @@ pub struct Settings {
     /// The directory journald keeps the journal in, [`PERSISTENT`] or
     /// [`VOLATILE`], the machine's ID's directory under it.
     pub journal: String,
+    /// The providers whose metrics are read and shipped, in order: each by
+    /// its interface, its socket in `/run/systemd/report/`. None where the
+    /// machine runs no provider, and the line is not written.
+    pub sources: Vec<String>,
 }
 
 /// Why a settings file is not one.
@@ -123,6 +136,12 @@ pub enum Malformed {
         /// What was said.
         root: String,
     },
+    /// A provider that is no interface's name, or one named twice.
+    #[error("{interface:?} is no interface's name, or is named twice")]
+    Unsourced {
+        /// What was said.
+        interface: String,
+    },
     /// A journal's directory that is neither of journald's.
     #[error("{journal:?} is neither {PERSISTENT} nor {VOLATILE}")]
     Elsewhere {
@@ -139,7 +158,7 @@ impl Settings {
     /// [`Malformed`], at the first line that is not one, or naming what is
     /// missing or not as it must be.
     pub fn read(text: &str) -> Result<Self, Malformed> {
-        let (mut to, mut root, mut journal) = (None, None, None);
+        let (mut to, mut root, mut journal, mut sources) = (None, None, None, None);
         // Lines end at a line feed alone, as `written` ends them: `lines`
         // would take a carriage return before it for part of the end.
         for (number, line) in text.split_terminator('\n').enumerate() {
@@ -158,6 +177,7 @@ impl Settings {
                 "to" => &mut to,
                 "root" => &mut root,
                 "journal" => &mut journal,
+                "sources" => &mut sources,
                 other => {
                     return Err(Malformed::Unknown {
                         line: line_number,
@@ -187,7 +207,25 @@ impl Settings {
         if journal != PERSISTENT && journal != VOLATILE {
             return Err(Malformed::Elsewhere { journal });
         }
-        Ok(Self { to, root, journal })
+        let mut interfaces: Vec<String> = Vec::new();
+        if let Some(sources) = sources {
+            for interface in sources.split(' ') {
+                if !atomos_metrics::name::is_interface(interface)
+                    || interfaces.iter().any(|named| named == interface)
+                {
+                    return Err(Malformed::Unsourced {
+                        interface: interface.to_owned(),
+                    });
+                }
+                interfaces.push(interface.to_owned());
+            }
+        }
+        Ok(Self {
+            to,
+            root,
+            journal,
+            sources: interfaces,
+        })
     }
 
     /// The settings as their file holds them.
@@ -197,6 +235,9 @@ impl Settings {
         let _ = writeln!(text, "to {}", self.to);
         let _ = writeln!(text, "root {}", self.root);
         let _ = writeln!(text, "journal {}", self.journal);
+        if !self.sources.is_empty() {
+            let _ = writeln!(text, "sources {}", self.sources.join(" "));
+        }
         text
     }
 
@@ -205,6 +246,13 @@ impl Settings {
     #[must_use]
     pub fn logs(&self) -> String {
         format!("{}{LOGS}", self.to.trim_end_matches('/'))
+    }
+
+    /// Where OTLP/HTTP's metrics are sent: the receiver's address, its
+    /// path with [`METRICS`] after it.
+    #[must_use]
+    pub fn metrics(&self) -> String {
+        format!("{}{METRICS}", self.to.trim_end_matches('/'))
     }
 }
 
@@ -223,12 +271,27 @@ mod tests {
                 to: "https://telemetry.example.org:4318/insert/opentelemetry/".to_owned(),
                 root: ROOT.to_owned(),
                 journal: journal.to_owned(),
+                sources: vec![
+                    "de.ts13.atomos.Brake".to_owned(),
+                    "io.systemd.Manager".to_owned(),
+                ],
             };
             assert_eq!(Settings::read(&settings.written()), Ok(settings.clone()));
             assert_eq!(
                 settings.logs(),
                 "https://telemetry.example.org:4318/insert/opentelemetry/v1/logs"
             );
+            assert_eq!(
+                settings.metrics(),
+                "https://telemetry.example.org:4318/insert/opentelemetry/v1/metrics"
+            );
+            // No provider: no line, and none read.
+            let unsourced = Settings {
+                sources: Vec::new(),
+                ..settings
+            };
+            assert!(!unsourced.written().contains("sources"));
+            assert_eq!(Settings::read(&unsourced.written()), Ok(unsourced));
         }
         let read = Settings::read(
             "# Written by atomos: where atomos-node ships the journal to.\n\n\
@@ -278,6 +341,7 @@ mod tests {
             to: "https://t.example\r\r".to_owned(),
             root: ROOT.to_owned(),
             journal: PERSISTENT.to_owned(),
+            sources: Vec::new(),
         }
         .written();
         assert_eq!(
@@ -385,6 +449,34 @@ mod tests {
         ] {
             assert_eq!(Settings::read(text), Err(refused.clone()), "{text:?}");
             assert_eq!(atomos_error::said(&refused), said);
+        }
+    }
+
+    #[test]
+    fn a_provider_that_is_no_interface_s_name_is_refused() {
+        // Partition of an interface's name (Varlink): two dotted parts or
+        // more of letters, digits and hyphens; anything else, a path, or a
+        // name said twice, refused at the setting.
+        for source in [
+            "io.a io.a",
+            "io",
+            "io..a",
+            "io.a/../b",
+            "io.-a",
+            "",
+            "io.a ",
+        ] {
+            let text = format!("to https://a\nroot /r\njournal /var/log/journal\nsources {source}");
+            let refused = Settings::read(&text);
+            let Err(Malformed::Unsourced { interface: named }) = &refused else {
+                panic!("{source:?}: {refused:?}");
+            };
+            assert_eq!(
+                atomos_error::said(&Malformed::Unsourced {
+                    interface: named.clone()
+                }),
+                format!("{named:?} is no interface's name, or is named twice")
+            );
         }
     }
 }
