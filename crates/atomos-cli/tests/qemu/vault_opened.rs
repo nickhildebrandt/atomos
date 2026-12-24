@@ -16,14 +16,17 @@ use crate::acceptance::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, tail,
 };
 use crate::acceptance::building::{enrolled_firmware, its_raw_disk, started_from};
-use crate::acceptance::kept::said_times;
+use crate::acceptance::kept::{said_times, with_ssh_forwarded_to};
 use crate::acceptance::vaulted::{
-    BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, VAULTED_CLAIMS, its_provider, named,
-    the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it, vaulted,
-    vaulted_built, vaulted_card, vaulted_office,
+    BEHIND_THE_PROVIDER, OPERATORS_TESTS_OF_THE_CLOCK, ROOT_READS_THE_JOURNAL, VAULTED_CLAIMS,
+    every_secret_reaches_only_its_consumer, its_journal_and_powered_off, its_provider, named,
+    on_its_office, the_sensor_is_handed_its_file, the_vaulted_machine_as_atomos_test_tests_it,
+    vaulted, vaulted_built, vaulted_card, vaulted_office, vaulted_office_on, with_root_over_ssh,
 };
+use crate::common::administrator::acknowledging;
 use crate::common::fixtures::edited;
 
+/// Verifies: REQ-VAULT-66, REQ-VAULT-73, REQ-VAULT-132. Technique: scenario. Oracle: observation.
 #[test]
 fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Q-115, Q-120, Q-123 on a booted machine: the image carries the vault,
@@ -34,8 +37,11 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     let at = workspace();
     // With the operator's own tests, which `atomos test` asks below: one
     // project and one build for both, so that the test's build is the
-    // cache's.
-    let configuration = vaulted(&at, |fixture| fixture + OPERATORS_TESTS_OF_THE_CLOCK);
+    // cache's. And root logs in from the office, to read the journal.
+    let configuration = vaulted(&at, |fixture| {
+        with_root_over_ssh(&fixture) + OPERATORS_TESTS_OF_THE_CLOCK
+    });
+    acknowledging(&at, "vaulted.atomos.yaml", ROOT_READS_THE_JOURNAL);
     let own = vaulted_built(&at, &configuration);
     the_sensor_is_handed_its_file(&at);
     its_raw_disk(&at);
@@ -45,25 +51,27 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // (A-7, Q-547's answer).
     let provider = its_provider(&at, Proof::Pap);
     let behind_the_provider = named(BEHIND_THE_PROVIDER);
-    let mut machine = Machine::start(
-        &enrolled_firmware(&at.join("keys"), &at),
-        &at,
-        &machine::Machine {
-            memory: atomos_qemu::machine::mebibytes(2048),
-            disks: vec![booted_from(&started_from(&at))],
-            cards: vec![
-                Card {
-                    network: provider.card().clone(),
-                    ..vaulted_card()
-                },
-                vaulted_office(),
-            ],
-            credentials: std::iter::once(credential("atomos.vault", &own))
-                .chain(qemu::failing(&behind_the_provider))
-                .collect(),
-            ..described(&at)
-        },
-    );
+    let (mut machine, port) = with_ssh_forwarded_to(Some(on_its_office()), |office| {
+        Machine::start(
+            &enrolled_firmware(&at.join("keys"), &at),
+            &at,
+            &machine::Machine {
+                memory: atomos_qemu::machine::mebibytes(2048),
+                disks: vec![booted_from(&started_from(&at))],
+                cards: vec![
+                    Card {
+                        network: provider.card().clone(),
+                        ..vaulted_card()
+                    },
+                    vaulted_office_on(office),
+                ],
+                credentials: std::iter::once(credential("atomos.vault", &own))
+                    .chain(qemu::failing(&behind_the_provider))
+                    .collect(),
+                ..described(&at)
+            },
+        )
+    });
     let said = plain(&machine.until(
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration(),
@@ -87,10 +95,6 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         "something failed to start: {failures:?}"
     );
     every_claim_it_makes_about_itself(&said, BEHIND_THE_PROVIDER, 20);
-    assert!(
-        !said.contains("the ISP's password"),
-        "the secret itself reached the console"
-    );
     // REQ: A-7, Q-547's answer. Technique: state transition on the wire --
     // PAP asked for, refused by the machine toward CHAP, and the session up
     // by CHAP. Oracle: RFC 1661 section 5.3, the decisions.
@@ -102,9 +106,10 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
         !seen.iter().any(|saw| saw.starts_with("PAP ")),
         "the machine sent its password in the clear: {seen:?}"
     );
-    machine
-        .power_off(Timeout::Boot.duration())
-        .unwrap_or_else(|why| panic!("{why}"));
+    // Read once the keyring gave NetworkManager the password the provider
+    // took.
+    let journal = its_journal_and_powered_off(&at, &mut machine, port);
+    every_secret_reaches_only_its_consumer(&at, &own, (&said, &journal));
 
     // The same disk, and a credential that is not the passphrase.
     let wrong = at.join("wrong");
