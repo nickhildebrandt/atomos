@@ -28,7 +28,7 @@
 //! socket ([`receive`]), where systemd starts the writer for it, and the
 //! writer asks the administrator's command for each file exactly as it asks
 //! the fetcher ([`push`], decision 0098). Before it pushes, and after each version until
-//! it runs proven and marked good, the command reads what the machine says
+//! it runs marked good, the command reads what the machine says
 //! of itself ([`report`]). The writer's unit is a template with an instance for
 //! each slot, A and B, each allowed to open its own slot's two partitions
 //! alone -- by the names udev links them by, which this program tells it
@@ -51,9 +51,9 @@ pub mod judged;
 pub mod machine;
 pub mod manifest;
 pub mod program;
-pub mod proof;
 pub mod push;
 pub mod receive;
+pub mod release;
 pub mod report;
 pub mod settings;
 pub mod source;

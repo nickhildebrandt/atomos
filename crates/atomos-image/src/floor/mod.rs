@@ -33,7 +33,7 @@
 //! [`ATTRIBUTES`] and counted ([`name`]) -- an ordinary index of the same
 //! handle, which its owner could write lower, is refused rather than read.
 //!
-//! **Beside it, the last version proven and marked good** ([`proven`],
+//! **Beside it, the last version marked good** ([`proven`],
 //! decision 0094): what a version is held to at every start, and in the
 //! minimum's place while the minimum is ahead of the clock -- in the TPM
 //! too, so that it outlives every start, with a pool or without; written
@@ -80,7 +80,7 @@ pub const MINIMUM: Counter = Counter {
 /// ledger on the ESP has come, which nothing lowers -- a ledger taken
 /// away, cut or put back to an earlier copy is behind it. Beside the
 /// minimum's counter, `0x01A70002` left to the record of the last version
-/// proven (the state model), and before the record of the count it was
+/// marked good (the state model), and before the record of the count it was
 /// begun at ([`first::INDEX`]).
 pub const LEDGER_ANCHOR: Counter = Counter {
     index: 0x01A7_0003,
@@ -248,7 +248,7 @@ pub enum Step {
     Counted,
     /// The counter read.
     Read,
-    /// The record of the last version proven ([`proven`]) read beside the
+    /// The record of the last version marked good ([`proven`]) read beside the
     /// counter it read: recorded in [`proven::FAILED`], apart from the
     /// counter's, which was read.
     Proven,
@@ -280,7 +280,7 @@ impl Step {
     fn index(self) -> String {
         match self {
             Self::Proven => format!(
-                "the record of the last version proven beside the minimum, {:#010x}",
+                "the record of the last version marked good beside the minimum, {:#010x}",
                 proven::INDEX
             ),
             Self::Reached | Self::Defined | Self::Counted | Self::Read => {
@@ -506,24 +506,6 @@ impl Floor {
     pub fn day(self) -> i64 {
         day(self.count)
     }
-
-    /// Whether the minimum is anchored (decision 0078): counted past the
-    /// first count, [`EPOCH_DAY`]'s, which a TPM that never had a counter
-    /// gives and no version is of. Only a version a manifest proves raises
-    /// it; so from then on a UKI with no manifest beside it is one whose
-    /// manifest was taken away, and is refused as one whose manifest is
-    /// refused. The anchor is the counter itself rather than an index of
-    /// its own: nothing lowers a counter -- taken away, or the TPM cleared
-    /// (`TPM2_Clear`), it is defined again above every count it had --
-    /// where a bit field (`TPM_NT_BITS`) taken away or cleared is defined
-    /// again with no bit set, the anchor gone with it. A counter another
-    /// counter ran ahead of anchors as well, though no proven version
-    /// raised it: a manifest is asked where none was needed, and every
-    /// disk a build lays carries one.
-    #[must_use]
-    pub fn anchored(self) -> bool {
-        self.count > 1
-    }
 }
 
 /// That `public` -- what `tpm2_nvreadpublic` says of [`INDEX`], a YAML
@@ -637,7 +619,7 @@ fn tries(index: u32, directory: &str, patience: u32) -> String {
 /// counter defined where the TPM has none, and counted once where its
 /// public area does not say `written` -- the TPM then sets it above every
 /// count it ever had, at least 1. Where it was counted, it is read, and the
-/// record of the last version proven ([`proven`]) beside it with it: what
+/// record of the last version marked good ([`proven`]) beside it with it: what
 /// the TPM holds at the record's handle left in `directory` -- the mark
 /// that it holds nothing there ([`proven::ABSENT`]), or its public area
 /// and, where it was written, its value ([`proven::PUBLIC`],
@@ -673,7 +655,7 @@ pub fn anchor_read_commands(directory: &str, patience: u32) -> String {
 }
 
 /// The commands of [`read_commands`] for `counter`, and beside it once it
-/// was read, where `proving` says so, the record of the last version proven
+/// was read, where `proving` says so, the record of the last version marked good
 /// ([`proven::functions`]) -- the minimum's -- and otherwise the record of
 /// the count it was begun at ([`first::functions`]) -- the anchor's; one
 /// loop for every counter of atomos's, so that what the oracle holds of one
@@ -880,7 +862,7 @@ pub fn anchor_raise_commands(directory: &str, target: &str, patience: u32) -> St
 
 #[cfg(test)]
 mod tests {
-    use super::{EPOCH_DAY, Error, Floor, INDEX, count, day, name, read};
+    use super::{EPOCH_DAY, Error, INDEX, count, day, name, read};
 
     /// What `tpm2_nvreadpublic` 5.7 said of a counter defined as atomos
     /// defines one and counted, held to swtpm 0.7 -- but for the handle,
@@ -937,16 +919,6 @@ mod tests {
         );
         for counted in [1, 2, 365, 10_000] {
             assert_eq!(count(day(counted)), counted);
-        }
-    }
-
-    #[test]
-    fn the_minimum_is_anchored_once_counted_past_the_epoch_s_day() {
-        // The first count a TPM that never had a counter gives, and none:
-        // not anchored. Any count after it -- a proven version's day, or
-        // a counter defined again above one -- anchored.
-        for (count, anchored) in [(0, false), (1, false), (2, true), (348, true)] {
-            assert_eq!(Floor { count }.anchored(), anchored, "{count}");
         }
     }
 
@@ -1016,7 +988,7 @@ mod tests {
             read.contains("else step=counted; /usr/bin/tpm2_nvincrement"),
             "{read}"
         );
-        // The record of the last version proven never made here -- neither
+        // The record of the last version marked good never made here -- neither
         // defined nor written as none -- as the first start of a machine
         // and a start after the counter and the record were taken away are
         // one state to the TPM: only the raise writes it, with a version's
@@ -1087,12 +1059,12 @@ mod tests {
         );
         let full = refused("defined\nERROR: Esys_NV_DefineSpace(0x14B) - tpm:error(2.0)\n");
         assert!(full.to_string().contains("NV memory is full"), "{full}");
-        // The record of the last version proven, refused as the counter is,
+        // The record of the last version marked good, refused as the counter is,
         // and named as itself (decision 0094).
         let record = refused("proven\nERROR: Esys_NV_Read(0x9A2) - tpm:session(1)\n").to_string();
         assert!(
             record.contains(
-                "tpm2-tools could not read the record of the last version proven beside the \
+                "tpm2-tools could not read the record of the last version marked good beside the \
                  minimum, 0x01a70002"
             ),
             "{record}"

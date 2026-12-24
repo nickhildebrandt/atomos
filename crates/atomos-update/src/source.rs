@@ -234,7 +234,7 @@ mod tests {
                 // reading before the last piece, and goes.
                 let mut handing = Handing::onto(&stream);
                 let _ = handing
-                    .write_all(b"atomos-update 1\n")
+                    .write_all(b"atomos-update\n")
                     .and_then(|()| handing.finished());
                 asked.push(line);
             }
@@ -252,7 +252,7 @@ mod tests {
             let (stream, _) = listener.accept().expect("asked");
             read_whole(&stream);
             Handing::onto(&stream)
-                .write_all(b"atomos-update 1\n")
+                .write_all(b"atomos-update\n")
                 .expect("in part");
             asked
         });
@@ -260,7 +260,7 @@ mod tests {
         let request = Request::Manifest;
         assert_eq!(
             bounded(&fetcher, &request, 64).expect("read"),
-            b"atomos-update 1\n"
+            b"atomos-update\n"
         );
         let refused = bounded(&fetcher, &request, 4).expect_err("too long");
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);

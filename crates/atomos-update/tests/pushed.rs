@@ -167,11 +167,8 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
     let running =
         atomos_update::manifest::Declared::administrators(common::administrators(&machine.key));
     machine.trusts(&running);
-    let mut update = Update::of(NEWER, &machine.key);
-    update.manifest.declared = running;
-    update
-        .manifest
-        .declared
+    let mut declared = running;
+    declared
         .administrators
         .push(atomos_vault::administrator::Administrator {
             name: "anna".to_owned(),
@@ -182,6 +179,7 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
             created: "2026-12-01".parse().expect("a day"),
             expires: "2027-12-01".parse().expect("a day"),
         });
+    let update = Update::of(NEWER, &machine.key).declaring(declared);
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, REFUSED, "{verdict:?}");
     assert!(
@@ -286,7 +284,7 @@ fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
 }
 
 #[test]
-fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
+fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() {
     let machine = Machine::new(None);
     let context = pushed_context(&machine);
     let (status, report, _) = reported(&context);
@@ -299,7 +297,6 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
         ),
         ("office", "gw", RUNNING)
     );
-    assert!(report.proven);
     assert_eq!(report.boot, Boot::Good);
     assert!(report.minimum.is_some(), "{report:?}");
     assert!(report.settled_on(RUNNING));
@@ -310,6 +307,33 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
     let (_, report, _) = reported(&context);
     assert_eq!(report.boot, Boot::OnTrial);
     assert!(!report.settled_on(RUNNING));
+    // The version is the one its image says, whatever its UKI on the ESP
+    // is named or `/etc/os-release` says: the UKI that runs renamed to a
+    // newer version's name.
+    std::fs::rename(
+        &counted,
+        machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi")),
+    )
+    .expect("renamed");
+    machine.write("etc/os-release", format!("IMAGE_VERSION={NEWER}\n"));
+    let (_, report, said) = reported(&context);
+    assert_eq!(report.version, RUNNING, "{said}");
+    assert!(said.contains(&format!("\nversion {RUNNING}\n")), "{said}");
+    // An image that says a later version: reported as it.
+    machine.says(&format!("IMAGE_VERSION={NEWER}\n"));
+    let (_, report, _) = reported(&context);
+    assert_eq!(report.version, NEWER);
+    // An image that says none: no report, and the unit failed.
+    machine.says("NAME=atomos\n");
+    let mut output = Vec::new();
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut &b""[..],
+        &mut output,
+    );
+    assert_eq!((status, output.len()), (1, 0));
+    machine.says(&format!("IMAGE_VERSION={RUNNING}\n"));
     // A connection that ended before the report was said: it fails.
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
@@ -352,7 +376,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     // A TPM whose owner another system set refused the floor's unit: the
     // report is said all the same, its minimum unread -- what the
     // administrator is shown before the writer names the cause -- and the
-    // version still proven by its manifest, which hangs on no minimum.
+    // version its image says, which hangs on no minimum.
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
     let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
     machine.write(
@@ -363,18 +387,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
     assert!(said.ends_with("\nminimum unread\n"), "{said}");
-    assert!(unread.proven && unread.settled_on(RUNNING), "{unread:?}");
-    // Without its manifest, unproven -- anchored or not, as the minimum is
-    // unread.
-    let manifest = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.manifest"));
-    let kept = std::fs::read(&manifest).expect("its manifest");
-    std::fs::remove_file(&manifest).expect("removed");
-    let (_, unproven, _) = reported(&context);
-    assert!(
-        !unproven.proven && unproven.minimum.is_none(),
-        "{unproven:?}"
-    );
-    std::fs::write(&manifest, kept).expect("put back");
+    assert!(unread.settled_on(RUNNING), "{unread:?}");
     std::fs::remove_file(machine.path(&failed)).expect("removed");
     // And a TPM whose floor's unit has not run yet -- nothing it reads
     // there at all: the report as well, its minimum unread.
@@ -382,7 +395,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let (status, unfloored, _) = reported(&context);
     assert_eq!(status, 0);
     assert!(
-        unfloored.minimum.is_none() && unfloored.proven && unfloored.settled_on(RUNNING),
+        unfloored.minimum.is_none() && unfloored.settled_on(RUNNING),
         "{unfloored:?}"
     );
 }

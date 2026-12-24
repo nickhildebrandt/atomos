@@ -466,7 +466,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  155                                                                                │
+│ Expectations  156                                                                                │
 │ Build steps   18                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -519,10 +519,10 @@ Validate examples/office/gw01.atomos.yaml · 6 steps
 │ File          examples/office/gw01.atomos.yaml                                                   │
 │ Name          gw01                                                                               │
 │ Description   Gateway for the Berlin office                                                      │
-│ Packages      0                                                                                  │
+│ Packages      2                                                                                  │
 │ Users         1                                                                                  │
-│ Expectations  379                                                                                │
-│ Build steps   36                                                                                 │
+│ Expectations  383                                                                                │
+│ Build steps   37                                                                                 │
 │ Secrets       2 named; no vault at examples/office/atomos.project.vault                          │
 │ Vault         opened by the TPM, sealed to this machine's boot measurements -- by atomos Setup   │
 │               at installation, and by the machine itself again at its first start                │
@@ -683,6 +683,7 @@ $ atomos validate examples/office/gw01.atomos.yaml --expectations
 │ identity:hostnamectl            level Three  from atomos.project.yaml: machines.name:45          │
 │ identity:issue                  level Two    from atomos.project.yaml: machines.name:45          │
 │ identity:pretty_hostname        level One    from description:12                                 │
+│ identity:os_release             level One    from atomos.project.yaml: machines.name:45          │
 │ system:hostname/file            level One    from atomos.project.yaml: machines.name:45          │
 │ system:hostname/live            level Three  from atomos.project.yaml: machines.name:45          │
 │ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
@@ -1189,20 +1190,18 @@ naming its file. A command that builds several machines of a project --
 need first, as a route and a summary of its own, and builds the first machine
 after it: no machine is built before the root it trusts is there.
 
-**A machine of a project that takes updates carries the manifest that
-proves its version** ([decision 0078](decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)):
-the build asks the passphrase of your administrator key -- before anything
-takes minutes, once for the command -- refuses a key the project does not
-admit or one past its days, and once the UKI is signed for Secure Boot signs
-the manifest of its version: the project, the machine, the version, the root
-hash and each part's size and SHA-256, expiring the day it is signed --
-a proof, signed as one (`atomos-proof 1`), never taken as an update. It
-lies beside the images as `<name>.update-manifest`, and the installer lays it
-beside the UKI on every disk it writes, `EFI/Linux/atomos_<version>.manifest`
--- an installation's, a medium, a virtual machine's.
-No machine believes the name of a UKI without it once a version it proves
-was marked good; publishing a version stays
-[`atomos publish`](#atomos-publish-config---at-address)'s.
+**A machine's version is inside its signed image**
+([decision 0078](decisions/0078-the-tpm-anchored-minimum-version.md)):
+`IMAGE_VERSION` in the image's `/usr/lib/os-release`, and so in the UKI's
+`.osrel`, which its Secure Boot signature covers. A machine reads the
+version it runs from there, never from the name of a file on the ESP, and
+the build signs nothing else for it and asks no administrator's passphrase.
+For a machine of a project that takes updates, the same `os-release` carries
+the SHA-256 of what the version declares -- the administrators it admits,
+the project's recovery key and the velocity brake's limits --
+`ATOMOS_DECLARATION_SHA256`, which a version published to it is held to
+([decision 0097](decisions/0097-the-velocity-brake.md)); publishing a version
+stays [`atomos publish`](#atomos-publish-config---at-address)'s.
 
 **A machine of a project whose vault opens at boot carries a vault of its
 own**, not the project's: the build asks the passphrase of your administrator
@@ -1460,7 +1459,7 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 
 | Option | |
 | --- | --- |
-| `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, for a machine that takes updates the manifest that proves its version, `gw.update-manifest`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
+| `--output`, `-o` | What to name the files, before their endings: the UKI, `gw.efi`, the system image and its verity partition, `gw.root.raw` and `gw.root-verity.raw`, the boot loader that starts it from a disk, `gw.loader.efi`, and the record and bill of materials beside them, `gw.manifest.json` and `gw.cdx.json`. The UKI's ending is taken off, so `-o gw.efi` and `-o gw` are the same. Defaults to the configuration's `name` in the current directory. A name that names no file — `dist/`, `.` — is refused before the build starts, with the `--output dist/gw` that puts the files in that directory, and so is a directory where one of the files goes, and a directory to put them in that is not there |
 | `--program <name>=<path>` | Where a program of atomos's own the image is built with is, by its name: `atomos-init`, the program that becomes PID 1 inside the image; `atomos-time`, the time service every image carries, which keeps the machine's clock and says when it is set ([decision 0207](decisions/0207-the-time-service.md)); `atomos-keyring`, which opens the machine's vault at boot and holds it ([the keyring](boot/atomos-keyring.md)); `atomos-dyndns`, which keeps the instance's domain pointing at the machine ([dyndns](modules/dyndns.md)); `atomos-node`, which ships the machine's journal to the project's telemetry receiver; `atomos-pools`, which looks at a pool's disks before the machine creates the pool at its first start ([atomos-pools](boot/atomos-pools.md)); `atomos-update`, which writes a newer version into the machine's free slot and receives what an administrator pushes ([updates](modules/updates.md)); `atomos-feeds`, which fetches the DNS threat feeds; `atomos-ingress`, which loads, pins and attaches the XDP ingress program; `atomos-reflect`, which reflects multicast DNS and SSDP between the networks a router provides, one way along its routes; and `atomos-testd`, the daemon laid over the image for its test and over the prober, with `--test` alone. Each one not given is the one beside this program. Given again for each, once each: a name of no such program, and one given twice, are refused, naming it. The form is interim until roadmap M3.41, which makes these paths one `--programs <directory>` |
 | `--cache` | Where results are kept between builds. Defaults to `$XDG_CACHE_HOME/atomos`, or `~/.cache/atomos`; an empty or relative value says nothing. With neither, the build asks for this rather than use a name in the temporary directory that another user could make first |
 | `--cache-size <size>` | The build machine's cap: how much the whole cache may keep, a size as a configuration writes one, `80GiB` ([the cache](build/cache.md#it-does-not-grow-without-bound), Q-213). Defaults to `ATOMOS_CACHE_SIZE`, and without it to no cap: what a record still uses is kept, whatever it comes to. The project's `cache.size` bounds, beside it, what the project's own builds alone use, and takes nothing another project uses; one that is not a size is refused, naming where it came from. The command collects once it ends, whatever became of its builds, and its `Cache collected` summary says what that freed and under which cap; where a cap is set it makes room once more, as its first build begins: never between two of its machines, and what its project's earlier builds reached is held until it ends |
@@ -1473,12 +1472,13 @@ no RSA-2048 key of the exponent 65537 stops the build before it starts.
 | `--test` | Then test what it built, as [`atomos test`](#atomos-test-file) does, on the first file it placed ([built, then tested](#built-then-tested)) |
 | `--report <format>=<file>` | A report of the test, as [`atomos test`](#atomos-test-file) writes it ([the record of a run](#the-record-of-a-run)); given again for each, refused without `--test` |
 
-A build's version is the minute it is made (Q-325), unless
-`ATOMOS_BUILD_VERSION` names another: a moment to the minute, written as a
-version is, `20261214T0517Z`; anything else is refused before the build
-starts. It is for two builds that must be two versions however fast they
-are -- an update and the version it updates, in a test of the update. The
-record still says when the build was made.
+A build's version is the moment of its locked inputs, to the minute
+(Q-325), unless `ATOMOS_BUILD_VERSION` names another: a moment to the
+minute, written as a version is, `20261214T0517Z`; anything else is refused
+before the build starts. It is for two builds of the same inputs that must
+be two versions -- an update and the version it updates, in a test of the
+update. Either is written inside the signed image, its `os-release` and the
+UKI's `.osrel`. The record still says when the build was made.
 
 **What it needs:** a network, once, for Debian's packages -- the root's,
 laid first from Debian's essential and required packages (Q-375), and those
@@ -1500,13 +1500,7 @@ makes; one made before can be given one with `usermod --add-subuids
 agent's session, a container run with `no-new-privileges` -- `newuidmap`
 cannot map the range: a build there runs every step from the cache, and one
 that would run a package's programs is refused, saying why. A machine
-without any of them is told so by name. A recipe's own sandbox -- the
-compile of OpenZFS's module or the XDP program -- needs none of the three: it
-maps the person building alone, and runs under `no_new_privs` too (roadmap
-M24.6). The toolchain it compiles with is still laid from
-Debian's packages, in the package path's sandbox, until the own base replaces
-them (M24.29): under `no_new_privs`, such a step builds from the cache, and
-one the cache does not hold is refused as a package step is.
+without any of them is told so by name.
 
 **Ubuntu.** Ubuntu, from 24.04 on, lets an
 unconfined program make a user namespace but takes every capability in it
@@ -1559,7 +1553,7 @@ before a build starts, with the setting that does it:
 | --- | --- | --- |
 | `kernel.unprivileged_userns_clone = 0`, `user.max_user_namespaces = 0` | hardened kernels, some distributions' defaults | the setting, which is a `sysctl` |
 | AppArmor's restriction | Ubuntu 24.04 on | the profile above |
-| no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above; a package step only |
+| no `newuidmap`, or no range in `/etc/subuid` | minimal installs, accounts made before the distribution gave ranges | the package to install, or the `usermod` line above |
 | `no_new_privs` | agents' sessions, containers run with `no-new-privileges` | the setting, and that cached steps still build |
 
 What can only be seen when it happens is named where a namespace is refused:
@@ -2786,8 +2780,7 @@ $ atomos installer write runner.img examples/ci/runner.atomos.yaml --images buil
   where the machines' UKIs need it, holding systemd-boot at the fallback
   path, its `loader/loader.conf`, an entry for each machine,
   `loader/entries/<machine>.conf`, titled by the machine and listed in the
-  project's order (`sort-key`), and each
-  machine's UKI and the manifest that proves its version under
+  project's order (`sort-key`), and each machine's UKI under
   `EFI/atomos/<machine>/`; and each machine's system and verity partition
   beside the ESP, `medium-<n>` and `medium-<n>-verity`, as large as they
   hold to the mebibyte, copied from their build files as the medium is
@@ -2930,8 +2923,7 @@ $ atomos installer write runner-4k.img examples/ci/runner.atomos.yaml --images b
   no private key.
 - **What is on it.** The layout every disk of atomos's has
   ([the disks](output/disks.md)): a protective MBR and a GPT; an ESP holding
-  systemd-boot, the UKI, the manifest that proves its version where the
-  machine takes updates, and the list of the pools' members; slot A with the
+  systemd-boot, the UKI and the list of the pools' members; slot A with the
   system and its verity partition; slot B, empty, for the first update; and
   a partition for each pool's member, marked by a GUID drawn as it is
   written -- as `atomos install` draws an installed machine's (Q-543) -- and
@@ -3009,15 +3001,6 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
   are ones the db key signed, their Authenticode signatures checked as the
   firmware checks them. Without the certificate they are not checked, and
   that is said.
-- **A machine that takes updates is installed with the manifest that
-  proves its version**, `box.update-manifest`, which its build signed: held
-  first to the UKI -- signed by an administrator the project admits, for
-  this machine and version, naming the UKI's SHA-256 and the root hash its
-  command line names -- and copied beside
-  the UKI onto every disk, `EFI/Linux/atomos_<version>.manifest`, before
-  the UKI is put in place beside another system. None there, or one that
-  does not prove the UKI, is refused before anything is written. The
-  installation never signs ([decision 0078](decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
 - **Every disk is admitted before anything is written, and before the
   build**: each held to every rule of the command at once -- root, a block
   device, a whole disk and no partition of it, nothing of it mounted, and
@@ -3045,24 +3028,6 @@ $ sudo atomos install laptop.atomos.yaml --settings laptop.settings.yaml --image
   that is not attached: a device, or a file of the disk's size, made that
   size first (`truncate -s 500G box.raw`), which a pipeline writes for a disk
   it does not have.
-- **A disk named for a serial is held to it**, by the rule a disk is found
-  by, before anything is built or written. Its serials are read from what
-  the kernel shows -- a virtio disk's own, a SATA or SAS disk's unit serial
-  number (`vpd_pg80`), an NVMe controller's, a USB stick's -- and from
-  udev's links in `/dev/disk/by-id`, where `lsblk`'s serial is, also of a
-  SATA disk in a USB enclosure; each as udev writes it.
-  - Where the kernel shows the disk's own serial, that decides: another
-    than the one named is refused, naming the path, both serials and udev's
-    links -- a typo in `--disk` never writes over another disk.
-  - Where it shows none of the disk's own -- nothing, or the USB bridge's
-    of an enclosure -- a link of udev's that names the serial identifies
-    the disk.
-  - A disk no source identifies -- a file standing for a disk, a disk that
-    reports none, one whose links name another serial -- is installed as
-    `--disk` names it: the confirmation says that no serial identifies it,
-    with every serial its bridge and udev's links show, and so does the
-    summary. Under `--yes`, where nobody reads that, a disk a serial shows
-    of is refused instead.
 - **The machine the disks are for is held to what the image needs of its
   hardware** before anything is written ([decision
   0099](decisions/0099-hardware-requirements-per-image.md)): refused below
@@ -3161,7 +3126,7 @@ signs its manifest with your administrator key for this machine, and hands
 it to the machine's writer over mutual TLS, through the machine's receiver,
 which writes it into the free slot and starts the machine again into it
 ([updates](modules/updates.md)).
-Then it waits until the machine runs it, proven and marked good.
+Then it waits until the machine runs it, marked good.
 
 ```
 $ atomos publish office/gw.atomos.yaml --image build/gw.efi --at gw.office.example.com
@@ -3171,13 +3136,13 @@ Verify the build at build/gw.efi · 2 steps
 note: gw counts 1 publications by ada (20261216T0900Z): the actor's 1 in the last hour of a limit of 5 and 1 in the last day of 20, the project's 1 of 10 and 1 of 40
 note: Push 20261216T0900Z to gw
 note: Waiting for 20261216T0900Z: it was not reached: [..]
-note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, proven and on trial
-note: gw runs 20261216T0900Z, proven and marked good
+note: Waiting for 20261216T0900Z: it runs 20261216T0900Z, on trial
+note: gw runs 20261216T0900Z, marked good
 ```
 
 **The machine first.** Its report is read before anything is pushed: the
 project and the machine it says it is -- nothing is pushed to one that says
-otherwise -- the version it runs, whether a manifest proves it, and whether
+otherwise -- the version it runs, as its signed image says it, and whether
 it is on trial. A machine on trial is waited for. The manifest is signed
 for the machine's name besides, and its writer refuses one for another.
 
@@ -3186,7 +3151,7 @@ build's record names it. The first version published of each release is
 that release's barrier, and every version of the next release requires it:
 a machine two releases behind is pushed the first barrier, then the next,
 then the version asked for, each waited for -- asked every quarter of a
-minute, for an hour at most -- until it runs it, proven and marked good. A
+minute, for an hour at most -- until it runs it, marked good. A
 machine that falls back to the version before is said, and nothing after
 it is pushed. Every version published is kept beside the machine's keys,
 `published/<version>/`, for as long as it is its release's barrier or the
@@ -3233,9 +3198,22 @@ before anything is asked: update them by their installer stick.
 0097](decisions/0097-the-velocity-brake.md)). The manifest declares what
 the version carries that decides whom its machine trusts and how it brakes
 -- the administrators, the recovery key's public half and the velocity
-brake's limits -- as the build declared them in the manifest it signed
-beside its UKI: what the machine counts the update by, and holds the version
-to once it runs. Before anything is pushed, each hop is counted as the
+brake's limits -- as the version's own build recorded them, so that a key
+renewed since never strands a machine behind a barrier, held first to the
+digest the kept version's UKI carries in its signed `.osrel`, and the
+version that `.osrel` names to the version kept: a record that declares
+nothing or another declaration than its image, or an image without a
+version, is refused, nothing pushed -- take the version's directory in the
+store away and publish a build of the version again. A build of
+a version kept already whose UKI is another -- the configuration changed
+and built again from the same lock -- is refused before it is kept: lock
+the inputs again (`atomos lock update`) once the archive moved on, for a
+version of its own (roadmap M9.78). A machine that runs the target version
+as another system than the one kept under it -- installed from the
+configuration before it changed -- is refused the same way, never "runs it
+already". It is what
+the machine counts the update by, and what its writer holds to the image it
+brings. Before anything is pushed, each hop is counted as the
 machine will count it, against the version published before and the lower
 of both versions' limits, and each act is said with its counts. A hop with
 an act wanting four eyes or the recovery key -- every publication where the
@@ -3318,7 +3296,7 @@ complete the moment its last signature is made.
 | `<statement>` | A statement a machine blocked, as it says it: the SHA-256 of a manifest; given again for each |
 | `--machine <name>` | A machine whose publication is approved: the one held back where there is one, the one published otherwise; given again for each |
 | `--keys <dir>` | The keys directory the versions of the one `--machine` are kept beside, where it is not the machine's, as `atomos publish --keys` names it |
-| `--against <manifest>` | The manifest the machine runs, where it is not the one published before -- a machine that missed versions, or the build's own manifest before a first publication; for one machine alone |
+| `--against <manifest>` | The manifest the machine runs, where it is not the one published before -- a machine that missed versions; for one machine alone |
 | `--because <sentence>` | Why, in a sentence every administrator reads; the first signature gives it |
 | `--recovery` | Sign with the project's recovery key |
 | `--recovery-key-file <file>` | Read the recovery key from this file rather than ask for it |
