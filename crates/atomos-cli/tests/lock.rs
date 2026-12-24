@@ -64,6 +64,30 @@ fn exited_and_said(at: &Path, arguments: &[&str]) -> (Option<i32>, String) {
 }
 
 #[test]
+fn the_stand_ins_of_the_whole_table_lie_in_a_directory_of_a_bounded_name() {
+    // Requirement: the directory of programs a test hands `--programs` is
+    // named by what it holds, within the 255 bytes a name may have, however
+    // many programs the table grows to. Technique: boundary -- every program
+    // of the table at once, its full length; and equivalence -- two sets
+    // apart. Oracle: NAME_MAX, the length the name is built to, and each
+    // program laid in it.
+    let every: Vec<&str> = atomos_programs::PROGRAMS
+        .iter()
+        .map(|program| program.name)
+        .collect();
+    assert!(every.len() > 40, "the whole table: {}", every.len());
+    let named = common::stand_ins_named(&every);
+    assert_eq!(named.len(), "programs-".len() + 16, "{named}");
+    assert_ne!(named, common::stand_ins_named(&every[1..]));
+    let at = Workspace::new("lock-stand-ins");
+    let laid = common::stand_ins(&at, &every);
+    assert_eq!(Path::new(&laid), at.join(&named));
+    for name in &every {
+        assert!(Path::new(&laid).join(name).is_file(), "{name} in {laid}");
+    }
+}
+
+#[test]
 fn a_build_held_to_a_lock_list_there_is_none_of_is_refused_before_anything_is_read() {
     let at = project_saying(
         "none",
@@ -137,23 +161,21 @@ fn a_lock_list_is_raised_for_a_project_and_every_machine_of_it_is_built() {
         &["gw"],
         "users:\n  - name: nick\n    service: false\n",
     );
-    std::fs::write(alone.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins(&alone, &["atomos-time"]);
     let (code, said) = exited_and_said(
         &alone,
         &[
             "lock",
             "update",
-            "--program",
-            "atomos-init=missing",
-            "--program",
-            "atomos-time=program",
+            "--programs",
+            &programs,
             "--cache",
             "cache",
         ],
     );
     assert_eq!(code, Some(1), "{said}");
     assert!(
-        said.contains("cannot read atomos-init at missing"),
+        common::says_whole(&said, &format!("atomos-init is not in {programs}")),
         "{said}"
     );
     assert!(!alone.join("atomos.project.lock").exists(), "{said}");
@@ -167,7 +189,7 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
         "users:\n  - name: nick\n    service: false\n",
     );
     common::signing_keys(&at.join("atomos.project.keys/gw"));
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins(&at, &["atomos-init", "atomos-time"]);
     // A lock list of nothing: no state of the archive.
     std::fs::write(at.join("atomos.project.lock"), Lock::default().text()).expect("written");
     let (code, said) = exited_and_said(
@@ -176,10 +198,8 @@ fn a_build_held_to_a_lock_list_of_no_archive_s_state_is_refused_and_writes_nothi
             "build",
             "gw.atomos.yaml",
             "--locked",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
+            "--programs",
+            &programs,
             "--cache",
             "cache",
         ],
@@ -215,16 +235,14 @@ fn a_build_whose_db_key_is_not_its_certificate_s_is_refused_before_it_builds() {
     let (_, another) =
         atomos_engine::secure_boot::made_for_a_project("another").expect("another key");
     std::fs::write(keys.join("secure-boot-db.crt"), another).expect("written");
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
+    let programs = common::stand_ins(&at, &["atomos-init", "atomos-time"]);
     let (code, said) = exited_and_said(
         &at,
         &[
             "build",
             "gw.atomos.yaml",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
+            "--programs",
+            &programs,
             "--cache",
             "cache",
         ],

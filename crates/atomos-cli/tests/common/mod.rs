@@ -297,23 +297,51 @@ pub(crate) fn a_static_program() -> Vec<u8> {
     header
 }
 
-/// The init handed where it is not there: a build stops at it, before it
-/// fetches anything.
-pub(crate) const NO_INIT: (&str, &str) = (atomos_programs::INIT.name, "not-there");
+/// A directory of atomos's programs in `at`, as `--programs` names one,
+/// each of `names` in it the smallest program the build takes
+/// ([`a_static_program`]), laid as every test lays one
+/// ([`atomos_testkit::programs::laid`]): for a build that stops before it
+/// runs one. Named by what it holds ([`stand_ins_named`]), and laid once: a
+/// test that builds again in `at` with the same programs is handed the same
+/// directory.
+pub(crate) fn stand_ins(at: &Path, names: &[&str]) -> String {
+    let program = at.join("program");
+    std::fs::write(&program, a_static_program()).expect("a program");
+    let directory = at.join(stand_ins_named(names));
+    if !directory.is_dir() {
+        let _ = atomos_testkit::programs::laid(
+            &directory,
+            names.iter().map(|name| (*name, program.as_path())),
+        );
+    }
+    directory
+        .into_os_string()
+        .into_string()
+        .expect("a path that is text")
+}
 
-/// `atomos --yes <command> [<file>]` in a test's workspace, handed every
-/// program the command takes as the test's stand-in `program` -- written
-/// there by [`a_static_program`] -- but those `own` at paths of their own
-/// ([`released::stood_in`]), and its cache in `cache`: what a test runs to
-/// see a command stop before it runs any of them.
-pub(crate) fn stood_in(command: &str, file: Option<&str>, own: &[(&str, &str)]) -> Vec<String> {
-    ["--yes", command]
+/// The name of [`stand_ins`]' directory of `names`: `programs-` and the
+/// first eight bytes of the SHA-256 of the names, one a line, in hex -- one
+/// name for one set of programs, of one length however many the table
+/// holds, far below the 255 bytes a name may have (`NAME_MAX`).
+pub(crate) fn stand_ins_named(names: &[&str]) -> String {
+    let lines = names.join("\n");
+    let digest = atomos_cryptography::digest::sha256(lines.as_bytes());
+    format!("programs-{}", hex::encode(&digest[..8]))
+}
+
+/// [`stand_ins`] of every program of atomos's own an image takes -- the
+/// init and every program a machine's modules may run, the table's
+/// ([`atomos_programs::beside`]) but the daemon a test lays -- but those
+/// `left_out`: a directory missing exactly them.
+pub(crate) fn stand_ins_but(at: &Path, left_out: &[&str]) -> String {
+    let names: Vec<&str> = atomos_programs::beside()
         .into_iter()
-        .chain(file)
-        .map(str::to_owned)
-        .chain(released::stood_in(command, "program", own))
-        .chain(["--cache".to_owned(), "cache".to_owned()])
-        .collect()
+        .filter(|program| **program != atomos_programs::TESTD)
+        .map(|program| program.name)
+        .filter(|name| !left_out.contains(name))
+        .collect();
+    stand_ins(at, &names)
 }
 
 /// `atomos build` of the machine `machine` in `at`, the project's passphrase
@@ -321,8 +349,21 @@ pub(crate) fn stood_in(command: &str, file: Option<&str>, own: &[(&str, &str)]) 
 /// bound to no socket, or at its init, which is not there -- after what the
 /// vault lacks is made.
 pub(crate) fn built_until_it_stops(at: &Path, machine: &str) -> String {
-    std::fs::write(at.join("program"), a_static_program()).expect("a program");
-    let (ok, said) = run(at, &stood_in("build", Some(machine), &[NO_INIT]), &[PHRASE]);
+    // Every program its modules may run, and the init not there.
+    let programs = stand_ins_but(at, &["atomos-init"]);
+    let (ok, said) = run(
+        at,
+        &[
+            "--yes",
+            "build",
+            machine,
+            "--programs",
+            &programs,
+            "--cache",
+            "cache",
+        ],
+        &[PHRASE],
+    );
     assert!(!ok, "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
     said

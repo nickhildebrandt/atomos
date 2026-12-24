@@ -29,11 +29,11 @@ app's Help opens, and **the browser** it opens in, offline.
   are: no package brings them, and no `files` entry may. The
   build lays them into the image from beside the `atomos` that runs it -- a
   release puts them there, `/usr/lib/atomos/desktop` in the Debian package
-  -- or from where `--desktop` says, once the steps have run, and holds each
-  program to the image's libraries first (decision 0039). The directory is
-  a tree rooted where the image is, and a file in it anywhere but the
-  desktop's own places refuses it: it can put nothing over a program of the
-  image's (`atomos_engine::desktop`). The effect stage builds it into
+  -- or from the directory `--programs` names, once the steps have run, and
+  holds each program to the image's libraries first (decision 0039). The
+  directory is a tree rooted where the image is, and a file in it anywhere
+  but the desktop's own places refuses it: it can put nothing over a program
+  of the image's (`atomos_engine::desktop`). The effect stage builds it into
   `target/release/desktop` (`ci/release-flags.sh`'s `release_lay`, whose
   step `release_desktop` gathers it with `atomos-manual-build desktop build`).
 - **Their libraries and what those load**, Debian's packages: GTK 4,
@@ -218,9 +218,9 @@ app's Help opens, and **the browser** it opens in, offline.
 - **The manual**, built as HTML by mdBook with its own offline search, at
   `/usr/share/doc/atomos/html`: directories 0755, files 0644, owned by root.
   It reaches the image as the desktop's programs do: from beside `atomos` --
-  `/usr/lib/atomos/manual` in the Debian package -- or from where `--manual`
-  says. A working copy builds it with `ci/manual-diagrams.sh` and
-  `cargo xtask manual build --into <directory>`.
+  `/usr/lib/atomos/manual` in the Debian package -- or from the directory
+  `--programs` names. A working copy lays it into its `target/release` with
+  `. ci/release-flags.sh; release_lay "$PWD" target`.
 - **The browser**: Chromium, Debian's package, installed as the
   [kiosk](kiosk.md) installs it (`atomos_modules::browser`): without its
   recommendations, always with its other languages, `chromium-l10n` (the
@@ -976,7 +976,7 @@ without the check (rulebook R22.52).
 
 **The desktop and the manual are the build's, not the configuration's.** A
 desktop session's image is built only where both are found: beside
-`atomos`, or where `--desktop` and `--manual` say. A working copy that has
+`atomos`, or in the directory `--programs` names. A working copy that has
 not built them is told how.
 
 **The compositor's socket is `wayland-1`.** Its runtime directory is new at

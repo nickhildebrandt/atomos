@@ -387,7 +387,7 @@ fn build_and_test(
     place: &reading::Place,
     (asked, command): (&Where<'_>, &cache::Commanding),
     inputs: Inputs<'_>,
-    wanted: Wanted<'_>,
+    wanted: Wanted,
     (recording, left_out): (
         Option<&testing::record::Recording>,
         &[crate::command_line::arguments::LeftOut],
@@ -416,12 +416,11 @@ fn build_and_test(
         None => (beside.as_path(), None),
     };
     let tested = match wanted {
-        Wanted::ATest(testd) => testing::after_a_build(
+        Wanted::ATest => testing::after_a_build(
             &made.uki,
             (place.file(), place.home()),
             &testing::Asked {
                 memory: None,
-                testd,
                 recording,
                 declared: testing::Declared::at(place),
                 vault: Some(carried),
@@ -471,21 +470,18 @@ fn test(arguments: &TestArguments, yes: bool, output: &Output) -> Result<(), Err
              leaves the run out: give one or the other"
         );
     }
-    // The command line refused before anything is read.
-    let programs = given(&arguments.programs)?;
     let reading::Located {
         places, reminders, ..
     } = reading::located(file.as_deref())?;
-    let tested = tested(&places, (arguments, programs), &asking, output);
+    let tested = tested(&places, arguments, &asking, output);
     reading::remind(output, &reminders);
     tested
 }
 
-/// [`test()`] of the machines `places` are, as `arguments` ask, with the
-/// programs `--program` said where each is.
+/// [`test()`] of the machines `places` are, as `arguments` ask.
 fn tested(
     places: &[reading::Place],
-    (arguments, programs): (&TestArguments, Given<'_>),
+    arguments: &TestArguments,
     asking: &vault::Asking,
     output: &Output,
 ) -> Result<(), Error> {
@@ -493,12 +489,11 @@ fn tested(
         memory,
         cache,
         cache_size,
+        programs,
         report,
         leave_out,
         unbroken,
         vault,
-        manual,
-        desktop,
         keys,
         settings,
         peer,
@@ -509,7 +504,6 @@ fn tested(
     let recording = testing::recording(report, *coverage)?;
     let asked = testing::Asked {
         memory: *memory,
-        testd: programs.program(atomos_programs::TESTD.name),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
         vault: vault.as_deref(),
@@ -522,9 +516,7 @@ fn tested(
         borrowed: peer,
         building: Where {
             output: None,
-            programs,
-            manual: manual.as_ref(),
-            desktop: desktop.as_ref(),
+            programs: crate::shipped::Directory::of(programs),
             cache: cache.as_ref(),
             cache_size: *cache_size,
             keys: keys.as_ref(),
@@ -770,8 +762,6 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
         for_a_test,
         report,
         leave_out,
-        manual,
-        desktop,
         from_record,
         locked,
         new_pcr_policy_key,
@@ -780,15 +770,6 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
     else {
         anyhow::bail!("atomos build was not asked for");
     };
-    // The command line refused before anything is read.
-    let programs = given(programs)?;
-    let testd = programs.program(atomos_programs::TESTD.name);
-    anyhow::ensure!(
-        *for_a_test || testd.is_none(),
-        "--program names {} for a build that is not tested: it is the daemon a test lays over \
-         the image, which `atomos build --test` alone has",
-        atomos_programs::TESTD.name
-    );
     let reading::Located {
         places, reminders, ..
     } = reading::located(config.as_deref())?;
@@ -825,9 +806,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                     (
                         &Where {
                             output: named.as_ref(),
-                            programs,
-                            manual: manual.as_ref(),
-                            desktop: desktop.as_ref(),
+                            programs: crate::shipped::Directory::of(programs),
                             cache: cache.as_ref(),
                             cache_size: *cache_size,
                             keys: keys.as_ref(),
@@ -842,7 +821,7 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
                         lock: lock::Taken::of(*locked),
                     },
                     if *for_a_test {
-                        Wanted::ATest(testd)
+                        Wanted::ATest
                     } else {
                         Wanted::WhatShips
                     },
@@ -864,12 +843,9 @@ fn built(asked: &Command, yes: bool, output: &Output) -> Result<(), Error> {
 pub(crate) struct Where<'a> {
     /// The image.
     pub(crate) output: Option<&'a PathBuf>,
-    /// The programs of atomos's own the command line said where each is.
-    pub(crate) programs: Given<'a>,
-    /// The atomos Manual's HTML.
-    pub(crate) manual: Option<&'a PathBuf>,
-    /// The atomos Desktop's programs and data.
-    pub(crate) desktop: Option<&'a PathBuf>,
+    /// Where atomos's own programs for the image are, with the atomos
+    /// Manual and the atomos Desktop.
+    pub(crate) programs: crate::shipped::Directory<'a>,
     /// The cache.
     pub(crate) cache: Option<&'a PathBuf>,
     /// How much it may keep, where `--cache-size` said.
@@ -882,76 +858,6 @@ pub(crate) struct Where<'a> {
     /// (`--new-pcr-policy-key`): never otherwise, since a machine sealed to
     /// the one that was there opens nothing under another (decision 0065).
     pub(crate) new_policy_key: bool,
-}
-
-impl<'a> Where<'a> {
-    /// Where the command line said the program `name` of atomos's own is
-    /// (`--program`): none where it said nothing of it, and the program is
-    /// beside this one.
-    pub(crate) fn program(&self, name: &str) -> Option<&'a PathBuf> {
-        self.programs.program(name)
-    }
-}
-
-/// The programs of atomos's own `--program` said where each is, each named
-/// once ([`given`]).
-#[derive(Debug, Clone, Copy, Default)]
-pub(crate) struct Given<'a>(pub(crate) &'a [crate::command_line::arguments::ProgramAt]);
-
-impl<'a> Given<'a> {
-    /// Where `--program` said the program `name` is.
-    pub(crate) fn program(self, name: &str) -> Option<&'a PathBuf> {
-        self.0
-            .iter()
-            .find(|given| given.program.name == name)
-            .map(|given| &given.path)
-    }
-
-    /// Of these, the programs `programs` alone, where they name them.
-    pub(crate) fn only(
-        self,
-        programs: &[&atomos_programs::Program],
-    ) -> Vec<crate::command_line::arguments::ProgramAt> {
-        self.0
-            .iter()
-            .filter(|given| programs.contains(&given.program))
-            .cloned()
-            .collect()
-    }
-}
-
-/// Every program a release puts beside this program, each at `path`, as
-/// `--program` names them: what a test hands a command.
-#[cfg(test)]
-pub(crate) fn every_program_at(path: &Path) -> Vec<crate::command_line::arguments::ProgramAt> {
-    atomos_programs::beside()
-        .into_iter()
-        .map(|program| crate::command_line::arguments::ProgramAt {
-            program,
-            path: path.to_path_buf(),
-        })
-        .collect()
-}
-
-/// What `--program` said, given again for each program: refused where it
-/// names one twice -- which of the two is meant is nobody's to guess.
-pub(crate) fn given(
-    programs: &[crate::command_line::arguments::ProgramAt],
-) -> Result<Given<'_>, Error> {
-    for (at, given) in programs.iter().enumerate() {
-        if let Some(again) = programs[..at]
-            .iter()
-            .find(|earlier| earlier.program == given.program)
-        {
-            anyhow::bail!(
-                "--program names {} twice, at {} and at {}: once each",
-                given.program.name,
-                again.path.display(),
-                given.path.display()
-            );
-        }
-    }
-    Ok(Given(programs))
 }
 
 /// How a build takes its inputs: from the cache where it keeps them or
@@ -981,187 +887,20 @@ impl Inputs<'_> {
 /// What a build is asked for: always the image that ships, and no other
 /// (Q-185) -- and, for `--test`, its test once it is built.
 #[derive(Debug, Clone, Copy)]
-pub(crate) enum Wanted<'a> {
+pub(crate) enum Wanted {
     /// The image.
     WhatShips,
-    /// The image, then its test -- with the daemon a test lays over it, when
-    /// it is not beside this program.
-    ATest(Option<&'a PathBuf>),
-}
-
-/// What becomes PID 1 inside the image.
-pub(crate) fn init_binary(named: Option<&PathBuf>) -> Result<Vec<u8>, Error> {
-    shipped_program(named, atomos_programs::INIT.name)
-}
-
-/// One of the programs this tool ships for the target, by name.
-///
-/// They are this project's own, so they cannot come out of the image the way
-/// the kernel and the stub do. They are looked for **beside this program**,
-/// which is where a release puts them, and a flag says otherwise.
-///
-/// Each is checked before it is used, because the failure it would otherwise
-/// cause happens on somebody else's machine, at boot, with no shell: a program
-/// for another machine, or not a program at all, is refused here. What it
-/// needs to start -- the loader and the libraries it is linked against,
-/// Debian's (decision 0039) -- the build finds in the image.
-pub(crate) fn shipped_program(named: Option<&PathBuf>, program: &str) -> Result<Vec<u8>, Error> {
-    let path = shipped_at(named, program)?;
-    let binary = std::fs::read(&path).with_context(|| {
-        format!(
-            "cannot read {program} at {}: a release puts it beside this program; a working copy \
-             builds it with `cargo build -p {program} --release`, and --program \
-             {program}=<path> says where it is",
-            path.display()
-        )
-    })?;
-
-    if let Err(error) = atomos_image::elf::read(&binary) {
-        anyhow::bail!(
-            "{} is not usable: {}. It runs on the machine the image is for -- build it with \
-             `cargo build -p {program} --release`",
-            path.display(),
-            atomos_error::said(&error)
-        );
-    }
-    Ok(binary)
-}
-
-/// Where the program `program` is: where `named` says, or beside this
-/// program, where a release puts it.
-fn shipped_at(named: Option<&PathBuf>, program: &str) -> Result<PathBuf, Error> {
-    match named {
-        Some(named) => Ok(named.clone()),
-        None => std::env::current_exe()
-            .with_context(|| format!("finding this program, to look for {program} beside it"))?
-            .parent()
-            .map(|beside| beside.join(program))
-            .ok_or_else(|| anyhow::anyhow!("this program is not in a directory")),
-    }
-}
-
-/// What the program `program` -- where `named` says, or beside this
-/// program -- is built from: the list the release that built it wrote
-/// beside it, named as its file is ([`atomos_engine::sbom::crates`]).
-pub(crate) fn shipped_crates(
-    named: Option<&PathBuf>,
-    program: &str,
-) -> Result<Option<Vec<atomos_engine::manifest::Crate>>, Error> {
-    let path = shipped_at(named, program)?;
-    let name = path
-        .file_name()
-        .with_context(|| format!("{} names no file", path.display()))?;
-    let directory = path.parent().unwrap_or_else(|| Path::new(""));
-    listed(&atomos_engine::sbom::crates::list(
-        directory,
-        &name.to_string_lossy(),
-    ))
-}
-
-/// What each of the atomos Desktop's `programs` -- the desktop where
-/// `named` says, or beside this program -- is built from: the lists the
-/// release wrote beside the desktop's directory, by each program's name.
-pub(crate) fn desktop_crates<'a>(
-    named: Option<&PathBuf>,
-    programs: impl Iterator<Item = &'a str>,
-) -> Result<atomos_engine::sbom::crates::Lists, Error> {
-    let path = shipped_at(named, DESKTOP)?;
-    let directory = path.parent().unwrap_or_else(|| Path::new(""));
-    let mut lists = atomos_engine::sbom::crates::Lists::new();
-    for program in programs {
-        if let Some(list) = listed(&atomos_engine::sbom::crates::list(directory, program))? {
-            lists.insert(program.to_owned(), list);
-        }
-    }
-    Ok(lists)
-}
-
-/// The list of crates at `path`: none where nothing is there -- a working
-/// copy's `cargo build` writes none, and the bill of materials then says
-/// the program's crates are not known -- and a refusal where what is there
-/// is no list a release writes.
-fn listed(path: &Path) -> Result<Option<Vec<atomos_engine::manifest::Crate>>, Error> {
-    let text = match std::fs::read_to_string(path) {
-        Ok(text) => text,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => {
-            return Err(error).with_context(|| format!("cannot read {}", path.display()));
-        }
-    };
-    atomos_engine::sbom::crates::read(&text)
-        .map(Some)
-        .with_context(|| {
-            format!(
-                "{} is no list of the crates a program is built from as a release writes one \
-                 (ci/release-flags.sh's release_crates)",
-                path.display()
-            )
-        })
-}
-
-/// Where a release puts the atomos Manual's HTML beside this program: a
-/// link, in the Debian package, to the directory it is installed in.
-const MANUAL: &str = "manual";
-
-/// The atomos Manual's HTML a machine with a desktop session carries
-/// (M12.16): looked for **beside this program**, as the programs this tool
-/// ships for the target are, where a release puts it, and an option says
-/// otherwise. Read whole before anything is built, and refused where it is
-/// not this atomos's -- where a page every app's Help opens is missing.
-pub(crate) fn shipped_manual(
-    named: Option<&PathBuf>,
-) -> Result<atomos_engine::manual::Manual, Error> {
-    let path = match named {
-        Some(named) => named.clone(),
-        None => std::env::current_exe()
-            .context("finding this program, to look for the manual beside it")?
-            .with_file_name(MANUAL),
-    };
-    atomos_engine::manual::Manual::read(&path).with_context(|| {
-        format!(
-            "cannot read the atomos Manual at {}: a release puts it beside this program; a \
-             working copy builds it with `ci/manual-diagrams.sh` and `cargo xtask manual build \
-             --into <directory>`, and --manual says where it is",
-            path.display()
-        )
-    })
-}
-
-/// Where a release puts the atomos Desktop beside this program: a link,
-/// in the Debian package, to the directory it is installed in.
-pub(crate) const DESKTOP: &str = "desktop";
-
-/// The atomos Desktop a machine with a desktop session carries (M12.1):
-/// looked for **beside this program**, where a release puts it, as the
-/// manual is, and an option says otherwise. Read whole before anything is
-/// built, and refused where it is not this atomos's -- where a program, an
-/// app's desktop entry or its settings schema is missing, or a file lies
-/// where no part of the desktop goes.
-pub(crate) fn shipped_desktop(
-    named: Option<&PathBuf>,
-) -> Result<atomos_engine::desktop::Desktop, Error> {
-    let path = match named {
-        Some(named) => named.clone(),
-        None => std::env::current_exe()
-            .context("finding this program, to look for the atomos Desktop beside it")?
-            .with_file_name(DESKTOP),
-    };
-    atomos_engine::desktop::Desktop::read(&path).with_context(|| {
-        format!(
-            "cannot read the atomos Desktop at {}: a release puts it beside this program; a \
-             working copy builds it with `cargo build --release --workspace --bins` and \
-             `. ci/release-flags.sh; release_lay \"$PWD\" target`, and --desktop says where it is",
-            path.display()
-        )
-    })
+    /// The image, then its test -- with the daemon a test lays over it, from
+    /// where atomos's programs are.
+    ATest,
 }
 
 #[cfg(test)]
 mod tests {
-    //! What this program reads and refuses itself: the init it puts inside
-    //! an image, and the commands and caches it is handed.
+    //! What this program reads and refuses itself: the commands and caches
+    //! it is handed.
 
-    use super::{built, cache_root, cache_under, said_refused, shipped_program};
+    use super::{built, cache_root, cache_under, said_refused};
     use crate::command_line::arguments::a_cache_size;
 
     /// Requirement: REQ-SEC-11 -- under the sandbox's profile, a refusal
@@ -1175,150 +914,6 @@ mod tests {
                 why: "atomos runs under the AppArmor profile atomos//sandbox".to_owned(),
             }))
             .is_some()
-        );
-    }
-
-    /// Requirement: a shipped program is checked before it goes into an
-    /// image, as `shipped_program`'s documentation says, since it would
-    /// otherwise fail at boot on another machine with no shell. Equivalence
-    /// partition: a file that is not a program at all -- a script -- is
-    /// refused, naming the file, why, and how the program is built.
-    #[test]
-    fn a_shipped_program_that_is_no_binary_is_refused_saying_how_to_build_it() {
-        let directory = tempfile::tempdir().expect("a directory");
-        let script = directory.path().join("atomos-testd");
-        std::fs::write(&script, "#!/bin/sh\necho testd\n").expect("a script");
-        let said = format!(
-            "{:#}",
-            shipped_program(Some(&script), "atomos-testd").expect_err("refused")
-        );
-        assert_eq!(
-            said,
-            format!(
-                "{} is not usable: it is not an ELF binary. It runs on the machine the image is \
-                 for -- build it with `cargo build -p atomos-testd --release`",
-                script.display()
-            )
-        );
-    }
-
-    #[test]
-    fn each_program_is_read_where_program_names_it_and_nowhere_else() {
-        // Requirement: a program of atomos's own is read where `--program`
-        // names it, and one it does not name beside this program. Technique:
-        // a different place for every program a release puts beside this
-        // one, parsed as the grammar parses them. Oracle: each program's own
-        // place, and none for one left out.
-        let every = atomos_programs::beside();
-        let (left_out, named) = every.split_last().expect("programs beside atomos");
-        let parsed: Vec<crate::command_line::arguments::ProgramAt> = named
-            .iter()
-            .map(|program| {
-                crate::command_line::arguments::a_program(&format!(
-                    "{}=/place/{}",
-                    program.name, program.name
-                ))
-                .expect("a program of the table")
-            })
-            .collect();
-        let asked = super::Where {
-            programs: super::given(&parsed).expect("each once"),
-            ..super::Where::default()
-        };
-        for program in named {
-            assert_eq!(
-                asked.program(program.name),
-                Some(&std::path::PathBuf::from(format!(
-                    "/place/{}",
-                    program.name
-                ))),
-                "{}",
-                program.name
-            );
-        }
-        assert_eq!(asked.program(left_out.name), None, "{}", left_out.name);
-    }
-
-    #[test]
-    fn a_program_the_table_does_not_have_is_refused_naming_it() {
-        // Requirement: `--program` takes the programs of the one table
-        // atomos puts beside itself, by name, and refuses any other naming
-        // it. Technique: equivalence classes -- a name of no program, a
-        // program of the desktop (no program beside atomos), the test's
-        // daemon for a command that builds what ships, no `=`, no path.
-        // Oracle: each refusal's words.
-        use crate::command_line::arguments::{a_program, a_shipped_program};
-
-        let why = a_program("atomos-nothing=/x").expect_err("no such program");
-        assert!(
-            why.starts_with(
-                "atomos-nothing is no program this command builds an image with: it takes "
-            ),
-            "{why}"
-        );
-        for program in atomos_programs::beside() {
-            assert!(why.contains(program.name), "{why}");
-        }
-        let why = a_program("atomos-files=/x").expect_err("a desktop program");
-        assert!(why.starts_with("atomos-files is no program"), "{why}");
-        assert!(a_program("atomos-testd=/x").is_ok());
-        let why = a_shipped_program("atomos-testd=/x").expect_err("a test's daemon");
-        assert!(why.starts_with("atomos-testd is no program"), "{why}");
-        assert!(!why.contains("atomos-testd,"), "{why}");
-        assert!(a_shipped_program("atomos-keyring=/x").is_ok());
-        let why = a_program("atomos-keyring").expect_err("no path");
-        assert!(
-            why.starts_with("\"atomos-keyring\" is not <name>=<path>"),
-            "{why}"
-        );
-        assert_eq!(
-            a_program("atomos-keyring=").expect_err("an empty path"),
-            "atomos-keyring= says nowhere where atomos-keyring is"
-        );
-    }
-
-    #[test]
-    fn a_program_named_twice_is_refused_naming_it_and_both_places() {
-        // Requirement: `--program` names each program once; which of two
-        // places is meant is nobody's to guess. Technique: the same program
-        // at two places, after another. Oracle: the refusal names the
-        // program and both places.
-        let parsed: Vec<crate::command_line::arguments::ProgramAt> = [
-            "atomos-keyring=/one",
-            "atomos-node=/n",
-            "atomos-keyring=/two",
-        ]
-        .into_iter()
-        .map(|text| crate::command_line::arguments::a_program(text).expect("a program"))
-        .collect();
-        let said = super::given(&parsed)
-            .map(|_| ())
-            .expect_err("twice is refused")
-            .to_string();
-        assert_eq!(
-            said,
-            "--program names atomos-keyring twice, at /one and at /two: once each"
-        );
-    }
-
-    #[test]
-    fn a_program_not_where_it_is_said_to_be_is_refused_naming_it() {
-        // Requirement: a program that is not there is refused, naming it
-        // and the option that says where it is. Technique: a path that
-        // names nothing. Oracle: the refusal's words.
-        let missing = std::path::PathBuf::from("/nonexistent/atomos-update");
-        let said = format!(
-            "{:#}",
-            super::shipped_program(Some(&missing), atomos_programs::UPDATE.name)
-                .expect_err("nothing there")
-        );
-        assert!(
-            said.starts_with(
-                "cannot read atomos-update at /nonexistent/atomos-update: a release puts it \
-                 beside this program; a working copy builds it with `cargo build -p \
-                 atomos-update --release`, and --program atomos-update=<path> says where it is"
-            ),
-            "{said}"
         );
     }
 
