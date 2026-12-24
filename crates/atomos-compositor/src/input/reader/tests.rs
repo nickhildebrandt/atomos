@@ -54,9 +54,7 @@ impl Kernel {
         Arc::new(Self {
             waiting: Mutex::new((VecDeque::new(), 0)),
             drained: Condvar::new(),
-            readable: File::from(
-                eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC).expect("an eventfd"),
-            ),
+            readable: File::from(eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd")),
             capacity,
         })
     }

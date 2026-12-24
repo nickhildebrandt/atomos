@@ -211,7 +211,7 @@ struct Doorbell(Arc<File>);
 
 impl Doorbell {
     fn new() -> Result<Self, Error> {
-        let counter = eventfd(0, EventfdFlags::NONBLOCK | EventfdFlags::CLOEXEC)
+        let counter = eventfd(0, EventfdFlags::NONBLOCK)
             .map_err(io::Error::from)
             .map_err(Error::Start)?;
         Ok(Self(Arc::new(File::from(counter))))
