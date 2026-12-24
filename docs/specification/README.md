@@ -68,6 +68,7 @@ source that owes them named in the inventory.
 | SYSCALL | The kernel's interface as atomos calls it | `REQ-SYSCALL-<n>` | [syscall.md](syscall.md) | `atomos-syscall`, `atomos-syscall-process` |
 | TEST | The test tooling | `REQ-TEST-<n>` | [test.md](test.md) | `atomos-testkit`, `atomos-testd`, `atomos-test-world`, `atomos-hardware-harness`, `atomos-qemu`, `atomos-provider-simulator`, `atomos-desktop-testkit`, `atomos-frametrace` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
+| ENV | Development environments: a person's Debian stable userland, laid by atomos's bootstrapper and run as it is ([decision 0298](../decisions/0298-development-environments.md)) | `REQ-ENV-<n>` | [environments.md](environments.md) | -- |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry and of a client's permissions | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
 | COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |
