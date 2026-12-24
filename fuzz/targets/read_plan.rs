@@ -5,7 +5,8 @@
 //! and read once at the service's start.
 //!
 //! What reads holds together, and is written again as a plan that reads
-//! back as itself; its intended state, compared with a kernel that has
+//! back as itself; its links have the order they are made in, as the
+//! program reads it; its intended state, compared with a kernel that has
 //! nothing, makes links and rules, and takes nothing away.
 
 use atomos_netlink::route::Observed;
@@ -25,6 +26,9 @@ fn exercise(data: &[u8]) {
             .as_ref(),
         Some(&plan)
     );
+    let Ok(plan) = plan.ordered() else {
+        panic!("a plan that reads has an order its links are made in");
+    };
     let wanted = intended(&plan, &Facts::default());
     assert_eq!(wanted.links.len(), plan.links.len());
     let comparison = compare(&wanted, &Observed::default(), false, &Held::new());

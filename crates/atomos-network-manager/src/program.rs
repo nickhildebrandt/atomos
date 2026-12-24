@@ -59,7 +59,7 @@ use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
-use atomos_network_plan::Plan;
+use atomos_network_plan::{OrderedPlan, Plan};
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Reply;
 use serde_json::{Map, Value};
@@ -739,8 +739,9 @@ impl Places<'static> {
     }
 }
 
-/// The plan at `path`, read; said and none where it cannot be.
-fn plan_at(path: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Plan> {
+/// The plan at `path`, read, its links in the order they are made in
+/// ([`Plan::ordered`]); said and none where it cannot be.
+fn plan_at(path: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<OrderedPlan> {
     let written = match std::fs::read(path) {
         Ok(written) => written,
         Err(error) => {
@@ -756,7 +757,8 @@ fn plan_at(path: &Path, journal: &mut dyn atomos_journal::Journal) -> Option<Pla
             return None;
         }
     };
-    match atomos_network_plan::read(&written) {
+    // Read, and its links put in the order they are made in.
+    match atomos_network_plan::read(&written).and_then(Plan::ordered) {
         Ok(plan) => Some(plan),
         Err(error) => {
             say(journal, Priority::Error, said(&error));

@@ -61,7 +61,9 @@ atomos-debian = { workspace = true }
 atomos-dns = { workspace = true }
 atomos-error = { workspace = true }
 # The graph the edges a tree's files draw go into, by their relation and
-# strength (decision 0264).
+# strength (decision 0264); and the order of a build's steps: their edges a
+# graph of the one dependency model's, its urgency carried back and its list
+# scheduled there (decisions 0022, 0159).
 atomos-graph = { workspace = true }
 # What an image needs of a machine's hardware, which the record carries and
 # the proof signs (Q-318): a leaf.

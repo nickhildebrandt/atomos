@@ -351,6 +351,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-feeds",
+ "atomos-graph",
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",
@@ -1216,6 +1217,7 @@ dependencies = [
 name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
+ "atomos-graph",
  "serde",
  "serde_json",
  "thiserror",

@@ -18,9 +18,11 @@
 //!   step that writes files, so that the configuration's word is the last:
 //!   no package can replace a file after the step that wrote it.
 //!
-//! Those are the edges of a graph, and nothing overrides one. A graph with a
-//! cycle in it is two declarations that cannot both hold, and the plan stops
-//! with every step on the cycle and why each waits for the next.
+//! Those are the edges of a graph -- the one dependency model's
+//! ([`atomos_graph`], decision 0159), each "comes after" with its reason --
+//! and nothing overrides one. A graph with a cycle in it is two declarations
+//! that cannot both hold, and the plan stops with every cycle, each by its
+//! shortest way round: every step on it and why each waits for the next.
 //!
 //! **Where that leaves a choice**, the order is chosen for what an edit costs:
 //! every step after a changed one runs again, so a step that runs a program
@@ -30,10 +32,14 @@
 //! every image gets goes before work a configuration's line asked for, which
 //! is what an operator edits; then the module's name, then the step's place
 //! in it. Static properties only, so that the order is a function of the
-//! configuration and of nothing else (§13).
+//! configuration and of nothing else (§13). The urgency is a value carried
+//! back from what waits ([`atomos_graph::Graph::carried`]) and the order
+//! the engine's list scheduling by that key ([`atomos_graph::Scheduler`],
+//! roadmap M3.109): one step at a time, the first that may start.
 
-use std::collections::{BTreeSet, VecDeque};
+use std::collections::BTreeSet;
 
+use atomos_graph::{Cyclic, Direction, Graph, Relation, Resources};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::module::ModuleId;
 
@@ -57,7 +63,7 @@ pub(crate) struct Node<'a> {
 }
 
 /// Why one step comes before another.
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
 pub(crate) enum Because {
     /// The module gave its steps in this order.
     Sequence,
@@ -93,8 +99,9 @@ impl std::fmt::Display for Because {
 /// Steps that each wait for another, which no order can satisfy.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Contradiction {
-    /// Each step on the cycle, the step it waits for, and why.
-    pub(crate) waits: Vec<(String, String, Because)>,
+    /// Each cycle by its shortest way round: each step on it, the step it
+    /// waits for, and why.
+    pub(crate) circles: Vec<Vec<(String, String, Because)>>,
 }
 
 /// Whether a step runs a program.
@@ -176,124 +183,71 @@ pub(crate) fn order(
     nodes: &[Node<'_>],
     after: &dyn Fn(ModuleId) -> BTreeSet<ModuleId>,
 ) -> Result<Vec<usize>, Contradiction> {
-    let before = edges(nodes, after);
-    let mut followers: Vec<Vec<usize>> = vec![Vec::new(); nodes.len()];
-    for (later, earlier) in before.iter().enumerate() {
-        for (earlier, _) in earlier {
-            followers[*earlier].push(later);
-        }
-    }
-    let mut waiting_for: Vec<usize> = before.iter().map(Vec::len).collect();
-
-    // Any order first, to know there is one -- and to work out, from the last
-    // step back, how urgent each is: as urgent as the most expensive step
-    // that waits for it.
-    let topological =
-        topological(&waiting_for, &followers).ok_or_else(|| contradiction(nodes, &before))?;
-    let mut urgency: Vec<u8> = nodes
-        .iter()
-        .map(|node| u8::from(!runs_a_program(node)))
-        .collect();
-    for &step in topological.iter().rev() {
-        for &follower in &followers[step] {
-            urgency[step] = urgency[step].min(urgency[follower]);
-        }
-    }
-
-    let key = |step: usize| {
+    // A step is a node by its position, and each edge "comes after" the
+    // step it waits for, for its reason.
+    let graph = Graph::of_edges(
+        0..nodes.len(),
+        edges(nodes, after)
+            .into_iter()
+            .enumerate()
+            .flat_map(|(later, before)| {
+                before.into_iter().map(move |(earlier, because)| {
+                    (later, Relation::OrderedAfter, earlier, because)
+                })
+            }),
+    );
+    // How urgent each is: as urgent as the most expensive step that waits
+    // for it.
+    let urgency = graph
+        .carried(
+            Relation::orders,
+            Direction::Dependents,
+            |step, waiting: &[&u8]| {
+                let own = u8::from(!runs_a_program(&nodes[graph[step]]));
+                waiting.iter().fold(own, |most, &&other| most.min(other))
+            },
+        )
+        .map_err(|cyclic| contradiction(nodes, &cyclic))?;
+    let key = |step: atomos_graph::Node| {
+        let node = &nodes[graph[step]];
         (
-            urgency[step],
-            nodes[step].declared,
-            nodes[step].module,
-            nodes[step].index,
-            step,
+            urgency[step.index()],
+            node.declared,
+            node.module,
+            node.index,
         )
     };
-    let mut ready: BTreeSet<_> = (0..nodes.len())
-        .filter(|&step| waiting_for[step] == 0)
-        .map(key)
-        .collect();
+    let mut list = graph.scheduler(
+        Relation::orders,
+        Direction::Dependencies,
+        key,
+        Resources::unlimited(),
+    );
     let mut out = Vec::with_capacity(nodes.len());
-    while let Some((.., step)) = ready.pop_first() {
-        out.push(step);
-        for &follower in &followers[step] {
-            waiting_for[follower] -= 1;
-            if waiting_for[follower] == 0 {
-                ready.insert(key(follower));
-            }
-        }
+    while let Some(step) = list.start() {
+        out.push(graph[step.node()]);
+        list.finish(step);
     }
     Ok(out)
 }
 
-/// An order, any order, or none when there is a cycle.
-fn topological(waiting_for: &[usize], followers: &[Vec<usize>]) -> Option<Vec<usize>> {
-    let mut waiting = waiting_for.to_vec();
-    let mut ready: VecDeque<usize> = (0..waiting.len())
-        .filter(|&step| waiting[step] == 0)
-        .collect();
-    let mut out = Vec::with_capacity(waiting.len());
-    while let Some(step) = ready.pop_front() {
-        out.push(step);
-        for &follower in &followers[step] {
-            waiting[follower] -= 1;
-            if waiting[follower] == 0 {
-                ready.push_back(follower);
-            }
-        }
-    }
-    (out.len() == waiting.len()).then_some(out)
-}
-
-/// The steps on a cycle, each with the step it waits for and why.
-///
-/// Not every step that cannot be placed: one that waits only because it comes
-/// after a cycle is not part of it, and naming it sends somebody looking in
-/// the wrong place. So what could be placed is taken away until nothing more
-/// can, and a walk back along what the rest wait for finds the cycle.
-fn contradiction(nodes: &[Node<'_>], before: &[Vec<(usize, Because)>]) -> Contradiction {
-    let mut stuck: BTreeSet<usize> = (0..nodes.len()).collect();
-    loop {
-        let placeable: Vec<usize> = stuck
-            .iter()
-            .copied()
-            .filter(|&step| {
-                before[step]
-                    .iter()
-                    .all(|(earlier, _)| !stuck.contains(earlier))
-            })
-            .collect();
-        if placeable.is_empty() {
-            break;
-        }
-        for step in placeable {
-            stuck.remove(&step);
-        }
-    }
-
+/// Every cycle, each by its shortest way round: the steps on it, each with
+/// the step it waits for and why -- and not the steps that only wait for a
+/// cycle, which would send somebody looking in the wrong place.
+fn contradiction(nodes: &[Node<'_>], cyclic: &Cyclic<'_, usize, Because>) -> Contradiction {
     let name = |step: usize| format!("{:?} ({})", nodes[step].summary, nodes[step].module);
-    // Every step still stuck waits for another that is, so the walk always
-    // goes on until it comes back to a step it passed.
-    let mut passed: Vec<usize> = Vec::new();
-    let mut waits = Vec::new();
-    let mut step = stuck.first().copied().unwrap_or_default();
-    while !passed.contains(&step) {
-        passed.push(step);
-        let (earlier, because) = before[step]
-            .iter()
-            .find(|(earlier, _)| stuck.contains(earlier))
-            .cloned()
-            .unwrap_or((step, Because::Sequence));
-        waits.push((name(step), name(earlier), because));
-        step = earlier;
-    }
-    // From where it closed: what came before that was only the way in.
-    let start = passed
-        .iter()
-        .position(|&passed| passed == step)
-        .unwrap_or_default();
     Contradiction {
-        waits: waits.split_off(start),
+        circles: cyclic
+            .cycles
+            .iter()
+            .map(|cycle| {
+                cycle
+                    .path
+                    .iter()
+                    .map(|wait| (name(*wait.from), name(*wait.to), wait.reason.clone()))
+                    .collect()
+            })
+            .collect(),
     }
 }
 
@@ -492,26 +446,68 @@ mod tests {
                 _ => BTreeSet::new(),
             }
         };
-        let circle = order(&nodes, &after).expect_err("a circle");
-        let on_it: BTreeSet<&str> = circle
-            .waits
-            .iter()
-            .map(|(step, ..)| step.as_str())
-            .collect();
+        let contradiction = order(&nodes, &after).expect_err("a circle");
+        let [circle] = &contradiction.circles[..] else {
+            panic!("one circle: {contradiction:?}");
+        };
+        let on_it: BTreeSet<&str> = circle.iter().map(|(step, ..)| step.as_str()).collect();
         assert_eq!(on_it, ["\"a\" (a)", "\"b\" (b)"].into_iter().collect());
-        assert!(
-            circle
-                .waits
-                .iter()
-                .any(|(.., because)| *because == Because::After),
-            "{circle:?}"
+        assert_eq!(
+            circle,
+            &[
+                (
+                    "\"a\" (a)".to_owned(),
+                    "\"b\" (b)".to_owned(),
+                    Because::After
+                ),
+                (
+                    "\"b\" (b)".to_owned(),
+                    "\"a\" (a)".to_owned(),
+                    Because::Reads("/etc/y".to_owned())
+                ),
+            ],
+            "the shortest way round, from the first step on it"
         );
-        assert!(
-            circle
-                .waits
-                .iter()
-                .any(|(.., because)| matches!(because, Because::Reads(place) if place == "/etc/y")),
-            "{circle:?}"
+    }
+
+    #[test]
+    fn every_circle_is_named_however_many_there_are() {
+        // b reads what a writes, and a's module comes after b's; c's and d's
+        // modules each come after the other's: two circles, each named,
+        // neither passed over.
+        let (x, y, c, d) = (
+            these(&[Place::path("etc/x")]),
+            these(&[Place::path("etc/y")]),
+            these(&[Place::path("etc/c")]),
+            these(&[Place::path("etc/d")]),
+        );
+        let nothing = Places::nothing();
+        let nodes = [
+            node("a", 0, &nothing, &x),
+            node("b", 0, &x, &y),
+            node("c", 0, &nothing, &c),
+            node("d", 0, &nothing, &d),
+        ];
+        let after = |module: ModuleId| -> BTreeSet<ModuleId> {
+            match module.word() {
+                "a" => [ModuleId::new("b")].into_iter().collect(),
+                "c" => [ModuleId::new("d")].into_iter().collect(),
+                "d" => [ModuleId::new("c")].into_iter().collect(),
+                _ => BTreeSet::new(),
+            }
+        };
+        let contradiction = order(&nodes, &after).expect_err("two circles");
+        let named: Vec<Vec<&str>> = contradiction
+            .circles
+            .iter()
+            .map(|circle| circle.iter().map(|(step, ..)| step.as_str()).collect())
+            .collect();
+        assert_eq!(
+            named,
+            [
+                vec!["\"a\" (a)", "\"b\" (b)"],
+                vec!["\"c\" (c)", "\"d\" (d)"]
+            ]
         );
     }
 
@@ -691,12 +687,15 @@ mod tests {
                         };
                         prop_assert_eq!(identity(&given, &again), identity(&nodes, &order));
                     }
-                    Err(circle) => {
-                        // A circle that closes, made of real edges.
-                        prop_assert!(!circle.waits.is_empty());
-                        for (at, (_, earlier, _)) in circle.waits.iter().enumerate() {
-                            let next = &circle.waits[(at + 1) % circle.waits.len()].0;
-                            prop_assert_eq!(earlier, next);
+                    Err(contradiction) => {
+                        // Circles that close, made of real edges.
+                        prop_assert!(!contradiction.circles.is_empty());
+                        for circle in &contradiction.circles {
+                            prop_assert!(!circle.is_empty());
+                            for (at, (_, earlier, _)) in circle.iter().enumerate() {
+                                let next = &circle[(at + 1) % circle.len()].0;
+                                prop_assert_eq!(earlier, next);
+                            }
                         }
                     }
                 }

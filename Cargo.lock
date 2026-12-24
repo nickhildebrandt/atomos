@@ -675,6 +675,7 @@ dependencies = [
  "atomos-dns",
  "atomos-error",
  "atomos-feeds",
+ "atomos-graph",
  "atomos-hardware",
  "atomos-image",
  "atomos-ingress",
@@ -1950,6 +1951,7 @@ name = "atomos-network-plan"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-graph",
  "atomos-testkit",
  "proptest",
  "serde",

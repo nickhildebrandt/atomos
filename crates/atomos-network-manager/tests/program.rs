@@ -809,6 +809,88 @@ fn a_plan_that_cannot_be_read_ends_the_service() {
         ),
         "{journal}"
     );
+    // Two VLAN devices each on the other: refused with every link of the
+    // cycle named, none of it made.
+    let mut plan = gateway().into_plan();
+    for (vlan, parent, id) in [("one", "two", 1), ("two", "one", 2)] {
+        plan.links.push(atomos_network_plan::Link {
+            name: name(vlan),
+            kind: atomos_network_plan::LinkKind::Vlan {
+                parent: name(parent),
+                id: atomos_network_plan::VlanId::try_from(id).expect("an id"),
+            },
+            master: None,
+        });
+    }
+    std::fs::write(&path, plan.json()).expect("a plan");
+    let mut journal = Vec::new();
+    assert_eq!(
+        serve(
+            places,
+            (&mut Told::default(), &mut keeping),
+            Vec::new(),
+            &mut journal,
+            Some(1)
+        ),
+        1
+    );
+    assert_eq!(
+        String::from_utf8(journal).expect("words"),
+        "<3>atomos-network-manager: the network plan's links go round: one is on two, two is on \
+         one. The kernel makes no such link\n"
+    );
+}
+
+#[test]
+fn a_plan_written_the_wrong_way_up_is_served_in_the_order_its_links_are_made_in() {
+    // Every member and VLAN device written before the bond, bridge or card
+    // it is in or on: the service reads it, puts it in order -- the only
+    // plan its transactions take -- and goes on to its model, which this
+    // test lets it draw no lineage for, so that it ends there and nowhere
+    // before.
+    let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+    let path = directory.path().join("network-plan.json");
+    let mut written = gateway().into_plan();
+    written.links.reverse();
+    assert!(
+        written
+            .links
+            .iter()
+            .position(|link| link.name == name("lan"))
+            > written
+                .links
+                .iter()
+                .position(|link| link.master == Some(name("lan"))),
+        "the plan is written a member before its bond"
+    );
+    std::fs::write(&path, written.json()).expect("the plan");
+    let places = Places {
+        plan: &path,
+        container: &directory.path().join("container"),
+        udev_queue: &directory.path().join("queue"),
+        socket: &directory.path().join("socket"),
+        passwd: &directory.path().join("passwd"),
+    };
+    let mut journal = Vec::new();
+    let mut keeping = Keeping {
+        unrandom: true,
+        ..Keeping::default()
+    };
+    assert_eq!(
+        serve(
+            places,
+            (&mut Told::default(), &mut keeping),
+            Vec::new(),
+            &mut journal,
+            Some(1)
+        ),
+        1
+    );
+    assert_eq!(
+        String::from_utf8(journal).expect("words"),
+        "<3>atomos-network-manager: no lineage can be drawn for the model: Function not \
+         implemented (os error 38)\n"
+    );
 }
 
 #[test]

@@ -228,7 +228,21 @@ fn accounts_that_join_each_other_s_groups_are_refused() {
     let source = "users:\n  - name: app\n    service: true\n    groups: [web]\n  \
                   - name: web\n    service: true\n    groups: [app]\n";
     let c = expect_contradiction(source);
-    assert!(c.problem.contains("leads back to its own"), "{}", c.problem);
+    assert!(c.problem.contains("back to its own"), "{}", c.problem);
+    // Every account on the circle is named, each where it joins the next.
+    assert!(
+        c.problem
+            .ends_with("app joins the group web, web joins the group app"),
+        "{}",
+        c.problem
+    );
+    assert_eq!(c.primary.note, "app joins web's group");
+    let related: Vec<&str> = c
+        .related
+        .iter()
+        .map(|anchor| anchor.note.as_str())
+        .collect();
+    assert_eq!(related, ["web joins app's group"]);
     accepts(&source.replace("    groups: [app]\n", ""));
     // Two ways to one group is no circle.
     accepts(

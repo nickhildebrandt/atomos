@@ -270,12 +270,83 @@ impl<N: Ord + Clone + fmt::Debug + fmt::Display, E: Ord> Builder<N, E> {
             }
         }
 
+        Ok(Graph::assembled(nodes, needed, kept))
+    }
+}
+
+impl<N: Ord, E: Ord> Graph<N, E> {
+    /// A graph of the `nodes` and every node an edge names, and the
+    /// `edges`, in any order: no edge to a node not given, and no group
+    /// declared, so nothing in it to refuse -- a node with members
+    /// ([`Relation::HasMember`]) is a group that needs all of them, the
+    /// count no edge could get wrong. The same edge given twice is one
+    /// edge, its reason the first in their order, as [`Builder::build`]
+    /// keeps it.
+    #[must_use]
+    pub fn of_edges(
+        nodes: impl IntoIterator<Item = N>,
+        edges: impl IntoIterator<Item = (N, Relation, N, E)>,
+    ) -> Self {
+        let mut edges: Vec<(N, Relation, N, E)> = edges.into_iter().collect();
+        edges.sort();
+        let mut named: Vec<N> = nodes.into_iter().collect();
+        let mut kept: Vec<(usize, Relation, usize, E)> = Vec::with_capacity(edges.len());
+        // Each edge's ends among the nodes, by their place in `named`
+        // first: their ranks are known once every node is.
+        for (from, relation, to, reason) in edges {
+            named.push(from);
+            named.push(to);
+            kept.push((named.len() - 2, relation, named.len() - 1, reason));
+        }
+        let mut sorted: Vec<(usize, &N)> = named.iter().enumerate().collect();
+        sorted.sort_by(|left, right| left.1.cmp(right.1));
+        // Each place's rank: how many distinct nodes sort below its node.
+        let mut rank = vec![0; named.len()];
+        let mut distinct = 0;
+        for (at, &(place, node)) in sorted.iter().enumerate() {
+            if at > 0 && sorted[at - 1].1 != node {
+                distinct += 1;
+            }
+            rank[place] = distinct;
+        }
+        let mut kept: Vec<(Edge, E)> = kept
+            .into_iter()
+            .map(|(from, relation, to, reason)| {
+                (
+                    Edge {
+                        from: rank[from],
+                        to: rank[to],
+                        relation,
+                    },
+                    reason,
+                )
+            })
+            .collect();
+        kept.sort();
+        kept.dedup_by(|later, earlier| later.0 == earlier.0);
+        named.sort();
+        named.dedup();
+        let mut needed = vec![0; named.len()];
+        for (edge, _) in &kept {
+            if edge.relation == Relation::HasMember {
+                needed[edge.from] += 1;
+            }
+        }
+        Self::assembled(named, needed, kept)
+    }
+}
+
+impl<N, E> Graph<N, E> {
+    /// The graph of `nodes` in their own order, what each `needed` of its
+    /// members, and the `kept` edges, sorted and one for each start, end
+    /// and relation: both directions of adjacency worked out.
+    fn assembled(nodes: Vec<N>, needed: Vec<usize>, kept: Vec<(Edge, E)>) -> Self {
         let (edges, reasons): (Vec<Edge>, Vec<E>) = kept.into_iter().unzip();
         let outgoing = offsets(nodes.len(), edges.iter().map(|edge| edge.from));
         let mut incoming: Vec<usize> = (0..edges.len()).collect();
         incoming.sort_by_key(|&at| (edges[at].to, edges[at].from, edges[at].relation, at));
         let incoming_offsets = offsets(nodes.len(), incoming.iter().map(|&at| edges[at].to));
-        Ok(Graph {
+        Graph {
             nodes,
             needed,
             edges,
@@ -283,7 +354,7 @@ impl<N: Ord + Clone + fmt::Debug + fmt::Display, E: Ord> Builder<N, E> {
             outgoing,
             incoming,
             incoming_offsets,
-        })
+        }
     }
 }
 
@@ -609,6 +680,34 @@ mod tests {
             .build()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(graph.needed(Node(0)), Some(1));
+    }
+
+    #[test]
+    fn a_graph_of_plain_edges_ranks_their_ends_and_needs_all_members_of_a_group() {
+        let graph = Graph::of_edges(
+            ["c"],
+            [
+                ("g", Relation::HasMember, "b", ""),
+                ("c", Relation::OrderedAfter, "a", "second"),
+                ("g", Relation::HasMember, "a", "first"),
+                ("c", Relation::OrderedAfter, "a", "first"),
+            ],
+        );
+        let names: Vec<&str> = graph.nodes().map(|node| graph[node]).collect();
+        assert_eq!(names, ["a", "b", "c", "g"]);
+        assert_eq!(graph.needed(Node(3)), Some(2), "g needs both its members");
+        assert_eq!(graph.needed(Node(2)), None, "c has no member");
+        let steps: Vec<String> = (0..graph.edge_count())
+            .map(|at| graph.step(at).to_string())
+            .collect();
+        assert_eq!(
+            steps,
+            [
+                "c comes after a (first)",
+                "g has the member a (first)",
+                "g has the member b"
+            ]
+        );
     }
 
     #[test]

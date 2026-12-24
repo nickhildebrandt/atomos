@@ -245,12 +245,13 @@ fn a_served_lease_out_of_its_network_or_past_the_most_is_refused() {
     );
     // The most a network holds: the next one refused, counted within one
     // call too, and one held already never.
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     for address in &mut plan.addresses {
         if address.link == name("lan") {
             address.local = prefix("10.0.0.1/16");
         }
     }
+    let plan = plan.ordered().expect("an order");
     let mut transactions = Transactions::new(plan, false, Layers::default());
     let many = (1..=u32::try_from(SERVED).expect("small"))
         .map(|index| served(Ipv4Addr::from(0x0a00_0000 + index), WALL + 600))
@@ -932,7 +933,7 @@ fn a_transaction_whose_kernel_cannot_be_read_stays_open_until_it_can() {
     assert_eq!(advanced.answered, [(1, bench.model.generation)]);
     assert!(bench.transactions.adopted());
     assert!(!bench.transactions.contained());
-    assert_eq!(bench.transactions.plan(), &gateway());
+    assert_eq!(bench.transactions.plan(), &gateway().into_plan());
 }
 
 // Invariant S, by property: random calls, a firewall's writer that reads

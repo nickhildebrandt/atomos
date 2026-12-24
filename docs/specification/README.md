@@ -1016,6 +1016,7 @@ at the rates that measurement assumes.
 | crates/atomos-graph/src/lib.rs | major | [0159](../decisions/0159-the-dependency-model-s-engine.md) | the crate's surface |
 | crates/atomos-graph/src/order.rs | major | [0159](../decisions/0159-the-dependency-model-s-engine.md) | levels and every cycle; a fault refuses or misorders a plan, visibly |
 | crates/atomos-graph/src/relation.rs | major | [0159](../decisions/0159-the-dependency-model-s-engine.md) | the relations and their algebra |
+| crates/atomos-graph/src/schedule.rs | major | [0159](../decisions/0159-the-dependency-model-s-engine.md); M3.109 | which node starts next by a priority under resources, and a schedule with its lower bounds; a fault misorders or delays a plan, visibly, and a node that cannot fit is refused before anything starts |
 | crates/atomos-graph/src/structure.rs | major | [0159](../decisions/0159-the-dependency-model-s-engine.md); [0084](../decisions/0084-the-continuity-model.md) | k-of-n structure functions and minimal cut sets for availability; a fault misstates a survival analysis |
 | crates/atomos-graphics/ | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | the one place atomos talks to Mesa; a fault is a black or wrong frame, visible |
 | crates/atomos-graphics/src/age.rs | major | [0113](../decisions/0113-the-graphics-exception-crate.md) | a back buffer's age; a fault redraws too little, visibly |

@@ -120,6 +120,19 @@ pub enum Error {
         problem: String,
     },
 
+    /// The configuration contradicts itself: declarations each valid that
+    /// disagree, which `validate` refuses before any build (the catalogue's
+    /// `contradiction`) -- met by a module only when it was handed a
+    /// configuration no check refused. Not the module's to mend, but the
+    /// configuration's.
+    #[error("{module}: the configuration contradicts itself: {problem}")]
+    Contradiction {
+        /// Which module.
+        module: ModuleId,
+        /// The declarations that disagree, and how.
+        problem: String,
+    },
+
     /// Something the configuration referred to could not be read.
     ///
     /// The check step resolves every path a configuration names, so this is

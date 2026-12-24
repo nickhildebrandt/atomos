@@ -42,7 +42,7 @@ use atomos_network_manager::scope::{ANYONE, Scope, Scopes};
 use atomos_network_manager::server::Server;
 use atomos_network_plan::{
     Address, Addressing, BondMode, Family, InterfaceName, Link, LinkKind, MacvlanMode, Network,
-    Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
+    OrderedPlan, Place, Plan, Prefix, Route, Rule, SecretReference, VlanId, WayOut, read,
 };
 use atomos_syscall::event::PollFd;
 use atomos_varlink::message::Call;
@@ -653,11 +653,12 @@ fn links() -> Vec<Link> {
     ]
 }
 
-/// A gateway: two cards in a bond carrying the LAN and a VLAN on it, an
-/// uplink that learns its address with a macvlan beside it, a bridge with
-/// a port, a dummy, and a `WireGuard` link; addresses of both families, a
-/// route by a router on the LAN, one by the tunnel, and a rule.
-pub(crate) fn gateway() -> Plan {
+/// A gateway, as the program reads it: two cards in a bond carrying the LAN
+/// and a VLAN on it, an uplink that learns its address with a macvlan
+/// beside it, a bridge with a port, a dummy, and a `WireGuard` link;
+/// addresses of both families, a route by a router on the LAN, one by the
+/// tunnel, and a rule.
+pub(crate) fn gateway() -> OrderedPlan {
     let mut uplink = network("uplink", Addressing::Learnt);
     uplink.way_out = Some(WayOut {
         place: Some(Place {
@@ -729,8 +730,11 @@ pub(crate) fn gateway() -> Plan {
         }],
         ..Plan::default()
     };
-    // The plan holds together: the reader takes it.
-    read(plan.json().as_bytes()).expect("a plan that holds together")
+    // The plan holds together: the reader takes it, and the program puts
+    // its links in the order they are made in -- the only plan it acts on.
+    read(plan.json().as_bytes())
+        .and_then(Plan::ordered)
+        .expect("a plan that holds together")
 }
 
 /// The lease the gateway's uplink holds.

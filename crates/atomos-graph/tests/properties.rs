@@ -278,6 +278,38 @@ proptest! {
     }
 
     #[test]
+    fn a_graph_of_plain_edges_is_the_one_the_builder_makes_of_its_nodes_and_their_ends(
+        (given, other) in given_twice()
+    ) {
+        // Every end a node, and a node with members a group that needs
+        // every one of them.
+        let (nodes, _, edges) = &given;
+        let every: Vec<u8> = nodes
+            .iter()
+            .copied()
+            .chain(edges.iter().flat_map(|&(from, _, to, _)| [from, to]))
+            .collect();
+        let mut members: Vec<(u8, u8)> = edges
+            .iter()
+            .filter(|&&(_, relation, _, _)| relation == Relation::HasMember)
+            .map(|&(group, _, member, _)| (group, member))
+            .collect();
+        members.sort_unstable();
+        members.dedup();
+        let mut groups: Vec<(u8, usize)> = Vec::new();
+        for (group, _) in members {
+            match groups.last_mut() {
+                Some((last, count)) if *last == group => *count += 1,
+                _ => groups.push((group, 1)),
+            }
+        }
+        let built = made(&(every, groups, edges.clone()));
+        prop_assert_eq!(format!("{:?}", Graph::of_edges(nodes.clone(), edges.clone())), built.clone());
+        let (nodes, _, edges) = other;
+        prop_assert_eq!(format!("{:?}", Graph::of_edges(nodes, edges)), built);
+    }
+
+    #[test]
     fn an_order_has_each_node_one_level_after_its_last_dependency(plain in plain()) {
         let graph = plain.graph();
         let levels = plain.levels();

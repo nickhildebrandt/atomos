@@ -69,7 +69,7 @@ pub use ssh::{GENERATE, Ssh, SshUser};
 pub use system::Sleep;
 pub(crate) use users::SECURITY_KEY;
 pub use users::SHORTEST_RSA;
-pub use users::{HOMES, NOLOGIN, User, home_of};
+pub use users::{Circles, HOMES, NOLOGIN, User, home_of, in_order};
 pub use vault_ref::VaultRef;
 
 /// A complete system description: one machine, as everything after the
