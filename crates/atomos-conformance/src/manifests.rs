@@ -45,7 +45,8 @@ const SECTIONS: [&str; 10] = [
     "lints",
 ];
 
-/// The TOML document at `path` of `tree`, read for `rule`.
+/// The TOML document at `path` of `tree`, read for the rule whose id is
+/// `rule`.
 ///
 /// # Errors
 ///
@@ -263,8 +264,8 @@ pub(crate) fn members(
 // §5: the table of crates.
 // ---------------------------------------------------------------------
 
-/// §5's paragraph.
-const TABLE: &str = "§5";
+/// The id of the rule of §5's table (decision 0279).
+const TABLE: &str = "C-CRATES-1";
 
 /// §5: every member has its row, every row names a member once, every
 /// crate under `crates/` is a member.
@@ -384,7 +385,8 @@ const LISTED: (&str, &str) = (
 
 /// §5's rule.
 pub(crate) const CRATE_TABLE: Rule = Rule {
-    paragraph: TABLE,
+    id: TABLE,
+    paragraph: "§5",
     holds: "the table of §5 and the workspace's members are one list: a row a member, every crate under crates/ a member",
     // A table matched to the tree (measurement 0182).
     class: Class::Positive,
@@ -559,8 +561,8 @@ pub(crate) const CRATE_TABLE: Rule = Rule {
 // workspace's versions.
 // ---------------------------------------------------------------------
 
-/// §5d rule 1's paragraph.
-const ONCE: &str = "§5d.1";
+/// The id of the rule of §5d rule 1 (decision 0279).
+const ONCE: &str = "C-DEPS-2";
 
 /// The workspace's lock.
 const LOCK: &str = "Cargo.lock";
@@ -735,7 +737,8 @@ const FUZZ_MANIFEST: (&str, &str) = (FUZZ, "[package]\nname = \"atomos-fuzz\"\n"
 
 /// §5d rule 1's rule.
 pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
-    paragraph: ONCE,
+    id: ONCE,
+    paragraph: "§5d.1",
     holds: "every dependency versioned once, in the root manifest, and the fuzz targets' lock at the workspace's versions",
     class: Class::Positive,
     set: Set::Deps,
@@ -833,8 +836,8 @@ pub(crate) const WORKSPACE_VERSIONS: Rule = Rule {
 // §5d rule 2: a member manifest's shape.
 // ---------------------------------------------------------------------
 
-/// §5d rule 2's paragraph.
-const SHAPE: &str = "§5d.2";
+/// The id of the rule of §5d rule 2 (decision 0279).
+const SHAPE: &str = "C-MANIFEST-1";
 
 /// The headers of a TOML text, each as it is written between its
 /// brackets -- `package`, `[bin]` for `[[bin]]` -- with its line.
@@ -1029,7 +1032,8 @@ const SENTENCE: (&str, &str) = (
 
 /// §5d rule 2's rule.
 pub(crate) const MANIFEST_SHAPE: Rule = Rule {
-    paragraph: SHAPE,
+    id: SHAPE,
+    paragraph: "§5d.2",
     holds: "a member manifest has its sections in one order, inherits publish, says its row's sentence, lists its dependencies by name, and a program an image carries or a command line installed depends on atomos-version",
     class: Class::Positive,
     set: Set::Deps,
@@ -1168,8 +1172,8 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
 // §4: every direct dependency with its decision.
 // ---------------------------------------------------------------------
 
-/// §4's paragraph.
-const RECORDED: &str = "§4";
+/// The id of the rule of §4's records (decision 0279).
+const RECORDED: &str = "C-DEPS-1";
 
 /// The decisions' directory.
 const DECISIONS: &str = "docs/decisions/";
@@ -1383,7 +1387,8 @@ const DECIDED: (&str, &str) = ("docs/decisions/0001-syn.md", "# syn, the parser\
 
 /// §4's rule.
 pub(crate) const DEPENDENCY_RECORDS: Rule = Rule {
-    paragraph: RECORDED,
+    id: RECORDED,
+    paragraph: "§4",
     holds: "every direct dependency of a member or of the fuzz targets has a paragraph in docs/decisions/",
     class: Class::Positive,
     set: Set::Deps,
@@ -1508,7 +1513,7 @@ mod tests {
             let mut tree: Tree = rule.passers[0].tree();
             tree.insert("crates/atomos-broken/Cargo.toml", "[package\n");
             let found = (rule.check)(&tree);
-            assert_eq!(found, Vec::new(), "{}", rule.paragraph);
+            assert_eq!(found, Vec::new(), "{}", rule.id);
         }
     }
 
@@ -1587,233 +1592,249 @@ mod tests {
         assert!(names("my syn and synapse", "syn"));
     }
 
-    /// What each breaker must be found for, by the rule's paragraph and
-    /// the breaker's name: where `ci/legacy.sh` had a breaker of the same
+    /// What each breaker must be found for, by the rule's id and the
+    /// breaker's name: where `ci/legacy.sh` had a breaker of the same
     /// tree, the words its BREAKERS row expected, so that the port finds
     /// what the script found (decision 0200's differential).
     const EXPECTED: &[(&str, &str, &str)] = &[
         (
-            "§5",
+            "C-CRATES-1",
             "a member without its row",
             "atomos-beta, a member of the workspace (crates/atomos-beta), has no row in the table of §5",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a row of no member",
             "the table of §5 has a row for atomos-gamma, which is no member of the workspace",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a member's row twice",
             "the table of §5 has 2 rows for atomos-alpha",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a crate under crates/ that is no member",
             "crates/atomos-gamma holds a crate that is no member of the workspace",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a member renamed in its manifest",
             "atomos-beta-renamed, a member of the workspace (crates/atomos-beta), has no row in the table of §5",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a line of the table in another shape",
             "a line of the table of §5 is no row of the form",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a member that holds no manifest",
             "the workspace names the member crates/atomos-beta, which holds no Cargo.toml",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "the table moved out of §5",
             "CONTRIBUTING.md has no §5, whose table lists every crate",
         ),
-        ("§5", "no book at all", "CONTRIBUTING.md is not there"),
         (
-            "§5",
+            "C-CRATES-1",
+            "no book at all",
+            "CONTRIBUTING.md is not there",
+        ),
+        (
+            "C-CRATES-1",
             "a root manifest that is no TOML",
             "Cargo.toml is no TOML",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a member's manifest that names no package",
             "crates/atomos-beta/Cargo.toml names no package",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a member's manifest that is no TOML",
             "crates/atomos-beta/Cargo.toml is no TOML",
         ),
         (
-            "§5",
+            "C-CRATES-1",
             "a pattern of members that names no directory",
             "the workspace names the member tools/*, which holds no Cargo.toml",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "an edge the table does not permit, renamed by the workspace",
             "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "an edge of a build script the table does not permit",
             "atomos-gettext depends on atomos-textdomain, which §5 does not permit (a build \
              dependency)",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "an edge declared for a target alone, which the shell's parser let through (D6)",
             "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "an edge renamed in the crate's own manifest, which the shell's parser let through \
              (D6)",
             "atomos-gettext depends on atomos-textdomain, which §5 does not permit",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "the harness and the revision linked by a build",
             "atomos-a depends on atomos-testkit, which §5 does not permit",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "a member that is no row, a row that is no member, a row twice and a line that is no \
              row",
             "names atomos-gone, which is no member of the workspace",
         ),
         (
-            "§5 direction",
+            "C-CRATES-2",
             "the table moved away",
             "is not in the index, so nothing says which way the crates may depend",
         ),
         (
-            "§5d.1",
+            "C-DEPS-2",
             "a member's dependency with a version of its own",
             "[dependencies] syn is written \"2\", not { workspace = true }",
         ),
         (
-            "§5d.1",
+            "C-DEPS-2",
             "a dependency inherited with a path of its own",
             "[dev-dependencies] syn inherits from the workspace and names its own source as well",
         ),
         (
-            "§5d.1",
+            "C-DEPS-2",
             "the fuzz lock a compatible version behind",
             "fuzz/Cargo.lock resolves syn 2.0.0, and the workspace's lock 2.0.1",
         ),
         (
-            "§5d.1",
+            "C-DEPS-2",
             "no fuzz manifest to read",
             "fuzz/Cargo.toml is not there",
         ),
         (
-            "§5d.1",
+            "C-DEPS-2",
             "no fuzz lock beside the fuzz manifest",
             "fuzz/Cargo.lock is missing",
         ),
-        ("§5d.1", "a lock that is no TOML", "Cargo.lock is no TOML"),
         (
-            "§5d.2",
+            "C-DEPS-2",
+            "a lock that is no TOML",
+            "Cargo.lock is no TOML",
+        ),
+        (
+            "C-MANIFEST-1",
             "a description that is not the table's sentence",
             "the description \"Another\" is not the sentence of the table of §5, \"One\"",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "no description where the table has a sentence",
             "the description \"\" is not the sentence of the table of §5, \"One\"",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "publish not inherited",
             "publish is not inherited from [workspace.package]",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "dependencies out of order",
             "[dependencies] lists alpha after beta, out of order",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "a section §5d rule 2 does not name",
             "[badges] is not one of the sections §5d rule 2 names",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "the Debian package's section in another crate",
             "[package.metadata.deb] is the Debian package, and that is atomos-cli alone",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "a program an image carries without atomos-version",
             "atomos-a builds a program an image carries or a command line installed, and does not depend on atomos-version",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "a command line installed without atomos-version",
             "atomos-a builds a program an image carries or a command line installed, and does not depend on atomos-version",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "the program's facts after its dependencies",
             "[package.metadata.atomos] comes after [dependencies]",
         ),
         (
-            "§5d.2",
+            "C-MANIFEST-1",
             "sections out of order",
             "[dependencies] comes after [lints]",
         ),
         (
-            "§4",
+            "C-DEPS-1",
             "a dependency no decision names",
             "atomos-a depends on \"quote\" with no entry in docs/decisions/",
         ),
         (
-            "§4",
+            "C-DEPS-1",
             "a target's dependency no decision names",
             "atomos-a depends on \"quote\"",
         ),
         (
-            "§4",
+            "C-DEPS-1",
             "a dependency the workspace renames, whose package no decision names",
             "atomos-a depends on \"quote\"",
         ),
         (
-            "§4",
+            "C-DEPS-1",
             "a dependency renamed in the fuzz targets' manifest, whose package no decision names",
             "atomos-fuzz depends on \"quote\"",
         ),
         (
-            "§4",
+            "C-DEPS-1",
             "a name only as part of another word",
             "atomos-a depends on \"syn\"",
         ),
         (
-            "§4",
+            "C-DEPS-1",
             "a fuzz target's dependency no decision names",
             "atomos-fuzz depends on \"libfuzzer-sys\"",
         ),
-        ("§4", "no decisions to read", "docs/decisions/ is not there"),
         (
-            "§11",
+            "C-DEPS-1",
+            "no decisions to read",
+            "docs/decisions/ is not there",
+        ),
+        (
+            "C-LICENCE-1",
             "an exception unfenced",
             "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
         ),
         (
-            "§11",
+            "C-LICENCE-1",
             "an exception fenced with no wrapper",
             "deny.toml: mdbook-core is excepted from the licence policy and not fenced in",
         ),
         (
-            "§11",
+            "C-LICENCE-1",
             "a shipped crate as a wrapper",
             "deny.toml: mdbook-core may be reached through atomos-cli, which is neither atomos-manual-build nor excepted itself",
         ),
-        ("§11", "no configuration to read", "deny.toml is not there"),
+        (
+            "C-LICENCE-1",
+            "no configuration to read",
+            "deny.toml is not there",
+        ),
         // C-CRYPTO-1 and C-CRYPTO-2, the two fences ci/cryptography.py
         // held before them: each breaker by what its finding says.
         (
@@ -1983,14 +2004,9 @@ mod tests {
             for breaker in rule.breakers {
                 let expected = EXPECTED
                     .iter()
-                    .find(|(paragraph, name, _)| {
-                        *paragraph == rule.paragraph && *name == breaker.name
-                    })
+                    .find(|(id, name, _)| *id == rule.id && *name == breaker.name)
                     .unwrap_or_else(|| {
-                        panic!(
-                            "{}: '{}' has no expected finding",
-                            rule.paragraph, breaker.name
-                        )
+                        panic!("{}: '{}' has no expected finding", rule.id, breaker.name)
                     });
                 let found = (rule.check)(&breaker.tree());
                 assert!(
@@ -1998,7 +2014,7 @@ mod tests {
                         .iter()
                         .any(|finding| finding.message.contains(expected.2)),
                     "{}: '{}' is not found for '{}': {found:?}",
-                    rule.paragraph,
+                    rule.id,
                     breaker.name,
                     expected.2
                 );

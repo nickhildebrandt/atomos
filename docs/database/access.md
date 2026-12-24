@@ -609,7 +609,7 @@ The rules' checks are the design standard's
 catalogue test (M0.70) and the plan test (M0.71), with `atomos-db`'s own
 tests and the claims of stage 3. Until each exists, its rules bind review.
 The docs stage holds the form of this page as it holds the design
-standard's (the rule §12g of `atomos-conformance`, the docs stage's
+standard's (the rule C-DATABASE-1 of `atomos-conformance`, the docs stage's
 `docs/rules` job).
 
 **A real PostgreSQL in stage 2.** The rules checked `test` ask a

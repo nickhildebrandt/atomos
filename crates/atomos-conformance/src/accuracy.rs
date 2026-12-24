@@ -49,8 +49,8 @@ use syn::visit::{self, Visit};
 use crate::syntax::{self, is_rust, is_test, place};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}7 accuracy statement";
+/// The id of the rule (decision 0279).
+const ID: &str = "C-ACCURACY-1";
 
 /// The list of the crates and types held, from the repository's root.
 const LIST: &str = "ci/accuracy.tsv";
@@ -373,7 +373,7 @@ fn listed(tree: &Tree) -> Result<(BTreeMap<String, Row>, Vec<Finding>), Finding>
         path: LIST.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let bytes = tree.file(LIST).ok_or_else(|| {
@@ -440,7 +440,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     for (directory, (row, types)) in &crates {
@@ -452,7 +452,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             if !is_rust(path) {
                 continue;
             }
-            match syntax::read(path, bytes, PARAGRAPH) {
+            match syntax::read(path, bytes, ID) {
                 Err(unread) => findings.push(unread),
                 Ok(file) => {
                     let mut reader = Reader {
@@ -532,7 +532,7 @@ fn stale(unlisted: Unbounded) -> Vec<Finding> {
             path: UNBOUNDED.to_owned(),
             line: row,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: format!(
                 "names {name} of {directory}, which states no `no bound` line there: the row \
                  goes, as the list only ever shrinks"
@@ -555,7 +555,7 @@ fn unbounded(tree: &Tree) -> Result<(Unbounded, Vec<Finding>), Finding> {
         path: UNBOUNDED.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message: format!("is no text the rule can read ({why})"),
     })?;
     for (index, row) in text.lines().enumerate() {
@@ -585,7 +585,7 @@ fn unbounded(tree: &Tree) -> Result<(Unbounded, Vec<Finding>), Finding> {
                 path: UNBOUNDED.to_owned(),
                 line: index + 1,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "is no row of the list: a crate's directory, a tab, \
                           `<Type>::<function>`, a tab, then why"
                     .to_owned(),
@@ -606,7 +606,8 @@ const TYPES: &str = "pub struct Float(u32);\npub struct Complex(Float, Float);\n
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}7 accuracy statement",
     holds: "every public function of a listed type that returns a number which may be rounded \
             states its accuracy, once, in the first paragraph of its documentation",
     // Positive (decision 0279): it states what each function held carries,

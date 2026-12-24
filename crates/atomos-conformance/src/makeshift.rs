@@ -39,8 +39,8 @@ use crate::lists::{NOTICE_DAYS, QUESTIONS};
 use crate::records::ids::ROADMAP;
 use crate::{Change, ChangeRule, Class, Day, Finding, Pair, Tree};
 
-/// The paragraph.
-pub const PARAGRAPH: &str = "\u{a7}3 makeshifts";
+/// The rule's id (decision 0279).
+pub const ID: &str = "C-MAKESHIFT-1";
 
 /// What the rule holds, as the lint job says it.
 pub const HOLDS: &str = "the makeshifts' list and the unit builder's `+` only shrink against the \
@@ -88,10 +88,10 @@ pub fn members(text: &str) -> Result<BTreeMap<String, Member>, Finding> {
         path: LIST.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
-    let file = crate::syntax::read(LIST, text.as_bytes(), PARAGRAPH)?;
+    let file = crate::syntax::read(LIST, text.as_bytes(), ID)?;
     let mut unread_arms = Vec::new();
     let mut members: BTreeMap<String, Member> = variants(&file, "Makeshift")
         .ok_or_else(|| unread("it holds no `enum Makeshift`".to_owned()))?
@@ -493,7 +493,7 @@ pub fn grown(base: &Tree, tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     if let Some(now) = read(tree, LIST) {
@@ -606,7 +606,7 @@ pub fn held(tree: &Tree, today: Day) -> Vec<Finding> {
         path: LIST.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let Some(bound) = latest(&text) else {
@@ -767,7 +767,8 @@ fn widened(
 
 /// The rule over a change that holds the list and `Outside` to the base.
 pub(crate) const RULE: ChangeRule = ChangeRule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}3 makeshifts",
     holds: HOLDS,
     class: Class::Security,
     places: PLACES,

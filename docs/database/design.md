@@ -996,7 +996,7 @@ own; until each exists, its rules bind review.
 Until then, the docs stage holds the form of this page: every rule row has
 an identifier used once, a level of BCP 14 or `withdrawn`, a source and a
 check of the six kinds, and every rule the page names is one of its rows
-(the rule §12g of `atomos-conformance`, the docs stage's `docs/rules` job).
+(the rule C-DATABASE-1 of `atomos-conformance`, the docs stage's `docs/rules` job).
 
 ## Conflicts between the sources, and how the precedence resolves each
 

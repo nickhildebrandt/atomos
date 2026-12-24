@@ -54,7 +54,7 @@ use crate::unsafety::{attribute, is_separator, streams};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 33";
+const ID: &str = "C-TESTCODE-4";
 
 /// The list of the exceptions, from the root.
 const LIST: &str = "ci/ignore-reasons.tsv";
@@ -101,7 +101,8 @@ const GROUPS: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 33",
     holds: "a test is ignored as an oracle an oracle group runs or as a measurement, and a \
             feature gates a whole file of tests/",
     // Positive (decision 0279): each ignore's reason is matched against its
@@ -343,7 +344,7 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
                 path: ORACLES.to_owned(),
                 line: 0,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "is no file of the tree, and every oracle test is held to it: restore \
                           the oracle groups"
                     .to_owned(),
@@ -357,7 +358,7 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
             path: ORACLES.to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: format!("is no UTF-8 text ({why}): write the oracle groups as text"),
         });
         ""
@@ -391,7 +392,7 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
                 path: ORACLES.to_owned(),
                 line: index + 1,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message,
             };
             let why = why.trim();
@@ -412,7 +413,7 @@ fn groups(tree: &Tree) -> (Vec<Group>, Vec<Finding>) {
                 path: ORACLES.to_owned(),
                 line: index + 1,
                 column: 0,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: "is no oracle group: write <crate>, a tab, the programs, a tab, \
                           `filter: ` and the filter and a tab where it names some tests, why"
                     .to_owned(),
@@ -634,7 +635,7 @@ fn finding(path: &str, (line, column): Place, message: String) -> Finding {
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -662,10 +663,10 @@ fn budget_finding(path: &str, ignore: &Ignored, found: Option<Form>) -> Option<F
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (listed, mut findings) = Listed::read(tree, LIST, 2, PARAGRAPH, FORM);
+    let (listed, mut findings) = Listed::read(tree, LIST, 2, ID, FORM);
     let (groups, unread) = groups(tree);
     findings.extend(unread);
-    let (files, unreadable) = sources(tree, PARAGRAPH, |_| true);
+    let (files, unreadable) = sources(tree, ID, |_| true);
     findings.extend(unreadable);
     let mut excepted: Vec<Vec<String>> = Vec::new();
     let mut formed: BTreeSet<Vec<String>> = BTreeSet::new();
@@ -741,7 +742,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ));
         }
     }
-    findings.extend(listed.unused(&excepted, PARAGRAPH, |key| {
+    findings.extend(listed.unused(&excepted, ID, |key| {
         let named: Vec<&str> = key.iter().rev().map(String::as_str).collect();
         let now = if formed.contains(key) {
             "whose reason has one of rule 33's forms now"
@@ -758,7 +759,7 @@ mod tests {
     use proc_macro2::TokenTree;
     use proptest::prelude::*;
 
-    use super::{BUDGET_FORM, FORMS, Form, PARAGRAPH, RULE, check, form, harness_call};
+    use super::{BUDGET_FORM, FORMS, Form, RULE, check, form, harness_call};
     use crate::Tree;
     use crate::syntax::lexed;
 
@@ -771,7 +772,7 @@ mod tests {
 
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
-        format!("{at}: {said} ({PARAGRAPH})")
+        format!("{at}: {said} (C-TESTCODE-4, \u{a7}5d rule 33)")
     }
 
     /// Verifies: REQ-CI-42. Technique: partition (each failure kind of
