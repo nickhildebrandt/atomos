@@ -26,6 +26,7 @@ use std::process::ExitCode;
 use atomos_engine::index::Catalogue;
 use atomos_engine::upstream::Unfetched;
 use atomos_modulekit::build::Build;
+use atomos_modulekit::packages::Variant;
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sources::Sources;
 use atomos_modulekit::written::Written;
@@ -229,7 +230,7 @@ fn every_claim(work: &Path) -> (usize, usize) {
         sandbox: &given,
         written: &written,
     };
-    let installed = atomos_modules::apt::lay(&mut build).and_then(|()| {
+    let installed = atomos_modules::apt::lay(&mut build, Variant::Required).and_then(|()| {
         atomos_modules::apt::install(
             &mut build,
             &atomos_modules::apt::Request::of(["daemon"]).expect("packages by name"),

@@ -182,7 +182,8 @@ pub(crate) fn planned(
         }
         let mut chosen = Vec::new();
         if !std::mem::replace(&mut rooted, true)
-            && let Ok(root) = crate::resolve::root(universe)
+            && let Ok(root) =
+                crate::resolve::root(universe, atomos_modulekit::packages::Variant::Required)
         {
             chosen.extend(root.all().cloned());
         }

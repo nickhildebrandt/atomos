@@ -45,7 +45,8 @@ use std::process::ExitCode;
 use atomos_engine::lock::{Lock, Locking, Mode};
 use atomos_engine::programs::{self, Built, Inputs, Means, Program};
 use atomos_engine::store::Cache;
-use atomos_engine::upstream::Unfetched;
+
+mod common;
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -96,13 +97,6 @@ fn says() -> String {
     )
 }
 
-/// A file from the network, of at most `most` bytes, as a build fetches one.
-fn downloaded(url: &str, most: u64) -> Result<Vec<u8>, Unfetched> {
-    atomos_oci::fetch::Fetcher::default()
-        .bytes(url, most)
-        .map_err(Unfetched::from)
-}
-
 /// The programs, built in a store, a sandbox and a pool of packages under
 /// `at`, taking the lock list as `locking` says.
 fn built_into(at: &Path, locking: &Locking) -> Built {
@@ -123,6 +117,7 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
             locking,
             toolchain: &programs::toolchain::RUST,
             crates: programs::vendored::CRATES,
+            environment: &programs::ENVIRONMENT,
             revision: stated().as_ref(),
             uncommitted: programs::workspace::Uncommitted::Allowed,
         },
@@ -130,7 +125,7 @@ fn built_into(at: &Path, locking: &Locking) -> Built {
             registry: &registry,
             cache: &cache,
             sandbox: &sandbox,
-            download: &downloaded,
+            download: &common::debian::downloaded,
             packages: &atomos_oci::fetch::Fetcher::default(),
             lay: &atomos_modules::apt::lay_environment,
             progress: &atomos_engine::progress::Silent,
