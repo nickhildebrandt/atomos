@@ -348,7 +348,7 @@ where
             );
             return;
         }
-        if value.len() > quota::SANDBOX_METADATA_BYTES {
+        if value.as_str().len() > quota::SANDBOX_METADATA_BYTES {
             drop(held);
             context.post_error(
                 wp_security_context_v1::Error::InvalidMetadata,
@@ -359,7 +359,7 @@ where
             );
             return;
         }
-        *field = Some(value);
+        *field = Some(String::from(value));
     }
 }
 

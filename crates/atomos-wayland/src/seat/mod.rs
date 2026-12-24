@@ -45,6 +45,7 @@ mod touch;
 
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_keyboard::WlKeyboard;
 use atomos_wayland_protocols::wayland::server::wl_pointer::WlPointer;
 use atomos_wayland_protocols::wayland::server::wl_seat::{self, WlSeat};
@@ -99,7 +100,7 @@ struct PointerFocus {
 /// What the seat holds: every instance bound, the keymap, and the foci.
 #[derive(Debug)]
 pub(crate) struct Inner {
-    name: String,
+    name: WireString,
     seats: Vec<WlSeat>,
     keyboards: Vec<WlKeyboard>,
     pointers: Vec<WlPointer>,
@@ -146,7 +147,7 @@ impl SeatState {
     #[must_use]
     pub fn new<D>(
         display: &DisplayHandle,
-        name: &str,
+        name: WireString,
         keymap: KeymapFile,
         repeat: Repeat,
         serials: Arc<SerialCounter>,
@@ -155,7 +156,7 @@ impl SeatState {
         D: GlobalDispatch<WlSeat, SeatData> + 'static,
     {
         let inner = Arc::new(Mutex::new(Inner {
-            name: name.to_owned(),
+            name,
             seats: Vec::new(),
             keyboards: Vec::new(),
             pointers: Vec::new(),

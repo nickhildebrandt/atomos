@@ -18,6 +18,14 @@
 //! macro, whose expansion no reader of the generated file would see and
 //! which prettyplease cannot lay out. Either converts from and to the
 //! wire's `u32`.
+//!
+//! The version each value came in is data of the type, where
+//! wayland-scanner keeps it in the documentation alone: an enumeration's
+//! `since()` says a value's, a set's `available(version)` the flags a
+//! version has, and either's `is_valid(value, version)` whether a number is
+//! one the interface at that version defines -- libwayland's generated
+//! `*_is_valid`. What a compositor tells a client of an older version, and
+//! what it takes from one, is held to it without a table of its own.
 
 use proc_macro2::{Ident, Span, TokenStream};
 use quote::quote;
@@ -123,6 +131,17 @@ fn enumeration(enumeration: &Enumeration) -> TokenStream {
             quote!(Self::#variant)
         });
         let count = proc_macro2::Literal::usize_unsuffixed(enumeration.entries.len());
+        let since = since_arms(enumeration);
+        let shared = if versions(enumeration).len() < enumeration.entries.len() {
+            quote! {
+                #[expect(
+                    clippy::match_same_arms,
+                    reason = "an arm a value, in the protocol's order; values of one version share their body"
+                )]
+            }
+        } else {
+            quote!()
+        };
         quote! {
             #documentation
             #[repr(u32)]
@@ -134,6 +153,23 @@ fn enumeration(enumeration: &Enumeration) -> TokenStream {
             impl #name {
                 /// Every value, in the protocol's order.
                 pub const ALL: [Self; #count] = [#(#every),*];
+
+                #shared
+                /// The version of the interface the value came in.
+                #[must_use]
+                pub const fn since(self) -> u32 {
+                    match self {
+                        #since
+                    }
+                }
+
+                /// Whether `value` is a value the interface defines at
+                /// `version`: one of the enumeration's, which came in at that
+                /// version or before.
+                #[must_use]
+                pub fn is_valid(value: u32, version: u32) -> bool {
+                    Self::try_from(value).is_ok_and(|known| known.since() <= version)
+                }
             }
 
             impl TryFrom<u32> for #name {
@@ -175,6 +211,7 @@ fn flags(enumeration: &Enumeration, documentation: &TokenStream, name: &Ident) -
             .fold(0, |all, entry| all | entry.value),
         enumeration.entries.iter().any(|entry| entry.hexadecimal),
     );
+    let versions = flag_versions(enumeration);
     quote! {
         #documentation
         #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -194,6 +231,8 @@ fn flags(enumeration: &Enumeration, documentation: &TokenStream, name: &Ident) -
             pub const fn all() -> Self {
                 Self(#every)
             }
+
+            #versions
 
             /// The flags' bits, as the wire carries them.
             #[must_use]
@@ -281,6 +320,85 @@ fn flags(enumeration: &Enumeration, documentation: &TokenStream, name: &Ident) -
             }
         }
     }
+}
+
+/// The version of the interface `entry` came in: its own, but never
+/// before its enumeration's -- `wl_data_device_manager.dnd_action` came in
+/// at version 3, its entries with it, though none says a version of its
+/// own.
+fn came_in(enumeration: &Enumeration, entry: &Entry) -> u32 {
+    entry.since.max(enumeration.since)
+}
+
+/// The versions the entries of `enumeration` came in, from the lowest: each
+/// once, in order.
+fn versions(enumeration: &Enumeration) -> Vec<u32> {
+    let mut versions: Vec<u32> = enumeration
+        .entries
+        .iter()
+        .map(|entry| came_in(enumeration, entry))
+        .collect();
+    versions.sort_unstable();
+    versions.dedup();
+    versions
+}
+
+/// The arms of an enumeration's `since`: one a value, in the protocol's
+/// order -- arms of a version's values joined by `|` would make one
+/// pattern as long as an enumeration, past what a reader of the generated
+/// code bounds a run of tokens to (`wl_shm.format` has 130 values).
+fn since_arms(enumeration: &Enumeration) -> TokenStream {
+    enumeration
+        .entries
+        .iter()
+        .map(|entry| {
+            let variant = variant(enumeration, entry);
+            let version = proc_macro2::Literal::u32_unsuffixed(came_in(enumeration, entry));
+            quote!(Self::#variant => #version,)
+        })
+        .collect()
+}
+
+/// A set's functions of the versions: the flags a version has, and whether
+/// a number is a set of them.
+fn flag_versions(enumeration: &Enumeration) -> TokenStream {
+    let available = available(enumeration);
+    quote! {
+        /// The flags the interface defines at `version`: each that came
+        /// in at that version or before.
+        #[must_use]
+        pub const fn available(version: u32) -> Self {
+            Self(#available)
+        }
+
+        /// Whether `value` is a set of flags the interface defines at
+        /// `version`: no bit of a flag that came in later, or of none.
+        #[must_use]
+        pub const fn is_valid(value: u32, version: u32) -> bool {
+            value & !Self::available(version).0 == 0
+        }
+    }
+}
+
+/// The body of a set's `available(version)`: the bits of every flag that
+/// came in at the version or before, from the newest version down, and
+/// none before the first.
+fn available(enumeration: &Enumeration) -> TokenStream {
+    let hexadecimal = enumeration.entries.iter().any(|entry| entry.hexadecimal);
+    let mut body = quote!({ 0 });
+    for version in versions(enumeration) {
+        let bits = number(
+            enumeration
+                .entries
+                .iter()
+                .filter(|entry| came_in(enumeration, entry) <= version)
+                .fold(0, |all, entry| all | entry.value),
+            hexadecimal,
+        );
+        let at = proc_macro2::Literal::u32_unsuffixed(version);
+        body = quote!(if version >= #at { #bits } else #body);
+    }
+    body
 }
 
 fn entry_documentation(entry: &Entry) -> String {

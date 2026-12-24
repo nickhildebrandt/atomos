@@ -17,15 +17,28 @@ use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak}
 
 use crate::every_construct::interfaces::EC_EMPTY_INTERFACE;
 
+/// The first version of the interface with this request.
+pub const REQUEST_DESTROY_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_DESTROY_OPCODE: u16 = 0;
+
 /// What a client asks of the object.
 #[derive(Debug)]
-pub enum Request {}
+pub enum Request {
+    /// `destroy`
+    ///
+    /// A destructor: once it is received, the object is gone.
+    Destroy,
+}
 
 impl Request {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
-        match *self {}
+        match self {
+            Self::Destroy => 0,
+        }
     }
 }
 
@@ -42,6 +55,8 @@ impl Event {
 }
 
 /// An object of `ec_empty`, as a server holds it.
+///
+/// Frozen: no version of the interface after this one is made.
 #[derive(Debug, Clone)]
 pub struct EcEmpty {
     id: ObjectId,
@@ -138,10 +153,19 @@ impl Resource for EcEmpty {
     }
 
     fn parse_request(
-        _display: &DisplayHandle,
+        display: &DisplayHandle,
         message: Message<ObjectId, OwnedFd>,
     ) -> Result<(Self, Self::Request), DispatchError> {
-        Err(malformed(message.sender_id, message.opcode))
+        let sender_id = message.sender_id;
+        let opcode = message.opcode;
+        let Ok(me) = Self::from_id(display, sender_id.clone()) else {
+            return Err(malformed(sender_id, opcode));
+        };
+        let message = match opcode {
+            0 => Some(Request::Destroy),
+            _ => None,
+        };
+        message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
     }
 
     fn write_event<'a>(

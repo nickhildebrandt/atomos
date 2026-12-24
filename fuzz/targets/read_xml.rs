@@ -4,10 +4,13 @@
 //! -- a scanner's answer, a project file's layer stack or drawing (§7:
 //! every parser boundary): its bounds, its namespaces, its references and
 //! its characters. The reading ends in a tree or a refusal, never in a
-//! panic; a tree read holds no element, attribute, text or comment beyond
-//! the bounds it was read under.
+//! panic; a document read is UTF-8 throughout, a tree read holds no
+//! element, attribute, text or comment beyond the bounds it was read
+//! under, and every element and every refusal is placed within the text,
+//! by a line and a column from one.
 
 use atomos_xml::{Bounds, Element, Spaces};
+use atomos_yaml::Location;
 
 /// The namespaces the target tells apart: one it knows, any other and
 /// none, as every reader of the crate does.
@@ -57,13 +60,37 @@ fn bounded(element: &Element<Space>, depth: usize) -> bool {
             .all(|child| bounded(child, depth + 1))
 }
 
-/// One run: the bytes read, and a tree read held to its bounds.
+/// Whether `at` is a place within a text of `length` bytes.
+fn within(at: Location, length: usize) -> bool {
+    at.line() >= 1 && at.column() >= 1 && at.offset() <= length
+}
+
+/// Whether `element` and everything below it is placed within a text of
+/// `length` bytes, each at a `<`.
+fn placed(element: &Element<Space>, data: &[u8]) -> bool {
+    within(element.at, data.len())
+        && data.get(element.at.offset()) == Some(&b'<')
+        && element.children.iter().all(|child| placed(child, data))
+}
+
+/// One run: the bytes read, a tree read held to its bounds and its places,
+/// a refusal to its place.
 fn exercise(data: &[u8]) {
     let read: Result<Element<Space>, _> = atomos_xml::read(data, &BOUNDS);
-    let Ok(root) = read else {
-        return;
-    };
-    assert!(bounded(&root, 1), "a tree read is within its bounds");
+    match read {
+        Ok(root) => {
+            assert!(
+                std::str::from_utf8(data).is_ok(),
+                "a document read is UTF-8"
+            );
+            assert!(bounded(&root, 1), "a tree read is within its bounds");
+            assert!(placed(&root, data), "every element is placed at its tag");
+        }
+        Err(refused) => assert!(
+            within(refused.at, data.len()),
+            "a refusal is placed within the text: {refused}"
+        ),
+    }
 }
 
 /// Under AFL -- `cargo afl build` sets this -- the loop is AFL's.

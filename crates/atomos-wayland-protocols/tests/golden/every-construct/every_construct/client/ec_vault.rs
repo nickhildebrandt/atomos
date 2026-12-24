@@ -25,6 +25,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 
+use crate::WireString;
 use crate::every_construct::interfaces::EC_VAULT_INTERFACE;
 
 /// The first version of the interface with this request.
@@ -72,18 +73,18 @@ pub enum Request<'a> {
     /// `unlock`
     Unlock {
         /// `password`.
-        password: String,
+        password: WireString,
         /// `attempts`.
         attempts: u32,
         /// key material
         key: Vec<u8>,
         /// a name, no secret
-        key_name: String,
+        key_name: WireString,
     },
     /// `hand_over`
     HandOver {
         /// `token`.
-        token: String,
+        token: WireString,
         /// `file`.
         file: BorrowedFd<'a>,
     },
@@ -130,9 +131,9 @@ pub enum Event {
     /// `granted`
     Granted {
         /// `token`.
-        token: String,
+        token: WireString,
         /// names a request
-        handle_token: String,
+        handle_token: WireString,
         /// `tokens`.
         tokens: Vec<u8>,
         /// `public_key`.
@@ -145,7 +146,7 @@ pub enum Event {
         /// `attempts_left`.
         attempts_left: u32,
         /// `reason`.
-        reason: String,
+        reason: WireString,
     },
     /// `closed`
     Closed,
@@ -342,18 +343,10 @@ impl Proxy for EcVault {
                 (
                     1,
                     [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(password).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(password)))),
                         Argument::Uint(attempts),
                         Argument::Array(Box::new(key)),
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(key_name).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(key_name)))),
                     ]
                         .into_iter()
                         .collect(),
@@ -364,9 +357,7 @@ impl Proxy for EcVault {
                 (
                     2,
                     [
-                        Argument::Str(
-                            Some(Box::new(CString::new(token).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(token)))),
                         Argument::Fd(file),
                     ]
                         .into_iter()
@@ -405,8 +396,8 @@ fn read_granted(
     ) else {
         return None;
     };
-    let token = String::from_utf8_lossy(token.as_bytes()).into_owned();
-    let handle_token = String::from_utf8_lossy(handle_token.as_bytes()).into_owned();
+    let token = WireString::try_from(*token).ok()?;
+    let handle_token = WireString::try_from(*handle_token).ok()?;
     let tokens = *tokens;
     let public_key = *public_key;
     let keys = *keys;
@@ -429,7 +420,7 @@ fn read_refused(
     ) else {
         return None;
     };
-    let reason = String::from_utf8_lossy(reason.as_bytes()).into_owned();
+    let reason = WireString::try_from(*reason).ok()?;
     Some(Event::Refused {
         attempts_left,
         reason,
@@ -449,10 +440,10 @@ impl EcVault {
     /// Sends `unlock`.
     pub fn unlock(
         &self,
-        password: String,
+        password: WireString,
         attempts: u32,
         key: Vec<u8>,
-        key_name: String,
+        key_name: WireString,
     ) {
         let Some(backend) = self.backend.upgrade() else {
             return;
@@ -472,7 +463,7 @@ impl EcVault {
     }
 
     /// Sends `hand_over`.
-    pub fn hand_over(&self, token: String, file: BorrowedFd<'_>) {
+    pub fn hand_over(&self, token: WireString, file: BorrowedFd<'_>) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

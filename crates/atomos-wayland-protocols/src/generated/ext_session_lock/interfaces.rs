@@ -11,6 +11,13 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `ext_session_lock_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 3] = [
+    &EXT_SESSION_LOCK_MANAGER_V1_INTERFACE,
+    &EXT_SESSION_LOCK_V1_INTERFACE,
+    &EXT_SESSION_LOCK_SURFACE_V1_INTERFACE,
+];
+
 /// The table of `ext_session_lock_manager_v1`, which the backend reads its messages by.
 pub static EXT_SESSION_LOCK_MANAGER_V1_INTERFACE: Interface = Interface {
     name: "ext_session_lock_manager_v1",

@@ -43,6 +43,7 @@
 use std::os::fd::AsFd as _;
 use std::sync::{Arc, Mutex, Weak};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_data_device::{self, WlDataDevice};
 use atomos_wayland_protocols::wayland::server::wl_data_device_manager::{
     self, DndAction, WlDataDeviceManager,
@@ -131,7 +132,7 @@ impl DataSourceData {
     /// The mime types the source offers, in the order they were offered,
     /// each once.
     #[must_use]
-    pub fn mime_types(&self) -> Vec<String> {
+    pub fn mime_types(&self) -> Vec<WireString> {
         locked(&self.inner).offered.mime_types.clone()
     }
 
@@ -220,7 +221,7 @@ enum Stage {
 #[derive(Debug)]
 struct DragOffer {
     stage: Stage,
-    accepted: Option<String>,
+    accepted: Option<WireString>,
     actions: DndAction,
     preferred: DndAction,
     chosen: DndAction,
@@ -283,7 +284,7 @@ impl Protocol for Clipboard {
             .is_some_and(|data| locked(&data.inner).offered.holds(mime_type))
     }
 
-    fn send(source: &WlDataSource, mime_type: String, fd: std::os::fd::BorrowedFd<'_>) {
+    fn send(source: &WlDataSource, mime_type: WireString, fd: std::os::fd::BorrowedFd<'_>) {
         source.send(mime_type, fd);
     }
 
@@ -880,7 +881,7 @@ fn is_finished(data: &DataOfferData) -> bool {
 /// The target accepts `mime_type`, or none, through `offer`: the source is
 /// told, while the drag is over the target or dropped there. A selection's
 /// offer takes it as feedback that changes nothing.
-fn accept(offer: &WlDataOffer, data: &DataOfferData, mime_type: Option<String>) {
+fn accept(offer: &WlDataOffer, data: &DataOfferData, mime_type: Option<WireString>) {
     let Some(drag) = &data.drag else {
         return;
     };

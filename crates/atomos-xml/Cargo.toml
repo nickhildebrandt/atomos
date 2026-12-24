@@ -6,9 +6,13 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own; and the escaping it is written with"
+description = "The one XML reader of atomos: a document from anyone read into a tree of elements, each with the comment before it, names resolved by their namespace's URI into the caller's own, under bounds the caller states, with no document type and no entity of its own, every element and every refusal at its line and column; and the escaping it is written with"
 
 [dependencies]
+# The place of what is refused and of each element, as a line and a column:
+# atomos-yaml's Location and Lines, the one place type of every text format
+# atomos reads, so that a refusal reads alike whatever the format.
+atomos-yaml = { workspace = true }
 # The tokeniser and the namespace resolver under the reader: no DTD
 # expanded, no entity resolved but those the reader allows.
 quick-xml = { workspace = true }

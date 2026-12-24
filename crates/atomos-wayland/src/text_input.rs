@@ -48,6 +48,7 @@
 
 use std::sync::{Arc, Mutex};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::text_input::server::zwp_text_input_manager_v3::{
     self, ZwpTextInputManagerV3,
 };
@@ -74,7 +75,7 @@ pub const TEXT_INPUT_VERSION: u32 = 1;
 /// character's boundary.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Surrounding {
-    text: String,
+    text: WireString,
     cursor: u32,
     anchor: u32,
 }
@@ -83,6 +84,12 @@ impl Surrounding {
     /// The text.
     #[must_use]
     pub fn text(&self) -> &str {
+        self.text.as_str()
+    }
+
+    /// The text, as the input method is told it.
+    #[must_use]
+    pub fn told(&self) -> &WireString {
         &self.text
     }
 
@@ -102,14 +109,14 @@ impl Surrounding {
     /// no longer than [`quota::SURROUNDING_TEXT_BYTES`], the cursor and the
     /// anchor inside it, each at a character's boundary.
     #[must_use]
-    pub fn checked(text: String, cursor: i32, anchor: i32) -> Option<Self> {
-        if text.len() > quota::SURROUNDING_TEXT_BYTES {
+    pub fn checked(text: WireString, cursor: i32, anchor: i32) -> Option<Self> {
+        if text.as_str().len() > quota::SURROUNDING_TEXT_BYTES {
             return None;
         }
         let offset = |at: i32| {
             usize::try_from(at)
                 .ok()
-                .filter(|at| text.is_char_boundary(*at))
+                .filter(|at| text.as_str().is_char_boundary(*at))
                 .and_then(|at| u32::try_from(at).ok())
         };
         let cursor = offset(cursor)?;
@@ -198,7 +205,7 @@ pub struct Sent {
     /// cursor; `None` for none.
     pub preedit: Option<Preedit>,
     /// The text entered.
-    pub commit: Option<String>,
+    pub commit: Option<WireString>,
     /// Bytes deleted before and after the cursor.
     pub delete: Option<(u32, u32)>,
 }
@@ -207,7 +214,7 @@ pub struct Sent {
 /// is: byte offsets, or -1 for a cursor not shown.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Preedit {
-    text: String,
+    text: WireString,
     cursor_begin: i32,
     cursor_end: i32,
 }
@@ -216,7 +223,7 @@ impl Preedit {
     /// The text.
     #[must_use]
     pub fn text(&self) -> &str {
-        &self.text
+        self.text.as_str()
     }
 
     /// Where the cursor begins.
@@ -236,9 +243,10 @@ impl Preedit {
     /// [`quota::INPUT_METHOD_TEXT_BYTES`], a cursor outside the text or
     /// inside a character not shown.
     #[must_use]
-    pub fn checked(text: String, cursor_begin: i32, cursor_end: i32) -> Self {
-        let text = quota::cut(text, quota::INPUT_METHOD_TEXT_BYTES);
-        let inside = |at: i32| usize::try_from(at).is_ok_and(|at| text.is_char_boundary(at));
+    pub fn checked(text: WireString, cursor_begin: i32, cursor_end: i32) -> Self {
+        let text = text.truncated(quota::INPUT_METHOD_TEXT_BYTES);
+        let inside =
+            |at: i32| usize::try_from(at).is_ok_and(|at| text.as_str().is_char_boundary(at));
         let (cursor_begin, cursor_end) = if inside(cursor_begin) && inside(cursor_end) {
             (cursor_begin, cursor_end)
         } else {
@@ -612,6 +620,7 @@ macro_rules! delegate_text_input {
 
 #[cfg(test)]
 mod tests {
+    use atomos_wayland_protocols::WireString;
     use atomos_wayland_protocols::text_input::server::zwp_text_input_v3::{
         ContentHint, ContentPurpose,
     };
@@ -619,18 +628,23 @@ mod tests {
 
     use super::{Preedit, Surrounding, TextState};
 
+    /// `text` as the wire carries it.
+    fn wire(text: &str) -> WireString {
+        WireString::new(text).expect("no NUL")
+    }
+
     #[test]
     fn a_preedit_keeps_a_cursor_inside_its_text() {
         assert_eq!(
-            Preedit::checked("nihao".to_owned(), 2, 5),
+            Preedit::checked(wire("nihao"), 2, 5),
             Preedit {
-                text: "nihao".to_owned(),
+                text: wire("nihao"),
                 cursor_begin: 2,
                 cursor_end: 5,
             }
         );
         // A cursor at the end of a whole character is shown.
-        let shown = Preedit::checked("\u{65e5}".to_owned(), 3, 3);
+        let shown = Preedit::checked(wire("\u{65e5}"), 3, 3);
         assert_eq!(
             (shown.text(), shown.cursor_begin(), shown.cursor_end()),
             ("\u{65e5}", 3, 3)
@@ -641,9 +655,9 @@ mod tests {
     fn a_preedit_s_cursor_outside_or_inside_a_character_is_not_shown() {
         for (begin, end) in [(-1, 0), (0, 7), (1, 3), (7, 7)] {
             assert_eq!(
-                Preedit::checked("\u{65e5}\u{672c}".to_owned(), begin, end),
+                Preedit::checked(wire("\u{65e5}\u{672c}"), begin, end),
                 Preedit {
-                    text: "\u{65e5}\u{672c}".to_owned(),
+                    text: wire("\u{65e5}\u{672c}"),
                     cursor_begin: -1,
                     cursor_end: -1,
                 },
@@ -655,34 +669,34 @@ mod tests {
     #[test]
     fn a_preedit_past_its_bound_is_cut_at_a_character() {
         let long = "\u{e4}".repeat(crate::quota::INPUT_METHOD_TEXT_BYTES);
-        let cut = Preedit::checked(long, 0, 0);
-        assert_eq!(cut.text.len(), crate::quota::INPUT_METHOD_TEXT_BYTES);
-        assert!(cut.text.chars().all(|character| character == '\u{e4}'));
+        let cut = Preedit::checked(wire(&long), 0, 0);
+        assert_eq!(cut.text().len(), crate::quota::INPUT_METHOD_TEXT_BYTES);
+        assert!(cut.text().chars().all(|character| character == '\u{e4}'));
     }
 
     #[test]
     fn surrounding_text_is_kept_where_it_holds_to_the_protocol() {
         assert_eq!(
-            Surrounding::checked("a\u{e4}b".to_owned(), 3, 0),
+            Surrounding::checked(wire("a\u{e4}b"), 3, 0),
             Some(Surrounding {
-                text: "a\u{e4}b".to_owned(),
+                text: wire("a\u{e4}b"),
                 cursor: 3,
                 anchor: 0,
             })
         );
         // At the end is inside.
-        assert!(Surrounding::checked("ab".to_owned(), 2, 2).is_some());
+        assert!(Surrounding::checked(wire("ab"), 2, 2).is_some());
         // Outside, negative, or inside the two bytes of the umlaut.
         for (cursor, anchor) in [(5, 0), (0, 5), (-1, 0), (0, -1), (2, 0), (0, 2)] {
             assert_eq!(
-                Surrounding::checked("a\u{e4}b".to_owned(), cursor, anchor),
+                Surrounding::checked(wire("a\u{e4}b"), cursor, anchor),
                 None,
                 "{cursor}, {anchor}"
             );
         }
         let longest = "x".repeat(crate::quota::SURROUNDING_TEXT_BYTES);
-        assert!(Surrounding::checked(longest.clone(), 0, 0).is_some());
-        assert_eq!(Surrounding::checked(longest + "x", 0, 0), None);
+        assert!(Surrounding::checked(wire(&longest), 0, 0).is_some());
+        assert_eq!(Surrounding::checked(wire(&(longest + "x")), 0, 0), None);
     }
 
     #[test]
@@ -731,6 +745,7 @@ mod tests {
         //! Whatever a client says, surrounding text kept lies inside its
         //! bound, with its offsets at characters' boundaries.
 
+        use atomos_wayland_protocols::WireString;
         use proptest::prelude::*;
 
         use crate::text_input::Surrounding;
@@ -742,8 +757,9 @@ mod tests {
                 cursor in -4i32..200,
                 anchor in -4i32..200,
             ) {
-                if let Some(kept) = Surrounding::checked(text.clone(), cursor, anchor) {
-                    prop_assert_eq!(&kept.text, &text);
+                let told = WireString::new(&text).expect("no NUL");
+                if let Some(kept) = Surrounding::checked(told, cursor, anchor) {
+                    prop_assert_eq!(kept.text(), text.as_str());
                     prop_assert!(kept.text().is_char_boundary(kept.cursor() as usize));
                     prop_assert!(kept.text().is_char_boundary(kept.anchor() as usize));
                 } else {

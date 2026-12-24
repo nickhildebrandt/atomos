@@ -734,6 +734,10 @@ mod tests {
                 "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
             ),
             (
+                "ci/text-readers.tsv",
+                "# kind: data\n# columns:\tpath\ttype\tstate\twhy\n".to_owned(),
+            ),
+            (
                 "crates/atomos-config/src/schema/users.rs",
                 "//! Users.\n".to_owned(),
             ),

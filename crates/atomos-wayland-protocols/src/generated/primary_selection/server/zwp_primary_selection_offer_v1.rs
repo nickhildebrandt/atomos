@@ -24,6 +24,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::primary_selection::interfaces::ZWP_PRIMARY_SELECTION_OFFER_V1_INTERFACE;
 
 /// The first version of the interface with this request.
@@ -62,7 +63,7 @@ pub enum Request {
     /// ```
     Receive {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
         /// `fd`.
         fd: OwnedFd,
     },
@@ -100,7 +101,7 @@ pub enum Event {
     /// ```
     Offer {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
     },
 }
 
@@ -247,13 +248,7 @@ impl Resource for ZwpPrimarySelectionOfferV1 {
             Event::Offer { mime_type } => {
                 (
                     0,
-                    [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(mime_type).map_err(|_| InvalidId)?),
-                            ),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(mime_type))))]
                         .into_iter()
                         .collect(),
                 )
@@ -284,7 +279,7 @@ fn read_receive(
     ) else {
         return None;
     };
-    let mime_type = String::from_utf8_lossy(mime_type.as_bytes()).into_owned();
+    let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Request::Receive { mime_type, fd })
 }
 
@@ -297,7 +292,7 @@ impl ZwpPrimarySelectionOfferV1 {
     /// wp_primary_selection_device.data_offer. One event is sent per offered
     /// mime type.
     /// ```
-    pub fn offer(&self, mime_type: String) {
+    pub fn offer(&self, mime_type: WireString) {
         let _ = self.send_event(Event::Offer { mime_type });
     }
 }

@@ -72,6 +72,8 @@ impl Event {
 /// ```
 ///
 /// An object of `wl_callback`, as a server holds it.
+///
+/// Frozen: no version of the interface after this one is made.
 #[derive(Debug, Clone)]
 pub struct WlCallback {
     id: ObjectId,

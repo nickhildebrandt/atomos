@@ -2003,6 +2003,7 @@ dependencies = [
 name = "atomos-wayland-protocols"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
  "wayland-backend",
  "wayland-client",
  "wayland-server",
@@ -2013,11 +2014,11 @@ name = "atomos-wayland-scanner"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-xml",
  "atomos-yaml",
  "hex",
  "prettyplease",
  "proc-macro2",
- "quick-xml",
  "quote",
  "serde",
  "syn 3.0.10",
@@ -2041,6 +2042,7 @@ dependencies = [
 name = "atomos-xml"
 version = "0.1.0"
 dependencies = [
+ "atomos-yaml",
  "quick-xml",
  "thiserror",
 ]

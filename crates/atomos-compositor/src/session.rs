@@ -80,6 +80,7 @@ use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedbac
 };
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::wayland::server::wl_callback::WlCallback;
+use atomos_wayland_protocols::{InteriorNul, WireString};
 use wayland_server::backend::ClientId;
 use wayland_server::{Display, Resource as _};
 
@@ -706,7 +707,7 @@ impl<S: Screen> Session<S> {
     /// deadline cannot be made, or the seat's devices cannot be read.
     pub fn new(screen: S, keyboard: Keyboard, seat: Option<Seat>) -> Result<Self, Error> {
         let display = Display::<Desktop>::new()?;
-        let (heads, outputs) = laid_out(&screen.heads());
+        let (heads, outputs, untold) = laid_out(&screen.heads());
         let keymap = KeymapFile::new(keyboard.keymap_text()).map_err(Error::Keymap)?;
         let desktop = Desktop::new(&display.handle(), outputs, keymap, cursor::load());
         let mut session = Self {
@@ -721,7 +722,7 @@ impl<S: Screen> Session<S> {
             pace: Pace::default(),
             statistics: Statistics::new(),
             checking: false,
-            said: Vec::new(),
+            said: untold,
             stopping: false,
             stop_asked_us: None,
             in_front: true,
@@ -2070,7 +2071,8 @@ impl<S: Screen> Session<S> {
     /// answered now, a new one is given a clock, and the desktop shows on
     /// the outputs as they are; every head draws anew.
     fn lay_out(&mut self, now_us: i64) {
-        let (heads, outputs) = laid_out(&self.screen.heads());
+        let (heads, outputs, mut untold) = laid_out(&self.screen.heads());
+        self.said.append(&mut untold);
         let old = std::mem::replace(&mut self.heads, heads);
         for mut gone in old {
             if let Some(kept) = self
@@ -2594,12 +2596,17 @@ fn screen_space(heads: &[Driven]) -> Rectangle<Logical> {
 }
 
 /// The heads `heads` of a screen as the session drives them, each with a
-/// new clock, laid side by side from the left at the tops, and the outputs
-/// clients are told of.
-fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
+/// new clock, laid side by side from the left at the tops, the outputs
+/// clients are told of, and a line for each head that is drawn but told of
+/// to no client: one whose name, description, make or model holds a NUL,
+/// which no Wayland string carries. The screens' texts are a connector's
+/// name and an EDID's printable ASCII, so none holds one; the line says it
+/// where a screen ever gives one.
+fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>, Vec<(Priority, String)>) {
     let mut left = 0_i32;
     let mut driven = Vec::new();
     let mut outputs = Vec::new();
+    let mut untold = Vec::new();
     for head in heads {
         let size = Size::new(
             i32::try_from(head.size.width).unwrap_or(i32::MAX),
@@ -2607,29 +2614,16 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
         );
 
         let millimetres = |value: u32| i32::try_from(value).unwrap_or_default();
-        let output = Output::new(
-            Identity {
-                name: head.name.clone(),
-                description: head.description.clone(),
-                make: head.make.clone(),
-                model: head.model.clone(),
-                size_millimetres: Size::new(
-                    millimetres(head.size_millimetres.0),
-                    millimetres(head.size_millimetres.1),
-                ),
+        let state = State {
+            mode: Mode {
+                size,
+                refresh: i32::try_from(head.refresh_millihertz).unwrap_or(i32::MAX),
             },
-            State {
-                mode: Mode {
-                    size,
-                    refresh: i32::try_from(head.refresh_millihertz).unwrap_or(i32::MAX),
-                },
-                transform: Transform::Normal,
-                scale: head.scale,
-                location: Point::new(left, 0),
-            },
-        );
+            transform: Transform::Normal,
+            scale: head.scale,
+            location: Point::new(left, 0),
+        };
         // The next to its right, by its logical width.
-        let state = output.state();
         left = left.saturating_add(state.logical_size().width);
         driven.push(Driven {
             name: head.name.clone(),
@@ -2644,9 +2638,39 @@ fn laid_out(heads: &[Head]) -> (Vec<Driven>, Vec<Output>) {
             shown_alone: false,
             before: Before::Unchanged,
         });
-        outputs.push(output);
+        let told = (|| {
+            Ok::<_, InteriorNul>((
+                WireString::new(&head.name)?,
+                WireString::new(&head.description)?,
+                WireString::new(&head.make)?,
+                WireString::new(&head.model)?,
+            ))
+        })();
+        match told {
+            Ok((name, description, make, model)) => outputs.push(Output::new(
+                Identity {
+                    name,
+                    description,
+                    make,
+                    model,
+                    size_millimetres: Size::new(
+                        millimetres(head.size_millimetres.0),
+                        millimetres(head.size_millimetres.1),
+                    ),
+                },
+                state,
+            )),
+            Err(refused) => untold.push((
+                Priority::Warning,
+                format!(
+                    "the head {:?} is drawn and told of to no client: {}",
+                    head.name,
+                    atomos_error::said(&refused)
+                ),
+            )),
+        }
     }
-    (driven, outputs)
+    (driven, outputs, untold)
 }
 
 /// The signal that switches the check of every frame drawn against it
@@ -2922,3 +2946,55 @@ pub const STOP_BOUND_US: i64 = crate::desktop::handover::PASSAGE_US + 2 * SLOW_F
 
 /// The longest a turn of the loop sleeps without a reason to wake.
 const LONGEST_WAIT: Duration = Duration::from_secs(60);
+
+#[cfg(test)]
+mod tests {
+    use atomos_journal::Priority;
+    use atomos_wayland::output::Scale;
+
+    use super::{Head, Output, laid_out};
+
+    /// A head of `name` and `model`, 320x240 at 60 Hz.
+    fn head(name: &str, model: &str, serial: u64) -> Head {
+        Head {
+            name: name.to_owned(),
+            description: format!("{name}'s screen"),
+            make: "atomos".to_owned(),
+            model: model.to_owned(),
+            size_millimetres: (0, 0),
+            size: atomos_graphics::Size {
+                width: 320,
+                height: 240,
+            },
+            refresh_millihertz: 60_000,
+            vblank_duration_us: 0,
+            scale: Scale::ONE,
+            serial,
+        }
+    }
+
+    #[test]
+    fn a_head_whose_text_holds_a_nul_is_drawn_told_of_to_no_client_and_said() {
+        // Partition: a head of texts the wire carries, and one whose model
+        // holds a NUL, which no Wayland string can carry. Oracle: the wire's
+        // grammar -- the head is driven and laid out in its place, no output
+        // tells it as some other text, and a line says why.
+        let (driven, outputs, untold) =
+            laid_out(&[head("LEFT-1", "left", 1), head("RIGHT-1", "ri\0ght", 2)]);
+        assert_eq!(driven.len(), 2);
+        assert_eq!(driven[1].view.origin.x, 320);
+        assert_eq!(
+            outputs.iter().map(Output::name).collect::<Vec<_>>(),
+            ["LEFT-1"]
+        );
+        assert_eq!(
+            untold,
+            [(
+                Priority::Warning,
+                "the head \"RIGHT-1\" is drawn and told of to no client: the text holds a NUL \
+                 at byte 2, which no Wayland string can carry"
+                    .to_owned()
+            )]
+        );
+    }
+}

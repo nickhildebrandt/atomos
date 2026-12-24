@@ -25,6 +25,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 
+use crate::WireString;
 use crate::primary_selection::interfaces::ZWP_PRIMARY_SELECTION_SOURCE_V1_INTERFACE;
 
 /// The first version of the interface with this request.
@@ -62,7 +63,7 @@ pub enum Request {
     /// ```
     Offer {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
     },
     /// destroy the primary selection source
     ///
@@ -97,7 +98,7 @@ pub enum Event {
     /// ```
     Send {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
         /// `fd`.
         fd: OwnedFd,
     },
@@ -273,13 +274,7 @@ impl Proxy for ZwpPrimarySelectionSourceV1 {
             Request::Offer { mime_type } => {
                 (
                     0,
-                    [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(mime_type).map_err(|_| InvalidId)?),
-                            ),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(mime_type))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -308,7 +303,7 @@ fn read_send(
     ) else {
         return None;
     };
-    let mime_type = String::from_utf8_lossy(mime_type.as_bytes()).into_owned();
+    let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Event::Send { mime_type, fd })
 }
 
@@ -319,7 +314,7 @@ impl ZwpPrimarySelectionSourceV1 {
     /// This request adds a mime type to the set of mime types advertised to
     /// targets. Can be called several times to offer multiple types.
     /// ```
-    pub fn offer(&self, mime_type: String) {
+    pub fn offer(&self, mime_type: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

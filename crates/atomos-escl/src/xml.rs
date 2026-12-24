@@ -94,19 +94,26 @@ mod tests {
         let oversized = vec![b' '; 1024 * 1024 + 1];
         assert!(matches!(
             read(&oversized),
-            Err(Malformed::Document(atomos_xml::Error::Large {
-                limit: 1_048_576
+            Err(Malformed::Document(atomos_xml::Error {
+                why: atomos_xml::Invalid::Large { limit: 1_048_576 },
+                ..
             }))
         ));
         let deep = format!("{}{}", "<a>".repeat(33), "</a>".repeat(33));
         assert!(matches!(
             read(deep.as_bytes()),
-            Err(Malformed::Document(atomos_xml::Error::Deep { limit: 32 }))
+            Err(Malformed::Document(atomos_xml::Error {
+                why: atomos_xml::Invalid::Deep { limit: 32 },
+                ..
+            }))
         ));
         let long = format!("<a>{}</a>", "x".repeat(4 * 1024 + 1));
         assert!(matches!(
             read(long.as_bytes()),
-            Err(Malformed::Document(atomos_xml::Error::Long { limit: 4096 }))
+            Err(Malformed::Document(atomos_xml::Error {
+                why: atomos_xml::Invalid::Long { limit: 4096 },
+                ..
+            }))
         ));
     }
 }

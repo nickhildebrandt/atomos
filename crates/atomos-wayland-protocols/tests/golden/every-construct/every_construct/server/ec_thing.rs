@@ -39,6 +39,27 @@ pub enum Size {
 impl Size {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 2] = [Self::Small, Self::Large];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::Small => 1,
+            Self::Large => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Size {
@@ -62,16 +83,16 @@ pub const REQUEST_DESTROY_SINCE: u32 = 1;
 pub const REQUEST_DESTROY_OPCODE: u16 = 0;
 
 /// The first version of the interface with this request.
-pub const REQUEST_SET_SIZE_SINCE: u32 = 2;
-
-/// This request's opcode on the wire.
-pub const REQUEST_SET_SIZE_OPCODE: u16 = 1;
-
-/// The first version of the interface with this request.
 pub const REQUEST_SPAWN_SINCE: u32 = 1;
 
 /// This request's opcode on the wire.
-pub const REQUEST_SPAWN_OPCODE: u16 = 2;
+pub const REQUEST_SPAWN_OPCODE: u16 = 1;
+
+/// The first version of the interface with this request.
+pub const REQUEST_SET_SIZE_SINCE: u32 = 2;
+
+/// This request's opcode on the wire.
+pub const REQUEST_SET_SIZE_OPCODE: u16 = 2;
 
 /// What a client asks of the object.
 #[derive(Debug)]
@@ -80,19 +101,19 @@ pub enum Request {
     ///
     /// A destructor: once it is received, the object is gone.
     Destroy,
-    /// `set_size`
-    ///
-    /// Since version 2 of the interface.
-    SetSize {
-        /// `size`.
-        size: WEnum<Size>,
-    },
     /// `spawn`
     Spawn {
         /// The new `ec_empty`.
         child: New<ec_empty::EcEmpty>,
         /// The `ec_thing`.
         near: Option<EcThing>,
+    },
+    /// `set_size`
+    ///
+    /// Since version 2 of the interface.
+    SetSize {
+        /// `size`.
+        size: WEnum<Size>,
     },
 }
 
@@ -102,8 +123,8 @@ impl Request {
     pub fn opcode(&self) -> u16 {
         match self {
             Self::Destroy => 0,
-            Self::SetSize { .. } => 1,
-            Self::Spawn { .. } => 2,
+            Self::Spawn { .. } => 1,
+            Self::SetSize { .. } => 2,
         }
     }
 }
@@ -228,8 +249,8 @@ impl Resource for EcThing {
         let arguments = message.args.into_iter();
         let message = match opcode {
             0 => Some(Request::Destroy),
-            1 => read_set_size(arguments),
-            2 => read_spawn(display, arguments),
+            1 => read_spawn(display, arguments),
+            2 => read_set_size(arguments),
             _ => None,
         };
         message.map(|message| (me, message)).ok_or_else(|| malformed(sender_id, opcode))
@@ -251,17 +272,6 @@ impl Resource for EcThing {
     }
 }
 
-/// `set_size`, read from its arguments; none where they are not what its table says.
-fn read_set_size(
-    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
-) -> Option<Request> {
-    let Some(Argument::Int(size)) = arguments.next() else {
-        return None;
-    };
-    let size = WEnum::from(size.cast_unsigned());
-    Some(Request::SetSize { size })
-}
-
 /// `spawn`, read from its arguments; none where they are not what its table says.
 fn read_spawn(
     display: &DisplayHandle,
@@ -280,6 +290,17 @@ fn read_spawn(
         Some(EcThing::from_id(display, near).ok()?)
     };
     Some(Request::Spawn { child, near })
+}
+
+/// `set_size`, read from its arguments; none where they are not what its table says.
+fn read_set_size(
+    mut arguments: impl Iterator<Item = Argument<ObjectId, OwnedFd>>,
+) -> Option<Request> {
+    let Some(Argument::Int(size)) = arguments.next() else {
+        return None;
+    };
+    let size = WEnum::from(size.cast_unsigned());
+    Some(Request::SetSize { size })
 }
 
 impl EcThing {}

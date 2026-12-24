@@ -27,6 +27,7 @@ use atomos_wayland::access::ClientAccess;
 use atomos_wayland::shell::{
     Area as ServerArea, PIECE_BYTES, ShellHandler, ShellState, Switching, Window as ServerWindow,
 };
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_server::Display;
 use wayland_server::backend::ClientId;
@@ -253,8 +254,8 @@ fn client(world: &mut World) -> (Shell, Told, Rc<Cell<bool>>) {
 
 fn server_window(app_id: &str, title: &str) -> ServerWindow {
     ServerWindow {
-        app_id: app_id.to_owned(),
-        title: title.to_owned(),
+        app_id: WireString::new(app_id).unwrap_or_else(|error| panic!("{}", crate::said(&error))),
+        title: WireString::new(title).unwrap_or_else(|error| panic!("{}", crate::said(&error))),
         workspace: 0,
     }
 }
@@ -338,6 +339,8 @@ fn every_request_arrives() {
     for request in [
         Request::SetOverview(true),
         Request::SetOverview(false),
+        // No Wayland string carries a NUL: dropped, and the next arrives.
+        Request::ActivateApplication("test.atomos\0Files".to_owned()),
         Request::ActivateApplication("test.atomos.Files".to_owned()),
         Request::ActivateWindow(4),
         Request::CloseWindow(5),

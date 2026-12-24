@@ -13,19 +13,33 @@ use std::sync::Arc;
 
 use wayland_backend::client::{InvalidId, ObjectData, ObjectId, WeakBackend};
 use wayland_backend::protocol::{Interface, Message, same_interface};
+use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 
 use crate::every_construct::interfaces::EC_EMPTY_INTERFACE;
 
+/// The first version of the interface with this request.
+pub const REQUEST_DESTROY_SINCE: u32 = 1;
+
+/// This request's opcode on the wire.
+pub const REQUEST_DESTROY_OPCODE: u16 = 0;
+
 /// What the client asks of the object.
 #[derive(Debug)]
-pub enum Request {}
+pub enum Request {
+    /// `destroy`
+    ///
+    /// A destructor: once it is sent, the object is gone.
+    Destroy,
+}
 
 impl Request {
     /// The message's opcode on the wire.
     #[must_use]
     pub fn opcode(&self) -> u16 {
-        match *self {}
+        match self {
+            Self::Destroy => 0,
+        }
     }
 }
 
@@ -42,6 +56,8 @@ impl Event {
 }
 
 /// An object of `ec_empty`, as a client holds it.
+///
+/// Frozen: no version of the interface after this one is made.
 #[derive(Debug, Clone)]
 pub struct EcEmpty {
     id: ObjectId,
@@ -170,11 +186,30 @@ impl Proxy for EcEmpty {
         (Message<ObjectId, BorrowedFd<'a>>, Option<(&'static Interface, u32)>),
         InvalidId,
     > {
-        match message {}
+        let (opcode, args, child) = match message {
+            Request::Destroy => (0, SmallVec::new(), None),
+        };
+        Ok((
+            Message {
+                sender_id: self.id.clone(),
+                opcode,
+                args,
+            },
+            child,
+        ))
     }
 }
 
-impl EcEmpty {}
+impl EcEmpty {
+    /// Sends `destroy`.
+    pub fn destroy(&self) {
+        let Some(backend) = self.backend.upgrade() else {
+            return;
+        };
+        let connection = Connection::from_backend(backend);
+        let _ = connection.send_request(self, Request::Destroy, None);
+    }
+}
 
 /// A event that is not what the interface's table says it is.
 fn malformed(sender_id: ObjectId, opcode: u16) -> DispatchError {

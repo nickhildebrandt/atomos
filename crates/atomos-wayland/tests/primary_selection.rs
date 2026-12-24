@@ -37,7 +37,7 @@ const NO_MEMORY: u32 = 2;
 /// its own.
 fn selected(world: &mut World, devices: &Devices) -> ZwpPrimarySelectionSourceV1 {
     let source = devices.primary_manager.create_source(&world.queue(), ());
-    source.offer("text/plain;charset=utf-8".to_owned());
+    source.offer(common::wire("text/plain;charset=utf-8"));
     devices.primary.set_selection(Some(&source), world.input());
     world.pump();
     source
@@ -60,8 +60,8 @@ fn the_manager_is_offered_to_every_client_at_its_one_version() {
         world.server.data_device.global()
     );
     let source = manager.create_source(&world.queue(), ());
-    source.offer("text/plain".to_owned());
-    source.offer("text/plain".to_owned());
+    source.offer(common::wire("text/plain"));
+    source.offer(common::wire("text/plain"));
     manager.destroy();
     world.pump();
     let held: atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_source_v1::ZwpPrimarySelectionSourceV1 =
@@ -105,7 +105,7 @@ fn the_focused_client_is_offered_the_primary_selection_and_reads_it_from_the_sou
         ["text/plain;charset=utf-8"]
     );
     let (reader, writer) = pipe();
-    offer.receive("text/plain;charset=utf-8".to_owned(), writer.as_fd());
+    offer.receive(common::wire("text/plain;charset=utf-8"), writer.as_fd());
     drop(writer);
     let _ = world.neighbour_heard(&mut theirs.neighbour);
     let mut sends = primary_source_events(world.heard(), &source.id());
@@ -152,7 +152,7 @@ fn the_primary_selection_is_replaced_cancelled_and_gone_as_the_protocol_says() {
     ));
     // The old offer asks nothing of the new source, nor of the old.
     let (reader, writer) = pipe();
-    stale.receive("text/plain;charset=utf-8".to_owned(), writer.as_fd());
+    stale.receive(common::wire("text/plain;charset=utf-8"), writer.as_fd());
     drop(writer);
     let heard = world.heard();
     assert_eq!(transfer_events(&heard), 0, "{heard:?}");
@@ -208,9 +208,9 @@ fn a_primary_source_s_mime_type_past_the_longest_type_ends_the_client() {
     let manager: ZwpPrimarySelectionDeviceManagerV1 = world.bind(PRIMARY_SELECTION_VERSION);
     let source = manager.create_source(&world.queue(), ());
     let longest = format!("{}/{}", "a".repeat(127), "b".repeat(127));
-    source.offer(longest.clone());
+    source.offer(common::wire(&longest));
     world.assert_served();
-    source.offer(format!("{longest}c"));
+    source.offer(common::wire(&format!("{longest}c")));
     assert_eq!(
         world.assert_refused("wl_display", INVALID_METHOD),
         "a mime type of 256 bytes is longer than any type, 255 at the most"
@@ -224,7 +224,7 @@ fn a_primary_source_offering_past_the_count_ends_the_client_with_no_memory() {
     let manager: ZwpPrimarySelectionDeviceManagerV1 = world.bind(PRIMARY_SELECTION_VERSION);
     let source = manager.create_source(&world.queue(), ());
     for number in 0..=quota::MIME_TYPES {
-        source.offer(format!("application/x-{number}"));
+        source.offer(common::wire(&format!("application/x-{number}")));
     }
     assert_eq!(
         world.assert_refused("wl_display", NO_MEMORY),
@@ -358,7 +358,7 @@ fn the_lock_screen_takes_no_part_in_the_primary_selection_and_a_sandboxed_client
         let source = selector_devices
             .primary_manager
             .create_source(&selector.neighbour.queue(), ());
-        source.offer("text/plain".to_owned());
+        source.offer(common::wire("text/plain"));
         selector_devices
             .primary
             .set_selection(Some(&source), world.input());

@@ -26,6 +26,7 @@ use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 use wayland_client::protocol::{wl_seat, wl_surface};
 
+use crate::WireString;
 use crate::xdg_activation::interfaces::XDG_ACTIVATION_TOKEN_V1_INTERFACE;
 
 /// The values of `error`.
@@ -39,6 +40,22 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 1] = [Self::AlreadyUsed];
+
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::AlreadyUsed => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -126,7 +143,7 @@ pub enum Request {
     /// ```
     SetAppId {
         /// the application id of the client being activated.
-        app_id: String,
+        app_id: WireString,
     },
     /// specifies the surface requesting activation
     ///
@@ -185,7 +202,7 @@ pub enum Event {
     /// ```
     Done {
         /// the exported activation token
-        token: String,
+        token: WireString,
     },
 }
 
@@ -374,11 +391,7 @@ impl Proxy for XdgActivationTokenV1 {
             Request::SetAppId { app_id } => {
                 (
                     1,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(app_id).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(app_id))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -408,7 +421,7 @@ fn read_done(
     let Some(Argument::Str(Some(token))) = arguments.next() else {
         return None;
     };
-    let token = String::from_utf8_lossy(token.as_bytes()).into_owned();
+    let token = WireString::try_from(*token).ok()?;
     Some(Event::Done { token })
 }
 
@@ -453,7 +466,7 @@ impl XdgActivationTokenV1 {
     ///
     /// Must be sent before commit. This information is optional.
     /// ```
-    pub fn set_app_id(&self, app_id: String) {
+    pub fn set_app_id(&self, app_id: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

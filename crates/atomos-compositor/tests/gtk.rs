@@ -204,7 +204,10 @@ fn a_gtk_window_is_shown_on_the_headless_screen() {
     );
     let windows = session.desktop().windows();
     assert_eq!(windows.len(), 1);
-    assert_eq!(windows[0].toplevel.title().as_deref(), Some("atomos"));
+    assert_eq!(
+        windows[0].toplevel.title().map(String::from).as_deref(),
+        Some("atomos")
+    );
 }
 
 /// The text the typing test types on the German layout: Y's key gives z,
@@ -1690,7 +1693,7 @@ fn titled(session: &Session<Headless>, title: &str) -> Option<wayland_server::ba
         .windows()
         .iter()
         .find(|window| {
-            window.location.is_some() && window.toplevel.title().as_deref() == Some(title)
+            window.location.is_some() && window.toplevel.title().is_some_and(|shown| shown == title)
         })
         .map(|window| window.toplevel.wl_surface().id())
 }
@@ -1746,7 +1749,12 @@ fn a_gtk_window_covered_by_an_opaque_one_stops_drawing_and_draws_again_uncovered
                     .desktop()
                     .windows()
                     .iter()
-                    .find(|window| window.toplevel.title().as_deref() == Some("animated"))
+                    .find(|window| {
+                        window
+                            .toplevel
+                            .title()
+                            .is_some_and(|title| title == "animated")
+                    })
                     .map(|window| {
                         (
                             window.suspension,

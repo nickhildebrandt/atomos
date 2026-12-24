@@ -1,0 +1,175 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- SPDX-License-Identifier: Apache-2.0 -->
+<!--
+  A protocol of the tests' own that says everything wayland.dtd lets a
+  protocol say, so that the code generated of each construct is compiled
+  and linted with the crate (tests/every_construct.rs), whether or not a
+  protocol atomos speaks says it yet. Its messages and values are in the
+  order of their versions, as libwayland's scanner asks; no message makes
+  an object of an interface it names only on the wire, which the generator
+  refuses on every side.
+-->
+<protocol name="every_construct">
+  <copyright>
+    The atomos authors.
+  </copyright>
+
+  <description summary="every construct of a protocol">
+    Interfaces, requests and events of every kind of argument, enumerations
+    of values and of flags, and the versions they came in.
+  </description>
+
+  <interface name="ec_manager" version="3">
+    <description summary="the global">
+      What the other objects are made by.
+
+	A line indented by a tab, and `code` and *stars*.
+    </description>
+
+    <request name="destroy" type="destructor">
+      <description summary="destroy the manager"/>
+    </request>
+
+    <request name="create_thing">
+      <description summary="make a thing">
+        Every kind of argument, an object of another protocol's among them.
+      </description>
+      <arg name="id" type="new_id" interface="ec_thing" summary="the new thing"/>
+      <arg name="size" type="int" enum="ec_thing.size" summary="how large"/>
+      <arg name="flags" type="uint" enum="flags"/>
+      <arg name="name" type="string" allow-null="true" summary="a name, or none"/>
+      <arg name="title" type="string" summary="a title"/>
+      <arg name="surface" type="object" interface="ec_thing" allow-null="true"/>
+      <arg name="output" type="object" interface="ec_vault"/>
+      <arg name="scale" type="fixed"/>
+    </request>
+
+    <request name="send_bytes">
+      <arg name="data" type="array"/>
+      <arg name="file" type="fd"/>
+    </request>
+
+    <request name="many">
+      <arg name="first" type="int"/>
+      <arg name="second" type="int"/>
+      <arg name="third" type="int"/>
+      <arg name="fourth" type="int"/>
+      <arg name="fifth" type="int"/>
+      <arg name="sixth" type="int"/>
+      <arg name="seventh" type="int"/>
+      <arg name="eighth" type="uint"/>
+    </request>
+
+    <request name="move">
+      <arg name="type" type="uint" summary="a keyword as a name"/>
+    </request>
+
+    <event name="thing_made">
+      <arg name="thing" type="new_id" interface="ec_thing"/>
+      <arg name="kind" type="uint" enum="kind"/>
+    </event>
+
+    <event name="file">
+      <arg name="file" type="fd"/>
+      <arg name="size" type="uint"/>
+    </event>
+
+    <event name="any_object">
+      <arg name="object" type="object"/>
+      <arg name="perhaps" type="object" allow-null="true"/>
+      <arg name="maybe" type="object" interface="ec_thing" allow-null="true"/>
+    </event>
+
+    <event name="texts">
+      <arg name="maybe" type="string" allow-null="true"/>
+      <arg name="text" type="string"/>
+      <arg name="data" type="array"/>
+      <arg name="scale" type="fixed"/>
+      <arg name="flags" type="uint" enum="flags"/>
+    </event>
+
+    <request name="old" since="2" deprecated-since="3"/>
+
+    <event name="done" since="2"/>
+
+    <enum name="error">
+      <entry name="invalid" value="0" summary="something invalid"/>
+      <entry name="other" value="1"/>
+    </enum>
+
+    <enum name="flags" bitfield="true" since="2">
+      <description summary="flags">A set of them.</description>
+      <entry name="none" value="0"/>
+      <entry name="first" value="0x1" summary="the first"/>
+      <entry name="2d" value="0x2"/>
+      <entry name="later" value="0x4" since="2"/>
+      <entry name="self" value="0x40000" since="2" deprecated-since="3">
+        <description summary="a keyword">Named as Rust names itself.</description>
+      </entry>
+    </enum>
+
+    <enum name="kind">
+      <entry name="move" value="0"/>
+      <entry name="type" value="12345"/>
+      <entry name="90" value="0x20203843" summary="a name that is a number"/>
+    </enum>
+  </interface>
+
+  <interface name="ec_thing" version="3">
+    <request name="destroy" type="destructor"/>
+
+    <request name="spawn">
+      <arg name="child" type="new_id" interface="ec_empty"/>
+      <arg name="near" type="object" interface="ec_thing" allow-null="true"/>
+    </request>
+
+    <request name="set_size" since="2">
+      <arg name="size" type="int" enum="size"/>
+    </request>
+
+    <enum name="size">
+      <entry name="small" value="1"/>
+      <entry name="large" value="100000"/>
+    </enum>
+  </interface>
+
+  <interface name="ec_empty" version="1" frozen="true">
+    <request name="destroy" type="destructor"/>
+  </interface>
+
+  <interface name="ec_vault" version="1">
+    <description summary="secrets in messages">
+      Arguments named as secrets, which a message's Debug withholds
+      (CONTRIBUTING section 5d rule 48), beside arguments that are none.
+    </description>
+
+    <request name="forget" type="destructor"/>
+
+    <request name="unlock">
+      <arg name="password" type="string"/>
+      <arg name="attempts" type="uint"/>
+      <arg name="key" type="array" summary="key material"/>
+      <arg name="key_name" type="string" summary="a name, no secret"/>
+    </request>
+
+    <request name="hand_over">
+      <arg name="token" type="string"/>
+      <arg name="file" type="fd"/>
+    </request>
+
+    <event name="granted">
+      <arg name="token" type="string"/>
+      <arg name="handle_token" type="string" summary="names a request"/>
+      <arg name="tokens" type="array"/>
+      <arg name="public_key" type="array"/>
+      <arg name="keys" type="array" summary="key codes"/>
+    </event>
+
+    <event name="refused">
+      <arg name="attempts_left" type="uint"/>
+      <arg name="reason" type="string"/>
+    </event>
+
+    <event name="closed"/>
+  </interface>
+</protocol>

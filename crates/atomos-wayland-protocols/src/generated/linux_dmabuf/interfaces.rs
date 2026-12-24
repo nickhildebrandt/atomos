@@ -11,6 +11,13 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `linux_dmabuf_v1`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 3] = [
+    &ZWP_LINUX_DMABUF_V1_INTERFACE,
+    &ZWP_LINUX_BUFFER_PARAMS_V1_INTERFACE,
+    &ZWP_LINUX_DMABUF_FEEDBACK_V1_INTERFACE,
+];
+
 /// The table of `zwp_linux_dmabuf_v1`, which the backend reads its messages by.
 pub static ZWP_LINUX_DMABUF_V1_INTERFACE: Interface = Interface {
     name: "zwp_linux_dmabuf_v1",

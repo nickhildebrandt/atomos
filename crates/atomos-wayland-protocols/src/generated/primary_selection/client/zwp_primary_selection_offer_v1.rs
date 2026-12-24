@@ -25,6 +25,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 
+use crate::WireString;
 use crate::primary_selection::interfaces::ZWP_PRIMARY_SELECTION_OFFER_V1_INTERFACE;
 
 /// The first version of the interface with this request.
@@ -63,7 +64,7 @@ pub enum Request<'a> {
     /// ```
     Receive {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
         /// `fd`.
         fd: BorrowedFd<'a>,
     },
@@ -101,7 +102,7 @@ pub enum Event {
     /// ```
     Offer {
         /// `mime_type`.
-        mime_type: String,
+        mime_type: WireString,
     },
 }
 
@@ -269,11 +270,7 @@ impl Proxy for ZwpPrimarySelectionOfferV1 {
                 (
                     0,
                     [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(mime_type).map_err(|_| InvalidId)?),
-                            ),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(mime_type)))),
                         Argument::Fd(fd),
                     ]
                         .into_iter()
@@ -301,7 +298,7 @@ fn read_offer(
     let Some(Argument::Str(Some(mime_type))) = arguments.next() else {
         return None;
     };
-    let mime_type = String::from_utf8_lossy(mime_type.as_bytes()).into_owned();
+    let mime_type = WireString::try_from(*mime_type).ok()?;
     Some(Event::Offer { mime_type })
 }
 
@@ -319,7 +316,7 @@ impl ZwpPrimarySelectionOfferV1 {
     /// The receiving client reads from the read end of the pipe until EOF and
     /// closes its end, at which point the transfer is complete.
     /// ```
-    pub fn receive(&self, mime_type: String, fd: BorrowedFd<'_>) {
+    pub fn receive(&self, mime_type: WireString, fd: BorrowedFd<'_>) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };
