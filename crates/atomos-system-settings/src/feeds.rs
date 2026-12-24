@@ -124,12 +124,17 @@ pub enum Error {
     /// A file is not a regular file: a directory, a device or a pipe.
     #[error("the file is not a regular file")]
     Irregular,
-    /// A picture could not be decoded, or is larger than is decoded.
+    /// The decode helper made no picture of it: it refused it, broke its
+    /// protocol, did not answer in time or ended before it answered
+    /// (decision 0247).
     #[error("the picture could not be decoded")]
-    Picture(#[source] glib::Error),
-    /// A picture is neither a PNG nor a JPEG.
-    #[error("the picture is neither a PNG nor a JPEG")]
-    Unknown,
+    Picture(#[source] atomos_picture::client::Error),
+    /// A picture's side the decode helper is never asked for.
+    #[error("the picture cannot be asked for at that size")]
+    Side(#[source] atomos_picture::protocol::Malformed),
+    /// Work on GIO's pool of threads panicked (the rulebook, R12.2).
+    #[error("work on a worker thread panicked")]
+    Panicked,
 }
 
 impl Error {
@@ -147,7 +152,8 @@ impl Error {
             | Self::TooLong(_)
             | Self::Irregular
             | Self::Picture(_)
-            | Self::Unknown => false,
+            | Self::Side(_)
+            | Self::Panicked => false,
         }
     }
 }
@@ -561,68 +567,6 @@ fn string_property(proxy: &gio::DBusProxy, name: &str) -> Option<String> {
         .cached_property(name)
         .and_then(|value| value.str().map(str::to_owned))
         .filter(|value| !value.is_empty())
-}
-
-/// The most bytes of a person's picture read: accountsservice keeps one
-/// at 96 by 96 pixels, a few kilobytes.
-pub const PICTURE: usize = 1024 * 1024;
-
-/// The formats a person's picture is decoded from, by the bytes each
-/// begins with: what accountsservice and GNOME write. No other of
-/// gdk-pixbuf's loaders is handed what the file holds, as some decode a
-/// picture whole before they say its size.
-const FORMATS: [(&[u8], &str); 2] = [(b"\x89PNG\r\n\x1a\n", "png"), (b"\xff\xd8\xff", "jpeg")];
-
-/// The longest side of a person's picture decoded: a picture with a longer
-/// one is refused as its size is read, before its pixels are, so that a
-/// small file of a huge picture is never decoded whole.
-pub const PICTURE_SIDE: i32 = 4096;
-
-/// The person's picture in the file at `path`, as upstream's
-/// `setup_avatar_for_user` (`user-utils.c`) takes it: decoded at `size`
-/// pixels a side at most, its proportions kept; none where the file is
-/// not there, or holds the picture GNOME made of the initials
-/// (`tEXt::source` "gnome-generated"), which the avatar draws itself.
-///
-/// # Errors
-///
-/// [`Error::Opened`] where it cannot be opened, [`Error::Irregular`] where
-/// it is no regular file, [`Error::File`] where it cannot be read,
-/// [`Error::TooLong`] past [`PICTURE`], [`Error::Unknown`] where it is
-/// neither a PNG nor a JPEG, and [`Error::Picture`] where it cannot be
-/// decoded, or has a side longer than [`PICTURE_SIDE`].
-pub async fn portrait(path: &Path, size: i32) -> Result<Option<gtk::gdk::Texture>, Error> {
-    let bytes = match bounded(path, PICTURE).await {
-        Err(Error::Opened(Errno::NOENT)) => return Ok(None),
-        read => read?,
-    };
-    let format = FORMATS
-        .iter()
-        .find(|(magic, _)| bytes.starts_with(magic))
-        .map(|(_, format)| *format)
-        .ok_or(Error::Unknown)?;
-    let loader = gtk::gdk_pixbuf::PixbufLoader::with_type(format).map_err(Error::Picture)?;
-    loader.connect_size_prepared(move |loader, width, height| {
-        let longest = width.max(height);
-        if longest > PICTURE_SIDE {
-            // A size of nothing ends the decoding (gdk-pixbuf's
-            // `GdkPixbufModuleSizeFunc`).
-            loader.set_size(0, 0);
-        } else if longest > size {
-            loader.set_size(
-                (width * size / longest).max(1),
-                (height * size / longest).max(1),
-            );
-        }
-    });
-    loader
-        .write(&bytes)
-        .and_then(|()| loader.close())
-        .map_err(Error::Picture)?;
-    Ok(loader
-        .pixbuf()
-        .filter(|pixbuf| pixbuf.option("tEXt::source").as_deref() != Some("gnome-generated"))
-        .map(|pixbuf| gtk::gdk::Texture::for_pixbuf(&pixbuf)))
 }
 
 /// The regular file at `path`, `limit` bytes at most, read on the main
@@ -1089,8 +1033,14 @@ mod tests {
             Error::File(failed()),
             Error::TooLong(1),
             Error::Irregular,
-            Error::Picture(failed()),
-            Error::Unknown,
+            Error::Picture(atomos_picture::client::Error::Refused {
+                refusal: atomos_picture::protocol::Refusal::Corrupt,
+            }),
+            Error::Side(atomos_picture::protocol::Malformed::Box {
+                width: 0,
+                height: 0,
+            }),
+            Error::Panicked,
             Error::Bus(failed()),
         ] {
             assert!(!error.denied(), "{}", atomos_error::said(&error));
