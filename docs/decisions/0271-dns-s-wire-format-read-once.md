@@ -2,7 +2,25 @@
 
 **Date:** 2026-12-22 · **Status:** proposed 2026-12-22 by the dnscodec
 block (architecture review r1, item A5), for the coordinator's review ·
-**Paragraphs:** §4, §5, §5d rules 11, 17 and 28, §7
+**Amends:** [decision 0200](0200-the-ci-in-rust.md) (what the CI's driver
+links, amended 2026-12-24) · **Paragraphs:** §4, §5, §5d rules 11, 17 and
+28, §7
+
+> **Amended 2026-12-24** (block codecresidue, roadmap M3.240; the
+> architecture review's round 4, R4-12): two more things DNS's text and
+> transport were written twice for are the crate's. **Framing** (`tcp`):
+> a message on a stream after its two octets of length (RFC 1035 section
+> 4.2.2), read and written over a stream the caller opened -- its socket,
+> TLS and deadline the caller's, so the crate still opens nothing and keeps
+> no clock or state; the dynamic DNS client, the test daemon's resolvers
+> and zone server and the harness's stand-in resolvers frame by it.
+> **A host name's text** (`name::host`, `name::is_host_label`): RFC 1123
+> section 2.1's letters, digits and inner hyphens, no escape and no final
+> dot -- narrower than section 5.1's master-file text, which `FromStr`
+> keeps -- by which the configuration's names, the CI's machine key, the
+> keyring's certificate names, the Network Manager's served host names and
+> option 119's labels are read. "It does no input or output" below reads:
+> it opens nothing.
 
 ## Context
 

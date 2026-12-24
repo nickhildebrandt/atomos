@@ -338,23 +338,6 @@ fn seconds(value: Option<&&Value>, name: &str) -> Result<u64, Failure> {
         .ok_or_else(|| invalid(name))
 }
 
-/// Whether `name` is a host name of RFC 1123's: labels of letters, digits
-/// and hyphens, 1 to 63 bytes, neither beginning nor ending with a hyphen,
-/// joined by dots, 253 bytes at most.
-#[must_use]
-pub fn is_host_name(name: &str) -> bool {
-    name.len() <= 253
-        && name.split('.').all(|label| {
-            !label.is_empty()
-                && label.len() <= 63
-                && !label.starts_with('-')
-                && !label.ends_with('-')
-                && label
-                    .bytes()
-                    .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-')
-        })
-}
-
 /// Whether `name` is a set's name nftables takes and atomos's ruleset
 /// writes: 1 to 64 letters, digits, underscores and dots.
 #[must_use]
@@ -416,7 +399,7 @@ fn fact(value: &Value) -> Result<Fact, Failure> {
             let hostname = match served.get("hostname") {
                 Some(value) => {
                     let word = string(value, name)?;
-                    if !is_host_name(word) {
+                    if atomos_dns::name::host(word).is_err() {
                         return Err(invalid(name));
                     }
                     Some(word.to_owned())

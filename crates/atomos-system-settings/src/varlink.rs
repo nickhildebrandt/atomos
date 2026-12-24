@@ -7,15 +7,18 @@
 //! thread free (the rulebook, R12.1 and R12.4); `atomos-varlink`'s client
 //! waits, and is for programs without a main loop.
 //!
-//! What a service sends is bounded: a reply longer than [`LIMIT`] ends the
-//! connection, as `atomos-varlink`'s connection bounds what it holds (the
-//! rulebook, R18.2); and so is how long it is waited for -- a call's reply,
+//! What a service sends is cut into replies, and bounded, by
+//! `atomos-varlink`'s one framer, as its own connection's is: a reply
+//! longer than [`LIMIT`] ends the connection, and no read takes more than
+//! the framer has room for (the rulebook, R18.2); and so is how long it is
+//! waited for -- a call's reply,
 //! and a stream's first, within the deadline the caller gives. A stream's
 //! later replies come as what they tell changes, and are waited for as
 //! long as the stream is followed.
 
 use std::path::Path;
 
+use atomos_varlink::framer::{self, Framer};
 use atomos_varlink::message::{self, Call, Message, Reply};
 use gio::prelude::*;
 
@@ -35,9 +38,10 @@ pub enum Error {
     /// The service ended the connection before its reply ended.
     #[error("the service ended the connection")]
     Ended,
-    /// A reply longer than [`LIMIT`].
-    #[error("the service's reply is longer than {LIMIT} bytes")]
-    TooLong,
+    /// A reply longer than [`LIMIT`], or more sent ahead of being read
+    /// than the framer holds.
+    #[error("the service's replies break their bounds")]
+    Framing(#[from] framer::Error),
     /// What came is no reply.
     #[error("the service's reply breaks the protocol")]
     Protocol(#[from] message::Error),
@@ -69,7 +73,7 @@ pub struct Connection {
     /// The socket's connection, kept open while it is read.
     connection: gio::SocketConnection,
     /// What came and is not read yet.
-    pending: Vec<u8>,
+    framer: Framer,
 }
 
 impl Connection {
@@ -86,7 +90,7 @@ impl Connection {
             .map_err(Error::Socket)?;
         Ok(Self {
             connection,
-            pending: Vec::new(),
+            framer: Framer::new(LIMIT),
         })
     }
 
@@ -113,14 +117,8 @@ impl Connection {
     /// [`Error`] where none came, or it is an error's.
     pub async fn receive(&mut self) -> Result<Reply, Error> {
         loop {
-            if let Some(end) = self.pending.iter().position(|byte| *byte == 0) {
-                if end > LIMIT {
-                    return Err(Error::TooLong);
-                }
-                let rest = self.pending.split_off(end + 1);
-                let mut bytes = std::mem::replace(&mut self.pending, rest);
-                bytes.pop();
-                return match message::read(&bytes)? {
+            if let Some(framed) = self.framer.pop()? {
+                return match message::read(&framed.message)? {
                     Message::Reply(reply) => match &reply.error {
                         Some(error) => Err(Error::Failed(error.clone())),
                         None => Ok(reply),
@@ -128,19 +126,17 @@ impl Connection {
                     Message::Call(_) => Err(Error::NoReply),
                 };
             }
-            if self.pending.len() > LIMIT {
-                return Err(Error::TooLong);
-            }
+            let room = self.framer.room()?.min(CHUNK);
             let read = self
                 .connection
                 .input_stream()
-                .read_bytes_future(CHUNK, glib::Priority::DEFAULT)
+                .read_bytes_future(room, glib::Priority::DEFAULT)
                 .await
                 .map_err(Error::Socket)?;
             if read.is_empty() {
                 return Err(Error::Ended);
             }
-            self.pending.extend_from_slice(&read);
+            self.framer.push(&read)?;
         }
     }
 }
@@ -261,7 +257,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
 
     use super::{
-        CHUNK, Call, Connection, Error, Flow, LIMIT, PERMISSION_DENIED, Reply, call, follow,
+        CHUNK, Call, Connection, Error, Flow, LIMIT, PERMISSION_DENIED, Reply, call, follow, framer,
     };
 
     /// A directory for a test's socket: a shallow one, as the code under
@@ -371,7 +367,10 @@ mod tests {
         let reply = answered(of(LIMIT));
         assert!(reply.is_ok(), "{:?}", reply.map(|_| ()));
         let reply = answered(of(LIMIT + 1));
-        assert!(matches!(reply, Err(Error::TooLong)), "{reply:?}");
+        assert!(
+            matches!(reply, Err(Error::Framing(framer::Error::TooLong(LIMIT)))),
+            "{reply:?}"
+        );
     }
 
     #[test]
@@ -455,8 +454,23 @@ mod tests {
 
     #[test]
     fn a_reply_longer_than_the_limit_ends_the_call() {
+        // Refused once its unended bytes pass the limit, before it is held
+        // whole: the framer's bound, said with its cause.
         let reply = answered(vec![b' '; LIMIT + CHUNK]);
-        assert!(matches!(reply, Err(Error::TooLong)), "{reply:?}");
+        assert!(
+            matches!(reply, Err(Error::Framing(framer::Error::TooLong(LIMIT)))),
+            "{reply:?}"
+        );
+        let Err(error) = reply else {
+            panic!("a reply past the limit read");
+        };
+        assert_eq!(
+            atomos_error::said(&error),
+            format!(
+                "the service's replies break their bounds: a message is longer than the \
+                 {LIMIT} bytes the connection takes"
+            )
+        );
     }
 
     #[test]
