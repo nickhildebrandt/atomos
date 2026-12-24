@@ -140,18 +140,10 @@ impl Reference {
             std::fs::write(&path, settings).expect("the settings");
             path
         });
+        // A desktop's manual and desktop are read where the effect stage
+        // lays them, in the directory of programs every build is handed
+        // (`--programs`).
         let build = atomos_build(at, &configuration, settings.as_deref());
-        let build = if self == Self::Desktop {
-            let release = atomos_testkit::measured::programs();
-            build.args([
-                "--manual".as_ref(),
-                release.join("manual").as_os_str(),
-                "--desktop".as_ref(),
-                release.join("desktop").as_os_str(),
-            ])
-        } else {
-            build
-        };
         // The administrator key's passphrase, for a project that admits an
         // administrator, whose builds sign the machine's manifest.
         let project = std::fs::read_to_string(file.with_file_name(atomos_config::project::FILE))

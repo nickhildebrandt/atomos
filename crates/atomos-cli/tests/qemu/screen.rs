@@ -39,18 +39,16 @@ fn the_lobby_s_kiosk_tested_by_atomos_test_holds_every_claim_of_its_screen() {
     )
     .expect("the settings");
     let settings = settings.to_str().expect("a path that is text");
-    // The kiosk's compositor is the desktop's (M22.15), which the tests'
-    // copy of atomos, alone in its directory, finds beside it no more.
-    let desktop = the_desktop();
-    let desktop = desktop.to_str().expect("a path that is text");
+    // The kiosk's compositor is the desktop's (M22.15), which the build
+    // reads in the directory of programs every test hands it (`--programs`),
+    // where the effect stage lays it.
+    the_desktop();
     let (said, passed) = atomos_test_told(
         &kiosk,
         &at,
         &[
             "--settings",
             settings,
-            "--desktop",
-            desktop,
             "--leave-out",
             "breaking",
             "--leave-out",
