@@ -1324,7 +1324,6 @@ fn a_machine_whose_battery_died_an_hour_after_it_saved_the_time_is_raised_to_it_
 }
 
 #[test]
-#[ignore = "journald's 90-day retention vacuums this boot's entries stamped on the raised clock before the step, and the boot before; the journal retention block's to settle (decision 0207, What it does not cover)"]
 fn a_machine_whose_battery_died_91_days_after_it_saved_the_time_is_stepped_once() {
     // The same, the time saved 91 days before the true time: raised to it
     // where it lies after the image's date, then stepped forward by the
