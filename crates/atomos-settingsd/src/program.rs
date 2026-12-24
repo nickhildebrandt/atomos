@@ -142,6 +142,9 @@ pub struct Places {
     pub bluetooth: Option<bluetooth::Place>,
     /// The person the daemon acts for.
     pub uid: u32,
+    /// logind's records of the people, `/run/systemd/users`: where the
+    /// person's graphical session is named.
+    pub users: PathBuf,
 }
 
 impl Places {
@@ -192,6 +195,7 @@ impl Places {
             compositor: compositor.map(UnixStream::from),
             bluetooth,
             uid,
+            users: PathBuf::from("/run/systemd/users"),
         })
     }
 }
@@ -317,7 +321,7 @@ impl Daemon {
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<Self, Error> {
         let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
-        let session_path = session_of(&mut system, places.uid)?;
+        let session_path = session_of(&places.users, places.uid)?;
         for rule in logind::rules(&session_path)?
             .into_iter()
             .chain([logind::owner_rule()?])
@@ -1275,21 +1279,13 @@ fn idling(
     }
 }
 
-/// The person's graphical session, as logind names it: their user's
-/// `Display`.
-fn session_of(system: &mut Connection, uid: u32) -> Result<String, Error> {
-    let answer = system
-        .call(&logind::user(uid)?, ANSWER)
-        .map_err(system_bus)?;
-    let user = answer
-        .body()?
-        .first()
-        .and_then(|value| value.object_path().map(ToString::to_string))
-        .ok_or(Error::NoSession)?;
-    let display = system
-        .property(logind::LOGIND, &user, logind::USER, "Display", ANSWER)
-        .map_err(system_bus)?;
-    logind::display(&display).ok_or(Error::NoSession)
+/// The object of person `uid`'s graphical session: their display session,
+/// as logind's record of them under `users` names it (`atomos-peer`'s one
+/// reader of logind's state), at the path logind serves it.
+fn session_of(users: &Path, uid: u32) -> Result<String, Error> {
+    atomos_peer::logind::display_of(users, uid)
+        .map(|id| logind::session_path(&id))
+        .ok_or(Error::NoSession)
 }
 
 /// The panel's level now, as its file says it; `None` where it cannot be

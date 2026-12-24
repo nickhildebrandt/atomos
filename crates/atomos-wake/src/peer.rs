@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Who may ask the broker (rulebook R22.35, decision 0138): the alarm
-//! service of a person who is logged in, and nobody else -- [`UNIT`], the
-//! one unit it allows, judged as every system service judges who connected
-//! (`atomos_peer`, decision 0216).
+//! service of a person who is logged in, and nobody else -- [`RULES`]: a
+//! process of [`UNIT`], the one unit it allows, judged as every system
+//! service judges who connected (`atomos_peer`'s one admission rule,
+//! decision 0216).
 //!
 //! What that holds, and what it does not, is `atomos_peer`'s to say: within
 //! one user the alarm service's group is a hurdle, not a boundary, and what
@@ -11,7 +12,7 @@
 //! anyway -- a wake at a time of their choosing, one at a time, at most
 //! eight days ahead (decision 0138, "What it costs").
 
-use atomos_peer::UserUnit;
+use atomos_peer::{Rule, UserUnit};
 
 /// The one unit the broker answers.
 pub const SERVICE: &str = "atomos-clocks-alarms.service";
@@ -27,6 +28,9 @@ pub const UNIT: UserUnit<'static> = UserUnit {
     name: SERVICE,
 };
 
+/// Who may ask the broker: a process of [`UNIT`], its person logged in.
+pub const RULES: [Rule<'static>; 1] = [Rule::PersonUnit(UNIT)];
+
 #[cfg(test)]
 mod tests {
     use std::path::Path;
@@ -35,7 +39,7 @@ mod tests {
     use atomos_peer::{Roots, group_of, judged_process};
     use atomos_testkit::peers::written;
 
-    use super::UNIT;
+    use super::{RULES, UNIT};
 
     /// Roots of a test: a person `1000` logged in, and each group of
     /// `groups` with process `42`.
@@ -56,7 +60,7 @@ mod tests {
         );
         let at = tempfile::tempdir().expect("a directory");
         let roots = rooted(at.path(), &[&group_of(1000, &UNIT)]);
-        assert!(matches!(judged_process(1000, 42, &roots, &[UNIT]), Ok(0)));
+        assert!(matches!(judged_process(1000, 42, &roots, &RULES), Ok(0)));
     }
 
     #[test]
@@ -76,8 +80,12 @@ mod tests {
             ],
         );
         assert_eq!(
-            judged_process(1000, 42, &roots, &[UNIT]).map_err(|refusal| said(&refusal)),
-            Err("process 42 of user 1000 is in none of the units that may ask".to_owned())
+            judged_process(1000, 42, &roots, &RULES).map_err(|refusal| said(&refusal)),
+            Err(
+                "process 42 of user 1000 is admitted by none of the rules: not in \
+                 atomos-clocks-alarms.service"
+                    .to_owned()
+            )
         );
     }
 }

@@ -6,8 +6,9 @@
 //! nothing, and lets every connection own every name and send to every
 //! other, or refuses as the system bus does but for the policy given --
 //! and a client's call on it; a scheduler of the test's own, as no test
-//! holds `CAP_SYS_NICE`; threads of this process to grant; and this
-//! process's pidfd, as the bus hands a caller's.
+//! holds `CAP_SYS_NICE`; threads of this process to grant; this
+//! process's pidfd, as the bus hands a caller's; and logind's record of a
+//! session as systemd 263 writes it.
 //!
 //! The bus is listening once [`Bus::start`] returns: `dbus-daemon` says its
 //! address only after it bound its socket (`--print-address`). It is
@@ -24,6 +25,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
+use atomos_realtime::caller::DESKTOP_SESSION;
 use atomos_realtime::grant::Scheduler;
 use atomos_syscall::process::{PidfdFlags, Scheduling, SchedulingPolicy};
 use atomos_syscall_process::Errno;
@@ -331,4 +333,19 @@ pub(crate) fn a_thread() -> (Pid, std::thread::JoinHandle<()>, mpsc::Sender<()>)
 pub(crate) fn own_pidfd() -> OwnedFd {
     let pid = atomos_syscall::process::getpid().expect("ours");
     atomos_syscall::process::pidfd_open(pid, PidfdFlags::empty()).expect("a pidfd")
+}
+
+/// logind's record of session `c1` of `uid`'s, opened through `service`
+/// on seat0 at the machine, led by `leader`, in `state`, as systemd 263
+/// writes it.
+pub(crate) fn record(uid: u32, service: &str, leader: u32, state: &str) -> String {
+    format!(
+        "UID={uid}\nSTATE={state}\nREMOTE=0\nCLASS=user\nSCOPE=session-c1.scope\nSEAT=seat0\n\
+         SERVICE={service}\nLEADER={leader}\n"
+    )
+}
+
+/// The desktop's session `c1` of `uid`'s, led by `leader`, in `state`.
+pub(crate) fn desktop(uid: u32, leader: u32, state: &str) -> String {
+    record(uid, DESKTOP_SESSION.service, leader, state)
 }

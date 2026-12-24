@@ -13,7 +13,7 @@
 //! not take, or one of another type, refuses the call with
 //! `org.varlink.service.InvalidParameter`; a method the interface does not
 //! have, with `MethodNotFound`. Who may change the profile is
-//! [`crate::seat`]'s, after this.
+//! [`crate::server`]'s, after this.
 
 use atomos_varlink::message::{self, Call, Message, Reply};
 use atomos_varlink::service::{self, Failure, Interface};

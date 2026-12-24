@@ -1,0 +1,10 @@
+# This is private data. Do not parse.
+UID=1000
+ACTIVE=1
+STATE=active
+REMOTE=0
+CLASS=user
+SCOPE=session-c1.scope
+SEAT=seat0
+SERVICE=atomos-desktop
+LEADER=812

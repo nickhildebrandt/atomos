@@ -270,3 +270,25 @@ needs what that design rules out:
   and for root's, the refusal as at no seat's screen once the person is
   logged in over SSH alone (one session held open), and the canary never
   found starved.
+
+## Amended 2026-12-23: the person at the screen judged by atomos-peer's one rule (proposed by block admission, archreview-r11 R11-2 item 3, for the coordinator to accept)
+
+Point 3 named two readings of "the person at the machine's screen" -- a
+session's `SEAT=` and `ACTIVE=1` for the compositor, the person's
+`ACTIVE_SEATS=` for the sound server -- beside the power service's third.
+They are one now: atomos-peer's `Rule::ActiveLocalSession` (decision 0216
+as amended on 2026-12-23), the caller's session as polkitd places it, in
+the foreground of a seat (`STATE=active`, `SEAT=`) and opened at the
+machine (`REMOTE=0`).
+
+- **The compositor**: the leader of a desktop session (`judged_session_pidfd`,
+  as before), and that process of the person in front. A desktop session
+  opened from afar is refused, which `ACTIVE=1` let pass.
+- **The sound server**: a process of `pipewire.service` or
+  `pipewire-pulse.service` (`Rule::PersonUnit`), and that process of the
+  person in front: placed, as a unit of the person's own manager, in their
+  display session, which must be in front -- where `ACTIVE_SEATS=` asked
+  only that some session of the person's was. A person whose display
+  session is their SSH session is at no seat's screen.
+- `atomos_peer::seated`, `logind::active_seats`, `Record::in_foreground`
+  and `InSession::foreground` are gone; the refusals keep their words.

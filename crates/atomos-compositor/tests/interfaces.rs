@@ -579,12 +579,12 @@ fn a_caller_outside_the_units_allowed_is_denied_and_it_is_said() {
     let (name, text) = refusal(&answer);
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     let process = format!(
-        "process {} of user {} is in none of the units that may ask",
+        "process {} of user {} is admitted by none of the rules",
         std::process::id(),
         own_uid()
     );
     assert!(
-        text.ends_with(&format!("may not call: {process}")),
+        text.contains(&format!("may not call: {process}: not in ")),
         "{text}"
     );
     let said = place.said();
@@ -1202,8 +1202,8 @@ fn an_answer_of_another_connection_with_the_question_s_serial_is_passed_over() {
     let (name, text) = refusal(&place.answer(serial));
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     assert!(
-        text.ends_with(&format!(
-            "may not call: process {} of user {} is in none of the units that may ask",
+        text.contains(&format!(
+            "may not call: process {} of user {} is admitted by none of the rules: not in ",
             std::process::id(),
             own_uid()
         )),
@@ -1525,8 +1525,8 @@ fn a_caller_that_left_its_unit_while_the_manager_was_asked_is_refused() {
     let (name, text) = refusal(&place.answer_at(serial, at_us));
     assert_eq!(name, "org.freedesktop.DBus.Error.AccessDenied");
     assert!(
-        text.ends_with(&format!(
-            "may not call: process {} of user {} is in none of the units that may ask",
+        text.contains(&format!(
+            "may not call: process {} of user {} is admitted by none of the rules: not in ",
             std::process::id(),
             own_uid()
         )),

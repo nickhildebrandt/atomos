@@ -2,9 +2,20 @@
 
 //! The service's socket (decision 0202): its connections accepted, their
 //! calls read by [`crate::interface`] and answered from the policy, a
-//! person's choice and a program's hold handed to it where
-//! [`crate::seat`] permits the caller, and each new state sent to the
-//! subscribers.
+//! person's choice and a program's hold handed to it where [`MAY_CHANGE`]
+//! admits the caller, and each new state sent to the subscribers.
+//!
+//! **Who may change the profile** (decision 0202 as amended on
+//! 2026-12-23): root, and a process of the person in front of the machine
+//! -- its session, as polkitd places it, in the foreground of a seat and
+//! opened at the machine ([`atomos_peer::Rule::ActiveLocalSession`]) --,
+//! as power-profiles-daemon's polkit actions allow the active session
+//! (`allow_active=yes`, `allow_any=no`). The same person's SSH session, a
+//! job of cron's and a process that ended since it connected may read and
+//! not change. The rule is judged at each call that changes the profile,
+//! not once at the connection: who is in front changes while a connection
+//! lasts. Anyone may read: every connection is taken, judged by nothing
+//! but the bounds below.
 //!
 //! **A hold lasts as long as its call.** `HoldProfile` is answered once
 //! with `continues` when the hold is placed, and the call stays open: the
@@ -42,7 +53,13 @@ use serde_json::Map;
 
 use crate::interface::{self, Called, DEFINITION, LONGEST, Request, State, refusal};
 use crate::policy::{Hold, Policy};
-use crate::seat::Seat;
+
+/// Who may change the profile, in order: root, and the person in front of
+/// the machine.
+pub const MAY_CHANGE: [atomos_peer::Rule<'static>; 2] = [
+    atomos_peer::Rule::User(0),
+    atomos_peer::Rule::ActiveLocalSession,
+];
 
 /// The most connections held at once.
 pub const CONNECTIONS: usize = 64;
@@ -65,17 +82,25 @@ enum Stream {
     Holding,
 }
 
-/// One connection: its calls are answered for its user, whom only the
-/// kernel names ([`atomos_peer::User`], decision 0216): no call is served
-/// of a connection whose caller was not named.
+/// One connection: its calls are answered for its user and its process,
+/// whom only the kernel names ([`atomos_peer::Caller`], decision 0216): no
+/// call is served of a connection whose caller was not named. The process
+/// is held as long as the connection, so that each call that changes the
+/// profile judges it anew.
 #[derive(Debug)]
 struct Caller {
     connection: Connection,
-    user: atomos_peer::User,
+    peer: atomos_peer::Caller,
     stream: Option<Stream>,
 }
 
 impl Caller {
+    /// Whether it may change the profile now ([`MAY_CHANGE`]), as the files
+    /// under `roots` say; why not, where it may not.
+    fn may_change(&self, roots: &atomos_peer::Roots) -> Result<(), atomos_peer::Refusal> {
+        self.peer.admitted(roots, &MAY_CHANGE).map(drop)
+    }
+
     /// Whether its next call may be read: no stream open, and what it was
     /// sent read but for [`QUEUE`] bytes -- one that calls and never reads
     /// its answers is read no further, until what it sends ahead ends it.
@@ -118,25 +143,25 @@ enum Error {
     Caller(#[from] atomos_peer::Refusal),
 }
 
-/// The next connection `listener` has waiting, taken, and the user on its
-/// other end, as the kernel says it (`atomos-peer`, decision 0216): the
-/// user the seat rule judges; none where none waits.
-fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::User, Connection)>, Error> {
+/// The next connection `listener` has waiting, taken, and the caller on
+/// its other end, as the kernel says it (`atomos-peer`, decision 0216):
+/// the caller [`MAY_CHANGE`] judges; none where none waits.
+fn taken(listener: &UnixListener) -> Result<Option<(atomos_peer::Caller, Connection)>, Error> {
     let stream = match listener.accept() {
         Ok((stream, _)) => stream,
         Err(error) if error.kind() == io::ErrorKind::WouldBlock => return Ok(None),
         Err(error) => return Err(Error::Accept(error)),
     };
     let connection = Connection::new(stream, LONGEST, Descriptors::Refused);
-    let user = atomos_peer::User::of(&connection)?;
-    Ok(Some((user, connection)))
+    let caller = atomos_peer::Caller::of(&connection)?;
+    Ok(Some((caller, connection)))
 }
 
 /// What one round reads and changes besides the connection it reads.
 struct Round<'a> {
     policy: &'a mut Policy,
     state: &'a State,
-    seat: &'a Seat,
+    roots: &'a atomos_peer::Roots,
     /// What the round's calls did to the policy.
     served: Served,
     /// The holds a choice ended, by their calls.
@@ -165,7 +190,7 @@ fn read(id: u64, caller: &mut Caller, round: &mut Round<'_>) -> Result<bool, Err
                     Priority::Notice,
                     format!(
                         "a call of uid {} was refused: {}",
-                        caller.user.uid(),
+                        caller.peer.user().uid(),
                         said(&failure)
                     ),
                 )),
@@ -200,8 +225,16 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
             Some(reply)
         }
         Request::SetProfile(_) | Request::HoldProfile { .. }
-            if !round.seat.permits(caller.user.uid()) =>
+            if let Err(refusal) = caller.may_change(round.roots) =>
         {
+            round.notes.push((
+                Priority::Info,
+                format!(
+                    "a change of uid {} was refused: {}",
+                    caller.peer.user().uid(),
+                    said(&refusal)
+                ),
+            ));
             Some(Failure::PermissionDenied.reply())
         }
         Request::SetProfile(profile) => Some(match round.policy.choose(profile) {
@@ -222,7 +255,7 @@ fn dispatch(id: u64, caller: &mut Caller, incoming: Called, round: &mut Round<'_
                 profile,
                 application,
                 reason,
-                uid: caller.user.uid(),
+                uid: caller.peer.user().uid(),
             };
             Some(if let Err(refused) = round.policy.hold(id, hold) {
                 refusal(refused)
@@ -270,7 +303,7 @@ pub struct Server {
 
 impl Server {
     /// The socket bound at `path`, mode 0666: anyone may read the state,
-    /// and the seat decides who may change it.
+    /// and [`MAY_CHANGE`] who may change it.
     ///
     /// # Errors
     ///
@@ -325,15 +358,21 @@ impl Server {
     }
 
     /// New connections taken, every call that came read and answered,
-    /// choices and holds handed to `policy` where `seat` permits their
-    /// caller, and the holds of connections that ended released; what the
-    /// calls did. `state` is what a call that reads it is told.
-    pub fn serve(&mut self, policy: &mut Policy, state: &State, seat: &Seat) -> Served {
-        self.accept(seat);
+    /// choices and holds handed to `policy` where [`MAY_CHANGE`] admits
+    /// their caller, as the files under `roots` say, and the holds of
+    /// connections that ended released; what the calls did. `state` is
+    /// what a call that reads it is told.
+    pub fn serve(
+        &mut self,
+        policy: &mut Policy,
+        state: &State,
+        roots: &atomos_peer::Roots,
+    ) -> Served {
+        self.accept(roots);
         let mut round = Round {
             policy,
             state,
-            seat,
+            roots,
             served: Served::default(),
             ended: Vec::new(),
             notes: &mut self.notes,
@@ -381,12 +420,13 @@ impl Server {
     }
 
     /// Every connection waiting, taken: those past [`PER_USER`] of their
-    /// user's, and those past [`CONNECTIONS`] together but of root and the
-    /// user `seat` says is in front, are ended at once -- nobody else's
-    /// connections keep the person from the machine's power.
-    fn accept(&mut self, seat: &Seat) {
+    /// user's, and those past [`CONNECTIONS`] together but of a caller
+    /// [`MAY_CHANGE`] admits, as the files under `roots` say, are ended at
+    /// once -- nobody else's connections keep the person from the
+    /// machine's power.
+    fn accept(&mut self, roots: &atomos_peer::Roots) {
         loop {
-            let (user, connection) = match taken(&self.listener) {
+            let (peer, connection) = match taken(&self.listener) {
                 Ok(Some(taken)) => taken,
                 Ok(None) => return,
                 Err(error) => {
@@ -394,13 +434,16 @@ impl Server {
                     return;
                 }
             };
+            let user = peer.user();
             let uid = user.uid();
             let own = self
                 .callers
                 .values()
-                .filter(|caller| caller.user == user)
+                .filter(|caller| caller.peer.user() == user)
                 .count();
-            if own >= PER_USER || (self.callers.len() >= CONNECTIONS && !seat.permits(uid)) {
+            if own >= PER_USER
+                || (self.callers.len() >= CONNECTIONS && peer.admitted(roots, &MAY_CHANGE).is_err())
+            {
                 self.notes.push((
                     Priority::Warning,
                     format!(
@@ -415,7 +458,7 @@ impl Server {
                 self.next,
                 Caller {
                     connection,
-                    user,
+                    peer,
                     stream: None,
                 },
             );
@@ -491,7 +534,10 @@ impl Server {
             if let Some(Some(why)) = ended.get(&id) {
                 self.notes.push((
                     Priority::Notice,
-                    format!("a connection of uid {} was ended: {why}", caller.user.uid()),
+                    format!(
+                        "a connection of uid {} was ended: {why}",
+                        caller.peer.user().uid()
+                    ),
                 ));
             }
             if caller.stream == Some(Stream::Holding) {

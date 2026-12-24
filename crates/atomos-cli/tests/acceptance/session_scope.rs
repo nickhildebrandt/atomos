@@ -63,14 +63,14 @@ pub(crate) struct Kiosk {
 
 impl Kiosk {
     /// What `script` says, run by root; the test fails where it fails.
-    fn as_root(&self, script: &str) -> String {
+    pub(crate) fn as_root(&self, script: &str) -> String {
         let (ran, said) = logged_in_as("root", self.port, &self.root, script);
         assert!(ran, "root: {script}:\n{said}");
         said
     }
 
     /// The one line `script` prints, trimmed.
-    fn value(&self, script: &str) -> String {
+    pub(crate) fn value(&self, script: &str) -> String {
         self.as_root(script).trim().to_owned()
     }
 }
@@ -293,4 +293,179 @@ pub(crate) fn read_out(at: &Path) -> PathBuf {
         readout.display()
     );
     readout
+}
+
+/// What starts every line that names a part of logind's state read both
+/// ways.
+pub(crate) const BOTH: &str = "READ logind";
+
+/// The `name=value` lines of `said`, as `loginctl show-*` prints a
+/// property: `value` where `said` has the line, the empty text where the
+/// property says nothing.
+fn property<'said>(said: &'said str, name: &str) -> &'said str {
+    said.lines()
+        .find_map(|line| line.strip_prefix(&format!("{name}=")))
+        .unwrap_or_else(|| panic!("logind said no {name}:\n{said}"))
+}
+
+/// The record of a session or a person, what `loginctl` printed of it after
+/// `---`: both halves of `said`.
+fn halves(said: &str) -> (&str, &str) {
+    said.split_once("---\n")
+        .unwrap_or_else(|| panic!("no record and answer in:\n{said}"))
+}
+
+/// The account that lingers: `nobody`, which every Debian system has, its
+/// service manager kept running with no session of its own.
+const LINGERING: &str = "nobody";
+
+/// logind's state on the kiosk read both ways -- its records, read by
+/// `atomos-peer` as sd-login reads them, and logind's own answers on its
+/// bus (`org.freedesktop.login1`, through `loginctl`) -- for the kiosk's
+/// session in front of the seat, root's session over SSH that reads them,
+/// and a lingering account; every field `atomos-peer` reads held to
+/// logind's answer. Answers how many sessions and persons were compared.
+pub(crate) fn logind_read_both_ways(kiosk: &Kiosk) -> (usize, usize) {
+    // The account made to linger, waited for by its event: `systemctl
+    // start` of its service manager returns once the start job is done,
+    // and logind has started the account before it answers
+    // `SetUserLinger` (its `user_start`).
+    let lingering = kiosk.as_root(&format!(
+        "loginctl enable-linger {LINGERING} && \
+         systemctl start \"user@$(id -u {LINGERING}).service\" && \
+         loginctl show-user {LINGERING} -p State --value"
+    ));
+    assert_eq!(
+        lingering,
+        "lingering",
+        "{LINGERING} does not linger: {}",
+        kiosk.as_root(&format!(
+            "loginctl show-user {LINGERING}; loginctl list-users"
+        ))
+    );
+    // Each session's record and logind's answer, read in one login -- the
+    // reader's own session among them, as `XDG_SESSION_ID` names it --,
+    // the record read again after the answer: a session that changed or
+    // closed in between is no comparison.
+    let show = "-p State -p Class -p Seat -p Remote -p Service -p Leader -p Active";
+    let sessions = kiosk.as_root(&format!(
+        "for id in $(loginctl list-sessions --no-legend | awk '{{print $1}}'); do \
+         echo \"{BOTH} session $id\"; cat /run/systemd/sessions/$id; echo ---; \
+         loginctl show-session $id {show}; echo ---; cat /run/systemd/sessions/$id; done; \
+         echo \"{BOTH} own $XDG_SESSION_ID\"; \
+         echo \"{BOTH} seat0 $(loginctl show-seat seat0 -p ActiveSession --value)\""
+    ));
+    println!("{sessions}");
+    let own = property(&sessions.replace(&format!("{BOTH} own "), "own="), "own").to_owned();
+    let front = property(
+        &sessions.replace(&format!("{BOTH} seat0 "), "seat0="),
+        "seat0",
+    )
+    .to_owned();
+    let mut compared = 0;
+    let mut remote_seen = false;
+    let mut front_seen = false;
+    for part in sessions.split(&format!("{BOTH} session ")).skip(1) {
+        let (id, rest) = part.split_once('\n').expect("the session's ID");
+        let rest = rest.split(&format!("{BOTH} ")).next().unwrap_or_default();
+        let (record, rest) = halves(rest);
+        let (answer, again) = halves(rest);
+        if record.is_empty() || record != again {
+            println!("{BOTH} session {id} changed while it was read; not compared");
+            continue;
+        }
+        let read = atomos_peer::session::read(record).unwrap_or_else(|error| {
+            panic!("session {id}: {}:\n{record}", atomos_error::said(&error))
+        });
+        assert_eq!(property(answer, "State"), read.state.word(), "session {id}");
+        assert_eq!(property(answer, "Class"), read.class, "session {id}");
+        assert_eq!(property(answer, "Service"), read.service, "session {id}");
+        assert_eq!(
+            property(answer, "Leader"),
+            read.leader.to_string(),
+            "session {id}"
+        );
+        assert_eq!(
+            property(answer, "Seat"),
+            read.seat.as_deref().unwrap_or_default(),
+            "session {id}"
+        );
+        assert_eq!(
+            Some(property(answer, "Remote") == "yes"),
+            read.remote,
+            "session {id}"
+        );
+        // An active session is logind's active one; a seatless session is
+        // active to logind in any state (`session_is_active()`).
+        if read.state == atomos_peer::session::State::Active {
+            assert_eq!(property(answer, "Active"), "yes", "session {id}");
+        }
+        // The session in front of the seat is the one logind makes active
+        // there, and only it, opened at the machine.
+        assert_eq!(
+            read.in_front(),
+            *id == front,
+            "session {id} (seat0's: {front})"
+        );
+        remote_seen |= *id == own && read.remote == Some(true) && read.seat.is_none();
+        front_seen |= read.in_front();
+        compared += 1;
+    }
+    assert!(
+        remote_seen,
+        "root's session over SSH was not read as remote:\n{sessions}"
+    );
+    assert!(front_seen, "no session was in front of seat0:\n{sessions}");
+    (compared, people_read_both_ways(kiosk))
+}
+
+/// Each person's record on the kiosk read both ways, as
+/// [`logind_read_both_ways`] reads the sessions: the kiosk's account, root
+/// in its session over SSH, and the account that lingers. Answers how many
+/// were compared.
+fn people_read_both_ways(kiosk: &Kiosk) -> usize {
+    let mut people = 0;
+    for account in [ACCOUNT, "root", LINGERING] {
+        let said = kiosk.as_root(&format!(
+            "uid=$(id -u {account}); cat /run/systemd/users/$uid; echo ---; \
+             loginctl show-user $uid -p State -p Display"
+        ));
+        println!("{BOTH} person {account}\n{said}");
+        let (record, answer) = halves(&said);
+        let state = atomos_peer::logind::read(record)
+            .unwrap_or_else(|error| panic!("{account}: {}:\n{record}", atomos_error::said(&error)));
+        // Whether the person is logged in -- all a rule asks of the record
+        // -- is logind's own answer, always.
+        let answered = property(answer, "State");
+        assert_eq!(
+            state.logged_in(),
+            matches!(answered, "online" | "active"),
+            "{account}: {answered} answered, {} recorded",
+            state.word()
+        );
+        // The state itself, but where logind answers `lingering`: it
+        // computes that from the linger file and the manager's unit, which
+        // change without its saving the record (systemd 263,
+        // `user_get_state()` in src/login/logind-user.c :863-893; the
+        // record is saved on a session's changes alone), so the record --
+        // and sd-login's `sd_uid_get_state(3)`, which reads it -- may still
+        // say the state it had before. Measured on the kiosk: `closing`
+        // recorded, `lingering` answered.
+        if answered == "lingering" {
+            println!(
+                "{BOTH} {account}: logind answers lingering, its record says {}",
+                state.word()
+            );
+            assert!(!state.logged_in(), "{account}");
+        } else {
+            assert_eq!(answered, state.word(), "{account}");
+        }
+        assert_eq!(
+            property(answer, "Display"),
+            atomos_peer::logind::display(record).unwrap_or_default(),
+            "{account}"
+        );
+        people += 1;
+    }
+    people
 }
