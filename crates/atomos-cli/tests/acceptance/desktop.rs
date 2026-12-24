@@ -102,7 +102,7 @@ pub(crate) fn a_desktop_machine_showing(
     display: machine::Display,
 ) -> PoweredOn<DesktopMachine> {
     let key = a_desktop_built(at);
-    a_desktop_started_showing(at, at, (display, Vec::new()), None, key)
+    a_desktop_started_showing(at, at, (display, Vec::new()), None, (key, PROCESSORS))
 }
 
 /// [`a_desktop_machine`], its start asking the attack round as well
@@ -127,7 +127,7 @@ pub(crate) fn a_desktop_started_attacked(
             vec![atomos_testkit::qemu::attacked()],
         ),
         None,
-        key.to_owned(),
+        (key.to_owned(), PROCESSORS),
     )
 }
 
@@ -148,7 +148,7 @@ pub(crate) fn a_desktop_machine_on(
         at,
         (machine::Display::VirtioVga, Vec::new()),
         Some(&monitors),
-        key,
+        (key, PROCESSORS),
     )
 }
 
@@ -198,19 +198,22 @@ pub(crate) fn a_desktop_project(at: &Path, public: &str, choice: &str) -> PathBu
 /// workspace is one machine, started the first time where its TPM is not
 /// yet there, and again where it is, its disk and TPM as the start before
 /// left them and its firmware's variables made anew, as at every start of
-/// a test's machine. Answers it watched from power-on, `ada` logging in by
-/// `key`, the one [`a_desktop_built`] made.
+/// a test's machine -- on `processors`, its hardware's ([`PROCESSORS`]) or
+/// another count a measurement compares it with (measurement 0349).
+/// Answers it watched from power-on, `ada` logging in by `key`, the one
+/// [`a_desktop_built`] made.
 pub(crate) fn a_desktop_started(
     at: &Path,
     workspace: &Path,
     key: &Path,
+    processors: std::num::NonZeroU32,
 ) -> PoweredOn<DesktopMachine> {
     a_desktop_started_showing(
         at,
         workspace,
         (machine::Display::Vga, Vec::new()),
         None,
-        key.to_owned(),
+        (key.to_owned(), processors),
     )
 }
 
@@ -233,22 +236,23 @@ pub(crate) fn a_desktop_started_read_as_root(
         workspace,
         (machine::Display::Vga, handed),
         None,
-        key.to_owned(),
+        (key.to_owned(), PROCESSORS),
     );
     let files = KernelFiles::new(port, at.join("keys/ssh-root"));
     (powered_on, files)
 }
 
 /// [`a_desktop_started`], its screen on `display`, `handed` handed to it,
-/// with `monitors` where it is told some, `ada` logging in by `key`.
+/// with `monitors` where it is told some, `ada` logging in by `key`, on
+/// `processors`.
 fn a_desktop_started_showing(
     at: &Path,
     workspace: &Path,
     shown: (machine::Display, Vec<machine::Credential>),
     monitors: Option<&machine::Monitors>,
-    key: PathBuf,
+    keyed: (PathBuf, std::num::NonZeroU32),
 ) -> PoweredOn<DesktopMachine> {
-    started_and_its_port(at, workspace, shown, monitors, key).0
+    started_and_its_port(at, workspace, shown, monitors, keyed).0
 }
 
 /// [`a_desktop_started_showing`], and the port its SSH is forwarded to.
@@ -257,7 +261,7 @@ fn started_and_its_port(
     workspace: &Path,
     (display, handed): (machine::Display, Vec<machine::Credential>),
     monitors: Option<&machine::Monitors>,
-    key: PathBuf,
+    (key, processors): (PathBuf, std::num::NonZeroU32),
 ) -> (PoweredOn<DesktopMachine>, u16) {
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
@@ -269,6 +273,7 @@ fn started_and_its_port(
                 display,
                 credentials: handed.clone(),
                 monitors: monitors.cloned(),
+                processors,
                 ..its_hardware(workspace, network)
             },
         )
@@ -282,6 +287,10 @@ fn started_and_its_port(
     (powered_on, port)
 }
 
+/// The processors of the machine's hardware ([`its_hardware`]): two, for
+/// the software rasteriser.
+pub(crate) const PROCESSORS: std::num::NonZeroU32 = std::num::NonZeroU32::new(2).expect("two");
+
 /// The machine's hardware, with no disk yet, its one card plugged into
 /// `network`: memory and processors for the software rasteriser, a screen
 /// for the compositor to serve on, a sound card for the person's sound
@@ -292,7 +301,7 @@ fn started_and_its_port(
 pub(crate) fn its_hardware(at: &Path, network: machine::Network) -> machine::Machine {
     machine::Machine {
         memory: machine::mebibytes(3072),
-        processors: std::num::NonZeroU32::new(2).expect("two"),
+        processors: PROCESSORS,
         cards: vec![card("52:54:00:00:04:03", Some(0x10), network)],
         display: machine::Display::for_screen(true),
         sound: machine::Sound::Hda,
