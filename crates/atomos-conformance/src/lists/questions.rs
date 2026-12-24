@@ -23,7 +23,7 @@ pub(crate) struct Question {
     /// word `**Open`, bold -- `**OpenSSL` is a settled answer's first word.
     pub(crate) open: bool,
     /// Its row as written: what the owner granted, and for which list.
-    pub(super) text: String,
+    pub(crate) text: String,
 }
 
 /// The questions of `docs/QUESTIONS.md`, each by its id: a line of its
