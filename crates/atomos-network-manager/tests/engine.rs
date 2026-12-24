@@ -42,12 +42,12 @@ use atomos_network_manager::engine::slot::{CONNECTION, Slot, place};
 use atomos_network_manager::netlink::{GROUPS, Socket};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::net::filter::{Filter, Instruction};
-use atomos_syscall::net::netdevice::name_to_index;
 use atomos_syscall::net::{
     self, AddressFamily, RecvFlags, SendFlags, SocketAddrLink, SocketType, Waiting, eth,
 };
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
+use atomos_syscall_process::netdevice::name_to_index;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Filled};
 use atomos_varlink::message::{Message, Reply};

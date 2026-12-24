@@ -26,6 +26,12 @@ name = "network_namespace"
 name = "qemu"
 required-features = ["network", "qemu"]
 
+# The cards of a network of the test process's own, made and waited for:
+# its `main` enters a network it administers before any thread is made.
+[[test]]
+harness = false
+name = "card"
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by

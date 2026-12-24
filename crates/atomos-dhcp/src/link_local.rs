@@ -47,7 +47,7 @@ const RATE_LIMIT_INTERVAL: Duration = Duration::from_secs(60);
 pub enum Input {
     /// It starts, the link able to send or not.
     Started {
-        /// Whether the link can send.
+        /// Whether the link can send, as [`acd::Input::Started`] reads it.
         transmits: bool,
     },
     /// Whether the link can send changed.

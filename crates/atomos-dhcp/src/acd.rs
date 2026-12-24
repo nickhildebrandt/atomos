@@ -85,11 +85,14 @@ impl Authority {
 pub enum Input {
     /// It starts, the link able to send or not.
     Started {
-        /// Whether the link can send: up, its carrier on, its operational
-        /// state up or unknown.
+        /// Whether the link can send, as the one rule of atomos says
+        /// (`atomos_netlink::route::KernelLink::transmits`, REQ-NETLINK-9):
+        /// up, its carrier on, and its operational state up -- or unknown on
+        /// a kind of link that never states its operation. A wire's end is
+        /// unknown for a moment after it is made, and sends nothing then.
         transmits: bool,
     },
-    /// Whether the link can send changed.
+    /// Whether the link can send changed, by the same rule.
     Transmits(bool),
     /// An ARP packet was heard on the link.
     Heard(Packet),
