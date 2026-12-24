@@ -47,7 +47,7 @@ use atomos_openssl::x509::store::X509StoreBuilder;
 use atomos_secret::SecretString;
 
 use super::admission::{self, Admission, Admitted, Credential, Refusal};
-use super::{Error, Stream, unmade, unmet};
+use super::{Error, Stream, failed, unmade, unmet};
 use crate::policy;
 
 /// The key a machine's receiver answers with: what its project makes for it
@@ -324,6 +324,7 @@ impl Pinned {
     /// # Errors
     ///
     /// [`Error::Impostor`] where the server answered with another key,
+    /// [`Error::Transport`] where the stream failed inside the handshake,
     /// [`Error::Unmet`] where the handshake failed otherwise,
     /// [`Error::Unmade`] where OpenSSL would not configure it.
     pub fn connect<S: Read + Write>(&self, name: &str, stream: S) -> Result<Stream<S>, Error> {
@@ -357,10 +358,7 @@ impl Pinned {
                 answered: answered.fingerprint(),
                 expected: self.pin.fingerprint(),
             },
-            None => Error::Unmet {
-                host: name.to_owned(),
-                why: unmet(error),
-            },
+            None => failed(name, error),
         })
     }
 }
