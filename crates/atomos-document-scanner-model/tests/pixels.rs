@@ -285,6 +285,54 @@ fn a_page_its_decoder_refuses_is_corrupt() {
     );
 }
 
+/// An indexed PNG of 4 by 4 pixels, every one the palette's first entry,
+/// whose palette chunk holds `palette`, framed whole.
+fn indexed_with(palette: &[u8]) -> Vec<u8> {
+    let mut header = 4_u32.to_be_bytes().to_vec();
+    header.extend_from_slice(&4_u32.to_be_bytes());
+    header.extend_from_slice(&[8, 3, 0, 0, 0]);
+    let mut stream = flate2::write::ZlibEncoder::new(Vec::new(), flate2::Compression::default());
+    // Four rows, each unfiltered and four indices of nought.
+    std::io::Write::write_all(&mut stream, &[0; 20]).expect("a stream in memory");
+    let stream = stream.finish().expect("a stream in memory");
+    let mut bytes = b"\x89PNG\r\n\x1a\n".to_vec();
+    bytes.extend(chunk(*b"IHDR", &header));
+    bytes.extend(chunk(*b"PLTE", palette));
+    bytes.extend(chunk(*b"IDAT", &stream));
+    bytes.extend(chunk(*b"IEND", &[]));
+    bytes
+}
+
+#[test]
+fn a_palette_of_broken_or_too_many_entries_is_refused_as_corrupt() {
+    // Boundary values of PNG's palette (W3C PNG third edition, 11.2.3): a
+    // length a multiple of three of 1 to 256 entries is a palette, and
+    // decodes; 11 bytes, 4 bytes and 257 entries are none, and are refused,
+    // never a panic -- the first two by the model's guard, on which png
+    // 0.18.1 panics (the decode helper's fuzzing found it), the third by
+    // png's own bound on the chunk's length.
+    for entries in [1, 256] {
+        let page = indexed_with(&vec![200; entries * 3]);
+        let decoded = pixels::decode("image/png", &page).expect("a palette decodes");
+        assert_eq!(decoded.samples, vec![200; 4 * 4 * 3]);
+    }
+    for palette in [vec![255_u8; 11], vec![255_u8; 4], vec![255_u8; 257 * 3]] {
+        let page = indexed_with(&palette);
+        assert_eq!(
+            pixels::header("image/png", &page),
+            Err(Undecodable::Corrupt(Format::Png)),
+            "a palette of {} bytes",
+            palette.len()
+        );
+        assert_eq!(
+            pixels::decode("image/png", &page),
+            Err(Undecodable::Corrupt(Format::Png)),
+            "a palette of {} bytes",
+            palette.len()
+        );
+    }
+}
+
 #[test]
 fn an_undecodable_page_says_why() {
     assert_eq!(

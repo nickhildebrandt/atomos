@@ -53,7 +53,7 @@ use std::path::Path;
 use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{self, Helper, Program};
-use atomos_image_viewer_model::metadata::{self, Record};
+use atomos_metadata::Record;
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
 use atomos_syscall::io::retry_on_intr;
@@ -119,7 +119,7 @@ pub enum Error {
     Answer(Breach),
     /// The metadata does not read as the reader writes it.
     #[error("the decode helper's metadata does not read")]
-    Metadata(#[source] metadata::Error),
+    Metadata(#[source] atomos_metadata::Error),
     /// The frame's memory could not be made or its length read.
     #[error("the frame's memory could not be made or checked")]
     Memory(#[source] io::Error),
@@ -527,7 +527,7 @@ fn read_record(block: &[u8]) -> Result<Record, Error> {
     if block.is_empty() {
         return Ok(Record::default());
     }
-    metadata::exif::read(block).map_err(Error::Metadata)
+    atomos_metadata::exif::read(block).map_err(Error::Metadata)
 }
 
 /// `header` held to `request`: the frame's size the one `fitted` gives --
@@ -627,7 +627,7 @@ mod tests {
     use std::os::unix::net::UnixDatagram;
     use std::time::{Duration, Instant};
 
-    use atomos_image_viewer_model::metadata::Record;
+    use atomos_metadata::Record;
     use atomos_syscall::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
     use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
     use atomos_syscall::process::ChildStatus;
@@ -928,12 +928,12 @@ mod tests {
         );
         assert_eq!(breach(other), Breach::Space);
         // A turned picture's box is turned: 4 by 8 shown is 8 by 4 stored.
-        let turned = atomos_image_viewer_model::metadata::Record {
+        let turned = atomos_metadata::Record {
             orientation: Some(6),
             ..Record::default()
         };
         let block = turned
-            .exif(atomos_image_viewer_model::saving::Location::Kept, 6)
+            .exif(atomos_metadata::Location::Kept, 6)
             .expect("a block");
         let request = Request::fitted(4, 8, Colour::Native).expect("a box");
         let turned_frame = || {

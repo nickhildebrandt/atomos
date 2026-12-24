@@ -6,19 +6,26 @@ license = "GPL-3.0-or-later"
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The Image Viewer's model, without a screen: a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, and the allow-listed metadata written on export"
+description = "The Image Viewer's model, without a screen: a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, its metadata written on export through `atomos-metadata`"
 
 [package.metadata.atomos]
 domain = "desktop/apps/image-viewer"
 
 [dependencies]
-# A PNG's chunks, walked by the one reader of its framing (decision 0251).
-atomos-png = { workspace = true }
+# A photo's metadata and its orientation, read and written by the one
+# reader of a picture's metadata (decision 0233).
+atomos-metadata = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The decode helper's protocol, whose frames the model takes: its bounds
+# held within the model's (decision 0247).
+atomos-picture = { workspace = true }
+# The exported PNG files' chunks, walked by the one reader of their framing
+# (decision 0251).
+atomos-png = { workspace = true }
 # A float a property test draws from a range, by the testkit's one way
 # (§5d rule 34); and whether the run compares with its golden files or
 # blesses them: the one reading of `ATOMOS_BLESS` (§5d rule 32).

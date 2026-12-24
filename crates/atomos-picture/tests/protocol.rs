@@ -6,8 +6,7 @@
 //! promises -- property tests of the framing, and a case for each
 //! refusal.
 
-use atomos_image_viewer_model::metadata::jpeg::LARGEST_BLOCK;
-use atomos_image_viewer_model::picture::MOST_PIXELS;
+use atomos_metadata::jpeg::LARGEST_BLOCK;
 use atomos_picture::protocol::{
     self, Colour, FRAME_LENGTH, Format, Header, LONGEST_MESSAGE, METADATA_HEADER_LENGTH, Malformed,
     MemoryFormat, Message, REFUSED_LENGTH, REQUEST_LENGTH, Refusal, Request, Size, Space,
@@ -124,7 +123,7 @@ proptest! {
                 u64::from(read.width) * read.memory.pixel_bytes() as u64
             );
             prop_assert!(
-                u64::from(read.stored_width) * u64::from(read.stored_height) <= MOST_PIXELS
+                u64::from(read.stored_width) * u64::from(read.stored_height) <= protocol::MOST_PIXELS
             );
         }
     }
