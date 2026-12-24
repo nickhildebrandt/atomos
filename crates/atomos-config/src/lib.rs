@@ -52,6 +52,7 @@ pub mod requirements;
 pub mod risk;
 pub mod schema;
 pub mod seat;
+pub mod single_points;
 pub mod state;
 pub mod substitution;
 pub mod threats;

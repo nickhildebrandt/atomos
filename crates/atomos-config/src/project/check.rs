@@ -441,6 +441,9 @@ impl Project {
             if let Some(position) = &site.position {
                 crate::schema::location::validate_position(path, "sites.position", position)?;
             }
+            if let Some(feeds) = &site.power_feeds {
+                crate::schema::location::validate_power_feeds(path, "sites.power_feeds", feeds)?;
+            }
             crate::schema::location::validate_rooms(path, &site.rooms)?;
         }
         Ok(())
@@ -619,6 +622,9 @@ impl Project {
             }
             let site = self.site_of(path, machine)?;
             check_room(path, site, machine)?;
+            if let Some(supplies) = &machine.power_supplies {
+                crate::schema::location::validate_power_supplies(path, supplies)?;
+            }
         }
         Ok(())
     }

@@ -305,6 +305,7 @@ fn site(name: String, timezone: String) -> crate::project::Site {
         country: None,
         position: None,
         rooms: Vec::new(),
+        power_feeds: None,
         people: Some(nowhere(1)),
         hours: None,
         cluster: None,
