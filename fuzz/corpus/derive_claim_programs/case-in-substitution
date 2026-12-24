@@ -1,0 +1,1 @@
+units=$(for f in /etc/*; do case "${f##*/}" in *@.service) continue ;; (x|y) sed p ;; esac; done) && wc -l
