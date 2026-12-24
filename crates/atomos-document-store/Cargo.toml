@@ -1,0 +1,65 @@
+[package]
+name = "atomos-document-store"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own document store (decision 0334): org.freedesktop.portal.Documents on the person's session bus, each file a confined app was given seen in a FUSE file system of that app's alone, mounted by the store in a user namespace of its own with no setuid fusermount3"
+
+[package.metadata.atomos]
+# Carried by no image until the sandbox's helper attaches an app's view
+# (roadmap M22.3, decision 0334), as the portal it stands beside.
+carried = false
+role = "service"
+
+[[test]]
+harness = false
+name = "mounted"
+
+[[test]]
+harness = false
+name = "service"
+
+[dependencies]
+# The session's bus: atomos's own synchronous client and codec (decision
+# 0150).
+atomos-dbus = { workspace = true }
+# An error said whole, its causes under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Its journal lines' priorities (§5d rule 27).
+atomos-journal = { workspace = true }
+# Its own interface's name, of atomos's one namespace, and the portal's
+# name it owns (decision 0319).
+atomos-namespace = { workspace = true }
+# Who asks: the unit a caller's pidfd runs in (decisions 0216, 0227).
+atomos-peer = { workspace = true }
+# The kernel: the FUSE device's descriptors, a file opened with no link
+# followed, a mount made in a user namespace of the store's own and handed
+# over detached (decision 0125).
+atomos-syscall = { workspace = true }
+# The error number a call fails with and a FUSE reply carries (decision
+# 0200).
+atomos-syscall-process = { workspace = true }
+# The line it says to `--version`, as every atomos program (decision 0068).
+atomos-version = { workspace = true }
+# The permissions as a set of flags, as the kernel's flags are.
+bitflags = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# A bus of the test's own, atomos's own broker (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# The tests the namespaced targets list and run, with libtest's arguments,
+# on the one thread that entered the store's namespaces.
+libtest-mimic = { workspace = true }
+# The FUSE requests' reader and the documents' table held to any input
+# (§7); the afl target is fuzz/targets/read_document_store_input.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31, decision
+# 0052).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
