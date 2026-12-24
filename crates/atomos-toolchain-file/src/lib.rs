@@ -148,9 +148,32 @@ pub enum Malformed {
     Unnamed,
 }
 
+/// What a `rust-toolchain.toml` pins: the release, and the components
+/// rustup installs from it beside the profile's.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Pin {
+    /// Its `channel`: a whole stable release, `1.100.1`.
+    pub release: String,
+    /// Its `components`, as it names them; none where it names none.
+    pub components: Vec<String>,
+}
+
 /// The release `text`, a `rust-toolchain.toml`, pins: its `[toolchain]`'s
 /// `channel`, every other line of it read and held to what this reader
-/// knows.
+/// knows ([`pin`]).
+///
+/// # Errors
+///
+/// [`Malformed`], as [`pin`] refuses the file.
+pub fn read(text: &str) -> Result<String, Malformed> {
+    pin(text).map(|pin| pin.release)
+}
+
+/// What `text`, a `rust-toolchain.toml`, pins: its `[toolchain]`'s
+/// `channel` and `components`, every other line of it read and held to what
+/// this reader knows -- the release a toolchain is installed by and the
+/// components it is installed with, as the CI installs a candidate of
+/// Rust's next release (`atomos-ci`).
 ///
 /// # Errors
 ///
@@ -159,8 +182,9 @@ pub enum Malformed {
 /// that is no whole stable release; a component, a target or a profile
 /// rustup does not install from such a release for the GNU target; the
 /// table or a setting said twice; no release named.
-pub fn read(text: &str) -> Result<String, Malformed> {
+pub fn pin(text: &str) -> Result<Pin, Malformed> {
     let mut release = None;
+    let mut components = Vec::new();
     let mut within = false;
     let mut seen: Vec<&str> = Vec::new();
     for (at, line) in text.lines().enumerate() {
@@ -189,16 +213,17 @@ pub fn read(text: &str) -> Result<String, Malformed> {
                 "channel"
             }
             (true, Some(("components", value))) => {
-                if let Some(component) = strings(value)
-                    .ok_or_else(unread)?
-                    .into_iter()
+                let named = strings(value).ok_or_else(unread)?;
+                if let Some(component) = named
+                    .iter()
                     .find(|component| !COMPONENTS.contains(&component.as_str()))
                 {
                     return Err(Malformed::Component {
                         line: number,
-                        component,
+                        component: component.clone(),
                     });
                 }
+                components = named;
                 "components"
             }
             (true, Some(("targets", value))) => {
@@ -231,7 +256,12 @@ pub fn read(text: &str) -> Result<String, Malformed> {
         }
         seen.push(said);
     }
-    release.ok_or(Malformed::Unnamed)
+    release
+        .map(|release| Pin {
+            release,
+            components,
+        })
+        .ok_or(Malformed::Unnamed)
 }
 
 /// Whether `word` is one of Rust's stable releases by its whole version:
@@ -247,7 +277,7 @@ pub fn is_release(word: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{Malformed, is_release, read};
+    use super::{Malformed, Pin, is_release, pin, read};
 
     /// The workspace's own, as it is.
     const OURS: &str = include_str!("../../../rust-toolchain.toml");
@@ -267,13 +297,29 @@ mod tests {
 
     /// Verifies: REQ-DEP-10. Technique: equivalence partitioning over what
     /// the file may hold -- each setting, an empty array, comments and
-    /// empty lines between. Oracle: specification -- the release given.
+    /// empty lines between. Oracle: specification -- the release given,
+    /// and the components named.
     #[test]
     fn every_setting_the_reader_knows_is_read() {
         let text = "# The pin.\n\n[toolchain]\nchannel = \"1.100.1\"\n# Between.\ncomponents = \
                     [\"rustfmt\", \"clippy\", \"llvm-tools-preview\", \"rust-src\"]\nprofile = \
                     \"minimal\"\ntargets = [\"x86_64-unknown-linux-gnu\"]\n";
         assert_eq!(read(text), Ok("1.100.1".to_owned()));
+        // The components as the file names them, which a toolchain is
+        // installed with; none where it names none.
+        assert_eq!(
+            pin(text),
+            Ok(Pin {
+                release: "1.100.1".to_owned(),
+                components: ["rustfmt", "clippy", "llvm-tools-preview", "rust-src"]
+                    .map(str::to_owned)
+                    .to_vec(),
+            })
+        );
+        assert_eq!(
+            pin("[toolchain]\nchannel = \"1.2.3\"\n").map(|pin| pin.components),
+            Ok(Vec::new())
+        );
         assert_eq!(
             read("[toolchain]\ncomponents = []\ntargets = []\nchannel = \"0.0.0\"\n"),
             Ok("0.0.0".to_owned())

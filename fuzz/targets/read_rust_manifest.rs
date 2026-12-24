@@ -11,9 +11,27 @@
 //! fetches by and holds the bytes to. A seed is a manifest as the Rust
 //! project writes one, cut to the parts read, and one of a channel that is
 //! no release.
+//!
+//! The same text's artefacts, as the CI's toolchain snapshot records a
+//! candidate and its release by them, are read too: each named `<package>
+//! <target>` for the GNU target or every target, by a hash of sixty-four
+//! lower-case digits.
+
+use atomos_engine::programs::toolchain;
 
 fn exercise(data: &[u8]) {
-    let Ok(manifest) = atomos_engine::programs::toolchain::read(data) else {
+    if let Ok(text) = std::str::from_utf8(data) {
+        for (artefact, hash) in toolchain::artefacts(text) {
+            let named = artefact.split_once(' ').is_some_and(|(package, target)| {
+                !package.is_empty() && ["x86_64-unknown-linux-gnu", "*"].contains(&target)
+            });
+            assert!(
+                named && hash.len() == 64 && hash.bytes().all(|byte| byte.is_ascii_hexdigit()),
+                "an artefact read that names nothing to hold"
+            );
+        }
+    }
+    let Ok(manifest) = toolchain::read(data) else {
         return;
     };
     assert!(

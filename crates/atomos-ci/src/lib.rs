@@ -91,6 +91,7 @@ pub mod allotment;
 pub mod bench;
 pub mod binding;
 pub mod bless;
+pub mod candidate;
 pub mod commits;
 pub mod conservation;
 pub mod continuous;

@@ -61,9 +61,9 @@
 //! - `cargo xtask features regenerate|check` -- what cargo resolves, the
 //!   features each build root turns on, written down for the cache epochs
 //!   ([`crate::features`]);
-//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`
-//!   and `wayland ...` -- handed to `atomos-manual-build`, which links the
-//!   product the driver does not.
+//! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
+//!   `wayland ...` and `rust ...` -- handed to `atomos-manual-build`, which
+//!   links the product the driver does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -147,7 +147,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "release" => crate::release::main(rest),
         "features" => crate::features::main(rest),
         "bench" => crate::bench::main(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" => manual(&arguments),
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "rust" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -222,11 +222,16 @@ fn usage() -> String {
          \x20 features regenerate|check [--workspace <directory>]\n\
          \x20                    what cargo resolves, the features each build root turns on,\n\
          \x20                    written down for the cache epochs, or held to the file\n\
-         \x20 manual ..., desktop ..., site ..., oracles ..., wayland ...\n\
+         \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., rust ...\n\
          \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-         \x20                    packages and the Wayland protocols' code (atomos-manual-build)\n\n\
+         \x20                    packages, the Wayland protocols' code and a release of Rust's\n\
+         \x20                    verified by its signed manifest (atomos-manual-build)\n\n\
          {}\n\
          ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
+         ATOMOS_CANDIDATE_TIER: the tier the candidate stage runs under the candidate (default:\n\
+         \x20 feature; or release)\n\
+         ATOMOS_CI_BUILD_BASE: where coverage's and the replay's own builds go in place of the\n\
+         \x20 checkout's root (the candidate stage names its home)\n\
          ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\
          \x20 compares with (default: main), how many rounds it runs (default: 42), and the rows\n\
          \x20 of ci/flakes.py its rounds take, by number (default: all six)\n\
@@ -1186,6 +1191,13 @@ pub struct Within {
     pub strict: bool,
     /// The run's directory (`ATOMOS_CI_RUN`).
     pub run: PathBuf,
+    /// The directory the machine's history is kept in
+    /// (`ATOMOS_CI_HISTORY`), which a run under a candidate of Rust keeps
+    /// its own beside ([`crate::candidate`]).
+    pub history: PathBuf,
+    /// The driver's own program the run is a run of (`ATOMOS_CI_DRIVER`),
+    /// which a run under a candidate of Rust runs again.
+    pub driver: PathBuf,
     /// The base the run was given to compare with, where it was given one
     /// ([`crate::repository::BASE`]): the caller's, which every job
     /// inherits; none for the repository's own ([`crate::repository::base`]).
@@ -1211,6 +1223,8 @@ impl Within {
                 .map_err(|_| Error::Unrun("ATOMOS_CI_TIER"))?,
             strict: set("ATOMOS_CI_STRICT")? == "1",
             run: PathBuf::from(set("ATOMOS_CI_RUN")?),
+            history: PathBuf::from(set("ATOMOS_CI_HISTORY")?),
+            driver: PathBuf::from(set("ATOMOS_CI_DRIVER")?),
             base: variable(crate::repository::BASE).map(|base| base.to_string_lossy().into_owned()),
         })
     }
@@ -1242,9 +1256,16 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             base,
         ),
         Work::Style => crate::style::run(root, log, unset()),
+        // Its builds below the candidate's home in a run under one, below
+        // the checkout's root otherwise.
         Work::Replay => crate::replay::run(
             &crate::replay::Setting {
                 root: root.to_owned(),
+                build: crate::candidate::builds(
+                    root,
+                    std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+                )
+                .join(crate::replay::BUILD),
                 environment: Vec::new(),
                 jobserver: None,
                 stop: unset(),
@@ -1264,6 +1285,12 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Cryptography => crate::cryptography::run(root, log, &unset()),
         // The pin against the snapshot found as the run finds it.
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
+        // The candidate the snapshot found as the run finds it records, and
+        // the tier run under it by this program.
+        Work::Candidate => crate::candidate::run(
+            &crate::candidate::Setting::of_run(root.to_owned(), &snapshots(), within, unset()),
+            log,
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -1339,8 +1366,12 @@ fn refreshed(
 ) -> Result<(), snapshot::Error> {
     for kind in snapshot::Kind::ALL {
         if plan.jobs.iter().any(|job| job.stage == kind.judged_by()) {
+            // Given the checkout, whose adopted crates and pinned release
+            // the advisories' refresh records, and Rust's servers, whose
+            // manifests the checkout's verifier believes.
             let given = snapshot::adopted::Given::Checkout(root.to_path_buf());
-            let said = snapshot::refresh(kind, places.of(kind).as_deref(), &given)?;
+            let sources = snapshot::toolchain::Sources::rust(snapshot::toolchain::checkout(root));
+            let said = snapshot::refresh(kind, places.of(kind).as_deref(), &given, &sources)?;
             for line in &said {
                 output.note(line);
             }
@@ -1817,6 +1848,8 @@ mod tests {
                 "ATOMOS_CI_TIER" => Some(tier.clone().into()),
                 "ATOMOS_CI_STRICT" => strict.clone().map(Into::into),
                 "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+                "ATOMOS_CI_HISTORY" => Some("/history".into()),
+                "ATOMOS_CI_DRIVER" => Some("/driver".into()),
                 _ => None,
             })
         };
@@ -1826,6 +1859,8 @@ mod tests {
                 tier: Tier::Feature,
                 strict: true,
                 run: std::path::PathBuf::from("/run/1-2"),
+                history: std::path::PathBuf::from("/history"),
+                driver: std::path::PathBuf::from("/driver"),
                 base: None,
             }
         );
@@ -1834,6 +1869,8 @@ mod tests {
             "ATOMOS_CI_TIER" => Some("commit".into()),
             "ATOMOS_CI_STRICT" => Some("0".into()),
             "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+            "ATOMOS_CI_HISTORY" => Some("/history".into()),
+            "ATOMOS_CI_DRIVER" => Some("/driver".into()),
             crate::repository::BASE => Some("develop".into()),
             _ => None,
         });
