@@ -15,6 +15,7 @@ pub(crate) mod devices;
 pub(crate) mod globals;
 pub(crate) mod input_method;
 pub(crate) mod keyboard;
+pub(crate) mod lock;
 pub(crate) mod logind;
 pub(crate) mod manager;
 pub(crate) mod returns;
