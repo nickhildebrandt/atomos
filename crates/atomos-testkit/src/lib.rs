@@ -42,6 +42,8 @@
 //! the kernel's clock, a failure naming its slowest stretch: [`timed`].
 //! And a network of a test process's own, the loopback alone, with the
 //! world's resolvers stood in for on it: [`network_namespace`].
+//! And the message udev sends of a device it has handled, as a test sends
+//! it: [`udev`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -81,5 +83,6 @@ pub mod systemd;
 pub mod timed;
 pub mod timeout;
 pub mod transcript;
+pub mod udev;
 pub mod variants;
 pub mod wire;

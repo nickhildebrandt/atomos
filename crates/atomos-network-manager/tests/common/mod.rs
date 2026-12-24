@@ -448,6 +448,8 @@ pub(crate) struct Heard {
     pub(crate) failing: bool,
     /// Whether no announcement ever comes.
     pub(crate) quiet: bool,
+    /// What the next wait finds to warn of.
+    pub(crate) notes: Vec<String>,
     /// The clock's start.
     pub(crate) started: Instant,
     /// The time passed since.
@@ -460,6 +462,7 @@ impl Default for Heard {
             longest: Vec::new(),
             failing: false,
             quiet: false,
+            notes: Vec::new(),
             started: Instant::now(),
             passed: Duration::ZERO,
         }
@@ -484,6 +487,10 @@ impl Waiting for Heard {
         }
         self.passed += longest.unwrap_or_default();
         Ok(!self.quiet)
+    }
+
+    fn notes(&mut self) -> Vec<String> {
+        std::mem::take(&mut self.notes)
     }
 
     fn now(&self) -> Instant {
