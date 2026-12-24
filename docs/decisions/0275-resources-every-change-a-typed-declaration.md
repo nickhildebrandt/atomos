@@ -12,7 +12,10 @@ interfaces, one table of namespaces, the owner and the writer of a path
 apart (point 5); 0049 -- its WIT interface exchanges resources; 0022 and
 §13's chained key (point 7) · **Amended by:** [0264](0264-one-composition-model-for-everything-an-image-ships.md) (accepted 2026-12-22, Q-646) -- `package`
 an interface only (points 1 and 2); [0311](0311-no-plugins-and-no-webassembly.md)
-(2026-12-23) -- no plugins and no foreign installation program (below) · builds on 0010, 0022, 0049, 0056, 0091,
+(2026-12-23) -- no plugins and no foreign installation program (below);
+[0276](0276-conflicts-one-judgement-over-claimed-objects.md) (2026-12-22) --
+its table of namespaces refined by 0276 point 1 (`listen:` and `dbus:`
+scoped, `control:` added; the table's edit 02-conflictdocs's) · builds on 0010, 0022, 0049, 0056, 0091,
 0154, 0159
 
 ## Context
