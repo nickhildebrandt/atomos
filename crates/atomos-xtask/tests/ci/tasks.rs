@@ -2,7 +2,7 @@
 
 //! The driver's tasks beside its runs, each handed its arguments and
 //! saying what it did or why it could not: a run's control groups ended,
-//! the profiles set apart, the records read off the machines' shares, and
+//! the profiles settled, the records read off the machines' shares, and
 //! the manual's tasks handed to their own program.
 
 use crate::{Fixture, TOOLS};
@@ -34,26 +34,26 @@ fn the_control_groups_of_a_run_are_the_driver_s_task() {
 }
 
 #[test]
-fn the_conservation_task_says_what_it_set_apart_or_why_it_could_not() {
+fn the_conservation_task_says_what_it_settled_or_why_it_could_not() {
     let fixture = Fixture::new(TOOLS);
-    // A run with no program and no profile: nothing to evaluate, and no
-    // tool started.
+    // A run with no program and no profile: nothing to settle.
     let run = fixture.directory.path().join("measured");
     std::fs::create_dir_all(run.join("debug")).expect("made");
-    let out = fixture.directory.path().join("lcov.info.apart");
-    let (run, out) = (run.display().to_string(), out.display().to_string());
-    let said = fixture.xtask(&["conservation", &run, &out, "/nonexistent/tools"], &[]);
+    let run = run.display().to_string();
+    let said = fixture.xtask(&["conservation", &run], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         said.output,
-        "0 profile(s) evaluated alone: 0 of a process that ended inside a call, a region below zero, set apart\n"
+        "0 profile(s) settled against the mappings of 0 program(s): 0 function count(s) read, 0 of them \
+         set aside in 0 process(es), each with a region its own counters put below zero -- a function the \
+         process never left (settled.tsv); 0 unmapped and 0 of too few counters, which llvm-cov passes over too\n"
     );
-    assert_eq!(std::fs::read_to_string(&out).expect("written"), "");
     let missing = format!("{run}-none");
-    let said = fixture.xtask(&["conservation", &missing, &out, "/nonexistent/tools"], &[]);
+    let said = fixture.xtask(&["conservation", &missing], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
-        said.errors.contains("could not be read, made or moved"),
+        said.errors
+            .contains("could not be read, written, made or moved"),
         "{said:?}"
     );
 }
