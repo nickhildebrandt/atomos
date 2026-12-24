@@ -2,3 +2,5 @@
 # Summary
 
 - [Listed](desktop/listed.md)
+- [Nested](desktop/nested/page.md)
+- [Elsewhere](guides/elsewhere.md)
