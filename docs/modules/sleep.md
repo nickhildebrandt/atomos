@@ -148,9 +148,12 @@ Both units are the unit module's own types (`sleep::power::power`,
   on a failure within systemd's start limit, past which the socket fails
   and its callers say the service is not there.
 - **As root, without a capability**: the knobs are root's files under
-  `/sys`, and systemd's manager takes a power-off from root alone. In a PID
-  namespace of its own -- `SIGTERM`, read from a descriptor of its own,
-  ends it with status 0 --, local sockets and netlink alone (the kernel's
+  `/sys`, and systemd's manager takes a power-off from root over the system
+  bus without asking polkit, the unit saying why (`X-AtomosManagerByBus=`).
+  In a user and a PID namespace of its own -- `SIGTERM`, read from a
+  descriptor of its own, ends it with status 0 --, of `/run` one of its own
+  -- the notify socket, the bus's directory and logind's records,
+  read-only (decision 0327) --, local sockets and netlink alone (the kernel's
   announcements of a power supply), no device, and of `/sys` the
   processors' directory and the platform profile alone writable
   (`crates/atomos-power/data/writable`, the program's own list).
