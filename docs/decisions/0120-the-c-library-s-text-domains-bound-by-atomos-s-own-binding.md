@@ -4,7 +4,9 @@
 mini binding of glibc's two calls, the unsafe FFI in one named exception
 with a safe wrapper and tests; the unsafe layout confirmed the same
 morning) · **Amends:** [0104](0104-gtk-4-and-libadwaita-through-gtk-rs.md)'s
-translations · **Paragraphs:** §3, §4, §5, §15
+translations · **Amended by:**
+[0331](0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md)
+(the locale's conventions) · **Paragraphs:** §3, §4, §5, §15
 
 ## Context
 
@@ -64,3 +66,21 @@ error, whose cause is now this crate's.
 
 Taking `gettext-rs` back: three crates for two calls, and a binding whose
 unsafe code is another's.
+
+## Amended 2026-12-24: the locale's conventions, read by `nl_langinfo_l`
+
+The owner's grants of 2026-12-22 (D-20261222-2056-13, item 14.2 (a):
+`nl_langinfo` for the three items) and of 2026-12-24 (D-20261224-0545-3:
+beside it `newlocale(3)`, `nl_langinfo_l(3)`, `freelocale(3)` and the item
+`_NL_TIME_WEEK_1STDAY`, and nothing else) widen the binding by one
+reading: the locale's radix, digit group separator and
+first weekday, which upstream reads with `nl_langinfo` and the desktop had
+scraped from GLib's size text and GTK's catalogue. `raw.rs` makes it in
+one function -- `newlocale(3)` with every category and the environment's
+name, `nl_langinfo_l(3)` for `RADIXCHAR`, `THOUSEP`,
+`_NL_TIME_WEEK_1STDAY` and `_NL_TIME_FIRST_WEEKDAY`, `freelocale(3)` --
+under the preconditions TD-4 to TD-6, so that nothing reads or sets the
+process's locale, and the safe interface is `conventions()`. Why the `_l`
+form and the fourth item, and how it is tested against glibc's own locale
+data: [decision
+0331](0331-the-desktop-s-one-system-clock-and-the-locale-s-conventions.md).
