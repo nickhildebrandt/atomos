@@ -1,1 +1,1 @@
-{% for x in [[1, [R]], f] recursive %}{% if m is sequence %}({{ loop(x) |d}}*~"	else %}{{ x }}{% endif %}{% endfor %}
+P{% for x in [[1, [R]], f] recursive %}{% if m is sequence %}({{ loop(x) |d}}*~"	else %}{{ x }}{% endif %}{% endfor %}

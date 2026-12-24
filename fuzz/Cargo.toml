@@ -958,6 +958,14 @@ unexpected_cfgs = { level = "warn", check-cfg = ['cfg(fuzzing)'] }
 [profile.release]
 debug = true
 
+# The template engine optimised, as the workspace builds it for its tests and
+# as `cargo afl` builds every target: unoptimised, its frames are so much
+# larger that `render_template`'s seed of the deepest `if` chain the parser
+# allows overflowed the target's 1 MiB stack in the `replay` stage's build,
+# where AFL's build needs at most 448 KiB (measurement 0247).
+[profile.dev.package.atomos-jinja]
+opt-level = 3
+
 [[bin]]
 name = "state_revision"
 path = "targets/state_revision.rs"

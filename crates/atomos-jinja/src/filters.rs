@@ -81,6 +81,12 @@ mod builtins {
     /// ```jinja
     /// <h1>{{ chapter.title|upper }}</h1>
     /// ```
+    ///
+    /// The text is mapped whole before the render holds the result to the
+    /// bound on text: a character can become three (U+0390 becomes U+0399
+    /// U+0308 U+0301), so 16 MiB of text takes up to 48 MiB for the moment
+    /// before the result is refused. As `lower`, `title` and `capitalize`, which map as Python
+    /// does, a word at a time where a capital sigma ends one.
     pub(crate) fn upper(value: StringInput<'_>) -> Value {
         let output = value.as_str().to_uppercase();
         value.preserve_safety(output)
@@ -91,6 +97,8 @@ mod builtins {
     /// ```jinja
     /// <h1>{{ chapter.title|lower }}</h1>
     /// ```
+    ///
+    /// Mapped whole before the bound is held, as [`upper`] is.
     pub(crate) fn lower(value: StringInput<'_>) -> Value {
         let output = value.as_str().to_lowercase();
         value.preserve_safety(output)
@@ -98,25 +106,31 @@ mod builtins {
 
     /// Converts a value to title case, as Jinja2 does: a word begins after
     /// whitespace, `-`, `(`, `{`, `[` or `<`, and its first character is
-    /// upper case and the rest lower. An apostrophe begins nothing:
-    /// `they're` is `They're`.
+    /// upper case and the rest lower -- lowered as one text, as Python's
+    /// `str.lower` lowers it, so that a capital sigma ending a word becomes
+    /// the final sigma. An apostrophe begins nothing: `they're` is `They're`.
     ///
     /// ```jinja
     /// <title>{{ title|title }}</title>
     /// ```
     pub(crate) fn title(v: Cow<'_, str>) -> String {
+        let between =
+            |c: char| crate::unicode::is_space(c) || matches!(c, '-' | '(' | '{' | '[' | '<');
         let mut rv = String::with_capacity(v.len());
-        let mut begins = true;
-        for c in v.chars() {
-            if crate::unicode::is_space(c) || matches!(c, '-' | '(' | '{' | '[' | '<') {
-                rv.push(c);
-                begins = true;
-            } else if begins {
-                rv.extend(c.to_uppercase());
-                begins = false;
+        let mut rest = v.as_ref();
+        // A run of characters between words, or a word, at a time.
+        while let Some(first) = rest.chars().next() {
+            let end = rest
+                .find(|c| between(c) != between(first))
+                .unwrap_or(rest.len());
+            let (run, after) = rest.split_at(end);
+            if between(first) {
+                rv.push_str(run);
             } else {
-                rv.extend(c.to_lowercase());
+                rv.extend(first.to_uppercase());
+                rv.push_str(&run[first.len_utf8()..].to_lowercase());
             }
+            rest = after;
         }
         rv
     }
@@ -348,12 +362,7 @@ mod builtins {
         if value.kind() == ValueKind::String
             && let Some(string) = value.as_str()
         {
-            let output = string.chars().rev().collect::<String>();
-            if value.is_safe() {
-                Ok(Value::from_safe_string(output))
-            } else {
-                Ok(Value::from(output))
-            }
+            Ok(value.preserve_safety(string.chars().rev().collect()))
         } else {
             value.reverse()
         }
@@ -440,16 +449,19 @@ mod builtins {
                 .with_source(error)
             })
             .and_then(crate::bounds::collect_bounded));
-        let items: Vec<Value> = match attribute.as_deref() {
-            Some(attribute) => ok!(iter
-                .into_iter()
-                .map(|item| {
-                    let value = item.get_path_or_default(attribute, &Value::UNDEFINED);
-                    crate::undefined::assert_defined(&value).map(|()| value)
-                })
-                .collect()),
-            None => iter,
-        };
+        // Each item -- or its attribute -- is written as text, and an
+        // undefined one is refused, as `StrictUndefined` refuses to be text
+        // in Jinja2's join.
+        let items: Vec<Value> = ok!(iter
+            .into_iter()
+            .map(|item| {
+                let value = match attribute.as_deref() {
+                    Some(attribute) => item.get_path_or_default(attribute, &Value::UNDEFINED),
+                    None => item,
+                };
+                crate::undefined::assert_defined(&value).map(|()| value)
+            })
+            .collect());
 
         if matches!(state.auto_escape(), AutoEscape::None) {
             return join_plain(items.into_iter(), joiner_str).map(Value::from);
@@ -507,14 +519,7 @@ mod builtins {
         let maxsplits = maxsplits
             .and_then(|x| usize::try_from(x).ok())
             .map(|x| x.saturating_add(1));
-        let preserve_safety = value.kind() == ValueKind::String && value.is_safe();
-        let wrap = |item: &str| {
-            if preserve_safety {
-                Value::from_safe_string(item.to_string())
-            } else {
-                Value::from(item)
-            }
-        };
+        let wrap = |item: &str| value.preserve_safety(item.to_owned());
 
         // Materialize into a sequence (like `lines`) so negative indexing and
         // slicing work, e.g. `("1.2.3"|split("."))[-1]`.
@@ -543,14 +548,11 @@ mod builtins {
     /// ```
     pub(crate) fn lines(value: &Value) -> Result<Value, Error> {
         let string = Arc::<str>::try_from(value.clone())?;
-        let preserve_safety = value.kind() == ValueKind::String && value.is_safe();
-        collect_bounded(string.lines().map(|line| {
-            if preserve_safety {
-                Value::from_safe_string(line.to_string())
-            } else {
-                Value::from(line)
-            }
-        }))
+        collect_bounded(
+            string
+                .lines()
+                .map(|line| value.preserve_safety(line.to_owned())),
+        )
         .map(Value::from)
     }
 
@@ -784,9 +786,17 @@ mod builtins {
                 "method must be common, ceil or floor",
             ));
         }
+        // An integer rounds to an integer, as Python's `round` keeps an `int`
+        // -- a truth among them, which Python counts as 0 or 1.
+        let int = if value.kind() == ValueKind::Bool {
+            Some(i128::from(value.is_true()))
+        } else {
+            i128::try_from(value.clone())
+                .ok()
+                .filter(|_| value.is_integer())
+        };
         if method == "common"
-            && let Ok(int) = i128::try_from(value.clone())
-            && value.is_integer()
+            && let Some(int) = int
         {
             return numeric::round_int(int, precision)
                 .map(ops::int_as_value)
@@ -855,13 +865,10 @@ mod builtins {
     /// ```
     pub(crate) fn last(value: &Value) -> Result<Value, Error> {
         if let Some(string) = value.as_str() {
-            Ok(string.chars().next_back().map_or(Value::UNDEFINED, |ch| {
-                if value.is_safe() {
-                    Value::from_safe_string(ch.to_string())
-                } else {
-                    Value::from(ch)
-                }
-            }))
+            Ok(string
+                .chars()
+                .next_back()
+                .map_or(Value::UNDEFINED, |ch| value.preserve_safety(ch.to_string())))
         } else if matches!(
             value.kind(),
             ValueKind::Seq | ValueKind::Iterable | ValueKind::Map
@@ -929,7 +936,7 @@ mod builtins {
         let case_sensitive = case_sensitive.unwrap_or(false);
         let keyed: Vec<(Value, Value)> = iter
             .into_iter()
-            .map(|item| (lowered(sort_key(&item, attribute), case_sensitive), item))
+            .map(|item| (sort_key(&item, attribute, case_sensitive), item))
             .collect();
         ok!(assert_sortable(keyed.iter().map(|(key, _)| key)));
         let mut best: Option<(Value, Value)> = None;
@@ -945,10 +952,12 @@ mod builtins {
     }
 
     /// What an item sorts by: itself, or the attribute -- dotted for a path,
-    /// comma-separated for several -- of it.
-    fn sort_key(item: &Value, attribute: Option<&str>) -> Value {
+    /// comma-separated for several -- of it; each lowered unless
+    /// `case_sensitive`, every one of several as Jinja2's
+    /// `make_multi_attrgetter` lowers each.
+    fn sort_key(item: &Value, attribute: Option<&str>, case_sensitive: bool) -> Value {
         let Some(attribute) = attribute else {
-            return item.clone();
+            return lowered(item.clone(), case_sensitive);
         };
         let keys: Vec<&str> = attribute
             .split(',')
@@ -956,14 +965,19 @@ mod builtins {
             .filter(|key| !key.is_empty())
             .collect();
         if keys.len() > 1 {
-            Value::from_iter(
-                keys.iter()
-                    .map(|key| item.get_path_or_default(key, &Value::UNDEFINED)),
-            )
+            Value::from_iter(keys.iter().map(|key| {
+                lowered(
+                    item.get_path_or_default(key, &Value::UNDEFINED),
+                    case_sensitive,
+                )
+            }))
         } else {
-            item.get_path_or_default(
-                keys.first().copied().unwrap_or(attribute),
-                &Value::UNDEFINED,
+            lowered(
+                item.get_path_or_default(
+                    keys.first().copied().unwrap_or(attribute),
+                    &Value::UNDEFINED,
+                ),
+                case_sensitive,
             )
         }
     }
@@ -992,13 +1006,11 @@ mod builtins {
         let case_sensitive = case_sensitive.unwrap_or(false);
         let mut keyed: Vec<(Value, Value)> = iter
             .into_iter()
-            .map(|item| {
-                let key = sort_key(&item, attribute.as_deref());
-                (lowered(key, case_sensitive), item)
-            })
+            .map(|item| (sort_key(&item, attribute.as_deref(), case_sensitive), item))
             .collect();
-        // An item without the attribute is refused, as StrictUndefined is
-        // where Jinja2 compares it.
+        // An undefined key -- an item without the attribute among them -- is
+        // refused always, also in a list of one, which Jinja2 never compares
+        // and so lets through (`refused-strictly`).
         for (key, _) in &keyed {
             ok!(crate::undefined::assert_defined(key));
         }
@@ -1238,11 +1250,7 @@ mod builtins {
         if first {
             rv.insert_str(0, &indention);
         }
-        Ok(if value.is_safe() {
-            Value::from_safe_string(rv)
-        } else {
-            Value::from(rv)
-        })
+        Ok(value.preserve_safety(rv))
     }
 
     /// What `indent` indents by: spaces, or the text given.
@@ -1797,16 +1805,6 @@ mod builtins {
 
     // --- text laid out, counted and quoted, and markup: Q-127 -------------
 
-    /// `text` as a value as safe as `like`: what a filter makes of text it
-    /// was given keeps that text's safety, as markupsafe's methods do.
-    fn as_safe_as(like: &Value, text: String) -> Value {
-        if like.is_safe() {
-            Value::from_safe_string(text)
-        } else {
-            Value::from(text)
-        }
-    }
-
     /// Text escaped for HTML, as markupsafe's `escape` writes it.
     fn html_escaped(text: &str) -> String {
         crate::escaping::HtmlEscape(text).to_string()
@@ -1827,7 +1825,7 @@ mod builtins {
         let length = text.chars().count();
         let margin = width.saturating_sub(i128::try_from(length).unwrap_or(i128::MAX));
         if margin <= 0 {
-            return Ok(as_safe_as(value, text.into_owned()));
+            return Ok(value.preserve_safety(text.into_owned()));
         }
         let margin = ok!(usize::try_from(margin)
             .ok()
@@ -1841,7 +1839,7 @@ mod builtins {
         centred.extend(std::iter::repeat_n(' ', left));
         centred.push_str(&text);
         centred.extend(std::iter::repeat_n(' ', margin - left));
-        Ok(as_safe_as(value, centred))
+        Ok(value.preserve_safety(centred))
     }
 
     /// A truth as Python takes one for a flag: `true` or `false`, and

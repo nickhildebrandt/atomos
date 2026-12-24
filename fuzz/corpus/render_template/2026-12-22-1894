@@ -1,4 +1,4 @@
-{{ 'a b-c<b>&amp;</b>'|wordwrap(3)|batch(1)|batch(1)|batch(1)|striptags|truncate(5, true)|center(9) }}{{ {'k% set ns.v =
+P{{ 'a b-c<b>&amp;</b>'|wordwrap(3)|batch(1)|batch(1)|batch(1)|striptags|truncate(5, true)|center(9) }}{{ {'k% set ns.v =
 
 
 

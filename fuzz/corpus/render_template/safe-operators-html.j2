@@ -1,0 +1,1 @@
+E{% set m = '<b>'|safe %}{{ m + '<' }}{{ '<' + m }}{{ m * 2 }}{{ m ~ '<' }}{{ m[0:2] }}{{ m[0] }}{{ (m ~ 1)|length }}{% autoescape false %}{{ m ~ '<' }}{% endautoescape %}{{ s }}
