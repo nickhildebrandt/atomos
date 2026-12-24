@@ -288,7 +288,8 @@ there is Q-161's.
 machine and the intermediates are issued at every boot
 ([round 14](#certificates-and-acme)); client certificates are an app's, with a
 client intermediate per issuing app, and the person certificates below are
-gone ([round 14](#client-certificates)).
+gone ([round 14](#client-certificates); amended there 2026-12-24: they return
+as items of the person's store, decision 0316).
 
 **Built:** `atomos vault ca`, step 1 of [the reverse proxy's
 plan](reverse-proxy.md) ([decision 0036](../decisions/0036-rcgen.md)); its
@@ -683,6 +684,10 @@ machine runs.
   test proves both.
 - The person certificates of [Q-134](#q-134--the-internal-ca-and-client-certificates)
   and `reachable_from[].users` are gone.
+  **Amended 2026-12-24** ([decision 0316](../decisions/0316-a-person-s-credentials.md),
+  proposed, points 1 and 3): a person's certificates issued by the project's CA
+  return, one key per device, as items of the person's store that are used and
+  never given (roadmap M22.332); `reachable_from[].users` is not touched.
 
 ### Exposure
 
@@ -2006,6 +2011,25 @@ than GTK 3, NTLM turned off by policy as it has no build switch, its own
 BoringSSL as the named exception of CONTRIBUTING §4. "Chromium from Debian"
 and Debian's wrapper configuration below give way to atomos's build and its
 launcher; whose key Safe Browsing uses is the module's question (M12.3).
+
+**Amended 2026-12-24** (the owner's orders D-20261224-0120-5 and
+D-20261224-0138-2 of 01:20 and 01:38; their table is the design of
+[decision 0316](../decisions/0316-a-person-s-credentials.md), proposed,
+point 10 and its table "Chromium's table"): every policy of the shipped Chromium is settable
+through the module, typed and checked against that version's schema, and
+Chromium is set only through its managed policy file, never by changed code.
+**"A policy file of the operator's own, which then overrides everything"
+gives way** to the module's typed policies: a project cannot switch the
+password protection off nor force an extension that reads passwords; the
+keys of 0316's table are refused (its row of project roots without name
+constraints only if the owner answers the study's question 3 "yes", not
+yet answered), a forced extension is only a CRX file in the project whose
+manifest the build reads, never a Web Store id, every other weakening is
+acknowledged, the
+start arguments are atomos's own, and each new Chromium version's policies
+are classified before its build passes. **Trap (2) gives way** to the Safe
+Storage key from the person's store, an owner item of Chromium's app unit
+given to no other program (roadmap M22.275).
 
 A new module: Chromium from Debian is the default browser, **with a warning
 where no desktop is installed**. Configured by a few fields **or** by a

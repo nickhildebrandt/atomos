@@ -9,7 +9,24 @@ engine, roadmap M4.166) · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
-[0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
+[0270](0270-one-password-policy-enforced-through-the-login-daemon.md); [0316](0316-a-person-s-credentials.md)
+
+> **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md),
+> point 7 (proposed; the format is the study personalsecrets' design,
+> following the owner's order D-20261224-0138 of 01:38: one central
+> recovery engine for every recovery code, never logic of its own;
+> carried by the block recoverycode, roadmap M4.166): the recovery key's seed is
+> written, shown, read and printed by `atomos-recovery` in its words, not
+> in Bech32m: a header naming the kind, the version and the language, 24
+> words of 11 bits from BIP-39's English or dys2p's German list, and 3
+> Reed-Solomon check words over GF(2048) bound to the header, the kind and
+> the scope bound into the check and the derivation. The three reasons
+> below against BIP-39's words are answered by that format: both lists
+> carry licences on the allow list (MIT, BSD-3-Clause); three check words
+> detect any three wrong words for certain, or correct one and detect
+> two, where BIP-39's eight bits let one wrong word in 256 through; and
+> the reader completes a word after its first four letters. Until
+> recoverycode lands, the Bech32m form below is what is built.
 
 ## Context
 

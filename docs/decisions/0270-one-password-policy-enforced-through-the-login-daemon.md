@@ -11,7 +11,7 @@ decision of 2026-12-23 02:48), decision point 3 and the amendment below;
 one where passwords are set, and the forced change (the owner, 07:33 and
 07:42), the administrator key's passphrase (the coordinator's ruling on
 the review), and the password manager's use (the owner, 2026-12-24) ·
-**Amended by:** Q-645 ·
+**Amended by:** Q-645; [0316](0316-a-person-s-credentials.md) ·
 **Paragraphs:** §3, §5, §6a, §7, §12 · roadmap M6.28, M6.29, M6.30,
 M6.34, M22.16
 · **Builds on:** [0059](0059-the-test-strategy.md),
@@ -199,7 +199,7 @@ What existed (2026-12-22, develop `b653c876f`):
 | PAM's own limits | `pam_unix` takes at most 512 bytes and polkit's helper 510 without a line break: 120 characters are at most 480 bytes, and a control character is refused |
 | An administrator's key (OpenSSH) | The standard, and the normal form required at creation |
 | Identity (written new, M6.5--M6.24; Q-346 as changed 2026-12-22) | Its password checks call this crate: no score or bad list of its own, as Kanidm's zxcvbn score and list were, its account policy's minimum is the project's, its soft lock is this throttle -- obligations its roadmap rows carry (M6.5, M6.6) |
-| The keyring (Secret Service) | Never the person's password: its store key is the one the daemon is to hand over at session start, derived from the person's key (M6.27), never the password ([decision 0242](0242-atomos-s-own-secret-service.md), its fifth point); its stand-in key file until then takes no password either -- an obligation its roadmap row carries (M12.4) |
+| The keyring (Secret Service) | Never the person's password: its store key is the one the daemon is to hand over at session start, S, unwrapped from a blob of its own beside the person's key K, never escrowed and never derived from K *(amended 2026-12-24 by [decision 0316](0316-a-person-s-credentials.md), point 4, proposed)*, never the password ([decision 0242](0242-atomos-s-own-secret-service.md), its fifth point); its stand-in key file until then takes no password either -- an obligation its roadmap row carries (M12.4) |
 | Web services' admin accounts, databases | No person's password reaches a service: persons sign in through Identity's OIDC, databases by certificate (Q-264); a service's own secret is generated (`atomos vault generate`) |
 | The PIN of a machine (decision 0080) | Not a password in this policy's sense: an activation secret, guessed only through the TPM's own dictionary-attack counter and Argon2id; its rules are 0080's |
 | Wi-Fi, PPPoE, DynDNS | The network's or the provider's credentials, not a person's: their floors are `secret_floor`'s |

@@ -3,11 +3,13 @@
 //! The key the person's store is sealed under: what unlocks it with the
 //! session (decision 0242).
 //!
-//! **What is decided**: the login daemon hands it over once the person
-//! logged in -- derived from the person's key of roadmap M6.27, which the
-//! person's password opens at login, under a label of its own -- so that
-//! the store opens with the session and with nothing else, and the key is
-//! escrowed with the person's key. The provider asks for nothing itself:
+//! **What is decided** (amended 2026-12-24, decision 0316 point 4, roadmap
+//! M6.36): the login daemon hands it over once the person logged in -- S,
+//! a key of its own per person and machine, which the login daemon
+//! unwraps with the person's password and the TPM beside the person's key
+//! of roadmap M6.27, never derived from that key and never escrowed -- so
+//! that the store opens with the session and with nothing else, and
+//! nothing an administrator holds opens it. The provider asks for nothing itself:
 //! no password prompt, which could not work with an automatic login or a
 //! passkey, the reason the research gave against gnome-keyring's.
 //!
