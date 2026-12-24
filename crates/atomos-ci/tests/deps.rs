@@ -445,6 +445,79 @@ fn the_real_cargo_deny_refuses_tracing_s_log_feature() {
     );
 }
 
+/// Git's libraries standing in, each a crate of the name a registry gives
+/// it: gitoxide's umbrella, its object id, and a crate of its that reads a
+/// repository by that id, and the umbrella under the name gitoxide had
+/// before; libgit2's binding, the C library's crate, and another binding
+/// of it -- and a crate of no Git library's name.
+const GIT_STAND_INS: [(&str, &str); 8] = [
+    ("gix", ""),
+    ("git-repository", ""),
+    ("gix-hash", ""),
+    ("gix-odb", "gix-hash = { path = \"../gix-hash\" }\n"),
+    ("git2", ""),
+    ("libgit2-sys", ""),
+    (
+        "other-binding",
+        "libgit2-sys = { path = \"../libgit2-sys\" }\n",
+    ),
+    ("history", ""),
+];
+
+/// Verifies: REQ-DEP-22. Technique: equivalence partitioning over how a
+/// Git library comes into the graph -- gitoxide and libgit2, each by its
+/// banned crate itself and through a crate of its family the bans do not
+/// name, and gitoxide by its former name -- from a member no program
+/// links, so that no build of atomos's own takes one; and the graph
+/// without any, which passes. Oracle: specification (Q-491: no Git library
+/// in atomos's own code), judged by the pinned cargo-deny over the
+/// repository's own deny.toml.
+#[test]
+fn the_real_cargo_deny_refuses_every_git_library_however_it_comes() {
+    let cargo = Program::new(toolchain_cargo());
+    for (dependency, banned) in [
+        ("gix", Some("gix")),
+        ("gix-odb", Some("gix-hash")),
+        ("git-repository", Some("git-repository")),
+        ("git2", Some("git2")),
+        ("other-binding", Some("libgit2-sys")),
+        ("history", None),
+    ] {
+        let repository = Repository::standing_in(
+            "",
+            "",
+            "",
+            &format!("{dependency} = {{ path = \"../../stand-ins/{dependency}\" }}"),
+            false,
+        );
+        for (name, dependencies) in GIT_STAND_INS {
+            repository.write(
+                &format!("stand-ins/{name}/Cargo.toml"),
+                &format!(
+                    "[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n\
+                     license = \"Apache-2.0\"\npublish = false\n\n[dependencies]\n{dependencies}"
+                ),
+            );
+            repository.write(&format!("stand-ins/{name}/src/lib.rs"), "");
+        }
+        repository.lock(".");
+        repository.git(&["add", "-A"]);
+        let deny = judged(&repository, |root, log| {
+            deps::deny(root, &cargo, log, false, false)
+        });
+        let refused: Vec<String> = banned
+            .into_iter()
+            .map(|banned| {
+                format!("cargo deny: error[banned]: crate '{banned} = 0.1.0' is explicitly banned")
+            })
+            .collect();
+        assert_eq!(deny.failed, refused, "{dependency}: {}", deny.log);
+        if banned.is_none() {
+            assert_eq!(deny.outcome, Outcome::Passed, "{dependency}: {}", deny.log);
+        }
+    }
+}
+
 /// A job of the stage, over the repository's root and its log.
 type Job<'a> = dyn FnOnce(&Path, File) -> Outcome + 'a;
 

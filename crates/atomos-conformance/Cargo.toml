@@ -13,7 +13,9 @@ domain = "tools"
 
 [dependencies]
 # Cargo's configuration read by its one reader, held to the processor
-# atomos's baseline names (§5, decision 0301): a leaf.
+# atomos's baseline names (§5, decision 0301), and `Cargo.lock` by the
+# workspace's one reader of a lock, which the dependency rules build their
+# graph on (§5d rule 1, C-DEPS-1): a leaf.
 atomos-cargo = { workspace = true }
 # An error a finding says, said with every cause under it (§5d rule 39):
 # a leaf.

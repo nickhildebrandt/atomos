@@ -36,7 +36,7 @@ mod references;
 
 use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
-pub(crate) use decisions::out_of_force;
+pub(crate) use decisions::{in_force, out_of_force};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-RECORDS-1";

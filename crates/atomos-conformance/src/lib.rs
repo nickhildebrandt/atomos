@@ -46,6 +46,7 @@ pub mod accepted;
 mod accuracy;
 mod attributes;
 mod binaries;
+mod cargo_lock;
 mod catalogue;
 mod change;
 pub mod character_database;
@@ -53,6 +54,7 @@ pub mod commits;
 pub mod cryptography;
 mod data_places;
 mod day;
+pub mod dependencies;
 mod desktop;
 mod digests;
 mod direction;
@@ -558,8 +560,9 @@ pub const RULES: &[Rule] = &[
     documents::MODULE_PAGES,
     documents::CUT_TO_ATOMOS,
     documents::TECHNOLOGY,
-    manifests::DEPENDENCY_RECORDS,
+    dependencies::RULE,
     manifests::CRATE_TABLE,
+    manifests::WORKSPACE_NAMES,
     direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
@@ -939,6 +942,7 @@ mod tests {
             [
                 "C-DEPS-1",
                 "C-CRATES-1",
+                "C-WORKSPACE-1",
                 "C-CRATES-2",
                 "C-DEPS-2",
                 "C-MANIFEST-1",

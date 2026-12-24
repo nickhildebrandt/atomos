@@ -171,6 +171,20 @@ pub(crate) fn workspace(root: &Path) {
         .expect("the driver ran");
     assert!(said.status.success(), "the resolved features: {said:?}");
     cited(root);
+    judged(root);
+}
+
+/// The judgements of the workspace at `root` (C-DEPS-1): a list with no
+/// row, since no crate of the fixture depends on a crate not its own.
+fn judged(root: &Path) {
+    std::fs::write(
+        root.join("ci/dependencies.tsv"),
+        "# The fixture's judgements: no crate of it depends on one not its own.\n\
+         # kind: data\n\
+         # columns:\tcrate\tjudged\tdecision\twhat\talternative\tcost\thealth\tpain\t\
+         recommendation\twhy\n",
+    )
+    .expect("written");
 }
 
 /// The record the resolved features' header cites, and its row in the

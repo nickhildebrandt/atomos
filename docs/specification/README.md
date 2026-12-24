@@ -703,6 +703,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/cryptography/ | critical | CONTRIBUTING §4; REQ-CI-39 | the cryptography audit's rules; a false pass lets a choice below the standard through |
 | crates/atomos-conformance/src/data_places.rs | critical | CONTRIBUTING §5d; REQ-CI-50 | the rule of where a crate's files lie; a false pass lets the gate pass a file out of its place |
 | crates/atomos-conformance/src/day.rs | critical | CONTRIBUTING §10 | the day a debt's expiry is judged by; a wrong day passes an expired debt |
+| crates/atomos-conformance/src/dependencies/ | critical | CONTRIBUTING §4; REQ-DEP-19; REQ-DEP-20 | the dependency tables: every direct dependency judged, its page written from the list and the locks; a false pass lets a dependency in unjudged |
 | crates/atomos-conformance/src/desktop.rs | critical | CONTRIBUTING §5d; REQ-CI-48 | the desktop's rules over the index; a false pass lets the gate pass an app without its parts |
 | crates/atomos-conformance/src/digests.rs | critical | CONTRIBUTING §13; REQ-CI-55 | the rule of one framing of a name; a false pass lets two framings of one name through |
 | crates/atomos-conformance/src/direction.rs | critical | CONTRIBUTING §5; REQ-CI-38 | the rule of the direction between the crates; a false pass lets the gate pass a dependency against it |
@@ -725,6 +726,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/licences.rs | critical | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md); CONTRIBUTING §11; REQ-CI-531 | the rule that a crate let in by a licence exception goes no further; a false pass ships code under the wrong licence |
 | crates/atomos-conformance/src/listed.rs | critical | CONTRIBUTING §10; REQ-CI-42 | reads the lists of exceptions the rules use; a misread row passes what no row excepts |
 | crates/atomos-conformance/src/lists/ | critical | CONTRIBUTING §10 | the rules over the lists of ci/; a false pass lets an exception grow without the owner's grant |
+| crates/atomos-conformance/src/cargo_lock.rs | critical | CONTRIBUTING §4; REQ-DEP-21 | the lock's graph the dependency tables count on; a miscounted graph says a dependency brings less than it does |
 | crates/atomos-conformance/src/lock.rs | critical | [0340](../decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md); R22.61 | the rule that nothing of atomos names a key that switches the screen lock off; a false pass lets the gate pass a lock a person can turn off |
 | crates/atomos-conformance/src/macros.rs | critical | CONTRIBUTING §5d; REQ-CI-53 | the rule that a macro is on its list; a false pass lets a macro through unlisted |
 | crates/atomos-conformance/src/manifests.rs | critical | CONTRIBUTING §4; REQ-CI-538 | the rules over the workspace's manifests; a false pass lets the gate pass a dependency outside the rules |
