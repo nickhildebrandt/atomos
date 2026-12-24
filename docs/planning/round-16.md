@@ -242,6 +242,14 @@ project by default, or on one machine.
 - **Time: chrony** with several sources and NTS.
 - **Storage:** btrfs raid1 locally; **Ceph via Rook** for distributed storage
   (three or more machines); no Longhorn, no DRBD.
+  *(Superseded 2026-12-24 (recordsconform), from earlier decisions: ZFS is
+  the one filesystem ([decision 0054](../decisions/0054-zfs-the-one-filesystem.md),
+  which supersedes btrfs), and Ceph is gone (0054 as amended 2026-12-20, the
+  owner, 2026-12-18; roadmap M5.10). Databases and the S3 store replicate
+  themselves; a volume that does not is replicated by atomos by raw ZFS
+  sends ([decision 0127](../decisions/0127-volumes-replicated-by-atomos.md),
+  the owner's F10 of 2026-12-20). The btrfs and Ceph of the bullets below go
+  with it.)*
 - **Databases always in Kubernetes via CloudNativePG**, a single instance
   included; the native postgres module is reworked. *(Changed 2026-12-16,
   owner, voice: the native module is removed rather than reworked, Q-362.)* Every container service,
