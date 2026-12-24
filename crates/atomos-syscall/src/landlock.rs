@@ -387,4 +387,69 @@ mod tests {
         .expect("the thread ended");
         assert_eq!(refused, Err(Errno::from_raw_os_error(libc::EBADFD)));
     }
+
+    /// Verifies: REQ-OPS-5. Technique: equivalence partitioning (beneath,
+    /// beside, above). Oracle: the kernel's own answer to each open.
+    #[test]
+    fn a_rule_grants_its_rights_beneath_its_directory_and_nowhere_else() {
+        let place = tempfile::tempdir().expect("a directory");
+        let inside = place.path().join("inside");
+        std::fs::create_dir(&inside).expect("made");
+        std::fs::write(inside.join("file"), b"in").expect("written");
+        std::fs::write(place.path().join("outside"), b"out").expect("written");
+        let ruleset = landlock_create_ruleset(everything()).expect("made");
+        let directory = std::fs::File::open(&inside).expect("opened");
+        landlock_add_path_beneath(
+            &ruleset,
+            AccessFs::READ_FILE | AccessFs::READ_DIR | AccessFs::MAKE_REG | AccessFs::WRITE_FILE,
+            &directory,
+        )
+        .expect("added");
+        let root = place.path().to_owned();
+        let (read, made, outside) = std::thread::spawn(move || {
+            crate::thread::set_no_new_privs(true).expect("set");
+            landlock_restrict_self(&ruleset).expect("confined");
+            (
+                std::fs::read(root.join("inside/file")).map_err(|error| error.kind()),
+                std::fs::File::create_new(root.join("inside/new"))
+                    .map(drop)
+                    .map_err(|error| error.kind()),
+                std::fs::read(root.join("outside")).map_err(|error| error.kind()),
+            )
+        })
+        .join()
+        .expect("the thread ended");
+        assert_eq!(read, Ok(b"in".to_vec()));
+        assert_eq!(made, Ok(()));
+        assert_eq!(outside, Err(ErrorKind::PermissionDenied));
+    }
+
+    /// Verifies: REQ-OPS-5. Technique: error guessing. Oracle:
+    /// `landlock_add_rule(2)`'s documented errors.
+    #[test]
+    fn a_rule_of_unknown_unhandled_or_no_rights_is_refused() {
+        let directory = std::fs::File::open("/").expect("opened");
+        let ruleset = landlock_create_ruleset(Handled {
+            fs: AccessFs::READ_FILE,
+            net: AccessNet::empty(),
+            scoped: Scope::empty(),
+        })
+        .expect("made");
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::from_bits_retain(1 << 40), &directory),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::WRITE_FILE, &directory),
+            Err(Errno::INVAL)
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&ruleset, AccessFs::empty(), &directory),
+            Err(Errno::from_raw_os_error(libc::ENOMSG))
+        );
+        assert_eq!(
+            landlock_add_path_beneath(&directory, AccessFs::READ_FILE, &directory),
+            Err(Errno::from_raw_os_error(libc::EBADFD))
+        );
+    }
 }

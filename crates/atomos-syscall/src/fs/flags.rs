@@ -32,6 +32,8 @@ bitflags! {
         const NOCTTY = libc::O_NOCTTY as u32;
         /// `O_TRUNC`: cut to nothing.
         const TRUNC = libc::O_TRUNC as u32;
+        /// `O_APPEND`: every write at the end, wherever the offset is.
+        const APPEND = libc::O_APPEND as u32;
         /// `O_NONBLOCK`: no call on it waits.
         const NONBLOCK = libc::O_NONBLOCK as u32;
         /// `O_DIRECT`: past the page cache.
@@ -210,6 +212,9 @@ bitflags! {
     pub struct RenameFlags: u32 {
         /// `RENAME_NOREPLACE`: a name that is taken is not replaced.
         const NOREPLACE = libc::RENAME_NOREPLACE;
+        /// `RENAME_EXCHANGE`: the two names swap what they hold, at once;
+        /// both must exist.
+        const EXCHANGE = libc::RENAME_EXCHANGE;
     }
 }
 
@@ -309,6 +314,7 @@ mod tests {
             (OFlags::RDWR.bits(), kernel::O_RDWR),
             (OFlags::CREATE.bits(), kernel::O_CREAT),
             (OFlags::EXCL.bits(), kernel::O_EXCL),
+            (OFlags::APPEND.bits(), kernel::O_APPEND),
             (OFlags::NOCTTY.bits(), kernel::O_NOCTTY),
             (OFlags::TRUNC.bits(), kernel::O_TRUNC),
             (OFlags::NONBLOCK.bits(), kernel::O_NONBLOCK),
@@ -331,6 +337,7 @@ mod tests {
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
             (RenameFlags::NOREPLACE.bits(), kernel::RENAME_NOREPLACE),
+            (RenameFlags::EXCHANGE.bits(), kernel::RENAME_EXCHANGE),
             (Access::WRITE_OK.bits(), kernel::W_OK),
             (MemfdFlags::CLOEXEC.bits(), kernel::MFD_CLOEXEC),
             (MemfdFlags::ALLOW_SEALING.bits(), kernel::MFD_ALLOW_SEALING),
