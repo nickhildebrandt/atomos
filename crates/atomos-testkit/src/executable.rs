@@ -338,7 +338,7 @@ fn taken_away(path: &Path, lock: std::fs::File, under: &Path) {
 
 #[cfg(test)]
 mod tests {
-    use std::io::ErrorKind;
+    use std::io::{ErrorKind, Read as _, Write as _};
     use std::os::unix::fs::PermissionsExt as _;
     use std::path::Path;
     use std::process::Stdio;
@@ -419,22 +419,36 @@ mod tests {
 
     #[test]
     fn a_file_another_process_holds_open_for_writing_cannot_be_started_under_any_name() {
-        // What a fork on another thread does, held still: a child with a
-        // descriptor of the file open for writing. `cat` is given it as its
-        // standard output and waits on its input, which this test closes.
+        // What a fork on another thread does, held still: another process
+        // with the file open for writing. `tee` opens it itself -- the test
+        // process never does, so that no fork of another test thread carries
+        // a descriptor of it, and nothing but the holder keeps it busy once
+        // the holder ends -- and copies its input to it and to its output;
+        // the line it copies back says the file is open, and it then waits
+        // on its input, which this test closes.
         let temporary = directory();
         let path = temporary.path().join("program");
-        written_in_process(&path);
-        let mut holder = crate::run::command("/bin/cat")
+        write(&path, SCRIPT, 0o755);
+        let mut holder = crate::run::command("/usr/bin/tee")
+            .arg("-a")
+            .arg(&path)
             .stdin(Stdio::piped())
-            .stdout(
-                std::fs::OpenOptions::new()
-                    .append(true)
-                    .open(&path)
-                    .expect("opened"),
-            )
+            .stdout(Stdio::piped())
             .spawn()
-            .expect("cat runs");
+            .expect("tee runs");
+        holder
+            .stdin
+            .as_mut()
+            .expect("its input, piped")
+            .write_all(b"\n")
+            .expect("a line handed to it");
+        let mut copied = [0_u8];
+        holder
+            .stdout
+            .as_mut()
+            .expect("its output, piped")
+            .read_exact(&mut copied)
+            .expect("the line copied back: the file is open");
         let refused = started(&path).expect_err("busy while another holds it");
         assert_eq!(
             refused.kind(),
@@ -453,7 +467,7 @@ mod tests {
             atomos_error::said(&refused)
         );
         drop(holder.stdin.take());
-        assert!(holder.wait().expect("cat ends").success());
+        assert!(holder.wait().expect("tee ends").success());
         started(&renamed).expect("startable once nobody holds it");
     }
 
