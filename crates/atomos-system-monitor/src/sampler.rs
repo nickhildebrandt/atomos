@@ -30,6 +30,8 @@
 
 use std::sync::{Arc, PoisonError, RwLock, RwLockReadGuard, RwLockWriteGuard};
 
+use atomos_desktop_kit::journal;
+use atomos_journal::Priority;
 use atomos_system_monitor_model::file_systems::FileSystem;
 use atomos_system_monitor_model::open_files::OpenFile;
 use atomos_system_monitor_model::proc::maps::Map;
@@ -211,5 +213,15 @@ fn reading(source: &RwLock<Box<dyn Source>>, asked: Asked) -> Reading {
         }
         _ => None,
     };
+    if let Some(fault) = source.accounts().fault_begun() {
+        journal::failed(
+            Priority::Warning,
+            "the user database named no account; the processes show numbers",
+            fault,
+        );
+    }
+    if let Some(refusal) = source.accounts().refusal_begun() {
+        journal::say(Priority::Warning, refusal);
+    }
     Reading { sample, table }
 }

@@ -79,3 +79,6 @@ msgstr "धेरै पटक असफल प्रयास भयो। %s �
 # atomos's translation, made with a language model and checked by an independent back-translation; no native speaker has reviewed it yet.
 msgid "The session could not be started."
 msgstr "सत्र सुरु गर्न सकिएन।"
+
+msgid "The accounts cannot be read just now. Trying again…"
+msgstr ""
