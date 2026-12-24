@@ -17,14 +17,13 @@ use std::fmt::Write as _;
 use atomos_engine::deliver;
 use atomos_image::initramfs::Content;
 use atomos_image::uki::{Section, carried, carried_in};
+use atomos_modulekit::rootfs::Rootfs;
 use atomos_test_image::Error;
 use atomos_test_image::fitting::{
     ALWAYS, Aired, Fitting, Fixture, SETUP_CREDENTIAL, SETUP_STAGED, SHORT_PERIODS, TestFitting,
     fitted_for_a_test, simulated_radio,
 };
 use atomos_test_image::layer::Entry;
-
-use atomos_modulekit::rootfs::Rootfs;
 
 use common::{
     AIRED, CAPABLE, EVERY_WORLD, VERSION, bootable, booted, entries_of, held, kernel, layer_of,

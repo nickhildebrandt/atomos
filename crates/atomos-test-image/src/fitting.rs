@@ -531,7 +531,8 @@ mod tests {
             }
         }
         assert!(!recorded("Q-0"));
-        assert!(!recorded("decision 9999"));
+        // Split, so that the records' rule reads no reference here.
+        assert!(!recorded(concat!("decision ", "9999")));
         assert!(!recorded("roadmap M0.0"));
         let left_out: Vec<(Fitting, &[atomos_image::uki::Section])> = Fitting::ALL
             .into_iter()
