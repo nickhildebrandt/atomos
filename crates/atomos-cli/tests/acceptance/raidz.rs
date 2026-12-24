@@ -221,7 +221,7 @@ pub(crate) fn a_raidz_short_absent_gone_and_back(at: &Path) {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_mirrored");
+    let own = vault_secret(at, "machines/mirrored/passphrase");
     let members = pool_disks(at, POOL, MEMBERS);
     let disk = at.join("raidz.qcow2");
     around(

@@ -185,7 +185,7 @@ fn member_built(at: &Path, member: &Member) -> String {
         (true, None),
         &[PASSPHRASE],
     );
-    vault_secret(at, &format!("passphrase_{}", member.name))
+    vault_secret(at, &format!("machines/{}/passphrase", member.name))
 }
 
 /// `member`, built in `at`, started from its disk with what QEMU keeps of

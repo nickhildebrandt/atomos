@@ -94,7 +94,7 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     let staged = staged_unlock_key(
         &at.join("setup.credential"),
         &at.join("keys"),
-        &vault_secret(&at, "passphrase_kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
     );
     let start = || {
         Machine::start(
@@ -384,7 +384,7 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     let staged = staged_unlock_key(
         &at.join("setup.credential"),
         &at.join("keys"),
-        &vault_secret(&at, "passphrase_kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
     );
     let firmware = enrolled_firmware(&at.join("keys"), &at);
     let one = Installation::of(&at, "one", &image);
@@ -441,7 +441,7 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     // second's pool, made under its own key, refuses it.
     let at = workspace();
     let image = handed_kept_image(&at);
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let handed = [
         credential("atomos.vault", &own),
         staged_unlock_key(&at.join("setup.credential"), &at.join("keys"), &own),

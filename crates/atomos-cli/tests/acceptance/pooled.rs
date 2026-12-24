@@ -200,7 +200,7 @@ fn pooled_built_in(
     if !laid.is_empty() {
         laying(at, &configuration, laid);
     }
-    vault_secret(at, "passphrase_pooled")
+    vault_secret(at, "machines/pooled/passphrase")
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started under Secure
@@ -440,7 +440,7 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
     drop(machine);
     let again = at.join("after-the-cut");
     std::fs::create_dir_all(&again).expect("a directory for the start after the cut");
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let (machine, port) = pooled_started(at, &again, &own, ORDINARY, None);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert_eq!(
@@ -489,7 +489,7 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
     );
     let another = at.join("another-host");
     std::fs::create_dir_all(&another).expect("a directory for the other machine's start");
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let (machine, port) = pooled_started(at, &another, &own, ORDINARY, None);
     let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     let said = plain(&console);
@@ -2349,7 +2349,7 @@ fn measured_on_a_pool_of(
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let assembled = super::vm::assembled(&configuration);
     let claims = atomos_config::expectations::derive(&assembled);
     let Some(Check::Attack { argv, .. }) = claims

@@ -111,7 +111,7 @@ pub(crate) fn a_desktop_whose_home_is_a_dataset(at: &Path) -> (Machine, u16, Pat
         &[PASSPHRASE],
     );
     its_raw_disk(at);
-    let own = vault_secret(at, "passphrase_bounded");
+    let own = vault_secret(at, "machines/bounded/passphrase");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),

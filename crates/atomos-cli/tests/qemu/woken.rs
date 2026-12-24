@@ -32,7 +32,7 @@ fn an_idle_router_s_health_watch_is_woken_as_its_hardware_asks() {
     let at = workspace();
     let (project, settings) = the_router_s_project(&at);
     router_building(&at, &project, &settings);
-    let own = vault_secret(&project, "passphrase_router");
+    let own = vault_secret(&project, "machines/router/passphrase");
     let mut router = Machine::start(
         &enrolled_firmware(&at.join("keys"), &at),
         &at,

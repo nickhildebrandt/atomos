@@ -48,7 +48,8 @@ use atomos_yaml_edit::Replacement;
 
 use super::{
     ADMITTING, PRIVATE, READABLE, RECOVERY, Undoing, acting, admittee, applied, checked_write,
-    entries_to_rotate, read, readable, recipients, same_recipients, taken_away, together,
+    entries_to_rotate, read, readable, recipients, rows_to_rotate, same_recipients, taken_away,
+    together,
 };
 use crate::command_line::arguments::Rehearsal;
 use crate::derived::Rotations;
@@ -397,7 +398,7 @@ pub(crate) fn rotated_with(
                 .context("opening the vault encrypted anew")?;
             super::renew::alike(&opened, &again)?;
         }
-        let held: Vec<String> = rekeyed.names().map(str::to_owned).collect();
+        let held = rows_to_rotate(&rekeyed, rotations);
         crate::register::pended(logging.as_ref())?;
         put_in_place(project, (&original, changed), (&path, sealed))?;
         Ok((record, path, held, logging))
@@ -427,7 +428,7 @@ pub(crate) fn rotated_with(
     ]);
     summary.row(["Recorded", &recorded.said()]);
     summary.section("To rotate, where the old key may have been seen");
-    entries_to_rotate(&mut summary, held, rotations);
+    entries_to_rotate(&mut summary, held);
     output.summary(&summary);
     // Logged once the key is said: a register that is not written now
     // logs it at its next write, and the key is never lost to it.

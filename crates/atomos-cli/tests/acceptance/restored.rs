@@ -467,14 +467,14 @@ impl Site {
         let mut keeper = keeper_started(
             &keeper_at,
             &wires,
-            &vault_secret(&project, &format!("passphrase_{KEEPER}")),
+            &vault_secret(&project, &format!("machines/{KEEPER}/passphrase")),
         );
         let run = at.join("files-1");
         let files = files_started(
             &first,
             (&run, &wires),
             &started_from(&files.at),
-            &vault_secret(&project, &format!("passphrase_{FILES}")),
+            &vault_secret(&project, &format!("machines/{FILES}/passphrase")),
         );
         // The hub's daemon reads what it is asked once it has said its first
         // round, which answers the pull's claim too: asked before, an answer
@@ -690,7 +690,7 @@ impl Site {
             &self.first(),
             (&run, &self.at.join("wires")),
             &started_from(&ordered.at),
-            &vault_secret(&self.project, &format!("passphrase_{FILES}")),
+            &vault_secret(&self.project, &format!("machines/{FILES}/passphrase")),
         );
         let keeper = &mut self.keeper;
         let machine = &self.files.machine;
@@ -722,7 +722,7 @@ impl Site {
             &first,
             (&run, &self.at.join("wires")),
             &started_from(&first),
-            &vault_secret(&self.project, &format!("passphrase_{FILES}")),
+            &vault_secret(&self.project, &format!("machines/{FILES}/passphrase")),
         );
         let version = atomos_engine::moment::versioned(self.first_moment);
         let keeper = &mut self.keeper;

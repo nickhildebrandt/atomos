@@ -1297,32 +1297,52 @@ fn to_rotate(
     if let Some(recovery) = recovery {
         summary.row(["Recovery key".to_owned(), recovery]);
     }
-    entries_to_rotate(
-        summary,
-        rekeyed.names().map(str::to_owned).collect(),
-        rotations,
-    );
+    entries_to_rotate(summary, rows_to_rotate(rekeyed, rotations));
 }
 
-/// What `summary` says of each entry of a vault, `held`: how it is made
-/// anew, as `rotations` says the project derives it -- or that the vault
-/// holds none.
-fn entries_to_rotate(summary: &mut Summary, held: Vec<String>, rotations: &Rotations) {
-    if held.is_empty() {
+/// What `summary` says of each secret a vault keeps, `rows` as [`rows_to_rotate`]
+/// writes them: how each is made anew -- or that the vault holds none.
+fn entries_to_rotate(summary: &mut Summary, rows: Vec<[String; 2]>) {
+    if rows.is_empty() {
         summary.row(["", "nothing: the vault holds no entry"]);
     }
-    for entry in held {
-        let rotation = rotation(&entry, rotations);
-        summary.row([entry, rotation]);
+    for row in rows {
+        summary.row(row);
     }
+}
+
+/// A row for each secret `vault` keeps -- each entry, as `rotations` says
+/// the project derives it, then each compartment (Q-489) -- saying how it
+/// is made anew.
+fn rows_to_rotate(vault: &atomos_vault::project::Vault, rotations: &Rotations) -> Vec<[String; 2]> {
+    let entries = vault
+        .names()
+        .map(|entry| [entry.to_owned(), rotation(entry, rotations)]);
+    let compartments = vault
+        .compartments()
+        .map(|compartment| [compartment.name(), kept_anew(compartment)]);
+    entries.chain(compartments).collect()
+}
+
+/// How what the compartment `compartment` keeps is made anew where somebody
+/// who could read it may hold a copy (Q-489): a machine's own vault and its
+/// passphrase, by taking the compartment out, the next build, and the
+/// machine installed anew from it.
+fn kept_anew(compartment: &atomos_vault::compartment::Compartment) -> String {
+    let machine = compartment.machine_name();
+    format!(
+        "{machine}'s own vault and the passphrase it opens with, from which its runtime \
+         vault's and its pools' keys are derived: made anew by `atomos vault delete <project> \
+         {compartment}` and the next build, with {machine} installed anew from it -- its \
+         backups made before open with the old one alone"
+    )
 }
 
 /// How the entry `entry` of a project's vault is made anew where somebody
 /// who could read it may hold a copy: the SSH host authority at once -- the
 /// transition a routine rotation keeps (decision 0268) would leave the key
-/// they could read trusted by every machine and client until it ends -- a
-/// machine's own passphrase with the machine installed anew, what a person
-/// put in -- by hand or drawn by `atomos vault set --generate` -- by them;
+/// they could read trusted by every machine and client until it ends -- what
+/// a person put in -- by hand or drawn by `atomos vault set --generate` -- by them;
 /// and what the project derives as `rotations` says it: by `atomos key
 /// rotate`, a cluster's authorities never, and a key atomos kept that no
 /// machine derives now not at all -- or, where the machines do not read,
@@ -1334,12 +1354,6 @@ fn rotation(entry: &str, rotations: &Rotations) -> String {
                 --at-once`, then `atomos build` of every machine, then `atomos ssh trust` on each \
                 remaining administrator's computer"
             .to_owned();
-    }
-    if let Some(machine) = entry.strip_prefix("passphrase_") {
-        return format!(
-            "{machine}'s own passphrase, which the machine opens its vault with: kept, and made \
-             anew when {machine} is installed anew"
-        );
     }
     if atomos_brake::kept::is_name(entry, atomos_brake::kept::NAME) {
         return format!(
@@ -1691,7 +1705,6 @@ mod tests {
             .collect(),
         );
         let rotation = |entry| rotation(entry, &rotations);
-        assert!(rotation("passphrase_gw").contains("gw's own passphrase"));
         assert!(rotation("ca_root").contains("`atomos key rotate ca-root`"));
         assert!(rotation("wireguard_vpn").contains("`atomos key rotate wireguard --of vpn`"));
         // A form whose entry no prefix names is told by what derives it.
@@ -1704,6 +1717,35 @@ mod tests {
             stale.contains("no machine of the project derives now")
                 && stale.contains("`atomos vault delete wireguard_old`"),
             "{stale}"
+        );
+        use atomos_vault::compartment::Compartment;
+        assert!(
+            super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
+                .contains("gw's own vault and the passphrase it opens with")
+        );
+        assert!(
+            super::kept_anew(&Compartment::machine("gw").expect("a machine's"))
+                .contains("`atomos vault delete <project> machines/gw`")
+        );
+        // Each entry, then each compartment.
+        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
+        let mut vault = atomos_vault::project::Vault::create(&[key.public().expect("public")])
+            .expect("a vault");
+        assert!(super::rows_to_rotate(&vault, &rotations).is_empty());
+        let mut body = atomos_vault::compartment::Body::default();
+        body.put("passphrase", b"p").expect("put");
+        vault
+            .keep(&Compartment::machine("gw").expect("a machine's"), &body)
+            .expect("kept");
+        vault
+            .put("isp", &atomos_secret::Buffer::from(b"line".as_slice()))
+            .expect("put");
+        let rows = super::rows_to_rotate(&vault, &rotations);
+        assert_eq!(
+            rows.iter()
+                .map(|[what, _]| what.as_str())
+                .collect::<Vec<_>>(),
+            ["isp", "machines/gw"]
         );
         // A holder removed: the SSH host authority at once, never through the
         // transition a routine rotation keeps.

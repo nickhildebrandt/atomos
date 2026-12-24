@@ -1304,7 +1304,7 @@ fn saved_machine(
     (at, prober_at, workspace): (&Path, &Path, &Path),
     clock: &Moment,
 ) -> (Machine, u16) {
-    let own = vault_secret(at, "passphrase_saved");
+    let own = vault_secret(at, "machines/saved/passphrase");
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -2026,7 +2026,7 @@ fn started_offline(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -
 /// floor of one that runs the Management Plane): the machine, and the port
 /// to its SSH.
 fn started_held(at: &Path, wire_at: usize, (hidden, desktop): (bool, bool)) -> (Machine, u16) {
-    let own = vault_secret(at, "passphrase_saved");
+    let own = vault_secret(at, "machines/saved/passphrase");
     with_ssh_forwarded(|network| {
         let mut started = machine::Machine {
             memory: machine::mebibytes(2048),

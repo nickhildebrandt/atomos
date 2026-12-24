@@ -153,7 +153,10 @@ fn router_and_world_built(router_at: &Path, world_at: &Path) -> (PathBuf, String
         world.join().expect("the prober built");
         router
     });
-    (router_file, vault_secret(&project, "passphrase_router"))
+    (
+        router_file,
+        vault_secret(&project, "machines/router/passphrase"),
+    )
 }
 
 /// The world handed to the prober in `world_at`, its resolvers -- every one

@@ -275,7 +275,7 @@ pub(crate) fn flagship_sealed(at: &Path) -> atomos_qemu::machine::Credential {
     staged_unlock_key(
         &at.join("setup.credential"),
         &at.join("keys"),
-        &super::kept::vault_secret(&at.join("office"), "passphrase_gw01"),
+        &super::kept::vault_secret(&at.join("office"), "machines/gw01/passphrase"),
     )
 }
 
@@ -1608,10 +1608,9 @@ pub(crate) fn the_project_keys_of(first: &Path, second: &Path) {
 /// every file of it, each its own. What a build reads there is an input of
 /// the image's bytes. Two builds of one machine sign with one db key and one
 /// PCR policy key -- what a build signs is part of its bytes (the UKI, the
-/// loader, the modules it builds) -- and carry one vault of the machine's
-/// own, `vault`, from whose master key the key of the machine's state on its
-/// pool is derived, and which a build seals again only where what it holds
-/// changed: two keys, or two vaults, are two images.
+/// loader, the modules it builds): two keys are two images. The vault of the
+/// machine's own the image carries is its project's vault's, in the
+/// machine's compartment (Q-489), which two builds of one project share.
 pub(crate) fn the_keys_of(first: &Path, second: &Path) {
     crate::common::copied(&first.join("keys"), &second.join("keys"));
 }
