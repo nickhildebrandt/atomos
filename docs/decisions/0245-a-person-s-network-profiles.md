@@ -8,7 +8,7 @@ atomos-network-manager §4.6 (layer U), §4.8, §4.9 (T0); A-10 (2026-12-18) ·
 **Amended by:** [0316](0316-a-person-s-credentials.md)
 
 > **Amended 2026-12-24** by [decision 0316](0316-a-person-s-credentials.md)
-> (proposed; the design of the study personalsecrets, following the
+> (accepted; the design of the study personalsecrets, following the
 > owner's order D-20261224-0120-3 of 01:20), points 1 and 3: point 2's
 > place of a person's secret is the person's store, and point 1's
 > "keyring" reads "the person's store". A Wi-Fi passphrase or 802.1X
