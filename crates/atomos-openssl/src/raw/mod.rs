@@ -159,6 +159,7 @@ pub mod md;
 pub mod memcmp;
 pub mod nid;
 pub(crate) mod ossl_param;
+pub mod pem;
 pub mod pkcs5;
 pub mod pkey;
 pub mod pkey_ctx;

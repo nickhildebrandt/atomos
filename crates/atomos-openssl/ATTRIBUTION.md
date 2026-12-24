@@ -99,6 +99,10 @@ which loaded its `ffdhe2048`: no Diffie-Hellman group of a caller's own is
 read (decision 0261). `raw::secret_service`, the Secret Service's fixed
 group and cipher (decision 0242), is atomos's own, written over
 `EVP_PKEY_fromdata` and the crate's `derive` and `symm`, not taken from `dh`.
+`raw::pem`, one PEM block of a label of the caller's over OpenSSL's generic
+`PEM_write_bio` and `PEM_read_bio` (RFC 10073's composite public key, which
+OpenSSL has no type of), is atomos's own too: rust-openssl reaches PEM only
+through each type's own functions.
 
 Changed throughout:
 

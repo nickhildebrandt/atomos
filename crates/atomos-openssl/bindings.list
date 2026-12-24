@@ -320,9 +320,11 @@ OSSL_PARAM_free
 OTHERNAME
 OpenSSL_version_num
 PEM_R_NO_START_LINE
+PEM_read_bio
 PEM_read_bio_PUBKEY
 PEM_read_bio_PrivateKey
 PEM_read_bio_X509
+PEM_write_bio
 PEM_write_bio_PKCS8PrivateKey
 PEM_write_bio_PUBKEY
 PEM_write_bio_PrivateKey_traditional

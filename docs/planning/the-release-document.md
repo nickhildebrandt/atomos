@@ -248,13 +248,16 @@ and the signature; the page links none of them.
    renderer version, the signer's fingerprint, and `files` (path, size,
    SHA-512) for every member but the signature and the ledger proof;
 2. `manifest.sig`: the raw RFC 10073 MLDSA87-ECDSA-P384-SHA512 value (the
-   4,627-byte ML-DSA-87 half, then the DER ECDSA value), no envelope, with
-   the application context `atomos-release-document-v1`;
+   4,627-byte ML-DSA-87 half, then the DER ECDSA value), no envelope -- the
+   `.sig` form of decision 0353 --, with the application context
+   `atomos/release-document/v1`;
 3. `index.html`;
 4. `model.json`;
 5. `schema.json`;
 6. `README.txt`;
-7. `keys/ml-dsa-87.pem` and `keys/ecdsa-p384.pem`;
+7. `release-key.pem`: the composite SubjectPublicKeyInfo in one PEM
+   block (decision 0353) -- RFC 10073 forbids using a component key
+   outside the composite, and two files would invite it;
 8. `sbom/<image>.cdx.json`;
 9. `ledger-proof.json`, last: added after signing, it authenticates
    through the ledger's checkpoint.
@@ -263,8 +266,9 @@ The archive is `<project>-<version>-release-document.zip`, written by
 `atomos-archive` (decision 0135): times from the checkpoint, fixed modes,
 no extra fields. The document's identity is the manifest's SHA-512, the
 value the ledger records. One application context per kind of signed
-object keeps a signature from being replayed as another kind; one table
-of them for all of atomos is proposed to the cryptography rows.
+object keeps a signature from being replayed as another kind; the one
+table of them for all of atomos is `atomos_cryptography::signature::Namespace`
+(decision 0353).
 
 ### 5.3 What a person does
 
@@ -285,14 +289,20 @@ of them for all of atomos is proposed to the cryptography rows.
    incomplete, never as a pass).
 3. Without atomos, the four OpenSSL 3.5 steps of `README.txt` and
    Appendix F: compare the key's fingerprint with the one received out of
-   band; build the message representative of RFC 10073 (its prefix, the
-   algorithm's label, the context's length and the context, then the
-   manifest's SHA-512); split the signature and verify both halves, the
+   band -- `openssl dgst -sha512` over the DER of the one `release-key.pem`
+   (the DER from `openssl base64 -d` of the PEM's body; OpenSSL 3.5's
+   `openssl pkey` cannot read the composite), whose two keys
+   `openssl asn1parse` gives at their fixed offsets: the ML-DSA-87 key,
+   2592 bytes, then the point, 97 bytes; build the message representative
+   of RFC 10073 (its prefix, the algorithm's label, the context's length
+   and the context -- the 26 bytes `atomos/release-document/v1`, so the
+   length byte `0x1a` --, then the manifest's SHA-512); split the signature and verify both halves, the
    ML-DSA half with the label as its context; compare each member's
    SHA-512 with the manifest. One changed byte makes both halves fail. The
    recipe is run against every release (M14.34).
 4. The page shows what to compare out of band: the signer key's
-   fingerprint (SHA-256 hex of the composite key), the model's SHA-512 and
+   fingerprint (SHA-512 over the composite SubjectPublicKeyInfo, hex), the
+   model's SHA-512 and
    the short code (eight Crockford Base32 characters), which is for lookup
    and never a check by itself. It says plainly that it cannot vouch for
    itself; it shows no "verified" badge and runs no cryptography.
@@ -481,9 +491,9 @@ of the theme.
 
 | Output | Renderer | Archive | Signature context |
 | --- | --- | --- | --- |
-| Release document (M14.1, M14.54) | the HTML writer of `atomos doc` | §5 | `atomos-release-document-v1` |
-| Evidence package (M14.26) | the same (its `index.html`) | the same format, more members | `atomos-evidence-package-v1` |
-| Diff (M14.32) | the same | an archive of its own, or JSON on standard output | `atomos-release-document-diff-v1` for the archive; JSON on standard output is unsigned |
+| Release document (M14.1, M14.54) | the HTML writer of `atomos doc` | §5 | `atomos/release-document/v1` |
+| Evidence package (M14.26) | the same (its `index.html`) | the same format, more members | `atomos/evidence-package/v1`, added to `Namespace` by the block that builds it |
+| Diff (M14.32) | the same | an archive of its own, or JSON on standard output | `atomos/release-document-diff/v1` for the archive, added to `Namespace` by the block that builds it; JSON on standard output is unsigned |
 | M17.10 reports | the same | the same | one per kind of report |
 | Manual | mdBook (Q-503) | -- | -- |
 

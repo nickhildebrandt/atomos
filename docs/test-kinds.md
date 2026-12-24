@@ -92,7 +92,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-engine | yes | yes | yes | yes |
 | atomos-error | yes | no -- one function over the standard library's `Error`, held by its unit tests and by every report of the workspace's that says through it | no -- it reads nothing: it says an error it is handed, whose chain its unit tests build by hand | yes |
 | atomos-cryptography | yes | yes | yes | yes |
-| atomos-openssl | yes | yes | yes | no -- its parsers are fuzzed through `atomos-cryptography`'s `decode_certificate` (X.509 in DER and PEM), `decode_key` (PKCS #8, a traditional private key and SPKI, in PEM) and `decode_encrypted_key` (encrypted PKCS #8 in PEM, its PBES2 parameters among them), which call them and nothing else; no crate but `atomos-cryptography` may name this one (decision 0261) |
+| atomos-openssl | yes | yes | yes | no -- its parsers are fuzzed through `atomos-cryptography`'s `decode_certificate` (X.509 in DER and PEM), `decode_key` (PKCS #8, a traditional private key and SPKI, in PEM), `decode_encrypted_key` (encrypted PKCS #8 in PEM, its PBES2 parameters among them) and `read_composite_key` (a PEM block of a label of its caller's, RFC 10073's composite public key), which call them and nothing else; no crate but `atomos-cryptography` may name this one (decision 0261) |
 | atomos-epoch | yes | yes | yes | yes |
 | atomos-gettext | yes | yes | yes | yes |
 | atomos-cyclonedx | yes | yes | yes | yes |

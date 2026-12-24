@@ -2189,6 +2189,22 @@ unsafe extern "C" {
         crit: ::std::os::raw::c_int,
         data: *mut ASN1_OCTET_STRING,
     ) -> *mut X509_EXTENSION;
+    /// OpenSSL's `PEM_read_bio`, declared in `<openssl/pem.h>`.
+    pub fn PEM_read_bio(
+        bp: *mut BIO,
+        name: *mut *mut ::std::os::raw::c_char,
+        header: *mut *mut ::std::os::raw::c_char,
+        data: *mut *mut ::std::os::raw::c_uchar,
+        len: *mut ::std::os::raw::c_long,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `PEM_write_bio`, declared in `<openssl/pem.h>`.
+    pub fn PEM_write_bio(
+        bp: *mut BIO,
+        name: *const ::std::os::raw::c_char,
+        hdr: *const ::std::os::raw::c_char,
+        data: *const ::std::os::raw::c_uchar,
+        len: ::std::os::raw::c_long,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `PEM_read_bio_X509`, declared in `<openssl/pem.h>`.
     pub fn PEM_read_bio_X509(
         out: *mut BIO,
