@@ -15,6 +15,16 @@ domain = "build"
 kind = "own"
 
 [dependencies]
+# Every file of a tree kept compressed where that makes it smaller (roadmap
+# M15.123) read back by the one bounded decoder (roadmap M4.80): no further
+# than the bytes its entry says it holds, and within the window the store's
+# own frames name. libzstd, linked rather than invoked (decision 0008) --
+# Debian's, dynamically (decision 0039) -- already linked by the engine
+# through atomos-image; no package is added.
+atomos-archive-decoder = { workspace = true }
+# The same files compressed by Zstandard as they are read, by the workspace's
+# one encoder: the same libzstd, and nothing that decodes.
+atomos-archive-encoder = { workspace = true }
 # The SHA-256 a root knows the file it is anchored at by (decision 0091).
 atomos-cryptography = { workspace = true }
 # The filesystem a cache is on, whose locks a lease relies on, and the
