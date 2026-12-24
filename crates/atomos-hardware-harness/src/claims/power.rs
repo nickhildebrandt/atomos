@@ -106,49 +106,84 @@ pub fn measured(machine: &Machine, settings: &Settings, pace: &mut impl Pace) ->
         measures: Vec::new(),
         evidence: Vec::new(),
     };
-    let start = pace.now();
-    let package = Reading::of(machine, start);
-    let counted = interrupts(machine);
-    let charged = batteries(machine);
+    let start = Start::of(machine, pace);
     pace.pause(Duration::from_secs(u64::from(seconds)));
-    let end = pace.now();
-    let milliseconds = (end - start) / 1_000_000;
-    record
-        .evidence
-        .push(format!("the machine was left alone for {milliseconds} ms"));
-    match package.and_then(|before| Ok((before, Reading::of(machine, end)?))) {
-        Ok((before, after)) => {
-            if let Some(power) = energy::milliwatts(&before, &after) {
-                record
-                    .measures
-                    .push(Measure::new("package-power", power, Unit::Milliwatts));
-            }
-        }
-        Err(error) => record.evidence.push(format!(
-            "the processor package's power was not measured: {}",
-            atomos_error::said(&error)
-        )),
-    }
-    match counted.and_then(|before| Ok((before, interrupts(machine)?))) {
-        Ok((before, after)) if milliseconds > 0 => {
-            let raised = i64::try_from(after.saturating_sub(before)).unwrap_or(i64::MAX);
-            record.measures.push(Measure::new(
-                "interrupts-per-second",
-                raised.saturating_mul(1_000) / milliseconds,
-                Unit::Count,
-            ));
-        }
-        Ok(_) => {}
-        Err(error) => record.evidence.push(format!(
-            "the interrupts were not counted: {}",
-            atomos_error::said(&error)
-        )),
-    }
-    battery(&mut record, &charged, &batteries(machine), milliseconds);
+    start.ended(machine, pace, &mut record);
     if record.measures.is_empty() {
         record.verdict = Verdict::Unmet;
     }
     record
+}
+
+/// What an idle reads at its start -- the package's counter, the
+/// interrupts, the batteries -- to be measured against at its end: written
+/// once for `power` and for the desktop's idle workloads
+/// ([`super::idle`]).
+#[derive(Debug)]
+pub struct Start {
+    at: i64,
+    package: Result<Reading, machine::Error>,
+    counted: Result<u64, Uncounted>,
+    charged: Vec<Battery>,
+}
+
+impl Start {
+    /// `machine` read now, by `pace`'s clock.
+    pub fn of(machine: &Machine, pace: &mut impl Pace) -> Self {
+        let at = pace.now();
+        Self {
+            at,
+            package: Reading::of(machine, at),
+            counted: interrupts(machine),
+            charged: batteries(machine),
+        }
+    }
+
+    /// `machine` read again now, and what it drew since the start measured
+    /// into `record`, or why not said: the milliseconds that passed.
+    pub fn ended(self, machine: &Machine, pace: &mut impl Pace, record: &mut Record) -> i64 {
+        let end = pace.now();
+        let milliseconds = (end - self.at) / 1_000_000;
+        record
+            .evidence
+            .push(format!("the machine was left alone for {milliseconds} ms"));
+        match self
+            .package
+            .and_then(|before| Ok((before, Reading::of(machine, end)?)))
+        {
+            Ok((before, after)) => {
+                if let Some(power) = energy::milliwatts(&before, &after) {
+                    record
+                        .measures
+                        .push(Measure::new("package-power", power, Unit::Milliwatts));
+                }
+            }
+            Err(error) => record.evidence.push(format!(
+                "the processor package's power was not measured: {}",
+                atomos_error::said(&error)
+            )),
+        }
+        match self
+            .counted
+            .and_then(|before| Ok((before, interrupts(machine)?)))
+        {
+            Ok((before, after)) if milliseconds > 0 => {
+                let raised = i64::try_from(after.saturating_sub(before)).unwrap_or(i64::MAX);
+                record.measures.push(Measure::new(
+                    "interrupts-per-second",
+                    raised.saturating_mul(1_000) / milliseconds,
+                    Unit::Count,
+                ));
+            }
+            Ok(_) => {}
+            Err(error) => record.evidence.push(format!(
+                "the interrupts were not counted: {}",
+                atomos_error::said(&error)
+            )),
+        }
+        battery(record, &self.charged, &batteries(machine), milliseconds);
+        milliseconds
+    }
 }
 
 /// The batteries' drain from `before` to `after`, `milliseconds` apart,
