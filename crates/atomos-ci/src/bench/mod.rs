@@ -919,9 +919,9 @@ fn project_of(arm: &Arm, project: &str) -> PathBuf {
 
 /// A version's copy of `project`, from its own checkout, with the keys
 /// every build signs with -- the same for both versions, made once in
-/// `keys` as `atomos init` makes a machine's (docs/cli.md "Signed for
-/// Secure Boot") -- the settings files its scenarios write, and operated
-/// where its scenarios are: why not, where the version has no such project
+/// `keys` as `atomos init` makes a machine's (the manual's "The keys of a
+/// build", "Signed for Secure Boot") -- the settings files its scenarios
+/// write, and operated where its scenarios are: why not, where the version has no such project
 /// or the version before could not be operated.
 fn laid_out(
     arm: &Arm,
@@ -1453,7 +1453,7 @@ fn machine_said(consoles: &Path) -> Result<readings::Readings, Unsaid> {
 
 /// Whether a run that did not exit 0 did all its work all the same: a
 /// test that asked every claim, of which not every one held. Its exit
-/// status says the claims (docs/cli.md `atomos test`), which are the effect
+/// status says the claims (the manual's "How a machine is tested"), which are the effect
 /// stage's to judge. Known by its timeline: its test's route whole, and no
 /// step of it failed.
 fn completed(scenario: &Scenario, exit: process::Exit, timed: &[timeline::Timed]) -> bool {

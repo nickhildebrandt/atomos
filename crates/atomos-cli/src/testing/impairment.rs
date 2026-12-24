@@ -335,7 +335,8 @@ const RETRANSMITTED: Duration = Duration::from_secs(1);
 /// across a link degraded by `impairment` by their nature, each by its id
 /// with why. Only the operator's: each is asked once, never again (Q-186),
 /// where the prober asks atomos's own claims until they hold. Each pairing,
-/// as docs/cli.md lists them ("A degraded link"):
+/// as the manual's "How a machine is tested" lists them ("A degraded
+/// link"):
 ///
 /// - `latency` under a delay: a bound below what the link may take there
 ///   and back -- the SYN and its answer each crossing the machine's segment
@@ -575,7 +576,7 @@ mod tests {
         // spread, never falling faster than time passes, and a lossy link
         // passing each frame it does not lose as it comes. Technique:
         // example-based test at fixed moments (the property tests take the
-        // generated streams); oracle: the course docs/cli.md describes, the
+        // generated streams); oracle: the course the manual's "A degraded link" describes, the
         // profiles' bounds.
         let Impairment::Delay { least, spread } = Impairment::DELAY else {
             unreachable!("the delay profile is a delay");

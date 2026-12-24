@@ -58,7 +58,7 @@ What the build writes for it:
 The program is one atomos ships beside `atomos-keyring`, and the build puts it
 into the image with the vault it needs — beside the `atomos` binary in a
 release, or named with `atomos build --program atomos-dyndns=<path>`
-([the CLI](../cli.md)).
+([the CLI](../../manual/src/reference/commands.md)).
 
 ## Parameters
 
