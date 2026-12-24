@@ -170,6 +170,8 @@ bitflags! {
     pub struct StatxFlags: u32 {
         /// `STATX_TYPE`: the file's type, in `stx_mode`.
         const TYPE = libc::STATX_TYPE;
+        /// `STATX_INO`: the file's inode number, `stx_ino`.
+        const INO = libc::STATX_INO;
         /// `STATX_DIOALIGN`: how I/O past the page cache is aligned,
         /// `stx_dio_mem_align` and `stx_dio_offset_align`; from Linux 6.1.
         const DIOALIGN = libc::STATX_DIOALIGN;
@@ -214,6 +216,8 @@ bitflags! {
     /// `*_OK`: what [`accessat`](super::accessat) asks may be done.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct Access: u32 {
+        /// `R_OK`: reading.
+        const READ_OK = libc::R_OK as u32;
         /// `W_OK`: writing.
         const WRITE_OK = libc::W_OK as u32;
     }
@@ -329,6 +333,8 @@ mod tests {
             (StatxFlags::TYPE.bits(), kernel::STATX_TYPE),
             (StatxFlags::DIOALIGN.bits(), kernel::STATX_DIOALIGN),
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
+            (StatxFlags::INO.bits(), kernel::STATX_INO),
+            (Access::READ_OK.bits(), kernel::R_OK),
             (Access::WRITE_OK.bits(), kernel::W_OK),
             (MemfdFlags::CLOEXEC.bits(), kernel::MFD_CLOEXEC),
             (MemfdFlags::ALLOW_SEALING.bits(), kernel::MFD_ALLOW_SEALING),

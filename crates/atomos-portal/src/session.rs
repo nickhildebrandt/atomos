@@ -203,17 +203,18 @@ mod tests {
     use atomos_dbus::connection::PROPERTIES;
     use atomos_dbus::message::{Kind, Message};
     use atomos_dbus::value::{Array, Value};
+    use atomos_peer::unit::Principal;
 
     use super::{INTERFACE, INTROSPECTION, ROOT, Sessions, TOKEN};
     use crate::call::{
         self, ACCESS_DENIED, Call, PROPERTY_READ_ONLY, UNKNOWN_INTERFACE, UNKNOWN_OBJECT,
         UNKNOWN_PROPERTY,
     };
-    use crate::caller::{App, Caller};
+    use crate::caller::Caller;
     use crate::handle::Error;
 
     /// The caller on the connection `name`, told as `app`.
-    fn caller(name: &str, app: App) -> Caller {
+    fn caller(name: &str, app: Principal) -> Caller {
         Caller {
             name: name.to_owned(),
             app,
@@ -255,16 +256,16 @@ mod tests {
     #[test]
     fn a_session_is_held_only_by_its_connection_told_as_its_app() {
         let mut sessions = Sessions::new();
-        let owner = caller(":1.7", App::Confined("org.x".to_owned()));
+        let owner = caller(":1.7", Principal::App("org.x".to_owned()));
         let path = sessions
             .open(owner.clone(), &token("s1"), "cast")
             .expect("opened");
         assert_eq!(&*path, "/org/freedesktop/portal/desktop/session/1_7/s1");
         assert_eq!(sessions.held(&path, &owner), Ok(&mut "cast"));
         for stranger in [
-            caller(":1.8", App::Confined("org.x".to_owned())),
-            caller(":1.7", App::Host),
-            caller(":1.7", App::Confined("org.y".to_owned())),
+            caller(":1.8", Principal::App("org.x".to_owned())),
+            caller(":1.7", Principal::Host),
+            caller(":1.7", Principal::App("org.y".to_owned())),
         ] {
             let refused = sessions.held(&path, &stranger);
             assert_eq!(
@@ -289,7 +290,7 @@ mod tests {
     fn a_session_answers_its_caller_its_version_and_introspection_and_nobody_else() {
         let mut sessions = Sessions::new();
         let path = sessions
-            .open(caller(":1.7", App::Host), &token("s1"), "cast")
+            .open(caller(":1.7", Principal::Host), &token("s1"), "cast")
             .expect("opened");
         let version = Value::Variant(Box::new(Value::Uint32(1)));
         let (reply, _) = answer(
@@ -367,7 +368,7 @@ mod tests {
     #[test]
     fn its_caller_closes_it_and_the_portal_s_end_says_closed_to_its_caller_alone() {
         let mut sessions = Sessions::new();
-        let owner = caller(":1.7", App::Host);
+        let owner = caller(":1.7", Principal::Host);
         let closed = sessions
             .open(owner.clone(), &token("a"), "a")
             .expect("opened");
@@ -424,15 +425,23 @@ mod tests {
     fn a_departed_caller_s_sessions_end_and_a_new_connection_holds_none_of_them() {
         let mut sessions = Sessions::new();
         let path = sessions
-            .open(caller(":1.7", App::Host), &token("a"), "a")
+            .open(caller(":1.7", Principal::Host), &token("a"), "a")
             .expect("opened");
         sessions
-            .open(caller(":1.8", App::Host), &token("a"), "b")
+            .open(caller(":1.8", Principal::Host), &token("a"), "b")
             .expect("opened");
         assert_eq!(sessions.depart(":1.7"), ["a"]);
         // The same process, connected again: another unique name.
-        assert!(sessions.held(&path, &caller(":1.9", App::Host)).is_err());
-        assert!(sessions.held(&path, &caller(":1.7", App::Host)).is_err());
+        assert!(
+            sessions
+                .held(&path, &caller(":1.9", Principal::Host))
+                .is_err()
+        );
+        assert!(
+            sessions
+                .held(&path, &caller(":1.7", Principal::Host))
+                .is_err()
+        );
         assert_eq!(sessions.owners().into_iter().collect::<Vec<_>>(), [":1.8"]);
     }
 
@@ -442,11 +451,11 @@ mod tests {
         // The request's option names no session.
         let options = Array::variant_dictionary([("handle_token".to_owned(), "x".into())]);
         let issued = sessions
-            .open(caller(":1.7", App::Host), &options, ())
+            .open(caller(":1.7", Principal::Host), &options, ())
             .expect("opened");
         assert_eq!(&*issued, "/org/freedesktop/portal/desktop/session/1_7/t1");
         assert_eq!(
-            sessions.open(caller(":1.7", App::Host), &token("a.b"), ()),
+            sessions.open(caller(":1.7", Principal::Host), &token("a.b"), ()),
             Err(Error::Character('.'))
         );
         // Details nested past the 64 containers a message may hold.

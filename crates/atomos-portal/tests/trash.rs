@@ -15,7 +15,7 @@ use std::os::fd::OwnedFd;
 use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _, symlink};
 use std::path::Path;
 
-use atomos_portal::caller::App;
+use atomos_peer::unit::Principal;
 use atomos_portal::trash::{Error, trashed};
 use atomos_syscall::fs::{CWD, Mode, OFlags, openat};
 
@@ -25,8 +25,8 @@ fn opened(path: &Path, flags: OFlags) -> OwnedFd {
 }
 
 /// A confined app, as the portal tells it.
-fn app() -> App {
-    App::Confined("org.example.Notes".to_owned())
+fn app() -> Principal {
+    Principal::App("org.example.Notes".to_owned())
 }
 
 /// A home of the test's own, with one file `notes.txt` in it.
@@ -52,14 +52,14 @@ fn a_confined_app_trashes_only_what_it_may_write() {
     let data = home.path().join("data");
     let read_only = opened(&file, OFlags::RDONLY);
     assert!(
-        matches!(trashed(Some(&read_only), &app(), &data), Err(Error::Unwritable(App::Confined(id))) if id == "org.example.Notes")
+        matches!(trashed(Some(&read_only), &app(), &data), Err(Error::Unwritable(Principal::App(id))) if id == "org.example.Notes")
     );
     assert!(!data.exists(), "nothing is made for a refused file");
     let link = home.path().join("link");
     symlink(&file, &link).expect("a link");
     let itself = opened(&link, OFlags::PATH | OFlags::NOFOLLOW);
     assert!(matches!(
-        trashed(Some(&itself), &App::Host, &data),
+        trashed(Some(&itself), &Principal::Host, &data),
         Err(Error::Link)
     ));
     let both = opened(&file, OFlags::RDWR);
@@ -84,7 +84,7 @@ fn a_confined_app_holding_a_path_trashes_what_the_kernel_lets_it_write() {
     ));
     // The host may trash what the person may remove, writable or not.
     assert_eq!(
-        trashed(Some(&held), &App::Host, &data).expect("trashed"),
+        trashed(Some(&held), &Principal::Host, &data).expect("trashed"),
         "notes.txt"
     );
     fs::write(&file, "again").expect("a second file");
@@ -100,7 +100,7 @@ fn a_file_with_no_place_of_its_own_is_not_trashed() {
     let data = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let root = opened(Path::new("/"), OFlags::PATH | OFlags::DIRECTORY);
     assert!(matches!(
-        trashed(Some(&root), &App::Host, data.path()),
+        trashed(Some(&root), &Principal::Host, data.path()),
         Err(Error::Unresolved)
     ));
 }
@@ -121,7 +121,7 @@ fn a_file_on_another_file_system_is_not_trashed() {
     );
     let held = opened(&file, OFlags::RDWR);
     assert!(matches!(
-        trashed(Some(&held), &App::Host, data.path()),
+        trashed(Some(&held), &Principal::Host, data.path()),
         Err(Error::Elsewhere)
     ));
     assert!(file.exists());
@@ -140,7 +140,7 @@ fn names_taken_in_the_trash_are_passed_over_until_none_is_left() {
     fs::write(files.join("notes.txt"), "older").expect("a trashed file");
     let held = opened(&file, OFlags::RDWR);
     assert_eq!(
-        trashed(Some(&held), &App::Host, &data).expect("trashed"),
+        trashed(Some(&held), &Principal::Host, &data).expect("trashed"),
         "notes.2.txt"
     );
     assert!(
@@ -166,7 +166,7 @@ fn names_taken_in_the_trash_are_passed_over_until_none_is_left() {
     }
     let held = opened(&file, OFlags::RDWR);
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Crowded(path)) if path == file)
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Crowded(path)) if path == file)
     );
     assert!(file.exists());
 }
@@ -181,21 +181,21 @@ fn a_trash_that_cannot_be_made_or_opened_trashes_nothing() {
     let data = home.path().join("plain");
     fs::write(&data, "").expect("a file");
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data)
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Trash { path, .. }) if path == data)
     );
     // The trash's own place a file.
     let data = home.path().join("flat");
     fs::create_dir(&data).expect("a data directory");
     fs::write(data.join("Trash"), "").expect("a file");
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash"))
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash"))
     );
     // The trash a directory nobody may write.
     let data = home.path().join("closed");
     fs::create_dir_all(data.join("Trash")).expect("a trash");
     fs::set_permissions(data.join("Trash"), fs::Permissions::from_mode(0o500)).expect("closed");
     assert!(matches!(
-        trashed(Some(&held), &App::Host, &data),
+        trashed(Some(&held), &Principal::Host, &data),
         Err(Error::Trash { .. })
     ));
     fs::set_permissions(data.join("Trash"), fs::Permissions::from_mode(0o700)).expect("opened");
@@ -204,7 +204,7 @@ fn a_trash_that_cannot_be_made_or_opened_trashes_nothing() {
     fs::create_dir_all(data.join("Trash")).expect("a trash");
     symlink(home.path(), data.join("Trash/files")).expect("a link");
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash/files"))
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash/files"))
     );
     assert!(file.exists());
 }
@@ -223,7 +223,7 @@ fn a_trash_planted_as_a_link_is_not_followed_and_nothing_is_written_through_it()
     fs::create_dir(&data).expect("a data directory");
     symlink(&elsewhere, data.join("Trash")).expect("a link");
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash"))
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Trash { path, .. }) if path == data.join("Trash"))
     );
     assert!(file.exists());
     assert_eq!(
@@ -251,14 +251,14 @@ fn a_file_that_cannot_be_recorded_or_moved_stays_where_it_is() {
     fs::create_dir_all(&info).expect("the trash's records");
     fs::set_permissions(&info, fs::Permissions::from_mode(0o500)).expect("closed");
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Unmoved(path, _)) if path == file)
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Unmoved(path, _)) if path == file)
     );
     fs::set_permissions(&info, fs::Permissions::from_mode(0o700)).expect("opened");
     // A directory holding the trash, moved into the trash: the kernel
     // refuses to move a directory into itself, and the record goes again.
     let ancestor = opened(home.path(), OFlags::RDONLY | OFlags::DIRECTORY);
     assert!(matches!(
-        trashed(Some(&ancestor), &App::Host, &data),
+        trashed(Some(&ancestor), &Principal::Host, &data),
         Err(Error::Unmoved(..))
     ));
     assert_eq!(fs::read_dir(&info).expect("the records").count(), 0);
@@ -278,7 +278,7 @@ fn a_file_whose_name_is_another_s_or_out_of_reach_is_not_trashed() {
     let impostor = home.path().join("notes.txt (deleted)");
     fs::write(&impostor, "another").expect("another file");
     assert!(
-        matches!(trashed(Some(&held), &App::Host, &data), Err(Error::Moved(path)) if path == impostor)
+        matches!(trashed(Some(&held), &Principal::Host, &data), Err(Error::Moved(path)) if path == impostor)
     );
     assert!(impostor.exists());
     // A directory on the way that the portal may not search.
@@ -291,7 +291,7 @@ fn a_file_whose_name_is_another_s_or_out_of_reach_is_not_trashed() {
         fs::Permissions::from_mode(0o000),
     )
     .expect("closed");
-    let refused = trashed(Some(&held), &App::Host, &data);
+    let refused = trashed(Some(&held), &Principal::Host, &data);
     fs::set_permissions(
         home.path().join("closed"),
         fs::Permissions::from_mode(0o700),
@@ -321,7 +321,7 @@ fn links_planted_in_the_trash_are_passed_over_and_never_followed() {
     symlink(&directory, files.join("notes.2.txt")).expect("a link");
     let held = opened(&file, OFlags::RDWR);
     assert_eq!(
-        trashed(Some(&held), &App::Host, &data).expect("trashed"),
+        trashed(Some(&held), &Principal::Host, &data).expect("trashed"),
         "notes.3.txt"
     );
     assert_eq!(fs::read_to_string(&target).expect("read"), "kept");

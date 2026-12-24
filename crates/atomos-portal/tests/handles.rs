@@ -14,8 +14,9 @@ use atomos_dbus::connection::{BUS, BUS_PATH, Connection, PROPERTIES};
 use atomos_dbus::matching::MatchRule;
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::{Array, Value};
+use atomos_peer::unit::Principal;
 use atomos_portal::call::{ACCESS_DENIED, EXISTS, INTROSPECTABLE, INVALID_ARGS, UNKNOWN_OBJECT};
-use atomos_portal::caller::{App, Caller};
+use atomos_portal::caller::Caller;
 use atomos_portal::handle::{self, Ended, Objects, TOKEN_LENGTH};
 use atomos_portal::request::Response;
 use atomos_portal::{request, session};
@@ -518,7 +519,7 @@ fn the_bus_names_which_owners_left_where_their_departure_may_have_been_missed() 
     let leaving = bus.connect();
     let caller = |connection: &Connection| Caller {
         name: connection.unique_name().to_string(),
-        app: App::Host,
+        app: Principal::Host,
     };
     // The portal's registry, its departures missed: it followed none.
     let mut objects = Objects::<&str, &str>::new();

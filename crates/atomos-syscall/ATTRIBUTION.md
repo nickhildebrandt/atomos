@@ -168,6 +168,7 @@ What of its upstream's `src/` the crate did not take, a unit each, and why
 - `rustix:src/io/dup.rs` -> `src/io.rs`
 - `rustix:src/io/fcntl.rs` -> `src/io.rs`
 - `rustix:src/io/read_write.rs` -> `src/io.rs`
+- `rustix:src/mount/fsopen.rs` -> `src/mount.rs`
 - `rustix:src/mount/mount_unmount.rs` -> `src/mount.rs`
 - `rustix:src/mount/types.rs` -> `src/mount.rs`
 - `rustix:src/net/addr.rs` -> `src/net/address.rs` -- each address held as the bytes the kernel reads, and PPPoE's `sockaddr_pppox`: atomos's own
