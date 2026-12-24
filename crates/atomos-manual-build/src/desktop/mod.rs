@@ -9,10 +9,11 @@
 //! - **the internal programs** ([`INTERNAL_PROGRAMS`]) under
 //!   `/usr/lib/atomos` -- the compositor, the broker that wakes the machine,
 //!   the Clocks' alarm service and the Secret Service -- and
-//!   `/usr/libexec/atomos` -- the helpers apps start, Files's thumbnailer
-//!   and the Archive Manager's archive reader -- and **every app of the
-//!   kit** ([`APPS`]) under `/usr/bin`: the release's own programs, as
-//!   cargo built them into the target directory -- the compositor into
+//!   `/usr/libexec/atomos` -- the helpers apps start, Files's thumbnailer,
+//!   the Archive Manager's archive reader and the decode helper -- and
+//!   **every app of the kit** ([`APPS`]) under `/usr/bin`: the release's own
+//!   programs, as cargo built them into the target directory -- the
+//!   compositor into
 //!   [`COMPOSITOR_PROFILE`]'s directory, every other one into
 //!   [`RELEASE_PROFILE`]'s -- never built here;
 //! - each app's **desktop entry**, `usr/share/applications/<id>.desktop`,
@@ -546,9 +547,9 @@ pub(crate) mod tests {
     /// packaging, the release's flags and the package check read: the
     /// compositor, the broker that wakes the machine, the alarm service, the
     /// Secret Service and the grant of realtime scheduling, and the helpers
-    /// apps start, Files's thumbnailer and the Archive Manager's archive
-    /// reader.
-    const INTERNAL_BY_NAME: [&str; 7] = [
+    /// apps start, Files's thumbnailer, the Archive Manager's archive reader
+    /// and the decode helper.
+    const INTERNAL_BY_NAME: [&str; 8] = [
         "usr/lib/atomos/atomos-compositor",
         "usr/lib/atomos/atomos-wake",
         "usr/lib/atomos/atomos-clocks-alarms",
@@ -556,6 +557,7 @@ pub(crate) mod tests {
         "usr/lib/atomos/atomos-realtime",
         "usr/libexec/atomos/atomos-files-thumbnailer",
         "usr/libexec/atomos/atomos-archive-reader",
+        "usr/libexec/atomos/atomos-picture-loader",
     ];
 
     /// The desktop's apps, by name: each one's program and identifier.

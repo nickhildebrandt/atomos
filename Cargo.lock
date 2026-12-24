@@ -1800,6 +1800,7 @@ dependencies = [
 name = "atomos-picture"
 version = "0.1.0"
 dependencies = [
+ "atomos-config",
  "atomos-confinement",
  "atomos-image-viewer-model",
  "atomos-syscall",
@@ -2423,6 +2424,9 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-journal",
+ "atomos-picture",
+ "atomos-picture-loader",
+ "atomos-png",
  "atomos-pulseaudio",
  "atomos-syscall",
  "atomos-syscall-process",
@@ -2447,6 +2451,7 @@ dependencies = [
  "atomos-error",
  "atomos-gettext",
  "atomos-matching",
+ "atomos-png",
  "atomos-pulseaudio",
  "proptest",
  "serde",

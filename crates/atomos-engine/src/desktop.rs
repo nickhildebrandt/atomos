@@ -407,8 +407,8 @@ pub(crate) mod tests {
     use std::path::Path;
 
     use atomos_config::schema::desktop::{
-        ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS, REALTIME,
-        SCHEMAS, SECRETS, WAKE,
+        ALARMS, APPS, ARCHIVE_READER, COMPOSITOR, FILES_THUMBNAILER, INTERNAL_PROGRAMS,
+        PICTURE_LOADER, REALTIME, SCHEMAS, SECRETS, WAKE,
     };
     use atomos_modulekit::rootfs::Rootfs;
 
@@ -464,6 +464,7 @@ pub(crate) mod tests {
             (SECRETS, "atomos-secret-service"),
             (FILES_THUMBNAILER, "atomos-files-thumbnailer"),
             (ARCHIVE_READER, "atomos-archive-reader"),
+            (PICTURE_LOADER, "atomos-picture-loader"),
         ] {
             assert_eq!(placed(&program[1..]), Some(Placed::Program(name)));
         }

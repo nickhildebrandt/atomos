@@ -28,8 +28,9 @@
 //! - **the atomos Desktop**: the person's session at boot -- the compositor,
 //!   at [`COMPOSITOR`], and every app of the kit, [`APPS`], with their
 //!   settings schemas at [`SCHEMAS`] (roadmap M12.1), and the helpers an
-//!   app starts, Files's thumbnailer at [`FILES_THUMBNAILER`] and the
-//!   Archive Manager's archive reader at [`ARCHIVE_READER`] (decision 0139).
+//!   app starts, Files's thumbnailer at [`FILES_THUMBNAILER`], the Archive
+//!   Manager's archive reader at [`ARCHIVE_READER`] (decision 0139) and the
+//!   decode helper at [`PICTURE_LOADER`] (decision 0247).
 //!
 //! Until the login screen exists (M22.17) the session opens at boot, for
 //! the block's **one** person.
@@ -127,17 +128,25 @@ pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 /// it by that crate's test.
 pub const ARCHIVE_READER: &str = "/usr/libexec/atomos/atomos-archive-reader";
 
+/// The decode helper, as the image carries it: the confined helper a
+/// program starts to decode a picture it must not trust (decisions 0139
+/// and 0247) -- the Settings, the person's picture -- which no person
+/// starts by name. The GPL crate's `client::PROGRAM` (`atomos-picture`),
+/// written here again because an Apache crate depends on none of the GPL's
+/// (CONTRIBUTING §11), and held equal to it by that crate's test.
+pub const PICTURE_LOADER: &str = "/usr/libexec/atomos/atomos-picture-loader";
+
 /// The atomos Desktop's internal programs, as the Filesystem Hierarchy
 /// Standard has `/usr/lib`'s and `/usr/libexec`'s: those a unit runs and no
 /// person starts by name -- the compositor, the broker that wakes the
 /// machine, the alarm service, the Secret Service and the grant of realtime
 /// scheduling, under `/usr/lib/atomos` with atomos's others -- and the
-/// helpers an app runs, Files's thumbnailer and the Archive Manager's
-/// archive reader, under `/usr/libexec/atomos`; each delivered with the
-/// desktop and laid into every image with a desktop session. The one list
-/// of them: the packaging, the manual's bundle, the release's flags and the
-/// package check all read it.
-pub const INTERNAL_PROGRAMS: [&str; 7] = [
+/// helpers an app runs, Files's thumbnailer, the Archive Manager's archive
+/// reader and the decode helper, under `/usr/libexec/atomos`; each
+/// delivered with the desktop and laid into every image with a desktop
+/// session. The one list of them: the packaging, the manual's bundle, the
+/// release's flags and the package check all read it.
+pub const INTERNAL_PROGRAMS: [&str; 8] = [
     COMPOSITOR,
     WAKE,
     ALARMS,
@@ -145,6 +154,7 @@ pub const INTERNAL_PROGRAMS: [&str; 7] = [
     REALTIME,
     FILES_THUMBNAILER,
     ARCHIVE_READER,
+    PICTURE_LOADER,
 ];
 
 /// What of the atomos Desktop an image carries, by what its screen shows.

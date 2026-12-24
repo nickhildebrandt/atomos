@@ -165,8 +165,8 @@ release_manual() {
 # internal programs -- the compositor, the broker that wakes the machine,
 # the Clocks' alarm service, the Secret Service and the grant of realtime
 # scheduling -- in usr/lib/atomos, the helpers apps start -- Files's
-# thumbnailer and the Archive Manager's archive reader -- in
-# usr/libexec/atomos, and every app of the kit in
+# thumbnailer, the Archive Manager's archive reader and the decode helper
+# -- in usr/libexec/atomos, and every app of the kit in
 # usr/bin, as atomos_config::schema::desktop's INTERNAL_PROGRAMS and APPS
 # place them (atomos-manual-build's tests hold this list, and the
 # compositor's profile, to them). Every one with
@@ -188,6 +188,7 @@ release_desktop_programs() {
         'atomos-realtime usr/lib/atomos release' \
         'atomos-files-thumbnailer usr/libexec/atomos release' \
         'atomos-archive-reader usr/libexec/atomos release' \
+        'atomos-picture-loader usr/libexec/atomos release' \
         'atomos-text-editor usr/bin release' \
         'atomos-calculator usr/bin release' \
         'atomos-clocks usr/bin release' \

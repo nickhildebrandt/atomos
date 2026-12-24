@@ -24,6 +24,8 @@ atomos-syscall-process = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The path the image lays the helper at, held to the client's (§11).
+atomos-config = { workspace = true }
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 tempfile = { workspace = true }

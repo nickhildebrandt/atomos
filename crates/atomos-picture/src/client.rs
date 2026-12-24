@@ -9,7 +9,12 @@
 //! and no other: **0** the file, **1** its end of a datagram socket pair,
 //! **2** the program's standard error, where a helper that could not
 //! confine itself says why. The environment is nothing of the program's
-//! but where a build measured for coverage counts.
+//! but where a build measured for coverage counts. A program that has read
+//! the picture's bytes already -- the Settings, which look at a person's
+//! picture before it is decoded -- hands them over instead
+//! ([`Loader::start_copied`]): descriptor 0 is then a copy of them in a
+//! memory file sealed against every change, and the helper never holds the
+//! person's file.
 //!
 //! [`Loader::frame`] asks for a frame and reads the answer, holding it to
 //! the protocol and to the request before a pixel is read:
@@ -44,7 +49,7 @@ use std::time::{Duration, Instant};
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_image_viewer_model::metadata::{self, Record};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::fs::SealFlags;
+use atomos_syscall::fs::{MemfdFlags, SealFlags, fcntl_add_seals, memfd_create};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::net::{RecvFlags, SendFlags, recvmsg, sendmsg};
 use atomos_syscall::process::ChildStatus;
@@ -71,6 +76,9 @@ pub enum Error {
     /// longer than the helper reads.
     #[error("the picture could not be handed to the decode helper")]
     File(#[source] launch::Input),
+    /// The picture's bytes could not be copied into a sealed memory file.
+    #[error("the picture could not be copied for the decode helper")]
+    Copy(#[source] io::Error),
     /// The channel could not be made, written or read.
     #[error("the decode helper's channel failed")]
     Channel(#[source] io::Error),
@@ -242,12 +250,34 @@ impl Loader {
     ///
     /// [`Error::File`] before anything is started; [`Error::Channel`] and
     /// [`Error::Start`].
+    pub fn start(program: &Path, image: &Path) -> Result<Self, Error> {
+        let file = launch::opened(image, MAXIMUM_IMAGE_BYTES).map_err(Error::File)?;
+        Self::started(program, &file)
+    }
+
+    /// The helper at `program` started on `picture`, bytes the program has
+    /// read already, handed over as a copy in a memory file sealed against
+    /// every change: the helper never holds the person's file, nor a
+    /// descriptor it could write through, and decodes exactly the bytes
+    /// the program read (decision 0247, "The person's file in the helper").
+    /// Bytes past [`MAXIMUM_IMAGE_BYTES`] the helper refuses as it reads
+    /// them, as it refuses such a file.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Copy`] before anything is started; [`Error::Channel`] and
+    /// [`Error::Start`].
+    pub fn start_copied(program: &Path, picture: &[u8]) -> Result<Self, Error> {
+        Self::started(program, &sealed_copy(picture)?)
+    }
+
+    /// The helper at `program` started on `image`, which it reads from its
+    /// start.
     #[expect(
         clippy::disallowed_methods,
         reason = "the helper inherits the app's standard error for its journal line; nothing is written to it here (CONTRIBUTING.md §6b)"
     )]
-    pub fn start(program: &Path, image: &Path) -> Result<Self, Error> {
-        let file = launch::opened(image, MAXIMUM_IMAGE_BYTES).map_err(Error::File)?;
+    fn started(program: &Path, image: &File) -> Result<Self, Error> {
         let (channel, theirs) = UnixDatagram::pair().map_err(Error::Channel)?;
         let environment = launch::environment();
         let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
@@ -256,7 +286,7 @@ impl Loader {
             path: program,
             arguments: &[],
             descriptors: &[
-                (file.as_fd(), 0),
+                (image.as_fd(), 0),
                 (theirs.as_fd(), 1),
                 (standard_error.as_fd(), 2),
             ],
@@ -544,6 +574,32 @@ fn sealed(memory: Vec<File>, header: &Header) -> Result<File, Error> {
     Ok(memory)
 }
 
+/// `picture` copied into a memory file sealed against writing, growing,
+/// shrinking and further seals, its offset at its start: what
+/// [`Loader::start_copied`] hands the helper.
+fn sealed_copy(picture: &[u8]) -> Result<File, Error> {
+    copy_file()
+        .and_then(|copy| filled(copy, picture))
+        .map_err(Error::Copy)
+}
+
+/// A memory file that takes seals, closed across an exec.
+fn copy_file() -> Result<File, io::Error> {
+    Ok(File::from(memfd_create(
+        "picture",
+        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+    )?))
+}
+
+/// `copy` holding `picture` and sealed: one step of the copy, refused
+/// alike whether the writing or the sealing fails.
+fn filled(copy: File, picture: &[u8]) -> Result<File, io::Error> {
+    // Written by position, so that the helper reads it from its start.
+    copy.write_all_at(picture, 0)?;
+    fcntl_add_seals(&copy, SEALS | SealFlags::SEAL)?;
+    Ok(copy)
+}
+
 /// The seals of `memory` and its length, as the kernel says them: one
 /// question of the memory's state, refused alike whichever part fails --
 /// for a descriptor that is no memory file, at its seals.
@@ -557,6 +613,7 @@ fn state(memory: &File) -> Result<(SealFlags, u64), Errno> {
 mod tests {
     use std::io::Write as _;
     use std::os::fd::{AsFd as _, BorrowedFd};
+    use std::os::unix::fs::FileExt as _;
     use std::os::unix::net::UnixDatagram;
     use std::time::{Duration, Instant};
 
@@ -568,7 +625,9 @@ mod tests {
     use atomos_syscall_process::process::Signal;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Breach, Error, Exchange, Frame, Loader, Stop, launch, looked_again};
+    use super::{
+        Breach, Error, Exchange, Frame, Loader, Stop, filled, launch, looked_again, sealed_copy,
+    };
     use crate::protocol::{
         Colour, Format, Header, MAXIMUM_IMAGE_BYTES, MemoryFormat, Message, Refusal, Request, Space,
     };
@@ -955,6 +1014,63 @@ mod tests {
     }
 
     #[test]
+    fn a_sealed_copy_holds_the_bytes_from_its_start_and_refuses_every_change() {
+        let picture: Vec<u8> = (0..=255).cycle().take(5000).collect();
+        let mut copy = sealed_copy(&picture).expect("a copy");
+        // Read from its offset, as the helper reads descriptor 0.
+        let mut read = Vec::new();
+        std::io::Read::read_to_end(&mut copy, &mut read).expect("read");
+        assert_eq!(read, picture);
+        assert_eq!(
+            atomos_syscall::fs::fcntl_get_seals(&copy).expect("its seals"),
+            sealed()
+        );
+        assert_eq!(
+            copy.write_all_at(b"x", 0)
+                .map_err(|error| error.raw_os_error()),
+            Err(Some(Errno::PERM.raw_os_error()))
+        );
+        assert_eq!(
+            copy.set_len(1).map_err(|error| error.raw_os_error()),
+            Err(Some(Errno::PERM.raw_os_error()))
+        );
+        assert_eq!(fcntl_add_seals(&copy, SealFlags::WRITE), Err(Errno::PERM));
+    }
+
+    #[test]
+    fn a_file_that_takes_no_seals_is_refused_as_a_copy() {
+        // A memory file made without leave to seal is written, and then
+        // refuses the seals: the kernel sealed it against seals at birth.
+        let file =
+            std::fs::File::from(memfd_create("unsealable", MemfdFlags::CLOEXEC).expect("a file"));
+        let mut kept = file.try_clone().expect("a second descriptor");
+        assert_eq!(
+            filled(file, b"picture")
+                .err()
+                .and_then(|error| error.raw_os_error()),
+            Some(Errno::PERM.raw_os_error())
+        );
+        let mut read = Vec::new();
+        std::io::Read::read_to_end(&mut kept, &mut read).expect("read");
+        assert_eq!(read, b"picture");
+    }
+
+    #[test]
+    fn bytes_are_copied_and_sealed_before_the_helper_is_started() {
+        // No helper at the path: the copy was made and sealed, and the
+        // start is what failed.
+        match Loader::start_copied(
+            std::path::Path::new("/nonexistent/atomos-picture-loader"),
+            b"\x89PNG\r\n\x1a\n",
+        ) {
+            Err(Error::Start(launch::Error::Start { source, .. })) => {
+                assert_eq!(source, Errno::NOENT);
+            }
+            other => panic!("not refused at the start: {other:?}"),
+        }
+    }
+
+    #[test]
     fn every_error_and_breach_says_itself() {
         let breaches = [
             Breach::Unannounced,
@@ -980,6 +1096,10 @@ mod tests {
                     .starts_with("the decode helper's answer brought")
             );
         }
+        assert_eq!(
+            Error::Copy(std::io::Error::other("full")).to_string(),
+            "the picture could not be copied for the decode helper"
+        );
         assert_eq!(
             Error::Answer(Breach::Unread).to_string(),
             "the decode helper's answer left its requests unread"
