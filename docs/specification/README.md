@@ -82,6 +82,7 @@ source that owes them named in the inventory.
 | SIMULATION | The deterministic simulation that tests atomos's own distributed protocol logic: schedules drawn from a seed, clocks, faults and partitions | `REQ-SIMULATION-<n>` | [simulation.md](simulation.md) | `crates/atomos-testkit/src/simulation.rs` |
 | CONTAINER | Container images and the container host | `REQ-CONTAINER-<n>` | -- | `atomos-oci` |
 | MONITOR | The System Monitor: its model, which reads the processes of the machine, and its window | `REQ-MONITOR-<n>` | [system-monitor.md](system-monitor.md) | `atomos-system-monitor-model`, `atomos-system-monitor` |
+| ENV | Development environments: a person's Debian stable userland, laid by atomos's bootstrapper and run as it is ([decision 0298](../decisions/0298-development-environments.md)) | `REQ-ENV-<n>` | [environments.md](environments.md) | -- |
 | DESKTOP | The atomos Desktop: its requirement ids are the rulebook's R-ids, never REQ rows (decision 0259 section 1) | `R<section>.<rule>` | [the desktop rulebook](../desktop/rules.md) | `atomos-compositor`, `atomos-shell`, `atomos-desktop-kit`, `atomos-wayland`, `atomos-wayland-protocols` |
 | PIPEWIRE | PipeWire's native protocol: SPA's POD, the protocol's messages and their footer, a client of the registry and of a client's permissions | `REQ-PIPEWIRE-<n>` | [pipewire.md](pipewire.md) | `atomos-pipewire` |
 | COMPOSITOR | The compositor: the session's display server, its privileged interfaces and what it draws | `REQ-COMPOSITOR-<n>` | [compositor.md](compositor.md) | `atomos-compositor` |

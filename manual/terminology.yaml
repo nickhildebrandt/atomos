@@ -730,6 +730,12 @@
   definition: A group of processes on the host's kernel that namespaces, control groups and filters confine to their own view and share of the machine.
   explained: foundations/availability/containers-and-kubernetes.md
 
+- term: development environment
+  definition: A Debian stable userland of a person's own beside a machine's system, in which they install with apt and run the programs they develop with, as root inside and as themselves on the machine.
+  not: [dev environment, devenv, toolbox]
+  also: [environment]
+  explained: concepts/development-environments.md
+
 - term: virtual machine
   definition: A whole computer made of software, with firmware and a kernel of its own, that a hypervisor runs isolated by the processor's guest mode.
   also: [VM, guest]
