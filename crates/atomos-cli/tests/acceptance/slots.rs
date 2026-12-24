@@ -49,8 +49,8 @@ use super::atomos_test::shared_with_every_test;
 use super::booted::{reported, tail};
 use super::building::{
     Starting, around, around_in, built_as, db_certificate, enrolled_firmware, every_machine_keyed,
-    every_program, installer_written, machine_keys, output, shipped, signed_as_built, signing_keys,
-    the_keys_of,
+    every_program, installer_written, machine_keys, on_its_floor, output, plane_written, shipped,
+    signed_as_built, signing_keys, the_keys_of,
 };
 use super::kept::vault_secret;
 use super::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, admitted, atomos_installed, atomos_typed};
@@ -151,18 +151,23 @@ impl Updated {
             Machine::start(
                 &enrolled_firmware(&at.join("first/keys"), at),
                 at,
-                &machine::Machine {
-                    clock: clock.cloned(),
-                    disks: vec![machine::Disk {
-                        block: self.sector.block(),
-                        ..booted_from(&self.disk)
-                    }],
-                    cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
-                    credentials: std::iter::once(credential("atomos.vault", &own))
-                        .chain(qemu::failing(failing))
-                        .collect(),
-                    ..described(at)
-                },
+                // On the floor of the version laid: a plane's, where its
+                // project is managed.
+                &on_its_floor(
+                    &at.join("first"),
+                    machine::Machine {
+                        clock: clock.cloned(),
+                        disks: vec![machine::Disk {
+                            block: self.sector.block(),
+                            ..booted_from(&self.disk)
+                        }],
+                        cards: vec![card("52:54:00:00:06:01", Some(0x10), network)],
+                        credentials: std::iter::once(credential("atomos.vault", &own))
+                            .chain(qemu::failing(failing))
+                            .collect(),
+                        ..described(at)
+                    },
+                ),
             )
         });
         Started { machine, port }
@@ -472,6 +477,11 @@ fn version_built_braked(
                     ..*braking
                 },
             );
+            // The machine's file is the fixture's again: its plane's
+            // machine, handed over with the project, sleeps no more.
+            if braking.co_signer.is_some() {
+                plane_written(at, "flipped");
+            }
         } else {
             let declared = std::fs::read_to_string(&file).expect("the project");
             std::fs::write(
@@ -485,6 +495,11 @@ fn version_built_braked(
             .expect("the project, wired and braked");
             admitted(at.as_os_str());
             admitting(at, braking);
+            // With the co-signer, the project has two administrators: it is
+            // managed, and its plane runs on its one machine.
+            if braking.co_signer.is_some() {
+                plane_written(at, "flipped");
+            }
         }
     }
     if fitted.sealed {
