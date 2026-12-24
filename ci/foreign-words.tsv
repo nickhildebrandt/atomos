@@ -46,9 +46,8 @@ crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a templa
 tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)
 crates/atomos-matching/src/lib.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose UNICODE_VERSION atomos-matching exports as atomos's one Unicode version
 crates/atomos-matching/src/folding/mod.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust
+crates/atomos-system-clock/src/timer.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-terminal-text/tests/sources.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose Unicode version the width table is held to
-crates/atomos-clocks/src/clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
-crates/atomos-shell/src/wall_clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_COLOR_BUFFER_BIT and GL_COLOR_ATTACHMENT0 (gl2.h)
 crates/atomos-graphics/src/raw.rs:initialize	the Khronos headers' eglInitialize (egl.h)
 crates/atomos-graphics/src/raw.rs:dma_buf	the Khronos EGL_EXT_image_dma_buf_import's EGL_LINUX_DMA_BUF_EXT (eglext.h)
@@ -70,7 +69,6 @@ crates/atomos-pam/src/raw/ffi.rs:buf	Linux-PAM's PAM_BUF_ERR, as _pam_types.h fi
 crates/atomos-pam/tests/transaction.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-login/src/authentication.rs:err	Linux-PAM's status names (PAM_AUTH_ERR and its kin), as _pam_types.h fixes them
 crates/atomos-syscall/src/raw/net.rs:msg	struct msghdr's fields (msg_iov, msg_control, msg_flags and the like) and the MSG_* flags, as libc and recvmsg(2) name them
-crates/atomos-clocks-alarms/src/clocks.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-time/src/waiting.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED, the wall clock's timer cancelled as the clock is set
 crates/atomos-clocks-alarms/src/wake.rs:err	GLib's IOCondition::ERR, G_IO_ERR
 crates/atomos-manual-build/src/site/pictures.rs:color	image-webp's ColorType, the kind of pixels its WebPEncoder::encode is given (ColorType::Rgb8, ColorType::Rgba8)
