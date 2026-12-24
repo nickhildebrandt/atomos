@@ -1808,6 +1808,21 @@ mod tests {
         ),
         (
             "C-CRATES-3",
+            "a member in its place's folder that declares it too",
+            "atomos-alpha: its folder says its place",
+        ),
+        (
+            "C-CRATES-3",
+            "a member in a folder that is no place",
+            "atomos-alpha: \"system\" is no domain of the table",
+        ),
+        (
+            "C-CRATES-3",
+            "a member in a place's folder named other than its package",
+            "atomos-alpha: its folder \"alpha\" is not named as its package",
+        ),
+        (
+            "C-CRATES-3",
             "a member that declares no domain",
             "atomos-beta: declares no domain",
         ),
