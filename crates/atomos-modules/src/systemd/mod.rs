@@ -57,6 +57,7 @@ mod user_daemon;
 use std::fmt::Write as _;
 
 use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
@@ -83,7 +84,8 @@ pub use accepting::{Accepting, Address, Answers};
 pub use drop_ins::{
     Amount, BOOT_CHECK, Bounded, CHECK_RESTARTS, Carried, Changed, Conditions, Daemon, Failed,
     PLACED, Protection, UPHOLDS, boot_critical, boot_verdict, bound, carried, change, condition,
-    harden, made_a_boot_check, place, upheld, upholding,
+    for_root, for_root_at, harden, import_none, importing_none, made_a_boot_check, mask, masking,
+    place, upheld, upholding,
 };
 pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
@@ -104,12 +106,6 @@ pub const ID: ModuleId = ModuleId::new("systemd-unit");
 /// Where units live. `/etc`, not `/usr`, because these are this machine's
 /// units and not the distribution's.
 pub(crate) const DIRECTORY: &str = "/etc/systemd/system";
-
-/// Where systemd looks for a generator of the machine's own
-/// (`systemd.generator(7)`), before its own under
-/// `/usr/lib/systemd/system-generators`: a generator of atomos's is linked
-/// here ([`generator`]).
-const GENERATORS: &str = "/etc/systemd/system-generators";
 
 // --- what a caller describes -------------------------------------------
 

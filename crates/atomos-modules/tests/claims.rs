@@ -109,7 +109,9 @@ fn path_of(check: &Check) -> Option<&str> {
 /// what the kernel shows of itself, the list of its packages the build writes
 /// from what dpkg installed once the steps have run (Q-402), and a link a
 /// module made into /run, which a daemon fills once
-/// the machine is up -- the resolver file NetworkManager writes. Anywhere
+/// the machine is up -- the resolver file NetworkManager writes -- and the
+/// Varlink sockets systemd makes in /run as it starts, whose mode the
+/// hardening asks (`hardening:varlink_for_root/<socket>`). Anywhere
 /// else, a claim about a path no module wrote is a claim about the wrong path
 /// -- which is the drift this file is for.
 fn only_a_running_machine_has(image: &Rootfs, path: &str) -> bool {
@@ -117,6 +119,9 @@ fn only_a_running_machine_has(image: &Rootfs, path: &str) -> bool {
         matches!(&entry.content, Content::Symlink(target) if target.trim_start_matches("../").starts_with("run/"))
     });
     into_run
+        || expectations::VARLINK_FOR_ROOT
+            .iter()
+            .any(|socket| socket.path == path)
         || path.starts_with("/proc/")
         || path.starts_with("/sys/")
         || path == expectations::PACKAGE_LIST
