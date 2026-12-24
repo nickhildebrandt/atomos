@@ -19,6 +19,7 @@ use atomos_compositor::session::{Screen, Seat, Session};
 use atomos_compositor::time::now_us;
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::compositor::COMPOSITOR_VERSION;
+use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::socket::Accepted;
 use atomos_wayland_protocols::input_method::client::{
     zwp_input_method_keyboard_grab_v2, zwp_input_method_manager_v2, zwp_input_method_v2,
@@ -46,6 +47,19 @@ use super::keyboard::us;
 pub(crate) const WIDTH: u32 = 320;
 /// The screen's height in the tests.
 pub(crate) const HEIGHT: u32 = 240;
+
+/// The whole screen, [`WIDTH`] by [`HEIGHT`] at the origin: the one
+/// head's area as the session lays it out, and the work area where no
+/// layer surface takes part of it.
+pub(crate) fn whole() -> Rectangle<Logical> {
+    Rectangle::new(
+        Point::new(0, 0),
+        Size::new(
+            i32::try_from(WIDTH).expect("a width"),
+            i32::try_from(HEIGHT).expect("a height"),
+        ),
+    )
+}
 
 /// The longest a test waits for anything: the session, in the test's own
 /// thread, answers.
