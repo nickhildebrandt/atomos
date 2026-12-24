@@ -2275,10 +2275,10 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
 - **Nothing compiled at the person's** (02:37, 02:41, 02:43): the release
   builds everything, OpenZFS's module shipped finished beside atomos's
   kernel.
-- **File systems of people's media** (03:53, 03:55, 04:17): ext4, exFAT
-  and Btrfs (foreign disks) by their upstream tools behind atomos's
-  dispatcher, FAT by atomos's own tool, NTFS by the kernel's driver alone
-  with no NTFS tool; Apple's file systems out.
+- **File systems of people's media** (03:53, 03:55, 04:17, 05:32): ext4,
+  exFAT and Btrfs (foreign disks) by their upstream tools behind atomos's
+  dispatcher, FAT by atomos's own tool, NTFS by the kernel's driver alone,
+  read only, with no NTFS tool; Apple's file systems out.
 - **The kernel** (04:13): always the newest longterm series compatible with
   ZFS, now 7.3; no 32-bit (02:29); AppArmor in it (his ask for the plan);
   each release's module key ephemeral (the plan's, 0300 point 7).
