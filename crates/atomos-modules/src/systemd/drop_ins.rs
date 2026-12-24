@@ -223,24 +223,67 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
     )
 }
 
+/// A check of the boot's assessment (Q-383, decision 0078), as the module
+/// that makes it declares it: the unit, and what it is ordered after beyond
+/// what its own unit says -- its real dependency, each a [`Prerequisite`].
+/// The one place a check's order is said, so that a check never stands in
+/// for a missing order by starting again: its first start is its verdict.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct BootCheck<'a> {
+    /// The unit: one of this project's, where `install` wrote it, or else
+    /// one a package shipped.
+    pub unit: &'a str,
+    /// What it needs before it starts and its own unit does not order it
+    /// after; none for a check whose unit is ordered on all it needs.
+    pub prerequisites: &'a [Prerequisite],
+}
+
+/// What a check of the boot's assessment needs before it starts, which
+/// [`BOOT_CHECK`] has it wanted and ordered after (systemd.unit(5),
+/// `Wants=` and `After=`): a device, or a state of the machine, that comes
+/// at its own pace -- the check judged once it is there, never started
+/// before it and tried again.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Prerequisite {
+    /// The TPM, for a check that reads it: `tpm2.target`, which
+    /// systemd-tpm2-generator orders after the device of a TPM the firmware
+    /// announced (systemd.special(7)), and the resource manager's own
+    /// device, `/dev/tpmrm0`, the one a check opens -- each waited for up
+    /// to systemd's device timeout, after which the check starts all the
+    /// same, as `Wants=` has it, and finds no TPM to read.
+    Tpm,
+}
+
+impl Prerequisite {
+    /// The units it is, wanted and ordered after.
+    const fn units(self) -> &'static [&'static str] {
+        match self {
+            Self::Tpm => &["tpm2.target", "dev-tpmrm0.device"],
+        }
+    }
+}
+
 /// Make a unit the image already has a check of the boot's assessment
 /// (Q-383, decision 0078): `boot-complete.target` requires it, as
 /// `systemctl add-requires boot-complete.target <unit>` makes it, and is
-/// ordered after it by a drop-in of the unit's own,
-/// [`BOOT_CHECK`]. A target is ordered after what it requires by the
-/// unit's default dependencies alone, which a unit of
-/// `DefaultDependencies=no` -- `nftables.service` -- does not have: the
-/// target, and with it the version marked good, would otherwise be reached
-/// before the check finished, or failed. The same drop-in restarts the unit
-/// without passing through the failed state (`RestartMode=direct`): a
-/// failure a restart mends fails neither the target's start nor the unit,
-/// and the unit fails -- the version on trial falling back at once, as the
-/// updater has a failed check do -- only once it restarts no more. Where
-/// the package's unit restarts by itself, its own `Restart=` and limits
-/// hold; where it does not -- `nftables.service` -- the drop-in
-/// gives it [`CHECK_RESTARTS`]: a check is a unit a passing fault -- a link
-/// down a moment, the TPM silent -- must not fail for good on the first
-/// try, as that costs a version its trial.
+/// ordered after it by a drop-in of the unit's own, [`BOOT_CHECK`]. A
+/// target is ordered after what it requires by the unit's default
+/// dependencies alone, which a unit of `DefaultDependencies=no` --
+/// `nftables.service` -- does not have: the target, and with it the version
+/// marked good, would otherwise be reached before the check finished, or
+/// failed. The same drop-in orders the check after its
+/// [`BootCheck::prerequisites`], and has it start the fallback where it
+/// fails, as `failed` says.
+///
+/// Its first verdict stands: the drop-in gives it no `Restart=` and no
+/// start limit, and leaves `RestartMode=` at systemd's `normal`, so that
+/// the first failure passes through the failed state -- failing the
+/// target's start and starting `OnFailure=` -- whatever restarts its unit
+/// asks for. A daemon's own `Restart=` stays the daemon's: it starts a
+/// daemon that crashed again, and never turns a failed check into a passed
+/// one. What a check needs comes before it, never a retry in its place: a
+/// version on trial whose check fails falls back at once, rather than wait
+/// for a fault that does not pass.
 ///
 /// For the units that something the configuration names cannot do without,
 /// each said by the module that runs it, where it enables it -- the updates
@@ -253,64 +296,21 @@ pub fn harden(rootfs: &mut Rootfs, daemon: &Daemon<'_>) -> Result<(), Error> {
 /// # Errors
 ///
 /// [`Error::Tree`] naming the link or the drop-in.
-pub fn boot_critical(
+pub fn boot_check(
     rootfs: &mut Rootfs,
     module: ModuleId,
-    unit: &str,
+    check: &BootCheck<'_>,
     failed: Failed,
 ) -> Result<(), Error> {
-    made_a_check(rootfs, (module, unit), failed, Retried::Restarted)
-}
-
-/// [`boot_critical`] for a check whose first verdict stands: the drop-in
-/// gives it no restarts, whatever its unit says. For a check no restart
-/// mends -- a version below the minimum stays below it -- and whose run of
-/// minutes, a clock waited for, would outlast any start limit, so that
-/// restarting it would hold the version on trial back until the trial
-/// window ends, where its failure is to fall back at once: the minimum's
-/// read ([updates](../updates.md)).
-///
-/// # Errors
-///
-/// [`Error::Tree`] naming the link or the drop-in.
-pub fn boot_verdict(
-    rootfs: &mut Rootfs,
-    module: ModuleId,
-    unit: &str,
-    failed: Failed,
-) -> Result<(), Error> {
-    made_a_check(rootfs, (module, unit), failed, Retried::Never)
-}
-
-/// Whether a check of the boot's assessment is started again where it
-/// fails.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Retried {
-    /// As [`boot_critical`] says: its unit's own restarts, or else
-    /// [`CHECK_RESTARTS`].
-    Restarted,
-    /// Never: its first verdict stands ([`boot_verdict`]).
-    Never,
-}
-
-/// What [`boot_critical`] and [`boot_verdict`] share: the link, the
-/// unit's line in the image's preset under `module`, and the drop-in.
-fn made_a_check(
-    rootfs: &mut Rootfs,
-    (module, unit): (ModuleId, &str),
-    failed: Failed,
-    retried: Retried,
-) -> Result<(), Error> {
+    let unit = check.unit;
     // The unit where it is: one of this project's, installed before -- and
     // linked relatively, as `install` links what it enables, so that the
     // link still points at it in a tree mounted elsewhere -- or the
     // package's, by its absolute path, as `systemctl add-requires` links it.
-    let own = format!("{DIRECTORY}/{unit}");
-    let (file, target) = if rootfs.exists(&own) {
-        (own, format!("../{unit}"))
+    let target = if rootfs.exists(&format!("{DIRECTORY}/{unit}")) {
+        format!("../{unit}")
     } else {
-        let packaged = format!("{PACKAGED}/{unit}");
-        (packaged.clone(), packaged)
+        format!("{PACKAGED}/{unit}")
     };
     super::enable_own(
         rootfs,
@@ -321,29 +321,39 @@ fn made_a_check(
         ),
         format!("making {unit} a check boot-complete.target waits for"),
     )?;
-    let restarts = retried == Retried::Never
-        || rootfs
-            .read(&file)
-            .is_some_and(|text| restarts_by_itself(&String::from_utf8_lossy(text)));
-    let [limits, restart] = if restarts { ["", ""] } else { CHECK_RESTARTS };
-    let falls_back = match failed {
-        Failed::Said => String::new(),
-        Failed::FallsBack => format!("OnFailure={FALLBACK}\n"),
-    };
     super::write_unit(
         rootfs,
         &SystemFile {
             path: format!("{DIRECTORY}/{unit}.d/{BOOT_CHECK}"),
-            contents: format!(
-                "[Unit]\nBefore=boot-complete.target\n{falls_back}{limits}\n[Service]\n\
-                 {restart}RestartMode=direct\n"
-            ),
+            contents: check.drop_in(failed),
             because: format!("{unit}, a check boot-complete.target is ordered after"),
         },
     )
 }
 
-/// What [`boot_critical`] or [`boot_verdict`] writes for `unit`: the link that makes
+impl BootCheck<'_> {
+    /// The text of its [`BOOT_CHECK`], where its failure is `failed`:
+    /// ordered before the target, the fallback where it falls back, and its
+    /// prerequisites wanted and ordered after -- and nothing else.
+    fn drop_in(&self, failed: Failed) -> String {
+        let mut out = "[Unit]\nBefore=boot-complete.target\n".to_owned();
+        if failed == Failed::FallsBack {
+            let _ = writeln!(out, "OnFailure={FALLBACK}");
+        }
+        let needed: Vec<&str> = self
+            .prerequisites
+            .iter()
+            .flat_map(|prerequisite| prerequisite.units().iter().copied())
+            .collect();
+        if !needed.is_empty() {
+            let needed = needed.join(" ");
+            let _ = write!(out, "Wants={needed}\nAfter={needed}\n");
+        }
+        out
+    }
+}
+
+/// What [`boot_check`] writes for `unit`: the link that makes
 /// `boot-complete.target` require it, its drop-in and the preset's line
 /// that enables it -- what a step that makes a check says it writes.
 #[must_use]
@@ -355,11 +365,12 @@ pub fn made_a_boot_check(unit: &str) -> Vec<Place> {
     ]
 }
 
-/// What a check of the boot's assessment that failed for good -- restarting
-/// no more -- does beside holding `boot-complete.target` back (decision
-/// 0078): a choice of the configuration's, which each step that makes a
-/// check carries as an input ([`Failed::declared`]), so that a check kept
-/// from an earlier build is kept with what it did.
+/// What a check of the boot's assessment that failed -- for good, as its
+/// first verdict stands ([`boot_check`]) -- does beside holding
+/// `boot-complete.target` back (decision 0078): a choice of the
+/// configuration's, which each step that makes a check carries as an input
+/// ([`Failed::declared`]), so that a check kept from an earlier build is
+/// kept with what it did.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Failed {
     /// Nothing more: the unit failed, an alert. A machine whose boots
@@ -444,29 +455,9 @@ impl Failed {
     }
 }
 
-/// The drop-in [`boot_critical`] orders a check before `boot-complete.target`
+/// The drop-in [`boot_check`] orders a check before `boot-complete.target`
 /// by.
 pub const BOOT_CHECK: &str = "10-atomos-boot-check.conf";
-
-/// What [`BOOT_CHECK`] gives a check whose package's unit does not restart
-/// by itself, under `[Unit]` and under `[Service]`: three starts a minute,
-/// five seconds apart -- a fault that passes within ten seconds passes the
-/// check, and one that does not fails it within a quarter of a minute, the
-/// version on trial falling back at once. `on-failure` is what a oneshot
-/// unit -- `nftables.service` -- may restart on.
-pub const CHECK_RESTARTS: [&str; 2] = [
-    "StartLimitIntervalSec=1min\nStartLimitBurst=3\n",
-    "Restart=on-failure\nRestartSec=5s\n",
-];
-
-/// Whether the unit file `text` restarts the unit by itself: its last
-/// `Restart=` one other than `no` -- systemd's default where it says none.
-fn restarts_by_itself(text: &str) -> bool {
-    text.lines()
-        .rev()
-        .find_map(|line| line.trim().strip_prefix("Restart="))
-        .is_some_and(|restart| !matches!(restart.trim(), "" | "no"))
-}
 
 /// What a unit the image already has asks before it starts, said over again
 /// by this image.
@@ -1399,7 +1390,9 @@ mod tests {
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::step::Step;
 
-    use super::{BOOT_CHECK, Carried, Failed, PLACED, boot_critical, carried, place};
+    use super::{
+        BOOT_CHECK, BootCheck, Carried, Failed, PLACED, Prerequisite, boot_check, carried, place,
+    };
 
     /// The text of `path` in `rootfs`, past the two lines that say who wrote
     /// it.
@@ -1451,102 +1444,172 @@ mod tests {
             );
             assert_eq!(Failed::declared(&carried).expect("declared"), failed);
         }
-        let mut rootfs = Rootfs::new();
-        boot_critical(
-            &mut rootfs,
-            super::ID,
-            "nftables.service",
-            Failed::FallsBack,
-        )
-        .expect("made a check");
-        let drop_in = body(
-            &rootfs,
-            &format!("/etc/systemd/system/nftables.service.d/{BOOT_CHECK}"),
-        );
-        assert!(
-            drop_in.starts_with(
-                "[Unit]\nBefore=boot-complete.target\n\
-                 OnFailure=atomos-update-fallback.service\n"
+        for (failed, fallback) in [
+            (
+                Failed::FallsBack,
+                "OnFailure=atomos-update-fallback.service\n",
             ),
-            "{drop_in}"
-        );
-        let mut rootfs = Rootfs::new();
-        boot_critical(&mut rootfs, super::ID, "nftables.service", Failed::Said)
-            .expect("made a check");
-        let drop_in = body(
-            &rootfs,
-            &format!("/etc/systemd/system/nftables.service.d/{BOOT_CHECK}"),
-        );
-        assert!(!drop_in.contains("OnFailure="), "{drop_in}");
+            (Failed::Said, ""),
+        ] {
+            let mut rootfs = Rootfs::new();
+            boot_check(&mut rootfs, super::ID, &NFTABLES, failed).expect("made a check");
+            assert_eq!(
+                body(
+                    &rootfs,
+                    &format!("/etc/systemd/system/nftables.service.d/{BOOT_CHECK}"),
+                ),
+                format!("[Unit]\nBefore=boot-complete.target\n{fallback}")
+            );
+        }
     }
 
-    /// Requirement: decision 0078 -- a check whose first verdict stands is
-    /// given no restarts, whatever its unit says, and is otherwise the check
-    /// [`boot_critical`] makes; a unit of this project's own is required by
-    /// a relative link, a package's by its absolute path. Technique:
-    /// equivalence partitioning over the two kinds of check and the two
-    /// places a unit is, the whole drop-in compared. Oracle: systemd.unit(5)
-    /// (`.requires/`, `OnFailure=`) and systemd.service(5) (`Restart=`, whose
-    /// default is `no`).
+    /// A check of a package's unit that needs nothing its unit does not
+    /// order it after.
+    const NFTABLES: BootCheck<'static> = BootCheck {
+        unit: "nftables.service",
+        prerequisites: &[],
+    };
+
+    /// The places a test's check is required from and dropped into.
+    fn places(unit: &str) -> (String, String) {
+        (
+            format!("/etc/systemd/system/boot-complete.target.requires/{unit}"),
+            format!("/etc/systemd/system/{unit}.d/{BOOT_CHECK}"),
+        )
+    }
+
+    /// What a link in `rootfs` points at.
+    fn link(rootfs: &Rootfs, path: &str) -> Option<atomos_modulekit::rootfs::Content> {
+        rootfs.entry(path).map(|entry| entry.content.clone())
+    }
+
+    /// Requirement: Q-383 and the owner's rule of 2026-12-23 (no
+    /// makeshift) -- a check is ordered on what it reads and judged on its
+    /// first start: a check that reads the TPM waits for the TPM's target
+    /// and device; no check is restarted, whatever its unit says; a unit of
+    /// this project's own is required by a relative link, a package's by
+    /// its absolute path, and [`super::made_a_boot_check`] names both
+    /// places and the preset's line that enables it. Technique: equivalence partitioning over the prerequisites
+    /// (none, the TPM) and the places a unit is (own, packaged), the whole
+    /// drop-in compared. Oracle: systemd.unit(5) (`.requires/`, `Wants=`,
+    /// `After=`, `OnFailure=`) and systemd.service(5) (`RestartMode=`,
+    /// whose default `normal` passes a failure through the failed state).
     #[test]
-    fn a_check_whose_first_verdict_stands_is_never_restarted_and_its_own_unit_linked_relatively() {
+    fn a_check_is_ordered_on_what_it_reads_and_judged_on_its_first_start() {
         let mut rootfs = Rootfs::new();
         rootfs
             .write(
                 "/etc/systemd/system/atomos-own.service",
-                b"[Service]\nType=oneshot\nRestart=no\n",
+                b"[Service]\nType=oneshot\nRestart=on-failure\n",
                 0o644,
             )
             .expect("written");
-        super::boot_verdict(
-            &mut rootfs,
-            super::ID,
-            "atomos-own.service",
-            Failed::FallsBack,
-        )
-        .expect("made a check");
-        assert_eq!(
-            body(
-                &rootfs,
-                &format!("/etc/systemd/system/atomos-own.service.d/{BOOT_CHECK}")
-            ),
-            "[Unit]\nBefore=boot-complete.target\nOnFailure=atomos-update-fallback.service\n\n\
-             [Service]\nRestartMode=direct\n"
-        );
-        let link = |rootfs: &Rootfs, unit: &str| {
-            rootfs
-                .entry(&format!(
-                    "/etc/systemd/system/boot-complete.target.requires/{unit}"
-                ))
-                .map(|entry| entry.content.clone())
+        let own = BootCheck {
+            unit: "atomos-own.service",
+            prerequisites: &[Prerequisite::Tpm],
         };
+        boot_check(&mut rootfs, super::ID, &own, Failed::FallsBack).expect("made a check");
+        let (required, dropped) = places("atomos-own.service");
         assert_eq!(
-            link(&rootfs, "atomos-own.service"),
+            body(&rootfs, &dropped),
+            "[Unit]\nBefore=boot-complete.target\nOnFailure=atomos-update-fallback.service\n\
+             Wants=tpm2.target dev-tpmrm0.device\nAfter=tpm2.target dev-tpmrm0.device\n"
+        );
+        assert_eq!(
+            link(&rootfs, &required),
             Some(atomos_modulekit::rootfs::Content::Symlink(
                 "../atomos-own.service".to_owned()
             ))
         );
-        // The same unit made a check that restarts: the three starts a
-        // minute, as its own unit restarts not.
-        boot_critical(&mut rootfs, super::ID, "atomos-own.service", Failed::Said)
-            .expect("made a check");
-        assert!(
-            body(
-                &rootfs,
-                &format!("/etc/systemd/system/atomos-own.service.d/{BOOT_CHECK}")
-            )
-            .contains("Restart=on-failure\n"),
+        assert_eq!(
+            super::made_a_boot_check("atomos-own.service"),
+            [
+                atomos_modulekit::effects::Place::path(required),
+                atomos_modulekit::effects::Place::path(dropped),
+                atomos_modulekit::effects::Place::path(crate::systemd::presets::PRESET),
+            ]
         );
         // A package's unit, by its absolute path.
-        let mut rootfs = Rootfs::new();
-        super::boot_verdict(&mut rootfs, super::ID, "nftables.service", Failed::Said)
-            .expect("made a check");
+        boot_check(&mut rootfs, super::ID, &NFTABLES, Failed::Said).expect("made a check");
         assert_eq!(
-            link(&rootfs, "nftables.service"),
+            link(&rootfs, &places("nftables.service").0),
             Some(atomos_modulekit::rootfs::Content::Symlink(
                 "/usr/lib/systemd/system/nftables.service".to_owned()
             ))
         );
+    }
+
+    proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Requirement: Q-383 and the owner's rule of 2026-12-23 -- every
+        /// check's drop-in is exactly its order before the target, its
+        /// fallback where it falls back, and its declared prerequisites,
+        /// whatever its unit says of restarting: the drop-in adds no
+        /// `Restart=`, `RestartMode=` or start limit, and leaves the unit's
+        /// own lines as they are -- whether a unit's own mode lets its first
+        /// failure stand is the claim `updates:checks_fall_back`'s to judge
+        /// on the image. Technique:
+        /// property-based, over generated units -- names, the place each is
+        /// in, the `Restart=` and `RestartMode=` lines its own file holds or
+        /// none -- prerequisites and both failures. Oracle: the drop-in
+        /// written out independently from systemd.unit(5), and the text of
+        /// the unit file left as it was.
+        #[test]
+        fn every_check_s_drop_in_is_its_order_its_fallback_and_its_prerequisites(
+            name in "[a-z][a-z0-9-]{0,24}",
+            restart in proptest::option::of(proptest::sample::select(vec![
+                "Restart=no\n",
+                "Restart=on-failure\n",
+                "Restart=always\nRestartSec=5s\n",
+                "Restart=on-abnormal\nRestartMode=direct\n",
+                "Restart=on-failure\nStartLimitBurst=3\n",
+            ])),
+            reads_the_tpm in proptest::bool::ANY,
+            falls_back in proptest::bool::ANY,
+        ) {
+            let unit = format!("{name}.service");
+            let mut rootfs = Rootfs::new();
+            let own = restart
+                .map(|restart| format!("[Unit]\nDescription=x\n\n[Service]\n{restart}"));
+            if let Some(text) = &own {
+                rootfs
+                    .write(&format!("/etc/systemd/system/{unit}"), text.as_bytes(), 0o644)
+                    .expect("written");
+            }
+            let check = BootCheck {
+                unit: &unit,
+                prerequisites: if reads_the_tpm { &[Prerequisite::Tpm] } else { &[] },
+            };
+            let failed = if falls_back { Failed::FallsBack } else { Failed::Said };
+            boot_check(&mut rootfs, super::ID, &check, failed).expect("made a check");
+            let (required, dropped) = places(&unit);
+            let expected = format!(
+                "[Unit]\nBefore=boot-complete.target\n{}{}",
+                if falls_back { "OnFailure=atomos-update-fallback.service\n" } else { "" },
+                if reads_the_tpm {
+                    "Wants=tpm2.target dev-tpmrm0.device\nAfter=tpm2.target dev-tpmrm0.device\n"
+                } else {
+                    ""
+                },
+            );
+            proptest::prop_assert_eq!(body(&rootfs, &dropped), expected);
+            let pointed = if own.is_some() {
+                format!("../{unit}")
+            } else {
+                format!("/usr/lib/systemd/system/{unit}")
+            };
+            proptest::prop_assert_eq!(
+                link(&rootfs, &required),
+                Some(atomos_modulekit::rootfs::Content::Symlink(pointed))
+            );
+            // The unit's own file, where it has one, as it was.
+            if let Some(text) = own {
+                proptest::prop_assert_eq!(
+                    rootfs.read(&format!("/etc/systemd/system/{unit}")),
+                    Some(text.as_bytes())
+                );
+            }
+        }
     }
 
     /// Requirement: a step kept from an earlier build is kept with what it

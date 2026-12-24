@@ -144,6 +144,16 @@ const PACKAGE: &str = "openssh-server";
 /// The unit that comes with the package.
 const UNIT: &str = "ssh.service";
 
+/// The server as a check of the boot's assessment (Q-383): the
+/// administrators' way in. It listens on every address, there yet or not,
+/// and its host key is made, opened from the TPM or handed by the units
+/// this module orders before it: so it needs nothing before it that those
+/// do not.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
 /// Where this project's settings go: the whole of `sshd`'s configuration.
 const CONFIGURATION: &str = "/etc/ssh/sshd_config";
 
@@ -605,7 +615,7 @@ fn install_the_server(build: &mut Build<'_>, step: &Step, kept: bool) -> Result<
     systemd::place(build.image, UNIT, Layer::Agent)?;
     // The way its administrators reach the machine: a version without it is
     // one nobody mends from afar (Q-383).
-    systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)
+    systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)
 }
 
 /// Debian's unit that makes the host key, as this image runs it: on a boot

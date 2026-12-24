@@ -203,9 +203,6 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Description=Read this machine's minimum version from its TPM
-Wants=tpm2.target dev-tpmrm0.device
-After=tpm2.target dev-tpmrm0.device
-Before=boot-complete.target
 
 [Service]
 Type=oneshot
@@ -265,9 +262,8 @@ WantedBy=multi-user.target
 [Unit]
 Before=boot-complete.target
 OnFailure=atomos-update-fallback.service
-
-[Service]
-RestartMode=direct
+Wants=tpm2.target dev-tpmrm0.device
+After=tpm2.target dev-tpmrm0.device
 == /etc/systemd/system/atomos-update-hardware.service  file, 0644, 0:0
 # Written by atomos: the atomos-update-hardware service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -751,13 +747,6 @@ DevicePolicy=closed
 [Unit]
 Before=boot-complete.target
 OnFailure=atomos-update-fallback.service
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/udev/rules.d/70-atomos-slots.rules  file, 0644, 0:0
 # Written by atomos: updates: the slots linked by where they lie (decision 0067).
 # Changes here are replaced on the next build; change the configuration instead.

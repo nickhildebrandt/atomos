@@ -137,6 +137,22 @@ const RULES: &str = "/etc/nftables.conf";
 /// What reads it at boot, which comes with the package.
 const UNIT: &str = "nftables.service";
 
+/// The firewall as a check of the boot's assessment (Q-383): a ruleset that
+/// does not load is a machine with nothing in front of it. It needs nothing
+/// before it but its files: every interface it names it matches by name
+/// (`iifname`, `oifname`), which nftables compares as each packet passes,
+/// and the loopback alone by index (`iif lo`), which every network
+/// namespace has from its start; its sets hold addresses, and its `fib`
+/// lookups are asked of each packet. So it loads with no card there and no
+/// link up -- as the oracle `nftables_accepts_every_ruleset_this_module_writes`
+/// loads each ruleset in a namespace of the loopback alone -- and the
+/// package's unit, without default dependencies, starts it before
+/// `network-pre.target`, before any network is brought up.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
 /// What a step says brings the networks up on a machine that has none.
 const NO_NETWORK: &str = "none";
 
@@ -889,7 +905,7 @@ impl Module for Firewall {
         // whose ruleset does not load is one with nothing in front of it
         // (Q-383).
         systemd::presets::enable(build.image, ID, UNIT)?;
-        systemd::boot_critical(build.image, ID, UNIT, systemd::Failed::declared(step)?)?;
+        systemd::boot_check(build.image, ID, &CHECKED, systemd::Failed::declared(step)?)?;
         // The ruleset stands in the network's layer (decision 0152).
         systemd::place(build.image, UNIT, Layer::Network)?;
 

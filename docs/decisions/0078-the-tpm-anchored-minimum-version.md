@@ -659,7 +659,8 @@ carries `falls back`; what a fallback does is unchanged. The minimum's read
 is made a check by the same module's `boot_verdict`: the same link and
 drop-in, and no restarts -- a version below the minimum stays below it, and
 a restart would wait for the clock again, past any start limit -- so that it
-falls back at once, as before.
+falls back at once, as before. (Since 2026-12-23 the two are one function,
+`boot_check`, and no check restarts: below.)
 
 **Amended 2026-12-18 (block `fix/installation-clock`), nothing waits for a
 clock nothing can set:** whether anything can set a machine's clock is known
@@ -711,7 +712,7 @@ after the trial window where the boot hangs with nothing failed (decision
 0067; see below). Each
 module that runs a unit the machine cannot do without makes it one
 of the target's requirements where it enables it
-(`atomos_modules::systemd::boot_critical`, as `systemctl add-requires`):
+(`atomos_modules::systemd::boot_check`, as `systemctl add-requires`):
 
 | What the machine runs, as the configuration says it | Checked | Why it is boot-critical |
 | --- | --- | --- |
@@ -747,26 +748,75 @@ are spent, and no start again where every version is out of tries. The same fall
 window, which is left for a boot that hangs: nothing reached
 `boot-complete.target`, and nothing failed. A version marked good runs on
 where a check fails later -- the fallback's condition does not hold -- and
-the unit failed is the alert. **A failure is a check's for good only once
-it restarts no more**: under systemd's default `RestartMode=normal` a unit
-passes through the failed state at every restart, starting its
-`OnFailure=` each time and failing the target's start job at the first,
-so that a failure the unit's own `Restart=` mends would still fall back.
-The modules' drop-in (`10-atomos-boot-check.conf`) therefore sets
-`RestartMode=direct` (systemd 254), under which a restarting unit goes
-straight into its next start: neither the target nor `OnFailure=` is told,
-and the unit fails -- and the version on trial falls back -- once its
-restarts or its start limit are spent. Measured on systemd 257 with a user
-manager: under `normal` a check that failed once and then started failed
-the target; under `direct` the target was reached, and a check failing
-three times started the fallback once. A check whose package's unit does
-not restart by itself -- `nftables.service`, chrony's -- is given restarts
-by the same drop-in (`Restart=on-failure`, five seconds apart, three starts
-a minute; the second review, 2026-12-14): a fault that passes within ten
-seconds, a link down a moment, would otherwise cost the version its trial
-at the first failure. The claim `updates:checks_fall_back`
-holds every service the target requires to start the fallback where it
-fails and to fail for good alone (`Restart=no`, or `RestartMode=direct`).
+the unit failed is the alert.
+
+**Amended 2026-12-23 (block `bootchecksfirst`; the owner's rule of
+2026-12-23 07:20 that no makeshift ships): a check's first verdict
+stands.** Each check is ordered on what it needs and judged on its first
+start; nothing restarts it in place of that order. Until this amendment
+the drop-in set `RestartMode=direct`, so that a failure the unit's own
+`Restart=` mended told neither the target nor `OnFailure=`, and gave a
+package's unit that does not restart by itself -- `nftables.service`,
+chrony's -- three starts a minute, five seconds apart (the second review,
+2026-12-14), for "a passing fault -- a link down a moment, the TPM
+silent". Neither is a fault of the version: each is a check started before
+what it needs, which an order says and a retry only hides. So:
+
+- The drop-in holds exactly `Before=boot-complete.target`, the fallback's
+  `OnFailure=` where the machine takes updates, and the check's
+  prerequisites, `Wants=` and `After=` -- each declared by the module that
+  makes the check (`systemd::BootCheck`, `systemd::Prerequisite`), and
+  nothing else: no `Restart=`, no start limit, `RestartMode=` systemd's
+  `normal`. Under `normal` a failure passes through the failed state,
+  failing the target's start and starting `OnFailure=` at once. Measured
+  with the drop-in of before, on systemd 257 with a user manager: under
+  `normal` a check that failed once and then started failed the target;
+  under `direct` the target was reached, and a check failing three times
+  started the fallback once. A daemon's own `Restart=` stays its own: it
+  starts a daemon that crashed again, and no longer turns a check's
+  failure into a pass.
+- What follows beyond the trial: every failure of a check's unit now
+  starts the fallback, a crash its daemon's `Restart=` mends as well -- on
+  a version marked good the fallback's condition leaves it running, and
+  the failure is in the journal, as every unit's is. A crash after the
+  target is reached and before `systemd-bless-boot` marked the version
+  good falls back as a failed check does. A unit whose own file set `RestartMode=`
+  to anything but `normal` would hide its first failure again: none does,
+  and the claim below holds it on every machine.
+- What each check needs, read from what it does: the minimum's read reads
+  the TPM, and waits for `tpm2.target` and `/dev/tpmrm0`
+  (`Prerequisite::Tpm`); every other needs nothing its own unit does not
+  order it after. The ruleset matches every interface by name and the
+  loopback alone by index, so `nftables.service` loads with no card there
+  and no link up -- the oracle `nftables_accepts_every_ruleset_this_module_writes`
+  loads each ruleset the module writes in a network namespace of the
+  loopback alone; Unbound binds what it serves with `ip-freebind`; sshd
+  listens on every address; NetworkManager's check is the daemon running;
+  the clock's keeper, `atomos-time.service`, starts with no source
+  reached, after the KVM driver's one load where there is one, and waits
+  for nothing; the ingress program's loader runs
+  in a namespace of its own, and its assessment after each network's unit.
+  Booted on trial with the TPM's device held back half a minute by a udev
+  rule, the minimum's read started once, after systemd found the device,
+  and the version was marked good (`slotted::a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_good`,
+  2026-12-23).
+- Two waits stay inside checks today, each named with the change that
+  ends it: the minimum's read tries any failure again for up to a minute,
+  a TPM that does not answer included (`READ_PATIENCE`; ended with the
+  images' generated shell programs, archreview-r1 item 3); the ingress
+  assessment waits up to a minute for each protected network's Kea to
+  hold its socket (`PATIENCE`; ended by atomos's own DHCP server in place
+  of Kea, roadmap M21.41). A third, chrony's start after a loop in
+  `/bin/sh` that looked for `/dev/ptp_kvm` for up to ten seconds on KVM,
+  went with chrony: the time service ended it (M5.133, and the loop's own
+  row, M4.73; folded 2026-12-24).
+- None needs a link up, as none may: an update does not check whether the
+  network still works before it is kept, the A/B images suffice (the
+  owner, 2026-12-23 08:09, within Q-383).
+
+The claim `updates:checks_fall_back` holds every service the target
+requires to start the fallback at its first failure: `OnFailure=` naming
+it, and `RestartMode=normal`.
 Not covered: a check that cannot be started at all -- masked, or its unit
 missing -- fails the target's job without the unit entering the failed
 state, so `OnFailure=` is not started, and that boot falls back after the

@@ -364,6 +364,8 @@ const ROWS: &[Row] = &[
             "a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine_is",
             "a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_receiver",
             "a_client_without_an_administrator_s_certificate_is_refused_before_any_byte_is_read",
+            "a_version_on_trial_whose_tpm_device_comes_late_waits_for_it_and_is_marked_good",
+            "a_version_on_trial_whose_ruleset_does_not_load_falls_back_at_the_check_s_first_failure",
         ]),
     },
     Row {

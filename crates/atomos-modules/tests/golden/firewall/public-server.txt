@@ -273,13 +273,6 @@ WantedBy=sysinit.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/nftables.service.d/40-atomos-layer.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of nftables.service.
 # Changes here are replaced on the next build; change the configuration instead.

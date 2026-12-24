@@ -2,7 +2,8 @@
 
 //! The configuration's pairwise variants ([`atomos_testkit::variants`]),
 //! each read as a build reads it and planned, built in process against the
-//! recording sandbox and its claims derived, the same twice; each two levels
+//! recording sandbox -- every check of the boot's assessment it makes with
+//! the drop-in its module declares -- and its claims derived, the same twice; each two levels
 //! apart refused, with a field and what it says -- never a panic. What each
 //! came to is a golden file, so that a change in what a combination does is
 //! a diff somebody reads.
@@ -99,6 +100,7 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     // kiosk variant in stage 3 (decision 0094).
     atomos_engine::audit::every_state_is_classified(&image)
         .map_err(|error| format!("the state model: {}", atomos_error::said(&error)))?;
+    checks_as_declared(&image, &config)?;
     let claims = atomos_config::expectations::derive(&config);
     if claims != atomos_config::expectations::derive(&config) {
         return Err("its claims are not the same twice".to_owned());
@@ -135,6 +137,71 @@ fn tried(variant: &variants::Variant) -> Result<Outcome, String> {
     })
     .collect();
     Ok(Outcome::Built(plan.steps.len(), claims.len(), warned))
+}
+
+/// That every check of the boot's assessment in `image` -- each unit
+/// `boot-complete.target` requires -- has exactly the drop-in its module
+/// declares: ordered before the target, starting the fallback where
+/// `config`'s versions are signed, and after what it reads -- the TPM, for
+/// the minimum's read -- and nothing that restarts it (Q-383; decision 0078
+/// as amended 2026-12-23). The oracle is this table, written from what each
+/// check does, not from the code that writes the drop-ins: a check it does
+/// not know is said, for whoever adds one to say what it needs. Every
+/// machine has one at least, its firewall's (§12): an image with none is
+/// said too, so that the oracle never passes with nothing to judge.
+fn checks_as_declared(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    config: &atomos_config::schema::Config,
+) -> Result<(), String> {
+    const REQUIRED: &str = "etc/systemd/system/boot-complete.target.requires/";
+    let falls_back = if config.published.is_some() {
+        "OnFailure=atomos-update-fallback.service\n"
+    } else {
+        ""
+    };
+    let mut judged = 0;
+    for path in image.entries().keys() {
+        let Some(unit) = path.strip_prefix(REQUIRED) else {
+            continue;
+        };
+        judged += 1;
+        let after = match unit {
+            "atomos-update-floor.service" => {
+                "Wants=tpm2.target dev-tpmrm0.device\nAfter=tpm2.target dev-tpmrm0.device\n"
+            }
+            "systemd-boot-check-no-failures.service"
+            | "atomos-time.service"
+            | "nftables.service"
+            | "NetworkManager.service"
+            | "unbound.service"
+            | "ssh.service"
+            | "atomos-ingress.service"
+            | "atomos-ingress-assessment.service" => "",
+            other => {
+                return Err(format!(
+                    "{other}, a check of the boot's assessment this oracle does not know: \
+                     say what it needs before it starts"
+                ));
+            }
+        };
+        let dropped = format!("/etc/systemd/system/{unit}.d/10-atomos-boot-check.conf");
+        let text = image
+            .read(&dropped)
+            .map(|bytes| String::from_utf8_lossy(bytes).into_owned())
+            .ok_or_else(|| format!("{unit} is a check without its drop-in"))?;
+        // Past the two lines that say who wrote it.
+        let body = text.splitn(3, '\n').nth(2).unwrap_or_default();
+        let expected = format!("[Unit]\nBefore=boot-complete.target\n{falls_back}{after}");
+        if body != expected {
+            return Err(format!(
+                "{unit}'s drop-in is not its check's:\n{body}\n--- expected ---\n{expected}"
+            ));
+        }
+    }
+    if judged == 0 {
+        return Err("no check of the boot's assessment, not even the firewall's".to_owned());
+    }
+    Ok(())
 }
 
 /// `variant` as it is written: its project's file, then its machine's.

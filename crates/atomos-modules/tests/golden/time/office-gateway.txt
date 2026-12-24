@@ -322,9 +322,6 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-
-[Service]
-RestartMode=direct
 == /etc/systemd/system/boot-complete.target.requires/atomos-time.service  link to ../atomos-time.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-serve.service  link to ../atomos-time-serve.service, 0777, 0:0
 == /etc/systemd/system/multi-user.target.wants/atomos-time-wait.service  link to ../atomos-time-wait.service, 0777, 0:0
