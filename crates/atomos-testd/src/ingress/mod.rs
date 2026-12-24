@@ -42,7 +42,7 @@ use std::net::Ipv4Addr;
 use std::time::Duration;
 
 use atomos_ingress::xdp::budgets::{self, Budget, Class, Scope};
-use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
+use atomos_ingress::xdp::layout::{COMPILER, OBJECT};
 use atomos_ingress::xdp::loader::source;
 
 use crate::answer::Answer;
@@ -681,14 +681,15 @@ fn word(verdict: u32) -> String {
 
 /// `xdp-attached`: the program on every interface the network of
 /// `interface` is judged on is the image's, and the image's object the one
-/// its sources pin.
+/// whose digest its compiler record holds.
 fn attached(interface: &str, asked: &mut dyn Kernel) -> Answer {
     units::answered(program_on(interface, asked))
 }
 
 /// That the program on every interface the network of `interface` is
 /// judged on -- its port, or each card of the bond its port is -- is the
-/// image's, and the image's object the one its sources pin.
+/// image's, and the image's object the one whose digest its compiler record
+/// holds.
 ///
 /// # Errors
 ///
@@ -715,12 +716,13 @@ pub(crate) fn program_on(interface: &str, asked: &mut dyn Kernel) -> Result<(), 
         }
     }
     let digest = asked.digest().map_err(unasked)?;
-    if digest == OBJECT_SHA256 {
+    if digest == COMPILER.object_sha256 {
         Ok(())
     } else {
         Err(format!(
-            "the image's object {OBJECT} has the digest {digest}, where its sources pin \
-             {OBJECT_SHA256}"
+            "the image's object {OBJECT} has the digest {digest}, where its compiler record \
+             holds {}",
+            COMPILER.object_sha256
         ))
     }
 }
@@ -747,7 +749,7 @@ mod tests {
     use std::time::Duration;
 
     use atomos_ingress::xdp::budgets::Class;
-    use atomos_ingress::xdp::layout::OBJECT_SHA256;
+    use atomos_ingress::xdp::layout::COMPILER;
     use atomos_ingress::xdp::loader::source;
 
     use super::{
@@ -888,7 +890,7 @@ mod tests {
             tried: Ok(Vec::new()),
             shown: Ok(String::new()),
             tag: Ok(0x3b18_5187_f185_5c4c),
-            digest: Ok(OBJECT_SHA256.to_owned()),
+            digest: Ok(COMPILER.object_sha256.to_owned()),
             runs,
             asked: Vec::new(),
             looked_at: Vec::new(),
@@ -1114,7 +1116,8 @@ mod tests {
             about_with("xdp-attached", &["lan"], &mut kernel),
             Some(Answer::Failed(format!(
                 "the image's object /usr/lib/atomos/xdp/ingress.o has the digest 00, where its \
-                 sources pin {OBJECT_SHA256}"
+                 compiler record holds {}",
+                COMPILER.object_sha256
             )))
         );
         kernel.digest = Err("unreadable".to_owned());
@@ -1157,7 +1160,7 @@ mod tests {
         kernel.port = Ok("trunk".to_owned());
         kernel.cards = Some(Ok(vec![("eth1".to_owned(), 5), ("eth2".to_owned(), 6)]));
         kernel.tag = Ok(0x3b18_5187_f185_5c4c);
-        kernel.digest = Ok(OBJECT_SHA256.to_owned());
+        kernel.digest = Ok(COMPILER.object_sha256.to_owned());
         kernel.shown = Ok(SHOWN.to_owned());
         kernel.looked_at.clear();
         assert_eq!(

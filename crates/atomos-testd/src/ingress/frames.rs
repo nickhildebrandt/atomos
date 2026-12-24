@@ -231,7 +231,7 @@ pub(crate) fn answered(frame: &[u8]) -> Option<Answered> {
     if (datagram.source.port(), datagram.destination.port()) != (SERVER_PORT, CLIENT_PORT) {
         return None;
     }
-    let message = message::read(datagram.payload)
+    let message = message::read(datagram.payload.bytes())
         .ok()
         .filter(|message| message.op == Op::Reply)?;
     Some(Answered {
