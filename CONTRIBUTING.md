@@ -1447,7 +1447,7 @@ can test.
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
 | `atomos-syscall-process` | A process's own system calls, beneath atomos-syscall, which each caller names here: the error number, the signals it notes and sends, the process groups and children it ends and waits for, the orphans it reaps, the parent whose end it hears, its mask and its terminal, and `openat2(2)`, a file opened beneath a directory through no symbolic link; and the one way a file's content is replaced and a name moved, with the temporary directory; moved there so that the CI's driver builds while atomos-syscall does not, and replaces as every program does (§3, decision 0200) |
 | `atomos-graphics` | The one place atomos talks to Mesa: EGL displays and contexts, GLES textures, clients' DMA-BUFs imported as textures, frames and their pixels read back, and GBM surfaces for scanout, behind a safe interface |
-| `atomos-event-loop` | The atomos compositor's event loop: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
+| `atomos-event-loop` | atomos's event loop -- the compositor's, atomos-wayland's, atomos-notifications' and atomos-reflect's: descriptors, timers, signals and wakeups from other threads waited for on epoll, each source's events handed to its callback (adopted from calloop) |
 | `atomos-wayland` | The Wayland protocol as the atomos compositor serves it: Smithay's protocol frontend, adopted and trimmed |
 | `atomos-wayland-scanner` | Rust code generated from the XML of Wayland protocols, read strictly and laid out as one file an interface and side: wayland-scanner adopted, run by cargo xtask, never at build time |
 | `atomos-wayland-protocols` | The Wayland protocols the atomos Desktop speaks, as Rust generated from their pinned XML and checked in: each interface's table, and its server and client side behind the feature of the side's name |
@@ -2479,10 +2479,11 @@ inherited from the workspace, each by the crate it is:
   `atomos-varlink`, over which its `ask-scanner` asks the scan service as
   an app does and takes each page's descriptor.
 - `atomos-event-loop` depends on `atomos-syscall` and
-  `atomos-syscall-process` alone, and `atomos-wayland`
-  and `atomos-compositor` on it: the loop waits on the kernel through
-  `atomos-syscall`'s epoll, timerfd and signalfd, and knows nothing of
-  Wayland ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
+  `atomos-syscall-process` alone, and `atomos-wayland`,
+  `atomos-compositor`, `atomos-notifications` and `atomos-reflect` on it:
+  the loop waits on the kernel through `atomos-syscall`'s epoll, timerfd
+  and signalfd, and knows nothing of Wayland, D-Bus or the networks it
+  serves ([decision 0149](docs/decisions/0149-the-event-loop-adopted-from-calloop.md)).
 - `atomos-cargo-configuration` depends on nothing of this project: the
   one reader of Cargo's configuration, an allow-list of the keys the
   repository uses, which `atomos-engine` reads the workspace's
@@ -4569,9 +4570,10 @@ between its two calls.
       ported to atomos's harness and named as §5d names tests. The crate's
       `ATTRIBUTION.md` lists upstream's test files, each with the atomos
       test that ports it or why it does not apply. `atomos-event-loop`
-      kept the interface 26 of calloop's 63 tests exercise and ported none
-      of them; 25 of the 26, ported in a scratch crate, ran, and 24 passed,
-      the one failure an intended difference (archreview-r27). **And the
+      kept the interface 26 of calloop's 63 tests exercise; 25 of the 26
+      are ported in its `tests/upstream.rs` (block eventloopsound,
+      2026-12-23), each held to what atomos adopted (archreview-r27,
+      archreview-r47 R47-6). **And the
       cases of its kind's conformance suite** (learned from Smithay, which
       runs Mir's wlcs in its CI): where such a suite exists, a checklist
       generated from its case names at a pinned upstream commit records

@@ -7,6 +7,7 @@
 mod common;
 
 use std::cell::RefCell;
+use std::convert::Infallible;
 use std::fs::File;
 use std::io::{self, Read as _, Write as _};
 use std::os::fd::OwnedFd;
@@ -19,7 +20,10 @@ use atomos_event_loop::{
 };
 use atomos_testkit::timeout::Timeout;
 
-use common::look;
+use common::{Failed, look};
+
+/// A descriptor whose callback fails as a reader does.
+type Readable<F> = Generic<F, io::Error>;
 
 /// A pipe's ends: a source reads the one, the test writes the other.
 fn pipe() -> (OwnedFd, File) {
@@ -85,7 +89,7 @@ fn a_readable_descriptor_is_dispatched_with_the_loop_s_data_until_it_is_read() {
     let read = Rc::clone(&file);
     event_loop
         .handle()
-        .insert_source(Generic::new(reader), move |(), bytes: &mut Vec<u8>| {
+        .insert_source(Readable::new(reader), move |(), bytes: &mut Vec<u8>| {
             let mut byte = [0];
             (&*read).read_exact(&mut byte)?;
             bytes.push(byte[0]);
@@ -127,45 +131,145 @@ fn a_source_inserted_by_a_callback_is_dispatched_from_the_next_wait_on() {
     assert_eq!(seen, ["first", "second"]);
 }
 
+/// Verifies: decision 0149 §4 ("every failure is returned"), its amendment
+/// of 2026-12-23 (a source's error its own type). Technique: partition.
+/// Oracle: specification, CONTRIBUTING §6 (the cause a caller may inspect
+/// is `source()` of its own type).
 #[test]
-fn a_failing_callback_ends_the_dispatch_with_its_error() {
+fn a_failing_callback_ends_the_dispatch_with_its_own_error_as_the_cause() {
     let mut event_loop = EventLoop::<()>::new().expect("a loop");
     let (reader, mut writer) = pipe();
     writer.write_all(b"x").expect("written");
     event_loop
         .handle()
-        .insert_source(Generic::new(reader), |(), ()| {
-            Err(io::Error::other("the callback failed"))
-        })
+        .insert_source(Generic::new(reader), |(), ()| Err(Failed))
         .expect("inserted");
     let failed = event_loop.dispatch(Some(Duration::ZERO), &mut ());
     let Err(Error::Source(error)) = failed else {
         panic!("not the source's failure: {failed:?}");
     };
+    assert_eq!(error.downcast_ref::<Failed>(), Some(&Failed));
     assert_eq!(error.to_string(), "the callback failed");
+    let failed = Error::Source(error);
+    let said = std::error::Error::source(&failed).map(ToString::to_string);
+    assert_eq!(
+        (failed.to_string(), said.as_deref()),
+        (
+            "an event source failed".to_owned(),
+            Some("the callback failed")
+        )
+    );
 }
 
+/// Verifies: decision 0149 §4, its amendment of 2026-12-23 (a failed
+/// dispatch ends the loop). Technique: state-transition, every event --
+/// a dispatch, an insertion, a removal -- in the state after a failure.
+/// Oracle: specification.
 #[test]
-fn a_disabled_source_is_told_nothing_until_it_is_enabled_again() {
+fn a_failed_dispatch_ends_the_loop_and_the_timer_due_in_it_never_fires() {
     let mut event_loop = EventLoop::<u32>::new().expect("a loop");
+    let handle = event_loop.handle();
     let (reader, mut writer) = pipe();
     writer.write_all(b"x").expect("written");
+    let failing = handle
+        .insert_source(Generic::new(reader), |(), _| Err(Failed))
+        .expect("inserted");
+    // Due in the same dispatch: the descriptors come first, and fail it.
+    handle
+        .insert_source(Timer::from_duration(Duration::ZERO), |_, fired| {
+            *fired += 1;
+            TimeoutAction::Drop
+        })
+        .expect("inserted");
+    let mut fired = 0;
+    assert!(matches!(
+        event_loop.dispatch(Some(Duration::ZERO), &mut fired),
+        Err(Error::Source(_))
+    ));
+    // Ended: refused at once -- a dispatch that waited for ever would not
+    // return -- and so the timer due in the failed one never fires.
+    assert!(matches!(
+        event_loop.dispatch(None, &mut fired),
+        Err(Error::Ended)
+    ));
+    assert_eq!(fired, 0);
+    assert!(matches!(handle.remove(failing), Err(Error::Ended)));
+    let refused = handle.insert_source(Timer::from_duration(Duration::ZERO), |_, _| {
+        TimeoutAction::Drop
+    });
+    assert!(matches!(refused, Err(Error::Ended)));
+}
+
+/// Verifies: decision 0149 §4, its amendment of 2026-12-23. Technique:
+/// state-transition, a dispatch a panic unwound through. Oracle:
+/// specification.
+#[test]
+fn a_dispatch_a_panic_unwound_through_ends_the_loop() {
+    let mut event_loop = EventLoop::<u32>::new().expect("a loop");
     let handle = event_loop.handle();
-    let token = handle
-        .insert_source(Generic::new(reader), |(), told| {
-            *told += 1;
+    let (reader, mut writer) = pipe();
+    writer.write_all(b"x").expect("written");
+    handle
+        .insert_source(Generic::<_, Failed>::new(reader), |(), _| {
+            panic!("the callback's own panic")
+        })
+        .expect("inserted");
+    handle
+        .insert_source(Timer::from_duration(Duration::ZERO), |_, fired| {
+            *fired += 1;
+            TimeoutAction::Drop
+        })
+        .expect("inserted");
+    let mut fired = 0;
+    let unwound = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+        event_loop.dispatch(Some(Duration::ZERO), &mut fired)
+    }));
+    assert!(unwound.is_err());
+    assert!(matches!(
+        event_loop.dispatch(None, &mut fired),
+        Err(Error::Ended)
+    ));
+    assert_eq!(fired, 0);
+    assert!(matches!(
+        handle.insert_source(Timer::from_duration(Duration::ZERO), |_, _| {
+            TimeoutAction::Drop
+        }),
+        Err(Error::Ended)
+    ));
+}
+
+/// Verifies: decision 0149 §4, its amendment of 2026-12-23 (a loop
+/// dropped drops its sources). Technique: scenario, a callback that holds
+/// a handle of its own loop -- as the compositor's do. Oracle: observation,
+/// the kernel's word that the source's descriptor is closed.
+#[test]
+fn a_loop_dropped_with_a_handle_in_a_callback_drops_its_sources_and_ends_its_handles() {
+    let event_loop = EventLoop::<u32>::new().expect("a loop");
+    let handle = event_loop.handle();
+    let (reader, mut writer) = pipe();
+    let inner = handle.clone();
+    handle
+        .insert_source(Generic::<_, Failed>::new(reader), move |(), _| {
+            let _held = &inner;
             Ok(PostAction::Continue)
         })
         .expect("inserted");
-    let mut told = 0;
-    handle.disable(token).expect("disabled");
-    look(&mut event_loop, &mut told);
-    assert_eq!(told, 0);
-    handle.enable(token).expect("enabled");
-    look(&mut event_loop, &mut told);
-    assert_eq!(told, 1);
+    drop(event_loop);
+    // The source dropped, the pipe's reading end with it.
+    assert_eq!(
+        writer.write_all(b"x").map_err(|error| error.kind()),
+        Err(io::ErrorKind::BrokenPipe)
+    );
+    assert_eq!(format!("{handle:?}"), "LoopHandle { sources: 0, .. }");
+    let refused = handle.insert_source(Timer::from_duration(Duration::ZERO), |_, _| {
+        TimeoutAction::Drop
+    });
+    assert!(matches!(refused, Err(Error::Ended)));
 }
 
+/// Verifies: decision 0149 §4. Technique: state-transition, a removal
+/// from the source's own callback, and of a token in every later state.
+/// Oracle: specification.
 #[test]
 fn a_callback_cannot_take_its_own_source_out_but_by_what_it_returns() {
     let mut event_loop = EventLoop::<Vec<String>>::new().expect("a loop");
@@ -176,28 +280,93 @@ fn a_callback_cannot_take_its_own_source_out_but_by_what_it_returns() {
     let inserted = handle
         .insert_source(Timer::from_duration(Duration::ZERO), move |_, said| {
             let own = own.borrow().expect("its token");
-            for refused in [inner.disable(own), inner.enable(own), inner.remove(own)] {
-                let busy = matches!(refused, Err(Error::Busy));
-                said.push(if busy { "busy" } else { "not busy" }.to_owned());
-            }
+            let busy = matches!(inner.remove(own), Err(Error::Busy));
+            said.push(if busy { "busy" } else { "not busy" }.to_owned());
             TimeoutAction::Drop
         })
         .expect("inserted");
     *token.borrow_mut() = Some(inserted);
     let mut said = Vec::new();
     look(&mut event_loop, &mut said);
-    assert_eq!(said, ["busy", "busy", "busy"]);
+    assert_eq!(said, ["busy"]);
     // Gone, its token is stale -- and stays so when its place is taken.
-    assert!(matches!(handle.disable(inserted), Err(Error::Stale)));
+    assert!(matches!(handle.remove(inserted), Err(Error::Stale)));
     let next = handle
         .insert_source(Timer::from_duration(Duration::MAX), |_, _| {
             TimeoutAction::Drop
         })
         .expect("inserted");
     assert_ne!(next, inserted);
-    assert!(matches!(handle.enable(inserted), Err(Error::Stale)));
     assert!(matches!(handle.remove(inserted), Err(Error::Stale)));
-    handle.disable(next).expect("the new one is its place's");
+    handle.remove(next).expect("the new one is its place's");
+}
+
+/// Verifies: decision 0149 §4, its amendment of 2026-12-23 (a token names
+/// one source for good). Technique: boundary, the last generation of a
+/// place and the one past it. Oracle: specification.
+#[test]
+fn a_token_kept_while_its_place_served_every_generation_names_no_later_source() {
+    let mut event_loop = EventLoop::<u32>::new().expect("a loop");
+    let handle = event_loop.handle();
+    let never = || Timer::from_duration(Duration::MAX);
+    let old = handle
+        .insert_source(never(), |_, _| TimeoutAction::Drop)
+        .expect("inserted");
+    handle.remove(old).expect("removed");
+    // The place serves its other 65,535 generations.
+    for _ in 1..=u16::MAX {
+        let token = handle
+            .insert_source(never(), |_, _| TimeoutAction::Drop)
+            .expect("inserted");
+        assert_ne!(token, old);
+        handle.remove(token).expect("removed");
+    }
+    // One more: not the place of the first again, so the first's token
+    // names nothing.
+    let innocent = handle
+        .insert_source(Timer::from_duration(Duration::ZERO), |_, fired| {
+            *fired += 1;
+            TimeoutAction::Drop
+        })
+        .expect("inserted");
+    assert_ne!(innocent, old);
+    assert!(matches!(handle.remove(old), Err(Error::Stale)));
+    let mut fired = 0;
+    look(&mut event_loop, &mut fired);
+    assert_eq!(fired, 1);
+}
+
+/// Verifies: decision 0149 §4 (read interest alone, level-triggered).
+/// Technique: boundary, one ready descriptor more than one wait takes in
+/// (32). Oracle: specification, epoll(7)'s level triggering: a descriptor
+/// left over is told at the next wait.
+#[test]
+fn more_ready_descriptors_than_one_wait_takes_are_each_told_by_the_next() {
+    let mut event_loop = EventLoop::<Vec<usize>>::new().expect("a loop");
+    let mut writers = Vec::new();
+    for number in 0..33 {
+        let (reader, mut writer) = pipe();
+        writer.write_all(b"x").expect("written");
+        writers.push(writer);
+        event_loop
+            .handle()
+            .insert_source(
+                Generic::<_, Failed>::new(reader),
+                move |(), told: &mut Vec<usize>| {
+                    told.push(number);
+                    Ok(PostAction::Continue)
+                },
+            )
+            .expect("inserted");
+    }
+    let mut told = Vec::new();
+    look(&mut event_loop, &mut told);
+    assert_eq!(told.len(), 32, "{told:?}");
+    look(&mut event_loop, &mut told);
+    let mut each: Vec<usize> = told.clone();
+    each.sort_unstable();
+    each.dedup();
+    assert_eq!(each, (0..33).collect::<Vec<_>>(), "{told:?}");
 }
 
 #[test]
@@ -207,7 +376,7 @@ fn a_removed_source_is_dropped_and_told_nothing_more() {
     writer.write_all(b"x").expect("written");
     let handle = event_loop.handle();
     let token = handle
-        .insert_source(Generic::new(reader), |(), told| {
+        .insert_source(Readable::new(reader), |(), told| {
             *told += 1;
             Ok(PostAction::Continue)
         })
@@ -227,38 +396,18 @@ fn a_removed_source_is_dropped_and_told_nothing_more() {
     assert!(matches!(handle.remove(token), Err(Error::Stale)));
 }
 
-#[test]
-fn a_source_the_kernel_refuses_is_not_inserted() {
-    let event_loop = EventLoop::<()>::new().expect("a loop");
-    let directory = tempfile::tempdir().expect("a directory");
-    let file = File::create(directory.path().join("file")).expect("a file");
-    let refused = event_loop
-        .handle()
-        .insert_source(Generic::new(file), |(), ()| Ok(PostAction::Continue));
-    assert!(matches!(
-        refused,
-        Err(Error::Kernel {
-            call: "epoll_ctl",
-            ..
-        })
-    ));
-    assert_eq!(
-        format!("{:?}", event_loop.handle()),
-        "LoopHandle { sources: 0, .. }"
-    );
-}
-
 /// A timer and a descriptor as one source, the timer registered first.
 struct Timed {
     timer: Timer,
-    file: Generic<File>,
+    file: Readable<File>,
 }
 
 impl EventSource for Timed {
     type Event = ();
     type Ret = ();
+    type Error = Infallible;
 
-    fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
+    fn process_events<F>(&mut self, token: Token, mut callback: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(()),
     {
@@ -293,7 +442,7 @@ fn what_a_refused_source_registered_first_is_never_taken_for_the_next_one_s() {
     let refused = handle.insert_source(
         Timed {
             timer: Timer::from_duration(Duration::ZERO),
-            file: Generic::new(file),
+            file: Readable::new(file),
         },
         |(), told: &mut u32| *told += 1,
     );
@@ -302,7 +451,7 @@ fn what_a_refused_source_registered_first_is_never_taken_for_the_next_one_s() {
     // empty pipe: nothing is ready, and nothing is told.
     let (reader, _writer) = pipe();
     handle
-        .insert_source(Generic::new(reader), |(), told: &mut u32| {
+        .insert_source(Readable::new(reader), |(), told: &mut u32| {
             *told += 10;
             Ok(PostAction::Continue)
         })
@@ -315,13 +464,14 @@ fn what_a_refused_source_registered_first_is_never_taken_for_the_next_one_s() {
 /// A descriptor kept by the test beside a file the kernel refuses: the
 /// descriptor's registration outlives the refused source.
 struct Outlived {
-    kept: Rc<RefCell<Generic<OwnedFd>>>,
-    file: Generic<File>,
+    kept: Rc<RefCell<Readable<OwnedFd>>>,
+    file: Readable<File>,
 }
 
 impl EventSource for Outlived {
     type Event = ();
     type Ret = ();
+    type Error = io::Error;
 
     fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
     where
@@ -358,11 +508,11 @@ fn a_refused_source_s_place_is_taken_by_the_next_one_in_a_new_generation() {
     // first token after the kernel refused its file.
     let (reader, mut writer) = pipe();
     writer.write_all(b"x").expect("written");
-    let kept = Rc::new(RefCell::new(Generic::new(reader)));
+    let kept = Rc::new(RefCell::new(Readable::new(reader)));
     let refused = handle.insert_source(
         Outlived {
             kept: Rc::clone(&kept),
-            file: Generic::new(file),
+            file: Readable::new(file),
         },
         |(), told: &mut u32| *told += 1,
     );
@@ -371,7 +521,7 @@ fn a_refused_source_s_place_is_taken_by_the_next_one_in_a_new_generation() {
     // refused one's, so the kept descriptor's events are no one's.
     let (empty, _empty_writer) = pipe();
     handle
-        .insert_source(Generic::new(empty), |(), told: &mut u32| {
+        .insert_source(Readable::new(empty), |(), told: &mut u32| {
             *told += 10;
             Ok(PostAction::Continue)
         })
@@ -386,8 +536,8 @@ fn a_refused_source_s_place_is_taken_by_the_next_one_in_a_new_generation() {
 /// and a timer: each event handed to both parts, each telling its own by
 /// its token.
 struct Pair {
-    first: Generic<OwnedFd>,
-    second: Generic<OwnedFd>,
+    first: Readable<OwnedFd>,
+    second: Readable<OwnedFd>,
     /// What the first part asks of the loop: where it asks to be
     /// registered again, it pauses itself first.
     first_asks: PostAction,
@@ -398,6 +548,7 @@ struct Pair {
 impl EventSource for Pair {
     type Event = &'static str;
     type Ret = ();
+    type Error = io::Error;
 
     fn process_events<F>(&mut self, token: Token, mut callback: F) -> io::Result<PostAction>
     where
@@ -454,8 +605,8 @@ fn pair(first_asks: PostAction) -> (EventLoop<Vec<&'static str>>, Rc<RefCell<boo
     second_writer.write_all(b"x").expect("written");
     let refuse = Rc::new(RefCell::new(false));
     let source = Pair {
-        first: Generic::new(first),
-        second: Generic::new(second),
+        first: Readable::new(first),
+        second: Readable::new(second),
         first_asks,
         refuse: Rc::clone(&refuse),
     };

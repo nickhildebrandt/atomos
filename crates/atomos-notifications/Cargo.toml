@@ -24,7 +24,8 @@ atomos-dbus = { workspace = true }
 atomos-error = { workspace = true }
 # The program's loop: the bus's descriptor, and SIGTERM and SIGINT read
 # from a signalfd, so that what waits to be written is written before it
-# ends -- the compositor's loop, calloop adopted (decision 0149).
+# ends -- atomos's event loop, held to its own contract (decision 0149 and
+# its amendment of 2026-12-23).
 atomos-event-loop = { workspace = true }
 # The priority of a line the journal is told.
 atomos-journal = { workspace = true }

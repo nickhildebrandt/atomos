@@ -14,6 +14,7 @@
 
 mod common;
 
+use std::convert::Infallible;
 use std::net::{Ipv4Addr, SocketAddr, SocketAddrV4, UdpSocket};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
@@ -26,6 +27,7 @@ use atomos_journal::notify::Supervisor;
 use atomos_reflect::serving::{Protocol, Reflecting, Settings};
 use atomos_reflect::table::{Network, Pair, Port, Ports, Reach, Table, Transport};
 use atomos_syscall::net::{self, AddressFamily, SocketType, sockopt};
+use atomos_syscall_process::Errno;
 use atomos_testkit::listening::candidate;
 use atomos_testkit::timeout::Timeout;
 
@@ -491,8 +493,9 @@ struct Unregistrable;
 impl EventSource for Unregistrable {
     type Event = ();
     type Ret = ();
+    type Error = Infallible;
 
-    fn process_events<F>(&mut self, _: Token, _: F) -> std::io::Result<PostAction>
+    fn process_events<F>(&mut self, _: Token, _: F) -> Result<PostAction, Infallible>
     where
         F: FnMut(Self::Event) -> Self::Ret,
     {
@@ -504,9 +507,10 @@ impl EventSource for Unregistrable {
         _: &mut Poll,
         _: &mut TokenFactory,
     ) -> Result<(), atomos_event_loop::Error> {
-        Err(atomos_event_loop::Error::Source(std::io::Error::other(
-            "refused",
-        )))
+        Err(atomos_event_loop::Error::Kernel {
+            call: "epoll_ctl",
+            errno: Errno::PERM,
+        })
     }
 
     fn reregister(
@@ -549,7 +553,8 @@ fn a_loop_that_cannot_wait_ends_the_reflector_with_a_failure_said() {
     assert!(
         String::from_utf8_lossy(&journal)
             .contains("<3>atomos-reflect: the reflector's loop failed")
-            && String::from_utf8_lossy(&journal).contains("refused"),
+            && String::from_utf8_lossy(&journal)
+                .contains("the kernel refused the event loop's epoll_ctl"),
         "{}",
         String::from_utf8_lossy(&journal)
     );

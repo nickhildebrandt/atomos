@@ -192,7 +192,7 @@ fn run() -> Result<Infallible, Error> {
     let handle = event_loop.handle();
     // The bus's descriptor wakes the loop alone: the messages are read
     // after each turn, those read already with an answer among them.
-    let readable = Generic::new(bus.as_fd().try_clone_to_owned()?);
+    let readable = Generic::<_, Infallible>::new(bus.as_fd().try_clone_to_owned()?);
     handle.insert_source(readable, |(), _| Ok(PostAction::Continue))?;
     handle.insert_source(signals, |signal, stop: &mut Option<Signal>| {
         *stop = Some(signal);
@@ -222,10 +222,10 @@ fn run() -> Result<Infallible, Error> {
     }
     let signal = served?;
     say(Priority::Notice, &format!("stopping, as {signal} asked"));
-    // Ended here, the loop -- and with it the block of the stop signals --
-    // still held: one more that came while it stopped, a second SIGTERM or
-    // Ctrl-C, is read by nobody, rather than delivered as the block is
-    // lifted and ending it by its default action, with another status.
+    // Ended here, the block of the stop signals still held -- the loop's
+    // source of them never lifts it: one more that came while it stopped,
+    // a second SIGTERM or Ctrl-C, is read by nobody, rather than ending it
+    // by its default action, with another status.
     std::process::exit(0)
 }
 

@@ -725,6 +725,7 @@ dependencies = [
  "gtk4",
  "input",
  "libadwaita",
+ "libtest-mimic",
  "proptest",
  "tempfile",
  "thiserror",

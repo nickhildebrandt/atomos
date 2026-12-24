@@ -52,6 +52,7 @@ mod switches;
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, VecDeque};
+use std::convert::Infallible;
 use std::fmt::Debug;
 use std::io;
 use std::os::fd::OwnedFd;
@@ -2702,10 +2703,9 @@ pub fn serve_clients<S: Screen + 'static>(
     let sockets = session.display.backend().poll_fd().try_clone_to_owned()?;
     let room = session.clients.room_waker().try_clone_to_owned()?;
     for ready in [sockets, room] {
-        handle.insert_source(Generic::new(ready), |(), session: &mut Session<S>| {
-            session
-                .dispatch_clients(session.now_us()?)
-                .map_err(io::Error::other)?;
+        let ready = Generic::<_, Error>::new(ready);
+        handle.insert_source(ready, |(), session: &mut Session<S>| {
+            session.dispatch_clients(session.now_us()?)?;
             Ok(PostAction::Continue)
         })?;
     }
@@ -2778,17 +2778,15 @@ pub fn watch_seat<S: Screen + 'static>(
         return Ok(());
     };
     let devices = seat.devices.descriptor()?;
-    handle.insert_source(Generic::new(devices), |(), session: &mut Session<S>| {
-        session
-            .read_devices(session.now_us()?)
-            .map_err(io::Error::other)?;
+    let devices = Generic::<_, Error>::new(devices);
+    handle.insert_source(devices, |(), session: &mut Session<S>| {
+        session.read_devices(session.now_us()?)?;
         Ok(PostAction::Continue)
     })?;
     let bus = seat.logind.borrow().watch()?;
-    handle.insert_source(Generic::new(bus), |(), session: &mut Session<S>| {
-        session
-            .read_logind(session.now_us()?)
-            .map_err(io::Error::other)?;
+    let bus = Generic::<_, Error>::new(bus);
+    handle.insert_source(bus, |(), session: &mut Session<S>| {
+        session.read_logind(session.now_us()?)?;
         Ok(PostAction::Continue)
     })?;
     Ok(())
@@ -2831,10 +2829,13 @@ pub fn turn<S: Screen + 'static>(
     if let Some(process) = session.greeter_unwatched.take() {
         event_loop
             .handle()
-            .insert_source(Generic::new(process), |(), session: &mut Session<S>| {
-                session.reap_greeter();
-                Ok(PostAction::Remove)
-            })
+            .insert_source(
+                Generic::<_, Infallible>::new(process),
+                |(), session: &mut Session<S>| {
+                    session.reap_greeter();
+                    Ok(PostAction::Remove)
+                },
+            )
             .map_err(Error::from)?;
     }
     let now = session.now_us()?;

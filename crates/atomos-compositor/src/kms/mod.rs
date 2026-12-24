@@ -1516,36 +1516,35 @@ impl Screen for Kms {
         handle: &LoopHandle<Session<T>>,
     ) -> Result<(), session::Error> {
         let device = self.card.as_fd().try_clone_to_owned()?;
-        handle.insert_source(Generic::new(device), |(), session: &mut Session<T>| {
-            session.flipped(now_us()?).map_err(io::Error::other)?;
+        let flips = Generic::<_, session::Error>::new(device);
+        handle.insert_source(flips, |(), session: &mut Session<T>| {
+            session.flipped(now_us()?)?;
             Ok(PostAction::Continue)
         })?;
         let uevents = self.uevents.try_clone()?;
         let armed = std::rc::Rc::new(std::cell::Cell::new(false));
         let timers = handle.clone();
         handle.insert_source(
-            Generic::new(uevents),
+            Generic::<_, session::Error>::new(uevents),
             move |(), session: &mut Session<T>| {
                 if !session.read_hot_plugs() || armed.get() {
                     return Ok(PostAction::Continue);
                 }
                 armed.set(true);
                 let disarm = std::rc::Rc::clone(&armed);
-                timers
-                    .insert_source(
-                        Timer::from_duration(COALESCING),
-                        move |_, session: &mut Session<T>| {
-                            disarm.set(false);
-                            if let Err(error) = now_us()
-                                .map_err(session::Error::from)
-                                .and_then(|now| session.hotplugged(now))
-                            {
-                                session.say_failure("the monitors could not be read again", &error);
-                            }
-                            TimeoutAction::Drop
-                        },
-                    )
-                    .map_err(io::Error::other)?;
+                timers.insert_source(
+                    Timer::from_duration(COALESCING),
+                    move |_, session: &mut Session<T>| {
+                        disarm.set(false);
+                        if let Err(error) = now_us()
+                            .map_err(session::Error::from)
+                            .and_then(|now| session.hotplugged(now))
+                        {
+                            session.say_failure("the monitors could not be read again", &error);
+                        }
+                        TimeoutAction::Drop
+                    },
+                )?;
                 Ok(PostAction::Continue)
             },
         )?;
