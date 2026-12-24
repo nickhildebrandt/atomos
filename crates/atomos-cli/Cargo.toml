@@ -181,6 +181,9 @@ atomos-pools = { workspace = true }
 # atomos's own programs, each where its role puts it, from the one
 # table derived from the workspace's manifests (decision 0264).
 atomos-programs = { workspace = true }
+# `atomos ledger`: the project ledger's replica, opened and verified
+# whole (decision 0349).
+atomos-project-ledger = { workspace = true }
 # The provider `atomos test` stands in front of an image that dials one
 # (Q-157).
 atomos-provider-simulator = { workspace = true }
@@ -265,6 +268,9 @@ atomos-frametrace = { workspace = true }
 # which engine of a driver draws: whether the desktop's processes drew on a
 # GPU, in the desktop's memory budgets (measurement 0186).
 atomos-hardware-harness = { workspace = true }
+# The log a test's replica is kept in, and the checkpoints' signer it is
+# made with (decision 0307).
+atomos-ledger = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
@@ -293,6 +299,9 @@ atomos-signer = { workspace = true }
 # The synthetic heavy user project, planned by atomos itself (decision
 # 0279 section 4).
 atomos-synthetic = { workspace = true }
+# The entries a test's replica holds, signed in the one statement form
+# (decision 0349).
+atomos-statement = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,

@@ -104,6 +104,7 @@ generated from the API (M6.19) one mechanical step.
 | `backup` | A machine's backups on its hub | Q-501 |
 | `coverage` | How much of the surface a project declares its own tests reach | decision 0277 §9 |
 | `module` | The modules atomos builds images from, and what each needs | Q-464 (roadmap M3.60) |
+| `ledger` | The project ledger: the project's acts, each verified where it stands | Q-491, decision 0349 (research `project-store.md` §6.14) |
 
 `image`, in the review's noun list for `image write`, is not a noun: decision
 0133 named the medium's noun `installer`, as what is written is no image as
@@ -118,7 +119,7 @@ a unit.
 | --- | --- |
 | abbreviation | `admin` |
 | acronym | `dns`, `json`, `pcr`, `sha256`, `ssh` |
-| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
+| word | `accept`, `acknowledge`, `add`, `administrator`, `admit`, `against`, `another`, `approve`, `at`, `backup`, `because`, `beside`, `bill`, `brake`, `build`, `cache`, `check`, `clean`, `collect`, `commits`, `completion`, `completions`, `confirm`, `coverage`, `create`, `delete`, `desktop`, `directory`, `disk`, `doctor`, `dry`, `escrow`, `expectations`, `external`, `feeds`, `file`, `fingerprint`, `for`, `forget`, `fresh`, `from`, `generate`, `image`, `images`, `ingress`, `init`, `install`, `installer`, `journal`, `keep`, `key`, `keyring`, `keys`, `leave`, `ledger`, `length`, `list`, `lock`, `locked`, `machine`, `mail`, `manual`, `materials`, `memory`, `module`, `new`, `node`, `of`, `once`, `only`, `out`, `output`, `peer`, `people`, `plan`, `planned`, `policy`, `pool`, `pools`, `port`, `previous`, `program`, `project`, `proprietary`, `prune`, `publish`, `recipes`, `record`, `recovery`, `reflect`, `remove`, `rename`, `render`, `renew`, `report`, `restore`, `retire`, `reveal`, `revoke`, `right`, `rights`, `rotate`, `run`, `sandbox`, `scan`, `sector`, `set`, `settings`, `show`, `sign`, `size`, `staff`, `test`, `threats`, `trust`, `unbroken`, `update`, `validate`, `vault`, `verbose`, `verify`, `why`, `write`, `yes`
 
 ## Verbs
 
