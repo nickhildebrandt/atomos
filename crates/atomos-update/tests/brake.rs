@@ -566,11 +566,14 @@ fn extending_another_s_days_is_a_grant_wanting_four_eyes_and_one_s_own_is_counte
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
     let (running, _, _) = three(&machine);
+    // Days extended within what a key is good for, a year at most from the
+    // day it was made (Q-389): an entry good longer reads in no list.
     let extend = |name: &'static str| {
         move |declared: &mut Declared| {
             for each in &mut declared.administrators {
                 if each.name == name {
-                    each.expires = "2030-12-01".parse().expect("a day");
+                    each.created = "2027-01-01".parse().expect("a day");
+                    each.expires = "2027-12-31".parse().expect("a day");
                 }
             }
         }
