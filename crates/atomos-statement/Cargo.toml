@@ -1,0 +1,37 @@
+[package]
+name = "atomos-statement"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one statement form of every atomos ledger (IR-15, decision 0349): canonical bytes under a namespace per kind, the signature list of the update manifest's form, a statement named by its SHA-512, and the one reader and verifier of each"
+
+[package.metadata.atomos]
+domain = "foundation"
+
+[package.metadata.atomos.origin]
+kind = "own"
+
+[dependencies]
+# A statement's name, the SHA-512 of its canonical bytes: the standard's
+# digest for the names of signed records (§4, decision 0074).
+atomos-cryptography = { workspace = true }
+# The signature list, read and checked as every administrator's signature
+# is -- the update manifest's and the brake's approval's form (decisions
+# 0060 and 0067).
+atomos-vault = { workspace = true }
+# A digest written as hexadecimal (decision 0053).
+hex = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# What a test says of an error, whole (§5d rule 39).
+atomos-error = { workspace = true }
+# Its reader held to any input, and its writing to its laws (§7); the afl
+# target is fuzz/targets/read_statement.rs.
+proptest = { workspace = true }
+
+[lints]
+workspace = true
