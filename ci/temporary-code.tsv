@@ -1,0 +1,12 @@
+# Code that stands for a time only, and goes on a day said in advance (the
+# owner's condition of 2026-12-22 for anything temporary: it goes soon and
+# cannot be forgotten; roadmap M0.124, extended to code by the coordinator's
+# ruling of 2026-12-24). Each line: <path> of the code, a tab, `until:
+# <YYYY-MM-DD>`, its last day, no more than 92 days ahead, a tab, `row:
+# M<milestone>.<item>`, the roadmap row whose work removes it, a tab, then
+# what it is and why it stands. The contract stage's
+# check_temporary_exceptions fails every gate that runs it once the day has
+# passed, once the row is built (90 % or more) while the line stands, once
+# the path is gone while its line stands, and for a column misspelt, empty
+# or out of place.
+crates/atomos-ci/src/restructure	until: 2027-01-16	row: M3.251	the move's program, `cargo xtask restructure` (roadmap M3.82, M3.83): kept after the move so that branches begun before it are carried by the same transform (movecarry), and removed fourteen days after the move's window closes on 2027-01-02, with its command in atomos-ci's task, its test in atomos-xtask, and its rows of docs/ci.md and docs/specification/ci.md

@@ -1965,10 +1965,13 @@ rule.
    says each domain's sentence, its role (product, harness or tool,
    Q-597), the domains it reaches and the edges named past them
    (repo-structure §3.1 as refined by the coordinator's 12.7 of
-   2026-12-22). The move into the domain folders (roadmap M3.82) reads its
-   map from these declarations and deletes them, since from then on the
-   path is the domain; a crate made before it declares its place as any
-   other does.
+   2026-12-22). The move into the domain folders (roadmap M3.82),
+   `cargo xtask restructure` ([the CI](docs/ci.md#the-repositorys-move)),
+   reads its map from these declarations and deletes them, since from then
+   on the path is the domain: a member in `crates/<place>/<package>`, its
+   place a row of the table, declares nothing, and one that declares a
+   place there too is a finding. A crate made before the move declares its
+   place as any other does.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
@@ -2006,8 +2009,10 @@ else but under `[dev-dependencies]`; the `deps` stage's manifest check
 fails a table of dependencies out of the order of their names.
 These are the deps stage's rules §5d.1 and §5d.2 (`atomos-conformance`,
 over the files the index holds); its rule §5d.2 domain fails a member that
-declares no place of the domain table, or one that is not the table's, and
-two members the move would give one name. For rule 4, the `deps` stage's graph job
+declares no place of the domain table, or one that is not the table's,
+two members the move would give one name, a member in a folder that is no
+place or named other than its package, and one that both lies in its
+place's folder and declares it. For rule 4, the `deps` stage's graph job
 (`atomos-ci`) parses both manifests and every configuration Cargo reads
 beneath the root, and fails a `[patch]` or
 `[replace]` table there in any spelling TOML allows, a `paths` override
@@ -3359,7 +3364,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   stage 3) once the day has passed, once the row is built (90 % or more)
   while the entry stands, and for a row the roadmap does not hold, a column
   misspelt, empty or out of place, a row said in the prose, or an entry
-  called temporary without the columns (roadmap M0.124);
+  called temporary without the columns (roadmap M0.124) -- and holds code
+  that stands for a time only alike: `ci/temporary-code.tsv`, a line a path
+  with its `until:` and `row:` columns (the move's program, roadmap M3.251),
+  a line whose path is gone failing too;
   `ci/coverage-machines.tsv`, code only a running machine reaches whose
   machines are measured (roadmap M0.101), each with the QEMU tests that
   reach it -- excepted below the release tier, and in it short by no more
