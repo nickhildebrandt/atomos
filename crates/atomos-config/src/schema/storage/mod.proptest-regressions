@@ -4,5 +4,5 @@
 #
 # It is recommended to check this file in to source control so that
 # everyone who runs the test benefits from these saved cases.
-cc 99981af1f92a685ef2edc5fc75e598ec9a182ea4dc7fba05c894ba5bf2aea974 # shrinks to mebibytes = 64, vault = false, disks = 1, mirrored = false
-cc 9c46f2272b11e8dd7ad17c8906703141bda1a458a335dfcaf07893ff52eba618 # shrinks to vault = false, disks = 1, mirrored = false
+cc 99981af1f92a685ef2edc5fc75e598ec9a182ea4dc7fba05c894ba5bf2aea974 # shrinks to mebibytes = 64, vault = false, disks = 1
+cc 9c46f2272b11e8dd7ad17c8906703141bda1a458a335dfcaf07893ff52eba618 # shrinks to vault = false, disks = 1
