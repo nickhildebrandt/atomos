@@ -899,20 +899,22 @@ pub const TESTS_ENDING: &str = ".sealed";
 /// What the test image made from the image `shipped` for the test daemon
 /// `testd` is kept under in [`TESTS`]: the framed digest of its domain, the
 /// code that fits an image for a test ([`crate::deliver::tested`]), and
-/// the two inputs' SHA-256 and whether it stands in for atomos Setup
-/// (`setup`, decision 0258: another image) -- so that a change to that code
-/// is a test image made again, never one of the old code served. An image
-/// whose tests place files is never kept (roadmap M3.151), so no file names
-/// one.
+/// the two inputs' SHA-256 and that of the program standing in for atomos
+/// Setup, where one does (`setup`, decision 0258 as amended 2026-12-23:
+/// another image, and a newer stand-in another again) -- so that a change
+/// to that code is a test image made again, never one of the old code
+/// served. An image whose tests place files is never kept (roadmap
+/// M3.151), so no file names one.
 #[must_use]
-pub fn test_image_name(shipped: &[u8], testd: &[u8], setup: bool) -> String {
+pub fn test_image_name(shipped: &[u8], testd: &[u8], setup: Option<&[u8]>) -> String {
+    let setup = setup.map(sha256);
     let name = named(
         "atomos test image",
         &[
             &crate::epoch::TESTED.to_le_bytes(),
             &sha256(shipped),
             &sha256(testd),
-            &[u8::from(setup)],
+            setup.as_ref().map_or(&[][..], |digest| &digest[..]),
         ],
     );
     format!("{name}{TESTS_ENDING}")

@@ -5,7 +5,7 @@
 //! break, and the breaking run after it.
 
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_config::expectations::traffic;
@@ -60,6 +60,38 @@ fn can_be_tested(display: &str, carried: &Carried, alone: bool) -> Result<(), Er
     Ok(())
 }
 
+/// The stand-in for atomos Setup, where the machine's TPM -- its vault's
+/// way is `way` -- or a neighbour's opens the vault: the program that seals
+/// it at the first start, found as every program of atomos's is (decision
+/// 0258 as amended 2026-12-23). None where no TPM opens one.
+fn stand_in(
+    asked: &Asked<'_>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+) -> Result<Option<Vec<u8>>, Error> {
+    let neighbours = asked.neighbours.iter();
+    sealing(
+        asked.setup,
+        way,
+        neighbours.map(|neighbour| neighbour.carried.vault),
+    )
+}
+
+/// The stand-in -- where `named` says, or beside this program -- where a
+/// test stands in for atomos Setup for a machine it boots
+/// ([`atomos_engine::deliver::stands_in_for_setup`]): the one under test,
+/// whose vault's way is `way`, or a neighbour, whose are `neighbours`. None
+/// where it stands in for none, nothing read.
+fn sealing(
+    named: Option<&PathBuf>,
+    way: Option<atomos_config::schema::vault::Unlock>,
+    mut neighbours: impl Iterator<Item = Option<atomos_config::schema::vault::Unlock>>,
+) -> Result<Option<Vec<u8>>, Error> {
+    use atomos_engine::deliver::stands_in_for_setup;
+    (stands_in_for_setup(way) || neighbours.any(stands_in_for_setup))
+        .then(|| crate::program::shipped_program(named, atomos_programs::TEST_SETUP.name))
+        .transpose()
+}
+
 /// Test the image at `path`, called `display`, with what it `carried`: booted
 /// beside the prober in `run`, every claim asked and summed up, a failure
 /// where one did not hold, and the breaking run after it where it breaks --
@@ -101,6 +133,7 @@ fn asked_and_recorded(
     // The copy of its vault the image opens instead of the operator's, made
     // before anything that takes minutes: its passphrase is asked for.
     let shadow = copied(asked, carried, &display)?;
+    let setup = stand_in(asked, shadow.as_ref().map(|shadow| shadow.way))?;
     let prober = (!carried.wires.is_empty())
         .then(|| prober(&root, asked, &testd, output))
         .transpose()?;
@@ -119,6 +152,7 @@ fn asked_and_recorded(
         root: &root,
         testd: super::fixtures::Daemon::of(&testd, &laid),
         shadow: shadow.as_ref(),
+        setup: setup.as_deref(),
         prober: prober.as_ref(),
         keys: Beside {
             authority: authority.as_deref(),
@@ -392,9 +426,11 @@ fn came_back(
 #[cfg(test)]
 mod tests {
     use std::collections::BTreeMap;
+    use std::path::PathBuf;
 
     use atomos_config::coverage::record::Connection;
     use atomos_config::schema::firewall::Port;
+    use atomos_config::schema::vault::Unlock;
     use atomos_output::Output;
 
     use super::super::connections::Windows;
@@ -462,6 +498,80 @@ mod tests {
             "the prober's claims about itself did not all hold, so what it answered may be wrong \
              too: what it said is in /run/gw/prober.serial.log"
         );
+    }
+
+    /// Verifies: REQ-TPM-19. Technique: partition. Oracle: specification.
+    /// The stand-in for atomos Setup is read where it is named only where a
+    /// TPM opens a vault the test boots -- the machine's own or a
+    /// neighbour's -- and is said missing, by its place, where it is not
+    /// there.
+    #[test]
+    fn the_stand_in_is_read_only_where_a_tpm_opens_a_vault_the_test_boots() {
+        let at = tempfile::Builder::new()
+            .prefix("atomos-test-stand-in-")
+            .tempdir()
+            .expect("a directory of the test's own");
+        let named = at.path().join(atomos_programs::TEST_SETUP.name);
+        let elsewhere = PathBuf::from("/nonexistent/atomos-test-setup");
+        // No TPM opens a vault: nothing read, not even where nothing is.
+        let asking = crate::vault::Asking::new(true);
+        let asked = super::super::Asked {
+            setup: Some(&elsewhere),
+            ..asked_plainly(&asking)
+        };
+        for way in [None, Some(Unlock::Passphrase), Some(Unlock::Hypervisor)] {
+            assert!(
+                super::stand_in(&asked, way)
+                    .expect("nothing asked")
+                    .is_none()
+            );
+        }
+        // The machine's own vault the TPM opens: the program where it is
+        // named, held to be one the machine runs -- this test's own.
+        let program = std::fs::read(std::env::current_exe().expect("this test")).expect("read");
+        std::fs::write(&named, &program).expect("written");
+        let asked = super::super::Asked {
+            setup: Some(&named),
+            ..asked_plainly(&asking)
+        };
+        assert_eq!(
+            super::stand_in(&asked, Some(Unlock::Tpm)).expect("where it is named"),
+            Some(program)
+        );
+        // A neighbour's the TPM opens, and none where it is named: said.
+        std::fs::remove_file(&named).expect("removed");
+        let missing = super::sealing(Some(&named), None, [None, Some(Unlock::Tpm)].into_iter())
+            .expect_err("missing");
+        let said = atomos_error::said(missing.as_ref());
+        assert!(
+            said.starts_with(&format!(
+                "cannot read {} at {}",
+                atomos_programs::TEST_SETUP.name,
+                named.display()
+            )),
+            "{said}"
+        );
+        assert!(
+            super::sealing(
+                Some(&named),
+                None,
+                [None, Some(Unlock::Passphrase)].into_iter()
+            )
+            .expect("nothing asked")
+            .is_none()
+        );
+    }
+
+    /// Nothing left out and nothing left unbroken where the test is asked
+    /// plainly: no claim, and no line handed to either machine.
+    #[test]
+    fn a_test_asked_plainly_leaves_out_nothing_and_breaks_every_claim() {
+        let asking = crate::vault::Asking::new(true);
+        let carried = wired("", "base:hostname\tgw\n", Vec::new());
+        let ((left, left_ids), (unbroken, unbroken_ids)) =
+            super::chosen(&asked_plainly(&asking), &carried, "gw.efi").expect("chosen");
+        assert!(left.is_empty() && unbroken.is_empty());
+        assert_eq!((left_ids.as_str(), unbroken_ids.as_str()), ("", ""));
     }
 
     #[test]

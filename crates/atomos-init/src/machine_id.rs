@@ -189,15 +189,14 @@ enum Kept {
     NoDisk,
 }
 
-/// The ESP the machine started from: its device, and its unique GUID.
+/// The ESP the machine started from: its device.
 pub(crate) struct Booted {
     partition: String,
-    unique: [u8; 16],
 }
 
 /// Put the machine's ID into the new root, under `root`, and say what came of
-/// it: the ESP it is kept on, and the ID, where it was.
-pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
+/// it, and mount the ESP it is kept on for the running machine.
+pub(crate) fn keep(lower: &Path, root: &Path) {
     use atomos_journal::Priority::{Info, Warning};
     let (said, priority, esp) = match kept(lower, root) {
         Ok(Kept::Read { id, booted }) => (
@@ -206,7 +205,7 @@ pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
                 booted.partition
             ),
             Info,
-            Some((booted, id)),
+            Some(booted),
         ),
         Ok(Kept::Made { id, booted }) => (
             format!(
@@ -214,7 +213,7 @@ pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
                 booted.partition
             ),
             Info,
-            Some((booted, id)),
+            Some(booted),
         ),
         Ok(Kept::NoDisk) => (
             "atomos-init: booted from no disk, so the machine ID is made for this boot\n"
@@ -233,28 +232,9 @@ pub(crate) fn keep(lower: &Path, root: &Path) -> Option<(Booted, String)> {
         ),
     };
     crate::say(priority, &said);
-    if let Some((booted, _)) = &esp {
+    if let Some(booted) = &esp {
         for_the_machine(root, &booted.partition);
     }
-    esp
-}
-
-/// The ESPs of the disks the kernel shows but `booted`, the one the machine
-/// started from, as devices: the other ESPs of its boot set, and any other
-/// system's, which [`atomos_init::sealed_key::spread`] tells apart by the
-/// ID each keeps.
-pub(crate) fn other_esps(booted: &Booted) -> Vec<PathBuf> {
-    disks()
-        .into_iter()
-        .flat_map(|disk| {
-            let numbers = entries_on(&disk).map_or_else(Vec::new, |(entries, size)| {
-                esp::other_esps(&entries, size, booted.unique)
-            });
-            numbers
-                .into_iter()
-                .filter_map(move |number| node(&disk, number))
-        })
-        .collect()
 }
 
 /// The ESP at `partition`, the ID kept on it, mounted again under `root` at
@@ -457,7 +437,6 @@ fn kept(lower: &Path, root: &Path) -> Result<Kept, Error> {
     }
     let booted = Booted {
         partition: partition.display().to_string(),
-        unique: wanted,
     };
     Ok(if made {
         Kept::Made { id, booted }

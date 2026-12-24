@@ -10,9 +10,12 @@
 //! a context on the kernel's resource manager ([`Tpm::open`]), a persistent
 //! object's public area read ([`Tpm::persistent`]), a key made under a
 //! parent from a template ([`Tpm::create`]), a key pair loaded and described
-//! ([`Tpm::loaded`]), and a digest signed under a policy the session is
-//! walked through step by step ([`Tpm::sign`]). Which parent, which
-//! attributes, which policy and which moment are `atomos-tpm`'s.
+//! ([`Tpm::loaded`]), a digest signed under a policy the session is
+//! walked through step by step ([`Tpm::sign`]), a secret sealed to a
+//! policy and opened under it ([`Tpm::seal`], [`Tpm::unseal`]), and a
+//! policy's digest as the TPM itself works it out in a trial session
+//! ([`Tpm::trial`]). Which parent, which attributes, which policy and which
+//! moment are `atomos-tpm`'s.
 //!
 //! No type of the binding leaves this module: what goes in and comes out is
 //! bytes as the TPM 2.0 specification marshals them (TPM 2.0 Part 2), the
@@ -31,10 +34,12 @@
 mod context;
 mod object;
 mod policy;
+mod sealed;
 
 pub use context::{Device, Tpm};
 pub use object::{Curve, KeyPair, Kind, ObjectPublic, Template};
-pub use policy::{Authorization, Step};
+pub use policy::{Authorization, Step, Trial};
+pub use sealed::{LARGEST_SECRET, Sealing};
 
 /// The PCR bank atomos reads and binds: the TPM's SHA-256 (decision 0065).
 pub const SHA256_BANK: u16 = 0x000b;

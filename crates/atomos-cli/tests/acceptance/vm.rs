@@ -247,7 +247,7 @@ pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
                     breaking: true,
                     short: false,
                     aired: &[],
-                    setup: false,
+                    setup: None,
                     laid_over: &[],
                 },
             )

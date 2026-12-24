@@ -61,9 +61,10 @@ mod desktop_session;
 // re-keyed too, and refused foreign or revoked (decision 0268).
 #[path = "qemu/certified.rs"]
 mod certified;
-// The vault a machine's TPM opens: staged, sealed in full at the first
-// start, opened by each version pushed after, and shut by another Secure
-// Boot state (decision 0258).
+// The vault a machine's TPM opens: sealed once at the first start by the
+// stand-in for atomos Setup, opened by the keyring at every start after and
+// by each version pushed after, the first start writing nothing, and shut
+// by another Secure Boot state (decision 0258 as amended 2026-12-23).
 #[path = "qemu/vault_sealed.rs"]
 mod vault_sealed;
 
@@ -180,9 +181,9 @@ use acceptance::booted::{
     nothing_failed_to_start, pool_disks, pool_listed, reported, tail, the_system_came_up,
 };
 use acceptance::building::{
-    SIGNED_CONFIGURATION, Starting, after_staging, around, build_for_with_its_compositor,
+    SIGNED_CONFIGURATION, Starting, after_sealing, around, build_for_with_its_compositor,
     build_from, build_the_image, built, built_answering, enrolled_firmware, flagship_bound,
-    flagship_staged, listed_on, output, shipped, signed_as_built, signing_keys, started_from, wire,
+    flagship_sealed, listed_on, output, shipped, signed_as_built, signing_keys, started_from, wire,
 };
 use acceptance::kept::{
     host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
@@ -263,7 +264,7 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
     let description = machine::Machine {
         processor,
         disks: beside_its_own(&disk, &members),
-        credentials: vec![flagship_staged(at)],
+        credentials: vec![flagship_sealed(at)],
         ..described(at)
     };
     let machine = Machine::start(&enrolled_firmware(&at.join("keys"), at), at, &description);
@@ -279,7 +280,7 @@ fn starts_with_every_claim_held(at: &Path, processor: Processor) {
         &["TESTD summary", "Reached target multi-user.target"],
         Timeout::Boot.duration() * 2,
     ));
-    let said = after_staging(&started);
+    let said = after_sealing(&started);
 
     it_handed_over(said);
     the_system_came_up(said);

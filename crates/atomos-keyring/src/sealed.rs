@@ -1,263 +1,294 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The vault's passphrase as the TPM keeps it (decision 0258): what the
-//! unit that opens it before `sysinit.target` left for the keyring, read
-//! once and taken away; and, where the vault opened from the seal atomos
-//! Setup staged, the passphrase left for the unit that seals it again in
-//! full.
+//! The vault's secret as the TPM keeps it (decision 0258 as amended
+//! 2026-12-23): sealed once, at installation, on every ESP of the boot set
+//! (`atomos_tpm::vault`), and opened by the keyring itself -- the keyring's
+//! unit and the early unit each, in its own unit, in the moment before
+//! `sysinit.target` -- through the TPM. No other program opens it, and the
+//! secret crosses no file: it lives in the memory of the process that
+//! opened it, and nowhere else.
 //!
-//! Both files are root's alone, under `/run`, which is memory: the
-//! passphrase never reaches a disk in the clear.
+//! The seal is held first to what atomos seals, by the policy the keyring
+//! works out for this start (`atomos_tpm::vault::check`): a seal that does
+//! not load under this TPM's storage parent, of another kind, other
+//! attributes or another policy -- one planted on an ESP, which nothing
+//! signs -- is refused and said, and the TPM decides the rest.
 
-use std::io::Write as _;
-use std::os::unix::fs::{DirBuilderExt as _, OpenOptionsExt as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use atomos_secret::{Bytes, SecretString};
+use atomos_cryptography::tpm::{Device, Tpm};
+use atomos_secret::SecretString;
+use atomos_tpm::policy::{Moment, PolicyKey, SignedPolicy};
+use atomos_tpm::vault::{self, Lack};
 
-/// Where the unit that opens the passphrase before `sysinit.target` leaves
-/// it: `atomos_config::schema::vault::OPENED`.
-pub const OPENED: &str = "/run/atomos-vault/opened";
+/// Where the running machine keeps the vault's seal, on the ESP it started
+/// from: `atomos_config::schema::vault::SEALED`.
+pub const SEALED: &str = "/efi/EFI/atomos/vault/vault.tpm";
 
-/// Where `atomos-init` says the seal it handed on is the one atomos Setup
-/// staged: `atomos_config::schema::vault::STAGED`.
-pub const STAGED: &str = "/run/atomos-init/vault-staged";
+/// The image's PCR public key, as `atomos-init` hands it to systemd: the
+/// key the seal's policy names for PCR 11 (decision 0065).
+pub const POLICY_KEY: &str = "/run/systemd/tpm2-pcr-public-key.pem";
 
-/// Where the keyring leaves the passphrase to be sealed again in full:
-/// `atomos_config::schema::vault::TO_SEAL`.
-pub const TO_SEAL: &str = "/run/atomos-keyring/seal/passphrase";
+/// The image's signature of PCR 11 as the stub leaves it, which opens what
+/// is sealed to [`POLICY_KEY`] until `sysinit`.
+pub const POLICY_SIGNATURE: &str = "/run/systemd/tpm2-pcr-signature.json";
 
-/// The passphrase the unit that opens it left at `path`, taken away once it
-/// is read: none where it left none -- nothing was handed on to open, or it
-/// did not open.
-///
-/// # Errors
-///
-/// The file is there and cannot be read or taken away, or is no text.
-pub fn opened(path: &Path) -> Result<Option<SecretString>, std::io::Error> {
-    let Some(read) = read(path)? else {
-        return Ok(None);
-    };
-    std::fs::remove_file(path)?;
-    as_text(read.expose_secret()).map(Some)
+/// The largest file read as the image's PCR public key: a PEM of an
+/// RSA-2048 key is about 450 bytes.
+const LARGEST_KEY: u64 = 16 << 10;
+
+/// The vault's passphrase as the TPM opened it, and the places of the boot
+/// set that keep no seal which reads.
+#[derive(Debug)]
+pub struct Opened {
+    /// The passphrase.
+    pub passphrase: SecretString,
+    /// The seal's place it was opened from.
+    pub from: PathBuf,
+    /// The places that keep no seal which reads, each with why: what a
+    /// start says at the warning level, as one of them is the boot set's
+    /// copy no longer kept.
+    pub lacking: Vec<(PathBuf, Lack)>,
 }
 
-/// The passphrase the unit that opens it left at `path`, read and left
-/// there for the keyring: what the early unit (Q-399) opens the early key
-/// with, before the keyring starts. None where it left none.
-///
-/// # Errors
-///
-/// The file is there and cannot be read, or is no text.
-pub fn kept(path: &Path) -> Result<Option<SecretString>, std::io::Error> {
-    read(path)?
-        .map(|read| as_text(read.expose_secret()))
-        .transpose()
+/// Why the TPM opened no passphrase of the vault: each the keyring's state
+/// at this start, said as it stands.
+#[derive(Debug, thiserror::Error)]
+pub enum Unopened {
+    /// No place of the boot set keeps a seal that reads.
+    #[error("no ESP keeps a seal of the vault that reads: {}", said(.0))]
+    NoSeal(Vec<(PathBuf, Lack)>),
+    /// The image's PCR public key or its signature of PCR 11 could not be
+    /// read or is unfit.
+    #[error("the image's {what} at {path} cannot be used: {why}")]
+    Image {
+        /// Which of the two.
+        what: &'static str,
+        /// Where it was read.
+        path: String,
+        /// Why not.
+        why: String,
+    },
+    /// The TPM could not be asked, or this start is not the moment the
+    /// seal opens in -- PCR 12 configured from outside the image.
+    #[error(transparent)]
+    Tpm(#[from] atomos_tpm::Error),
+    /// Each seal found was refused: not atomos's, sealed for another
+    /// Secure Boot state, or refused by the TPM.
+    #[error("each seal of the vault was refused: {}", refused(.0))]
+    Refused(Vec<(PathBuf, atomos_tpm::Error)>),
+    /// The secret the TPM opened is no text, as the passphrase is.
+    #[error("the passphrase the TPM opened is no text")]
+    NotText,
 }
 
-/// How long what the unit that opens leaves may be, in bytes: far more than
-/// the 64 characters of the passphrase it opens.
-const LONGEST: usize = 4096;
-
-/// What is at `path`, read whole into [`Bytes`] -- at most [`LONGEST`]
-/// bytes -- or none where nothing is.
-fn read(path: &Path) -> Result<Option<Bytes>, std::io::Error> {
-    let mut file = match std::fs::File::open(path) {
-        Ok(file) => file,
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    atomos_secret::whole(&mut file, LONGEST).map(Some)
+/// `lacking` said, each place with why.
+fn said(lacking: &[(PathBuf, Lack)]) -> String {
+    lacking
+        .iter()
+        .map(|(place, lack)| format!("{} {lack}", place.display()))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
-/// `read` as the passphrase it holds: one line ending taken away, as the
-/// hypervisor's credential's is -- what seals it writes none (decision
-/// 0258), and a passphrase ends with none either.
-fn as_text(read: &[u8]) -> Result<SecretString, std::io::Error> {
-    let text = std::str::from_utf8(read).map_err(|_| {
-        std::io::Error::new(
-            std::io::ErrorKind::InvalidData,
-            "the passphrase the TPM kept is no text",
-        )
-    })?;
-    let text = text
-        .strip_suffix("\r\n")
-        .or_else(|| text.strip_suffix('\n'))
-        .unwrap_or(text);
-    Ok(SecretString::from(text))
+/// `refusals` said, each place with why.
+fn refused(refusals: &[(PathBuf, atomos_tpm::Error)]) -> String {
+    refusals
+        .iter()
+        .map(|(place, why)| format!("{}: {why}", place.display()))
+        .collect::<Vec<_>>()
+        .join("; ")
 }
 
-/// `passphrase` left at `path` for the unit that seals it again: its
-/// directory made root's alone where it is not there, the file written anew
-/// at `0600`, never through what was there before.
-///
-/// # Errors
-///
-/// What the file system said.
-pub fn left_to_seal(path: &Path, passphrase: &SecretString) -> Result<(), std::io::Error> {
-    if let Some(directory) = path.parent() {
-        match std::fs::DirBuilder::new().mode(0o700).create(directory) {
-            Ok(()) => {}
-            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(error) => return Err(error),
+/// Where the image's parts that open the seal are, and the places of the
+/// boot set its seal is kept at.
+#[derive(Debug, Clone)]
+pub struct Places {
+    /// The image's PCR public key ([`POLICY_KEY`]).
+    pub key: PathBuf,
+    /// The image's signature of PCR 11 ([`POLICY_SIGNATURE`]).
+    pub signature: PathBuf,
+    /// The seal's place on each ESP of the boot set: [`SEALED`], the ESP the
+    /// machine started from, until the boot set's other ESPs are mounted
+    /// too (roadmap M19.31).
+    pub seals: Vec<PathBuf>,
+}
+
+impl Places {
+    /// As the running machine has them.
+    #[must_use]
+    pub fn running() -> Self {
+        Self {
+            key: PathBuf::from(POLICY_KEY),
+            signature: PathBuf::from(POLICY_SIGNATURE),
+            seals: vec![PathBuf::from(SEALED)],
         }
     }
-    match std::fs::remove_file(path) {
-        Ok(()) => {}
-        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
-        Err(error) => return Err(error),
+}
+
+/// The vault's passphrase, opened by the TPM on `device` from the first seal
+/// of `places` that opens, in the moment of this start: PCR 7 as it is,
+/// PCR 12 at noughts, PCR 11 as the image signed it.
+///
+/// # Errors
+///
+/// The [`Unopened`] that stands: no seal, the image's parts unfit, a TPM
+/// that does not answer or a start configured from outside the image, each
+/// seal refused, or a secret that is no text.
+pub fn opened(device: Device, places: &Places) -> Result<Opened, Unopened> {
+    let key = PolicyKey::read(&image_part("PCR public key", &places.key)?).map_err(|why| {
+        Unopened::Image {
+            what: "PCR public key",
+            path: places.key.display().to_string(),
+            why: why.to_string(),
+        }
+    })?;
+    let found = vault::found(&places.seals);
+    if found.sealed.is_empty() {
+        return Err(Unopened::NoSeal(found.lacking));
     }
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .mode(0o600)
-        .open(path)?;
-    file.write_all(passphrase.expose_secret().as_bytes())?;
-    file.sync_all()
+    let mut tpm = Tpm::open(device).map_err(atomos_tpm::Error::from)?;
+    let parent = atomos_tpm::parent::take(&mut tpm)?;
+    let moment = Moment::of(&mut tpm, key)?;
+    let now = tpm.pcrs(&[11]).map_err(atomos_tpm::Error::from)?;
+    let signed = SignedPolicy::read(
+        &image_part("PCR signature", &places.signature)?,
+        moment.key(),
+        now.first(),
+    )
+    .map_err(|why| Unopened::Image {
+        what: "PCR signature",
+        path: places.signature.display().to_string(),
+        why: why.to_string(),
+    })?;
+    let mut refusals = Vec::new();
+    let mut untexted = false;
+    for (place, sealed) in found.sealed {
+        match vault::open(&mut tpm, &parent, &sealed, &moment, &signed) {
+            // One that opens to no text is no passphrase: the next is tried.
+            Ok(secret) => match std::str::from_utf8(secret.expose_secret()) {
+                Ok(text) => {
+                    return Ok(Opened {
+                        passphrase: SecretString::from(text),
+                        from: place,
+                        lacking: found.lacking,
+                    });
+                }
+                Err(_) => untexted = true,
+            },
+            Err(why) => refusals.push((place, why)),
+        }
+    }
+    Err(if refusals.is_empty() && untexted {
+        Unopened::NotText
+    } else {
+        Unopened::Refused(refusals)
+    })
+}
+
+/// The vault's passphrase opened by this machine's TPM from its seal, at
+/// the places the running machine has ([`Places::running`]).
+///
+/// # Errors
+///
+/// As [`opened`].
+pub fn on_this_machine() -> Result<Opened, Unopened> {
+    opened(Device::Kernel, &Places::running())
+}
+
+/// The image's part `what` at `path`, read whole, a bound past which none
+/// is.
+fn image_part(what: &'static str, path: &Path) -> Result<Vec<u8>, Unopened> {
+    use std::io::Read as _;
+    let unfit = |why: String| Unopened::Image {
+        what,
+        path: path.display().to_string(),
+        why,
+    };
+    let file = std::fs::File::open(path).map_err(|why| unfit(atomos_error::said(&why)))?;
+    let mut bytes = Vec::new();
+    file.take(LARGEST_KEY.max(atomos_tpm::policy::LARGEST_SIGNATURE as u64) + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|why| unfit(atomos_error::said(&why)))?;
+    Ok(bytes)
 }
 
 #[cfg(test)]
 mod tests {
-    use std::os::unix::fs::PermissionsExt as _;
+    use std::path::PathBuf;
 
-    use atomos_secret::SecretString;
+    use atomos_tpm::vault::Lack;
 
-    use super::{OPENED, STAGED, TO_SEAL, kept, left_to_seal, opened};
+    use super::{POLICY_KEY, POLICY_SIGNATURE, Places, SEALED, Unopened};
 
+    /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
     #[test]
-    fn its_places_are_the_ones_the_image_s_units_name() {
+    fn its_places_are_the_ones_the_image_lays() {
         use atomos_config::schema::vault;
-        assert_eq!(OPENED, vault::OPENED);
-        assert_eq!(STAGED, vault::STAGED);
-        assert_eq!(TO_SEAL, vault::TO_SEAL);
+        assert_eq!(SEALED, vault::SEALED);
+        let running = Places::running();
+        assert_eq!(running.seals, [PathBuf::from(vault::SEALED)]);
+        assert_eq!(running.key, PathBuf::from(POLICY_KEY));
+        assert_eq!(running.signature, PathBuf::from(POLICY_SIGNATURE));
     }
 
-    fn directory() -> tempfile::TempDir {
-        atomos_testkit::shallow::directory("keyring-sealed").expect("a directory of its own")
-    }
-
+    /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
+    /// On a machine the image did not start -- the one the tests run on --
+    /// the image's PCR public key is not where `atomos-init` hands it, and
+    /// that is said before the ESP or the TPM is read.
     #[test]
-    fn what_the_tpm_opened_is_read_once_and_taken_away() {
-        let at = directory();
-        let path = at.path().join("opened");
-        assert!(opened(&path).expect("none").is_none());
-        std::fs::write(&path, "the passphrase").expect("written");
-        let read = opened(&path).expect("read").expect("there");
-        assert_eq!(read.expose_secret(), "the passphrase");
-        assert!(!path.exists());
-        assert!(opened(&path).expect("none again").is_none());
-        // No text: refused, and taken away all the same.
-        std::fs::write(&path, [0xff, 0xfe]).expect("written");
-        let refused = opened(&path).expect_err("no text");
-        assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(
-            refused.to_string(),
-            "the passphrase the TPM kept is no text"
+    fn on_a_machine_the_image_did_not_start_its_key_is_named_as_missing() {
+        assert!(
+            !std::path::Path::new(POLICY_KEY).exists(),
+            "the image's PCR public key at {POLICY_KEY} on the machine that runs the test"
         );
-        assert!(!path.exists());
-        // A directory in its place: read, and refused by the kernel.
-        std::fs::create_dir(&path).expect("made");
-        assert!(opened(&path).is_err());
-        assert!(kept(&path).is_err());
-    }
-
-    #[test]
-    fn what_cannot_be_opened_or_is_too_long_is_refused_never_read_as_nothing() {
-        let at = directory();
-        // A path through a file: the kernel refuses its opening (ENOTDIR),
-        // which is no "nothing left".
-        let file = at.path().join("file");
-        std::fs::write(&file, "x").expect("written");
-        let through = file.join("opened");
-        assert_eq!(
-            kept(&through).expect_err("refused").kind(),
-            std::io::ErrorKind::NotADirectory
-        );
-        assert!(opened(&through).is_err());
-        // Boundary: the bound read, one byte more refused.
-        let path = at.path().join("opened");
-        std::fs::write(&path, "a".repeat(super::LONGEST)).expect("written");
-        assert_eq!(
-            kept(&path)
-                .expect("read")
-                .expect("there")
-                .expose_secret()
-                .len(),
-            super::LONGEST
-        );
-        std::fs::write(&path, "a".repeat(super::LONGEST + 1)).expect("written");
-        assert_eq!(
-            kept(&path).expect_err("too long").kind(),
-            std::io::ErrorKind::FileTooLarge
-        );
-        assert!(opened(&path).is_err());
-    }
-
-    #[test]
-    fn one_line_ending_after_the_passphrase_is_taken_away_and_no_more() {
-        let at = directory();
-        let path = at.path().join("opened");
-        for (written, read) in [
-            ("hunter2\n", "hunter2"),
-            ("hunter2\r\n", "hunter2"),
-            ("hunter2\n\n", "hunter2\n"),
-            ("hunter2", "hunter2"),
-        ] {
-            std::fs::write(&path, written).expect("written");
-            let kept = kept(&path).expect("read").expect("there");
-            assert_eq!(kept.expose_secret(), read, "{written:?}");
+        match super::on_this_machine() {
+            Err(Unopened::Image { what, path, .. }) => {
+                assert_eq!((what, path.as_str()), ("PCR public key", POLICY_KEY));
+            }
+            other => panic!("{other:?}"),
         }
     }
 
+    /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
+    /// An image's part that opens and cannot be read -- a directory in its
+    /// place -- is named with what it is, where, and why.
     #[test]
-    fn the_early_unit_reads_what_the_tpm_opened_and_leaves_it_for_the_keyring() {
-        let at = directory();
-        let path = at.path().join("opened");
-        assert!(kept(&path).expect("none").is_none());
-        std::fs::write(&path, "the passphrase").expect("written");
-        let read = kept(&path).expect("read").expect("there");
-        assert_eq!(read.expose_secret(), "the passphrase");
-        assert!(path.exists());
-        std::fs::write(&path, [0xff]).expect("written");
-        assert_eq!(
-            kept(&path).expect_err("no text").kind(),
-            std::io::ErrorKind::InvalidData
-        );
+    fn an_image_s_part_that_cannot_be_read_is_named_with_why() {
+        match super::image_part("PCR public key", std::path::Path::new("/")) {
+            Err(Unopened::Image { what, path, why }) => {
+                assert_eq!((what, path.as_str()), ("PCR public key", "/"));
+                assert!(why.contains("os error 21"), "{why}");
+            }
+            other => panic!("{other:?}"),
+        }
     }
 
+    /// Verifies: REQ-TPM-18. Technique: partition. Oracle: specification.
+    /// Each state the keyring is left in names what it found, place by
+    /// place.
     #[test]
-    fn a_passphrase_left_to_seal_is_root_s_alone_and_written_anew() {
-        let at = directory();
-        let path = at.path().join("seal").join("passphrase");
-        left_to_seal(&path, &SecretString::from("first")).expect("left");
-        let mode = |path: &std::path::Path| {
-            std::fs::metadata(path).expect("there").permissions().mode() & 0o777
-        };
-        assert_eq!(mode(&path), 0o600);
-        assert_eq!(mode(path.parent().expect("its directory")), 0o700);
-        // Again, over what was left: written anew, its directory kept.
-        left_to_seal(&path, &SecretString::from("second")).expect("left");
-        assert_eq!(std::fs::read_to_string(&path).expect("read"), "second");
-        // Its directory a file: refused.
-        let blocked = at.path().join("blocked");
-        std::fs::write(&blocked, "a file").expect("written");
-        assert!(left_to_seal(&blocked.join("passphrase"), &SecretString::from("x")).is_err());
-        // The file's place a directory with something in it: refused.
-        let full = at.path().join("full").join("passphrase");
-        std::fs::create_dir_all(full.join("in-the-way")).expect("made");
-        assert!(left_to_seal(&full, &SecretString::from("x")).is_err());
-        // Its directory's own directory not there: refused as it is made,
-        // with nothing made.
-        let nowhere = at.path().join("gone").join("seal").join("passphrase");
+    fn each_state_without_a_passphrase_says_what_it_found() {
+        let lacking = vec![
+            (PathBuf::from("/a"), Lack::Absent),
+            (PathBuf::from("/b"), Lack::Large),
+        ];
         assert_eq!(
-            left_to_seal(&nowhere, &SecretString::from("x"))
-                .expect_err("not made")
-                .kind(),
-            std::io::ErrorKind::NotFound
+            Unopened::NoSeal(lacking).to_string(),
+            "no ESP keeps a seal of the vault that reads: /a it keeps no seal; /b its seal is \
+             larger than 4100 bytes, which no seal is"
         );
-        assert!(!at.path().join("gone").exists());
-        // A path of nothing, which has no directory: refused as it is
-        // written.
-        assert!(left_to_seal(std::path::Path::new(""), &SecretString::from("x")).is_err());
+        assert_eq!(
+            Unopened::Refused(vec![(
+                PathBuf::from("/a"),
+                atomos_tpm::Error::NotTheSeal("planted".to_owned())
+            )])
+            .to_string(),
+            "each seal of the vault was refused: /a: the object is not the vault's seal: planted"
+        );
+        assert_eq!(
+            Unopened::NotText.to_string(),
+            "the passphrase the TPM opened is no text"
+        );
     }
 }

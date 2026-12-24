@@ -106,14 +106,17 @@ pub fn shipped() -> Vec<&'static str> {
 /// pools' checksums (§3, decisions 0040 and 0041), Linux-PAM, which
 /// `atomos-syscall`'s PAM calls name to the linker, and zlib and Zstandard,
 /// which the updater, the feeds' fetcher and the journal's shipper link as
-/// Debian's (decision 0039) rather than compiling copies of their own. No
+/// Debian's (decision 0039) rather than compiling copies of their own, and
+/// the TPM Software Stack, for the keyring that opens a vault the TPM keeps
+/// (decision 0074). No
 /// libdbus: atomos's programs speak D-Bus through `atomos-dbus` and link
 /// none (decision 0150). What a program links is checked against it after
 /// the compile.
-pub const ENVIRONMENT: [&str; 6] = [
+pub const ENVIRONMENT: [&str; 7] = [
     "build-essential",
     "libpam0g-dev",
     "libssl-dev",
+    "libtss2-dev",
     "libzstd-dev",
     "pkgconf",
     "zlib1g-dev",
@@ -182,7 +185,7 @@ pub const STAGES: [(&str, Limit); 8] = [
     ("Read package indexes", Limit::minutes(10)),
     (
         "Lay the build environment: Debian's root, build-essential, libpam0g-dev, libssl-dev, \
-             libzstd-dev, pkgconf, zlib1g-dev",
+             libtss2-dev, libzstd-dev, pkgconf, zlib1g-dev",
         Limit::minutes(40),
     ),
     (

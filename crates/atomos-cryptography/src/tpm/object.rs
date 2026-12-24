@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! Objects: a persistent one's public area, and a signing key made, kept as
-//! its marshalled halves, loaded and described.
+//! its marshalled halves, loaded and described; a sealed data object's are
+//! kept the same way ([`super::sealed`]).
 
 use tss_esapi::attributes::ObjectAttributes;
 use tss_esapi::constants::SessionType;
@@ -210,21 +211,7 @@ impl Tpm {
         });
         self.flushed(SessionHandle::from(session).into());
         let created = created.map_err(|why| refused("TPM2_Create", why))?;
-        let public = PublicBuffer::try_from(created.out_public)
-            .and_then(|buffer| buffer.marshall())
-            .map_err(|why| refused("TPM2_Create", why))?;
-        let private = created.out_private.value();
-        let mut marshalled = Vec::with_capacity(2 + private.len());
-        marshalled.extend_from_slice(
-            &u16::try_from(private.len())
-                .map_err(|_| Error::Unmarshalled("TPM2B_PRIVATE"))?
-                .to_be_bytes(),
-        );
-        marshalled.extend_from_slice(private);
-        Ok(KeyPair {
-            public,
-            wrapped: marshalled,
-        })
+        kept_pair(created.out_public, &created.out_private, "TPM2_Create")
     }
 
     /// `pair` loaded under the persistent `parent` (`TPM2_Load`) and its
@@ -270,6 +257,28 @@ impl Tpm {
         self.flushed(SessionHandle::from(session).into());
         loaded.map_err(|why| refused("TPM2_Load", why))
     }
+}
+
+/// An object the TPM made, as it is kept outside it: `public` marshalled
+/// as a `TPM2B_PUBLIC`, `private` as a `TPM2B_PRIVATE` -- `command`'s
+/// answer.
+pub(super) fn kept_pair(
+    public: Public,
+    private: &Private,
+    command: &'static str,
+) -> Result<KeyPair, Error> {
+    let public = PublicBuffer::try_from(public)
+        .and_then(|buffer| buffer.marshall())
+        .map_err(|why| refused(command, why))?;
+    let private = private.value();
+    let mut wrapped = Vec::with_capacity(2 + private.len());
+    wrapped.extend_from_slice(
+        &u16::try_from(private.len())
+            .map_err(|_| Error::Unmarshalled("TPM2B_PRIVATE"))?
+            .to_be_bytes(),
+    );
+    wrapped.extend_from_slice(private);
+    Ok(KeyPair { public, wrapped })
 }
 
 /// The parameters of an unrestricted ECDSA signing key on `curve`.

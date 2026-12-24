@@ -389,6 +389,7 @@ fn build_and_test(
             &testing::Asked {
                 memory: None,
                 testd,
+                setup: asked.program(atomos_programs::TEST_SETUP.name),
                 recording,
                 declared: testing::Declared::at(place),
                 vault: Some(carried),
@@ -474,6 +475,7 @@ fn tested(
     let asked = testing::Asked {
         memory: *memory,
         testd: programs.program(atomos_programs::TESTD.name),
+        setup: programs.program(atomos_programs::TEST_SETUP.name),
         recording: recording.as_ref(),
         declared: testing::Declared::default(),
         vault: vault.as_deref(),
@@ -1210,8 +1212,9 @@ mod tests {
         // Requirement: `--program` takes the programs of the one table
         // atomos puts beside itself, by name, and refuses any other naming
         // it. Technique: equivalence classes -- a name of no program, a
-        // program of the desktop (no program beside atomos), the test's
-        // daemon for a command that builds what ships, no `=`, no path.
+        // program of the desktop (no program beside atomos), the test
+        // layer's programs for a command that builds what ships, no `=`, no
+        // path.
         // Oracle: each refusal's words.
         use crate::command_line::arguments::{a_program, a_shipped_program};
 
@@ -1227,10 +1230,17 @@ mod tests {
         }
         let why = a_program("atomos-files=/x").expect_err("a desktop program");
         assert!(why.starts_with("atomos-files is no program"), "{why}");
-        assert!(a_program("atomos-testd=/x").is_ok());
-        let why = a_shipped_program("atomos-testd=/x").expect_err("a test's daemon");
-        assert!(why.starts_with("atomos-testd is no program"), "{why}");
-        assert!(!why.contains("atomos-testd,"), "{why}");
+        // The test layer's two programs: taken where a test is, never where
+        // what ships is built.
+        for layer in [
+            atomos_programs::TESTD.name,
+            atomos_programs::TEST_SETUP.name,
+        ] {
+            assert!(a_program(&format!("{layer}=/x")).is_ok(), "{layer}");
+            let why = a_shipped_program(&format!("{layer}=/x")).expect_err("the test layer's");
+            assert!(why.starts_with(&format!("{layer} is no program")), "{why}");
+            assert!(!why.contains(&format!("{layer},")), "{why}");
+        }
         assert!(a_shipped_program("atomos-keyring=/x").is_ok());
         let why = a_program("atomos-keyring").expect_err("no path");
         assert!(
