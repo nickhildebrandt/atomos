@@ -651,9 +651,13 @@ mod tests {
 
     #[test]
     fn a_file_s_times_are_set_to_the_nanosecond() {
+        // A named pipe: the kernel notes an access in its time only when a
+        // read takes bytes out of it, and made by mknodat it is never closed
+        // after writing, the event a reader of written files reads on. A
+        // regular file's times are moved by such a reader (measurement 0096).
         let directory = tempfile::tempdir().expect("a directory");
-        let path = directory.path().join("file");
-        std::fs::write(&path, b"x").expect("written");
+        let path = directory.path().join("pipe");
+        super::mknodat(CWD, &path, FileType::Fifo, Mode::from_raw_mode(0o600), 0).expect("made");
         let times = Timestamps {
             last_access: Timespec {
                 tv_sec: 1_000_000_000,
@@ -665,10 +669,36 @@ mod tests {
             },
         };
         super::utimensat(CWD, &path, &times, AtFlags::SYMLINK_NOFOLLOW).expect("set");
+        // A reader that opens it and finds nothing leaves both times as set.
+        let reader = super::open(
+            &path,
+            OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            Mode::empty(),
+        )
+        .expect("opened");
+        assert_eq!(crate::io::read(&reader, &mut [0; 1]), Ok(0));
         let status = super::stat(&path).expect("asked");
         assert_eq!((status.st_atime, status.st_atime_nsec), (1_000_000_000, 5));
         assert_eq!(
             (status.st_mtime, status.st_mtime_nsec),
+            (1_234_567_890, 123_456_789)
+        );
+        // Not followed, a link's own times are set and its target's kept.
+        let link = directory.path().join("link");
+        std::os::unix::fs::symlink(&path, &link).expect("linked");
+        let later = Timestamps {
+            last_access: times.last_access,
+            last_modification: Timespec {
+                tv_sec: 1_500_000_000,
+                tv_nsec: 7,
+            },
+        };
+        super::utimensat(CWD, &link, &later, AtFlags::SYMLINK_NOFOLLOW).expect("set");
+        let own = super::statat(CWD, &link, AtFlags::SYMLINK_NOFOLLOW).expect("asked");
+        assert_eq!((own.st_mtime, own.st_mtime_nsec), (1_500_000_000, 7));
+        let target = super::stat(&path).expect("asked");
+        assert_eq!(
+            (target.st_mtime, target.st_mtime_nsec),
             (1_234_567_890, 123_456_789)
         );
         assert_eq!(
