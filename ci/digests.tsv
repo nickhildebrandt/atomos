@@ -62,6 +62,10 @@ crates/atomos-openraster/src/container.rs	content	a layer's rendered pixels, kep
 crates/atomos-password-policy/src/blocklist.rs	content	a password in its normal form, whose digest's first 48 bits are its fingerprint in the shipped blocklist
 crates/atomos-pools/src/labels.rs	standard	OpenZFS's label checksum: the block with its own place as the verifier
 crates/atomos-recipe/src/value.rs	content	a source's bytes, one value, held to the SHA-256 its recipe pins it by
+crates/atomos-s3-generator/src/pins.rs	content	a model file's bytes, as its pin names them
+crates/atomos-s3/src/chunked/chain.rs	standard	AWS SigV4's aws-chunked signing: the digests of a chunk's data and of the trailer's lines, in the string to sign it fixes for each
+crates/atomos-s3/src/signature/canonical.rs	standard	AWS SigV4: the canonical request's digest, in the string to sign
+crates/atomos-s3/src/signature/payload.rs	content	a request body's bytes, read in pieces, held to the digest x-amz-content-sha256 names
 crates/atomos-scan/src/fetch/arrival.rs	content	a feed's bytes as they arrive, held to the SHA-256 its metadata names
 crates/atomos-scand/src/found.rs	content	a device's instance name, whose digest is its id where it has no UUID
 crates/atomos-security-documents/src/evidence.rs	content	a security document's own bytes, or the artefact it names, by which a statement is bound to what it is about (decision 0281)

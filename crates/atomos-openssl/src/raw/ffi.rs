@@ -1713,11 +1713,23 @@ unsafe extern "C" {
     pub fn EVP_MD_CTX_new() -> *mut EVP_MD_CTX;
     /// OpenSSL's `EVP_MD_CTX_free`, declared in `<openssl/evp.h>`.
     pub fn EVP_MD_CTX_free(ctx: *mut EVP_MD_CTX);
+    /// OpenSSL's `EVP_DigestInit_ex`, declared in `<openssl/evp.h>`.
+    pub fn EVP_DigestInit_ex(
+        ctx: *mut EVP_MD_CTX,
+        type_: *const EVP_MD,
+        impl_: *mut ENGINE,
+    ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_DigestUpdate`, declared in `<openssl/evp.h>`.
     pub fn EVP_DigestUpdate(
         ctx: *mut EVP_MD_CTX,
         d: *const ::std::os::raw::c_void,
         cnt: usize,
+    ) -> ::std::os::raw::c_int;
+    /// OpenSSL's `EVP_DigestFinal_ex`, declared in `<openssl/evp.h>`.
+    pub fn EVP_DigestFinal_ex(
+        ctx: *mut EVP_MD_CTX,
+        md: *mut ::std::os::raw::c_uchar,
+        s: *mut ::std::os::raw::c_uint,
     ) -> ::std::os::raw::c_int;
     /// OpenSSL's `EVP_Digest`, declared in `<openssl/evp.h>`.
     pub fn EVP_Digest(

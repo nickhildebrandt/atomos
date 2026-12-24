@@ -208,6 +208,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-wayland | yes | yes | yes | yes |
 | atomos-wayland-protocols | yes | yes | no -- what varies is the XML, which the scanner's property tests and fuzz target hold | yes |
 | atomos-wayland-scanner | yes | yes | yes | yes |
+| atomos-s3 | yes | yes | yes | yes |
+| atomos-s3-generator | yes | yes | no -- what varies is AWS's model, which it reads only as pinned, held to its SHA-256 before a byte is read, and the golden tests hold each output of a fixture model whole | no -- reads no input from outside: the one model it reads is pinned by its SHA-256 and checked in, and it runs by cargo xtask alone, never in a build or on a machine |
 | atomos-xml | yes | yes | yes | yes |
 | atomos-xtask | no -- its `main` hands its arguments to `atomos_ci::task`, held by `atomos-ci`'s tests | yes | no -- reads nothing itself; the driver's readers are held by `atomos-ci`'s property tests | no -- reads nothing itself; the driver's parsers have their targets |
 | atomos-yaml | yes | yes | yes | yes |

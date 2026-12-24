@@ -8,9 +8,11 @@
 # the newest release whose changes to the kept files have been read and,
 # where they mattered, taken over -- a tab, the SHA-256 of that version's
 # .crate file as crates.io serves it. ci/adopted/<upstream>.sha256 is the
-# SHA-256 of each upstream file the code follows, at the version followed;
-# the crate's ATTRIBUTION.md names the same files, each with the atomos file
-# that follows it.
+# SHA-256 of each upstream file the code follows, at the version followed --
+# a file of the .crate by its path in it, one of the repository beside the
+# crate by its path from the crate's directory, ../ first, read at the
+# commit the release was packaged from; the crate's ATTRIBUTION.md names the
+# same files, each with the atomos file that follows it.
 # Data: each row records a crate of others' code adopted as atomos's own and
 # the upstream version it follows -- facts ci/adopted.py verifies, not a
 # breach.
@@ -28,3 +30,6 @@ crates/atomos-openssl	foreign-types-shared	0.1.1	0.3.1	aa9a19cbb55df58761df49b23
 crates/atomos-ntp	ntp-proto	1.9.0	1.9.0	f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0	the Network Time Protocol atomos keeps time by: NTPv4's packets, NTS's key exchange and cookies, and the clock's filter, selection and control (decision 0153); two of its rules atomos corrected stand in 1.9.0 still -- an estimate older than another source's left to wait (ntp-proto/src/algorithm/kalman/mod.rs:107-119) and a starting filter's frequency variance of 100 beside its round trip taken as its variance (source.rs:270, :834-835) -- and v2's estimator has neither (statime-algo/src/estimator.rs:522-542, v2.0.0-beta.20261224, read 2026-12-25): never taken back from upstream (decision 0153 item 6)
 crates/atomos-pdf-syntax	hayro-syntax	0.10.0	0.10.0	c55fe29b7de834c2dd0f248c06ac6f2d67e6943ddfecfc409bdba7d58fdc4f9e	PDF's syntax -- objects, cross-reference data, revisions, repair and filters -- the lowest crate atomos's own PDF engine reads through (decision 0254, M22.187)
 crates/atomos-pdf-syntax	hayro-postscript	0.2.0	0.2.0	bc2d80da85f31c3fdc0366431f44cfd645a9da1e242ed1f4a61f213d9765660f	the PostScript lexer of CMaps and Type 4 functions, adopted with the syntax (decision 0254, M22.187)
+crates/atomos-s3	s3s	0.17.0	0.17.0	030a43692a1fd97bbd2c594eeaad8f5c1e452a9d29ad6a3eebce1650937c4a77	the S3 protocol as atomos serves it: SigV4 verified, aws-chunked bodies decoded, headers, addresses and XML bodies read, no input or output (decision 0348, M23.1); main 81dccd0's fixes read and taken in as atomos's own; and s3s's unpublished generator, codegen/ of its repository, which atomos-s3-generator follows, watched through this row
+crates/atomos-s3	s3s-sigv4	0.17.0	0.17.0	330996b9a24804b3df4ad37e62e7817968857d99cf6029c21512b6b64b97f645	SigV4's parsers, canonical request and signing key, under the S3 protocol's verification (decision 0348, M23.1)
+crates/atomos-s3	s3s-rfc2047	0.17.0	0.17.0	918b207c39474baef4774355100e712dfea46020e3289ddd5b4bc6e21927b826	RFC 2047's encoded words in S3's user metadata (decision 0348, M23.1)

@@ -551,11 +551,22 @@ netlink-packet-sock-diag = { version = "0.5.0", default-features = false }
 # A root hash written as the command line names it, to hold the verified
 # root's identifier to the root `atomos-init` reads (`read_verity_identifier`);
 # and a key's fingerprint and a policy written as systemd-measure writes them
-# (`read_tpm_key`), as the workspace takes it.
+# (`read_tpm_key`); and a digest read written back as SigV4 writes it
+# (`read_s3_signature`), as the workspace takes it.
 hex = "0.4.3"
 # The table of which of NetworkManager's secrets are which vault entries
 # (`read_secret_table`, decision 0032).
 atomos-keyring = { path = "../crates/atomos-keyring" }
+# The S3 protocol as atomos serves it (decision 0348): SigV4's parts and a
+# whole request's verification (`read_s3_signature`, `verify_s3_request`),
+# an aws-chunked body (`decode_s3_chunked`), the Range header, entity
+# tags, a request's address, RFC 2047's words and the XML bodies a client
+# sends (`read_s3_range`, `read_s3_etag`, `read_s3_address`,
+# `read_s3_encoded_words`, `read_s3_bodies`).
+atomos-s3 = { path = "../crates/atomos-s3" }
+# A request's head as the S3 verification reads it (`verify_s3_request`),
+# as the workspace takes it.
+http = { version = "1.5.0", default-features = false, features = ["std"] }
 
 # The PDF engine's syntax and the budget it draws on (decision 0254): a
 # file's objects, cross-reference data, object streams and revisions, each
@@ -2069,3 +2080,35 @@ path = "targets/read_composite_signature.rs"
 [[bin]]
 name = "drive_migrations"
 path = "targets/drive_migrations.rs"
+
+[[bin]]
+name = "read_s3_signature"
+path = "targets/read_s3_signature.rs"
+
+[[bin]]
+name = "verify_s3_request"
+path = "targets/verify_s3_request.rs"
+
+[[bin]]
+name = "decode_s3_chunked"
+path = "targets/decode_s3_chunked.rs"
+
+[[bin]]
+name = "read_s3_range"
+path = "targets/read_s3_range.rs"
+
+[[bin]]
+name = "read_s3_etag"
+path = "targets/read_s3_etag.rs"
+
+[[bin]]
+name = "read_s3_address"
+path = "targets/read_s3_address.rs"
+
+[[bin]]
+name = "read_s3_encoded_words"
+path = "targets/read_s3_encoded_words.rs"
+
+[[bin]]
+name = "read_s3_bodies"
+path = "targets/read_s3_bodies.rs"

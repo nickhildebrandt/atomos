@@ -895,6 +895,13 @@ fn reached_by_nobody(host: &str) -> bool {
             // the Secret Service writes into every introspection as D-Bus's
             // own does; a name, never fetched (decision 0242).
             "www.freedesktop.org",
+            // S3's XML namespace, `http://s3.amazonaws.com/doc/2006-03-01/`,
+            // and the group of everyone an access control list grants to,
+            // `http://acs.amazonaws.com/groups/global/AllUsers`: names the
+            // bodies atomos's S3 reads are compared by as text, never
+            // fetched (decision 0348).
+            "s3.amazonaws.com",
+            "acs.amazonaws.com",
         ]
         .contains(&host)
         || Feed::ALL.iter().any(|feed| feed.host() == Some(host))

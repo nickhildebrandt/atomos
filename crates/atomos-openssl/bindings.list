@@ -176,6 +176,8 @@ EVP_CipherUpdate
 EVP_DecodeBlock
 EVP_DecryptInit_ex
 EVP_Digest
+EVP_DigestFinal_ex
+EVP_DigestInit_ex
 EVP_DigestSign
 EVP_DigestSignFinal
 EVP_DigestSignInit

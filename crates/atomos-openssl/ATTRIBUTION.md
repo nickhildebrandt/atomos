@@ -148,8 +148,12 @@ Changed throughout:
   `unwrap`, wherever the function answers a `Result`. Base64's encoder and
   the random fillers work in pieces, so no length is too long for them;
   `memcmp::eq` answers "not equal" for two lengths instead of panicking.
-- **The core trimmed further.** `hash::Hasher` and its states are gone:
-  `hash::hash` is one `EVP_Digest` call, and a certificate's digest is
+- **The core trimmed further.** `hash::Hasher` keeps `new`, `update` and a
+  `finish` that takes the hasher, for `atomos-cryptography`'s protocol
+  checksums -- S3's MD5, SHA-1, SHA-256 and SHA-512 over a body streamed
+  past it (roadmap M23.1); its states, its reset, its `Clone`, its `Write`
+  and the extendable-output calls are gone. `hash::hash` is one
+  `EVP_Digest` call, and a certificate's digest is
   written through `DigestBytes::written`, which bounds the length OpenSSL
   reports. `symm` keeps only `encrypt_aead` and `decrypt_aead` over its
   two ciphers (AES-256-CBC, ChaCha20-Poly1305), which refuse the one with

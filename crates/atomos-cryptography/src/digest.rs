@@ -13,7 +13,11 @@
 //! ([`sha1_fingerprint`]) and as Git's name for an object
 //! ([`git_object_name`]), MD5 as dpkg's `md5sums` lists a file
 //! ([`md5_listed`]). [`Revoking`] names the two digests an OpenPGP
-//! revocation alone is honoured over.
+//! revocation alone is honoured over. [`Checksum`] names the digests a
+//! protocol fixes over the bytes it carries -- S3's `ETag` and `Content-MD5`,
+//! its `x-amz-checksum-*` headers -- each compared with what the peer sent,
+//! none ever a signature's digest, at once or fed piece by piece
+//! ([`Checksummer`]).
 
 use std::io;
 
@@ -232,6 +236,123 @@ pub fn md5_listed(bytes: &[u8]) -> Result<[u8; 16], crate::Refused> {
     Ok(listed)
 }
 
+/// A checksum a protocol fixes over the bytes it carries, compared with
+/// the one the peer sent and never a signature's digest: nothing atomos
+/// trusts is trusted by it, and no key or signature is made over it (the
+/// policy's [`crate::policy::Purpose::ProtocolChecksum`], EX-5). S3 names
+/// each: MD5 is an object's `ETag` and a body's `Content-MD5` (RFC 1864),
+/// SHA-1 and SHA-256 its `x-amz-checksum-sha1` and `x-amz-checksum-sha256`,
+/// and SHA-512 the checksum AWS's model of it adds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Checksum {
+    /// MD5 (RFC 1321).
+    Md5,
+    /// SHA-1 (FIPS 180-4).
+    Sha1,
+    /// SHA-256 (FIPS 180-4).
+    Sha256,
+    /// SHA-512 (FIPS 180-4).
+    Sha512,
+}
+
+impl Checksum {
+    /// Every checksum, in the order of their variants.
+    pub const ALL: [Self; 4] = [Self::Md5, Self::Sha1, Self::Sha256, Self::Sha512];
+
+    /// Its name, as the standard writes it.
+    #[must_use]
+    pub const fn word(self) -> &'static str {
+        match self {
+            Self::Md5 => "MD5",
+            Self::Sha1 => "SHA-1",
+            Self::Sha256 => "SHA-256",
+            Self::Sha512 => "SHA-512",
+        }
+    }
+
+    /// How long its digest is, in bytes.
+    #[must_use]
+    pub const fn length(self) -> usize {
+        match self {
+            Self::Md5 => 16,
+            Self::Sha1 => 20,
+            Self::Sha256 => SHA256,
+            Self::Sha512 => 64,
+        }
+    }
+
+    /// The checksum of `bytes`, at once: of what a protocol bounds and
+    /// holds in memory whole, as S3's `DeleteObjects` body, whose
+    /// `Content-MD5` it requires.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL would not compute it -- MD5, under
+    /// a library whose configuration forbids it.
+    pub fn of(self, bytes: &[u8]) -> Result<Vec<u8>, crate::Refused> {
+        Ok(atomos_openssl::hash::hash(self.message_digest(), bytes)?.to_vec())
+    }
+
+    /// OpenSSL's name for it.
+    fn message_digest(self) -> MessageDigest {
+        match self {
+            Self::Md5 => MessageDigest::md5(),
+            Self::Sha1 => MessageDigest::sha1(),
+            Self::Sha256 => MessageDigest::sha256(),
+            Self::Sha512 => MessageDigest::sha512(),
+        }
+    }
+}
+
+/// A [`Checksum`] fed piece by piece: a body checked as it streams past,
+/// never held whole -- an object's `ETag`, a part's `x-amz-checksum-*`.
+#[derive(Debug)]
+pub struct Checksummer {
+    /// Which checksum it computes.
+    checksum: Checksum,
+    /// OpenSSL's digest, fed so far.
+    hasher: atomos_openssl::hash::Hasher,
+}
+
+impl Checksummer {
+    /// A checksum of nothing yet.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL would not compute it -- MD5, under
+    /// a library whose configuration forbids it.
+    pub fn new(checksum: Checksum) -> Result<Self, crate::Refused> {
+        Ok(Self {
+            checksum,
+            hasher: atomos_openssl::hash::Hasher::new(checksum.message_digest())?,
+        })
+    }
+
+    /// Which checksum it computes.
+    #[must_use]
+    pub fn checksum(&self) -> Checksum {
+        self.checksum
+    }
+
+    /// `bytes` fed in, after what was before.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL refuses them.
+    pub fn update(&mut self, bytes: &[u8]) -> Result<(), crate::Refused> {
+        Ok(self.hasher.update(bytes)?)
+    }
+
+    /// The checksum of everything fed in, [`Checksum::length`] bytes.
+    ///
+    /// # Errors
+    ///
+    /// [`crate::Refused`] where OpenSSL cannot finish it.
+    pub fn finish(self) -> Result<Vec<u8>, crate::Refused> {
+        Ok(self.hasher.finish()?.to_vec())
+    }
+}
+
 impl io::Write for Sha256 {
     /// Every byte taken: a digest is never full.
     fn write(&mut self, bytes: &[u8]) -> io::Result<usize> {
@@ -251,8 +372,8 @@ mod tests {
     use proptest::prelude::{any, prop, prop_assert_eq, prop_assert_ne, proptest};
 
     use super::{
-        Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed, sha1_fingerprint,
-        sha256,
+        Checksum, Checksummer, Framed, Revoking, Sha2, Sha256, framed, git_object_name, md5_listed,
+        sha1_fingerprint, sha256, sha512,
     };
 
     /// FIPS 180-2's examples, B.1 and B.2, and the empty input's.
@@ -397,5 +518,138 @@ mod tests {
             hex::encode(md5_listed(b"abc").expect("MD5")),
             "900150983cd24fb0d6963f7d28e17f72"
         );
+    }
+
+    /// Each checksum's known answers: RFC 1321's suite (A.5) for MD5, and
+    /// FIPS 180-2's examples (B.1, B.2; A.1, A.2 for SHA-1; C.1, C.2 for
+    /// SHA-512) with the empty input's for the SHA family.
+    const CHECKSUMS: [(Checksum, &[u8], &str); 11] = [
+        (Checksum::Md5, b"", "d41d8cd98f00b204e9800998ecf8427e"),
+        (Checksum::Md5, b"abc", "900150983cd24fb0d6963f7d28e17f72"),
+        (
+            Checksum::Md5,
+            b"message digest",
+            "f96b697d7cb7938d525a2f31aaf161d0",
+        ),
+        (
+            Checksum::Md5,
+            b"12345678901234567890123456789012345678901234567890123456789012345678901234567890",
+            "57edf4a22be3c955ac49da2e2107b67a",
+        ),
+        (
+            Checksum::Sha1,
+            b"",
+            "da39a3ee5e6b4b0d3255bfef95601890afd80709",
+        ),
+        (
+            Checksum::Sha1,
+            b"abc",
+            "a9993e364706816aba3e25717850c26c9cd0d89d",
+        ),
+        (
+            Checksum::Sha1,
+            b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+            "84983e441c3bd26ebaae4aa1f95129e5e54670f1",
+        ),
+        (Checksum::Sha256, KNOWN[0].0, KNOWN[0].1),
+        (
+            Checksum::Sha512,
+            b"",
+            "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce\
+             47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e",
+        ),
+        (
+            Checksum::Sha512,
+            b"abc",
+            "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a\
+             2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f",
+        ),
+        (
+            Checksum::Sha512,
+            b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopq\
+              klmnopqrlmnopqrsmnopqrstnopqrstu",
+            "8e959b75dae313da8cf4f72814fc143f8f7779c6eb9f7fa17299aeadb6889018\
+             501d289e4900f7e4331b99dec4b5433ac7d329eeb6dd26545e96e55b874be909",
+        ),
+    ];
+
+    #[test]
+    fn every_checksum_gives_its_known_answers_at_its_length() {
+        // Technique: known answer; oracle: RFC 1321 and FIPS 180-2.
+        for (checksum, input, expected) in CHECKSUMS {
+            let computed = checksum.of(input).expect("computed");
+            assert_eq!(hex::encode(&computed), expected, "{checksum:?}");
+            assert_eq!(computed.len(), checksum.length(), "{checksum:?}");
+            let mut fed = Checksummer::new(checksum).expect("a checksummer");
+            assert_eq!(fed.checksum(), checksum);
+            for piece in input.chunks(3) {
+                fed.update(piece).expect("fed");
+            }
+            assert_eq!(
+                hex::encode(fed.finish().expect("finished")),
+                expected,
+                "{checksum:?}"
+            );
+        }
+        assert!(
+            format!(
+                "{:?}",
+                Checksummer::new(Checksum::Md5).expect("a checksummer")
+            )
+            .starts_with("Checksummer { checksum: Md5")
+        );
+        for checksum in Checksum::ALL {
+            assert!(
+                CHECKSUMS.iter().any(|(known, _, _)| *known == checksum),
+                "{checksum:?} has no known answer"
+            );
+        }
+    }
+
+    #[test]
+    fn each_checksum_is_named_as_the_standard_writes_it() {
+        // Technique: partition, one case a variant; oracle: the standards'
+        // own names, as the policy's rows write them.
+        let words: Vec<&str> = Checksum::ALL.into_iter().map(Checksum::word).collect();
+        assert_eq!(words, ["MD5", "SHA-1", "SHA-256", "SHA-512"]);
+        assert_eq!(
+            hex::encode(Checksum::Md5.of(b"abc").expect("MD5")),
+            hex::encode(md5_listed(b"abc").expect("MD5"))
+        );
+    }
+
+    proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        #[test]
+        fn a_checksum_is_the_digest_of_its_bytes_however_they_were_fed(
+            bytes in prop::collection::vec(any::<u8>(), 0..300),
+            cuts in prop::collection::vec(any::<prop::sample::Index>(), 0..6),
+        ) {
+            // Technique: metamorphic; oracle: one input, one digest -- each
+            // checksum fed in pieces cut anywhere is the checksum of the
+            // bytes at once, and that is the digest the crate's other
+            // one-shot functions give the same bytes.
+            let mut at: Vec<usize> = cuts.iter().map(|cut| cut.index(bytes.len() + 1)).collect();
+            at.push(0);
+            at.push(bytes.len());
+            at.sort_unstable();
+            for checksum in Checksum::ALL {
+                let mut fed = Checksummer::new(checksum).expect("a checksummer");
+                for window in at.windows(2) {
+                    fed.update(&bytes[window[0]..window[1]]).expect("fed");
+                }
+                prop_assert_eq!(fed.finish().expect("finished"), checksum.of(&bytes).expect("at once"));
+            }
+            prop_assert_eq!(Checksum::Sha256.of(&bytes).expect("SHA-256"), sha256(&bytes).to_vec());
+            prop_assert_eq!(Checksum::Sha512.of(&bytes).expect("SHA-512"), sha512(&bytes).to_vec());
+            prop_assert_eq!(
+                Checksum::Sha1.of(&bytes).expect("SHA-1"),
+                sha1_fingerprint(&bytes).to_vec()
+            );
+            prop_assert_eq!(
+                Checksum::Md5.of(&bytes).expect("MD5"),
+                md5_listed(&bytes).expect("MD5").to_vec()
+            );
+        }
     }
 }

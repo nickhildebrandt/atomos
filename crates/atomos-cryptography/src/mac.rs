@@ -62,6 +62,28 @@ impl Key {
         made.map_err(|why| Refused { why: why.into() })
     }
 
+    /// The key whose secret is this key's MAC of `message`: the step of a
+    /// key derived as a chain of MACs, as `SigV4` derives its signing key --
+    /// `HMAC(HMAC(HMAC(HMAC("AWS4" + secret, date), region), service),
+    /// "aws4_request")`. The MAC is written into a wiped box and handed to
+    /// OpenSSL from there: no step of the chain is held anywhere else.
+    ///
+    /// # Errors
+    ///
+    /// [`Refused`], where OpenSSL would not sign, or would not hold the MAC
+    /// as a key.
+    pub fn chained(&self, message: &[u8]) -> Result<Self, Refused> {
+        let made = (|| {
+            let mut signer = Signer::new(policy::MAC.digest.message_digest(), &self.key)?;
+            signer.update(message)?;
+            let mut mac = atomos_secret::bytes(&[0; LENGTH]);
+            let written = signer.sign(mac.expose_secret_mut())?;
+            PKey::hmac(&mac.expose_secret()[..written])
+        })();
+        let key = made.map_err(|why| Refused { why: why.into() })?;
+        Ok(Self { key })
+    }
+
     /// Whether `mac` is the MAC of `message` under this key, compared in
     /// constant time.
     ///
@@ -111,6 +133,44 @@ mod tests {
             assert_eq!(key.verify(message, &forged).ok(), Some(false));
             assert_eq!(key.verify(message, &mac[..LENGTH - 1]).ok(), Some(false));
         }
+    }
+
+    #[test]
+    fn a_chain_of_macs_derives_aws_s_documented_sigv4_signing_key() {
+        // Technique: known answer; oracle: AWS's documentation of SigV4's
+        // signing key ("Examples of how to derive a signing key"): the
+        // secret below, 20120215, us-east-1, iam.
+        let secret = bytes(b"AWS4wJalrXUtnFEMI/K7MDENG+bPxRfiCYEXAMPLEKEY");
+        let signing = Key::new(&secret)
+            .and_then(|key| key.chained(b"20120215"))
+            .and_then(|key| key.chained(b"us-east-1"))
+            .and_then(|key| key.chained(b"iam"))
+            .and_then(|key| key.chained(b"aws4_request"))
+            .expect("derived");
+        // The derived key's secret is the chain's last MAC: a MAC made under
+        // it is the MAC under a key of those bytes.
+        let expected =
+            hex::decode("f4780e2d9f65fa895f9c67b32ce1baf0b0d8a43505a000a1a9e090d414db404d")
+                .expect("hex");
+        let under_expected = Key::new(&bytes(&expected)).expect("a key");
+        assert_eq!(
+            signing.sign(b"a message").expect("signed"),
+            under_expected.sign(b"a message").expect("signed")
+        );
+        // And a step is the MAC of its message under the step before.
+        let first = Key::new(&secret).expect("a key");
+        let step = first.sign(b"20120215").expect("signed");
+        assert_eq!(
+            first
+                .chained(b"20120215")
+                .expect("chained")
+                .sign(b"m")
+                .expect("signed"),
+            Key::new(&bytes(&step))
+                .expect("a key")
+                .sign(b"m")
+                .expect("signed")
+        );
     }
 
     #[test]
