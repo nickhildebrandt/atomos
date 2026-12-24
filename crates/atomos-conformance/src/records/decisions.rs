@@ -321,6 +321,46 @@ fn linked(value: &str) -> BTreeSet<String> {
     numbers
 }
 
+/// The lines of a record's header among its `lines`: the first paragraph
+/// after its title.
+fn header_lines(lines: &[&str]) -> std::ops::Range<usize> {
+    let start = lines
+        .iter()
+        .skip(1)
+        .position(|line| !line.trim().is_empty())
+        .map_or(lines.len(), |offset| offset + 1);
+    let end = lines[start..]
+        .iter()
+        .position(|line| line.trim().is_empty())
+        .map_or(lines.len(), |offset| start + offset);
+    start..end
+}
+
+/// The state a decision `text` says in its header's Status where nothing of
+/// it is in force any more -- superseded whole, absorbed or withdrawn --
+/// by its words; none where it is in force, in whole or in part, or says
+/// no state: a page that names what chose names a record in force (the
+/// register of technology choices, C-TECHNOLOGY-1).
+pub(crate) fn out_of_force(text: &str) -> Option<&'static str> {
+    let lines: Vec<&str> = text.lines().collect();
+    let paragraph = lines[header_lines(&lines)]
+        .iter()
+        .map(|line| line.trim())
+        .collect::<Vec<_>>()
+        .join(" ");
+    fields(&paragraph)
+        .into_iter()
+        .find(|(name, _, _)| *name == "Status")
+        .and_then(|(_, value, _)| State::starting(value))
+        .filter(|state| {
+            matches!(
+                state,
+                State::Superseded | State::Absorbed | State::Withdrawn
+            )
+        })
+        .map(State::word)
+}
+
 /// The record `text` at `path`, decision `number`, read from its title and
 /// its header; what is wrong with them is added to `findings`.
 fn header(path: &str, number: &str, text: &str, findings: &mut Vec<Finding>) -> Record {
@@ -336,15 +376,7 @@ fn header(path: &str, number: &str, text: &str, findings: &mut Vec<Finding>) -> 
             format!("is decision {number}, and its title does not begin # {number}"),
         ));
     }
-    let start = lines
-        .iter()
-        .skip(1)
-        .position(|line| !line.trim().is_empty())
-        .map_or(lines.len(), |offset| offset + 1);
-    let end = lines[start..]
-        .iter()
-        .position(|line| line.trim().is_empty())
-        .map_or(lines.len(), |offset| start + offset);
+    let std::ops::Range { start, end } = header_lines(&lines);
     let paragraph = lines[start..end]
         .iter()
         .map(|line| line.trim())
@@ -683,8 +715,39 @@ fn row(
 
 #[cfg(test)]
 mod tests {
-    use super::{State, cells, check, fields, linked, number_of, read};
+    use super::{State, cells, check, fields, linked, number_of, out_of_force, read};
     use crate::{Finding, Tree};
+
+    /// Verifies: C-TECHNOLOGY-1. Technique: partition of a header's
+    /// states -- each of the seven, and none said. Oracle: specification --
+    /// out of force are the three of which nothing holds: superseded whole,
+    /// absorbed, withdrawn.
+    #[test]
+    fn a_decision_is_out_of_force_superseded_whole_absorbed_or_withdrawn() {
+        let state = |status: &str| {
+            out_of_force(&format!(
+                "# 0007 -- A record\n\n**Date:** 2026-01-01 \u{b7} **Status:** {status}\n\
+                 \u{b7} **Paragraphs:** none\n\nThe body. **Status:** superseded\n"
+            ))
+        };
+        for (status, out) in [
+            ("proposed", None),
+            ("accepted", None),
+            ("amended by [0008](0008-b.md)", None),
+            ("superseded in part by [0008](0008-b.md)", None),
+            ("superseded by [0008](0008-b.md)", Some("superseded")),
+            ("absorbed into [0008](0008-b.md)", Some("absorbed")),
+            ("withdrawn on 2026-01-02", Some("withdrawn")),
+            ("decided", None),
+        ] {
+            assert_eq!(state(status), out, "{status}");
+        }
+        assert_eq!(
+            out_of_force("# 0007 -- A record\n\n**Date:** 2026-01-01\n"),
+            None
+        );
+        assert_eq!(out_of_force(""), None);
+    }
 
     /// Every finding's place and message, for a tree of `files`.
     fn found(files: &[(&str, &str)]) -> Vec<String> {

@@ -43,7 +43,7 @@ pub(crate) fn is_row(text: &str) -> bool {
 }
 
 /// Whether `text` is a question's id: `Q-` and its number.
-pub(super) fn is_question(text: &str) -> bool {
+pub(crate) fn is_question(text: &str) -> bool {
     text.strip_prefix("Q-").is_some_and(digits)
 }
 

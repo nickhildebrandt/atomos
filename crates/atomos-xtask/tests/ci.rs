@@ -157,6 +157,40 @@ const TOOLS: &str = "# kind: data\n# columns:\tkind\tname\tversion\tstages\twhy\
 /// the pin of a repository the contract stage passes.
 const PINNED: &str = "1.99.0";
 
+/// The register of technology choices in `docs/planning/performance.md`
+/// (C-TECHNOLOGY-1): a row for each of its layers, chosen by the fixture's
+/// settled question, looked at on `day`.
+fn register(day: &str) -> String {
+    let mut rows = String::new();
+    for layer in [
+        "Kernel interfaces",
+        "Storage and compression",
+        "TLS and HTTP",
+        "Network",
+        "Journal and logs",
+        "Image format and updates",
+        "Start of the machine",
+        "Build",
+        "Test",
+        "Databases",
+        "Rendering",
+        "Input",
+        "Codecs",
+        "Power",
+    ] {
+        rows.push_str("| ");
+        rows.push_str(layer);
+        rows.push_str(" | the fixture's | Q-1 | another | none | ");
+        rows.push_str(day);
+        rows.push_str(" |\n");
+    }
+    format!(
+        "# Performance\n\n## Technology choices\n\n| Layer | Choice | Chosen by | Alternatives \
+         compared | Open gap, carried by | Looked at |\n| --- | --- | --- | --- | --- | --- |\n\
+         {rows}"
+    )
+}
+
 /// A repository of a test's own, its history and its build directory
 /// beside it, in a directory removed when the test ends.
 struct Fixture {
@@ -209,7 +243,8 @@ impl Fixture {
                 "docs/README.md",
                 "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
                  [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
-                 [the modules](modules/README.md), [the test kinds](test-kinds.md)\n",
+                 [the modules](modules/README.md), [the test kinds](test-kinds.md), \
+                 [performance](planning/performance.md)\n",
             ),
             ("manual/src/SUMMARY.md", "# Summary\n"),
             // The format table, which the formats' rules read (C-FORMATS-1
@@ -249,6 +284,15 @@ impl Fixture {
         )
         .expect("a table");
         fixture.write(atomos_conformance::character_database::TABLE, &table);
+        let said = Run::new("date")
+            .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
+            .output()
+            .expect("date ran");
+        // The register of technology choices, a row for each layer, each
+        // looked at on the day of the run, UTC's: a row a change writes is
+        // looked at within 60 days of it (C-TECHNOLOGY-2).
+        let today = String::from_utf8_lossy(said.stdout.get(..10).expect("a day"));
+        fixture.write("docs/planning/performance.md", &register(&today));
         // A repository first: the deps fixture writes its resolved features
         // with the driver, which asks Git for the repository's root.
         fixture.git(&["init", "-q"]);
@@ -256,10 +300,6 @@ impl Fixture {
         fixture.git(&["add", "."]);
         // A current toolchain snapshot of the fixture's own, which says the
         // stable release is the one `audited` pins.
-        let said = Run::new("date")
-            .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
-            .output()
-            .expect("date ran");
         let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
         std::fs::create_dir_all(&snapshot).expect("made");
         std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");

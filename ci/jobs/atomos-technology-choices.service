@@ -1,0 +1,28 @@
+# SPDX-License-Identifier: Apache-2.0
+# The register of technology choices looked at again (the owner,
+# D-20261224-0545-5), a portable job of the CI (docs/ci.md, "Scheduled
+# jobs"), on the router's VM: each row of docs/planning/performance.md's
+# register last looked at more than 60 days ago is named in the journal,
+# and the unit fails where one is; no gate refuses a row for its age, only
+# for what a change writes (C-TECHNOLOGY-2). Its user's unit, in a
+# checkout of develop of its own (~/atomos-develop/atomos), brought before
+# each run to the newest develop of ~/atomos.bundle, which QA refreshes
+# whenever develop moves and the fuzzing loop follows too; the job reads
+# that commit, never the working tree.
+[Unit]
+Description=Look again at atomos's technology choices (D-20261224-0545-5)
+
+[Service]
+Type=oneshot
+WorkingDirectory=%h/atomos-develop/atomos
+Environment=PATH=%h/.cargo/bin:/usr/local/bin:/usr/bin:/bin
+ExecStartPre=/usr/bin/git -C %h/atomos-develop/atomos pull --ff-only --quiet %h/atomos.bundle develop
+ExecStart=%h/.cargo/bin/cargo xtask schedule run technology-choices
+# A pull or a build that hangs -- the package cache's lock held by the
+# fuzzing loop's builds -- ends the run within two hours, which a build of
+# the xtask after develop moved fits in, and fails it; the timer then
+# starts the next, so a lapse report never goes silent.
+TimeoutStartSec=2h
+# The router's VM fuzzes and mutates at nice 10; a look at one page
+# yields to them.
+Nice=15

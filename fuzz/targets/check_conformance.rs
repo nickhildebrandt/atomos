@@ -17,7 +17,9 @@
 //! table, a module's page, read as CommonMark by the docs rules, and the
 //! bench's scenarios and its list of accepted slowdowns, as §10's rule
 //! reads them, and the documentation's two entries and a page, whose links
-//! are walked (C-DOCS-1); and the same bytes stand as a member's manifest,
+//! are walked (C-DOCS-1), and the register of technology choices, read
+//! as its rule reads it (C-TECHNOLOGY-1) and as its scheduled job does,
+//! each look's day counted; and the same bytes stand as a member's manifest,
 //! its crate root and its `raw` module, so that the rules of decision 0286
 //! read them too: the manifests' keys, a root's attributes, a
 //! precondition's definition and its `SAFETY:` comments. Whoever changes
@@ -37,10 +39,10 @@
 
 use std::collections::BTreeSet;
 
-use atomos_conformance::{RULES, Scope, Tree, check};
+use atomos_conformance::{Day, RULES, Scope, Tree, check, documents};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 40] = [
+const PATHS: [&str; 41] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -81,6 +83,7 @@ const PATHS: [&str; 40] = [
     "docs/fuzzed.md",
     "manual/src/SUMMARY.md",
     "docs/schema/rules.md",
+    "docs/planning/performance.md",
 ];
 
 /// One run: the input as each file of a tree, and every rule asked.
@@ -113,6 +116,19 @@ fn exercise(data: &[u8]) {
             PATHS.contains(&finding.path.as_str()) || absent,
             "{finding}"
         );
+    }
+    // The register's lapses on 2026-12-22 (day 20,809 of the Unix epoch),
+    // or why they could not be counted: each line names the register.
+    match documents::lapsed(&tree, Day::from_unix_days(20_809)) {
+        Ok(lapses) => {
+            for lapsed in lapses {
+                assert!(lapsed.starts_with(documents::REGISTER), "{lapsed}");
+            }
+        }
+        Err(unread) => {
+            let said = atomos_error::said(&unread);
+            assert!(said.starts_with(documents::REGISTER), "{said}");
+        }
     }
 }
 

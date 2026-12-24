@@ -70,6 +70,7 @@ fn proven(base: &Tree, now: &Tree, today: &str) -> Vec<String> {
         tree: now,
         grants: base,
         earlier: &[base],
+        today: day(today),
     };
     held(now, day(today))
         .into_iter()

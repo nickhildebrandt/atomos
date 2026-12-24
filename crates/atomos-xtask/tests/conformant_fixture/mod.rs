@@ -224,7 +224,7 @@ pub(crate) const CONFORMANT: &[(&str, &str)] = &[
         "# The brain\n\n[The questions](QUESTIONS.md), [the roadmap](planning/roadmap.md), \
          [the decisions](decisions/README.md), [the measurements](measurements/README.md), \
          [the modules](modules/README.md), [the warnings](warnings/README.md), \
-         [a warning](warnings/a.md), [the API standard](api/standard.md), \
+         [a warning](warnings/a.md), [performance](planning/performance.md), [the API standard](api/standard.md), \
          [the database's design](database/design.md), [its access](database/access.md), \
          [its review](database/review.md), [the test kinds](test-kinds.md), \
          [the specification](specification/README.md), \

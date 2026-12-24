@@ -12,7 +12,7 @@
 //! each with its line; GitHub's anchor of a heading; a module's source read
 //! for its identifier and its hardening; and the civil day the age of a page
 //! is counted in, which a rule never reads from the clock -- the driver hands
-//! it [`due_again`].
+//! it [`due_again`], and the scheduled job [`lapsed`].
 
 mod catalogue;
 mod comments;
@@ -20,6 +20,7 @@ mod cut;
 mod links;
 mod modules;
 mod standards;
+mod technology;
 
 use std::collections::BTreeSet;
 
@@ -30,6 +31,7 @@ use crate::syntax;
 use crate::{Finding, Rule};
 
 pub use cut::due_again;
+pub use technology::{LOOK_DAYS, REGISTER, Unread, lapsed};
 
 /// §8: every internal link, anchor, reference and reference definition of
 /// every page resolves.
@@ -55,6 +57,15 @@ pub(crate) const MODULE_PAGES: Rule = modules::RULE;
 
 /// §12e: every module page in scope says how it is cut to atomos.
 pub(crate) const CUT_TO_ATOMOS: Rule = cut::RULE;
+
+/// C-TECHNOLOGY-1: the register of technology choices names every layer,
+/// the records that chose each choice, the rows that carry its gaps and the
+/// day it was looked at.
+pub(crate) const TECHNOLOGY: Rule = technology::RULE;
+
+/// C-TECHNOLOGY-2: a row of the register a change writes was looked at
+/// within 60 days of the run.
+pub(crate) const TECHNOLOGY_LOOKED: crate::ChangeRule = technology::LOOKED;
 
 /// A heading of a page: its level, its text as a reader sees it, and where
 /// it starts.

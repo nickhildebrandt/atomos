@@ -411,7 +411,8 @@ pub enum Set {
     /// macros the desktop's rulebook allows.
     Unsafe,
     /// The `docs` stage's: the documentation's structure, the links of the
-    /// code's documentation comments among it.
+    /// code's documentation comments among it, and the register of
+    /// technology choices.
     Docs,
     /// The `deps` stage's: the manifests, the locks and cargo-deny's
     /// configuration, as the index holds them, and the direction between
@@ -556,6 +557,7 @@ pub const RULES: &[Rule] = &[
     documents::DATABASE_STANDARDS,
     documents::MODULE_PAGES,
     documents::CUT_TO_ATOMOS,
+    documents::TECHNOLOGY,
     manifests::DEPENDENCY_RECORDS,
     manifests::CRATE_TABLE,
     direction::RULE,
@@ -917,6 +919,7 @@ mod tests {
                 "C-DATABASE-1",
                 "C-DOCS-3",
                 "C-DOCS-7",
+                "C-TECHNOLOGY-1",
                 "C-DOCS-1",
             ]
         );

@@ -61,6 +61,9 @@ pub struct Change<'a> {
     /// change has cited so far, so that a grant spent by an earlier step,
     /// its citation taken out and written again, is spent still.
     pub earlier: &'a [&'a Tree],
+    /// The day of the run, UTC: what a day the step writes is counted
+    /// against, the same for every step.
+    pub today: Day,
 }
 
 /// A tree of a change, with what it is.
@@ -209,6 +212,7 @@ pub const CHANGE_RULES: &[ChangeRule] = &[
     crate::lists::BASE,
     crate::quarantine::PROOF,
     crate::quarantine::SECURITY,
+    crate::documents::TECHNOLOGY_LOOKED,
 ];
 
 /// What [`check_history`] found, and the introductions it let stand.
@@ -250,6 +254,7 @@ pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
                         step,
                         base: &history.base.tree,
                         earlier: &earlier,
+                        today: history.today,
                     },
                     &mut judged,
                     &mut found,
@@ -263,7 +268,13 @@ pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
     if !history.steps.is_empty() {
         for rule in rules {
             if let Some(compared) = &rule.compared {
-                judge_whole(compared, &history.base, last, &found, &mut judged);
+                judge_whole(
+                    compared,
+                    (&history.base, history.today),
+                    last,
+                    &found,
+                    &mut judged,
+                );
             }
         }
     }
@@ -289,6 +300,8 @@ struct Steps<'a> {
     base: &'a Tree,
     /// Every tree before the step, the base first.
     earlier: &'a [&'a Tree],
+    /// The day of the run, UTC.
+    today: Day,
 }
 
 /// A finding as the steps said it, without the step's name or line: what
@@ -314,6 +327,7 @@ fn judge_step(
         step,
         base,
         earlier,
+        today,
     } = steps;
     let lost =
         |path: &str| before.tree.file(path).is_none() || !(compared.reads)(&before.tree, path);
@@ -369,6 +383,7 @@ fn judge_step(
         tree: &step.tree,
         grants: base,
         earlier,
+        today,
     };
     for finding in (compared.grown)(&change) {
         found.insert((finding.path.clone(), finding.rule, finding.message.clone()));
@@ -382,19 +397,20 @@ fn judge_step(
     }
 }
 
-/// What the change's last tree, `last`, breaks against its base, by
-/// `compared`, as one step, but what a step said already (in
-/// `found`), put into `judged`: a change that goes through a weakened tree
+/// What the change's last tree, `last`, breaks against its base on the day
+/// of the run (`based`), by `compared`, as one step, but what a step said
+/// already (in `found`), put into `judged`: a change that goes through a weakened tree
 /// -- a list broken, emptied or moved by one commit and put back by a
 /// later one -- leaves no more than one commit with the same result could.
 /// A base without what the rule compares is judged by its steps alone.
 fn judge_whole(
     compared: &Compared,
-    base: &Step,
+    based: (&Step, Day),
     last: &Tree,
     found: &BTreeSet<Said>,
     judged: &mut Judged,
 ) {
+    let (base, today) = based;
     if !(compared.present)(&base.tree)
         || base
             .tree
@@ -409,6 +425,7 @@ fn judge_whole(
         tree: last,
         grants: &base.tree,
         earlier: &[&base.tree],
+        today,
     };
     judged.findings.extend(
         (compared.grown)(&change)
