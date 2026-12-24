@@ -23,7 +23,7 @@ fn admitting() -> &'static str {
     static ADMITTING: std::sync::OnceLock<String> = std::sync::OnceLock::new();
     ADMITTING.get_or_init(|| {
         let key = PrivateKey::generate().expect("a key of the test's own");
-        let created = Day::of(std::time::SystemTime::now());
+        let created = Day::today();
         let record = Administrator {
             name: "tester".to_owned(),
             key: key.public().expect("its public half"),

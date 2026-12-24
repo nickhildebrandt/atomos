@@ -28,6 +28,7 @@
 //! its holder's rights.
 
 pub mod admission;
+mod authorisation;
 mod commit;
 mod day;
 pub(crate) mod key;
@@ -37,6 +38,7 @@ pub mod rights;
 mod schemed;
 mod signature;
 
+pub use authorisation::{Admitted, Refusal, signing_administrator};
 pub use commit::Commit;
 pub use day::Day;
 pub use key::{PrivateKey, PublicKey};

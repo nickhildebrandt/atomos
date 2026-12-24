@@ -566,7 +566,10 @@ fn an_approval_is_signed_only_as_read_and_by_a_key_of_the_project_s() {
     );
     assert!(ok, "{said}");
     let (ok, said) = approving(&at, &stranger, &[&hex, because[0], because[1]]);
-    assert!(!ok && said.contains("none the project admits"), "{said}");
+    assert!(
+        !ok && said.contains("is no administrator's the project admits"),
+        "{said}"
+    );
     let other = atomos_vault::administrator::RecoveryKey::generate().expect("a key");
     std::fs::write(
         at.join("other.txt"),
