@@ -710,7 +710,7 @@ mod tests {
         )
         .expect("a project");
         // A machine installed is its disks: a pool on one, each.
-        let pool = "file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        let pool = "file_cache: 50%\npools:\n  - name: data\n    disks: 1\n    \
                     datasets:\n      - name: srv\n        path: /srv\n";
         for (machine, target) in [
             ("laptop", format!("target: installation\n{pool}")),
@@ -1304,8 +1304,8 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path();
         office(at);
-        let sealed = "vault:\n  unlock: tpm\npools:\n  - name: data\n    disks: 1\n    mirrored: \
-                      false\n    encrypted: true\n    datasets:\n      - name: \
+        let sealed = "vault:\n  unlock: tpm\npools:\n  - name: data\n    disks: 1\n    \
+                      encrypted: true\n    datasets:\n      - name: \
                       srv\n        path: /srv\n";
         let written = |config: &str, destination: &Path| {
             refused(command(

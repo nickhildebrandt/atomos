@@ -534,7 +534,7 @@ fn an_installation_nobody_is_there_to_confirm_is_refused_before_its_build_or_its
         ),
         (
             "gw.atomos.yaml",
-            "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    datasets:\n      - \
+            "pools:\n  - name: data\n    disks: 1\n    datasets:\n      - \
              name: srv\n        path: /srv\n",
         ),
         (
