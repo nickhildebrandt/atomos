@@ -34,6 +34,7 @@ members = [
     "crates/atomos-network-pppoe",
     "crates/atomos-provider-simulator",
     "crates/atomos-https",
+    "crates/atomos-http",
     "crates/atomos-qemu",
     "crates/atomos-journal",
     "crates/atomos-mounts",
@@ -262,6 +263,9 @@ gstreamer-pbutils = { version = "0.25.4", features = ["v1_26"] }
 gstreamer-video = { version = "0.25.4", features = ["v1_26"] }
 hex = "0.4.3"
 html5ever = "0.39.0"
+# The reference atomos-http's reader is held to in its tests, never linked
+# by a crate (decision 0336).
+httparse = "1.10.1"
 # Lossless WebP, image-rs's own encoder in safe Rust: the website's pictures
 # at build time, and later the Image Editor's; never in an image.
 image-webp = "0.2.5"
@@ -444,6 +448,7 @@ atomos-accounts = { path = "crates/atomos-accounts", version = "0.1.0" }
 atomos-access = { path = "crates/atomos-access", version = "0.1.0" }
 atomos-graphics = { path = "crates/atomos-graphics", version = "0.1.0" }
 atomos-hardware = { path = "crates/atomos-hardware", version = "0.1.0" }
+atomos-http = { path = "crates/atomos-http", version = "0.1.0" }
 atomos-https = { path = "crates/atomos-https", version = "0.1.0" }
 atomos-image = { path = "crates/atomos-image", version = "0.1.0" }
 atomos-init = { path = "crates/atomos-init", version = "0.1.0" }
