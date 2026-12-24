@@ -36,6 +36,7 @@ use super::building::{
     build_from, enrolled_firmware, its_raw_disk, laying, on_the_road, signing_keys, started_from,
 };
 use super::compositor::{self, CompositorEntry};
+use super::console_lines::{asked_as_said, logins_open};
 use super::desktop_apps::{focused_by_the_person, no_app_runs, opened};
 use super::desktop_memory::{KernelFiles, readout};
 use super::desktop_mode_set::{
@@ -878,18 +879,19 @@ pub(crate) fn the_session_revealed(
     machine: Watched<'_>,
     powered_on: Instant,
 ) -> (Duration, Duration) {
-    let revealed = atomos_testkit::timed::reached(
-        || machine.said().console().to_owned(),
-        SCREEN_REVEALED,
-        Timeout::Boot,
-    )
-    .unwrap_or_else(|unreached| {
-        panic!(
-            "the compositor never revealed the session: {}",
-            atomos_error::said(&*unreached)
-        )
-    });
+    // Waited for as QEMU writes the console (`Watched::until`).
+    let console = plain(&machine.until(&[SCREEN_REVEALED], Timeout::Boot.duration()));
     let shown = powered_on.elapsed();
+    let revealed = console
+        .lines()
+        .filter(|line| line.contains(SCREEN_REVEALED))
+        .find_map(atomos_testkit::timed::kernel_time)
+        .unwrap_or_else(|| {
+            panic!(
+                "the compositor's word that it revealed the session bears no kernel time\n{}",
+                tail(&console)
+            )
+        });
     let said = plain(&machine.said());
     assert!(
         !said.contains(REVEALED_AT_THE_DEADLINE),
@@ -1624,51 +1626,59 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
     port: u16,
     key: &Path,
 ) {
+    // Its compositor killed, and killed again as the service manager says
+    // it started the session anew, until it says it failed to start it.
     let until = Instant::now() + Timeout::Boot.duration();
-    let said = loop {
-        let (_, said) = logged_in(
-            port,
-            key,
-            &format!(
-                "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
-                 [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
-            ),
-        );
-        if said.contains("ActiveState=failed") {
-            break said;
-        }
-        assert!(
-            Instant::now() < until,
-            "the session never failed for good:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-    };
-    // The consoles' unit runs once the session's has failed: read until it
-    // ran, within the bound.
+    let mut said = String::new();
+    let failed = asked_as_said(
+        machine,
+        until,
+        || {
+            said = logged_in(
+                port,
+                key,
+                &format!(
+                    "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+                     [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
+                ),
+            )
+            .1;
+            said.contains("ActiveState=failed").then_some(())
+        },
+        |line| {
+            line.contains("]: Started atomos-desktop.service")
+                || line.contains("]: Failed to start atomos-desktop.service")
+        },
+    );
+    assert!(
+        failed.is_some(),
+        "the session never failed for good:\n{said}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    // The consoles' unit runs once the session's has failed: read again as
+    // the service manager says something of it, until it ran, within the
+    // bound.
     let ran = |said: &str| {
         said.lines().any(|line| {
             line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
                 .is_some_and(|at| at.trim() != "0")
         })
     };
-    let mut said = said;
-    while !ran(&said) {
+    if !ran(&said) {
+        let consoles = asked_as_said(
+            machine,
+            until,
+            || {
+                said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
+                ran(&said).then_some(())
+            },
+            |line| line.contains(" atomos-consoles.service"),
+        );
         assert!(
-            Instant::now() < until,
+            consoles.is_some(),
             "the consoles' unit never ran:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-        said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
     }
     println!("after the session failed for good:\n{said}");
     for line in [
@@ -1886,21 +1896,16 @@ fn changeset(key: &str, value: Setting) -> Vec<u8> {
     entry
 }
 
-/// Waits until `ada` can log in over SSH.
+/// Waits until `ada` can log in over SSH: until the machine lets people
+/// log in ([`logins_open`]), and then she logs in once.
 pub(crate) fn until_logged_in(machine: &Machine, port: u16, key: &Path) {
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, key, "true").0 {
-        assert!(
-            Instant::now() < until,
-            "ada could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    logins_open(machine);
+    let (ran, said) = logged_in(port, key, "true");
+    assert!(
+        ran,
+        "ada could not log in, logins open: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
 }
 
 /// The application identifier of every app of the kit, in the order of the
@@ -2339,7 +2344,7 @@ pub(crate) fn as_ada_until(
         );
         #[expect(
             clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as said_times waits"
+            reason = "debt (ci/pauses.tsv): ada's state asked over ssh every second; the event it should wait on instead: the journal's line of the state, watched on the serial console as Machine::until_said waits"
         )]
         std::thread::sleep(Duration::from_secs(1));
     }

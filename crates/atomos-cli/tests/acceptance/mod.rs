@@ -23,6 +23,7 @@ pub(crate) mod compositor;
 pub(crate) mod concordance;
 pub(crate) mod connection;
 pub(crate) mod console;
+pub(crate) mod console_lines;
 pub(crate) mod crash_points;
 pub(crate) mod desktop;
 pub(crate) mod desktop_apps;

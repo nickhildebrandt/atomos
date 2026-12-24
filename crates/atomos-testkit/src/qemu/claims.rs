@@ -212,6 +212,22 @@ impl Watched<'_> {
         self.machine.until(markers, patience)
     }
 
+    /// Everything the machine has said once `enough` is true of its whole
+    /// lines ([`Machine::try_waiting_for`]): a wait on what it says,
+    /// nothing sent to it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Machine::try_waiting_for`]: [`Unheard`] where the wait ends
+    /// without it.
+    pub fn try_waiting_for(
+        &self,
+        patience: Duration,
+        enough: impl Fn(&Said) -> bool,
+    ) -> Result<Said, Unheard> {
+        self.machine.try_waiting_for(patience, enough)
+    }
+
     /// What its screen shows now ([`Machine::screen`]).
     ///
     /// # Errors
