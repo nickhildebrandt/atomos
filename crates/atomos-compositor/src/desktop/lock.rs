@@ -6,7 +6,9 @@
 //! - **Locking.** A lock is accepted where no other holds the session --
 //!   only the lock client's role sees the global (`atomos_wayland::access`)
 //!   -- and from then on nothing but its lock surfaces is drawn or takes
-//!   input: no window, no popup; every grab is ended.
+//!   input: no window, no popup; every grab is ended, and every question
+//!   of the protected dialog open then is ended; one asked while the
+//!   session is locked shows above it (`prompt`).
 //!   Where a lock surface is missing, the background's solid colour shows.
 //! - **The session's picture gone.** As it locks, the screen is told to
 //!   draw from then on into buffers that never held the session's picture
@@ -43,6 +45,7 @@ use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 
 use super::{Changed, Desktop, Placed};
 use crate::lock_record::Record;
+use crate::questions::Cancel;
 
 /// What the compositor holds of the session lock beyond the protocol's
 /// state.
@@ -129,6 +132,7 @@ impl Desktop {
                 root: surface.wl_surface().clone(),
                 at: surface.output().state().location,
                 clip: None,
+                shadow: false,
                 into: None,
                 opacity: 1.0,
             })
@@ -162,6 +166,11 @@ impl Desktop {
         self.show_overview(false);
         self.lock.engaged = true;
         self.lock.renewal = true;
+        // Every question open as the session locks is ended, the keyboard
+        // going from it to the lock screen and no window between: one
+        // asked while it is locked shows above the lock screen (roadmap
+        // M22.227).
+        self.cancel_prompts(Cancel::Locked);
         self.dismiss_popups();
         self.end_pointer_grabs();
         self.pressed = None;

@@ -25,7 +25,10 @@
 //!   goes by a program's path, its application id, its environment or a
 //!   group its user could write (desktop-quality ST-3, as the owner's
 //!   decision of 2026-12-23 07:20, D-20261223-0720-3, placed the session
-//!   in the person's slice).
+//!   in the person's slice). Or the protected dialog
+//!   ([`ShellRole::Prompt`]), on one end of a socket pair the login daemon
+//!   made for one live question and handed the compositor with the
+//!   question's cookie (roadmap M22.227): no unit is granted its role.
 //! - **[`Access::Sandboxed`]**: a client of a socket made through
 //!   `wp_security_context_v1` (the [`crate::security_context`] module), the
 //!   sandbox's metadata attached. It sees the public globals only, and may
@@ -88,6 +91,9 @@ pub const ROLES: &[(ShellRole, &[Privilege])] = &[
         ShellRole::InputMethod,
         &[Privilege::InputMethod, Privilege::VirtualKeyboard],
     ),
+    // The protected dialog draws two windows and reads its own keys: it
+    // needs no privileged global, and holds none (roadmap M22.227).
+    (ShellRole::Prompt, &[]),
 ];
 
 /// The privileges `role` has, as [`ROLES`] gives them.
@@ -316,6 +322,16 @@ mod tests {
             }
         }
         assert_eq!(privileges(ShellRole::Greeter), []);
+    }
+
+    /// Verifies: R22.34, R18.6. Technique: partition. Oracle: specification.
+    ///
+    /// Class S: the protected dialog is above everything by the
+    /// compositor's own placing, never by a global a client could also be
+    /// given; it holds none.
+    #[test]
+    fn the_prompt_holds_no_privileged_global() {
+        assert_eq!(privileges(ShellRole::Prompt), []);
     }
 
     #[test]

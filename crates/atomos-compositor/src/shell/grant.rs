@@ -50,18 +50,22 @@ use atomos_peer::{Caller, Refusal};
 use atomos_wayland::access::Access;
 use atomos_wayland_protocols::role::ShellRole;
 
+use super::HandedRole;
+
 /// Where the processes' files are read on a machine.
 pub const PROCESSES: &str = "/proc";
 
 /// The component whose unit `placement` is, where it is directly in user
-/// `uid`'s session slice: a total function of the unit's name.
+/// `uid`'s session slice: a total function of the unit's name, and never
+/// the protected dialog's role, which no unit is granted ([`HandedRole`]).
 #[must_use]
-pub fn role_of(placement: &Placement, uid: u32) -> Option<ShellRole> {
+pub fn role_of(placement: &Placement, uid: u32) -> Option<HandedRole> {
     let unit = placement.in_session(uid)?;
     atomos_programs::SHELL_PARTS
         .into_iter()
         .find(|word| session_part(atomos_programs::SHELL.name, word) == unit)
         .and_then(ShellRole::from_word)
+        .and_then(HandedRole::of)
 }
 
 /// The access of the client that connected on `stream`, judged for the
@@ -76,7 +80,7 @@ pub fn access(
 ) -> (Access, Option<(Priority, String)>) {
     match granted(stream, uid, processes) {
         Ok(Some((role, pid))) => (
-            Access::Shell(role),
+            Access::Shell(role.shell_role()),
             Some((
                 Priority::Info,
                 format!(
@@ -111,7 +115,7 @@ fn granted(
     stream: &UnixStream,
     uid: u32,
     processes: &Path,
-) -> Result<Option<(ShellRole, u32)>, Refusal> {
+) -> Result<Option<(HandedRole, u32)>, Refusal> {
     let caller = Caller::of(stream)?;
     if caller.user().uid() != uid {
         return Ok(None);
@@ -144,7 +148,7 @@ mod tests {
     use atomos_wayland::access::Access;
     use atomos_wayland_protocols::role::ShellRole;
 
-    use super::{access, role_of};
+    use super::{HandedRole, access, role_of};
 
     fn placed(slices: &[&str], unit: &str) -> Placement {
         Placement {
@@ -158,9 +162,9 @@ mod tests {
     #[test]
     fn each_component_is_granted_to_its_own_unit_in_the_session_slice_alone() {
         for (word, role) in atomos_programs::SHELL_PARTS.into_iter().zip([
-            ShellRole::Panel,
-            ShellRole::Overview,
-            ShellRole::Switcher,
+            HandedRole::Panel,
+            HandedRole::Overview,
+            HandedRole::Switcher,
         ]) {
             let unit = format!("atomos-shell-{word}.service");
             assert_eq!(role_of(&placed(&SESSION, &unit), 1000), Some(role));
