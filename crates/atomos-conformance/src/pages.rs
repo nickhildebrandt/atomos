@@ -54,6 +54,7 @@ const PLACES: &[&str] = &["docs/", "manual/src/"];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
+    id: ID,
     paragraph: ID,
     holds: "every page under docs/ is reached by links from docs/README.md or \
             manual/src/SUMMARY.md",
@@ -450,7 +451,7 @@ mod tests {
                 ),
             ]
         );
-        assert!(found.iter().all(|finding| finding.rule == RULE.paragraph));
+        assert!(found.iter().all(|finding| finding.rule == RULE.id));
     }
 
     #[test]

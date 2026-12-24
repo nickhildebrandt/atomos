@@ -694,7 +694,7 @@ lie wholly above that factor beyond the least change, the scenario is
 accepted and said, and fails nothing. A line holds for its release before
 alone: once `main` moves, the bench refuses to run until it is taken out --
 nothing is accepted for good, and no base but `main` is compared with. The
-repository's rules hold each line's form (§10, `atomos-conformance`'s
+repository's rules hold each line's form (C-BENCH-1, §10, `atomos-conformance`'s
 `accepted`, in the lint stage's `lint/rules`), with the reading the bench
 shares.
 

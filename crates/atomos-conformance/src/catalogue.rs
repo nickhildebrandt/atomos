@@ -51,8 +51,8 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§13";
+/// The rule's id (decision 0279).
+const ID: &str = "C-BEHAVIOUR-1";
 
 /// The table of facts.
 const TABLE: &str = "crates/atomos-config/data/program-behaviour.tab";
@@ -160,7 +160,8 @@ type Key<'a> = (&'a str, &'a str, &'a str);
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§13",
     holds: "the program behaviour catalogue is of the lock's archive state and of its \
             generator's measurement, and its controls are held to its attempts both ways",
     // Positive (decision 0279): the catalogue matched to the lock and to its
@@ -179,7 +180,7 @@ fn finding(path: &str, line: usize, message: String) -> Finding {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -1083,7 +1084,7 @@ mod tests {
             said("a table of another archive state than the lock's"),
             [format!(
                 "{TABLE}:1:0: is of the archive state ffff, and {LOCK} pins aaaa: generate it again \
-                 on a build VM after the lock's raise (docs/build/program-behaviour.md) (§13)"
+                 on a build VM after the lock's raise (docs/build/program-behaviour.md) (C-BEHAVIOUR-1, §13)"
             )]
         );
         assert_eq!(
@@ -1091,7 +1092,7 @@ mod tests {
             [format!(
                 "{TABLE}:4:0: names {LOCK}'s archive state in other lines than the lock's from \
                  here: generate it again on a build VM after the lock's raise \
-                 (docs/build/program-behaviour.md) (§13)"
+                 (docs/build/program-behaviour.md) (C-BEHAVIOUR-1, §13)"
             )]
         );
     }
@@ -1109,28 +1110,28 @@ mod tests {
             [format!(
                 "{TABLE}:7:0: chrony chrony.service attempted what takes control:clock, and {CONTROLS} \
                  has no row for it: after review, write `chrony chrony.service clock observed`, \
-                 tab-separated (§13)"
+                 tab-separated (C-BEHAVIOUR-1, §13)"
             )]
         );
         assert_eq!(
             said("a control row said observed whose attempt the table does not hold"),
             [format!(
                 "{CONTROLS}:2:0: says chrony chrony.service takes control:clock as observed, and the \
-                 table holds no such attempt (§13)"
+                 table holds no such attempt (C-BEHAVIOUR-1, §13)"
             )]
         );
         assert_eq!(
             said("a control row said unobservable whose attempt the table holds"),
             [format!(
                 "{CONTROLS}:1:0: says chrony chrony.service takes control:clock unobservably, and the \
-                 table holds its attempt: say `observed` (§13)"
+                 table holds its attempt: say `observed` (C-BEHAVIOUR-1, §13)"
             )]
         );
         assert_eq!(
             said("a control row of a program the table does not hold"),
             [format!(
                 "{CONTROLS}:2:0: names chrony chronyd.service, of which the table holds no row: a \
-                 name mistyped, or a program no longer selected (§13)"
+                 name mistyped, or a program no longer selected (C-BEHAVIOUR-1, §13)"
             )]
         );
     }
@@ -1150,7 +1151,7 @@ mod tests {
             [format!(
                 "{TABLE}:5:0: 2 run(s) from here are of another measurement than the 1 \
                  {GENERATOR} measures, the first, r9, of 0: their rows are measured again by a \
-                 generation on a build VM (docs/build/program-behaviour.md) (§13)"
+                 generation on a build VM (docs/build/program-behaviour.md) (C-BEHAVIOUR-1, §13)"
             )]
         );
         for name in [
@@ -1161,14 +1162,16 @@ mod tests {
                 said(name),
                 [format!(
                     "{GENERATOR}:0:0: says no `MEASUREMENT = <n>` line, its digits, of which the \
-                     table's runs are: the generator beside the table says what it measures (§13)"
+                     table's runs are: the generator beside the table says what it measures (C-BEHAVIOUR-1, §13)"
                 )],
                 "{name}"
             );
         }
         assert_eq!(
             said("a table with no generator beside it"),
-            [format!("{TABLE}:0:0: has no {GENERATOR} beside it (§13)")]
+            [format!(
+                "{TABLE}:0:0: has no {GENERATOR} beside it (C-BEHAVIOUR-1, §13)"
+            )]
         );
     }
 
@@ -1210,7 +1213,10 @@ mod tests {
         ] {
             let said = match expected {
                 Ok(text) => (Some(text.to_owned()), Vec::new()),
-                Err(why) => (None, vec![format!("{TABLE}:7:0: {why} (§13)")]),
+                Err(why) => (
+                    None,
+                    vec![format!("{TABLE}:7:0: {why} (C-BEHAVIOUR-1, §13)")],
+                ),
             };
             assert_eq!(read(field), said, "{field:?}");
         }
@@ -1251,46 +1257,48 @@ mod tests {
         // of the run's id alone -- are none.
         assert!(said(stray).contains(&format!(
             "{TABLE}:14:0: 2 row(s) from here name the run r9, which no run line of the table \
-             names (§13)"
+             names (C-BEHAVIOUR-1, §13)"
         )));
         let malformed = "a run line has 7 fields: run, id, date, archive state, settle seconds, \
-                         measurement, generator (§13)";
+                         measurement, generator (C-BEHAVIOUR-1, §13)";
         for line in [7, 8, 9, 10] {
             assert!(said(stray).contains(&format!("{TABLE}:{line}:0: {malformed}")));
         }
         // An id named twice is said at its second line, whichever of the
         // two is malformed; the gone run at its own.
         for (line, id) in [(5, "r1"), (11, "r5")] {
-            assert!(
-                said(stray).contains(&format!("{TABLE}:{line}:0: names the run {id} twice (§13)"))
-            );
+            assert!(said(stray).contains(&format!(
+                "{TABLE}:{line}:0: names the run {id} twice (C-BEHAVIOUR-1, §13)"
+            )));
         }
         assert!(said(stray).contains(&format!(
-            "{TABLE}:6:0: the run r0 measured no row and is not of the table's archive state (§13)"
+            "{TABLE}:6:0: the run r0 measured no row and is not of the table's archive state (C-BEHAVIOUR-1, §13)"
         )));
         assert_eq!(
             said("attempts of a kind the rule does not know"),
             [format!(
                 "{TABLE}:6:0: 2 attempt(s) from here of the kind `mapper`, which the rule does not \
                  know: name the control it takes in atomos-conformance's catalogue rule, or that \
-                 it takes none (§13)"
+                 it takes none (C-BEHAVIOUR-1, §13)"
             )]
         );
         assert_eq!(
             said("a table without its columns line"),
             [format!(
                 "{TABLE}:0:0: has no columns line, `# package\tversion\tprogram\tfact\tvalue\trun`, \
-                 between its header and its rows (§13)"
+                 between its header and its rows (C-BEHAVIOUR-1, §13)"
             )]
         );
         assert_eq!(
             said("fields of a run line and of rows that no generator writes"),
             [
-                format!("{TABLE}:10:0: a field holds escapes that make no UTF-8 (§13)"),
-                format!("{TABLE}:5:0: {ESCAPES} (§13)"),
-                format!("{TABLE}:8:0: {ESCAPES} (§13)"),
                 format!(
-                    "{TABLE}:9:0: a field holds a raw byte 0xc3 where the table escapes it (§13)"
+                    "{TABLE}:10:0: a field holds escapes that make no UTF-8 (C-BEHAVIOUR-1, §13)"
+                ),
+                format!("{TABLE}:5:0: {ESCAPES} (C-BEHAVIOUR-1, §13)"),
+                format!("{TABLE}:8:0: {ESCAPES} (C-BEHAVIOUR-1, §13)"),
+                format!(
+                    "{TABLE}:9:0: a field holds a raw byte 0xc3 where the table escapes it (C-BEHAVIOUR-1, §13)"
                 ),
             ]
         );
@@ -1304,8 +1312,8 @@ mod tests {
                 .map(ToString::to_string)
                 .collect::<Vec<_>>(),
             [
-                format!("{TABLE}:0:0: is no UTF-8 text (§13)"),
-                format!("{LOCK}:0:0: is no UTF-8 text (§13)"),
+                format!("{TABLE}:0:0: is no UTF-8 text (C-BEHAVIOUR-1, §13)"),
+                format!("{LOCK}:0:0: is no UTF-8 text (C-BEHAVIOUR-1, §13)"),
             ]
         );
     }

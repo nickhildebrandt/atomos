@@ -26,8 +26,8 @@ use crate::syntax::{place, unraw};
 use crate::test_code::TestCode;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 16";
+/// The rule's id (decision 0279).
+const ID: &str = "C-ERROR-3";
 
 /// The crates.
 const PLACES: &[&str] = &["crates/"];
@@ -37,7 +37,8 @@ const ERROR: &str = "Error";
 
 /// §5d rule 16.
 pub(crate) const NAMES: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 16",
     holds: "outside the tests, no type of a crate's src/ is named ...Error but Error itself",
     // Positive (decision 0279): every type's name, read from the syntax
     // tree, against the rule's form of it.
@@ -117,7 +118,7 @@ pub(crate) const NAMES: Rule = Rule {
 /// Every type of the crates' product named `...Error`.
 fn check(tree: &Tree) -> Vec<Finding> {
     let code = TestCode::of(tree);
-    judged(tree, PLACES, sources(tree, &code), PARAGRAPH, |_, file| {
+    judged(tree, PLACES, sources(tree, &code), ID, |_, file| {
         Declared::of(file)
             .types
             .into_iter()
@@ -179,7 +180,7 @@ mod tests {
             [
                 "crates/atomos-config/src/lib.rs:3:12: names a type ConfigError: name the \
                  module's main error Error, and one beside it for its condition -- Unresolved, \
-                 Malformed -- never with an Error suffix (\u{a7}5d rule 16)"
+                 Malformed -- never with an Error suffix (C-ERROR-3, \u{a7}5d rule 16)"
             ]
         );
         let places: Vec<String> = said(1)

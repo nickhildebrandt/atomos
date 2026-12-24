@@ -50,8 +50,8 @@ use syn::visit::{self, Visit};
 use crate::syntax::{self, is_punct, is_rust, within_crate};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 34";
+/// The id of the rule (decision 0279).
+const ID: &str = "C-TESTCODE-5";
 
 /// The crates and the fuzz targets: every Rust file a property test may be
 /// in.
@@ -482,7 +482,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         if !named(b"prop") && !named(b"Strategy") {
             continue;
         }
-        let file = match syntax::read(path, bytes, PARAGRAPH) {
+        let file = match syntax::read(path, bytes, ID) {
             Ok(file) => file,
             Err(unread) => {
                 findings.push(unread);
@@ -511,7 +511,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line,
                     column,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message,
                 }),
         );
@@ -521,7 +521,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 34",
     holds: "a property test draws a float from a range by atomos_testkit::floats::within, never \
             by proptest's sampler of a range of floats",
     // A construction (decision 0279): the testkit's strategy is the one way,

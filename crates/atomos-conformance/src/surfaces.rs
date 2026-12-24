@@ -57,7 +57,7 @@ use crate::unsafety::links;
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rule 11";
+const ID: &str = "C-SURFACE-1";
 
 /// What the rule reads: the crates.
 const PLACES: &[&str] = &["crates/"];
@@ -67,7 +67,8 @@ const STANDARD: [&str; 3] = ["std", "core", "alloc"];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 11",
     holds: "a crate re-exports no item that is public by its own module's path too, no other \
             workspace crate's item, and a foreign one only at its root, under a comment saying why",
     // Measurement 0182 classes this a rule scan, with no construction:
@@ -457,7 +458,7 @@ fn walk(
                             path: source.file.to_owned(),
                             line,
                             column,
-                            rule: PARAGRAPH,
+                            rule: ID,
                             message,
                         }
                     };
@@ -532,7 +533,7 @@ fn walked(
     directory: &str,
     findings: &mut Vec<Finding>,
 ) {
-    match read(file, bytes, PARAGRAPH) {
+    match read(file, bytes, ID) {
         Ok(syntax) => {
             let text = String::from_utf8_lossy(bytes);
             let source = Source {
@@ -646,7 +647,7 @@ fn root(path: &str) -> Option<(&str, bool)> {
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let mut findings = links(tree, PLACES, PARAGRAPH);
+    let mut findings = links(tree, PLACES, ID);
     let roots: Vec<(&str, &[u8], &str, bool)> = tree
         .under(PLACES)
         .filter_map(|(path, bytes)| root(path).map(|(name, library)| (path, bytes, name, library)))
@@ -656,7 +657,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             path: "crates/".to_owned(),
             line: 0,
             column: 0,
-            rule: PARAGRAPH,
+            rule: ID,
             message: "holds no crate root, src/lib.rs or src/main.rs, to read: nothing to read is \
                       no pass"
                 .to_owned(),
@@ -696,7 +697,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                         path: export.file.clone(),
                         line: export.at.0,
                         column: export.at.1,
-                        rule: PARAGRAPH,
+                        rule: ID,
                         message: wrong.said(&export.segments.join("::")),
                     });
                 }
@@ -735,7 +736,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:2:1: re-exports digest::Digest, which is public as \
                  atomos_alpha::digest::Digest too: an item has one public path; drop the \
-                 re-export and call it by its module, or make the module private (\u{a7}5d rule 11)"
+                 re-export and call it by its module, or make the module private (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
         assert_eq!(
@@ -743,7 +744,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:1: re-exports atomos_beta::Thing, another \
                  workspace crate's item: a caller depends on the crate that owns it and names it \
-                 there (\u{a7}5d rule 11)"
+                 there (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
         assert_eq!(
@@ -751,7 +752,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/a/mod.rs:1:1: re-exports serde::Serialize below the crate \
                  root: a foreign type in a public signature is re-exported once, at the crate \
-                 root, with a comment saying why (\u{a7}5d rule 11)"
+                 root, with a comment saying why (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
         assert_eq!(
@@ -759,7 +760,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:4:1: re-exports serde::Serialize at the root with \
                  no comment saying why: say above it why a caller needs the foreign type through \
-                 this crate (\u{a7}5d rule 11)"
+                 this crate (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
         let by_super = said(4);
@@ -798,7 +799,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:1:9: declares the module gone, whose file is \
                  neither crates/atomos-alpha/src/gone.rs nor crates/atomos-alpha/src/gone/mod.rs \
-                 in the tree: the compiler would not find it either (\u{a7}5d rule 11)"
+                 in the tree: the compiler would not find it either (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
         assert_eq!(
@@ -806,7 +807,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/lib.rs:2:9: declares the module a by a path attribute, \
                  which the rule does not follow: name the module's file by the module's name \
-                 (\u{a7}5d rule 11)"
+                 (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
         assert!(said(9)[0].starts_with("crates/atomos-alpha/src/a.rs:0:0: is no Rust"));
@@ -815,7 +816,7 @@ mod tests {
             said(11),
             [
                 "crates/:0:0: holds no crate root, src/lib.rs or src/main.rs, to read: nothing to \
-                 read is no pass (\u{a7}5d rule 11)"
+                 read is no pass (C-SURFACE-1, \u{a7}5d rule 11)"
             ]
         );
     }
@@ -897,7 +898,7 @@ mod tests {
             format!(
                 "{file}:{line}:1: re-exports {named}, which is public as {public} too: an item has \
                  one public path; drop the re-export and call it by its module, or make the \
-                 module private (\u{a7}5d rule 11)"
+                 module private (C-SURFACE-1, \u{a7}5d rule 11)"
             )
         };
         let mut expected = Vec::new();
