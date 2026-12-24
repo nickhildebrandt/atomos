@@ -119,7 +119,7 @@ pub use failure::{Failure, Step};
 pub use link::{DRAINED_WITHIN, Link, Links, MADE_READY_WITHIN};
 pub use proxy::{Malformed, Proxies, Proxy, Unforwarded, Unreadable, Untunnelled};
 pub use retry::{http_date, imf_fixdate, retry_after};
-pub use tcp::StoodStill;
+pub use tcp::{StoodStill, stood_still};
 
 /// What an agent is configured with: `ureq`'s builder, which this crate
 /// begins from a [`policy::Policy`] and finishes.
@@ -302,32 +302,6 @@ fn agent_over_tcp(
             asked: through,
         },
     )
-}
-
-/// How long nothing came where `error` is a wait a client standing still
-/// ([`Client::through`]) gave up for that: found however deep the
-/// error carries it -- a [`Failure`], an I/O error a body's reader or TLS
-/// wrapped it in, or a cause of either.
-#[must_use]
-pub fn stood_still(error: &(dyn std::error::Error + 'static)) -> Option<Duration> {
-    let mut cause = Some(error);
-    while let Some(now) = cause {
-        if let Some(stood) = now.downcast_ref::<StoodStill>() {
-            return Some(stood.after);
-        }
-        // What an I/O error wraps, and what `ureq`'s own wraps, is no
-        // `source()` of theirs: each is stepped into by hand.
-        let wrapped: Option<&(dyn std::error::Error + 'static)> =
-            match now.downcast_ref::<ureq::Error>() {
-                Some(ureq::Error::Io(io)) => Some(io),
-                _ => now
-                    .downcast_ref::<std::io::Error>()
-                    .and_then(std::io::Error::get_ref)
-                    .map(|inner| inner as &(dyn std::error::Error + 'static)),
-            };
-        cause = wrapped.or_else(|| now.source());
-    }
-    None
 }
 
 /// An agent that trusts the roots `pem` holds, and only them -- not the
@@ -689,11 +663,25 @@ impl Transport for Tls {
 
 /// What TLS said, as `ureq` says an error: a trust store that is not there,
 /// or yields no root, and a device's key refused, as the error itself --
-/// which [`Failure::device_refusal`] finds again; any other in its words.
+/// which [`Failure::device_refusal`] finds again; the stream failed inside
+/// the handshake as `ureq` says a failed stream -- its own timeout, which
+/// the deadline of the handshake set, as that timeout, any other with its
+/// kind and the host it was asked of; any other in its words.
 fn said(error: tls::Error) -> ureq::Error {
     match error {
         tls::Error::Untrusted(_) | tls::Error::Unconfirmed { .. } | tls::Error::Changed { .. } => {
             ureq::Error::Other(Box::new(error))
+        }
+        tls::Error::Transport { host, source } => {
+            if matches!(source.get_ref(), Some(inner) if inner.is::<ureq::Error>()) {
+                ureq::Error::from(source)
+            } else {
+                let kind = source.kind();
+                ureq::Error::Io(std::io::Error::new(
+                    kind,
+                    tls::Error::Transport { host, source },
+                ))
+            }
         }
         other => ureq::Error::Io(std::io::Error::other(other.to_string())),
     }
@@ -2933,6 +2921,72 @@ mod tests {
             why.starts_with("TLS with a client: ")
                 && why.contains("peer did not return a certificate"),
             "{why}"
+        );
+    }
+
+    /// A peer on the loopback that takes one connection and does with it
+    /// what `peer` does, asked over HTTPS by an agent of `config` that
+    /// trusts a certificate the peer never shows: what the request came to.
+    fn asked_of_a_peer(
+        config: super::Configuration,
+        peer: impl FnOnce(std::net::TcpStream) + Send + 'static,
+    ) -> ureq::Error {
+        let shown = tls::Server::self_certified("registry.test").expect("a certificate");
+        let agent = super::agent_trusting_only(
+            config,
+            shown.certificate(),
+            super::Patient::default(),
+            super::Reached::any(),
+        )
+        .expect("an agent");
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let peering = std::thread::spawn(move || {
+            let (socket, _) = listener.accept().expect("a connection");
+            peer(socket);
+        });
+        let failed = agent
+            .get(&format!("https://127.0.0.1:{port}/"))
+            .call()
+            .expect_err("no handshake");
+        peering.join().expect("the peer ended");
+        failed
+    }
+
+    /// The stream that fails inside the handshake is said as `ureq` says a
+    /// failed stream: the time to connect run out, as that timeout -- which
+    /// a caller tells from a refusal -- and a reset with its kind and the
+    /// host it was asked of (equivalence classes: the agent's own deadline;
+    /// a fault of the way to the server).
+    #[test]
+    fn a_handshake_whose_stream_fails_is_said_as_the_stream_s_failure() {
+        let late = asked_of_a_peer(
+            config().timeout_connect(Some(Duration::from_millis(300))),
+            |mut socket| {
+                // The hello heard, and nothing said, until the agent gave
+                // up and closed its end.
+                let _ = std::io::Read::read_to_end(&mut socket, &mut Vec::new());
+            },
+        );
+        assert!(
+            matches!(late, ureq::Error::Timeout(ureq::Timeout::Connect)),
+            "{}",
+            atomos_error::said(&late)
+        );
+        let reset = asked_of_a_peer(config(), |mut socket| {
+            // One byte of the hello read, the rest left unread: the kernel
+            // answers the close with a reset (RFC 9293 section 3.6.1).
+            std::io::Read::read_exact(&mut socket, &mut [0u8; 1]).expect("the hello begun");
+        });
+        let said = atomos_error::said(&reset);
+        let kind = match &reset {
+            ureq::Error::Io(source) => Some(source.kind()),
+            _ => None,
+        };
+        assert_eq!(kind, Some(std::io::ErrorKind::ConnectionReset), "{said}");
+        assert!(
+            said.contains("TLS with 127.0.0.1: the connection failed inside the handshake"),
+            "{said}"
         );
     }
 }

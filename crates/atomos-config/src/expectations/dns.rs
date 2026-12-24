@@ -16,7 +16,7 @@ use super::{
     dropped_on_the_way_out, dropped_on_the_way_out_and, request_taken, told_the_resolver, world,
 };
 use crate::schema::Config;
-use crate::schema::dns::{Forwarding, Resolution};
+use crate::schema::dns::{Forwarding, Resolution, TLS_PORT};
 use crate::schema::networks::Role;
 
 /// The names the world answers, by what each is for.
@@ -36,9 +36,6 @@ const CONFIGURATION: &str = "/etc/unbound/unbound.conf";
 /// The resolver's fragment of the threat protection: the zones it asks, and
 /// whose clients each is for (decision 0089).
 const THREATS: &str = "/etc/unbound/atomos.d/20-threats.conf";
-
-/// The port a resolver is asked on over TLS (RFC 7858).
-const TLS_PORT: u16 = 853;
 
 /// Where this machine asks, and where it does not; and that its fetcher of
 /// the feeds, wherever it runs, asks again soon what it could not reach.

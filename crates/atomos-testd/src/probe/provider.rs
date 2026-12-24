@@ -22,8 +22,8 @@ impl Prober {
     /// served with, this daemon answering behind it; the zone's primary
     /// server for an RFC 2136 update, this daemon again, holding DNS over
     /// TLS (RFC 7858) under the same certificate, which it reads beside the
-    /// terms. What it was told is
-    /// kept in its directory, which the claim that the record is kept asks.
+    /// terms. What it was told is kept in its directory, which the claim
+    /// that the record is kept asks.
     pub(super) fn provide(&mut self, handed: &str, certified: &str) -> Result<(), String> {
         if handed.is_empty() {
             return Ok(());
@@ -69,10 +69,12 @@ impl Prober {
                 None => places.push((address, served.port, served.update, !served.update)),
             }
         }
+        // Written once, before any place's server starts: each reads them as
+        // it starts, and a file written again under one already started
+        // could be read empty or half.
+        let (certificate, key) = certified_apart(&directory, certified, "the world's provider")?;
         for (address, port, update, asked) in places {
             on_the_loopback(&namespace, address)?;
-            let (certificate, key) =
-                certified_apart(&directory, certified, "the world's provider")?;
             let argv: Vec<String> = if update && rfc2136 {
                 vec![
                     myself.clone(),

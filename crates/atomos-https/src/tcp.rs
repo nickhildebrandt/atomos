@@ -86,6 +86,32 @@ pub struct StoodStill {
     pub after: Duration,
 }
 
+/// How long nothing came where `error` is a wait a client standing still
+/// ([`crate::Client::through`]) gave up for that: found however deep the
+/// error carries it -- a [`crate::Failure`], an I/O error a body's reader
+/// or TLS wrapped it in, or a cause of either.
+#[must_use]
+pub fn stood_still(error: &(dyn std::error::Error + 'static)) -> Option<Duration> {
+    let mut cause = Some(error);
+    while let Some(now) = cause {
+        if let Some(stood) = now.downcast_ref::<StoodStill>() {
+            return Some(stood.after);
+        }
+        // What an I/O error wraps, and what `ureq`'s own wraps, is no
+        // `source()` of theirs: each is stepped into by hand.
+        let wrapped: Option<&(dyn std::error::Error + 'static)> =
+            match now.downcast_ref::<ureq::Error>() {
+                Some(ureq::Error::Io(io)) => Some(io),
+                _ => now
+                    .downcast_ref::<std::io::Error>()
+                    .and_then(std::io::Error::get_ref)
+                    .map(|inner| inner as &(dyn std::error::Error + 'static)),
+            };
+        cause = wrapped.or_else(|| now.source());
+    }
+    None
+}
+
 /// How a connection is watched for its peer's network gone, by the kernel:
 /// probed once it has been quiet for `quiet`, again every `between`, and
 /// ended once it has been quiet for `unanswered` with a probe unanswered --

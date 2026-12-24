@@ -831,25 +831,31 @@ fn a_backup_hub_needs_the_machines_it_pulls_and_they_it() {
 
 #[test]
 fn the_server_that_keeps_the_domain_is_needed_where_it_is_an_address() {
-    let mut config = forwarding(&format!(
-        "{GATEWAY}dyndns:\n  dyndns2: https://192.0.2.53/nic/update\n  username: gw\n  \
-         password: vault:dyndns-key\n"
-    ));
-    assert!(
-        needs(&config).contains(&(
-            "192.0.2.53".to_owned(),
-            "the server that keeps the instance's domain".to_owned()
-        )),
-        "{:?}",
-        needs(&config)
-    );
-    // A server that names no host -- which reading refuses -- adds nothing.
-    if let Some(dyndns) = config.dyndns.as_mut() {
-        dyndns.server.value = String::new();
+    // Each protocol's server by its address: a dyndns2 provider's update
+    // URL, and a zone's primary, whose certificate names the address.
+    for keeper in [
+        "dyndns2: https://192.0.2.53/nic/update\n  username: gw\n  password: vault:dyndns-key",
+        "rfc2136: 192.0.2.53:8853\n  key_name: gw\n  key: vault:dyndns-key",
+    ] {
+        let mut config = forwarding(&format!("{GATEWAY}dyndns:\n  {keeper}\n"));
+        assert!(
+            needs(&config).contains(&(
+                "192.0.2.53".to_owned(),
+                "the server that keeps the instance's domain".to_owned()
+            )),
+            "{keeper}: {:?}",
+            needs(&config)
+        );
+        // A server that names no host -- which reading refuses -- adds
+        // nothing.
+        if let Some(dyndns) = config.dyndns.as_mut() {
+            dyndns.server.value = String::new();
+        }
+        assert!(
+            !needs(&config)
+                .iter()
+                .any(|(_, what)| what.contains("keeps the instance's domain")),
+            "{keeper}"
+        );
     }
-    assert!(
-        !needs(&config)
-            .iter()
-            .any(|(_, what)| what.contains("keeps the instance's domain"))
-    );
 }
