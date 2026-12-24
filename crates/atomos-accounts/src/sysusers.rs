@@ -931,6 +931,8 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
+
             /// Requirement: every database written is one the account
             /// databases' reader takes whole (decision 0290). Technique:
             /// property over random fixed declarations. Oracle:

@@ -122,16 +122,29 @@ fn pooled_started(
     shape: Shape,
     clock: Option<&machine::Moment>,
 ) -> (Machine, u16) {
-    pooled_started_as(at, workspace, own, (clock, &[]))
+    started_in(at, workspace, own, shape, (clock, &[]))
 }
 
-/// [`pooled_started`], its real-time clock starting at `clock` where one is
-/// given -- the host's moment otherwise -- and `handed` handed to it beside
-/// its passphrase.
+/// [`pooled_started`], in the [`ORDINARY`] shape, its real-time clock
+/// starting at `clock` where one is given -- the host's moment otherwise --
+/// and `handed` handed to it beside its passphrase.
 pub(crate) fn pooled_started_as(
     at: &Path,
     workspace: &Path,
     own: &str,
+    started: (Option<&machine::Moment>, &[machine::Credential]),
+) -> (Machine, u16) {
+    started_in(at, workspace, own, ORDINARY, started)
+}
+
+/// The pooled machine built in `at` started in `shape`, its real-time clock
+/// starting at `clock` where one is given and `handed` handed to it beside
+/// its passphrase `own`.
+fn started_in(
+    at: &Path,
+    workspace: &Path,
+    own: &str,
+    shape: Shape,
     (clock, handed): (Option<&machine::Moment>, &[machine::Credential]),
 ) -> (Machine, u16) {
     with_ssh_forwarded(|network| {
@@ -683,7 +696,11 @@ pub(crate) fn openzfs_defects_measured(at: &Path) {
                 own.contains(&end) || ENDED_BY_A_DEFECT.iter().any(|marker| own.contains(marker))
             })
         };
-        let console = machine.waiting_for(patience, ended_by);
+        let console = machine.waiting_for(
+            &format!("the load {label}'s end or a defect's line"),
+            patience,
+            ended_by,
+        );
         let own = console.get(since..).unwrap_or_default();
         for line in own.lines().filter(|line| line.contains(BLOCKED)) {
             println!("MEASURED defects {label} console-warning {line}");
@@ -802,10 +819,14 @@ pub(crate) fn reads_and_frees_what_was_cloned_before_cloning_was_off(at: &Path) 
     machine
         .press_together(&["ctrl", "alt", "delete"])
         .unwrap_or_else(|why| panic!("Ctrl-Alt-Del: {why}"));
-    let again = machine.waiting_for(Timeout::Boot.duration() * 2, |said| {
-        said.get(since..)
-            .is_some_and(|own| own.contains(RESTARTING) && own.contains("TESTD summary"))
-    });
+    let again = machine.waiting_for(
+        "a restart and its summary",
+        Timeout::Boot.duration() * 2,
+        |said| {
+            said.get(since..)
+                .is_some_and(|own| own.contains(RESTARTING) && own.contains("TESTD summary"))
+        },
+    );
     let again = plain(again.get(since..).unwrap_or_default());
     assert!(
         again.contains(RESTARTING) && claim_held(&again, "storage:block_cloning_off"),
