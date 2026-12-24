@@ -158,7 +158,9 @@ third of its pace beside a busy workload at equal shares and all of it at
 7. **The keyring is above the network, and nothing below it waits for it.**
    Its unit is ordered before nothing the network is up by; NetworkManager
    asks it as its secret agent, and a connection that needs a secret comes
-   up once the agent is there. Where it asks a person, the console is its
+   up once the agent is there. The keyring starts after the system bus, the
+   one way NetworkManager reaches it, and so stops before the bus does
+   (M4.142): an order on what is below it, none on what is above. Where it asks a person, the console is its
    while it asks: the login prompts on the console wait for it
    (`getty-pre.target`, systemd's place for what uses the console before
    them), and so does the agent that forwards questions to every login,

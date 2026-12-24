@@ -97,7 +97,12 @@ fn shown_over_a_window_that_does_not_answer() {
 
 fn started_hidden() {
     let application = registered();
-    let _state = atomos_shell::application::start(&application, Role::CloseDialog, None);
+    let _state = atomos_shell::application::start(
+        &application,
+        Role::CloseDialog,
+        None,
+        &crate::fixture("data"),
+    );
     let shown: Vec<CloseDialog> = application
         .windows()
         .into_iter()

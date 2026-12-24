@@ -45,7 +45,7 @@ pub const ALL: [Message; 5] = [
 
 /// The port's comments to translators, by message: what a placeholder
 /// stands for -- upstream's own where it has one.
-const NOTES: [(Message, &str); 3] = [
+const NOTES: [(Message, &str); 4] = [
     (
         WORKSPACE,
         "Translators: A workspace's name; %d is its number, counted from 1.",

@@ -29,7 +29,7 @@ const PATIENCE: Duration = Timeout::Answer.duration();
 
 /// The test's system bus, logind's name the test's.
 fn logind_bus() -> Bus {
-    Bus::configured("logind-test", Configuration::system().owning(NAME))
+    Bus::configured("logind-test", Configuration::system().owning(NAME.word()))
 }
 
 /// A machine of session `31` of user 1000 on `seat0`.
@@ -59,7 +59,7 @@ fn ask(
 ) -> Result<Message, String> {
     let call = Message::method_call(path, member)
         .and_then(|call| call.with_interface(interface))
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(body))
         .expect("a call");
     // A refusal said as the connection says it: another failure says
@@ -460,7 +460,7 @@ fn a_method_asked_without_an_interface_is_unknown() {
     let _logind = Logind::start(&bus, machine());
     let mut client = bus.connect();
     let call = Message::method_call(PATH, "Suspend")
-        .and_then(|call| call.with_destination(NAME))
+        .and_then(|call| call.with_destination(NAME.word()))
         .and_then(|call| call.with_body(vec![false.into()]))
         .expect("a call");
     assert_eq!(
@@ -1241,7 +1241,7 @@ fn let_go(client: &mut Connection) {
             .expect("the bus's word in time");
         let body = message.body().expect("its body");
         if message.member().map(AsRef::as_ref) == Some("NameOwnerChanged")
-            && body.first() == Some(&NAME.into())
+            && body.first() == Some(&NAME.word().into())
             && body.get(2) == Some(&"".into())
         {
             return;
@@ -1261,7 +1261,12 @@ fn logind_leaving_lets_its_name_go() {
     logind.release();
     let_go(&mut client);
     let mut again = Logind::start(&bus, machine());
-    assert!(client.name_owner(NAME, PATIENCE).expect("asked").is_some());
+    assert!(
+        client
+            .name_owner(NAME.word(), PATIENCE)
+            .expect("asked")
+            .is_some()
+    );
     let mut held = ask(
         &mut client,
         PATH,

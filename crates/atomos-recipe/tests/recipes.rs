@@ -30,7 +30,7 @@ fn recipe(name: &str) -> Recipe {
 
 /// Whether the file at `path` is `text`, writing it under `ATOMOS_BLESS=1`.
 fn blessed(path: &std::path::Path, text: &str) {
-    if std::env::var_os("ATOMOS_BLESS").is_some_and(|value| value == "1") {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::create_dir_all(path.parent().expect("a directory")).expect("its directory");
         std::fs::write(path, text).expect("written");
     }

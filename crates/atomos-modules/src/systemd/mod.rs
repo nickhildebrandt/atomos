@@ -2443,7 +2443,7 @@ pub fn generator_link(program: &str) -> Option<String> {
 /// `what` says what was being done where the image refuses the link.
 fn enable_own(
     rootfs: &mut Rootfs,
-    module: &str,
+    module: ModuleId,
     (link, target): (&str, &str),
     what: String,
 ) -> Result<(), Error> {
@@ -2468,7 +2468,7 @@ fn enable_own(
 /// for a makeshift the closed list does not admit in its unit -- an
 /// interpreter, a command not named by its path, a command run past the
 /// unit (`atomos_config::makeshift`); and [`Error::Tree`], naming the unit.
-pub fn install(rootfs: &mut Rootfs, module: &str, service: &Service) -> Result<(), Error> {
+pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Result<(), Error> {
     // What a makeshift is refused for comes last: a service refused for
     // something of its own is told that first.
     if let Some(problem) = unsayable(service)
