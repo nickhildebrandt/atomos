@@ -3471,6 +3471,17 @@ again to write it (`atomos_syscall_process::file::openat2`,
     gate's held program for its own and left its own held: two cases
     failed 10 runs in 10 on a build machine where another gate's run held
     (2026-12-21).
+    A line of the log is a test's own the same way: a test hears the log
+    through a capture it opens (`atomos_testkit::heard::listen`), which
+    hears what is said on its thread and on the threads that thread's log
+    is handed to -- by the test (`atomos_testkit::heard::inherited`), or
+    by the code, which runs a thread it starts for a part of its caller's
+    work, one it waits for before it answers, under the log of the thread
+    that starts it (`atomos-engine` does so for every thread it starts,
+    `threads::inherited`; a worker shared by callers is no part of one
+    caller's work and keeps the process's log) -- never a log of the whole
+    process sifted by what a line says: two tests of `atomos-testkit` read
+    each other's lines so, 290 runs in 2,000 (2026-12-24).
 44. **A test holds what its result depends on, and waits for events, never
     for a while.** Its files' modes are set, not left to the umask it runs
     under; a zone it reads is named, or taken out of what it asks (a
