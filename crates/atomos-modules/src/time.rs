@@ -86,6 +86,23 @@ const AUTHORITIES: &str = "ca-certificates";
 /// The unit that comes with the package.
 const UNIT: &str = "chrony.service";
 
+/// The clock as a check of the boot's assessment (Q-383): what every
+/// certificate, signature and update is judged by. chrony starts with no
+/// source reached -- it sets the clock once one answers, which no check
+/// waits for -- and reads the hypervisor's clock only where the unit that
+/// hands it that clock, ordered before it, found the device
+/// ([`hypervisor_clock`]). That unit is a wait today, where the hypervisor
+/// is KVM: a loop in `/bin/sh` that looks for `/dev/ptp_kvm` every tenth of
+/// a second for up to ten seconds ([`PATIENCE`]), and chrony starts after
+/// it however it ends. The time
+/// service ends that wait with chrony (roadmap M5.133; the loop's own row,
+/// M4.73). Beyond it, the check needs nothing its unit does not order it
+/// after.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
 /// What chrony can live with (Q-091). Debian's unit confines it already --
 /// `systemd-analyze security` scores it 3.5 -- and the drop-in takes it the
 /// rest of the way to the baseline: what it keeps is setting the clock and
@@ -284,7 +301,7 @@ impl Module for Time {
         systemd::enable(build.image, UNIT, "multi-user.target")?;
         // The clock every certificate, signature and update is judged by
         // (Q-383).
-        systemd::boot_critical(build.image, UNIT, systemd::Failed::declared(step)?)?;
+        systemd::boot_check(build.image, &CHECKED, systemd::Failed::declared(step)?)?;
         let guest = step.inputs.get(HYPERVISOR).is_some_and(|word| word == KVM);
         let hardened = if guest {
             &HARDENED_AS_A_GUEST

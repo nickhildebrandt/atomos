@@ -63,13 +63,6 @@ confdir /etc/chrony/conf.d
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/chrony.service.d/20-atomos-nts.conf  file, 0644, 0:0
 # Written by atomos: what this image changes of chrony.service.
 # Changes here are replaced on the next build; change the configuration instead.

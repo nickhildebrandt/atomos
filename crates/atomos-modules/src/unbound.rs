@@ -105,6 +105,16 @@ pub(crate) const PACKAGES: &[&str] = &[PACKAGE, ANCHORS, CLIENT];
 /// Its unit.
 pub(crate) const UNIT: &str = "unbound.service";
 
+/// The resolver as a check of the boot's assessment (Q-383): every name the
+/// machine and its networks resolve. It binds each address it serves
+/// whether the address is there yet or not (`ip-freebind`), and asks the
+/// world only as it is asked: so it starts before any network is up, and
+/// needs nothing before it.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
 /// The unit Debian ships beside it, which hands the resolver to
 /// `resolvconf`: a machine that serves a network writes its own
 /// `/etc/resolv.conf` ([`crate::networks`]), and has no `resolvconf`.
@@ -232,7 +242,7 @@ pub fn resolve(
     apt::install(build, &Request::of(PACKAGES)?)?;
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     // Every name the machine and its networks resolve (Q-383).
-    systemd::boot_critical(build.image, UNIT, failed)?;
+    systemd::boot_check(build.image, &CHECKED, failed)?;
     systemd::harden(build.image, &HARDENED)?;
 
     // Debian's helper runs before Unbound starts: it copies the root's keys

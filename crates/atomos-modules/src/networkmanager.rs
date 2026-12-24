@@ -80,6 +80,16 @@ pub(crate) const DIALLING: &[&str] = &["ppp"];
 /// Its unit.
 pub(crate) const UNIT: &str = "NetworkManager.service";
 
+/// The networks' daemon as a check of the boot's assessment (Q-383): the
+/// daemon running, never a network reached (decision of 2026-12-23: an
+/// update does not check whether the network still works before it is
+/// kept). It needs nothing before it that its unit, and the drop-in that
+/// orders it after the keyring, do not order it after.
+const CHECKED: systemd::BootCheck<'static> = systemd::BootCheck {
+    unit: UNIT,
+    prerequisites: &[],
+};
+
 /// What makes `network-online.target` mean something: it waits until
 /// `NetworkManager` has brought up the networks it was given. Debian's preset
 /// enables it with the package; an image built rather than installed says so
@@ -215,7 +225,7 @@ pub fn own_the_interfaces(
     systemd::enable(build.image, UNIT, "multi-user.target")?;
     // Every network the machine is on, and the way an update reaches it
     // (Q-383): the daemon running, never a network reached.
-    systemd::boot_critical(build.image, UNIT, failed)?;
+    systemd::boot_check(build.image, &CHECKED, failed)?;
     systemd::enable(build.image, ONLINE, "network-online.target")?;
     systemd::alias(build.image, DISPATCHER, DISPATCHED_AS)?;
     systemd::harden(build.image, if dials { &DIALS } else { &HARDENED })?;

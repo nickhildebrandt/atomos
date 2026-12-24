@@ -474,10 +474,3 @@ After=nftables.service
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct

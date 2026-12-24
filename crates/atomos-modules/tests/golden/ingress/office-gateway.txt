@@ -57,7 +57,6 @@ ReceiveVLANCTAGHardwareAcceleration=false
 Description=Assess the networks the XDP ingress program protects
 Wants=atomos-ingress@private.service
 After=atomos-ingress.service atomos-ingress@private.service atomos-kea@private.service
-Before=boot-complete.target
 RequiresMountsFor=/run/atomos-ingress/bpf
 
 [Service]
@@ -111,13 +110,6 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/atomos-ingress-clients.service  file, 0644, 0:0
 # Written by atomos: the atomos-ingress-clients service.
 # Changes here are replaced on the next build; change the configuration instead.
@@ -235,13 +227,6 @@ WantedBy=multi-user.target
 # Changes here are replaced on the next build; change the configuration instead.
 [Unit]
 Before=boot-complete.target
-StartLimitIntervalSec=1min
-StartLimitBurst=3
-
-[Service]
-Restart=on-failure
-RestartSec=5s
-RestartMode=direct
 == /etc/systemd/system/atomos-ingress@private.service  file, 0644, 0:0
 # Written by atomos: the atomos-ingress@private service.
 # Changes here are replaced on the next build; change the configuration instead.

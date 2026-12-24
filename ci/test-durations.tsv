@@ -483,3 +483,4 @@ crates/atomos-compositor/tests/windows.rs	Duration::from_secs(2)	how long the ov
 crates/atomos-cli/tests/acceptance/kiosk_session.rs	Duration::from_secs(10)	the units' backoff's last step, RECOVERY.last of the kiosk module, the longest systemd waits before it starts the compositor and its program again: the claim a restart is held to
 crates/atomos-compositor/tests/program.rs	Duration::from_millis(500)	a quarter of the watchdog's time handed to the loop, earlier than which two signs of life are too close: half of it is the interval the loop is to keep
 crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart
+crates/atomos-cli/tests/acceptance/slots.rs	Duration::from_secs(30)	how long a udev rule holds the TPM's device back on a version on trial, the half-minute the rule sleeps, which the test holds the device's arrival to
