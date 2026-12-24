@@ -687,6 +687,7 @@ crates/atomos-time/src/serve.rs	Duration::from_millis(500)	a moment within the s
 crates/atomos-time/tests/serve.rs	Duration::from_millis(250)	how often the server turns its cookies' keys over, so that the test sees eight turns
 crates/atomos-time/tests/stopped.rs	Duration::from_millis(500)	the claim: the round ended no sooner than the word to stop, sent after half a second
 crates/atomos-ntp/src/system.rs	Duration::from_micros(15)	RFC 5905's PHI, the constant's value the test holds it to
+crates/atomos-arguments/tests/budgets.rs	Duration::from_micros(20)	the budget of one reading of a command line, its thread's own time at the median of the rounds the test measures and holds to it (§5d rule 45)
 crates/atomos-compositor/tests/shell.rs	Duration::from_millis(10)	the longest one turn of the compositor's own loop waits for its sources, so that a quiet loop takes at most some twenty turns in the 200 ms it is watched and one woken without rest takes thousands: the test's subject, the room source's dispatch that forgets an ended component
 crates/atomos-compositor/tests/shell.rs	Duration::from_millis(200)	how long the loop is watched once the ended component is forgotten, its turns counted against those its 10 ms bound allows: the test's subject, a loop that never rests
 crates/atomos-compositor/tests/program.rs	Duration::from_secs(2)	the watchdog's time handed to the loop, WATCHDOG_USEC=2000000: two signs of life are never as far apart

@@ -1,0 +1,31 @@
+# The completion of atomos in PowerShell: the words up to the cursor
+# handed to `atomos __complete`.
+Register-ArgumentCompleter -Native -CommandName 'atomos' -ScriptBlock {
+    param($wordToComplete, $commandAst, $cursorPosition)
+    $words = @($commandAst.CommandElements |
+        Where-Object { $_.Extent.StartOffset -lt $cursorPosition } |
+        Select-Object -Skip 1 |
+        ForEach-Object { $_.ToString() })
+    if ($wordToComplete -eq '') { $words += '' }
+    $answer = @(& atomos __complete -- @words 2>$null)
+    if ($answer.Count -eq 0) { return }
+    if ($answer[0] -eq 'paths') {
+        $prefix = ''
+        $value = $wordToComplete
+        if ($value -match '^(--[^=]+=)(.*)$') {
+            $prefix = $Matches[1]
+            $value = $Matches[2]
+        }
+        [System.Management.Automation.CompletionCompleters]::CompleteFilename($value) |
+            ForEach-Object {
+                [System.Management.Automation.CompletionResult]::new(
+                    $prefix + $_.CompletionText, $_.ListItemText, $_.ResultType, $_.ToolTip)
+            }
+        return
+    }
+    $answer | Select-Object -Skip 1 | ForEach-Object {
+        $word, $help = $_ -split "`t", 2
+        if (-not $help) { $help = $word }
+        [System.Management.Automation.CompletionResult]::new($word, $word, 'ParameterValue', $help)
+    }
+}

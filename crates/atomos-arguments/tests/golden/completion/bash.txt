@@ -1,0 +1,40 @@
+# The completion of atomos in bash: the words up to the cursor handed
+# to `atomos __complete`, joined where bash cut them at `=` or `:`.
+_atomos_complete() {
+    local line=${COMP_LINE:0:COMP_POINT} at=0 index word space
+    local words=()
+    for ((index = 0; index <= COMP_CWORD; index++)); do
+        word=${COMP_WORDS[index]}
+        space=${line:at}
+        space=${space%%[![:space:]]*}
+        at=$((at + ${#space} + ${#word}))
+        ((index)) || continue
+        if [[ -z $space && ${#words[@]} -gt 0 ]]; then
+            words[-1]+=$word
+        else
+            words+=("$word")
+        fi
+    done
+    ((${#words[@]})) || words=("")
+    local current=${words[-1]} piece=${COMP_WORDS[COMP_CWORD]}
+    [[ $piece == [=:] ]] && piece=
+    local cut=$((${#current} - ${#piece})) answer=() value
+    mapfile -t answer < <(atomos __complete -- "${words[@]}" 2>/dev/null)
+    COMPREPLY=()
+    if [[ ${answer[0]-} == paths ]]; then
+        value=$current
+        [[ $current == --*=* ]] && value=${current#*=}
+        compopt -o filenames
+        while IFS= read -r word; do
+            word=${current%"$value"}$word
+            COMPREPLY+=("${word:cut}")
+        done < <(compgen -f -- "$value")
+        return
+    fi
+    for word in "${answer[@]:1}"; do
+        word=${word%%$'\t'*}
+        [[ $word == *= ]] && compopt -o nospace
+        COMPREPLY+=("${word:cut}")
+    done
+}
+complete -F _atomos_complete atomos

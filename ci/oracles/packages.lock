@@ -28,6 +28,7 @@ package bash 5.2.37-2+b10 amd64 2fd7b04f1b7caa29c4e683f5216e6af354a41e3cdcf6e753
 package bind9-dnsutils 1:9.20.30-1~deb13u1 amd64 4748611a32351e9300f11d63cb1d1f5572e1d65a7d8a536ef43237005ed14800 167084 http://deb.debian.org/debian/pool/main/b/bind9/bind9-dnsutils_9.20.30-1~deb13u1_amd64.deb oracles
 package bind9-host 1:9.20.30-1~deb13u1 amd64 12ccd8cb02d44d588f9f90066caf9943686487e4ab57b16dcecf5824f8b25530 56596 http://deb.debian.org/debian/pool/main/b/bind9/bind9-host_9.20.30-1~deb13u1_amd64.deb oracles
 package bind9-libs 1:9.20.30-1~deb13u1 amd64 a119e1495ee0499e04fb893a19252c1e6e36c2b19f0a1818d3b7175776433679 1250200 http://deb.debian.org/debian/pool/main/b/bind9/bind9-libs_9.20.30-1~deb13u1_amd64.deb oracles
+package bsdextrautils 2.41.5-0+deb13u1 amd64 bf9888552d2f5dac61a3d434252af30a7619bfad1152d2a3c73bcf4b3be74526 94796 http://deb.debian.org/debian/pool/main/u/util-linux/bsdextrautils_2.41.5-0+deb13u1_amd64.deb oracles
 package bsdutils 1:2.41.5-0+deb13u1 amd64 d935a5102752a1108bdf1e815c89a84ac88d1949bf049a784178f946a09b14da 110208 http://deb.debian.org/debian/pool/main/u/util-linux/bsdutils_2.41.5-0+deb13u1_amd64.deb oracles
 package bubblewrap 0.12.0-1~deb13u1 amd64 70aca4fa8daeacb677ec00e8063eb586f08ae3d94b1f11e684370b5524c43431 56876 http://deb.debian.org/debian/pool/main/b/bubblewrap/bubblewrap_0.12.0-1~deb13u1_amd64.deb oracles
 package busybox 1:1.37.0-6+b9 amd64 b88c3b899e16bf64347d63235128df9efbcf1f964e4841bc9b37d7856bed35bf 484988 http://deb.debian.org/debian/pool/main/b/busybox/busybox_1.37.0-6+b9_amd64.deb oracles
@@ -50,12 +51,15 @@ package fcitx5 5.1.12-2 amd64 b6e24c79626a82570d5f98c8dab076e7a220cb71e9733eacea
 package fcitx5-data 5.1.12-2 all 8d53bd6dd9ea1820ff3671fcf8f932d88d4b079288a57ddbf1f5729cafe6db66 6902824 http://deb.debian.org/debian/pool/main/f/fcitx5/fcitx5-data_5.1.12-2_all.deb oracles
 package fcitx5-modules 5.1.12-2 amd64 49c9503e2caa335872bd13f194461e88ef0f4087eae799e680a71f6aa13c8bf2 940828 http://deb.debian.org/debian/pool/main/f/fcitx5/fcitx5-modules_5.1.12-2_amd64.deb oracles
 package findutils 4.10.0-3 amd64 3edf02b016456b6a98cefdbab99c5ce6f829b786f63affe970badea221aecfc7 700008 http://deb.debian.org/debian/pool/main/f/findutils/findutils_4.10.0-3_amd64.deb oracles
+package fish 4.0.2-1 amd64 56136a4d9bee8e8cc4fc7ae43d54c82b7eb49e4f24bb1853aad92659490b3a20 1882948 http://deb.debian.org/debian/pool/main/f/fish/fish_4.0.2-1_amd64.deb oracles
+package fish-common 4.0.2-1 all eaeaf43cd391711060db323af1fd98bd5b61589b6c15ab27fbd14d06067e5924 2062944 http://deb.debian.org/debian/pool/main/f/fish/fish-common_4.0.2-1_all.deb oracles
 package fontconfig 2.15.0-2.3 amd64 09794b188e042c90b4a89fcb5afeb276bc231b74ddf8a3efbbc7dfb6f0eac4cb 463312 http://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig_2.15.0-2.3_amd64.deb oracles
 package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb502e053242106aaaa1f2ddb41225 318308 http://deb.debian.org/debian/pool/main/f/fontconfig/fontconfig-config_2.15.0-2.3_amd64.deb oracles
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 http://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 http://deb.debian.org/debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
+package groff-base 1.23.0-9 amd64 cb13bd856be0837d683377d618f2c0cc9b56b4abb2a821aafe33baf2b8ac215c 1187176 http://deb.debian.org/debian/pool/main/g/groff/groff-base_1.23.0-9_amd64.deb oracles
 package gzip 1.13-1+deb13u1 amd64 74cf12212beee4ab8d473bdc0107abf9e8cef737492198e2f4944a19f142b0ac 138608 http://deb.debian.org/debian/pool/main/g/gzip/gzip_1.13-1+deb13u1_amd64.deb oracles
 package hostname 3.25 amd64 9c2a27e5d4d87137211fe46631b05b2ee8892ec76aae926304e4485ba02e1015 11024 http://deb.debian.org/debian/pool/main/h/hostname/hostname_3.25_amd64.deb oracles
 package hunspell-en-us 1:2020.12.07-4 all 962d774fd74f94ea8e781291319706fc5172d7d02c806e4c3a0c6af3ec9ccdc7 557976 http://deb.debian.org/debian/pool/main/s/scowl/hunspell-en-us_2020.12.07-4_all.deb oracles
@@ -170,14 +174,17 @@ package libpam0g 1.7.0-5 amd64 4f5bde27d8df2de6ea8990319b42d9974f56a3ba9907ce729
 package libpango-1.0-0 1.56.3-1 amd64 4fa38472696d2ddb10bfc9a4692a9446e8478fdb1f48c769a609fc9fec3adfc5 226324 http://deb.debian.org/debian/pool/main/p/pango1.0/libpango-1.0-0_1.56.3-1_amd64.deb oracles
 package libpangocairo-1.0-0 1.56.3-1 amd64 6994729c5b7a9649661ec078cf039991f22eff44600543aa917894f83c89cd05 35748 http://deb.debian.org/debian/pool/main/p/pango1.0/libpangocairo-1.0-0_1.56.3-1_amd64.deb oracles
 package libpangoft2-1.0-0 1.56.3-1 amd64 b506cf66f78ddf542ddb4bb4a68b3d748d41caa6e190e4480430a6630c1e5105 55568 http://deb.debian.org/debian/pool/main/p/pango1.0/libpangoft2-1.0-0_1.56.3-1_amd64.deb oracles
+package libpcre2-32-0 10.46-1~deb13u3 amd64 d6095c7eebb3e783243ec9784b9b6774434aa5c16aca8f179483215fadb4313c 268704 http://deb.debian.org/debian/pool/main/p/pcre2/libpcre2-32-0_10.46-1~deb13u3_amd64.deb oracles
 package libpcre2-8-0 10.46-1~deb13u3 amd64 e226f661d918f04daf38cdbc4806b7ed7d6ef95c7eb0ade692fc350e31970040 299148 http://deb.debian.org/debian/pool/main/p/pcre2/libpcre2-8-0_10.46-1~deb13u3_amd64.deb oracles
 package libperl5.40 5.40.1-6+deb13u1 amd64 e44777ff47ad248d1debd57e1f96ab5e89061a341008ae39880ba3b5fc15f273 4325996 http://deb.debian.org/debian/pool/main/p/perl/libperl5.40_5.40.1-6+deb13u1_amd64.deb oracles
+package libpipeline1 1.5.8-1 amd64 edf2aadc18f204a3ebbda0ca2797bf0d1fe8f6534ac1b2c23195561eec87a796 41992 http://deb.debian.org/debian/pool/main/libp/libpipeline/libpipeline1_1.5.8-1_amd64.deb oracles
 package libpixman-1-0 0.44.0-3 amd64 3862c87596f6b4b60fc916395fd69aa10af28a875a8e5c081a8cf30ddd120bd6 247888 http://deb.debian.org/debian/pool/main/p/pixman/libpixman-1-0_0.44.0-3_amd64.deb oracles
 package libpng16-16t64 1.6.48-1+deb13u6 amd64 0f8034d1c2547760430c81e8d87e5d6acd533a3493c80cf76dbecd0343b6773c 283368 http://deb.debian.org/debian/pool/main/libp/libpng1.6/libpng16-16t64_1.6.48-1+deb13u6_amd64.deb oracles
 package libpq5 17.12-0+deb13u1 amd64 b93ae6e06672919c28eb018e7e13af34f1a94fc357f21e28488d339faf53ec98 235572 http://deb.debian.org/debian/pool/main/p/postgresql-17/libpq5_17.12-0+deb13u1_amd64.deb oracles
 package libproc2-0 2:4.0.4-9 amd64 c9d61caab1b2ddfc3f17edb95be31b9809fcb2daf27d853dff615bc4ebd08b4b 65596 http://deb.debian.org/debian/pool/main/p/procps/libproc2-0_4.0.4-9_amd64.deb oracles
 package libprotobuf-c1 1.5.1-1 amd64 9fa7e6932f620c7155aab365ed277f04cae3e04ac80ee048fb09d1e838738d14 20536 http://deb.debian.org/debian/pool/main/p/protobuf-c/libprotobuf-c1_1.5.1-1_amd64.deb oracles
 package libpsl5t64 0.21.2-1.1+b1 amd64 59d42bb1f9ebc0d1776fe616efb08a7a8568b05982e00f70b03c63863db768ab 57188 http://deb.debian.org/debian/pool/main/libp/libpsl/libpsl5t64_0.21.2-1.1+b1_amd64.deb oracles
+package libpython3-stdlib 3.13.5-1 amd64 7e142ed64a81ccdd39714f213467bd365736ef341adb2be11be981f638b9175f 10180 http://deb.debian.org/debian/pool/main/p/python3-defaults/libpython3-stdlib_3.13.5-1_amd64.deb oracles
 package libpython3.13 3.13.5-2+deb13u5 amd64 aa4cdb7e15f5f445ab268160d428518a4daf2a086ee3e6ea30f6082785236dea 2159760 http://deb.debian.org/debian/pool/main/p/python3.13/libpython3.13_3.13.5-2+deb13u5_amd64.deb oracles
 package libpython3.13-minimal 3.13.5-2+deb13u5 amd64 a4aa6a9a8c77f87bfe545e1d14ec42c001d189ace90e3aa75deec882b39dee49 863168 http://deb.debian.org/debian/pool/main/p/python3.13/libpython3.13-minimal_3.13.5-2+deb13u5_amd64.deb oracles
 package libpython3.13-stdlib 3.13.5-2+deb13u5 amd64 db161322a3481d2c0c3b9a3b9a03c3ab0e2b1718f54b88755fb4a3f939165b84 1958624 http://deb.debian.org/debian/pool/main/p/python3.13/libpython3.13-stdlib_3.13.5-2+deb13u5_amd64.deb oracles
@@ -210,6 +217,7 @@ package libtiff6 4.7.0-3+deb13u3 amd64 6bb2038f36817ae1ee6d33df03917b21835dcc2e0
 package libtinfo6 6.5+20250216-2 amd64 8b9f6a7983e9418564e48a627518de4c03917b56efe68d7f3e93bd8fffa1cc10 348380 http://deb.debian.org/debian/pool/main/n/ncurses/libtinfo6_6.5+20250216-2_amd64.deb oracles
 package libtirpc-common 1.3.6+ds-1 all 300f582e2c9151a8d329568c705cadc76252c417147312fe331c4560d2c7a6c3 11004 http://deb.debian.org/debian/pool/main/libt/libtirpc/libtirpc-common_1.3.6+ds-1_all.deb oracles
 package libtirpc3t64 1.3.6+ds-1 amd64 ef4536c09bf5063554310e22d586ae90990100ba66d2fe7c35660e9e658913b6 83300 http://deb.debian.org/debian/pool/main/libt/libtirpc/libtirpc3t64_1.3.6+ds-1_amd64.deb oracles
+package libuchardet0 0.0.8-1+b2 amd64 eb772a1649d900ac46ffeab61a8b911e81d571f88ef5dcd0eed9aad5b45b003e 68928 http://deb.debian.org/debian/pool/main/u/uchardet/libuchardet0_0.0.8-1+b2_amd64.deb oracles
 package libudev1 257.13-1~deb13u1 amd64 5d41c284f5a93b05bc7d648b61a02dd2bb9ff05b2261ad1a8b7d96044a0cfa88 152300 http://deb.debian.org/debian/pool/main/s/systemd/libudev1_257.13-1~deb13u1_amd64.deb oracles
 package libunistring5 1.3-2 amd64 6dd3490bef06ea1096f32d10766b7e016cf579bfae8451d1b7df15ce05b8aa46 476768 http://deb.debian.org/debian/pool/main/libu/libunistring/libunistring5_1.3-2_amd64.deb oracles
 package liburcu8t64 0.15.2-2 amd64 bf6d8fe515004a491947c72af8ce2c015c5f9b4e8d024b81952ee8f372d507e9 76304 http://deb.debian.org/debian/pool/main/libu/liburcu/liburcu8t64_0.15.2-2_amd64.deb oracles
@@ -248,6 +256,7 @@ package libzstd1 1.5.7+dfsg-1+deb13u1 amd64 23a6f8a774d5dceda5f759b4ecdcdd652dfb
 package locales 2.41-12+deb13u6 all 4348b8371d4022cc7a953d7e31cd53cacd9f947831a176c99ef3e93aa5bb6050 3925856 http://deb.debian.org/debian-security/pool/updates/main/g/glibc/locales_2.41-12+deb13u6_all.deb oracles
 package login 1:4.16.0-2+really2.41.5-0+deb13u1 amd64 8fc5869532a73d577c4abb5ed917e048bbd72148702ea1dcadd3817064f3e887 114952 http://deb.debian.org/debian/pool/main/u/util-linux/login_4.16.0-2+really2.41.5-0+deb13u1_amd64.deb oracles
 package login.defs 1:4.17.5-0+deb13u1 all 3fb067d6e9491eb88024ed12f2356394c1ae60e6da50291830ec9bccb28bd798 186252 http://deb.debian.org/debian-security/pool/updates/main/s/shadow/login.defs_4.17.5-0+deb13u1_all.deb oracles
+package man-db 2.13.1-1 amd64 d5a407221a0d59845484b5343a37ec6374102e949353e4b158eaa2cbaf27aa5a 1469060 http://deb.debian.org/debian/pool/main/m/man-db/man-db_2.13.1-1_amd64.deb oracles
 package mariadb-common 1:11.8.9+ds-0+deb13u1 all 6e7b81b9edd56b40830e04b7fbe9711c76d7d6657199486a1ee59938cf54a2a4 30540 http://deb.debian.org/debian/pool/main/m/mariadb/mariadb-common_11.8.9+ds-0+deb13u1_all.deb oracles
 package mawk 1.3.4.20250131-1 amd64 ade14470c4dff8921bca6ca8b1ea20eadc0f2178b48caff3c74534b17a633292 140808 http://deb.debian.org/debian/pool/main/m/mawk/mawk_1.3.4.20250131-1_amd64.deb oracles
 package media-types 13.0.0 all 0788e4b0b72db1bcf74a19cb24c3511e7770ad0b341f0f30e361701c3072f53e 29336 http://deb.debian.org/debian/pool/main/m/media-types/media-types_13.0.0_all.deb oracles
@@ -270,6 +279,10 @@ package postgresql-client-common 278+deb13u1 all 653aa54d32af2656c6513fb9c55307e
 package postgresql-common 278+deb13u1 all 1dd8ff7b9603e90e8d35949910598c6a25b9b08bfa4da17df311f273b4c86010 112104 http://deb.debian.org/debian/pool/main/p/postgresql-common/postgresql-common_278+deb13u1_all.deb oracles
 package postgresql-common-dev 278+deb13u1 all 6d802c83d0dd87401993346336c5a144959a3d25652176ea6e5ef396fa3d1885 72860 http://deb.debian.org/debian/pool/main/p/postgresql-common/postgresql-common-dev_278+deb13u1_all.deb oracles
 package procps 2:4.0.4-9 amd64 4db90bb6776772fc52585d6b1fbfc52ec2a85480e1b4363b743fbb2ffa2a5375 882088 http://deb.debian.org/debian/pool/main/p/procps/procps_4.0.4-9_amd64.deb oracles
+package python3 3.13.5-1 amd64 c1388174dc7140e6c19a6dd39f8a0dcb38a835cd66c65644e0dded43d5223cb0 28244 http://deb.debian.org/debian/pool/main/p/python3-defaults/python3_3.13.5-1_amd64.deb oracles
+package python3-minimal 3.13.5-1 amd64 a5d2371bebf3689f676e3f3bae800371bcc4392a8a51269e23d528249b399615 27248 http://deb.debian.org/debian/pool/main/p/python3-defaults/python3-minimal_3.13.5-1_amd64.deb oracles
+package python3.13 3.13.5-2+deb13u5 amd64 460c1fd72845516ac3ce9d1686916f3ab2e4c86f8a9746e14d26243a47e2b98d 757492 http://deb.debian.org/debian/pool/main/p/python3.13/python3.13_3.13.5-2+deb13u5_amd64.deb oracles
+package python3.13-minimal 3.13.5-2+deb13u5 amd64 c1fda9e7b1bf15b2fa75a238d8a8710e142fe14c722fc650c5fc614f078c9073 2224552 http://deb.debian.org/debian/pool/main/p/python3.13/python3.13-minimal_3.13.5-2+deb13u5_amd64.deb oracles
 package readline-common 8.2-6 all f77e8aa0bf0de618f11cb0b21658a4ed60f177d63b3cf26d7fc3706b6d0eaaa9 69360 http://deb.debian.org/debian/pool/main/r/readline/readline-common_8.2-6_all.deb oracles
 package sed 4.9-2+deb13u1 amd64 7071270ed4f6adda55bc4f926347fb847bacaffbdee3dff917bc6006ed7e3775 330696 http://deb.debian.org/debian/pool/main/s/sed/sed_4.9-2+deb13u1_amd64.deb oracles
 package sensible-utils 0.0.25 all 873a9b73c3478cc3148cdbf5cc2084949a0a8e4fa16131d1cbc895d2f1f3470e 24992 http://deb.debian.org/debian/pool/main/s/sensible-utils/sensible-utils_0.0.25_all.deb oracles
@@ -288,3 +301,5 @@ package xkb-data 2.42-1 all 196ff18533382f64e057ea49df2bb486bd4275a4cc0917361edb
 package xz-utils 5.8.1-1+deb13u2 amd64 66b060ef2f09722c947ba019da5e9a63f6bac9d7bf90b32339a72c0390acc53f 659760 http://deb.debian.org/debian/pool/main/x/xz-utils/xz-utils_5.8.1-1+deb13u2_amd64.deb oracles
 package zip 3.0-15+deb13u1 amd64 35b7ee1f2afbced2c356d5f7486ff5a05a961628fe7c7f08c582b6b2843e6489 234964 http://deb.debian.org/debian/pool/main/z/zip/zip_3.0-15+deb13u1_amd64.deb oracles
 package zlib1g 1:1.3.dfsg+really1.3.1-1+deb13u1 amd64 8c27c342230503b73dfde629642c3b352e87b554e06d60cf58772f236a305ceb 88720 http://deb.debian.org/debian/pool/main/z/zlib/zlib1g_1.3.dfsg+really1.3.1-1+deb13u1_amd64.deb oracles
+package zsh 5.9-8+b25 amd64 4f8187d415f1335c51bc2411ae0472d0d1521768998ccf179aecb02a34ee3a0a 915324 http://deb.debian.org/debian/pool/main/z/zsh/zsh_5.9-8+b25_amd64.deb oracles
+package zsh-common 5.9-8 all 400c958c7fdb66a945cad32c0edc81cedcfface0059b5e2beb46097a457099bd 4145676 http://deb.debian.org/debian/pool/main/z/zsh/zsh-common_5.9-8_all.deb oracles

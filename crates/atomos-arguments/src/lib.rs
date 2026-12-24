@@ -1,0 +1,51 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos's one reader of command lines (the owner, 2026-12-23,
+//! D-20261223-0659-4: one way to read options in all of atomos, and it is
+//! GNU's): glibc's `getopt_long` exactly, beneath a command tree declared
+//! as data.
+//!
+//! - The scanner, [`Scanner`]: `getopt_long` over a table -- clusters,
+//!   arguments in a letter's word or the next, unambiguous prefixes of long
+//!   names, permutation, `--`, POSIX's order where a program asks for it or
+//!   `POSIXLY_CORRECT` is set, and glibc's diagnostics byte for byte.
+//! - The model: a [`Program`], its [`Command`]s, [`Flag`]s and
+//!   [`Operand`]s and their [`Relation`]s, as `static` items -- nothing is
+//!   built when the program starts, and a flag several commands take is one
+//!   item. [`faults`] says what is wrong with a tree; every program holds
+//!   its tree to it in a test.
+//! - The reader, [`read`]: the tree read level by level, command words
+//!   whole, a flag that confirms what cannot be undone taken only whole,
+//!   each argument checked where it stands through [`FromArgument`], a
+//!   choice by gnulib's `argmatch`, operands given out by count, refusals
+//!   in GNU's words with GNU's pointer to `--help`.
+//! - What is written from the same tree: the help ([`help`]), the
+//!   completion's answers and the five shells' scripts ([`answer`],
+//!   [`script`]), and the surface ([`surface`]).
+//!
+//! The words a program reads are bytes, as `argv` is: every word is an
+//! [`OsString`](std::ffi::OsString), and what is said of one is the bytes
+//! it is.
+
+#![forbid(unsafe_code)]
+
+mod completion;
+mod grammar;
+mod help;
+mod reader;
+mod scan;
+mod surface;
+mod value;
+
+pub use completion::{Answer, COMPLETE, Candidate, Deferred, Shell, answer, script};
+pub use grammar::{
+    Abbreviation, Argument, Arity, Command, Example, Exit, Flag, Heading, Kind, Operand, Program,
+    Relation, Repeat, Scope, Value, faults,
+};
+pub use help::help;
+pub use reader::{
+    Asked, Environment, Error, Given, HELP, Invocation, Refusal, Source, VERSION, Why, quoted, read,
+};
+pub use scan::{Item, Letter, Named, Order, Refused, Scanner, Switch, Takes, scan};
+pub use surface::surface;
+pub use value::{Choice, FromArgument, Matched, Unreadable, argmatch};

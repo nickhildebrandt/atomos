@@ -1202,7 +1202,12 @@ reconciler exists, so that its contract with the world -- observations in,
 fenced effects and waits with their limits out, time and chance handed in
 -- is what the deterministic simulation drives the planner and the executor
 through, and the simulation a crate of test code of its own,
-`atomos-migrate-simulator`, which no program links.
+`atomos-migrate-simulator`, which no program links;
+and the owner's decision of 2026-12-23 that atomos reads options one way,
+GNU's (D-20261223-0659-4, [decision
+0071](docs/decisions/0071-the-command-reference-from-the-grammar.md) as
+amended), which made the one reader of command lines a leaf every program
+reaches.
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1419,6 +1424,7 @@ can test.
 | `atomos-security-documents` | What software's suppliers and tools say about it, read (decision 0281): the one reader of each format of security documents -- CycloneDX's bills and statements, OSV's records, package URLs -- pure, bounded and fuzzed, and the evidence model they are read into, where a document comes from, which bytes it is about and who wrote it kept apart |
 | `atomos-s3` | The S3 protocol as atomos serves it, adopted from s3s (decision 0348): a request read and verified without input or output -- SigV4 in its header or its query, an aws-chunked body pushed through a bounded decoder, every header and body read by a fuzzed parser -- and the operations generated from AWS's model, each one atomos does not serve refused |
 | `atomos-s3-generator` | Rust code generated from AWS's Smithy model of S3, the model held to its pin: the operations atomos serves and refuses, each served one's members as a request carries them, read or refused, and the errors and enumerations, adopted from s3s's generator and run by cargo xtask, never at build time |
+| `atomos-arguments` | atomos's one reader of command lines: GNU's getopt_long exactly, beneath a command tree declared as data, from which the help, the completion and the surface are written |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2601,6 +2607,8 @@ inherited from the workspace, each by the crate it is:
   build write.
   `atomos-matching` depends on nothing of this project: a folding and a
   score are pure.
+  `atomos-arguments` depends on nothing of this project: it reads words,
+  and every program with a command line may depend on it.
   `atomos-password-policy` depends on `atomos-cryptography`, whose SHA-256
   fingerprints its list, and on `atomos-matching`, whose folding compares a
   password with the names it must not be made of, on `atomos-secret`,
@@ -3071,8 +3079,9 @@ byte for byte wherever its inputs or the `libssl-dev` installed changed
    beside it holds what a fuzz target, an integration test or the
    workspace's own tasks (`atomos-manual-build`) must link, and its `//!`
    says which; for a command-line tool that is its whole run, which its
-   tests link: its `main` parses with clap and hands over to `program::run`
-   (`atomos`, decision 0285; every program, M3.85).
+   tests link: its `main` reads its command line by its tree in
+   `atomos-arguments`' model and hands over to `program::run` (`atomos`,
+   decision 0285, on clap until M3.220; every program, M3.85).
 5. **A crate's documentation is its `//!` and its pages under `docs/`.** (C-RUSTDOC-1) No
    crate has a README. Every source file opens with the SPDX line and a `//!`
    saying what it holds. **A library shows how it is used** (learned from
@@ -3257,11 +3266,10 @@ grammars: for the Wayland scanner, review: until M22.74
     its reason; §3's seven `allow(unsafe_code)` stay as §3 words them.
 24. **A derive lists** `Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord,
     Hash, Default` as needed, in that order, then `Serialize, Deserialize`,
-    then every other crate's derive -- clap's `Parser`, `Args`, `Subcommand`,
-    `ValueEnum`, zeroize's `Zeroize`, `ZeroizeOnDrop` -- in the alphabetical
-    order of its name, a path before it not counted, then `thiserror::Error`
-    last. A `derive` inside a `cfg_attr` is a list of its own, in the same
-    order (C-FORM-3).
+    then every other crate's derive -- zeroize's `Zeroize`, `ZeroizeOnDrop`
+    -- in the alphabetical order of its name, a path before it not counted,
+    then `thiserror::Error` last. A `derive` inside a `cfg_attr` is a list
+    of its own, in the same order (C-FORM-3).
 25. **Imports are three groups**, a blank line between and none inside one:
     `std` (and `core`, `alloc`); external and workspace crates; `crate`,
     `super`, `self` and what the file itself declares -- a test's `common`, an
@@ -4757,6 +4765,13 @@ pages and completion from the grammar; no alias. Each rule there has its
 identifier, `CLI-<n>`, and its check; a rule without one binds review
 through the standard's checklist. A new command or flag is a change to
 that standard's tables where it adds a word, argued there.
+
+**Options are read one way in all of atomos, and it is GNU's** (the owner,
+2026-12-23 06:59, D-20261223-0659-4): every program's command line is read
+by `atomos-arguments` as glibc's getopt_long reads it. A program whose
+words are an expression or operands where GNU's own program reads no
+options (`find`, `test`, `expr`, `echo`, `printf`, `dd`) keeps that
+language, declared in the model for its help, completion and surface.
 
 **Enforcement:** the tree test, `atomos_cli::command_line::standard`, walks
 the grammar against every mechanical rule (decision 0285), each check

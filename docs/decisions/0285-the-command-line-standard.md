@@ -1,7 +1,10 @@
 # 0285 -- The command-line standard, written and held by the grammar
 
 **Date:** 2026-12-22 · **Status:** accepted 2026-12-22 at the
-coordinator's intake (the standardscli block; R12-3) · **Amends:**
+coordinator's intake (the standardscli block; R12-3); amended 2026-12-24
+(D-20261223-0659-4, roadmap M3.219): CLI-082 rewritten after GNU's
+getopt_long, and the rules that named clap name `atomos-arguments`' model ·
+**Amends:**
 [0133](0133-the-installer-lays-out-the-disk-s-own-sectors.md)'s `install`
 clause: `--yes=<machine>` (CLI-056);
 [0071](0071-the-command-reference-from-the-grammar.md): the grammar is
@@ -9,6 +12,17 @@ clause: `--yes=<machine>` (CLI-056);
 **Paragraphs:** §5d "A crate" rule 4,
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
 decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft)
+
+> **Amended 2026-12-24** (the owner's decision of 2026-12-23 06:59,
+> D-20261223-0659-4: one way to read options in all of atomos, GNU's;
+> built by roadmap M3.219): CLI-082 is rewritten. A command word is taken
+> only whole; a long option is taken by any unambiguous prefix, as GNU's
+> getopt_long takes it; a `whole` flag -- one that confirms an
+> irreversible act or lifts a safeguard -- is taken only whole. The rules
+> that named clap -- CLI-021, CLI-027, CLI-031, CLI-035, CLI-070, CLI-072,
+> CLI-075 and CLI-095 -- name the model of `atomos-arguments` instead.
+> Their checks move with `atomos` onto that model in roadmap M3.220
+> (25-climove); until then the tree test reads clap's grammar, as below.
 
 ## Context
 

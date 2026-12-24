@@ -1,0 +1,36 @@
+Usage: atomos install [OPTION]... [CONFIG] MACHINE
+Install a machine onto its disks
+
+Writes the machine's image onto the disks its settings name, after checking
+them all.
+
+Mandatory arguments to long options are mandatory for short options too.
+  -s, --settings=FILE         the machine's settings file
+      --format=FORMAT         how the answer is written; FORMAT is 'text' or
+                              'json' (also 'javascript')
+      --cache-size=SIZE       how much the cache may hold, in mebibytes
+                              (default: 4096) [environment: ATOMOS_CACHE_SIZE]
+      --beside                install beside another system
+      --disk=DISK             the disk to write
+  -c[LEVEL]                   compress, at LEVEL
+  -v, --verbose               say everything, between the steps
+      --yes[=NAME]            nobody is there: every confirmation given; with
+                              NAME, writing over the device of that name
+      --json                  the answer as one JSON document
+      --help                  display this help and exit
+
+Development options:
+      --programs=DIRECTORY    where the image programs are
+
+Operands:
+  CONFIG                      the project's file
+  MACHINE                     the machine
+
+Exit status:
+ 0  if what was asked is done
+ 1  if it could not be done
+ 2  if the command line is wrong
+
+Examples:
+  $ atomos install --settings router.yaml router
+      Install the machine router with the settings the installer wrote

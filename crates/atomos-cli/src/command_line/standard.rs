@@ -664,8 +664,9 @@ pub const CHECKS: &[Check] = &[
     Check {
         verifies: &["CLI-082"],
         class: Class::Positive,
-        statement: "a command and a flag are named whole: no alias, and no prefix of a name taken \
-                for it",
+        statement: "a command and a flag have no alias, and a command is named whole: no prefix of \
+                a command's name taken for it -- a long name's prefix is GNU's, and the reader of \
+                atomos-arguments holds it once atomos is read by it (M3.220)",
         found: aliased_or_inferred,
         #[cfg(test)]
         breakers: &[
@@ -682,14 +683,6 @@ pub const CHECKS: &[Check] = &[
                     "CLI-082 atomos vault add",
                     "CLI-082 atomos vault remove",
                     "CLI-082 atomos vault rename",
-                ],
-            ),
-            (
-                tests::fixtures::inferred_flags,
-                &[
-                    "CLI-082 atomos --json",
-                    "CLI-082 atomos --verbose",
-                    "CLI-082 atomos --yes",
                 ],
             ),
         ],
@@ -1117,25 +1110,20 @@ fn taken(grammar: &Command, words: &[String]) -> bool {
     }
 }
 
-/// The names of `candidates` that the grammar takes below `node` cut by
-/// their last letter, each cut written as `spelled` writes it: the prefixes
-/// it infers, where no other of `names` begins so.
-fn inferred<'a>(
-    grammar: &Command,
-    node: &Node,
-    names: &BTreeSet<&str>,
-    candidates: impl IntoIterator<Item = &'a str>,
-    spelled: impl Fn(&str) -> String,
-) -> Vec<&'a str> {
-    candidates
-        .into_iter()
+/// The commands of `names` that the grammar takes below `node` cut by their
+/// last letter: the prefixes it infers, where no other of `names` begins
+/// so.
+fn inferred<'a>(grammar: &Command, node: &Node, names: &BTreeSet<&'a str>) -> Vec<&'a str> {
+    names
+        .iter()
+        .copied()
         .filter(|name| {
             let cut = name
                 .char_indices()
                 .last()
                 .map_or("", |(last, _)| &name[..last]);
             let mut words = node.words.clone();
-            words.push(spelled(cut));
+            words.push(cut.to_owned());
             !cut.is_empty()
                 && names.iter().filter(|other| other.starts_with(cut)).count() == 1
                 && taken(grammar, &words)
@@ -1143,8 +1131,9 @@ fn inferred<'a>(
         .collect()
 }
 
-/// CLI-082: an alias of a command or a flag, or a command or a long name
-/// taken by a prefix of its name.
+/// CLI-082: an alias of a command or a flag, or a command taken by a prefix
+/// of its name. A long name taken by a prefix is GNU's way, the standard's
+/// since 2026-12-24 (decision 0285 as amended), and no departure.
 fn aliased_or_inferred(grammar: &Command) -> Vec<Departure> {
     let mut found = BTreeSet::new();
     for node in nodes(grammar) {
@@ -1159,19 +1148,8 @@ fn aliased_or_inferred(grammar: &Command) -> Vec<Departure> {
             found.insert(node.path());
         }
         let commands: BTreeSet<&str> = command.get_subcommands().map(Command::get_name).collect();
-        for name in inferred(
-            grammar,
-            &node,
-            &commands,
-            commands.iter().copied(),
-            str::to_owned,
-        ) {
+        for name in inferred(grammar, &node, &commands) {
             found.insert(format!("{} {name}", node.path()));
-        }
-        let longs: BTreeSet<&str> = command.get_arguments().filter_map(Arg::get_long).collect();
-        let own = node.own().filter_map(Arg::get_long);
-        for long in inferred(grammar, &node, &longs, own, |cut| format!("--{cut}")) {
-            found.insert(format!("{} --{long}", node.path()));
         }
     }
     at("CLI-082", found)
@@ -1209,7 +1187,7 @@ mod tests {
         use clap::{Arg, ArgAction, Command};
 
         /// The global flags, as the table has them, and nothing else.
-        fn top() -> Command {
+        pub(in super::super) fn top() -> Command {
             Command::new("atomos")
                 .about("Build images")
                 .arg(
@@ -1609,7 +1587,8 @@ mod tests {
             conforming().infer_subcommands(true)
         }
 
-        /// Every long name taken by a prefix of it.
+        /// Every long name taken by a prefix of it, as GNU's `getopt_long`
+        /// takes it: no departure from CLI-082.
         pub(in super::super) fn inferred_flags() -> Command {
             top().infer_long_args(true)
         }
@@ -1657,6 +1636,23 @@ mod tests {
             );
         }
         assert_eq!(departures(&conforming), Vec::new());
+    }
+
+    /// Verifies: CLI-082, as amended 2026-12-24. Technique: partition (a
+    /// grammar that takes every long name by a prefix). Oracle:
+    /// specification (a long name's unambiguous prefix is GNU's, and the
+    /// standard's).
+    #[test]
+    fn a_long_name_taken_by_a_prefix_is_no_departure_from_cli_082() {
+        let prefixed = fixtures::inferred_flags();
+        assert!(
+            departures(&prefixed)
+                .iter()
+                .all(|departure| departure.rule != "CLI-082"),
+            "{:?}",
+            departures(&prefixed)
+        );
+        assert_eq!(departures(&fixtures::top()), departures(&prefixed));
     }
 
     /// Verifies: CLI-021, its last clause: an optional or repeated
