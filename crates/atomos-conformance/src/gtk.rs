@@ -45,8 +45,8 @@ use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{attribute, is_separator, links, streams, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The rulebook's rule.
-const PARAGRAPH: &str = "R6.5";
+/// The rule's id (decision 0279).
+const ID: &str = "R6.5";
 
 /// The allow-list, from the repository's root.
 const LIST: &str = "ci/gtk-macros.tsv";
@@ -74,7 +74,8 @@ const FOUR: (&str, &str) = (
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "R6.5",
     holds: "only the gtk-rs macros ci/gtk-macros.tsv allows are written, each by its path",
     // A security invariant (measurement 0182): no `unsafe` of a macro's
     // expansion nobody looked at.
@@ -488,7 +489,7 @@ fn listed(tree: &Tree) -> Result<(BTreeSet<&str>, Vec<Finding>), Finding> {
         path: LIST.to_owned(),
         line: 0,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let bytes = tree.file(LIST).ok_or_else(|| {
@@ -524,13 +525,13 @@ fn check(tree: &Tree) -> Vec<Finding> {
         Ok(listed) => listed,
         Err(absent) => return vec![absent],
     };
-    findings.extend(links(tree, SOURCES, PARAGRAPH));
-    findings.extend(unread(tree, PARAGRAPH));
+    findings.extend(links(tree, SOURCES, ID));
+    findings.extend(unread(tree, ID));
     for (path, bytes) in tree.under(SOURCES) {
         if !is_rust(path) {
             continue;
         }
-        match lexed(path, bytes, PARAGRAPH) {
+        match lexed(path, bytes, ID) {
             Err(unread) => findings.push(unread),
             Ok((_, tokens)) => {
                 findings.extend(used(tokens, &allowed).into_iter().map(
@@ -538,7 +539,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                         path: path.to_owned(),
                         line,
                         column,
-                        rule: PARAGRAPH,
+                        rule: ID,
                         message,
                     },
                 ));

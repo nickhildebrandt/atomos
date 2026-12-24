@@ -29,8 +29,8 @@ use std::collections::{BTreeMap, BTreeSet};
 use super::{Cell, Index, PLACES, README, Reference, references, tables, text};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§7a.10";
+/// The rule's id (decision 0279).
+const ID: &str = "C-SPEC-3";
 
 /// The header of the table of levels.
 pub(crate) const HEADER: [&str; 4] = ["Path", "Level", "Requirements", "Why"];
@@ -153,7 +153,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: README.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let Some(readme) = text(tree, README) else {
@@ -280,7 +280,8 @@ macro_rules! case {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§7a.10",
     holds: "every crate, and every module of a crate with critical code, has its level by path",
     class: Class::Positive,
     set: Set::Lint,

@@ -32,8 +32,8 @@ use syn::visit::{self, Visit};
 use crate::syntax::{self, is_production, is_test, within_crate};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph.
-const PARAGRAPH: &str = "§5d.49";
+/// The rule's id (decision 0279).
+const ID: &str = "C-MOTION-1";
 
 /// The crates the rule reads: every one.
 const PLACES: &[&str] = &["crates/"];
@@ -195,7 +195,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let mut findings = Vec::new();
@@ -204,7 +204,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             continue;
         }
         if is_production(path) {
-            match syntax::read(path, bytes, PARAGRAPH) {
+            match syntax::read(path, bytes, ID) {
                 Err(unread) => findings.push(unread),
                 Ok(file) => {
                     let mut reader = Reader { places: Vec::new() };
@@ -249,7 +249,8 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "§5d.49",
     holds: "the desktop moves by one duration and two curves, atomos-motion's alone",
     // A construction (decision 0279): the desktop's one motion is
     // atomos-motion's and the kit's, and no other code bypasses it.
@@ -409,7 +410,7 @@ mod tests {
             [
                 "crates/atomos-alpha/src/window/mod.rs:1:30: names libadwaita's TimedAnimation; \
                  the desktop moves by atomos_desktop_kit::motion, and the compositor by \
-                 atomos_motion's duration and curves (decision 0257) (§5d.49)"
+                 atomos_motion's duration and curves (decision 0257) (C-MOTION-1, §5d.49)"
             ]
         );
         let found = (RULE.check)(&RULE.breakers[6].tree());

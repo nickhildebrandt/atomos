@@ -634,6 +634,7 @@ const ONE_POLL: &str = "fn waits() {\n    #[expect(clippy::disallowed_methods, r
 
 /// C-TEST-44.
 pub(crate) const RULE: Rule = Rule {
+    id: PAUSES.id,
     paragraph: PAUSES.id,
     holds: "every pause of a test or a test kit marked as a debt has its row in ci/pauses.tsv, \
             and every row its marked pauses; no program's poll is marked so",
@@ -922,6 +923,7 @@ pub(crate) const RULE: Rule = Rule {
 
 /// C-CODE-44.
 pub(crate) const POLLS_RULE: Rule = Rule {
+    id: POLLS.id,
     paragraph: POLLS.id,
     holds: "every poll of a program marked as a debt has its row in ci/polls.tsv, naming the \
             work's owner, and every row its marked polls; no test's pause is marked so",

@@ -39,9 +39,8 @@ use crate::syntax::{is_punct, is_rust, lexed, place};
 use crate::unsafety::{links, streams, unread};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
-/// The paragraph: the rule of §5d numbered 44 that holds the macros (a
-/// second rule of that number holds the tests' waits).
-const PARAGRAPH: &str = "\u{a7}5d rule 46 macros";
+/// The rule's id (decision 0279).
+const ID: &str = "C-MACROS-1";
 
 /// The list of the files that define macros, from the repository's root.
 const LIST: &str = "ci/macros.tsv";
@@ -61,7 +60,8 @@ const REASONS: [&str; 3] = ["generated:", "repetition:", "debt:"];
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rule 46 macros",
     holds: "every file that defines macros is a row of ci/macros.tsv, with its count met exactly \
             and its reason, and no crate is one of procedural macros",
     // Positive (decision 0279): the list is a table matched to the tree,
@@ -328,7 +328,7 @@ fn procedural(path: &str, bytes: &[u8]) -> Option<Finding> {
         path: path.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     };
     let Ok(text) = std::str::from_utf8(bytes) else {
@@ -362,7 +362,7 @@ fn on_the_list(line: usize, message: String) -> Finding {
         path: LIST.to_owned(),
         line,
         column: 0,
-        rule: PARAGRAPH,
+        rule: ID,
         message,
     }
 }
@@ -436,15 +436,15 @@ fn check(tree: &Tree) -> Vec<Finding> {
         Ok(listed) => listed,
         Err(absent) => return vec![absent],
     };
-    findings.extend(links(tree, SOURCES, PARAGRAPH));
-    findings.extend(unread(tree, PARAGRAPH));
+    findings.extend(links(tree, SOURCES, ID));
+    findings.extend(unread(tree, ID));
     // Each Rust file that defines macros, and where each starts.
     let mut found: BTreeMap<&str, Vec<(usize, usize)>> = BTreeMap::new();
     for (path, bytes) in tree.under(SOURCES) {
         if is_manifest(path) {
             findings.extend(procedural(path, bytes));
         } else if is_rust(path) {
-            match lexed(path, bytes, PARAGRAPH) {
+            match lexed(path, bytes, ID) {
                 Err(unread) => findings.push(unread),
                 Ok((_, tokens)) => {
                     let places = defined(tokens);
@@ -480,7 +480,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
                 path: (*path).to_owned(),
                 line,
                 column,
-                rule: PARAGRAPH,
+                rule: ID,
                 message: format!(
                     "defines {} macro(s) and is on no row of ci/macros.tsv: write it as \
                      functions, or give it a row there -- generated or repetition, and why",

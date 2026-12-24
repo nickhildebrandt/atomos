@@ -44,7 +44,7 @@ use crate::unsafety::{attribute, is_separator};
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
 /// The paragraph.
-const PARAGRAPH: &str = "\u{a7}5d rules 20 and 29";
+const ID: &str = "C-TESTCODE-2";
 
 /// The one name of the test module.
 const TESTS: &str = "tests";
@@ -54,7 +54,8 @@ type Place = (usize, usize);
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PARAGRAPH,
+    id: ID,
+    paragraph: "\u{a7}5d rules 20 and 29",
     holds: "a file under src/ keeps its tests in one #[cfg(test)] mod tests, its last item, \
             importing by name; the name tests is that module's alone",
     // Positive (decision 0279): each file's modules have the form the rule
@@ -377,14 +378,14 @@ fn finding(path: &str, (line, column): Place, said: &str, mend: &str) -> Finding
         path: path.to_owned(),
         line,
         column,
-        rule: PARAGRAPH,
+        rule: ID,
         message: format!("{said}: {mend}"),
     }
 }
 
 /// Every place in `tree` that breaks the rule.
 fn check(tree: &Tree) -> Vec<Finding> {
-    let (files, mut findings) = sources(tree, PARAGRAPH, is_source);
+    let (files, mut findings) = sources(tree, ID, is_source);
     let read: Vec<(&str, Read)> = files
         .into_iter()
         .map(|(path, tokens)| (path, Read::of(tokens)))
@@ -496,7 +497,7 @@ fn judged(path: &str, read: &Read) -> Vec<Finding> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{PARAGRAPH, RULE, Read, check, declared_by, stem};
+    use super::{RULE, Read, check, declared_by, stem};
     use crate::Tree;
     use crate::syntax::lexed;
 
@@ -513,7 +514,7 @@ mod tests {
 
     /// A finding at `at`, saying `said`, as the rule says it.
     fn said(at: &str, said: &str) -> String {
-        format!("{at}: {said} ({PARAGRAPH})")
+        format!("{at}: {said} (C-TESTCODE-2, \u{a7}5d rules 20 and 29)")
     }
 
     /// The finding of a glob import at `at`.

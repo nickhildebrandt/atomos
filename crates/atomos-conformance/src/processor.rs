@@ -22,8 +22,8 @@ const CONFIGURATION: &str = ".cargo/config.toml";
 /// by the word both compilers name it with (decision 0301).
 const LEVEL: &str = "x86-64-v3";
 
-/// The paragraph.
-const PROCESSOR: &str = "§5 processor";
+/// The rule's id (decision 0279).
+const ID: &str = "C-PROCESSOR-1";
 
 /// The processor level said for Rust and for C, and nothing beside it.
 fn processor(tree: &Tree) -> Vec<Finding> {
@@ -31,7 +31,7 @@ fn processor(tree: &Tree) -> Vec<Finding> {
         path: CONFIGURATION.to_owned(),
         line: 0,
         column: 0,
-        rule: PROCESSOR,
+        rule: ID,
         message,
     };
     let Some(bytes) = tree.file(CONFIGURATION) else {
@@ -52,7 +52,8 @@ fn processor(tree: &Tree) -> Vec<Finding> {
 
 /// The rule.
 pub(crate) const RULE: Rule = Rule {
-    paragraph: PROCESSOR,
+    id: ID,
+    paragraph: "§5 processor",
     holds: "everything compiled, Rust and C, assumes x86-64-v3, and Cargo's configuration says \
             nothing else",
     // Positive (decision 0279): the one file that says the level says it,
@@ -127,7 +128,7 @@ mod tests {
             [
                 ".cargo/config.toml:0:0: the file names no processor for C, in [env] \
                  CFLAGS_x86_64_unknown_linux_gnu, so its programs would be built for the oldest x86-64, which is not what they are tested on -- \
-                 name -march=x86-64-v3 (decision 0301) (§5 processor)"
+                 name -march=x86-64-v3 (decision 0301) (C-PROCESSOR-1, §5 processor)"
             ]
         );
         assert!(
@@ -152,14 +153,14 @@ mod tests {
             found(&unreadable),
             [
                 ".cargo/config.toml:0:0: .cargo/config.toml is no UTF-8, so nothing says which \
-                 processor the code assumes (§5 processor)"
+                 processor the code assumes (C-PROCESSOR-1, §5 processor)"
             ]
         );
         assert_eq!(
             found(&Tree::new()),
             [
                 ".cargo/config.toml:0:0: .cargo/config.toml is not there, so nothing says which \
-                 processor the code assumes (§5 processor)"
+                 processor the code assumes (C-PROCESSOR-1, §5 processor)"
             ]
         );
     }

@@ -459,6 +459,7 @@ const THE_AUDITOR_S_CODE: (&str, &str) = (
 
 /// The C-CRYPTO-1 rule.
 pub(crate) const OPENSSL: Rule = Rule {
+    id: BOUNDARY,
     paragraph: BOUNDARY,
     holds: "the packages that depend on atomos-openssl, OpenSSL's binding, are exactly atomos-cryptography (decision 0261)",
     // A table of one row matched to the tree (decision 0279).
@@ -636,6 +637,7 @@ pub(crate) const OPENSSL: Rule = Rule {
 
 /// The C-CRYPTO-2 rule.
 pub(crate) const AUDIT: Rule = Rule {
+    id: AUDITED,
     paragraph: AUDITED,
     holds: "atomos-testd alone enables atomos-cryptography's feature audit and names its tls::audit, the TLS checker's handshake that offers what the policy refuses (decisions 0074 and 0261)",
     // The absence is the security property itself: a second crate that

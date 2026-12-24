@@ -15,7 +15,7 @@
 
 use std::collections::BTreeMap;
 
-use super::{PARAGRAPH, document};
+use super::{ID, document};
 use crate::{Finding, Tree};
 
 /// An index: its path, the heading its ids are read up to, and what an id
@@ -135,7 +135,7 @@ pub(super) fn check(tree: &Tree) -> Vec<Finding> {
                     path: path.to_owned(),
                     line: *line,
                     column: 1,
-                    rule: PARAGRAPH,
+                    rule: ID,
                     message: format!(
                         "{id} is the id of {} rows, lines {}: give the newer row the next free id \
                          (claim-number.sh), and name it so wherever it is referred to",
@@ -198,7 +198,7 @@ mod tests {
             [
                 "docs/QUESTIONS.md:3:1: Q-1 is the id of 2 rows, lines 1, 3: give the newer row \
                  the next free id (claim-number.sh), and name it so wherever it is referred to \
-                 (\u{a7}8 records)"
+                 (C-RECORDS-1, \u{a7}8 records)"
             ]
         );
         assert_eq!(
