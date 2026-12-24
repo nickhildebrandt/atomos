@@ -16,10 +16,9 @@ use std::time::{Duration, Instant};
 
 use atomos_image_viewer_model::curve::{Curve, Point};
 use atomos_image_viewer_model::edit::{Band, Circle, Crop, Edit};
-use atomos_image_viewer_model::geometry::Orientation;
-use atomos_image_viewer_model::metadata::Record;
 use atomos_image_viewer_model::picture::Rectangle;
 use atomos_image_viewer_model::pipeline::{Renderer, Source};
+use atomos_metadata::{Orientation, Record};
 
 use common::photo::{PUPILS, photo};
 

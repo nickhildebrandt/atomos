@@ -336,14 +336,30 @@ fn answer_on(channel: &mut UnixStream) -> Vec<u8> {
 }
 
 /// The reference work: each image the thumbnailer is handed, and what it
-/// answers -- a thumbnail of each format, one at the limit of pixels, and
-/// a refusal of each kind the work reaches.
+/// answers -- a thumbnail of each format, a photo turned by its metadata in
+/// each, one at the limit of pixels, and a refusal of each kind the work
+/// reaches, a palette not of whole entries among them.
 fn reference() -> Vec<(&'static str, Vec<u8>, Option<Refusal>)> {
     let png = images::png(1600, 1200);
     let jpeg = images::jpeg(1600, 1200);
     vec![
         ("a PNG", png.clone(), None),
         ("a JPEG", jpeg.clone(), None),
+        (
+            "a JPEG turned by its EXIF",
+            images::with_exif(&jpeg, &images::exif(false, 6)),
+            None,
+        ),
+        (
+            "a PNG turned by its eXIf chunk",
+            images::with_exif_chunk(&png, &images::exif(true, 8)),
+            None,
+        ),
+        (
+            "an indexed PNG whose palette is not whole entries",
+            images::indexed(&[255; 11]),
+            Some(Refusal::Corrupt),
+        ),
         (
             "a PNG at the limit of pixels",
             images::grey_png(16384, 8192),
