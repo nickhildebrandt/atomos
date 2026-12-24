@@ -1536,12 +1536,11 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // shell on its command line and a daemon that runs what it is asked
     // would start on every machine that trusts the key -- and the test's
     // key is trusted by nothing but this firmware.
-    let fitted = atomos_engine::deliver::tested(
+    let fitted = atomos_test_image::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),
-        &atomos_engine::deliver::Daemon::alone(
+        &atomos_test_image::fitting::TestFitting::alone(
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
         ),
-        atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     around(

@@ -1,0 +1,718 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The test's layer: the archive after the image's own in a test image's
+//! initrd, which the kernel unpacks beside the image's and `atomos-init`
+//! lays over the root before it enters it (Q-184) -- every file in it laid
+//! by the [`Fitting`] it belongs to ([`Entry`]).
+//!
+//! Not a module of the build, and deliberately: none of this is part of the
+//! system the configuration describes. §5 says a shipped image contains
+//! neither the daemon nor anything that talks to it, and neither does the
+//! root a test boots: it is the one that ships, byte for byte, and what is
+//! tested is what ships.
+//!
+//! The units are written here as text, not yet through the modules' unit
+//! builder. The builder does lift its baseline by name -- its `Root` for a
+//! unit of root's, its `Exception` for one that cannot run under a directive
+//! -- but each lifts a closed set: an `Exception` the baseline's
+//! directives alone, a `Root` case ownership, with no network and a closed
+//! list of capabilities. The daemon answers claims about the whole machine
+//! -- every process, the network, the units it breaks and mends -- and the
+//! radios' and the stand-in's units make namespaces and devices, seal to
+//! the TPM and start the machine again; none of that is a case of either
+//! enum yet, and a checker confined to what the hardening lets it see would
+//! answer a different question from the one it was asked. The named case
+//! that carries them is roadmap M3.259's.
+
+use atomos_config::accounts::MACHINE_PIDS;
+use atomos_engine::deliver::{COMMAND_LINE, TEST_LAYER, Testable};
+use atomos_image::initramfs::Content;
+use atomos_test_world::TEST_SLICE;
+
+use crate::fitting::{Aired, Fitting, TestFitting};
+
+/// Where the assertion daemon goes in a test image: where a claim's script
+/// runs it.
+const DAEMON: &str = atomos_config::expectations::reading::TESTD;
+
+/// And the claims it answers: the daemon's own `CLAIMS`.
+const CLAIMS: &str = "/usr/lib/atomos/expectations";
+
+/// And the networks the configuration declares, which the prober on the other
+/// end of the wires reads (Q-144).
+const NETWORKS: &str = "/usr/lib/atomos/networks";
+
+/// And what it expects of the world beyond its way out, which the
+/// prober stands for there -- and the files its operator's tests place,
+/// which the daemon reads there.
+const WORLD: &str = atomos_test_world::WORLD;
+
+/// And how each claim is broken where its kind does not say (Q-230).
+const BREAKERS: &str = "/usr/lib/atomos/breakers";
+
+/// The daemon's unit.
+const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
+
+/// The authority the world's servers are certified by, as a test image
+/// keeps it for a program that asks one of them over HTTPS: in a directory
+/// of its own, which `SSL_CERT_DIR` names beside the machine's.
+const CERTIFICATES_AUTHORITY: &str = "/usr/lib/atomos/test-world/authority.pem";
+
+/// Where the time service's synchronising process is told the authority
+/// the world's clock is certified by (decision 0207): a drop-in of the
+/// test's over its unit, as for every other program of atomos's that asks
+/// the world over TLS -- not the `trust` of its file, so that what the
+/// image ships is the same file whether it is tested or not (Q-184).
+/// Written wherever the world serves a clock: every machine keeps its clock
+/// with the time service, one that serves time to its networks too.
+const TIME_TRUSTS: &str = "/etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf";
+
+/// Where `atomos-dyndns`, asking the world's provider of its domain over
+/// TLS -- dyndns2's update and `address_from` over HTTPS, an RFC 2136
+/// update over DNS over TLS -- is told the authority that provider is
+/// certified by: a drop-in of the test's over its unit (Q-135, Q-169).
+const DYNDNS_TRUSTS: &str = "/etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf";
+
+/// Where the daemon, whose claims ask the pages the project's tests name
+/// over HTTPS, is told the authority the world that serves them in a test
+/// is certified by (M1.7): a drop-in of the test's over its unit.
+const TESTD_TRUSTS: &str = "/etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf";
+
+/// Where `atomos-feeds`, fetching the DNS threat feeds over HTTPS from
+/// the world that serves them in a test, is told the authority that world
+/// is certified by (decision 0089): a drop-in of the test's over its unit.
+const THREATS_TRUSTS: &str = "/etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf";
+
+/// Where `atomos-node`, shipping the journal to the receiver a test stands
+/// at the address the project names (roadmap M7.5), is told the authority
+/// the world certifies servers by, as its store would hold any other: a
+/// drop-in of the test's over its unit, so that a receiver the world
+/// certified is one the shipper's store would take -- and which it refuses,
+/// taking the receiver by the project's root alone (decision 0122, item 7).
+const TELEMETRY_TRUSTS: &str =
+    "/etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf";
+
+/// Where a test stands the receiver a machine ships its journal to: on the
+/// host, which a guest on QEMU's user network reaches at this address.
+const RECEIVER_AT: &str = "10.0.2.2";
+
+/// The names the shipper resolves in a test, which its drop-in lays over
+/// `/etc/hosts` for its unit alone: the receiver's name, under the
+/// project's domain as the project's CA certifies it (Q-365), at
+/// [`RECEIVER_AT`] -- the world's resolver of a guest on QEMU's user
+/// network is the host's, which knows no name of the project's.
+const TELEMETRY_HOSTS: &str = "/usr/lib/atomos/test-world/hosts";
+
+/// Where the resolver a machine that serves a network runs reads a fragment
+/// of the test's own, after what atomos wrote: Unbound's.
+const RESOLVER: &str = "/etc/unbound/atomos.d/90-atomos-test-world.conf";
+
+/// Where that resolver, asking the world's resolvers over TLS (RFC 7858),
+/// is told the authority the world certifies them by: a drop-in of the
+/// test's over its unit.
+const RESOLVER_TRUSTS: &str = "/etc/systemd/system/unbound.service.d/95-atomos-test-world.conf";
+
+/// Where the test's layer lists the access points the daemon stands for, a
+/// line each: the network, the name it broadcasts, the passphrase and the
+/// card of its wire, apart by tabs and escaped as the world's fields are.
+/// Root's alone: it holds the passphrases.
+const TEST_RADIOS: &str = "/usr/lib/atomos/test-radios";
+
+/// The unit that stands the access points up before NetworkManager looks
+/// for them.
+const RADIOS_UNIT: &str = "/etc/systemd/system/atomos-test-radios.service";
+
+/// Where the test's stand-in for atomos Setup goes, in the test's layer.
+const SETUP_UNIT: &str = "/etc/systemd/system/atomos-test-setup.service";
+
+/// One entry of the test's layer: the fitting that lays it, its path in
+/// the archive, its mode and what it is. Shown for debugging without a
+/// file's bytes: the vault's copy, the radios' passphrases and the
+/// operator's files are among them.
+pub struct Entry {
+    /// The fitting it belongs to.
+    pub fitting: Fitting,
+    /// Its path in the archive: below [`TEST_LAYER`], the root's path, but
+    /// for the test's line, at [`COMMAND_LINE`].
+    pub path: String,
+    /// Its permission bits.
+    pub mode: u32,
+    /// What it is.
+    pub content: Content,
+}
+
+impl std::fmt::Debug for Entry {
+    /// The fitting, the path, the mode, and a file's size or a link's target.
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        let mut entry = formatter.debug_struct("Entry");
+        entry
+            .field("fitting", &self.fitting)
+            .field("path", &self.path)
+            .field("mode", &format_args!("{:o}", self.mode));
+        match &self.content {
+            Content::Directory => entry.field("content", &format_args!("a directory")),
+            Content::File(bytes) => entry.field("content", &format_args!("{} bytes", bytes.len())),
+            Content::Symlink(target) => entry.field("content", &format_args!("a link to {target}")),
+        };
+        entry.finish()
+    }
+}
+
+/// Every entry of the test's layer for `fitting`, of an image that says
+/// `said` of itself in its sections, its test line `line` -- in the order the archive holds
+/// them: the daemon and its parts, the tunnels' profiles with the test's
+/// devices, the world's trust, the updater's words, the vault, the radios,
+/// the stand-in for Setup, the files a test stands in with, the fixtures,
+/// and the test's command line last.
+///
+/// # Errors
+///
+/// [`crate::Error::World`] where OpenSSL could not make the world's
+/// authority, and [`crate::Error::Device`] where it could not make a
+/// device's key.
+pub fn entries(
+    fitting: &TestFitting<'_>,
+    said: Testable<'_>,
+    line: &str,
+) -> Result<Vec<Entry>, crate::Error> {
+    let mut out = Vec::new();
+    let mut lay = |of: Fitting, path: &str, mode: u32, content: Content| {
+        out.push(Entry {
+            fitting: of,
+            path: format!("{TEST_LAYER}{path}"),
+            mode,
+            content,
+        });
+    };
+    for (path, mode, content) in daemon(fitting.daemon, said) {
+        lay(Fitting::Daemon, &path, mode, content);
+    }
+    for profile in the_tests_profiles(said.world)? {
+        lay(
+            Fitting::Devices,
+            &format!("/{}", profile.path),
+            profile.mode,
+            Content::File(profile.contents.into_bytes()),
+        );
+    }
+    for (path, content) in trusting_the_world(said.world)? {
+        lay(
+            Fitting::WorldTrust,
+            &path,
+            0o644,
+            Content::File(content.into_bytes()),
+        );
+    }
+    if fitting.updates_said {
+        for path in updates_said() {
+            lay(
+                Fitting::UpdatesSaid,
+                &path,
+                0o644,
+                Content::File(
+                    b"# Written by atomos for a test: what the updater says, on the console too.\n\
+                      [Service]\nStandardError=journal+console\n"
+                        .to_vec(),
+                ),
+            );
+        }
+    }
+    if let Some((path, content)) = vault_opened_late(said.claims) {
+        lay(
+            Fitting::VaultOpenedLate,
+            &path,
+            0o644,
+            Content::File(content.into_bytes()),
+        );
+    }
+    // Where the image carries its vault: the test's copy of it, under the
+    // run's own passphrase, root's alone as the image's own is.
+    if let Some(vault) = fitting.vault {
+        lay(
+            Fitting::Vault,
+            atomos_config::schema::vault::CARRIED,
+            0o600,
+            Content::File(vault.as_bytes().to_vec()),
+        );
+    }
+    for (path, mode, content) in radios(fitting.aired) {
+        lay(Fitting::Radios, &path, mode, content);
+    }
+    if fitting.setup {
+        for (path, mode, content) in setup_parts() {
+            lay(Fitting::SetupStandIn, &path, mode, content);
+        }
+    }
+    // Each once: a file laid twice, or where another part lies, is refused
+    // by the archive, never the last one taken.
+    for file in fitting.laid {
+        lay(Fitting::Laid, &file.path, file.mode, file.content.clone());
+    }
+    // Copied into place by the daemon just before each test is asked,
+    // never laid over the root at boot, where a pool's dataset mounted on
+    // the place would hide them. Root's alone, `0700`: no other account
+    // reads one before or after its test, or runs one whose mode says it
+    // may, from here.
+    lay(
+        Fitting::Fixtures,
+        atomos_test_world::FIXTURES,
+        0o700,
+        Content::Directory,
+    );
+    for fixture in &fitting.fixtures {
+        lay(
+            Fitting::Fixtures,
+            &format!("{}{}", atomos_test_world::FIXTURES, fixture.to),
+            fixture.mode,
+            Content::File(fixture.content.to_vec()),
+        );
+    }
+    // The test's line over the image's own, where `atomos-init` reads it:
+    // the test image's kernel is given the test's line, and held to it.
+    out.push(Entry {
+        fitting: Fitting::CommandLine,
+        path: COMMAND_LINE.to_owned(),
+        mode: 0o644,
+        content: Content::File(line.as_bytes().to_vec()),
+    });
+    Ok(out)
+}
+
+/// The assertion daemon, what it reads and its unit, by their paths on the
+/// root.
+fn daemon(program: &[u8], said: Testable<'_>) -> [(String, u32, Content); 7] {
+    let unit = format!(
+        "[Unit]\n\
+         Description=Answer the claims this image was built from\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         After=multi-user.target\n\
+         \n\
+         [Service]\n\
+         Type=oneshot\n\
+         RemainAfterExit=yes\n\
+         # Apart from every unit of the machine's, as the test's own: what a\n\
+         # claim about the machine's processes passes over.\n\
+         Slice={TEST_SLICE}\n\
+         # On the console as well as in the journal: the harness reads a\n\
+         # serial line and cannot log in to ask.\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart={DAEMON} {CLAIMS}\n\
+         {MACHINE_PIDS}=it answers claims about every process of the machine and runs breakers \
+         against them\n\
+         \n\
+         [Install]\n\
+         WantedBy=multi-user.target\n"
+    );
+    let file =
+        |path: &str, mode, bytes: &[u8]| (path.to_owned(), mode, Content::File(bytes.to_vec()));
+    [
+        file(DAEMON, 0o755, program),
+        file(CLAIMS, 0o644, said.claims.as_bytes()),
+        file(NETWORKS, 0o644, said.networks.as_bytes()),
+        file(WORLD, 0o644, said.world.as_bytes()),
+        file(BREAKERS, 0o644, said.breakers.as_bytes()),
+        file(TESTD_UNIT, 0o644, unit.as_bytes()),
+        (
+            "/etc/systemd/system/multi-user.target.wants/atomos-testd.service".to_owned(),
+            0o777,
+            Content::Symlink(TESTD_UNIT.to_owned()),
+        ),
+    ]
+}
+
+/// What a test image is told of the world, by each program that asks the
+/// world for something it signs or certifies: the resolver the machine runs
+/// where it serves a network, the key the world's names are signed with
+/// (Q-151, Q-169); the time service, for the world's clock (Q-150),
+/// beside every authority the machine trusts; `atomos-dyndns`, which asks
+/// its domain's provider over TLS alone, for the provider the world stands
+/// for (Q-135);
+/// `atomos-feeds`, for the DNS threat feeds the world serves (decision
+/// 0089); `atomos-node`, as its store would hold another authority than the
+/// project's, which it must not take the receiver it ships the journal to
+/// by (roadmap M7.5), and the receiver's name, at the host the test stands
+/// it on; the daemon, where a claim asks a page the
+/// project's tests name, which the world serves (M1.7), or a resolver over
+/// TLS; and the resolver, where it asks the world's resolvers over TLS
+/// (RFC 7858). OpenSSL, which
+/// the program's HTTPS is (Q-237), the page's client, `dig`'s TLS and
+/// Unbound's, looks a certificate up there by the hash of its subject, and
+/// so finds the authority under that name too.
+///
+/// Unbound checks a resolver against the one bundle `tls-cert-bundle`
+/// names, which `SSL_CERT_DIR` does not reach: told `tls-system-cert`
+/// besides, it also asks OpenSSL's default places, where the variable puts
+/// the world's authority -- beside the bundle the image's own configuration
+/// names, which it still reads, as every other program here trusts the
+/// authority beside the machine's.
+///
+/// Each file a path and what it holds, as the test's layer lays it over
+/// the image -- public for the oracles that stand a machine's resolver in
+/// the world as a test image does.
+///
+/// # Errors
+///
+/// [`crate::Error::World`] where OpenSSL could not make the world's
+/// authority.
+pub fn trusting_the_world(world: &str) -> Result<Vec<(String, String)>, crate::Error> {
+    let authority = atomos_engine::world::authority()?;
+    let read = atomos_config::expectations::wire::world_read(world).unwrap_or_default();
+    let over_tls = read
+        .resolvers
+        .iter()
+        .any(|resolver| resolver.proven.is_some());
+    let mut resolver = format!(
+        "# Written by atomos for a test: the key of the world the prober serves.\n{}",
+        atomos_engine::world::ANCHOR
+    );
+    if over_tls {
+        resolver.push_str(
+            "    # And the authority the world's resolvers are certified by, which the\n\
+             \x20   # unit's SSL_CERT_DIR names beside the machine's own.\n\
+             \x20   tls-system-cert: yes\n",
+        );
+    }
+    let mut out = vec![(RESOLVER.to_owned(), resolver)];
+    let keeps = read.keeper.is_some();
+    let directory = CERTIFICATES_AUTHORITY.trim_end_matches("/authority.pem");
+    let trusting = |what: &str| {
+        format!(
+            "# Written by atomos for a test: the authority {what} is certified by.\n\
+             [Service]\nEnvironment=SSL_CERT_DIR=/etc/ssl/certs:{directory}\n"
+        )
+    };
+    if keeps {
+        out.push((
+            DYNDNS_TRUSTS.to_owned(),
+            trusting("the world's provider of the domain"),
+        ));
+    }
+    let asked: Vec<&str> = [
+        (!read.pages.is_empty()).then_some("the world that serves the pages the claims ask"),
+        over_tls.then_some("each resolver of the world's a claim asks over TLS"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect();
+    if !asked.is_empty() {
+        out.push((TESTD_TRUSTS.to_owned(), trusting(&asked.join(", and "))));
+    }
+    if !read.feeds.is_empty() {
+        out.push((
+            THREATS_TRUSTS.to_owned(),
+            trusting("the world that serves the DNS threat feeds"),
+        ));
+    }
+    let clocked = !read.clocks.is_empty();
+    if clocked {
+        out.push((TIME_TRUSTS.to_owned(), trusting("the world's clock")));
+    }
+    if over_tls {
+        out.push((
+            RESOLVER_TRUSTS.to_owned(),
+            trusting("each resolver of the world's it asks over TLS"),
+        ));
+    }
+    let ships = read.telemetry.is_some();
+    if let Some(to) = &read.telemetry {
+        out.push((
+            TELEMETRY_TRUSTS.to_owned(),
+            format!(
+                "{}BindReadOnlyPaths={TELEMETRY_HOSTS}:/etc/hosts\n",
+                trusting("a receiver the shipper refuses")
+            ),
+        ));
+        out.push((
+            TELEMETRY_HOSTS.to_owned(),
+            format!(
+                "# Written by atomos for a test: the receiver of the journal, which the test \
+                 stands on the host.\n127.0.0.1\tlocalhost\n{RECEIVER_AT}\t{}\n",
+                atomos_config::schema::telemetry::host_of(to)
+            ),
+        ));
+    }
+    if keeps || ships || clocked || !asked.is_empty() || !read.feeds.is_empty() {
+        out.push((
+            format!(
+                "{directory}/{}",
+                atomos_engine::world::authority_looked_up_as()?
+            ),
+            authority.clone(),
+        ));
+        out.push((CERTIFICATES_AUTHORITY.to_owned(), authority));
+    }
+    Ok(out)
+}
+
+/// The profiles of the machine's tunnels a test image lays over the image's,
+/// each with the test's own device let in (Q-251): on each network of the
+/// machine's own `WireGuard` makes that has room for one and whose profile
+/// the build bound, the profile as the image holds it, byte for byte, and
+/// the device's group after it -- its key made from the network's name, the
+/// same at every run, its address the one the build set aside. What the
+/// prober stands on such a network as where it was handed no file of a
+/// device whose pair the build made. NetworkManager sets a tunnel's peers
+/// from its profile at every start of it, so every start keeps the device,
+/// as it keeps every peer the configuration names. Nothing where the
+/// machine has no such network.
+///
+/// # Errors
+///
+/// [`crate::Error::Device`] where OpenSSL could not make a device's key.
+fn the_tests_profiles(world: &str) -> Result<Vec<atomos_settings::File>, crate::Error> {
+    let tunnels =
+        atomos_config::expectations::wire::world_read(world).map_or_default(|world| world.tunnels);
+    let mut out = Vec::new();
+    for tunnel in tunnels {
+        let (Some(aside), Some(profile)) = (tunnel.aside, tunnel.profile) else {
+            continue;
+        };
+        let pair = atomos_engine::material::WireGuardPair::the_tests(&tunnel.network)?;
+        out.push(atomos_settings::with_peer(
+            &tunnel.network,
+            &profile,
+            &atomos_settings::Peer::device(pair.public(), &aside),
+        ));
+    }
+    Ok(out)
+}
+
+/// Where each slot's writer of a machine an administrator pushes versions
+/// to is told to say what it does on the console as well, which the
+/// harness reads: a serial line it cannot log in on.
+fn updates_said() -> Vec<String> {
+    atomos_config::schema::update::SLOTS
+        .into_iter()
+        .map(|slot| {
+            format!(
+                "/etc/systemd/system/{}.d/95-atomos-test.conf",
+                atomos_config::schema::update::writer(slot)
+            )
+        })
+        .collect()
+}
+
+/// Where a test holds the keyring back ([`vault_opened_late`]): a drop-in of
+/// the test's over its unit.
+const KEYRING_HELD_BACK: &str =
+    "/etc/systemd/system/atomos-keyring.service.d/95-atomos-test-world.conf";
+
+/// How long the keyring is held back, in seconds: more than NetworkManager
+/// takes from its start to a `PPPoE` session dialled -- a second and a
+/// half, the session refused twenty times in it (the QEMU run of
+/// 2026-12-25).
+const HELD_BACK: u32 = 5;
+
+/// The vault opened late ([`Fitting::VaultOpenedLate`]), where a claim of
+/// `claims` -- the claims file, a claim's id first on each line -- asks
+/// that a `PPPoE` session waits for its password
+/// ([`atomos_config::expectations::DIALS_WITH_ITS_PASSWORD`]): the
+/// keyring's start held back [`HELD_BACK`] seconds by a drop-in of the
+/// test's, as a person types the passphrase late, or a hypervisor hands it
+/// over late -- so that a session dialled before its password is there is
+/// dialled while the vault is shut, and the claim sees the provider refuse
+/// it. The image that ships opens its vault as soon as it can.
+fn vault_opened_late(claims: &str) -> Option<(String, String)> {
+    use atomos_config::expectations::DIALS_WITH_ITS_PASSWORD;
+    claims
+        .lines()
+        .any(|claim| claim.starts_with(DIALS_WITH_ITS_PASSWORD))
+        .then(|| {
+            (
+                KEYRING_HELD_BACK.to_owned(),
+                format!(
+                    "# Written by atomos for a test: the vault opened late, so that a PPPoE\n\
+                     # session dialled before its password is there is seen\n\
+                     # ({DIALS_WITH_ITS_PASSWORD}).\n\
+                     [Service]\nExecStartPre=/usr/bin/sleep {HELD_BACK}\n"
+                ),
+            )
+        })
+}
+
+/// What the test's layer holds for the access points it stands for, by
+/// path: the kernel told to load `mac80211_hwsim` with two radios a
+/// network, the machine's named for its networks -- and given the hardware
+/// address each is bound to -- the list the daemon reads, and the unit that
+/// has it stand them up. Nothing where the image joins no WLAN.
+fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
+    use std::fmt::Write as _;
+
+    use atomos_test_world::escape;
+
+    if aired.is_empty() {
+        return Vec::new();
+    }
+    let file =
+        |path: &str, mode, text: String| (path.to_owned(), mode, Content::File(text.into_bytes()));
+    let mut out = vec![
+        file(
+            "/etc/modules-load.d/atomos-test-radios.conf",
+            0o644,
+            "# Written by atomos for a test: the simulated radios the test stands for\n\
+             # the image's WLANs on.\nmac80211_hwsim\n"
+                .to_owned(),
+        ),
+        file(
+            "/etc/modprobe.d/atomos-test-radios.conf",
+            0o644,
+            format!(
+                "# Written by atomos for a test: a radio for each WLAN the machine joins,\n\
+                 # and one for its access point.\noptions mac80211_hwsim radios={}\n",
+                aired.len() * 2
+            ),
+        ),
+    ];
+    let mut listed = String::new();
+    for (index, network) in aired.iter().enumerate() {
+        let given = network
+            .port
+            .map_or_default(|port| format!("MACAddressPolicy=none\nMACAddress={port}\n"));
+        out.push(file(
+            &format!("/etc/systemd/network/05-atomos-test-radio-{index}.link"),
+            0o644,
+            format!(
+                "# Written by atomos for a test: the simulated radio that is the WLAN\n\
+                 # {name}'s, ahead of the image's own file for the card it stands for.\n\
+                 [Match]\nMACAddress={radio}\n\n[Link]\nName={name}\n{given}",
+                name = network.network,
+                radio = crate::fitting::simulated_radio(index),
+            ),
+        ));
+        let _ = writeln!(
+            listed,
+            "{}\t{}\t{}\t{}",
+            escape(network.network),
+            escape(network.ssid),
+            escape(network.passphrase),
+            escape(network.wire)
+        );
+    }
+    out.push(file(TEST_RADIOS, 0o600, listed));
+    out.push(file(
+        RADIOS_UNIT,
+        0o644,
+        format!(
+            "[Unit]\n\
+             Description=Stand for the access points of the WLANs this image joins\n\
+             Documentation=file:///usr/share/doc/atomos/testd.md\n\
+             After=systemd-modules-load.service systemd-udevd.service\n\
+             Before=NetworkManager.service wpa_supplicant.service\n\
+             \n\
+             [Service]\n\
+             Type=oneshot\n\
+             RemainAfterExit=yes\n\
+             Slice={TEST_SLICE}\n\
+             StandardOutput=journal+console\n\
+             StandardError=journal+console\n\
+             ExecStart={DAEMON} air {TEST_RADIOS}\n\
+             {MACHINE_PIDS}=its access points outlive it and are stopped by their PID\n\
+             \n\
+             [Install]\n\
+             WantedBy=multi-user.target\n"
+        ),
+    ));
+    out.push((
+        "/etc/systemd/system/multi-user.target.wants/atomos-test-radios.service".to_owned(),
+        0o777,
+        Content::Symlink(RADIOS_UNIT.to_owned()),
+    ));
+    out
+}
+
+/// The stand-in for atomos Setup ([`setup_stand_in`]) and the link that
+/// starts it with `sysinit.target`: what a test's layer adds for it.
+fn setup_parts() -> Vec<(String, u32, Content)> {
+    vec![
+        (
+            SETUP_UNIT.to_owned(),
+            0o644,
+            Content::File(setup_stand_in().into_bytes()),
+        ),
+        (
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service".to_owned(),
+            0o777,
+            Content::Symlink(SETUP_UNIT.to_owned()),
+        ),
+    ]
+}
+
+/// The stand-in for atomos Setup ([`TestFitting::setup`]): where the ESP
+/// keeps no sealed passphrase -- the first start -- it seals the passphrase
+/// it is handed exactly as Setup stages it, puts it where Setup puts it,
+/// and starts the machine again, as Setup's installation ends: everything
+/// after it is the machine's own, as it is after Setup -- `atomos-init`
+/// reading the staged seal off the ESP, holding it to its headers and
+/// handing it on.
+fn setup_stand_in() -> String {
+    use atomos_config::schema::vault::{CREDENTIAL, OPEN_UNIT, SEALED, SEALED_DIRECTORY, SEALING};
+
+    use crate::fitting::{SETUP_CREDENTIAL, SETUP_STAGED};
+    format!(
+        "[Unit]\n\
+         Description=Stand in for atomos Setup: stage the vault's passphrase sealed to the TPM\n\
+         DefaultDependencies=no\n\
+         After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
+         systemd-pcrmachine.service systemd-pcrfs-root.service\n\
+         Before={OPEN_UNIT} sysinit.target\n\
+         ConditionPathExists=!{SEALED}\n\
+         # Started again as Setup's installation ends: atomos-init hands the\n\
+         # staged seal on at the start after.\n\
+         SuccessAction=reboot\n\
+         \n\
+         [Service]\n\
+         # Not left active, so that its success is the end that starts the\n\
+         # machine again.\n\
+         Type=oneshot\n\
+         # The test's own, as every unit of the test's is: a shipped image\n\
+         # never carries it.\n\
+         Slice={TEST_SLICE}\n\
+         ImportCredential={SETUP_CREDENTIAL}\n\
+         # Root's, in a PID namespace of its own, as every unit of root's is.\n\
+         PrivatePIDs=yes\n\
+         StandardOutput=journal+console\n\
+         StandardError=journal+console\n\
+         ExecStart=/usr/bin/mkdir -p {SEALED_DIRECTORY}\n\
+         ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
+         --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
+         --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{SETUP_CREDENTIAL} \
+         {SEALING}\n\
+         ExecStart=/usr/bin/sync -f {SEALING}\n\
+         ExecStart=/usr/bin/mv -T {SEALING} {SEALED}\n\
+         ExecStart=/usr/bin/sync -f {SEALED}\n\
+         ExecStart=/bin/echo '{SETUP_STAGED}'\n\
+         \n\
+         [Install]\n\
+         WantedBy=sysinit.target\n"
+    )
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{KEYRING_HELD_BACK, vault_opened_late};
+
+    /// Verifies: REQ-TESTIMAGE-3. Technique: partition. Oracle: specification.
+    ///
+    /// The claim that a `PPPoE` session dials with its password holds the
+    /// keyring back five seconds by a drop-in, so that the vault opens late
+    /// (decision 0032); a test without that claim keeps the keyring's start
+    /// as the image has it.
+    #[test]
+    fn a_test_image_holds_its_keyring_back_only_where_a_session_waits_for_its_password() {
+        let dials = format!(
+            "time:set\t2\n{}external\t3\n",
+            atomos_config::expectations::DIALS_WITH_ITS_PASSWORD
+        );
+        let held = vault_opened_late(&dials).expect("held back");
+        assert_eq!(held.0, KEYRING_HELD_BACK);
+        assert!(
+            held.1
+                .ends_with("[Service]\nExecStartPre=/usr/bin/sleep 5\n"),
+            "{}",
+            held.1
+        );
+        assert!(vault_opened_late("networks:pppoe_user/external\t3\n").is_none());
+        assert!(vault_opened_late("").is_none());
+    }
+}
