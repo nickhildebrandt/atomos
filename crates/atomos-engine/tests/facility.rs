@@ -192,32 +192,6 @@ fn an_environment_is_debian_s_root_and_what_its_packages_need_from_the_lock_list
     let refused = facility::packages(&catalogue, &universe, &["clang".to_owned()])
         .expect_err("a package no index names");
     assert!(refused.0.contains("asks for clang"), "{}", refused.0);
-
-    // Held to: what it names, and nothing more or other.
-    assert!(
-        facility::holds_only(
-            &with_dpkg_holding(&[("make", "amd64", "4.4.1-2")]),
-            &packages
-        )
-        .is_ok()
-    );
-    for (installed, said) in [
-        (("make", "amd64", "4.4.1-1"), "make 4.4.1-1 (amd64)"),
-        (("clang", "amd64", "19"), "clang 19 (amd64)"),
-    ] {
-        let refused = facility::holds_only(&with_dpkg_holding(&[installed]), &packages)
-            .expect_err("a package it did not name");
-        assert!(refused.0.contains(said), "{}", refused.0);
-    }
-    // A dpkg database that does not read: refused, never read as an
-    // environment that holds nothing.
-    let mut unreadable = Rootfs::new();
-    unreadable
-        .write("/var/lib/dpkg/status", b"Package: make\n", 0o644)
-        .expect("written");
-    let refused =
-        facility::holds_only(&unreadable, &packages).expect_err("a database that does not read");
-    assert!(refused.0.contains("has no Status"), "{}", refused.0);
 }
 
 #[test]
@@ -419,6 +393,15 @@ fn a_result_is_kept_under_its_key_and_found_whole_or_not_at_all() {
     );
 }
 
+/// The check a recipe's result is held to here: none.
+#[expect(
+    clippy::unnecessary_wraps,
+    reason = "the shape facility::recipe holds a result to"
+)]
+fn taken(_: &Rootfs) -> Result<(), atomos_modulekit::module::Error> {
+    Ok(())
+}
+
 /// The variable that makes this test binary a build of the recipe test
 /// below: the directory it builds in, its name and the recipe's key byte.
 const BUILDER: &str = "ATOMOS_ENGINE_FACILITY_BUILDER";
@@ -429,21 +412,27 @@ const BUILDER: &str = "ATOMOS_ENGINE_FACILITY_BUILDER";
 /// result came from.
 fn a_builder(directory: &std::path::Path, name: &str, key: u8) {
     let cache = Cache::at(directory.join("cache")).expect("the store");
-    let (_, made) = facility::recipe(&cache, ("a recipe", &[key; 32]), &mut || {
-        std::fs::write(directory.join(format!("building-{name}")), b"").expect("said");
-        std::io::Read::read_to_end(&mut std::io::stdin(), &mut Vec::new()).expect("told");
-        let mut builds = std::fs::OpenOptions::new()
-            .append(true)
-            .create(true)
-            .open(directory.join("builds"))
-            .expect("counted");
-        std::io::Write::write_all(&mut builds, format!("{name}\n").as_bytes()).expect("counted");
-        let mut result = Rootfs::new();
-        result
-            .write("/modules/zfs.ko", name.as_bytes(), 0o644)
-            .expect("written");
-        Ok(result)
-    })
+    let (_, made, ()) = facility::recipe(
+        &cache,
+        ("a recipe", &[key; 32]),
+        || {
+            std::fs::write(directory.join(format!("building-{name}")), b"").expect("said");
+            std::io::Read::read_to_end(&mut std::io::stdin(), &mut Vec::new()).expect("told");
+            let mut builds = std::fs::OpenOptions::new()
+                .append(true)
+                .create(true)
+                .open(directory.join("builds"))
+                .expect("counted");
+            std::io::Write::write_all(&mut builds, format!("{name}\n").as_bytes())
+                .expect("counted");
+            let mut result = Rootfs::new();
+            result
+                .write("/modules/zfs.ko", name.as_bytes(), 0o644)
+                .expect("written");
+            Ok(result)
+        },
+        taken,
+    )
     .expect("a result");
     std::fs::write(directory.join(format!("made-{name}")), format!("{made:?}")).expect("said");
 }
@@ -696,12 +685,17 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
 
     // Nothing kept: built, inside the span.
     let built = tracing::subscriber::with_default(listening(), || {
-        facility::recipe(&cache, ("a recipe", &[5; 32]), &mut || {
-            heard.push("build");
-            Ok(result())
-        })
+        facility::recipe(
+            &cache,
+            ("a recipe", &[5; 32]),
+            || {
+                heard.push("build");
+                Ok(result())
+            },
+            taken,
+        )
     });
-    assert_eq!(built.map(|(_, made)| made).ok(), Some(Made::Built));
+    assert_eq!(built.map(|(_, made, ())| made).ok(), Some(Made::Built));
     assert_eq!(
         heard.taken(),
         ["enter recipe", "build", "built", "exit recipe"]
@@ -713,10 +707,15 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
     let found = std::thread::scope(|scope| {
         let asking = scope.spawn(|| {
             tracing::subscriber::with_default(listening(), || {
-                facility::recipe(&cache, ("a recipe", &[6; 32]), &mut || {
-                    heard.push("build");
-                    Ok(result())
-                })
+                facility::recipe(
+                    &cache,
+                    ("a recipe", &[6; 32]),
+                    || {
+                        heard.push("build");
+                        Ok(result())
+                    },
+                    taken,
+                )
             })
         });
         let by = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
@@ -733,19 +732,24 @@ fn a_recipe_is_timed_whole_once_its_key_is_held_and_a_wait_for_another_build_is_
         drop(held);
         asking.join().expect("the asking build ended")
     });
-    assert_eq!(found.map(|(_, made)| made).ok(), Some(Made::Kept));
+    assert_eq!(found.map(|(_, made, ())| made).ok(), Some(Made::Kept));
     assert_eq!(heard.taken(), ["enter recipe", "found", "exit recipe"]);
 
     // A build that fails: its time inside the span all the same, nothing kept.
     let failed = tracing::subscriber::with_default(listening(), || {
-        facility::recipe(&cache, ("a recipe", &[7; 32]), &mut || {
-            heard.push("build");
-            Err(atomos_modulekit::module::Error::sandboxed(
-                atomos_modulekit::module::ModuleId::new("recipe"),
-                "building",
-                atomos_modulekit::sandbox::Refusal("the compiler failed".to_owned()),
-            ))
-        })
+        facility::recipe(
+            &cache,
+            ("a recipe", &[7; 32]),
+            || {
+                heard.push("build");
+                Err(atomos_modulekit::module::Error::sandboxed(
+                    atomos_modulekit::module::ModuleId::new("recipe"),
+                    "building",
+                    atomos_modulekit::sandbox::Refusal("the compiler failed".to_owned()),
+                ))
+            },
+            taken,
+        )
     });
     assert!(failed.is_err(), "the build's failure said");
     assert_eq!(heard.taken(), ["enter recipe", "build", "exit recipe"]);
@@ -905,10 +909,7 @@ impl atomos_modulekit::module::Module for Recipe {
                 })
                 .collect::<Vec<_>>(),
         );
-        say(format!(
-            "held: {}",
-            facility.holds_only(&tree, &packages).is_ok()
-        ));
+        kept_environments(facility, &tree);
         let sha256 = hex::encode(atomos_cryptography::digest::sha256(b"release"));
         let source = facility
             .source(&Pinned {
@@ -973,6 +974,61 @@ impl atomos_modulekit::module::Module for Recipe {
         ));
         Ok(())
     }
+}
+
+/// What the facility says of the environment of `make`, held to the
+/// packages the dpkg database of `tree` names: laid once, by the code
+/// `laying` names, and then the one store's; a list beyond it refused, a
+/// laying's failure said as it failed.
+fn kept_environments(facility: &dyn atomos_modulekit::facility::Facility, tree: &Rootfs) {
+    let status = tree.read("/var/lib/dpkg/status").expect("written").to_vec();
+    let laid_with = |status: Vec<u8>| {
+        move |into: &mut atomos_modulekit::build::Build<'_>,
+              variant: atomos_modulekit::packages::Variant,
+              names: &[String]|
+              -> Result<(), atomos_modulekit::module::Error> {
+            assert_eq!(variant, atomos_modulekit::facility::VARIANT);
+            assert_eq!(names, ["make"]);
+            into.image
+                .write("/var/lib/dpkg/status", &status, 0o644)
+                .expect("written");
+            Ok(())
+        }
+    };
+    let make = ["make".to_owned()];
+    let laid = |laying: u64, lay: &atomos_modulekit::facility::Lay<'_>| {
+        facility
+            .kept_environment(
+                (
+                    &make,
+                    &[(atomos_modulekit::module::ModuleId::new("apt"), laying)],
+                ),
+                lay,
+            )
+            .map(|(_, made)| made)
+            .map_err(|error| atomos_error::said(&error))
+    };
+    say(format!(
+        "environment: {:?}, then {:?}",
+        laid(7, &laid_with(status.clone())),
+        laid(7, &|_, _, _| panic!("laid again under a kept key"))
+    ));
+    let unasked =
+        "Package: unasked\nStatus: install ok installed\nArchitecture: amd64\nVersion: 1\n\n";
+    let beyond = [&status[..], unasked.as_bytes()].concat();
+    say(format!(
+        "beyond: {:?}",
+        laid(8, &laid_with(beyond)).map_err(|said| said.contains("holds unasked 1 (amd64)"))
+    ));
+    say(format!(
+        "failed: {:?}",
+        laid(9, &|_, _, _| {
+            Err(atomos_modulekit::module::Error::Unsupported {
+                module: atomos_modulekit::module::ModuleId::new("a-test"),
+                problem: "the laying failed".to_owned(),
+            })
+        })
+    ));
 }
 
 /// A sandbox that runs nothing, and says what it was asked to run, and
@@ -1114,7 +1170,9 @@ fn a_step_that_builds_from_source_is_given_the_facility_by_a_build_that_has_one(
         [
             "ran /usr/bin/dpkg --audit under PackageModule dated Some(\"1796256000\")",
             "3 packages",
-            "held: true",
+            "environment: Ok(Built), then Ok(Kept)",
+            "beyond: Err(true)",
+            "failed: Err(\"a-test: the laying failed\")",
             "release",
             "first: Built",
             "again: Kept, the same: true",
@@ -1266,12 +1324,14 @@ fn a_build_whose_every_step_is_kept_still_reaches_the_recipe_s_result() {
             .filter(|reference| reference.place == atomos_engine::store::RECIPES)
             .count()
     };
-    assert_eq!(recipe(&first), 1, "the recipe's result, kept: {first:?}");
+    // The recipe's result, and the environment the step asked the facility
+    // for (`kept_environments`): each kept in the one store.
+    assert_eq!(recipe(&first), 2, "both kept: {first:?}");
     let _ = said();
     let (ran, second) = build();
     assert_eq!(ran, 0, "every step from the cache");
     assert_eq!(said(), Vec::<String>::new(), "no recipe ran");
-    assert_eq!(recipe(&second), 1, "and its result reached: {second:?}");
+    assert_eq!(recipe(&second), 2, "and both reached: {second:?}");
 }
 
 /// What a step writes into an image, the first of a build of the recipes

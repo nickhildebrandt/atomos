@@ -110,7 +110,7 @@ impl<'a> Recipes<'a> {
         (what, key): (&str, &[u8; 32]),
         build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
     ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
-        let (result, made) = recipe(self.cache, (what, key), build)?;
+        let (result, made, ()) = recipe(self.cache, (what, key), build, |_| Ok(()))?;
         let asked = Asked {
             what: what.to_owned(),
             digest: *key,
@@ -167,9 +167,10 @@ impl<'a> Recipes<'a> {
     }
 }
 
-/// Every package of an environment: a root with `names` installed into it,
-/// as the resolver chooses them from `universe` ([`crate::resolve::environment`]),
-/// each with the SHA-256 `catalogue` names. In the order of their names.
+/// Every package of an environment: a root of the facility's variant
+/// ([`atomos_modulekit::facility::VARIANT`]) with `names` installed into it,
+/// as a Debian environment's are chosen ([`crate::environment::packages`]).
+/// In the order of their names.
 ///
 /// # Errors
 ///
@@ -180,54 +181,13 @@ pub fn packages(
     universe: &crate::resolve::Universe<'_>,
     names: &[String],
 ) -> Result<Vec<Package>, Refusal> {
-    let chosen = crate::resolve::environment(universe, names).map_err(|error| match error {
+    let variant = atomos_modulekit::facility::VARIANT;
+    crate::environment::packages(catalogue, universe, variant, names).map_err(|error| match error {
         crate::resolve::Error::Unknown(name) => Refusal(format!(
             "the recipe asks for {name}, which no index this build verified names"
         )),
         other => Refusal(other.to_string()),
-    })?;
-    Ok(chosen
-        .into_iter()
-        .map(|chosen| Package {
-            sha256: catalogue
-                .entry(&chosen.name, &chosen.version, &chosen.architecture)
-                .map_or_else(String::new, |entry| entry.sha256.clone()),
-            name: chosen.name,
-            version: chosen.version,
-            architecture: chosen.architecture,
-        })
-        .collect())
-}
-
-/// Whether `environment` holds only packages `named` names, at the version
-/// it names: what [`packages`] said it would.
-///
-/// # Errors
-///
-/// A [`Refusal`] naming the first that is not.
-pub fn holds_only(environment: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
-    let named: BTreeSet<(&str, &str, &str)> = named
-        .iter()
-        .map(|package| {
-            (
-                package.name.as_str(),
-                package.architecture.as_str(),
-                package.version.as_str(),
-            )
-        })
-        .collect();
-    let held = crate::manifest::versions(environment)
-        .map_err(|error| Refusal(atomos_error::said(&error)))?;
-    match held.iter().find(|((name, architecture), version)| {
-        !named.contains(&(name.as_str(), architecture.as_str(), version.as_str()))
-    }) {
-        Some(((name, architecture), version)) => Err(Refusal(format!(
-            "the environment holds {name} {version} ({architecture}), which the list of its \
-             packages its result is kept under does not name: a result built with it would be \
-             served to a build without it"
-        ))),
-        None => Ok(()),
-    }
+    })
 }
 
 /// `pinned`, held to its SHA-256 and to its project's signature, as of `now`:
@@ -449,39 +409,45 @@ pub fn built(cache: &Cache, key: &[u8; 32]) -> Option<Rootfs> {
 
 /// The result of the recipe under `key` ([`Facility::recipe`]): what an
 /// earlier build kept, or what `build` makes, kept for the next -- the key
-/// held from the look until it is kept ([`Cache::recipe_making`]). The one
-/// place every recipe passes, whatever module asks: the look, the build and
-/// the keeping are the `recipe` span of a command's timeline
-/// (`ATOMOS_TIMINGS`, roadmap M15.49), entered once the key is held, so that
-/// a wait for another build's result is no part of it; the line it says
-/// names whether the result was in the cache or built.
+/// held from the look until it is kept ([`Cache::recipe_making`]), and the
+/// result held to `held` either way, and before it is kept, so that the
+/// store holds nothing under the key that `held` refuses. What `held` says
+/// of it is handed back beside it. The one place every recipe passes, and
+/// every Debian environment ([`crate::environment`]), whatever asks: the
+/// look, the build, the check and the keeping are the `recipe` span of a
+/// command's timeline (`ATOMOS_TIMINGS`, roadmap M15.49), entered once the
+/// key is held, so that a wait for another build's result is no part of it;
+/// the line it says names whether the result was in the cache or built.
 ///
 /// # Errors
 ///
-/// What `build` said.
+/// What `build` said, or `held`.
 ///
 /// [`Facility::recipe`]: atomos_modulekit::facility::Facility::recipe
-pub fn recipe(
+pub fn recipe<Held, E>(
     cache: &Cache,
     (what, key): (&str, &[u8; 32]),
-    build: &mut dyn FnMut() -> Result<Rootfs, atomos_modulekit::module::Error>,
-) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
-    let held = cache.recipe_making(key);
+    build: impl FnOnce() -> Result<Rootfs, E>,
+    held: impl Fn(&Rootfs) -> Result<Held, E>,
+) -> Result<(Rootfs, Made, Held), E> {
+    let making = cache.recipe_making(key);
     let _recipe = tracing::info_span!("recipe").entered();
     let named = hex::encode(key);
     if let Some(result) = built(cache, key) {
+        let said = held(&result)?;
         tracing::info!("the recipe {what} ({named}): in the cache");
-        return Ok((result, Made::Kept));
+        return Ok((result, Made::Kept, said));
     }
     let started = std::time::Instant::now();
     let result = build()?;
+    let said = held(&result)?;
     keep(cache, key, &result);
-    drop(held);
+    drop(making);
     tracing::info!(
         "the recipe {what} ({named}): built in {:.1} s",
         started.elapsed().as_secs_f64()
     );
-    Ok((result, Made::Built))
+    Ok((result, Made::Built, said))
 }
 
 /// Keep `result` under `key`, every path it holds; never fatal.
@@ -811,31 +777,43 @@ mod tests {
             result
         };
         let what = "the test's recipe";
-        let (built, made) =
-            super::recipe(&cache, (what, &[5; 32]), &mut || Ok(result())).expect("built");
+        let taken =
+            |_: &atomos_modulekit::rootfs::Rootfs| -> Result<(), atomos_modulekit::module::Error> {
+                Ok(())
+            };
+        let (built, made, ()) =
+            super::recipe(&cache, (what, &[5; 32]), || Ok(result()), taken).expect("built");
         assert_eq!((built.entries(), made), (result().entries(), Made::Built));
-        let (found, made) = super::recipe(&cache, (what, &[5; 32]), &mut || {
-            panic!("built again under a kept key")
-        })
+        let (found, made, ()) = super::recipe(
+            &cache,
+            (what, &[5; 32]),
+            || panic!("built again under a kept key"),
+            taken,
+        )
         .expect("found");
         assert_eq!((found.entries(), made), (result().entries(), Made::Kept));
         // A build that fails keeps nothing and lets go of its key: the next
         // build of it, in this process, takes it and builds.
-        let failed = super::recipe(&cache, (what, &[6; 32]), &mut || {
-            Err(atomos_modulekit::module::Error::sandboxed(
-                atomos_modulekit::module::ModuleId::new("zfs"),
-                "building OpenZFS",
-                Refusal("make: *** [all] Error 2".to_owned()),
-            ))
-        })
+        let failed = super::recipe(
+            &cache,
+            (what, &[6; 32]),
+            || {
+                Err(atomos_modulekit::module::Error::sandboxed(
+                    atomos_modulekit::module::ModuleId::new("zfs"),
+                    "building OpenZFS",
+                    Refusal("make: *** [all] Error 2".to_owned()),
+                ))
+            },
+            taken,
+        )
         .expect_err("failed");
         assert!(
             atomos_error::said(&failed).contains("make: *** [all] Error 2"),
             "{}",
             atomos_error::said(&failed)
         );
-        let (_, made) =
-            super::recipe(&cache, (what, &[6; 32]), &mut || Ok(result())).expect("built");
+        let (_, made, ()) =
+            super::recipe(&cache, (what, &[6; 32]), || Ok(result()), taken).expect("built");
         assert_eq!(made, Made::Built);
         let heard: Vec<String> = log.heard().into_iter().map(|(_, line)| line).collect();
         let named = |key: u8| format!("the recipe {what} ({}): ", hex::encode([key; 32]));
@@ -857,6 +835,56 @@ mod tests {
             heard.iter().filter(|line| **line == kept).count(),
             1,
             "{heard:?}"
+        );
+    }
+
+    /// Decision table of the check a result is held to: a built result it
+    /// refuses is said and never kept, so the next build builds again; one it
+    /// takes is kept and what it says handed back; a kept result is held to
+    /// it all the same, and refused where it no longer holds.
+    #[test]
+    fn a_result_its_check_refuses_is_said_and_never_kept_and_a_kept_one_is_held_too() {
+        use atomos_modulekit::facility::Made;
+        let directory = tempfile::TempDir::new().expect("a directory");
+        let cache = Cache::at(directory.path()).expect("a store");
+        let result = || {
+            let mut result = atomos_modulekit::rootfs::Rootfs::new();
+            result.write("/out", b"built", 0o644).expect("written");
+            result
+        };
+        let what = "the test's recipe";
+        let refused = |_: &atomos_modulekit::rootfs::Rootfs| -> Result<(), String> {
+            Err("not what its key names".to_owned())
+        };
+        let said = super::recipe(&cache, (what, &[8; 32]), || Ok(result()), refused);
+        assert_eq!(
+            said.map(|(_, made, ())| made),
+            Err("not what its key names".to_owned())
+        );
+        assert!(super::built(&cache, &[8; 32]).is_none(), "nothing kept");
+        let taken = |root: &atomos_modulekit::rootfs::Rootfs| -> Result<usize, String> {
+            Ok(root.entries().len())
+        };
+        let (_, made, held) =
+            super::recipe(&cache, (what, &[8; 32]), || Ok(result()), taken).expect("built");
+        assert_eq!((made, held), (Made::Built, result().entries().len()));
+        let (_, made, held) = super::recipe(
+            &cache,
+            (what, &[8; 32]),
+            || Err("built again under a kept key".to_owned()),
+            taken,
+        )
+        .expect("found");
+        assert_eq!((made, held), (Made::Kept, result().entries().len()));
+        let again = super::recipe(
+            &cache,
+            (what, &[8; 32]),
+            || Err("built again under a kept key".to_owned()),
+            refused,
+        );
+        assert_eq!(
+            again.map(|(_, made, ())| made),
+            Err("not what its key names".to_owned())
         );
     }
 }

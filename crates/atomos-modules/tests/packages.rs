@@ -21,7 +21,7 @@ use std::sync::Mutex;
 use atomos_engine::plan::{self, Auxiliary};
 use atomos_engine::run;
 use atomos_engine::store::Cache;
-use atomos_modulekit::packages::{Chosen, Packages, Root};
+use atomos_modulekit::packages::{Chosen, Packages, Root, Variant};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
 use atomos_modulekit::sources::Sources;
@@ -686,8 +686,8 @@ impl Ordered {
 }
 
 impl Packages for Ordered {
-    fn root(&self) -> Result<Root, Refusal> {
-        Chooses.root()
+    fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+        Chooses.root(variant)
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
@@ -738,7 +738,7 @@ fn the_extractor_chooses_the_build_fetches_and_dpkg_installs_in_that_order() {
         sandbox: &sandbox,
         written: &written,
     };
-    atomos_modules::apt::lay(&mut build).expect("laid");
+    atomos_modules::apt::lay(&mut build, Variant::Required).expect("laid");
     atomos_modules::apt::install(
         &mut build,
         &atomos_modules::apt::Request::of(["vim", "tcpdump", "vim"]).expect("packages by name"),
@@ -763,7 +763,7 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
 
     struct Empty;
     impl Packages for Empty {
-        fn root(&self) -> Result<Root, Refusal> {
+        fn root(&self, _variant: Variant) -> Result<Root, Refusal> {
             Ok(Root::default())
         }
         fn resolve(&self, _: &Rootfs, _: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
@@ -781,19 +781,32 @@ fn a_root_of_no_essential_package_is_no_debian_and_is_refused() {
             Err(Refusal("nothing should have run".to_owned()))
         }
     }
-    let mut image = Rootfs::new();
-    let refused = atomos_modules::apt::lay(&mut Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &Empty,
-        written: &atomos_modulekit::written::Written::default(),
-    })
-    .expect_err("no essential package");
-    assert!(
-        atomos_error::said(&refused).contains("name no essential package"),
-        "{}",
-        atomos_error::said(&refused)
-    );
+    // Each variant says what it was laying, and is refused alike.
+    for (variant, laying) in [
+        (
+            Variant::Essential,
+            "laying the root: Debian's essential packages:",
+        ),
+        (
+            Variant::Required,
+            "laying the root: Debian's essential and required packages:",
+        ),
+    ] {
+        let mut image = Rootfs::new();
+        let refused = atomos_modules::apt::lay(
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new("/nonexistent"),
+                sandbox: &Empty,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+            variant,
+        )
+        .expect_err("no essential package");
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("name no essential package"), "{said}");
+        assert!(said.contains(laying), "{said}");
+    }
 }
 
 /// A sandbox whose extractor lays one essential package's files -- what
@@ -812,8 +825,8 @@ const SHIPPED: [(&str, bool); 6] = [
 ];
 
 impl Packages for Laying {
-    fn root(&self) -> Result<Root, Refusal> {
-        Chooses.root()
+    fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+        Chooses.root(variant)
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
@@ -871,12 +884,15 @@ fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
     use atomos_modulekit::build::Build;
 
     let mut image = Rootfs::new();
-    atomos_modules::apt::lay(&mut Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &Laying,
-        written: &atomos_modulekit::written::Written::default(),
-    })
+    atomos_modules::apt::lay(
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Laying,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+        Variant::Required,
+    )
     .expect("laid");
     for (path, kept) in SHIPPED {
         assert_eq!(image.exists(&format!("/{path}")), kept, "/{path}");
@@ -897,8 +913,8 @@ fn what_dpkg_leaves_out_of_a_package_the_root_does_not_hold_either() {
 struct AllHeld(Mutex<Vec<Vec<String>>>);
 
 impl Packages for AllHeld {
-    fn root(&self) -> Result<Root, Refusal> {
-        Chooses.root()
+    fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+        Chooses.root(variant)
     }
 
     fn resolve(&self, _: &Rootfs, _: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
@@ -967,8 +983,8 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
 
     struct Essential;
     impl Packages for Essential {
-        fn root(&self) -> Result<Root, Refusal> {
-            Chooses.root()
+        fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+            Chooses.root(variant)
         }
         fn resolve(&self, image: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
             Chooses.resolve(image, names)
@@ -1023,12 +1039,15 @@ fn a_unit_an_essential_package_enables_is_decided_by_the_preset_as_any_other() {
     }
 
     let mut image = Rootfs::new();
-    atomos_modules::apt::lay(&mut Build {
-        image: &mut image,
-        sources: &Sources::new("/nonexistent"),
-        sandbox: &Essential,
-        written: &atomos_modulekit::written::Written::default(),
-    })
+    atomos_modules::apt::lay(
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &Essential,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+        Variant::Required,
+    )
     .expect("laid");
     assert!(!image.exists("/etc/systemd/system/timers.target.wants/dpkg-db-backup.timer"));
     assert!(image.exists("/etc/systemd/system/timers.target.wants/fstrim.timer"));

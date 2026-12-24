@@ -727,7 +727,9 @@ proptest::proptest! {
         };
         // And the root the extractor lays first, which is every image's and
         // no step's.
-        let root = Chooses.root().expect("a root");
+        let root = Chooses
+            .root(atomos_modulekit::packages::Variant::Required)
+            .expect("a root");
         let mut declared: Vec<Vec<String>> = std::iter::once(&root.essential)
             .chain(&root.rest)
             .map(|batch| batch.iter().map(|chosen| chosen.name.clone()).collect::<Vec<_>>())
