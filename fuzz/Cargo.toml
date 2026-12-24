@@ -1903,10 +1903,6 @@ name = "read_build_record"
 path = "targets/read_build_record.rs"
 
 [[bin]]
-name = "find_makeshifts"
-path = "targets/find_makeshifts.rs"
-
-[[bin]]
 name = "check_moment"
 path = "targets/check_moment.rs"
 

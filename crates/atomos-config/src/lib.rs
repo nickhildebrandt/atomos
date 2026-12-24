@@ -31,7 +31,6 @@ pub mod ingress;
 pub mod inputs;
 pub mod layers;
 pub mod machine;
-pub mod makeshift;
 pub mod media;
 pub mod memory;
 pub mod name;
@@ -55,7 +54,6 @@ pub mod threats;
 pub mod unbuilt;
 pub mod warnings;
 pub mod workload;
-pub mod wrapped;
 
 use crate::error::{Error, Location};
 

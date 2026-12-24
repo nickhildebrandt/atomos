@@ -30,7 +30,7 @@
 //! the check), never "nothing to check".
 
 mod decisions;
-pub(crate) mod ids;
+mod ids;
 mod numbered;
 mod references;
 

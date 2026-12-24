@@ -976,21 +976,6 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
             "{line}"
         );
     }
-    // A shell's line is not asked whether its program is there -- its first
-    // word may be the shell's own -- but it is a makeshift, and refused as
-    // one by the rule that reads the tree the package tooling left.
-    for line in ["ExecStart=|cd /srv && busybox httpd", "ExecStart=-|cd /srv"] {
-        assert!(
-            matches!(
-                audit::every_makeshift_is_listed(
-                    &starting(&[("site.service", &format!("[Service]\n{line}\n"))]),
-                    &std::collections::BTreeSet::new()
-                ),
-                Err(audit::Carries::Makeshift { count: 1, .. })
-            ),
-            "{line}"
-        );
-    }
     // Neither is anything but a service or a drop-in over one.
     assert_eq!(
         refused(&[
@@ -1191,17 +1176,6 @@ fn a_service_that_starts_a_program_round_the_image_s_links_is_refused_naming_the
         );
         let said = atomos_error::said(why.as_ref());
         assert!(said.contains("/usr/bin/round -> /usr/bin/round"), "{said}");
-        // The rule that reads the tree for makeshifts meets the same loop,
-        // and says it alike.
-        let Err(audit::Carries::MakeshiftUnresolvable { why }) =
-            audit::every_makeshift_is_listed(&tree, &std::collections::BTreeSet::new())
-        else {
-            panic!("{line}: the makeshifts read past the loop");
-        };
-        assert!(
-            matches!(why.as_ref(), Unresolvable::Loop { links, .. } if links.len() == 41),
-            "{why:?}"
-        );
     }
 }
 

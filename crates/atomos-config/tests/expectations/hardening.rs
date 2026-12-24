@@ -1302,32 +1302,3 @@ fn every_image_claims_each_way_in_from_outside_closed_and_a_breaker_for_each() {
         assert_eq!(claim.breaker, Breaker::OfItsKind);
     }
 }
-
-/// Requirement: decision 0337 and the makeshift register -- a unit the
-/// hardening masks on every image and whose file still ships as a makeshift
-/// is recorded as masked, so that the register does not describe a root
-/// shell any device or command line can start. Technique: cross-check of
-/// two registers. Oracle: each makeshift whose places hold a unit of
-/// `MASKED_UNITS` says "masked" in what it is, and `debug-shell.service`
-/// is one of them.
-#[test]
-fn a_makeshift_the_hardening_masks_says_that_it_is_masked() {
-    use atomos_config::expectations::MASKED_UNITS;
-    use atomos_config::makeshift::Makeshift;
-    let mut found = Vec::new();
-    for (unit, _) in MASKED_UNITS {
-        let place = format!("usr/lib/systemd/system/{unit}");
-        for member in Makeshift::ALL {
-            let record = member.record();
-            if record.places.contains(&place.as_str()) {
-                assert!(
-                    record.what.contains("masked"),
-                    "{member:?} ships {place}, which the hardening masks: {}",
-                    record.what
-                );
-                found.push(*unit);
-            }
-        }
-    }
-    assert_eq!(found, ["debug-shell.service"]);
-}

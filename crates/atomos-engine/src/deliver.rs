@@ -954,30 +954,6 @@ pub(crate) fn file<'a>(
     Ok(Some((resolved, bytes)))
 }
 
-/// The directory at `path` in the image, every link on the way followed,
-/// its last component too ([`Rootfs::resolve`]): where it is, as the image
-/// keys it -- the tree's root the empty key. `None` where the path names
-/// nothing in the image, or something other than a directory.
-///
-/// # Errors
-///
-/// [`Unresolvable`] where the walk goes round the image's links.
-pub(crate) fn directory(rootfs: &Rootfs, path: &str) -> Result<Option<String>, Unresolvable> {
-    let resolved = match rootfs.resolve(path, LastComponent::Follow) {
-        Ok(resolved) => resolved,
-        Err(error) if error.names_nothing() => return Ok(None),
-        Err(error) => return Err(error),
-    };
-    let directory = resolved.key.is_empty()
-        || matches!(
-            rootfs
-                .entry(&format!("/{}", resolved.key))
-                .map(|entry| &entry.content),
-            Some(atomos_modulekit::rootfs::Content::Directory)
-        );
-    Ok(directory.then_some(resolved.key))
-}
-
 /// What an image says of itself to whoever tests it: the claims its
 /// configuration makes, its networks and the world it expects, in the
 /// formats the test daemon's specification gives -- carried in sections of
@@ -1568,9 +1544,7 @@ fn configuration(bytes: &[u8]) -> BTreeMap<String, String> {
 mod tests {
     use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs, Unresolvable};
 
-    use super::{
-        Booted, SCREEN_COMMAND_LINE, Unmet, cmdline, directory, file, needed, setup_release,
-    };
+    use super::{Booted, SCREEN_COMMAND_LINE, Unmet, cmdline, file, needed, setup_release};
 
     /// Verifies: REQ-IMAGE-4. Technique: partition. Oracle: specification.
     /// A program reached by a link searches its `$ORIGIN` where it really is,
@@ -1726,7 +1700,6 @@ mod tests {
             )))
         );
         // A second name for what is no file; a name below a file; a
-        // A second name for what is no file; a name below a file; a
         // directory, by name or by dots; the root; nothing at all.
         for nothing in [
             "/usr/lib64/to-a-directory",
@@ -1738,18 +1711,6 @@ mod tests {
             "/usr/lib64/none.so",
         ] {
             assert_eq!(found(nothing), Ok(None), "{nothing}");
-        }
-        // A directory, through a link and dots, is where its path ends.
-        for (path, at) in [
-            ("/usr/lib64/.", "usr/lib64"),
-            ("/lib64/..", "usr"),
-            ("/lib64", "usr/lib64"),
-            ("/", ""),
-        ] {
-            assert_eq!(directory(&image, path), Ok(Some(at.to_owned())), "{path}");
-        }
-        for nothing in ["/usr/lib64/ld.so", "/usr/lib64/none", "/none/deeper"] {
-            assert_eq!(directory(&image, nothing), Ok(None), "{nothing}");
         }
         // A link to itself, which the kernel gives up on after forty: said,
         // with the link, never taken for a file that is not there.
@@ -1763,10 +1724,6 @@ mod tests {
                 .iter()
                 .all(|(key, target)| key == "loop" && target == "loop")
         );
-        assert!(matches!(
-            directory(&image, "/loop/x"),
-            Err(Unresolvable::Loop { .. })
-        ));
     }
 
     #[test]

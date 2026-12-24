@@ -1936,62 +1936,79 @@ fn what_a_change_cannot_say_as_it_was_given_is_refused() {
     }
 }
 
+/// Technique: equivalence partitioning over every command of a change and
+/// the first word's forms, as for a unit of the builder's own (oracle:
+/// systemd.service(5), "Command lines").
 #[test]
-fn a_change_that_runs_an_interpreter_over_a_package_s_unit_is_refused() {
-    // No member of the closed list of makeshifts is a drop-in's: a shell
-    // in any of a change's commands is refused (the owner, 2026-12-23).
-    for changed in [
-        Changed {
-            start: &["/bin/sh", "-c", "true"],
-            ..keygen_changed()
-        },
-        Changed {
-            reloaded: &[&["/usr/bin/busybox", "true"]],
-            ..keygen_changed()
-        },
+fn every_command_of_a_change_names_its_program_by_its_path() {
+    for argv in [
+        &["systemctl", "x"][..],
+        &["+/usr/bin/true", "x"],
+        &["!/usr/bin/true", "x"],
+        &["!!/usr/bin/true", "x"],
+        &["-/usr/bin/true", "x"],
+        &["@/usr/bin/true", "x"],
+        &[":/usr/bin/true", "x"],
+        &["|true", "x"],
+        &["", "x"],
+        &[],
     ] {
-        let mut rootfs = Rootfs::new();
-        let said = systemd::change(&mut rootfs, &changed)
-            .expect_err("refused")
-            .to_string();
-        assert!(
-            said.contains("an interpreter, over a package's unit"),
-            "{said}"
-        );
-        assert!(rootfs.entries().is_empty(), "{said}");
+        let steps = [argv];
+        let mut fields = vec![
+            (
+                "start_before",
+                Changed {
+                    start_before: &steps,
+                    ..keygen_changed()
+                },
+            ),
+            (
+                "then",
+                Changed {
+                    then: &steps,
+                    ..keygen_changed()
+                },
+            ),
+            (
+                "reloaded",
+                Changed {
+                    reloaded: &steps,
+                    ..keygen_changed()
+                },
+            ),
+        ];
+        // An empty start keeps the package's own.
+        if !argv.is_empty() {
+            fields.push((
+                "start",
+                Changed {
+                    start: argv,
+                    ..keygen_changed()
+                },
+            ));
+        }
+        for (field, changed) in fields {
+            let mut rootfs = Rootfs::new();
+            let said = systemd::change(&mut rootfs, &changed)
+                .expect_err(field)
+                .to_string();
+            assert!(
+                said.contains("does not name its program by its path"),
+                "{field} {argv:?}: {said}"
+            );
+            assert!(rootfs.entries().is_empty(), "{field}: {said}");
+        }
     }
-    // A command its wrapper's grammar does not read is refused unread.
-    let mut rootfs = Rootfs::new();
-    let said = systemd::change(
-        &mut rootfs,
-        &Changed {
-            start: &["/usr/bin/env", "--frobnicate", "true"],
-            ..keygen_changed()
-        },
-    )
-    .expect_err("refused")
-    .to_string();
-    assert!(said.contains("cannot be read"), "{said}");
-    assert!(rootfs.entries().is_empty(), "{said}");
-}
-
-#[test]
-fn a_reload_that_names_no_program_by_its_path_is_refused() {
-    let mut rootfs = Rootfs::new();
-    let said = systemd::change(
-        &mut rootfs,
-        &Changed {
-            reloaded: &[&["systemctl", "restart", "sets.service"]],
-            ..keygen_changed()
-        },
-    )
-    .expect_err("refused")
-    .to_string();
+    let written = changed(&Changed {
+        reloaded: &[&["/usr/lib/atomos/step", "--once"]],
+        ..keygen_changed()
+    });
     assert!(
-        said.contains("does not name its program by its path"),
-        "{said}"
+        written
+            .lines()
+            .any(|line| line == "ExecReload=/usr/lib/atomos/step --once"),
+        "{written}"
     );
-    assert!(rootfs.entries().is_empty(), "{said}");
 }
 
 #[test]

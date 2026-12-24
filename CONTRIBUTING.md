@@ -641,37 +641,14 @@ every `unsafe` block is immediately preceded by a `// SAFETY:` comment.
 
 ### Nothing makeshift ships
 
-A shell script, an `sh -c` line, an interpreter handed a script, and a unit's
-command run past its sandbox (`+`, `!`, `!!`) are makeshifts: a program
-written in a string, where no type, no test and no review reaches, or a
-privilege nobody stated. None is landed -- in a unit, a drop-in, a udev rule,
-PAM, kmod's `install` lines, a hook, a forced command, an activation file, or a file of the image's
-whose first line is `#!` (the owner, 2026-12-23). Whoever sees no proper way
-stops and asks the owner before anything is written; nobody else grants an
-exception. What the image still carries is one closed list,
-`atomos_config::makeshift`, each member naming its places, its kinds, the
-roadmap rows that remove it, and the last day it may ship -- a short time
-only, never past the list's bound of 2027-01-15 (the owner,
-D-20261223-0809-8 and D-20261223-0824) -- and it only shrinks. It is a security invariant (class
-S): what a shell line does is whatever its string says when it runs. It is
-held in Rust (decision 0200) at four places: the unit builder refuses a
-command without its path, an unlisted interpreter its words name -- itself,
-or as the command of `env`, `timeout`, `setpriv` or another wrapper, each
-read by its own grammar (`atomos_config::wrapped`) -- and words it cannot
-read (what a link makes of a name is the audit's); the build's audit reads
-the finished tree as each file's reader does and refuses what no member
-covers ([what the finished image may not
-carry](docs/build/modules.md#what-the-finished-image-may-not-carry)) --
-what it cannot read is a finding of its own, never skipped; the lint set
-fails a member, place or kind the base did not have, a day or a bound
-later than the base's, a day past on the day of the run, a carrier that is
-no row of the roadmap's milestones, a list that is not literal, and a base
-it cannot resolve (C-MAKESHIFT-1); and atomos's own release is held
-while the list is not empty ([the
-CI](docs/ci.md#a-release-built-once-and-signed-as-tested)).
-A service the project declares itself is the person's -- its unit by the
-path the configuration gives it, never by what a file says -- and what it
-runs is said as a warning, not refused.
+We write atomos without makeshifts: no shell script, no `sh -c` line, no
+interpreter handed a script, and no unit command run past its sandbox (`+`,
+`!`, `!!`) in anything atomos writes -- what atomos does itself is typed,
+tested Rust, started by its path from a unit of its own. Whoever sees no
+proper way stops and asks the owner before anything is written. It is a rule
+for how we write atomos, held in review (the owner, D-20261224-1354): atomos itself neither
+looks for scripts in an image nor reports them, and a person's own service
+runs what they declare.
 
 ## §4 Dependencies
 

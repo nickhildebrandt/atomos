@@ -794,17 +794,13 @@ fn release_build(fixture: &Project) -> PathBuf {
 }
 
 /// The fixture's commit given the epoch generator's file with the release
-/// set as a root, and the closed list of makeshifts emptied: what a
-/// release is signed at.
+/// set as a root: what a release is signed at.
 fn rooted(fixture: &Project) {
     let features = fixture
         .root()
         .join("crates/atomos-epoch/data/resolved-features.tsv");
     fs::create_dir_all(features.parent().expect("a directory")).expect("made");
     fs::write(&features, "inputs\tabc\nrelease\tserde 1.0.0\tstd\n").expect("written");
-    let list = fixture.root().join(atomos_ci::release::held::MAKESHIFTS);
-    fs::create_dir_all(list.parent().expect("a directory")).expect("made");
-    fs::write(&list, "pub enum Makeshift {}\n").expect("written");
     fixture.git(&["add", "--all"]);
     fixture.git(&["commit", "--quiet", "--message", "the release set a root"]);
 }

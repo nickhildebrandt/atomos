@@ -346,11 +346,7 @@ fn a_user_of_the_moment_that_makes_nothing_and_an_account_that_makes_its_own_are
         "/usr/sbin/notzfs create x",
         "zpool status data",
     ] {
-        // In a unit the closed list of makeshifts still admits a shell in.
-        let service = Service::declared(ProgramManifest {
-            name: "atomos-memory-errors".to_owned(),
-            ..plain().running(&["/bin/sh", "-c", script])
-        });
+        let service = Service::declared(plain().running(&["/bin/sh", "-c", script]));
         systemd::install(&mut Rootfs::new(), atomos_modules::systemd::ID, &service)
             .unwrap_or_else(|error| panic!("{script}: {}", atomos_error::said(&error)));
     }

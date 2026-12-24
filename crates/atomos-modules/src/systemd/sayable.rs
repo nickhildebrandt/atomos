@@ -146,69 +146,9 @@ pub(super) fn unsayable(service: &Service) -> Option<String> {
     )
 }
 
-/// A command of `service`'s that is a makeshift the closed list does not
-/// admit in its unit, if any (the owner's hard rule, 2026-12-23;
-/// [`atomos_config::makeshift`]): a program given otherwise than by its
-/// path -- a first word read as a prefix (`+`, `!`, `|`, ...) or searched
-/// for -- or a command an interpreter runs. What the list admits is
-/// written, and nothing else: the list only shrinks, so no unit gains a
-/// shell line it did not have; the builder has no `+` at all.
-pub(super) fn unlisted_makeshift(service: &Service) -> Option<String> {
-    use atomos_config::makeshift::{Kind as Made, admitted, runs_an_interpreter};
-    // A service the project declares is the person's own: what it runs is
-    // said by the build's audit, never refused.
-    if service.program.directories.operator_service {
-        return None;
-    }
-    let file = format!("etc/systemd/system/{}.service", service.program.name);
-    let start = service.program.argv();
-    let commands = [&start, &service.program.reload]
-        .into_iter()
-        .chain(&service.program.start_before)
-        .chain(&service.program.start_after)
-        .chain(&service.program.stop_after)
-        .chain(
-            service
-                .program
-                .commands
-                .iter()
-                .chain(&service.run_if)
-                .map(|command| &command.argv),
-        )
-        .filter(|words| !words.is_empty());
-    for words in commands {
-        let program = &words[0];
-        if !program.starts_with('/') {
-            return Some(format!(
-                "{program:?} does not name its program by its path: a first word that is no \
-                 path is searched for, or read as a prefix (+, !, |), which only the closed \
-                 list of makeshifts admits"
-            ));
-        }
-        match runs_an_interpreter(words) {
-            Ok(true) if !admitted(&file, Made::Interpreted) => {
-                return Some(format!(
-                    "it runs {program}, which runs an interpreter, and no member of the closed \
-                     list of makeshifts admits one in /{file}: start the program itself, with \
-                     its arguments -- a makeshift is never landed (the owner, 2026-12-23)"
-                ));
-            }
-            Err(error) => {
-                return Some(format!(
-                    "the command {words:?} cannot be read: {} -- what cannot be read is never \
-                     taken for a command that runs no interpreter (the owner, 2026-12-23)",
-                    atomos_error::said(&error)
-                ));
-            }
-            Ok(_) => {}
-        }
-    }
-    None
-}
-
-/// What in a service's commands beyond its program a unit cannot say, if
-/// anything: steps beside a program, or of a unit whose start is not its
-/// run; and a command not named by its path.
+/// What in a service's commands a unit cannot say, if anything: steps
+/// beside a program, or of a unit whose start is not its run; and a command
+/// not named by its path ([`a_program_not_by_its_path`]).
 fn unsayable_commands(service: &Service) -> Option<String> {
     let oneshot = matches!(
         service.program.kind,
@@ -221,17 +161,8 @@ fn unsayable_commands(service: &Service) -> Option<String> {
                 .to_owned(),
         );
     }
-    let commands = || service.program.commands.iter().chain(&service.run_if);
-    if let Some(command) = commands().find(|command| {
-        command
-            .argv
-            .first()
-            .is_none_or(|program| !program.starts_with('/'))
-    }) {
-        return Some(format!(
-            "{:?} does not name its program by its path",
-            command.argv
-        ));
+    if let Some(problem) = a_program_not_by_its_path(service) {
+        return Some(problem);
     }
     if service.program.start_patience.is_some() && oneshot {
         return Some(
@@ -274,6 +205,54 @@ fn unsayable_commands(service: &Service) -> Option<String> {
         .as_ref()
         .filter(|then| !is_unit_name(then) || then.ends_with('@'))
         .map(|then| format!("{then:?} is not a service's name"))
+}
+
+/// A command of `service`'s whose program is not named by its path, said,
+/// if any ([`not_by_its_path`]). A step's command and a condition's are the
+/// unit's own as much as its start, an empty one too: an empty start or
+/// reload writes no line, and every other command writes one.
+fn a_program_not_by_its_path(service: &Service) -> Option<String> {
+    let program = &service.program;
+    let start = program.argv();
+    [&start, &program.reload]
+        .into_iter()
+        .filter(|words| !words.is_empty())
+        .chain(&program.start_before)
+        .chain(&program.start_after)
+        .chain(&program.stop_after)
+        .chain(
+            program
+                .commands
+                .iter()
+                .chain(&service.run_if)
+                .map(|command| &command.argv),
+        )
+        .find_map(|words| not_by_its_path(words))
+}
+
+/// The command `words`, said, where its program is not named by its path.
+/// systemd reads the first word of a command for its prefixes
+/// (systemd.service(5), "Command lines"), which change how it runs --
+/// whether its failure counts (`-`), its `argv[0]` (`@`), its variables
+/// (`:`), its privileges past the unit's user, capabilities or sandbox
+/// (`+`, `!`, `!!`), a shell's reading of the line (`|`) -- and searches
+/// for a word without a `/`; and an empty command line resets the list of
+/// such lines before it. Either way the unit would run otherwise than
+/// described. A unit, a drop-in over a package's unit and a person's unit
+/// are held to it alike.
+pub(super) fn not_by_its_path<W: AsRef<str> + std::fmt::Debug>(words: &[W]) -> Option<String> {
+    words
+        .first()
+        .is_none_or(|program| !program.as_ref().starts_with('/'))
+        .then(|| {
+            format!(
+                "{words:?} does not name its program by its path: systemd reads a first word \
+                 that is no path for its prefixes (-, @, :, +, !, !!, |), which change how the \
+                 command runs, searches for a word without a slash, and takes an empty line \
+                 for a reset of the lines before it, so the unit would run otherwise than \
+                 described"
+            )
+        })
 }
 
 /// What of the `/run`, the boot's identifier and the directories a service

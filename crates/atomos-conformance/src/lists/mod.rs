@@ -40,7 +40,7 @@
 
 mod cases;
 mod declaration;
-pub(crate) mod records;
+mod records;
 mod row;
 
 use std::collections::{BTreeMap, BTreeSet};
@@ -61,7 +61,7 @@ const BASE_ID: &str = "C-LISTS-2";
 const ROADMAP: &str = "docs/planning/roadmap.md";
 
 /// The owner's questions, whose settled answers are the owner's grants.
-pub(crate) const QUESTIONS: &str = "docs/QUESTIONS.md";
+const QUESTIONS: &str = "docs/QUESTIONS.md";
 /// The members' manifests, at any depth, and nothing else of `crates/`:
 /// the place the lists' rule over the change reads them from, as a pathspec
 /// (every file of every crate would be read twice otherwise, from the base

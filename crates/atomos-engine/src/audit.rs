@@ -131,17 +131,6 @@
 //! the same on every machine, so this is asked here, once, of the file --
 //! not of each running machine, where a template is only ever its instances.
 //!
-//! **A makeshift no list names** (the owner's hard rule, 2026-12-23). A
-//! command a shell or another interpreter runs, a unit's command run past
-//! its unit (`+`, `!`, `!!`), a script a program of the system runs: every
-//! one the tree holds -- whoever wrote it, a package's among them -- is a
-//! member of the closed list ([`atomos_config::makeshift`]), which only
-//! shrinks, or the image is refused, naming every one. A service the
-//! project declares is the person's own: its findings are said, not
-//! refused ([`crate::makeshift`]). It reads the tree once the package
-//! tooling is out ([`every_makeshift_is_listed`]), where the others read it
-//! before the inventory.
-//!
 //! **A file that raises a privilege** (decision 0325). A set-user-ID or
 //! set-group-ID file runs as its owner or its group, whoever starts it, and
 //! a file with capabilities with those: a way from an account to more than
@@ -182,7 +171,6 @@ use atomos_config::schema::vault::{EARLY_GIVE, EARLY_UNIT, GIVE, KEYRING_UNIT};
 use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Owner, Rootfs};
 
-use crate::makeshift::Audited;
 use crate::units::{Loaded, SHIPPED, WRITTEN, services};
 
 /// What the beginning of a private key looks like, whoever wrote it.
@@ -346,17 +334,6 @@ pub enum Carries {
         why: Box<atomos_modulekit::rootfs::Unresolvable>,
     },
 
-    /// A path the makeshifts' readers follow that goes round the image's
-    /// symbolic links: a fault of whatever laid them, said rather than read
-    /// as no file.
-    #[error("reading the finished image for makeshifts")]
-    MakeshiftUnresolvable {
-        /// Why, naming the path and the links: boxed, as
-        /// [`Self::Unresolvable`]'s.
-        #[source]
-        why: Box<atomos_modulekit::rootfs::Unresolvable>,
-    },
-
     /// A file that belongs to an id the image gives nobody.
     #[error(
         "{path:?} in the finished image belongs to {what} {id}, which the image's /etc/{table} \
@@ -505,22 +482,6 @@ pub enum Carries {
         giver: &'static str,
     },
 
-    /// Makeshifts no member of the closed list covers.
-    #[error(
-        "the finished image holds {count} makeshift(s) the closed list of \
-         atomos_config::makeshift does not name -- a command a shell runs, a unit's command run \
-         past its unit (+, ! or !!), a script a program of the system runs:\n{said}\nThe \
-         owner's rule refuses every new one (2026-12-23): start the program itself, as a typed \
-         command of the unit builder, from a unit of its own; whoever sees no proper way stops \
-         and asks the owner before anything is built (CONTRIBUTING \u{a7}3)"
-    )]
-    Makeshift {
-        /// How many.
-        count: usize,
-        /// Each, on a line of its own: its file, its kind and its lines.
-        said: String,
-    },
-
     /// A file in OpenSSH's own directory of `sshd`'s configuration, which
     /// atomos never writes and `sshd` reads before atomos's policy.
     #[error(
@@ -582,8 +543,7 @@ pub enum Carries {
     },
 }
 
-/// Look through the finished tree for what must not be in it -- but for the
-/// makeshifts, which [`every_makeshift_is_listed`] reads.
+/// Look through the finished tree for what must not be in it.
 ///
 /// # Errors
 ///
@@ -717,45 +677,6 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
         }
     }
     Ok(())
-}
-
-/// The twelfth rule: every makeshift `image` holds is a member of the
-/// closed list, or a service's the project declares, whose units are
-/// `declared` ([`crate::makeshift::declared_units`]). The build asks it of
-/// the tree the package tooling left, after dpkg's database and the
-/// maintainer scripts in it went: the tree that ships. Unlike the others,
-/// it names every one at once, being one list's.
-///
-/// # Errors
-///
-/// [`Carries::Makeshift`], naming every one no member covers;
-/// [`Carries::MakeshiftUnresolvable`] where a path its readers follow goes
-/// round the image's links.
-pub fn every_makeshift_is_listed(
-    image: &Rootfs,
-    declared: &std::collections::BTreeSet<String>,
-) -> Result<Audited, Carries> {
-    let audited = crate::makeshift::audited(image, declared)
-        .map_err(|why| Carries::MakeshiftUnresolvable { why: Box::new(why) })?;
-    if audited.unlisted.is_empty() {
-        return Ok(audited);
-    }
-    let said: Vec<String> = audited
-        .unlisted
-        .iter()
-        .map(|finding| {
-            format!(
-                "  /{}: {}: {}",
-                finding.path,
-                finding.kind.said(),
-                finding.lines.join(" | ")
-            )
-        })
-        .collect();
-    Err(Carries::Makeshift {
-        count: said.len(),
-        said: said.join("\n"),
-    })
 }
 
 /// The kiosk's unit, where the image has it, is the one unit of the image

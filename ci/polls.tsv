@@ -12,9 +12,11 @@
 # driver's to cirust6 (M0.87), the testd's to M0.185, the other programs'
 # to M0.186 -- so that no poll fails the gates on a day its owner does not
 # keep -- but the programs the images run, whose makeshifts end by the
-# owner's day, 2027-01-15: pools', the ingress's, the D-Bus
-# connection's and the scanner daemon's four rows end then, still
-# under M0.186, and programpolls takes them first. The list only shrinks.
+# owner's day, 2027-01-15 (D-20261223-0824, the project's own working
+# rule, which atomos neither checks nor reports): pools', the ingress's,
+# the D-Bus connection's and the scanner daemon's four rows end then,
+# still under M0.186, and programpolls takes them first. The list only
+# shrinks.
 # Each row's last day and roadmap row (until:,
 # row:) stand before its why, the columns every list of debts has.
 # columns:	path	function	[sites:]	[owner:]	why

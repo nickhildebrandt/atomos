@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use atomos_ci::release::checks::CHECKS;
 use atomos_ci::release::compare::Disagreement;
 use atomos_ci::release::evidence::{REFUSAL, Report};
-use atomos_ci::release::held::{FEATURES, Held, MAKESHIFTS};
+use atomos_ci::release::held::{FEATURES, Held};
 use atomos_ci::release::provenance::{Made, Side, Statement, Unattested};
 use atomos_ci::release::sign::{
     ANSWER, ANSWER_WITHIN, Answer, Asked, BUILD, COMMIT, HALVES, LONGEST_FILE, Outcome, REFUSED,
@@ -93,8 +93,6 @@ fn repository(directory: &Path, features: Option<&str>) -> (PathBuf, String) {
         fs::create_dir_all(path.parent().expect("a directory")).expect("made");
         fs::write(path, features).expect("written");
     }
-    // A release's commit ships no makeshift: its list holds no member.
-    listed_makeshifts(&root, EMPTIED);
     succeeded("git", &["add", "--all"], &root);
     succeeded(
         "git",
@@ -103,16 +101,6 @@ fn repository(directory: &Path, features: Option<&str>) -> (PathBuf, String) {
     );
     let commit = succeeded("git", &["rev-parse", "HEAD"], &root);
     (root, commit)
-}
-
-/// The list of makeshifts of a commit that ships none.
-const EMPTIED: &str = "pub enum Makeshift {}\n";
-
-/// The list of makeshifts `text` written into the repository at `root`.
-fn listed_makeshifts(root: &Path, text: &str) {
-    let path = root.join(MAKESHIFTS);
-    fs::create_dir_all(path.parent().expect("a directory")).expect("made");
-    fs::write(path, text).expect("written");
 }
 
 /// The generator's file with the release set as a root.
@@ -446,63 +434,6 @@ fn a_commit_whose_release_set_is_no_root_of_the_epoch_generator_is_held_though_i
         assert!(!exchange.join(REQUEST).exists());
     }
     assert!(credentials.is_dir());
-}
-
-#[test]
-fn a_commit_that_still_ships_a_makeshift_is_held_though_its_build_attests_it() {
-    // Partition of the list: a member, a list that does not read, a list
-    // the commit does not hold.
-    let directory = tempfile::tempdir().expect("a directory of the test's own");
-    let listed = entries(&[(PACKAGE, A)]);
-    let (_, keys) = key(directory.path(), "release");
-    for (name, list) in [
-        (
-            "member",
-            "pub enum Makeshift {\n    /// A shell.\n    Pools,\n}\nimpl Makeshift {\n    pub const \
-             fn record(self) -> Record {\n        match self {\n            Self::Pools => \
-             POOLS,\n        }\n    }\n}\nconst POOLS: Record = Record {\n    places: \
-             &[\"etc/a\"],\n    kinds: &[Kind::Script],\n    what: \"a\",\n    carriers: \
-             &[\"01-a\"],\n};\n",
-        ),
-        ("unread", "pub enum Other {}\n"),
-        ("missing", ""),
-    ] {
-        let place = directory.path().join(name);
-        fs::create_dir_all(&place).expect("made");
-        let (root, _) = repository(&place, Some(ROOTED));
-        if list.is_empty() {
-            succeeded("git", &["rm", "--quiet", MAKESHIFTS], &root);
-        } else {
-            listed_makeshifts(&root, list);
-        }
-        succeeded(
-            "git",
-            &["commit", "--quiet", "--all", "--message", "a list"],
-            &root,
-        );
-        let commit = succeeded("git", &["rev-parse", "HEAD"], &root);
-        let build = release_build(&place, &commit, &listed);
-        let exchange = place.join("exchange");
-        let outcome = requested(&root, &commit, &build, (None, &keys), &exchange);
-        let held = match name {
-            "member" => matches!(&outcome, Outcome::Held(held) if *held == Held::Makeshifts {
-                commit: commit.clone(),
-                count: 1,
-                names: "Pools".to_owned(),
-            }),
-            "unread" => matches!(&outcome, Outcome::Held(held) if *held == Held::NoList {
-                commit: commit.clone(),
-                why: "it holds no `enum Makeshift`".to_owned(),
-            }),
-            _ => matches!(
-                &outcome,
-                Outcome::Held(Held::NoList { commit: held, why }) if *held == commit
-                    && why.contains(MAKESHIFTS)
-            ),
-        };
-        assert!(held, "{outcome:?}");
-        assert!(!exchange.join(REQUEST).exists());
-    }
 }
 
 #[test]

@@ -74,7 +74,6 @@ mod listed;
 pub mod lists;
 mod lock;
 mod macros;
-pub mod makeshift;
 pub mod manifests;
 mod markers;
 mod module_contract;

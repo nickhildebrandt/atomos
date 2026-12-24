@@ -18,7 +18,7 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_program_manifest::{AddressFamily, BASELINE, Capability};
 
 use super::escaping::command_line;
-use super::sayable::{is_condition, sayable_value};
+use super::sayable::{is_condition, not_by_its_path, sayable_value};
 use super::{DIRECTORY, ID, PACKAGED};
 use crate::systemfile::{self, SystemFile};
 
@@ -730,27 +730,8 @@ fn unsayable_change(changed: &Changed<'_>) -> Option<String> {
         .chain(changed.then.iter().copied())
         .chain(changed.reloaded.iter().copied());
     for command in commands {
-        match command.first() {
-            Some(program) if program.starts_with('/') => {
-                match atomos_config::makeshift::runs_an_interpreter(command) {
-                    Ok(false) => {}
-                    Ok(true) => {
-                        return Some(format!(
-                            "{command:?} runs {program}, which runs an interpreter, over a \
-                             package's unit: no member of the closed list of makeshifts is a \
-                             drop-in's, and a makeshift is never landed (the owner, 2026-12-23)"
-                        ));
-                    }
-                    Err(error) => {
-                        return Some(format!(
-                            "{command:?} cannot be read: {} -- what cannot be read is never \
-                             taken for a command that runs no interpreter (the owner, 2026-12-23)",
-                            atomos_error::said(&error)
-                        ));
-                    }
-                }
-            }
-            _ => return Some(format!("{command:?} does not name its program by its path")),
+        if let Some(problem) = not_by_its_path(command) {
+            return Some(problem);
         }
         if let Some(word) = command.iter().find(|word| word.contains('\0')) {
             return Some(format!(
