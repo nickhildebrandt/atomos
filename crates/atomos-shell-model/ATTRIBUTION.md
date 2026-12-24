@@ -15,11 +15,14 @@ named here as the origin only.
 
 Ported, by module:
 
-- `calendar`: `js/ui/calendar.js` -- the six-week grid, the first day of
-  the week (GTK's `calendar:week_start:N` message), the days off
-  (`calendar-no-work`), the ISO week of each row's Thursday, the headings.
+- `calendar`: `js/ui/calendar.js` -- the six-week grid from the first day
+  of the week the caller gives it (the shell reads the locale's from the C
+  library through the kit, as gnome-shell's `shell_util_get_week_start`
+  does; decision 0331), the days off (`calendar-no-work`), the ISO week of
+  each row's Thursday, the headings.
 - `clock`: `gnome-wall-clock.c` -- the formats by the settings' four keys,
-  the period, the en space and the ratio sign.
+  the en space and the ratio sign; the period the clock ticks on is the
+  desktop's system clock's (`atomos-system-clock`, decision 0331).
 - `dock`: `js/ui/dash.js` and `js/ui/appFavorites.js` -- the favourites
   first, then the other apps, then the running windows without an entry.
 - `launcher`: nothing of gnome-shell's, which reads no launcher entries:

@@ -4,25 +4,29 @@
 //! format the desktop's settings choose (gnome-desktop's `GnomeWallClock`,
 //! which gnome-shell's `DateMenuButton` shows), changed on the minute -- on
 //! the second where it shows seconds -- and at once where the time or the
-//! zone is set (the rulebook, R21.1).
+//! zone is set (the rulebook, R21.1): the desktop's one system clock
+//! (`atomos-system-clock`, decision 0331), which the Clocks and the alarm
+//! service watch the machine by too.
 //!
 //! A test makes a fixed clock and sets it ([`WallClock::fixed`],
 //! [`WallClock::set_time`]), so that a reference picture shows the same
 //! time on every run.
 
 mod imp;
-mod system;
 
-use atomos_desktop_kit::translation;
+use std::time::Duration;
+
+use atomos_desktop_kit::{journal, translation};
+use atomos_journal::Priority;
 use atomos_shell_model::clock::{self, Format};
+use atomos_system_clock::{Event, Period, SystemClock, Wall};
+use glib::prelude::*;
 use glib::subclass::prelude::*;
 use jiff::Timestamp;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 
 use crate::messages::DOMAIN;
-
-pub use system::Error;
 
 glib::wrapper! {
     /// The top bar's clock.
@@ -43,14 +47,14 @@ impl WallClock {
     ///
     /// # Errors
     ///
-    /// [`Error::Timer`] where the kernel refuses the timer.
-    pub fn system(format: Format) -> Result<Self, Error> {
+    /// [`atomos_system_clock::Error::Timer`] where the kernel refuses the
+    /// timer.
+    pub fn system(format: Format) -> Result<Self, atomos_system_clock::Error> {
         let clock: Self = glib::Object::new();
         clock.imp().format.set(format);
-        let watch = system::Watch::start(&clock)?;
-        let _ = clock.imp().source.set(imp::Source::System(watch));
-        clock.tick();
-        system::reread_zone(&clock);
+        let system = SystemClock::system(TimeZone::UTC, clock.listener())?;
+        drop(system.reread_zone());
+        clock.held(system);
         Ok(clock)
     }
 
@@ -59,42 +63,62 @@ impl WallClock {
     pub fn fixed(wall: Timestamp, zone: TimeZone, format: Format) -> Self {
         let clock: Self = glib::Object::new();
         clock.imp().format.set(format);
-        clock.imp().zone.replace(zone);
-        let _ = clock
-            .imp()
-            .source
-            .set(imp::Source::Fixed(std::cell::Cell::new(wall)));
-        clock.tick();
+        clock.held(SystemClock::fixed(
+            wall,
+            Duration::ZERO,
+            zone,
+            clock.listener(),
+        ));
         clock
     }
 
-    /// Moves a fixed clock to `wall`; a system clock keeps the system's
-    /// time.
-    pub fn set_time(&self, wall: Timestamp) {
-        if let Some(imp::Source::Fixed(fixed)) = self.imp().source.get() {
-            fixed.set(wall);
-            self.tick();
+    /// What the clock's system clock tells it: every change of the time or
+    /// the zone writes the time again, and a fault is said to the journal;
+    /// once the clock is gone, nothing is.
+    fn listener(&self) -> impl Fn(Event) + 'static {
+        let weak = self.downgrade();
+        move |event| {
+            let Some(clock) = weak.upgrade() else {
+                return;
+            };
+            match event {
+                Event::Fault(fault) => {
+                    journal::say(Priority::Warning, &atomos_error::said(&fault));
+                }
+                Event::Wall | Event::WallSet | Event::Zone => clock.tick(),
+            }
         }
     }
 
+    /// Takes `system` as the clock's source of time, ticking on the
+    /// format's period, and writes the time.
+    fn held(&self, system: SystemClock) {
+        system.set_wall(Wall::Every(Period::showing(self.format().seconds)));
+        self.imp().system.replace(system);
+        self.tick();
+    }
+
     /// The clock's source of time.
-    fn imp_source(&self) -> Option<&imp::Source> {
-        self.imp().source.get()
+    fn system_clock(&self) -> SystemClock {
+        self.imp().system.borrow().clone()
+    }
+
+    /// Moves a fixed clock to `wall`, as a setting of the time; a system
+    /// clock keeps the system's time.
+    pub fn set_time(&self, wall: Timestamp) {
+        self.system_clock().set(wall);
     }
 
     /// The instant now.
     #[must_use]
     pub fn timestamp(&self) -> Timestamp {
-        match self.imp().source.get() {
-            Some(imp::Source::Fixed(fixed)) => fixed.get(),
-            _ => Timestamp::now(),
-        }
+        self.system_clock().now()
     }
 
     /// The machine's zone.
     #[must_use]
     pub fn zone(&self) -> TimeZone {
-        self.imp().zone.borrow().clone()
+        self.system_clock().zone()
     }
 
     /// Today's date in the machine's zone.
@@ -112,9 +136,8 @@ impl WallClock {
     /// Shows `format` from now on, the timer set to its period.
     pub fn set_format(&self, format: Format) {
         self.imp().format.set(format);
-        if let Some(imp::Source::System(watch)) = self.imp().source.get() {
-            watch.arm(format.period());
-        }
+        self.system_clock()
+            .set_wall(Wall::Every(Period::showing(format.seconds)));
         self.tick();
     }
 
@@ -123,10 +146,9 @@ impl WallClock {
         self.imp().settings.replace(Some(settings));
     }
 
-    /// The machine's zone from now on.
+    /// The machine's zone from now on, until the zone's file says another.
     pub fn set_zone(&self, zone: TimeZone) {
-        self.imp().zone.replace(zone);
-        self.tick();
+        self.system_clock().set_zone(zone);
     }
 
     /// The time written again, and today's date; each notified where it
@@ -177,4 +199,45 @@ pub fn format_of(settings: Option<&gio::Settings>) -> Format {
             seconds: settings.boolean("clock-show-seconds"),
         },
     )
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::rc::Rc;
+
+    use atomos_shell_model::clock::Format;
+    use atomos_system_clock::{Event, Fault};
+    use glib::prelude::*;
+    use glib::subclass::prelude::*;
+    use jiff::Timestamp;
+    use jiff::tz::TimeZone;
+
+    use super::WallClock;
+
+    #[test]
+    fn the_system_clock_s_events_write_the_time_its_faults_are_said_and_a_gone_clock_hears_none() {
+        let clock = WallClock::fixed(Timestamp::UNIX_EPOCH, TimeZone::UTC, Format::default());
+        let written = Rc::new(Cell::new(0));
+        let counted = Rc::clone(&written);
+        clock.connect_notify_local(Some("text"), move |_, _| counted.set(counted.get() + 1));
+        let listener = clock.listener();
+        let minutes = clock.text();
+        // A format the clock has not written yet: only a tick writes it.
+        clock.imp().format.set(Format {
+            seconds: true,
+            ..Format::default()
+        });
+        listener(Event::Fault(Fault::Panicked));
+        assert_eq!(written.get(), 0, "a fault writes nothing");
+        listener(Event::Wall);
+        assert_eq!(written.get(), 1);
+        assert!(
+            clock.text().len() > minutes.len() && clock.text().starts_with(&minutes),
+            "{minutes} then {}",
+            clock.text()
+        );
+        drop(clock);
+        listener(Event::Wall);
+    }
 }

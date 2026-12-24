@@ -55,10 +55,13 @@ atomos-journal = { workspace = true }
 # item is (decision 0262).
 atomos-shell-interface = { workspace = true }
 atomos-shell-model = { workspace = true }
-# The kernel's clocks: the wall clock's timer that a setting of the time
-# cancels, the boot clock's, and the socket the wake is asked over.
-atomos-syscall = { workspace = true }
+# The alarms' and timers' store replaced whole, never half written
+# (atomos-syscall-process's replacement).
 atomos-syscall-process = { workspace = true }
+# The machine's clocks, watched as the shell's top bar and the Clocks watch
+# them: the wall clock's instant that a setting of the time cancels, the
+# boot clock's deadline and the zone (decisions 0110 and 0331).
+atomos-system-clock = { workspace = true }
 # The C library's binding of the Clocks' message domain, which the
 # notifications are translated in (decision 0120).
 atomos-textdomain = { workspace = true }
@@ -66,8 +69,6 @@ atomos-textdomain = { workspace = true }
 atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
-# The timers' descriptors, watched on GLib's main loop (decision 0110).
-glib-unix = { workspace = true }
 # The bell: an alarm's sound looped, a timer's once (decision 0138).
 gstreamer = { workspace = true }
 # The instants and zones the schedule is read in (decision 0107).

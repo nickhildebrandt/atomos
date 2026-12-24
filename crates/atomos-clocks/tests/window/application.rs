@@ -155,7 +155,7 @@ fn runs() {
 /// A clock the kernel refuses opens no window, and says why.
 fn no_clock() {
     let application = alone();
-    let refused = clock::Error::Timer(std::io::Error::other("refused"));
+    let refused = atomos_system_clock::Error::Timer(std::io::Error::other("refused"));
     application::opened(&application, &fresh_settings(), Err(refused));
     assert_eq!(windows(&application).len(), 0);
     application::opened(&application, &fresh_settings(), Ok(fixed()));
@@ -279,12 +279,12 @@ fn system_refused() {
     );
     setrlimit(Resource::Nofile, limit).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(
-        matches!(made, Err(clock::Error::Timer(_))),
+        matches!(made, Err(atomos_system_clock::Error::Timer(_))),
         "{:?}",
         made.map(|_| ())
     );
     assert!(
-        matches!(scheduled, Err(clock::Error::Timer(_))),
+        matches!(scheduled, Err(atomos_system_clock::Error::Timer(_))),
         "{:?}",
         scheduled.map(|_| ())
     );
