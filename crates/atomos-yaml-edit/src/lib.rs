@@ -36,6 +36,10 @@
 //! key of the running user's own ([`Keyring`]), and what does not open
 //! under it is foreign: never honoured, never taken away, and said.
 //!
+//! The same writer is the one way atomos puts any file it writes for a
+//! person in place: [`created`] makes a file whole where none is there --
+//! a key, which two commands at once must not both keep.
+//!
 //! An entry added to a file, its comment and every other byte kept:
 //!
 //! ```
@@ -75,7 +79,9 @@ use self::operations::Planned;
 
 pub use self::journal::{Journal, Malformed, Recovered, recovered};
 pub use self::key::{JournalKey, Keyring, Refusal};
-pub use self::replace::{Holder, Replacement, TELLING, Waiting, replaced, replaced_saying};
+pub use self::replace::{
+    Holder, Replacement, TELLING, Waiting, created, replaced, replaced_saying,
+};
 
 /// One step of a [`Path`]: an entry of a mapping, or an item of a list.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -677,6 +683,22 @@ pub enum Error {
         path: String,
         /// Why not.
         why: &'static str,
+    },
+    /// A comment holds a character a file holds only escaped, which a
+    /// comment cannot escape: nothing changed.
+    #[error(
+        "{path}: the comment holds U+{:04X} as its character {place}, a character written only \
+         escaped -- a control, an invisible or bidirectional character, a separator, a byte \
+         order mark -- and a comment cannot escape one: leave it out",
+        u32::from(*character)
+    )]
+    Unescapable {
+        /// Where the comment was to go.
+        path: String,
+        /// The character.
+        character: char,
+        /// Its place in the comment, counted in characters from 1.
+        place: usize,
     },
     /// The result, read again, is not the intended change: nothing changed.
     #[error(
