@@ -12,32 +12,32 @@ Window AtomosFilesWindow [named]
                       Generic GtkScrolledWindow
                         Grid GtkGridView [named]
                           GridCell GtkListItemWidget
-                            Generic GtkBox
+                            Generic AtomosFilesGridCell
                               Generic AtomosFilesIcon
                                 Presentation GtkImage
                               Label GtkLabel "docs" [named]
                           GridCell GtkListItemWidget
-                            Generic GtkBox
+                            Generic AtomosFilesGridCell
                               Generic AtomosFilesIcon
                                 Presentation GtkImage
                               Label GtkLabel "src" [named]
                           GridCell GtkListItemWidget
-                            Generic GtkBox
+                            Generic AtomosFilesGridCell
                               Generic AtomosFilesIcon
                                 Presentation GtkImage
                               Label GtkLabel "data.bin" [named]
                           GridCell GtkListItemWidget
-                            Generic GtkBox
+                            Generic AtomosFilesGridCell
                               Generic AtomosFilesIcon
                                 Presentation GtkImage
                               Label GtkLabel "diagonal.png" [named]
                           GridCell GtkListItemWidget
-                            Generic GtkBox
+                            Generic AtomosFilesGridCell
                               Generic AtomosFilesIcon
                                 Presentation GtkImage
                               Label GtkLabel "notes.txt" [named]
                           GridCell GtkListItemWidget
-                            Generic GtkBox
+                            Generic AtomosFilesGridCell
                               Generic AtomosFilesIcon
                                 Presentation GtkImage
                               Label GtkLabel "Zebra.txt" [named]
