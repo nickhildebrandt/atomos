@@ -71,6 +71,7 @@ mod radios;
 mod read_cost;
 mod scanners;
 mod settling;
+mod signer;
 mod systemd;
 mod threads;
 mod tls;
@@ -265,6 +266,10 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             "ask-scanner",
             scanners::asking::ask(rest, &mut std::io::stdout().lock()),
         ),
+        // The device signer asked as one of the test's units asks it
+        // (roadmap M4.69): in the moment, after it, or by a unit admitted
+        // to nothing.
+        Some("ask-signer") => signer::ask(rest),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),

@@ -123,6 +123,9 @@ members = [
     "crates/atomos-programs",
     "crates/atomos-location",
     "crates/atomos-peer",
+    "crates/atomos-tpm",
+    "crates/atomos-signer",
+    "crates/atomos-device-signer",
     "crates/atomos-permissions",
     "crates/atomos-polkit-agent-model",
     "crates/atomos-polkit-agent",
@@ -367,6 +370,11 @@ thiserror = "2.0.21"
 toml = { version = "1.2.3", default-features = false, features = ["display", "parse", "preserve_order", "serde", "std"] }
 tracing = { version = "0.1.44", default-features = false, features = ["std"] }
 tracing-subscriber = { version = "0.3.23", default-features = false }
+# The TPM 2.0 through Debian's libtss2-esys (decision 0074, amended
+# 2026-12-23): atomos-cryptography's module `tpm` alone. 7.x, whose only
+# feature generates bindings, pulls no RustCrypto (decision 0040, Q-363);
+# 8.x's default features do.
+tss-esapi = { version = "7.7.0", default-features = false }
 # VTE, the terminal widget the Console is built on: Debian 13's 0.80,
 # linked dynamically through pkg-config (decision 0039); the terminal
 # emulation, its escape sequences and its PTY reading are VTE's.
@@ -510,6 +518,8 @@ atomos-ntp = { path = "crates/atomos-ntp", version = "0.1.0" }
 atomos-oci = { path = "crates/atomos-oci", version = "0.1.0" }
 atomos-output = { path = "crates/atomos-output", version = "0.1.0" }
 atomos-peer = { path = "crates/atomos-peer", version = "0.1.0" }
+atomos-tpm = { path = "crates/atomos-tpm", version = "0.1.0" }
+atomos-signer = { path = "crates/atomos-signer", version = "0.1.0" }
 atomos-polkit-agent-model = { path = "crates/atomos-polkit-agent-model", version = "0.1.0" }
 atomos-power = { path = "crates/atomos-power", version = "0.1.0" }
 atomos-pppoe = { path = "crates/atomos-pppoe", version = "0.1.0" }

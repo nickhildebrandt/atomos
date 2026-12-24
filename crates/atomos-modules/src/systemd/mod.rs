@@ -92,7 +92,9 @@ pub(crate) use mounts::written_at_boot;
 pub use mounts::{Dataset, Held, Mount, bpf, dataset, held, in_memory, mount};
 pub use reaching::Network;
 pub use record::placed_by_the_builder;
-pub use sealing::{TPM_GROUP, TPM_STACK, hold_the_pcr_barrier, unconfigured};
+pub use sealing::{
+    EARLY_TPM_UNITS, TPM_GROUP, TPM_STACK, TpmRole, hold_the_pcr_barrier, unconfigured,
+};
 pub use serving::Serving;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, RENDER_NODES, SOFTWARE_RASTERISER, Screen, Session,
@@ -526,6 +528,14 @@ pub enum Pids {
     /// handles `SIGTERM`, which no other signal than `SIGKILL` reaches it as
     /// the first of one.
     Own,
+    /// The machine's, and the processes of other accounts that ask it read
+    /// by number -- which unit asks, from `/proc/<pid>` of the process its
+    /// socket names -- for the reason given: `ProtectProc=invisible`, which
+    /// hides from it every process of another uid (`hidepid=`, proc(5)), is
+    /// left out, its `/proc` still the processes alone (`ProcSubset=pid`),
+    /// and the reason said in its unit as
+    /// [`atomos_config::accounts::MACHINE_PIDS`], as root's cases say theirs.
+    Callers(&'static str),
 }
 
 /// How often a service may be started ([`Service::starts`]).
@@ -2044,8 +2054,14 @@ fn who(out: &mut String, service: &Service) {
         User::Fixed(name) => {
             let _ = writeln!(out, "User={name}");
             let _ = writeln!(out, "Group={name}");
-            if service.pids == Pids::Own {
-                let _ = writeln!(out, "PrivatePIDs=yes");
+            match service.pids {
+                Pids::Machine => {}
+                Pids::Own => {
+                    let _ = writeln!(out, "PrivatePIDs=yes");
+                }
+                Pids::Callers(why) => {
+                    let _ = writeln!(out, "{MACHINE_PIDS}={why}");
+                }
             }
         }
         User::Root(case) => {
@@ -2330,7 +2346,10 @@ pub(crate) fn written_by(service: &Service) -> Vec<Place> {
                     let socket = format!("{}.socket", service.name);
                     [
                         Place::path(format!("{DIRECTORY}/{socket}")),
-                        Place::path(format!("{DIRECTORY}/sockets.target.wants/{socket}")),
+                        Place::path(format!(
+                            "{DIRECTORY}/{}.wants/{socket}",
+                            socket_target(service)
+                        )),
                     ]
                 })
                 .into_iter()
@@ -2513,23 +2532,40 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
                 because: format!("the socket of the {} service", service.name),
             },
         )?;
+        let target = socket_target(service);
         enable_own(
             rootfs,
             module,
             (
-                &format!("{DIRECTORY}/sockets.target.wants/{socket}"),
+                &format!("{DIRECTORY}/{target}.wants/{socket}"),
                 &format!("../{socket}"),
             ),
-            format!("enabling {socket} for sockets.target"),
+            format!("enabling {socket} for {target}"),
         )?;
     }
     Ok(())
 }
 
-/// Whether `service` is one of root's cases that runs among the machine's
-/// processes and reads them by number ([`Root::shares_processes`]).
+/// Whether `service` runs among the machine's processes and reads them by
+/// number: one of root's cases that does ([`Root::shares_processes`]), or a
+/// service account's that reads its callers ([`Pids::Callers`]).
 fn sees_the_machine_s_processes(service: &Service) -> bool {
-    matches!(service.user, User::Root(case) if case.shares_processes().is_some())
+    match service.user {
+        User::Root(case) => case.shares_processes().is_some(),
+        User::Fixed(_) => matches!(service.pids, Pids::Callers(_)),
+        User::Dynamic => false,
+    }
+}
+
+/// The target a service's socket is enabled for: `sockets.target`, or
+/// `sysinit.target` for a service [`Service::early`], whose socket listens
+/// before anything with systemd's default dependencies starts.
+pub(super) fn socket_target(service: &Service) -> &'static str {
+    if service.early {
+        "sysinit.target"
+    } else {
+        "sockets.target"
+    }
 }
 
 /// The module, for the registry.

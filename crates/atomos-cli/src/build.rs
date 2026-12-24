@@ -2551,7 +2551,8 @@ mod tests {
         // run on real machines, 2026-12-23). Technique: exhaustive over the
         // package's programs for images, every one taken. Oracle: the
         // package's assets, an independent list -- but the test daemon,
-        // which a test's own layer lays, never a build.
+        // which a test's own layer lays, never a build, and the device
+        // signer, in no image until a module asks it (docs/releases.md).
         let at = tempfile::tempdir().expect("a directory");
         let programs = released_for_images();
         assert!(programs.len() >= 9, "{programs:?}");
