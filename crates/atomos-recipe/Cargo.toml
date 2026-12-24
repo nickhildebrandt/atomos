@@ -24,6 +24,9 @@ atomos-hardware = { workspace = true }
 atomos-yaml = { workspace = true }
 # A pin written and read as hexadecimal: the `hex` crate (decision 0053).
 hex = { workspace = true }
+# A release's moment read as RFC 3339 writes it in UTC, by the workspace's
+# one reader of time.
+jiff = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # Meson's record of the options a build took, intro-buildoptions.json: the
 # workspace's JSON reader.
@@ -36,6 +39,10 @@ atomos-error = { workspace = true }
 # What the three recipes' plans made, read back by the one ELF reader
 # (roadmap M24.2).
 atomos-image = { workspace = true }
+# The release index's one grammar of a word, which a recipe's name and
+# version are held to (roadmap M24.7): a development dependency only, as
+# the index knows no recipe.
+atomos-release-index = { workspace = true }
 # A recipe's key and compile line held to their properties (§5d rule 41).
 proptest = { workspace = true }
 

@@ -15,7 +15,21 @@ use std::time::SystemTime;
 use atomos_engine::openpgp::Keyring;
 use atomos_engine::release::{Evidence, Unverified, Verified, verify};
 use atomos_recipe::source::{Authentication, Source};
-use atomos_recipe::value::Sha256;
+use atomos_recipe::value::{Moment, Sha256};
+
+/// The moment every key and signature of the fixtures was made at:
+/// `make-fixtures.sh` fakes gpg's clock to it (`faked-system-time`), the
+/// tag's signature through git too, so that a run of it again signs at the
+/// same second.
+const SIGNED_AT: &str = "2026-12-23T03:43:51Z";
+
+/// [`SIGNED_AT`] in seconds since 1970, as a refusal names it.
+const SIGNED_SECONDS: &str = "1797997431";
+
+/// What the fixtures' recipe says it was released at: [`SIGNED_AT`].
+fn released() -> Moment {
+    moment(SIGNED_AT)
+}
 
 /// The evidence `object` with the key `key`.
 fn presented<'a>(object: &'a [u8], key: &'a [u8]) -> Evidence<'a> {
@@ -117,7 +131,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
             evidence: Some(evidence),
             certificate: Some(&signer),
         };
-        let verified = verify(&source, "v1.0", &bytes, given, now).expect(how);
+        let verified = verify(&source, ("v1.0", &released()), &bytes, given, now).expect(how);
         assert_eq!(verified.signers.len(), 1, "{how}");
         assert_eq!(verified.kind, source.authentication.kind());
         // The wrong key: the other's, under the signer's pin.
@@ -127,7 +141,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         };
         assert!(
             matches!(
-                verify(&source, "v1.0", &bytes, wrong_key, now),
+                verify(&source, ("v1.0", &released()), &bytes, wrong_key, now),
                 Err(Unverified::Key { .. })
             ),
             "{how}"
@@ -137,7 +151,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         changed[0] ^= 1;
         assert!(
             matches!(
-                verify(&source, "v1.0", &changed, given, now),
+                verify(&source, ("v1.0", &released()), &changed, given, now),
                 Err(Unverified::NotPinned { .. })
             ),
             "{how}"
@@ -149,7 +163,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
         };
         assert!(
             matches!(
-                verify(&source, "v1.0", &bytes, missing, now),
+                verify(&source, ("v1.0", &released()), &bytes, missing, now),
                 Err(Unverified::Missing { .. })
             ),
             "{how}"
@@ -159,7 +173,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
             ..given
         };
         assert!(matches!(
-            verify(&source, "v1.0", &bytes, keyless, now),
+            verify(&source, ("v1.0", &released()), &bytes, keyless, now),
             Err(Unverified::Missing { kind: "key", .. })
         ));
     }
@@ -174,7 +188,7 @@ fn each_way_a_project_signs_takes_its_release_and_refuses_its_breakers() {
     assert!(matches!(
         verify(
             &fixture_source(file, how),
-            "v1.0",
+            ("v1.0", &released()),
             &fixture(file),
             given,
             now
@@ -203,8 +217,14 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     );
     for signature in ["release-1.0.tar.gz.other.asc", "release-1.0.tar.gz.asc"] {
         let evidence = fixture(signature);
-        let refused = verify(&source, "v1.0", &bytes, presented(&evidence, &both), now)
-            .expect_err("a second certificate");
+        let refused = verify(
+            &source,
+            ("v1.0", &released()),
+            &bytes,
+            presented(&evidence, &both),
+            now,
+        )
+        .expect_err("a second certificate");
         match &refused {
             Unverified::Key { pin, why, .. } => {
                 assert_eq!((pin, why), (&signer, &holds), "{signature}");
@@ -216,8 +236,14 @@ fn a_key_file_with_a_second_certificate_beside_the_pinned_one_is_refused() {
     let mut keyring = Keyring::default();
     keyring.read(&alone).expect("a key");
     let evidence = fixture("release-1.0.tar.gz.asc");
-    let verified =
-        verify(&source, "v1.0", &bytes, presented(&evidence, &alone), now).expect("alone");
+    let verified = verify(
+        &source,
+        ("v1.0", &released()),
+        &bytes,
+        presented(&evidence, &alone),
+        now,
+    )
+    .expect("alone");
     assert_eq!(verified.signers, keyring.fingerprints());
 }
 
@@ -259,9 +285,16 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
     let bytes = fixture("release-1.0.tar.gz");
     let unsigned = fixture_source(
         "release-1.0.tar.gz",
-        "unsigned:\n  reason: none published\n",
+        "unsigned:\n  reason: none published\n  announced: https://example.org/news\n",
     );
-    let verified = verify(&unsigned, "v1.0", &bytes, Evidence::default(), now).expect("unsigned");
+    let verified = verify(
+        &unsigned,
+        ("v1.0", &released()),
+        &bytes,
+        Evidence::default(),
+        now,
+    )
+    .expect("unsigned");
     assert_eq!((verified.kind, verified.signers.len()), ("unsigned", 0));
     // A list that does not name this file: the xz's line names another.
     let listed = fixture_source(
@@ -278,13 +311,13 @@ fn the_evidence_says_what_the_recipe_pins_or_is_refused() {
         certificate: Some(&signer),
     };
     assert!(matches!(
-        verify(&renamed, "v1.0", &bytes, given, now),
+        verify(&renamed, ("v1.0", &released()), &bytes, given, now),
         Err(Unverified::Disagrees { .. })
     ));
     assert!(matches!(
         verify(
             &listed,
-            "v1.0",
+            ("v1.0", &released()),
             &bytes,
             Evidence {
                 evidence: Some(&vec![b'x'; 70_000]),
@@ -354,7 +387,7 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
         matches!(
             verify(
                 &tagged(&forged, names[1]),
-                "v1.0",
+                ("v1.0", &released()),
                 &bytes,
                 presented(&forged, &signer),
                 now,
@@ -369,7 +402,7 @@ fn a_tag_object_changed_after_its_signature_or_no_text_is_refused() {
     disagrees(
         verify(
             &tagged(&binary, names[1]),
-            "v1.0",
+            ("v1.0", &released()),
             &bytes,
             presented(&binary, &signer),
             now,
@@ -395,7 +428,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(&object, names[1]),
-            "v2.0",
+            ("v2.0", &released()),
             &bytes,
             presented(&object, &signer),
             now,
@@ -405,7 +438,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(&object, names[0]),
-            "v1.0",
+            ("v1.0", &released()),
             &bytes,
             presented(&object, &signer),
             now,
@@ -420,7 +453,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(bare, names[1]),
-            "v1.0",
+            ("v1.0", &released()),
             &bytes,
             presented(bare, &signer),
             now,
@@ -430,7 +463,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &tagged(&object, names[1]),
-            "v1.0",
+            ("v1.0", &released()),
             &bytes,
             presented(bare, &signer),
             now,
@@ -446,7 +479,7 @@ fn a_tag_or_a_decompressed_release_says_what_the_recipe_pins_or_is_refused() {
     disagrees(
         verify(
             &plain,
-            "v1.0",
+            ("v1.0", &released()),
             &fixture("release-1.0.tag.names"),
             presented(&signature, &signer),
             now,
@@ -478,7 +511,7 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
         assert!(
             verify(
                 &alone,
-                "v1.0",
+                ("v1.0", &released()),
                 &fixture(file),
                 presented(&signature, &signer),
                 now
@@ -493,7 +526,7 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
             matches!(
                 verify(
                     &longer,
-                    "v1.0",
+                    ("v1.0", &released()),
                     &appended,
                     presented(&signature, &signer),
                     now
@@ -503,4 +536,86 @@ fn a_stream_appended_to_a_release_signed_decompressed_is_refused() {
             "{file} with a stream appended"
         );
     }
+}
+
+/// The moment `text` writes.
+fn moment(text: &str) -> Moment {
+    Moment::try_from(text.to_owned()).expect("a moment")
+}
+
+/// Requirement: a recipe's release moment, every program of its build's
+/// `SOURCE_DATE_EPOCH`, is the moment its project signed the release
+/// (M24.7; Q-277 as amended by decision 0300): a recipe older than its
+/// upstream release is refused, and so is one younger, in every signed
+/// kind alike -- a list of checksums too (the coordinator's ruling of
+/// 2026-12-24, 10:40: equality for every signed kind) -- and an unsigned
+/// one stands on its citation. Technique: boundary value analysis, one
+/// second either side of the signed moment, for each signed kind. Oracle:
+/// the signature's creation time (RFC 9580 section 5.2.3.11), the instant
+/// `make-fixtures.sh` fakes: [`SIGNED_AT`].
+#[test]
+fn a_recipe_dated_otherwise_than_its_project_s_signature_is_refused() {
+    let now = SystemTime::now();
+    let signer = fixture("signer.asc");
+    for (file, how, evidence) in the_four_kinds() {
+        let source = fixture_source(file, &how);
+        let bytes = fixture(file);
+        let given = Evidence {
+            evidence: Some(&evidence),
+            certificate: Some(&signer),
+        };
+        let at = |text| verify(&source, ("v1.0", &moment(text)), &bytes, given, now);
+        assert!(at(SIGNED_AT).is_ok(), "{how}");
+        let says = format!("and its signatures say {SIGNED_SECONDS}");
+        disagrees(at("2026-12-23T03:43:50Z"), &says);
+        disagrees(at("2026-12-23T03:43:52Z"), &says);
+    }
+    // An unsigned source has no signed moment: its recipe's stands on the
+    // announcement it cites.
+    let bytes = fixture("release-1.0.tar.gz");
+    let unsigned = source_of(
+        "release-1.0.tar.gz",
+        &bytes,
+        "unsigned:\n  reason: the project signs nothing\n  announced: https://example.org/news\n",
+    );
+    assert!(
+        verify(
+            &unsigned,
+            ("v1.0", &moment("1970-01-01T00:00:00Z")),
+            &bytes,
+            Evidence::default(),
+            now
+        )
+        .is_ok()
+    );
+}
+
+/// Requirement: a list of checksums whose signature does not hold is
+/// refused as the project's signature, before anything it names is taken.
+/// Technique: error guessing -- one byte of the signed text changed.
+/// Oracle: RFC 9580's clear-signed message: the signature covers the text.
+#[test]
+fn a_list_of_checksums_changed_after_its_signature_is_refused() {
+    let signer = fixture("signer.asc");
+    let (file, how, evidence) = the_four_kinds()
+        .into_iter()
+        .find(|(_, how, _)| how.starts_with("checksums:"))
+        .expect("the checksums kind");
+    let mut changed = evidence.clone();
+    let at = changed
+        .windows(b"release-1.0.tar.gz".len())
+        .position(|window| window == b"release-1.0.tar.gz")
+        .expect("the file named");
+    changed[at] = b'R';
+    let refused = verify(
+        &fixture_source(file, &how),
+        ("v1.0", &released()),
+        &fixture(file),
+        presented(&changed, &signer),
+        SystemTime::now(),
+    );
+    assert!(
+        matches!(&refused, Err(Unverified::Signature { url, .. }) if url.ends_with("the signed list of checksums")),
+        "{refused:?}"
+    );
 }

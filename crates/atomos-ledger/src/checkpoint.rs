@@ -20,13 +20,13 @@
 //! confidentiality primitive is a seal (decision 0065), and is no word of
 //! this crate's.
 
-use atomos_cryptography::base64;
+use atomos_cryptography::{base64, signature::Namespace};
 
 use crate::{
     decimal,
     hash::Hash,
-    key::{Refused, Signer, Verifier},
-    note::{self, Note, Signature},
+    key::{self, Distrusted, Refused, Signer, Verifier},
+    note,
 };
 
 /// The anchor's extension line's word.
@@ -78,17 +78,7 @@ impl Checkpoint {
     ///
     /// [`Refused`], where the signer does not sign.
     pub fn signed(&self, signer: &mut impl Signer) -> Result<String, Refused> {
-        let text = self.text();
-        let signature = signer.sign(text.as_bytes())?;
-        Ok(Note {
-            text,
-            signatures: vec![Signature {
-                name: signer.name().to_owned(),
-                id: note::id(signer.name(), &signer.key()),
-                signature,
-            }],
-        }
-        .write())
+        key::signed(self.text(), Namespace::Ledger, signer)
     }
 }
 
@@ -213,24 +203,10 @@ pub fn read(text: &str) -> Result<Checkpoint, Error> {
 /// [`read`]'s errors.
 pub fn verified(note: &str, origin: &str, trusted: &[Verifier]) -> Result<Checkpoint, Error> {
     let note = note::read(note).map_err(Error::Note)?;
-    let mut verified = false;
-    for line in &note.signatures {
-        let Some(key) = trusted
-            .iter()
-            .find(|key| key.name() == line.name && key.id() == line.id)
-        else {
-            continue;
-        };
-        if !key.verify(note.text.as_bytes(), &line.signature) {
-            return Err(Error::Forged {
-                name: line.name.clone(),
-            });
-        }
-        verified = true;
-    }
-    if !verified {
-        return Err(Error::Untrusted);
-    }
+    key::trusted(&note, Namespace::Ledger, trusted).map_err(|why| match why {
+        Distrusted::Forged { name } => Error::Forged { name },
+        Distrusted::Untrusted => Error::Untrusted,
+    })?;
     let checkpoint = read(&note.text)?;
     if checkpoint.origin != origin {
         return Err(Error::Origin {

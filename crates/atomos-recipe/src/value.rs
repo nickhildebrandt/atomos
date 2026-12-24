@@ -3,7 +3,8 @@
 //! The value types a recipe is written in, each read from its text and
 //! refused there when it is not one: a recipe's name, an HTTPS address, a
 //! SHA-256, a git object's name, a citation of a release's build file, an
-//! SPDX licence expression, and a path of the image.
+//! SPDX licence expression, a path of the image, a release's version, and
+//! a moment.
 //!
 //! Each is a type with its invariant: a value of it has been read, so a
 //! recipe that holds one never holds a malformed one.
@@ -56,6 +57,18 @@ pub enum Malformed {
          space, a quote, a backslash, a backquote or a $"
     )]
     Word(String),
+    /// No [`Version`].
+    #[error(
+        "{0:?} is no version: ASCII letters, digits and . _ + ~ -, beginning with a letter or a \
+         digit, at most 128 characters"
+    )]
+    Version(String),
+    /// No [`Moment`].
+    #[error(
+        "{0:?} is no moment: RFC 3339 in UTC to the second, as 2026-12-01T14:25:36Z, not \
+         before 1970"
+    )]
+    Moment(String),
 }
 
 /// A recipe's name, and so a name another recipe or the watch refers to it
@@ -435,6 +448,50 @@ impl fmt::Display for ImagePath {
     }
 }
 
+/// The most bytes a [`Version`] has: the release index's word's bound.
+const VERSION: usize = 128;
+
+/// Upstream's version of a release: ASCII letters, digits and `.`, `_`,
+/// `+`, `~`, `-`, beginning with a letter or a digit, 1 to 128 bytes -- the
+/// grammar a release index writes a version in (`atomos_release_index::
+/// Word`), so that every version a recipe reads can be signed into its
+/// line's index, and one that cannot is refused at its recipe's line, not
+/// at the release.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Version(String);
+
+impl Version {
+    /// The version as written.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for Version {
+    type Error = Malformed;
+
+    fn try_from(text: String) -> Result<Self, Malformed> {
+        let well_formed = (1..=VERSION).contains(&text.len())
+            && text.starts_with(|first: char| first.is_ascii_alphanumeric())
+            && text
+                .bytes()
+                .all(|byte| byte.is_ascii_alphanumeric() || b"._+~-".contains(&byte));
+        if well_formed {
+            Ok(Self(text))
+        } else {
+            Err(Malformed::Version(text))
+        }
+    }
+}
+
+impl fmt::Display for Version {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
 /// A word a build system takes as one argument -- an option's name, a
 /// feature, a Kconfig symbol, a value, a relative path inside the release:
 /// printable ASCII without a space, a quote, a backslash or a `$`, so that
@@ -474,9 +531,84 @@ impl fmt::Display for Word {
     }
 }
 
+/// A moment, to the second, written as RFC 3339 writes one in UTC
+/// (`2026-12-01T14:25:36Z`) and in no other form, not before 1970: what a
+/// recipe's release was signed at.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[serde(try_from = "String")]
+pub struct Moment {
+    seconds: u64,
+    text: String,
+}
+
+impl Moment {
+    /// Its seconds since 1970, as `SOURCE_DATE_EPOCH` writes them.
+    #[must_use]
+    pub fn seconds(&self) -> u64 {
+        self.seconds
+    }
+}
+
+impl TryFrom<String> for Moment {
+    type Error = Malformed;
+
+    fn try_from(text: String) -> Result<Self, Malformed> {
+        // The one form: jiff reads RFC 3339's every form, and a moment is
+        // taken only where it writes it back the same -- in UTC, to the
+        // second, with no fraction.
+        let read = text
+            .parse::<jiff::Timestamp>()
+            .ok()
+            .filter(|moment| moment.subsec_nanosecond() == 0 && moment.to_string() == text)
+            .and_then(|moment| u64::try_from(moment.as_second()).ok());
+        match read {
+            Some(seconds) => Ok(Self { seconds, text }),
+            None => Err(Malformed::Moment(text)),
+        }
+    }
+}
+
+impl fmt::Display for Moment {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.text)
+    }
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Citation, GitObject, Https, ImagePath, Licence, Name, Sha256, Word};
+    use super::{Citation, GitObject, Https, ImagePath, Licence, Moment, Name, Sha256, Word};
+
+    /// Requirement: a recipe's release moment is RFC 3339 in UTC to the
+    /// second, in that one form (M24.7: the recipe's `SOURCE_DATE_EPOCH`).
+    /// Technique: equivalence partitioning with boundary values at 1970
+    /// and the form's variants. Oracle: RFC 3339 section 5.6 and the
+    /// seconds `date -u -d` gives for the same moment.
+    #[test]
+    fn a_moment_is_rfc_3339_in_utc_to_the_second_alone() {
+        let moment = Moment::try_from("2026-12-01T14:25:36Z".to_owned()).expect("a moment");
+        assert_eq!(moment.seconds(), 1_796_135_136);
+        assert_eq!(moment.to_string(), "2026-12-01T14:25:36Z");
+        assert_eq!(
+            Moment::try_from("1970-01-01T00:00:00Z".to_owned()).map(|moment| moment.seconds()),
+            Ok(0)
+        );
+        for refused in [
+            "1969-12-31T23:59:59Z",
+            "2026-12-01T15:25:36+01:00",
+            "2026-12-01T14:25:36.5Z",
+            "2026-12-01t14:25:36z",
+            "2026-12-01 14:25:36Z",
+            "2026-12-01",
+            "1796135136",
+            "2026-02-30T00:00:00Z",
+        ] {
+            assert_eq!(
+                Moment::try_from(refused.to_owned()),
+                Err(super::Malformed::Moment(refused.to_owned())),
+                "{refused}"
+            );
+        }
+    }
 
     /// Requirement: a recipe's values are read or refused by their grammar
     /// (decision 0282, S1 and E1). Technique: equivalence partitioning with

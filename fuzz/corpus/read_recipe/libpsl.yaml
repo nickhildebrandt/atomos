@@ -27,7 +27,7 @@
 name: libpsl
 version: 0.23.3
 tag: 0.23.3
-# released: 2026-08-14T17:10:19Z (the field baseindex adds)
+released: 2026-08-14T17:10:19Z
 licence:
   expression: MIT
   verified_in: [COPYING:1-19, README.md:94-100]

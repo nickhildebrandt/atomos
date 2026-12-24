@@ -36,7 +36,7 @@
 pub mod anchor;
 pub mod bundle;
 pub mod checkpoint;
-mod decimal;
+pub mod decimal;
 pub mod hash;
 pub mod key;
 pub mod log;

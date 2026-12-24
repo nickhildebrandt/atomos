@@ -80,8 +80,9 @@ fn a_detached_signature_verifies_with_the_signers_gpgv_names_and_nothing_else() 
     let keyring = debian();
     let release = common::fixture("openpgp", "trixie-updates.Release");
     let signature = common::fixture("openpgp", "trixie-updates.Release.gpg");
-    let mut signers =
-        verify_detached(&keyring, &release, &signature, when_detached()).expect("signed");
+    let mut signers = verify_detached(&keyring, &release, &signature, when_detached())
+        .expect("signed")
+        .signers;
     signers.sort();
     assert_eq!(
         signers,
@@ -158,8 +159,9 @@ fn a_binary_detached_signature_verifies_as_its_armour_does() {
         Some(0x80),
         "binary"
     );
-    let mut signers =
-        verify_detached(&keyring, &release, &signature, when_detached()).expect("signed");
+    let mut signers = verify_detached(&keyring, &release, &signature, when_detached())
+        .expect("signed")
+        .signers;
     signers.sort();
     assert_eq!(
         signers,

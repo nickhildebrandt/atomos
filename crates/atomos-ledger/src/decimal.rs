@@ -2,10 +2,12 @@
 
 //! A non-negative integer in decimal, as C2SP writes one -- a checkpoint's
 //! size, a tile's level and width: ASCII digits, no sign and no leading
-//! zero, `0` for nought.
+//! zero, `0` for nought; the release index's numbers are written so too
+//! (`atomos-release-index`).
 
 /// The number `text` writes, in that form and no other.
-pub(crate) fn read(text: &str) -> Option<u64> {
+#[must_use]
+pub fn read(text: &str) -> Option<u64> {
     let canonical = !text.is_empty()
         && text.bytes().all(|digit| digit.is_ascii_digit())
         && (text == "0" || !text.starts_with('0'));

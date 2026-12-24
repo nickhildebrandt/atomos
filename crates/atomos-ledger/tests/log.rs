@@ -12,6 +12,7 @@ use std::io;
 use std::path::Path;
 use std::rc::Rc;
 
+use atomos_cryptography::signature::Namespace;
 use atomos_ledger::anchor::{Asked, BEGUN, Reading};
 use atomos_ledger::checkpoint::{self, Checkpoint};
 use atomos_ledger::hash;
@@ -1018,7 +1019,7 @@ impl Signer for Refusing {
         self.0.key()
     }
 
-    fn sign(&mut self, _text: &[u8]) -> Result<Vec<u8>, Refused> {
+    fn sign(&mut self, _namespace: Namespace, _text: &[u8]) -> Result<Vec<u8>, Refused> {
         Err(Refused::Unreached(io::Error::other("the TPM is gone")))
     }
 }

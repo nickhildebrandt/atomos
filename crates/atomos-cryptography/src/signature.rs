@@ -112,6 +112,12 @@ const SCALAR_WIDE: usize = 48 + 8;
 pub enum Namespace {
     /// A checkpoint of an append-only log (`atomos-ledger`).
     Ledger,
+    /// The release index: what a line's version holds, and until when
+    /// (`atomos-release-index`).
+    ReleaseIndex,
+    /// The release timestamp: which release index is the newest, and until
+    /// when that is known (`atomos-release-index`).
+    ReleaseTimestamp,
 }
 
 impl Namespace {
@@ -125,6 +131,8 @@ impl Namespace {
     fn field(self) -> &'static [u8] {
         match self {
             Self::Ledger => b"\x10atomos/ledger/v1",
+            Self::ReleaseIndex => b"\x17atomos/release-index/v1",
+            Self::ReleaseTimestamp => b"\x1batomos/release-timestamp/v1",
         }
     }
 }
@@ -555,11 +563,44 @@ mod tests {
     }
 
     #[test]
-    fn the_ledger_s_context_is_atomos_s_and_its_length_is_its_own() {
-        // M' holds the context's length before it: a namespace added is
-        // held here to its own length the same way.
-        assert_eq!(Namespace::Ledger.context(), b"atomos/ledger/v1");
-        assert_eq!(Namespace::Ledger.field(), field(b"atomos/ledger/v1"));
+    fn each_namespace_s_context_is_atomos_s_and_its_length_is_its_own() {
+        // Requirement: M' holds the context's length before it (RFC 10073
+        // section 2.2), the context `atomos/<namespace>/v1` (the standard's
+        // section 3.2). Technique: equivalence partitioning, one case per
+        // namespace. Oracle: the context's text and its length, counted.
+        for (namespace, context) in [
+            (Namespace::Ledger, &b"atomos/ledger/v1"[..]),
+            (Namespace::ReleaseIndex, b"atomos/release-index/v1"),
+            (Namespace::ReleaseTimestamp, b"atomos/release-timestamp/v1"),
+        ] {
+            assert_eq!(namespace.context(), context);
+            assert_eq!(namespace.field(), field(context));
+        }
+    }
+
+    #[test]
+    fn a_signature_under_one_namespace_verifies_under_no_other() {
+        // Requirement: one context per kind of signed object (RFC 10073
+        // section 3.2's application context). Technique: equivalence
+        // partitioning over the namespaces. Oracle: a signature verifies
+        // under the namespace it was made under alone.
+        let every = [
+            Namespace::Ledger,
+            Namespace::ReleaseIndex,
+            Namespace::ReleaseTimestamp,
+        ];
+        let signing = key(4);
+        let public = signing.public();
+        for made in every {
+            let signature = signing.sign(made, b"a note").expect("signed");
+            for asked in every {
+                assert_eq!(
+                    public.verify(asked, b"a note", signature.as_bytes()),
+                    asked == made,
+                    "{made:?} under {asked:?}"
+                );
+            }
+        }
     }
 
     #[test]

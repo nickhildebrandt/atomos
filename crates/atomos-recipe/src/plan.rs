@@ -319,7 +319,15 @@ pub fn plan(recipe: &Recipe, line: &Line) -> Plan {
             .collect(),
         record: Record::of(&recipe.build),
     };
-    let mut environment = Vec::new();
+    // The moment its project signed the release, which every program of
+    // the build stamps for now (Q-277 as amended by decision 0300; the
+    // reproducible-builds specification's `SOURCE_DATE_EPOCH`): so that
+    // the recipe built on any day gives the same bytes, and a recipe's
+    // date moves only with its release.
+    let mut environment = vec![(
+        "SOURCE_DATE_EPOCH".to_owned(),
+        recipe.released.seconds().to_string(),
+    )];
     // Every C and C++ compile of a recipe -- a cargo build's build scripts
     // and their `cc` crate too -- by its compiler; the kernel's Makefile
     // takes its own on each make line.

@@ -23,7 +23,8 @@ verify(source, …)   held to what the build   golden: tests/fixtures/plans/plan
 
 | Field | What it is |
 | --- | --- |
-| `name`, `version`, `tag` | The recipe, the release, and the tag its project names it by; every citation of the recipe is read at that tag. |
+| `name`, `version`, `tag` | The recipe, the release, and the tag its project names it by; every citation of the recipe is read at that tag. A version is written in the release index's grammar -- ASCII letters, digits and `.`, `_`, `+`, `~`, `-`, beginning with a letter or a digit, at most 128 characters -- so that every recipe that reads can be signed into its line's [index](#the-release-index-and-the-date-of-a-base). |
+| `released` | The moment its project signed the release, RFC 3339 in UTC to the second (`2026-12-01T14:25:36Z`): every program of its build is given it as `SOURCE_DATE_EPOCH` (Q-277 as amended by [decision 0300](../decisions/0300-the-exit-from-debian.md); [the release index](#the-release-index-and-the-date-of-a-base)), and the verification below holds it to the project's signature. |
 | `licence` | An SPDX expression read from the release's own files, with where (`verified_in`); an output whose licence differs says its own. |
 | `source` | The release: an HTTPS address, its SHA-256 and size, and how its project vouches for it (below). |
 | `watch` | Where new releases are seen (`github`, `gitlab`, `listing`, `kernel`, `gnome`, `chromium`), how its fixes arrive -- `fixes_in: point`, `series` or `major` -- and, for the kernel, what bounds it (`limited_by: openzfs`, OpenZFS's `META` `Linux-Maximum`). |
@@ -298,8 +299,9 @@ recipe names:
   commit, `type commit` and the recipe's tag, and its signature is checked
   over its payload as a detached one;
 - **`unsigned`**: a project that publishes nothing to check, with the
-  reason. Its pin is then atomos's own checksum, named as such: it says the
-  file is the one atomos took, not that its project made it.
+  reason, and `announced`, the HTTPS address where its project announces
+  the release. Its pin is then atomos's own checksum, named as such: it
+  says the file is the one atomos took, not that its project made it.
 
 Every failing case is a test that refuses: a key that is not the pinned
 one, a signature by another key, a file that is not the pinned one, a
@@ -327,6 +329,17 @@ release has no `.gitattributes`. libbz2-rs v0.2.8 marks paths
 `export-ignore` (its `.gitattributes:16-17`) and has a submodule, so its
 recipe's tree, `a0c3ba0c…`, is the export's, not the commit's
 `4818aca9…`; its GitHub archive and `git archive v0.2.8` are byte-equal.
+
+**The moment a release was signed.** `released` is held to the same
+evidence, in every signed kind alike: it is the moment the detached
+signature, the list of checksums or the signed tag says it was made (RFC
+9580 section 5.2.3.11), to the second, so that a recipe dated before its
+release -- or after -- is refused. Where the evidence carries several
+signatures that hold, the recipe names which one's moment is its
+release's. An unsigned source has no signed moment: its `announced`
+address is where the moment is cited, and that moment is cited, not
+verified. The three recipes' moments were read
+with `gpg --list-packets` from each project's own signature on 2026-12-24.
 
 ## The compiler
 
@@ -407,6 +420,11 @@ each command is what a POSIX shell runs: a word a shell would split or
 unquote is single-quoted. The golden
 `crates/atomos-recipe/tests/fixtures/plans/plans.txt` holds every
 recipe's plan; `ATOMOS_BLESS=1` rewrites it.
+
+Its first variable is `SOURCE_DATE_EPOCH`, the recipe's `released`
+moment in seconds: a recipe's date moves only with its release, so a
+rebuild of a neighbour changes none of its bytes (the coordinator's ruling
+6 of 2026-12-24).
 
 A plan runs in an environment of its own: nothing of the machine's leaks
 in. The evidence build learned this from cargo, which followed an inherited
@@ -528,6 +546,66 @@ nghttp2's keys are DSA, which `atomos_engine::release` does not check
 (nghttp2's DSA-1024 primary binds the RSA subkey it signs with). OpenSSL,
 expat and pcre2 sign with a subkey of the pinned primary, which counts
 once its binding and back-signature hold, so their releases verify.
+
+## The release index and the date of a base
+
+A line's state is published as a **release index**
+(`atomos-release-index`; roadmap M24.7): the line, a version that rises
+with every signing, an expiry, and each recipe -- its upstream version, its
+`released` moment, its key and its result's SHA-256 -- as a C2SP signed
+note under the release key's composite. Its **date** is the newest
+`released` moment it holds: never written, so that an index signed again
+for its expiry keeps its date. That date is the `SOURCE_DATE_EPOCH` of a
+base built from the index, as each recipe's own is its release's moment.
+
+Beside it a short-lived **timestamp** names the newest index by its
+version, size and SHA-512 (TUF's split of the snapshot and timestamp
+roles): the index lasts thirty days, the timestamp two, and only the
+timestamp is signed again every twelve hours. Debian's archive had no such
+split -- trixie-security's `InRelease` was signed again with a new date
+while naming every index as before (2026-12-09) -- so its date could not be
+an image's, and Q-277 took the release suite's alone.
+
+The release signer signs either note only through a typed request,
+`SignIndex` (the line's recipes) or `SignTimestamp` (nothing but the line),
+against what it keeps of the line: the last index and timestamp it signed,
+its own state in its own store, never a requester's. It sets each version
+(one above its last), each expiry (its lifetime from its own clock) and the
+index a timestamp names (always its newest) itself, and refuses a recipe
+released after the moment it signs, an index whose date would fall behind
+the last one's -- a base's `SOURCE_DATE_EPOCH` never goes back; a revert
+is a new atomos commit with the older recipe, whose own programs date the
+index forward ([decision 0300](../decisions/0300-the-exit-from-debian.md),
+the amendment of 2026-12-24, step by step) -- and a
+timestamp where its newest index has expired. The release's own conditions
+(the build's sums and statement, the test host's verdict, the rate limit,
+the revocation list, the log leaf before the signature leaves) are the
+signer's deployment's (M2.14, M24.11). A reader takes the newest index of
+the line it follows only through an unexpired timestamp of that line that
+names its bytes, neither below the highest versions it has seen of the
+line; a build's pinned index by its SHA-512 alone, whatever its expiry. A
+pinned index is behind when the newest is the same line's at a higher
+version, and the reader names each recipe whose entry differs -- another
+version, or the same built anew: the base line's form of
+[`lock-behind-archive`](../warnings/lock-behind-archive.md).
+
+**Why a recipe's moment is its signature's, to the second.** It is the
+one moment of a release its project signs, so it is checked, not
+believed. The price is named: a project that signs its release again -- a
+new key, a replaced `.asc` -- changes the moment, the recipe's key and so
+its bytes, though the source is the same; the bump of the pin (M24.12)
+sees it as such. A list of checksums is held the same way (the
+coordinator's ruling of 2026-12-24, 10:40): OpenZFS signs one list per
+release, and kernel.org's releases are checked through their own
+`.tar.sign`, so a looser bound would only let a recipe be dated before
+its release. Where a project signs nothing, the moment stands on the
+announcement `announced` cites, the one moment of the line no signature
+vouches for.
+
+Until images leave Debian's archive (stage B5) an image's date stays the
+Debian release suite's (Q-277; the coordinator's ruling 6 of 2026-12-24);
+the signer's deployment (M2.14), the publication of the notes (M0.88) and
+the lock list's pin of an index wait on their blocks.
 
 ## The source store
 

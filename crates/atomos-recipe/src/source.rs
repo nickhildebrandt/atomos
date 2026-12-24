@@ -30,7 +30,9 @@
 //!   every new one; the build proves the signature and the pin.
 //! - **`unsigned`**: the project publishes no signature; the pin is
 //!   atomos's own checksum, and the recipe says why, so that nobody takes
-//!   it for the project's word.
+//!   it for the project's word, and cites where the project announces the
+//!   release (`announced`): the recipe's `released` moment, which no
+//!   signature vouches for, is cited there and not verified.
 //!
 //! A key is pinned by the SHA-256 of its primary key packet as a version-4
 //! fingerprint frames it -- what atomos trusts, never the fingerprint,
@@ -83,6 +85,9 @@ pub enum Authentication {
     Unsigned {
         /// Why the project's word is not had.
         reason: String,
+        /// Where the project announces the release and its day: the
+        /// citation of the recipe's `released`, which nothing verifies.
+        announced: Https,
     },
 }
 
@@ -165,6 +170,7 @@ struct RawChecksums {
 #[serde(deny_unknown_fields)]
 struct RawUnsigned {
     reason: String,
+    announced: Https,
 }
 
 /// Why a source as written is not one.
@@ -198,11 +204,11 @@ impl TryFrom<RawSource> for Source {
         if let Some(tag) = raw.tag {
             kinds.push(Authentication::Tag(tag));
         }
-        if let Some(RawUnsigned { reason }) = raw.unsigned {
+        if let Some(RawUnsigned { reason, announced }) = raw.unsigned {
             if reason.trim().is_empty() {
                 return Err(Unsound::Unexplained);
             }
-            kinds.push(Authentication::Unsigned { reason });
+            kinds.push(Authentication::Unsigned { reason, announced });
         }
         if raw.url.file().is_none() {
             return Err(Unsound::Fileless(raw.url.to_string()));
@@ -249,8 +255,9 @@ mod tests {
 
     /// Requirement: a source is authenticated in exactly one way, and an
     /// unsigned one says why (decision 0282, S3; brief: "a checksum of our own
-    /// ... named as such"). Technique: equivalence partitioning. Oracle: the
-    /// shapes' rules.
+    /// ... named as such") and cites where its release is announced, its
+    /// moment's one source (the review of block baseindex, finding 3).
+    /// Technique: equivalence partitioning. Oracle: the shapes' rules.
     #[test]
     fn a_source_is_authenticated_in_exactly_one_way() {
         let head = format!(
@@ -261,10 +268,18 @@ mod tests {
         for (tail, says) in [
             ("", "exactly one"),
             (
-                "unsigned:\n  reason: x\nchecksums:\n  url: https://a.org/s\n  key:\n    file: k\n    sha256: 0000000000000000000000000000000000000000000000000000000000000000\n",
+                "unsigned:\n  reason: x\n  announced: https://a.org/news\nchecksums:\n  url: https://a.org/s\n  key:\n    file: k\n    sha256: 0000000000000000000000000000000000000000000000000000000000000000\n",
                 "exactly one",
             ),
-            ("unsigned:\n  reason: \" \"\n", "says why"),
+            (
+                "unsigned:\n  reason: \" \"\n  announced: https://a.org/news\n",
+                "says why",
+            ),
+            ("unsigned:\n  reason: x\n", "missing field `announced`"),
+            (
+                "unsigned:\n  reason: x\n  announced: http://a.org/news\n",
+                "no HTTPS address",
+            ),
         ] {
             let refused = read(tail).expect_err(tail);
             assert!(
@@ -274,7 +289,7 @@ mod tests {
             );
         }
         let directory = atomos_yaml::read::<Source>(&format!(
-            "url: https://example.org/\nsha256: {}\nsize: 1\nunsigned:\n  reason: x\n",
+            "url: https://example.org/\nsha256: {}\nsize: 1\nunsigned:\n  reason: x\n  announced: https://a.org/news\n",
             "0".repeat(64)
         ))
         .expect_err("no file");

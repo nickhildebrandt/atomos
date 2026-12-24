@@ -9,8 +9,11 @@
 //! objects it names, in this crate's `data/` -- the base line's
 //! definition. It says:
 //!
-//! - **the release** -- `name`, upstream's `version`, and the `tag` every
-//!   citation is read at;
+//! - **the release** -- `name`, upstream's `version`, the `tag` every
+//!   citation is read at, and the moment it was `released`: when its
+//!   project signed it, which the one verifier holds to the project's
+//!   signature, and which every program of its build is given as
+//!   `SOURCE_DATE_EPOCH` (Q-277 as amended by decision 0300);
 //! - **its `licence`**, an SPDX expression read from the release's own
 //!   files, with where; an output whose licence differs says its own;
 //! - **its `source`** ([`source`]): the file, pinned by SHA-256 and size,
@@ -102,7 +105,7 @@ use self::outputs::{Kind, Outputs};
 use self::profile::{BuildProfile, Changes, Language};
 use self::source::Source;
 use self::system::{Build, Check};
-use self::value::{Citations, Licence, Name, Word};
+use self::value::{Citations, Licence, Moment, Name, Version, Word};
 use self::watch::Watch;
 
 /// One recipe of the base line.
@@ -111,10 +114,16 @@ use self::watch::Watch;
 pub struct Recipe {
     /// Its name, which its file is named by.
     pub name: Name,
-    /// Upstream's version.
-    pub version: Word,
+    /// Upstream's version, in the grammar a release index writes it in.
+    pub version: Version,
     /// The release's tag, which every citation is read at.
     pub tag: Word,
+    /// When its project signed the release: the moment of its signature,
+    /// of its list of checksums or of its signed tag, to the second; where
+    /// the project signs nothing, the moment it announces, cited at the
+    /// source's `announced` and not verified. Every program of its build is
+    /// given it as `SOURCE_DATE_EPOCH`.
+    pub released: Moment,
     /// The release's licence, and where its files say it.
     pub licence: Licensed,
     /// The release's file and how it is authenticated.
@@ -147,8 +156,9 @@ pub struct Licensed {
 #[serde(deny_unknown_fields)]
 struct RawRecipe {
     name: Name,
-    version: Word,
+    version: Version,
     tag: Word,
+    released: Moment,
     licence: Licensed,
     source: Source,
     watch: Watch,
@@ -243,6 +253,7 @@ impl TryFrom<RawRecipe> for Recipe {
             name: raw.name,
             version: raw.version,
             tag: raw.tag,
+            released: raw.released,
             licence: raw.licence,
             source: raw.source,
             watch: raw.watch,

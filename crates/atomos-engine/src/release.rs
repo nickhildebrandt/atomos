@@ -21,13 +21,24 @@
 //! a signing subkey it bound validly signs as well -- OpenSSL, expat and
 //! pcre2 sign with one.
 //!
+//! The moment a recipe says its release was `released` -- every program of
+//! its build's `SOURCE_DATE_EPOCH` (Q-277 as amended by decision 0300) --
+//! is held to its project's signature here too, in every signed kind
+//! alike: it is the moment the detached signature, the list of checksums or
+//! the signed tag says it was made, to the second, so that a recipe dated
+//! otherwise than its release, older above all, is refused. Where the
+//! evidence carries several signatures that hold, the recipe names which
+//! one's moment is its release's. An unsigned source has no signed moment:
+//! its recipe cites, as `announced`, where its project announces the
+//! release, and that moment is cited, not verified.
+//!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
 use std::io::Read as _;
 use std::time::SystemTime;
 
 use atomos_recipe::source::{Authentication, Signed, Source, Tag};
-use atomos_recipe::value::Sha256;
+use atomos_recipe::value::{Moment, Sha256};
 
 use crate::openpgp::{Keyring, verify as verify_cleartext, verify_detached};
 
@@ -123,14 +134,15 @@ pub enum Unverified {
 /// with `evidence`, as of `now`: the one verification of a release, whoever
 /// fetched it -- the build facility, the watch (M24.9), the bump of a pin
 /// (M24.12). For a tag, `tag` is the recipe's tag, which the tag object
-/// must name.
+/// must name; `released` is the moment the recipe says the release was
+/// signed at, which the project's signature must say.
 ///
 /// # Errors
 ///
 /// [`Unverified`], saying which part does not hold.
 pub fn verify(
     source: &Source,
-    tag: &str,
+    (tag, released): (&str, &Moment),
     file: &[u8],
     evidence: Evidence<'_>,
     now: SystemTime,
@@ -163,14 +175,19 @@ pub fn verify(
     let pin = key.sha256.to_string();
     if let Authentication::Checksums { url: list, .. } = &source.authentication {
         let name = source.url.file().unwrap_or_default();
-        let signers = listed(
-            &list.to_string(),
+        let list = list.to_string();
+        let listing = listing(
+            &list,
             (&named, carried, &pin),
             said,
             (&source.sha256.to_string(), name),
             now,
         )?;
-        return Ok(Verified { kind, signers });
+        dated(&list, released, &listing.moments)?;
+        return Ok(Verified {
+            kind,
+            signers: listing.signers,
+        });
     }
     let keyring = keyring(&named, &pin, carried)?;
     let refused = |error: crate::openpgp::Error| Unverified::Signature {
@@ -180,7 +197,7 @@ pub fn verify(
     // What is left has a key and a release: a tag, or a detached signature
     // over the file or over it decompressed -- `Unsigned` has no key, and
     // `Checksums` was answered above without the release.
-    let signers = if let Authentication::Tag(pinned) = &source.authentication {
+    let held = if let Authentication::Tag(pinned) = &source.authentication {
         tagged(pinned, tag, bounded(said, &url)?, &keyring, now).map_err(|why| match why {
             TagRefusal::Signature(error) => refused(error),
             TagRefusal::Says(why) => Unverified::Disagrees {
@@ -198,15 +215,20 @@ pub fn verify(
     } else {
         verify_detached(&keyring, file, said, now).map_err(refused)?
     };
-    Ok(Verified { kind, signers })
+    dated(&url, released, &held.moments)?;
+    Ok(Verified {
+        kind,
+        signers: held.signers,
+    })
 }
 
 /// `list`, a clear-signed list of checksums fetched from `list_url`, held
 /// to the key `key` carries and pins -- `(what it is named, its file, its
 /// pin)` -- as of `now`: signed by that key, and naming `sha256` for the
-/// file `name`. The whole of the checksums kind's check, which needs no
-/// release: the build facility asks it before it fetches one, so that a
-/// list that does not hold costs no download ([`verify`] asks it after).
+/// file `name`. The checksums kind's check that needs no release: the build
+/// facility asks it before it fetches one, so that a list that does not
+/// hold costs no download; [`verify`] asks it after, and holds a recipe's
+/// `released` to the list's signature there.
 /// Returns the fingerprints of the keys whose signatures held.
 ///
 /// # Errors
@@ -215,11 +237,23 @@ pub fn verify(
 /// not hold, or a list that does not name the release.
 pub fn listed(
     list_url: &str,
+    key: (&str, &[u8], &str),
+    list: &[u8],
+    named: (&str, &str),
+    now: SystemTime,
+) -> Result<Vec<String>, Unverified> {
+    listing(list_url, key, list, named, now).map(|verified| verified.signers)
+}
+
+/// [`listed`]'s check, giving the list as it verified: its signers and the
+/// moments their signatures were made.
+fn listing(
+    list_url: &str,
     (key, carried, pin): (&str, &[u8], &str),
     list: &[u8],
     (sha256, name): (&str, &str),
     now: SystemTime,
-) -> Result<Vec<String>, Unverified> {
+) -> Result<crate::openpgp::Verified, Unverified> {
     let keyring = keyring(key, pin, carried)?;
     let verified = verify_cleartext(&keyring, bounded(list, list_url)?, now).map_err(|error| {
         Unverified::Signature {
@@ -236,7 +270,26 @@ pub fn listed(
             ),
         });
     }
-    Ok(verified.signers)
+    Ok(verified)
+}
+
+/// Whether one of the signatures that held, made at `moments`, was made
+/// when the recipe says its release was `released`, to the second: the one
+/// rule of every signed kind.
+fn dated(url: &str, released: &Moment, moments: &[u64]) -> Result<(), Unverified> {
+    if moments.contains(&released.seconds()) {
+        return Ok(());
+    }
+    let said: Vec<String> = moments.iter().map(u64::to_string).collect();
+    Err(Unverified::Disagrees {
+        url: url.to_owned(),
+        why: format!(
+            "the recipe says its project signed it at {released} ({} seconds since 1970), and \
+             its signatures say {}",
+            released.seconds(),
+            said.join(", ")
+        ),
+    })
 }
 
 /// `said`, if it is no larger than evidence is.
@@ -316,15 +369,15 @@ enum TagRefusal {
     Says(String),
 }
 
-/// The signers of the tag object `object`, held to its pin, signed by the
-/// pinned key, naming `name` and the pinned commit.
+/// Who signed the tag object `object`, and when: held to its pin, signed by
+/// the pinned key, naming `name` and the pinned commit.
 fn tagged(
     pinned: &Tag,
     name: &str,
     object: &[u8],
     keyring: &Keyring,
     now: SystemTime,
-) -> Result<Vec<String>, TagRefusal> {
+) -> Result<crate::openpgp::Held, TagRefusal> {
     if Sha256::of(object) != pinned.sha256 {
         return Err(TagRefusal::Says(format!(
             "the tag object {} is not the one pinned by {}",
@@ -375,17 +428,14 @@ mod tests {
             decompressed(&gzip, "u", 100).expect("at the bound"),
             [0; 100]
         );
-        let past = |result: Result<Vec<u8>, Unverified>| match result {
-            Err(Unverified::Disagrees { why, .. }) => why,
-            other => panic!("{other:?}"),
-        };
-        assert_eq!(
-            past(decompressed(&gzip, "u", 99)),
-            "it decompresses past the 99 bytes a release is"
-        );
-        assert!(
-            past(decompressed(b"\xfd7zXZ\x00 and nothing of xz", "u", 99))
-                .starts_with("it does not decompress: "),
-        );
+        assert!(matches!(
+            decompressed(&gzip, "u", 99),
+            Err(Unverified::Disagrees { why, .. })
+                if why == "it decompresses past the 99 bytes a release is"
+        ));
+        assert!(matches!(
+            decompressed(b"\xfd7zXZ\x00 and nothing of xz", "u", 99),
+            Err(Unverified::Disagrees { why, .. }) if why.starts_with("it does not decompress: ")
+        ));
     }
 }

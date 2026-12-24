@@ -7,8 +7,12 @@
 # decompressed (kernel.org's), a clear-signed list of checksums, a signed
 # git tag -- by a key made here and thrown away, and the same signed by a
 # second key, which the breakers present as the wrong one, alone and in one
-# key file beside the first (signer-and-other.pgp). Run once, on a
-# build VM (gpg, git, xz and gzip there); its output is committed.
+# key file beside the first (signer-and-other.pgp). Every key and every
+# signature is made at one instant, gpg's clock fixed in its configuration
+# so that git's signing of the tag reads it too: the moment the tests'
+# recipe says the release was signed at (tests/release.rs, SIGNED_AT), the
+# same in every run. Run on a build VM (gpg, git, xz and gzip there); its
+# output is committed.
 #
 #   crates/atomos-engine/tests/fixtures/release/make-fixtures.sh <directory>
 set -euo pipefail
@@ -17,6 +21,7 @@ work=$(mktemp -d)
 trap 'rm -rf "$work"' EXIT
 export GNUPGHOME="$work/gnupg" TZ=UTC LC_ALL=C
 mkdir -m 700 "$GNUPGHOME"
+printf 'faked-system-time 20261223T034351!\n' > "$GNUPGHOME/gpg.conf"
 for who in signer other; do
     gpg --batch --quiet --passphrase '' --quick-generate-key "$who <$who@example.invalid>" ed25519 sign never
     gpg --batch --armor --export "$who@example.invalid" > "$out/$who.asc"

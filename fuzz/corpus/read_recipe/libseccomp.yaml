@@ -32,7 +32,7 @@
 name: libseccomp
 version: 2.6.2
 tag: v2.6.2
-# released: 2026-11-20T20:25:33Z (the field baseindex adds)
+released: 2026-11-20T20:25:33Z
 licence:
   expression: LGPL-2.1-only
   verified_in: [LICENSE:1-2, "src/api.c:10-12"]

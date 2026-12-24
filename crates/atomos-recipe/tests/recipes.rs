@@ -13,6 +13,7 @@ use atomos_recipe::line::{self, BASE};
 use atomos_recipe::plan::{Step, plan};
 use atomos_recipe::profile::{BuildProfile, Language, PROFILE};
 use atomos_recipe::reason::Reason;
+use atomos_recipe::value::{Moment, Version};
 use atomos_recipe::{Inputs, Line, Recipe, read};
 use proptest::prelude::*;
 
@@ -393,8 +394,13 @@ fn a_cargo_recipe_builds_with_the_release_profile_and_the_baseline() {
         })
         .collect();
     wanted.push(format!("RUSTFLAGS=-C target-cpu={}", BASE.baseline.word()));
-    // Its build scripts' C by its compiler, before cargo's own profile.
-    let mut compiled = vec!["CC=clang".to_owned(), "CXX=clang++".to_owned()];
+    // Its release's moment first, as every recipe's, then its build
+    // scripts' C by its compiler, before cargo's own profile.
+    let mut compiled = vec![
+        format!("SOURCE_DATE_EPOCH={}", recipe("zlib-rs").released.seconds()),
+        "CC=clang".to_owned(),
+        "CXX=clang++".to_owned(),
+    ];
     compiled.extend(wanted);
     assert_eq!(variables, compiled);
     let linked = planned
@@ -665,7 +671,14 @@ fn a_kernel_recipe_is_its_configuration_and_no_compile_line() {
     );
     let kernel = read("linux", &text).expect("a kernel recipe");
     let planned = plan(&kernel, &BASE);
-    assert!(planned.environment.is_empty(), "{:?}", planned.environment);
+    // No compile line: its release's moment alone, as every recipe's.
+    assert_eq!(
+        planned.environment,
+        [(
+            "SOURCE_DATE_EPOCH".to_owned(),
+            kernel.released.seconds().to_string()
+        )]
+    );
     let Step::Write { path, lines } = &planned.steps[0] else {
         panic!("the configuration first: {:?}", planned.steps[0]);
     };
@@ -819,7 +832,7 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         // A switch without its reason (recipeeffective, item 1).
         (
             openssl.replacen("        reason: {decision: D-20261210-0000-2}\n", "", 1),
-            "line 44, column 9: missing field `reason`",
+            "line 45, column 9: missing field `reason`",
         ),
         (
             format!("{openssl}profile:\n  departures:\n    - add: lto=thin\n      measurement: 1\n"),
@@ -877,6 +890,17 @@ fn a_recipe_that_contradicts_itself_is_refused_at_its_line() {
         (
             zlib.replace("  runtime:\n    - file: /usr/lib/libz.so.1\n      mode: \"0644\"\n      from: target/release/libz.so.1\n", "  runtime: []\n"),
             "ships something",
+        ),
+        (openssl.replace("released: 2026-12-01T14:25:36Z\n", ""), "released"),
+        (
+            openssl.replace("released: 2026-12-01T14:25:36Z", "released: 2026-12-01"),
+            "no moment",
+        ),
+        // A version the release index cannot write, refused here and not
+        // at the release (the review of block baseindex, finding 4).
+        (
+            openssl.replace("version: 3.5.10\n", "version: \"3.5.10:rc1\"\n"),
+            "no version",
         ),
     ] {
         let refused = read("openssl", &text).expect_err(says);
@@ -953,5 +977,101 @@ fn each_recipe_s_outputs_are_linked_hardened() {
         // The program names its loader; a library none.
         let loaded = atomos_image::elf::read(&bytes).expect("an ELF file");
         assert_eq!(loaded.interpreter.is_some(), program, "{file}");
+    }
+}
+
+/// Requirement: every program of a recipe's build is given the moment its
+/// project signed the release as `SOURCE_DATE_EPOCH`, and the recipe's key
+/// moves with it (M24.7; Q-277 as amended by decision 0300: a recipe
+/// carries its source release's date). Technique: examples of the line's
+/// own recipes, each moment changed alone. Oracle: the reproducible-builds
+/// specification's variable, and the moment each recipe cites: its
+/// project's own signature where it signs, as `gpg --list-packets` read it
+/// on 2026-12-24 (OpenSSL's `.asc`, kernel.org's `.tar.sign`, zlib-rs's
+/// signed tag), and its announcement where it signs nothing (`announced`).
+#[test]
+fn every_program_of_a_recipe_s_build_is_given_its_release_s_moment() {
+    let mut moments = Vec::new();
+    for recipe in line::recipes().expect("the line's recipes") {
+        let planned = plan(&recipe, &BASE);
+        let seconds = recipe.released.seconds();
+        assert_eq!(
+            planned.environment.first(),
+            Some(&("SOURCE_DATE_EPOCH".to_owned(), seconds.to_string())),
+            "{}",
+            recipe.name
+        );
+        let mut later = recipe.clone();
+        later.released = Moment::try_from("2027-01-01T00:00:00Z".to_owned()).expect("a moment");
+        assert_ne!(
+            recipe.key(&BASE, inputs(&[0; 32], b"epoch")),
+            later.key(&BASE, inputs(&[0; 32], b"epoch")),
+            "{}",
+            recipe.name
+        );
+        moments.push((recipe.name.to_string(), seconds));
+    }
+    assert_eq!(
+        moments,
+        [
+            ("brotli".to_owned(), 1_792_610_854),
+            ("expat".to_owned(), 1_795_456_668),
+            ("libbz2-rs".to_owned(), 1_797_362_862),
+            ("libgcrypt".to_owned(), 1_796_652_645),
+            ("libpsl".to_owned(), 1_786_727_419),
+            ("libseccomp".to_owned(), 1_795_206_333),
+            ("libtirpc".to_owned(), 1_789_309_279),
+            ("mpfr".to_owned(), 1_742_462_545),
+            ("openssl".to_owned(), 1_796_135_136),
+            ("pcre2".to_owned(), 1_797_328_417),
+            ("util-linux-libraries".to_owned(), 1_789_987_631),
+            ("xz".to_owned(), 1_796_314_337),
+            ("zlib-rs".to_owned(), 1_797_362_165),
+        ]
+    );
+}
+
+/// Requirement: every recipe of the line can be signed into its line's
+/// release index: its name and its version are the index's words (M24.7;
+/// the review of block baseindex, finding 4). Technique: examples, the
+/// line's own recipes. Oracle: `atomos_release_index::Word`, the index's
+/// one grammar.
+#[test]
+fn every_recipe_of_the_line_is_named_in_the_index_s_words() {
+    for recipe in line::recipes().expect("the line's recipes") {
+        for word in [recipe.name.as_str(), recipe.version.as_str()] {
+            assert!(
+                atomos_release_index::Word::new(word).is_some(),
+                "{}: {word}",
+                recipe.name
+            );
+        }
+    }
+}
+
+/// Short texts over the bytes either grammar names and some it refuses,
+/// and the bound's lengths: where a recipe's version and the index's word
+/// could part.
+fn versions() -> impl Strategy<Value = String> {
+    prop_oneof![
+        "[a-zA-Z0-9._+~:@,=/ -]{0,12}",
+        (127..=129_usize).prop_map(|length| "1".repeat(length)),
+    ]
+}
+
+proptest! {
+    /// Requirement: a recipe's version reads exactly when the release
+    /// index can write it, so that a version is refused at its recipe's
+    /// line and never first at the release (the review of block baseindex,
+    /// finding 4). Technique: property, a differential of the two
+    /// grammars. Oracle: `atomos_release_index::Word::new`.
+    #[test]
+    fn a_recipe_s_version_is_a_word_of_the_index_and_no_other(text in versions()) {
+        prop_assert_eq!(
+            Version::try_from(text.clone()).is_ok(),
+            atomos_release_index::Word::new(&text).is_some(),
+            "{:?}",
+            text
+        );
     }
 }

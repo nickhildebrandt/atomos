@@ -34,7 +34,7 @@ tag: libtirpc-1-3-8
 # upstream announces -- SourceForge's file date of
 # libtirpc-1.3.8.tar.bz2 (the project's RSS of /libtirpc/1.3.8, pubDate
 # "Sun, 13 Sep 2026 14:21:19 UT").
-# released: 2026-09-13T14:21:19Z (the field baseindex adds)
+released: 2026-09-13T14:21:19Z
 licence:
   expression: BSD-3-Clause
   verified_in: [COPYING:1-24]
@@ -44,6 +44,7 @@ source:
   size: 571996
   unsigned:
     reason: "libtirpc publishes no signature: SourceForge's 1.3.8 directory holds only the tarball and Release-1-3-8.txt, with SourceForge's own MD5 and SHA-1 over HTTPS (MD5 626a393afae24174708f43e098d52d21 matches); the tag libtirpc-1-3-8 in git://git.linux-nfs.org/projects/steved/libtirpc.git is lightweight (git ls-remote shows no peeled ^{} entry), so no signed tag either (checked 2026-12-24)"
+    announced: https://sourceforge.net/projects/libtirpc/files/libtirpc/1.3.8/
 watch:
   listing: https://sourceforge.net/projects/libtirpc/files/libtirpc/
   fixes_in: series
