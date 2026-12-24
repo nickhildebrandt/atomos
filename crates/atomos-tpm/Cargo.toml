@@ -1,0 +1,40 @@
+[package]
+name = "atomos-tpm"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding"
+
+[dependencies]
+# The TPM, through its module `tpm`, the one place atomos's code talks to
+# one (decision 0074); a key's public half and its signature in DER, and
+# the digests a policy is made of.
+atomos-cryptography = { features = ["tpm"], workspace = true }
+# The PCRs the moment binds, by value and by the signed policy: the one
+# definition, PID 1's check of a sealed secret's headers (decision 0065).
+atomos-init = { workspace = true }
+# A digest and a key's fingerprint as `.pcrsig` writes them (decision 0053).
+hex = { workspace = true }
+# `.pcrsig`, systemd-measure's JSON (decision 0007).
+serde = { features = ["derive"], workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# The policy of PCR 11 the build signs, which the moment's first step is
+# held to.
+atomos-image = { workspace = true }
+# Every wait of a test bounded by its category, and the programs the
+# oracles run (§7, §5d rule 35).
+atomos-testkit = { workspace = true }
+# A kept key's reader and the policy held to any input (§7); the afl
+# target is fuzz/targets/read_tpm_key.rs.
+proptest = { workspace = true }
+# A test's directory, removed when the test ends (§5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

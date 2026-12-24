@@ -4603,6 +4603,21 @@ COVERAGE_GAPS="$REPO_ROOT/ci/coverage-gaps.tsv"
 COVERAGE_EXCEPTIONS="$REPO_ROOT/ci/coverage-exceptions.tsv"
 COVERAGE_MACHINES="$REPO_ROOT/ci/coverage-machines.tsv"
 
+# The crates whose oracle group the coverage stage runs in its measurement,
+# beside the fixed tests (the coordinator's ruling of 2026-12-23, sealerkey's
+# review 4 (a)): code only a TPM answers, which the software TPM their
+# oracles start stands in for on every machine that measures, so that its
+# lines are held to those oracles' assertions as every other line is to its
+# tests' -- never listed as gaps. A crate's general group alone, as the
+# mechanism stage runs it (oracle_group_resolved).
+COVERAGE_ORACLES=(atomos-tpm atomos-device-signer)
+
+# The runs coverage_oracles resolved for the measurement, each a crate and
+# the arguments its test programs are handed, the words separated by the
+# unit separator: none until coverage_oracles names them, so that the
+# coverage breaker's measurement of its own fixture runs none.
+COVERAGE_ORACLE_RUNS=()
+
 # The core, which §7 holds to 100 % coverage and to every mutant caught: the
 # paths of ci/core-paths.tsv, a row each, its comments and blank lines aside,
 # read into CORE_PATHS. What each file is there for, the list says; that each
@@ -4753,11 +4768,18 @@ PYEOF
 # One measurement's build and run: the workspace at $2 built for coverage in
 # the build directory $3, every program the build linked named in the run's
 # own directory $4, and the fixed tests run with the rest of the arguments,
-# to the deadline of the step $1 names (bounded_test_run).
+# to the deadline of the step $1 names -- and beside them, as steps of the
+# same batch, each oracle group COVERAGE_ORACLE_RUNS names, a run of none of
+# its tests failing it: its crate built alone, so with the features it asks
+# alone, its programs named with the workspace's. A program of such a crate
+# is then linked twice to the one path cargo names it by, target/debug/<name>,
+# and the second link replaces the first, which the workspace's tests ran
+# (coverage_linked).
 #
 # The run's directory is made anew, and the report reads it alone
-# (coverage_report): a link to each program cargo's messages name, under
-# debug/, and the profiles the tests write. cargo-llvm-cov's report would
+# (coverage_report): a hard link to each program cargo's messages name, made
+# as soon as cargo linked it, under debug/, and the profiles the tests
+# write. cargo-llvm-cov's report would
 # read every program it finds in the build directory, and a build directory
 # keeps what earlier builds made: units of a crate the workspace no longer
 # has, which `cargo clean -p` does not reach, and with them any of a name a
@@ -4803,20 +4825,103 @@ coverage_measure() {
         export LLVM_PROFILE_FILE="$run/building/atomos-%p-%m%c.profraw"
         cargo test --workspace --tests --no-run --message-format=json-render-diagnostics \
             >"$run/messages.json" || exit
-        coverage_programs "$run/messages.json" >"$run/programs" || exit
-        count=0
-        while IFS= read -r program; do
-            count=$((count + 1))
-            mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
-        done <"$run/programs"
+        coverage_linked "$run" "$run/messages.json" || exit
+        for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
+            cargo test -p "${oracle%%$'\x1f'*}" --tests --no-run \
+                --message-format=json-render-diagnostics >"$run/oracle.json" || exit
+            coverage_linked "$run" "$run/oracle.json" || exit
+        done
         # `%m`, the program's module signature, tells a torn profile's
         # program (coverage_set_apart).
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
-        bounded_test_run "$step" "$run/tests.log" cargo test --workspace --tests -- "$@"
-        status=$?
+        test_steps_begin || exit 1
+        test_step_record 0 "$step" "" cargo test --workspace --tests -- "$@"
+        for oracle in "${COVERAGE_ORACLE_RUNS[@]}"; do
+            IFS=$'\x1f' read -r -a handed <<<"$oracle"
+            test_step_record 1 "${handed[0]} oracle tests, measured" \
+                "none of ${handed[0]}'s oracle tests ran" \
+                cargo test -p "${handed[0]}" --tests -- "${handed[@]:1}"
+        done
+        status=0
+        for ((index = 0; index < ${#TEST_STEP_NAMES[@]}; index++)); do
+            [ -f "$TEST_STEPS/$index.skipped" ] || continue
+            printf '%s could not run: %s\n' "${TEST_STEP_NAMES[index]}" \
+                "$(cat -- "$TEST_STEPS/$index.skipped")" >>"$run/tests.log"
+            status=1
+        done
+        if [ "$status" -eq 0 ]; then
+            test_steps_run
+            for ((index = 0; index < ${#TEST_STEP_NAMES[@]}; index++)); do
+                cat -- "$TEST_STEPS/$index.log" >>"$run/tests.log"
+                [ "$(cat -- "$TEST_STEPS/$index.status")" = 0 ] || status=1
+            done
+        fi
+        test_steps_end
         cat -- "$run/tests.log"
         exit "$status"
     )
+}
+
+# Each program cargo's messages in $2 name, added to the programs of the run
+# whose directory is $1 and hard-linked under its debug/ as it is now, once
+# for each file: a program cargo links again to the same path, as an oracle
+# group's crate built alone links its own programs, is a file of its own,
+# and the report reads both -- each counts the processes of the build they
+# were run from (a test's `CARGO_BIN_EXE_<name>`), where a symbolic link
+# would read the last alone and count the other's runs as none.
+coverage_linked() {
+    local program file count
+    coverage_programs "$2" >"$1/linked" || return
+    count="$(find "$1/debug" -mindepth 1 -maxdepth 1 | wc -l)"
+    while IFS= read -r program; do
+        printf '%s\n' "$program" >>"$1/programs"
+        file="$(stat -L -c '%d:%i' -- "$program")" || return
+        grep -qxF -- "$file" "$1/files" 2>/dev/null && continue
+        printf '%s\n' "$file" >>"$1/files"
+        count=$((count + 1))
+        mkdir -- "$1/debug/$count" && ln -- "$(realpath -- "$program")" "$1/debug/$count/" || return
+    done <"$1/linked"
+}
+
+# The runs of COVERAGE_ORACLES' groups, into COVERAGE_ORACLE_RUNS, each
+# resolved as the mechanism stage resolves it (oracle_group_resolved): the
+# crate's general group, the arguments its programs are handed. Fails where
+# one does not run -- a tool missing, which oracle_group_resolved says, or
+# a group that lays the pinned environment or reaches the network, which
+# the measurement does not give it: the lines only its tests reach would
+# read as uncovered with the cause unsaid.
+coverage_oracles() {
+    COVERAGE_ORACLE_RUNS=()
+    oracle_groups
+    local crate group rest joined found
+    for crate in "${COVERAGE_ORACLES[@]}"; do
+        found=0
+        for group in "${ORACLE_GROUPS[@]}"; do
+            rest="${group#*:}"
+            # Its general group: no third field naming some of its tests.
+            if [ "${group%%:*}" != "$crate" ] || [ "$rest" != "${rest%%:*}" ]; then
+                continue
+            fi
+            found=1
+            if ! oracle_group_resolved "$group"; then
+                fail "coverage: $crate's oracle tests cannot run here, and the lines only they reach would read as uncovered (§7)"
+                action "install what the skip or failure above names (ci/host-setup.sh)"
+                return 1
+            fi
+            if [ ${#ORACLE_RUN_ENVIRONMENT[@]} -gt 0 ] || [ "$ORACLE_NETWORK" = 1 ]; then
+                fail "coverage: $crate's oracle group lays the pinned environment or reaches the network, which the measurement does not give it (§7)"
+                action "take $crate out of COVERAGE_ORACLES in ci/legacy.sh"
+                return 1
+            fi
+            printf -v joined '%s\x1f' "$crate" "${ORACLE_ARGUMENTS[@]}"
+            COVERAGE_ORACLE_RUNS+=("${joined%$'\x1f'}")
+        done
+        if [ "$found" -eq 0 ]; then
+            fail "coverage: COVERAGE_ORACLES names $crate, whose oracle groups have no general one (§7)"
+            action "add \"$crate:<programs>\" to oracle_groups in ci/legacy.sh, or take $crate out of COVERAGE_ORACLES"
+            return 1
+        fi
+    done
 }
 
 # The lcov export of a measurement (coverage_measure) of the workspace at $1,
@@ -5301,6 +5406,9 @@ stage_coverage() {
     # is not taken.
     coverage_breaker || return
     check_sockets_out_of_reach || return
+    # The oracle groups measured beside the fixed tests, resolved after the
+    # breaker, whose fixture's measurement runs none (COVERAGE_ORACLES).
+    coverage_oracles || return
     local measured lcov
     measured="$(mktemp)"
     lcov="$(mktemp)"

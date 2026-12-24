@@ -161,8 +161,13 @@ deny = [
     # zeroize, whose volatile writes atomos-secret's box is built on. No other
     # crate can depend on it, so none can hold a secret in zeroize's own
     # `Zeroizing`, a second secret type: every secret is held in atomos-secret's
-    # types by construction, and none is checked for by reading the code.
-    { crate = "zeroize", wrappers = ["atomos-secret"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone (decision 0156)" },
+    # types by construction, and none is checked for by reading the code. Beside
+    # it, two third parties' (decision 0074 as amended 2026-12-23): the TPM
+    # binding, tss-esapi, wipes its own buffers of a TPM's sensitive areas with
+    # it, and its ASN.1 types' picky-asn1-der derives it -- inside the binding,
+    # which atomos-cryptography's module `tpm` alone reaches and whose types it
+    # hands nobody.
+    { crate = "zeroize", wrappers = ["atomos-secret", "picky-asn1-der", "tss-esapi"], reason = "the one secret type: a secret is held in atomos-secret's types, and zeroize, Zeroizing with it, is that crate's alone among atomos's (decision 0156); the TPM binding's own buffers beside it (decision 0074 as amended 2026-12-23)" },
     # The terminal libraries (§6b, "One terminal interface"): whatever asks a
     # person is atomos-tui, whatever shows status is atomos-output, so a library
     # that draws on a terminal is theirs alone -- no other crate links one,
@@ -273,6 +278,11 @@ deny = [
 # The one that was in a shipped binary, `linux-raw-sys` 0.9 under drm-sys,
 # went with the drm crate (decision 0157).
 #
+# And `target-lexicon` 0.12, which tss-esapi-sys's build script names the
+# target with before it asks pkg-config for the TPM Software Stack (decision
+# 0074 as amended 2026-12-23), beside the workspace's 0.13: a build
+# dependency alone, in no binary.
+#
 # And `miniz_oxide` 0.8, which `png` 0.18.1, the newest, reads a PNG's
 # ancillary compressed chunks with in the Files thumbnailer, beside the 0.9
 # that `png`'s dependency on flate2's defaults brings under flate2 1.1. It
@@ -281,6 +291,7 @@ skip = [
     { crate = "system-deps@7", reason = "libadwaita-sys's, sourceview5-sys's and vte4-sys's build scripts, in no binary (decision 0104)" },
     { crate = "object@0.39", reason = "ar_archive_writer in psm's build script, under atomos-manual-build's manual, in no shipped binary (decisions 0070, 0086)" },
     { crate = "syn@2", reason = "serde_derive, zerocopy-derive and derive_builder's darling, procedural macros compiled for the compiler and in no binary" },
+    { crate = "target-lexicon@0.12", reason = "tss-esapi-sys's build script, in no binary (decision 0074 as amended 2026-12-23)" },
     { crate = "miniz_oxide@0.8", reason = "png 0.18.1's, the newest, in the Files thumbnailer, beside flate2 1.1's 0.9 (decision 0235)" },
     { crate = "io-lifetimes@1", reason = "udev 0.9's under input 0.10 in the compositor, both the newest (decision 0116), beside vte4 0.10's io-lifetimes 2 in the Console (decision 0104); never in one binary" },
 ]

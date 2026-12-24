@@ -41,6 +41,7 @@ them.
 | [`system-file`](system-file.md) | The one place a system configuration file is written: where it goes, who owns it, which mode | Every module that writes into `/etc` |
 | [`systemd-unit`](systemd-unit.md) | The one place a unit is written, with the §12 hardening baseline built in | Every module that runs something |
 | [`account`](account.md) | The one place a user or a group comes into existence: no password, a group of its own, a home nobody else can read | `users`, and every module that needs an owner |
+| [`signer`](signer.md) | The device signer, the one program that uses a key in the TPM: its admissions, its account, its early socket and its unit, given the TPM through its role; none where no unit asks it (roadmap M4.69) | A module whose unit asks the signer -- none yet; the journal's sealer first |
 | [`hostname`](hostname.md) | What the machine calls itself, and what it answers to: `/etc/hostname` and `/etc/hosts` | `hostname`, `domain` |
 | [`identity`](identity.md) | What the image says it is, to somebody who has only the image | `name`, `description` |
 | [`timezone`](timezone.md) | One link, to the zone the C library reads | `timezone` |

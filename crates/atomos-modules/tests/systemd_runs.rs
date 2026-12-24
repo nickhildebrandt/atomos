@@ -340,6 +340,49 @@ fn a_service_account_may_run_in_a_pid_namespace_of_its_own_and_nobody_else_asks(
     }
 }
 
+/// Verifies: REQ-TPM-10. Technique: partition. Oracle: specification.
+/// Over the three kinds of user and the reason given, against proc(5)'s
+/// `hidepid=` and section 12b's argument: root's namespace is its case's.
+#[test]
+fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_says_why() {
+    let reading = |user: User, why: &'static str| Service {
+        user,
+        pids: Pids::Callers(why),
+        kind: Kind::Oneshot,
+        ..plain()
+    };
+    let unit = unit_of(&reading(
+        User::Fixed("thing".to_owned()),
+        "it reads its callers",
+    ));
+    assert!(
+        unit.contains("\nUser=thing\nGroup=thing\nX-AtomosMachinePIDs=it reads its callers\n"),
+        "{unit}"
+    );
+    assert_eq!(values_of(&unit, "ProtectProc"), Vec::<&str>::new());
+    assert_eq!(values_of(&unit, "ProcSubset"), ["pid"]);
+    assert_eq!(values_of(&unit, "PrivatePIDs"), Vec::<&str>::new());
+    assert!(
+        unit.contains("# ProtectProc= left out: it reads the machine's processes by number"),
+        "{unit}"
+    );
+    for user in [User::Dynamic, User::Root(Root::Update)] {
+        let said = refused(&reading(user, "it reads its callers"));
+        assert!(
+            said.contains(
+                "reading its callers among the machine's processes is a service \
+                           account's"
+            ),
+            "{said}"
+        );
+    }
+    let said = refused(&reading(User::Fixed("thing".to_owned()), " "));
+    assert!(
+        said.contains("a service that reads its callers says why"),
+        "{said}"
+    );
+}
+
 // --- what it sees -------------------------------------------------------
 
 /// Requirement: section 12 -- a unit sees of `/run` only what it is shown,

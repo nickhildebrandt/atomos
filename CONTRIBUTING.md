@@ -1205,6 +1205,9 @@ can test.
 | `atomos-varlink` | Varlink, synchronous (decision 0136): its messages read and written, a connection over a Unix stream socket that passes descriptors beside its messages, a client that waits by its deadline, and the service interface every Varlink service answers |
 | `atomos-location` | The location service of the atomos Desktop (decision 0201): where the machine is, for the applications a person granted it precisely or approximately, measured from the access points around or the public address, never taken from the project's site -- a coarsened position for an approximate grant, and access points sent only for a precise one |
 | `atomos-peer` | A caller named and judged by its pidfd (decision 0216): the process at the other end of a Unix socket and the user it connected as, the unit of the system's or a logged-in person's own manager it runs in, the logind session it is in, each still there once judged -- the one way every service names and judges who connected |
+| `atomos-tpm` | atomos's own objects in a machine's TPM 2.0 (roadmap M18.4, decision 0065 as amended 2026-12-23): the storage key at `0x81000001` taken as it is, never made; the moment's policy worked out once -- `PolicyPCR` over PCR 11 as `.pcrsig` signs it, `PolicyAuthorize` by `.pcrpkey`, `PolicyPCR` over PCR 7 and 12 by value --, held equal to `systemd-creds`'; and the journal's anchor key under it, made, checked and signing; over `atomos-cryptography`'s module `tpm`, the one binding |
+| `atomos-signer` | The device signer's protocol, pure and linking no TPM (roadmap M4.69): its versioned, bounded records of a request and an answer, the typed operations of a purpose -- never "sign these bytes" --, the message it signs built behind a prefix of its own, the image's admissions of a unit to an operation, and a caller's client |
+| `atomos-device-signer` | The one program of an image that uses a key in the TPM (roadmap M4.69), so that no networked process opens `/dev/tpmrm0`: socket-activated before `sysinit.target`, without a network, as its own user in the group `tss`; each caller judged by its pidfd and unit against the image's admissions, its typed operation done, and who asked for what said to the journal |
 | `atomos-permissions` | The one permission model of atomos (decision 0274): which app, service or program of a person's may have a sensitive resource -- by the person's consent, asked once and remembered, or by the project's grant in the signed image --, in one vocabulary, one table format, one decision and one access history |
 | `atomos-power` | The power service of atomos (decision 0202): the power profiles written to what the machine's hardware has -- the processor's governor, energy-performance preference and bias, boost and lowest frequency, and the firmware's platform profile -- each value read back; holds by programs, power-saver held at a low battery, the machine powered off at an empty one, and the profiles served over Varlink as de.ts13.atomos.Power |
 | `atomos-secret-service` | A person's own Secret Service (decision 0242): the freedesktop Secret Service API's collections, items and sessions, the person's secrets sealed at rest and unlocked with the session, handed out over the session bus only encrypted, plain over a socket of its own, and to confined apps through the Secret portal's back end |
@@ -1380,7 +1383,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-scand`, `atomos-escl`, `atomos-ipp`, `atomos-printd`, `atomos-mdns`,
   `atomos-reflect`, `atomos-usb`, `atomos-testd`,
   `atomos-vault`, `atomos-keyring`, `atomos-secret-service`,
-  `atomos-dyndns`, `atomos-login`, `atomos-node` and `atomos-forecasts`
+  `atomos-dyndns`, `atomos-login`, `atomos-node`, `atomos-forecasts`,
+  `atomos-tpm`, `atomos-signer` and `atomos-device-signer`
   depend on nothing from the build side.
   They run on the target
   system and must stay small and independently auditable.
@@ -1606,6 +1610,22 @@ inherited from the workspace, each by the crate it is:
   its program is, the table of programs says, with the desktop's other
   internal programs (`atomos_programs::WAKE`): it reaches
   an image in the atomos Desktop's bundle.
+- `atomos-tpm` depends on `atomos-cryptography`, whose module `tpm` --
+  behind the feature of that name -- is the one binding of the TPM
+  Software Stack (decision 0074 as amended 2026-12-23), and on
+  `atomos-init`, whose `sealed_key` names the PCRs the moment binds. It
+  does no cryptography itself and hands no type of the binding's on.
+- `atomos-signer` depends on `atomos-cryptography` and `atomos-syscall`
+  alone: the device signer's protocol, its admissions and a caller's
+  client, linking no TPM, so that `atomos-modules` writes the admissions
+  as the signer reads them and a caller asks it by the same records,
+  neither depending on the signer's program (§5d rule 4).
+  `atomos-device-signer` depends on it, on `atomos-tpm`, on `atomos-peer`,
+  by which it judges a caller (decision 0216), on `atomos-init`, which
+  says where PID 1 hands on the image's PCR policy, and on
+  `atomos-journal`, `atomos-error`, `atomos-version`, `atomos-syscall` and
+  `atomos-cryptography`. It runs on the target as the one unit given the
+  TPM through a role (roadmap M4.69), in an image whose modules ask it.
 - `atomos-permissions` depends on `atomos-peer` alone, whose reading of a
   unit's name as an app's or a terminal's it refuses a unit of the
   person's by, so that no second spelling of an app's unit exists. It is

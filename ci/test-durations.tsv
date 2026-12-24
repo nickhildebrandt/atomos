@@ -707,3 +707,4 @@ crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of 
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
 crates/atomos-system-monitor/tests/window/readings.rs	Duration::from_millis(1500)	how long the suspended window is left alone, past two of its graphs' intervals: its end is what the test asks, not a reading taken in it
 crates/atomos-testkit/src/qemu/mod.rs	Duration::from_millis(500)	the patience a waiting is tested to end at, the subject of the test: its end is what the test asserts, never its failure
+crates/atomos-device-signer/src/serving.rs	Duration::from_millis(100)	the signer's idle time, after which it ends: its end is the test's subject, each test waiting it out once, never a bound that fails it
