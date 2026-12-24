@@ -271,6 +271,27 @@ dropped by `sweep` or `sweep_root` -- 18, each caught. A mutant that writes
 the fingerprints rather than making them is caught only where a reader of
 written files runs, as above.
 
+**The same reader under atomos-syscall's tests (2026-12-24, atimetest,
+roadmap M0.302).** `fs::tests::a_file_s_times_are_set_to_the_nanosecond`
+wrote a regular file, closed it, set its times and asked them back; it
+failed in 2 of 80 runs of the crate's tests on atomos-build13 on
+2026-12-23, 16 s apart, the access time read back the moment of the run.
+A test's own read of the file after the call fails it the same way on
+`/tmp` and on `/srv/work`. A probe on atomos-build13 on 2026-12-24, one
+file written, closed and given its old times every 2 s for an hour, saw
+five consecutive files' access times moved to the moment they were
+written, 03:08:19 to 03:08:31 UTC, and no other of its 1,800; its inotify
+watch saw no read of them, as a fanotify listener's reads raise no event
+and only a privileged listener marks a whole mount. Outside such a window
+nothing moved: 22,000 probe files on all eleven lane VMs and 6,480 runs of
+the test, 02:20 to 02:40 UTC. That is consistent with the sensor above,
+not proven to be it: the sensor's log, which dated its windows here, is
+readable by its group alone, and a lane's user is not in it. The test and
+`fs::status::tests::a_file_s_status_is_the_one_the_standard_library_reads`
+now ask the times of a named pipe made by `mknodat`, as the fingerprints
+above are made: never closed after writing, and its access time noted only
+when a read takes bytes out of it.
+
 ## On this worktree's target
 
 In the order a day's work takes (sweeps by `ci/build-sweep.py sweep` and by
