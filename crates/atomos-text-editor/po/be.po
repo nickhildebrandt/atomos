@@ -279,15 +279,6 @@ msgstr "Толькі словы _цалкам"
 msgid "Clear Entry"
 msgstr "Ачысціць радок уводу"
 
-msgid "Open a Document"
-msgstr "Адкрыць дакумент"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Стварыце новы дакумент (Ctrl+N) або адкрыйце наяўны (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Новы файл"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Галоўнае меню"
 
 msgid "Document Properties"
 msgstr "Уласцівасці дакумента"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Адкрыць дакумент"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Стварыце новы дакумент (Ctrl+N) або адкрыйце наяўны (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Новы файл"
 
 msgid "_New Window"
 msgstr "Новае _акно"

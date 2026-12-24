@@ -279,15 +279,6 @@ msgstr "فقط تطبیق واژهٔ _کامل"
 msgid "Clear Entry"
 msgstr "پاک‌سازی ورودی"
 
-msgid "Open a Document"
-msgstr "گشودن سند"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ایجاد سند جدید (مهار+n) یا گشودن سندی موجود (مهار+o)"
-
-msgid "_New Empty File"
-msgstr "_پروندهٔ خالی جدید"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "فهرست اصلی"
 
 msgid "Document Properties"
 msgstr "ویژگی‌های سند"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "گشودن سند"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "ایجاد سند جدید (مهار+n) یا گشودن سندی موجود (مهار+o)"
+
+msgid "_New Empty File"
+msgstr "_پروندهٔ خالی جدید"
 
 msgid "_New Window"
 msgstr "پنجرهٔ _جدید"

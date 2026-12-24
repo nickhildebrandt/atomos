@@ -5,71 +5,73 @@ Window AtomosTextEditorWindow [named]
         Generic AdwTabOverview
           Generic AdwBin
             Group AdwToastOverlay
-              Group AdwMultiLayoutView
-                Group AdwToolbarView
-                  Group AdwOverlaySplitView
-                    Generic AdwBin
-                      Group AdwOverlaySplitView
-                        Generic AdwBin
-                          Group AdwLayoutSlot
-                            Group AdwViewStack
-                              TabPanel AdwViewStackPage
-                              TabPanel AdwViewStackPage
-                                Group AdwStatusPage [named] [described]
-                                  Generic GtkScrolledWindow
-                                    Generic GtkViewport
-                                      Generic GtkBox
-                                        Group AdwClamp
-                                          Generic GtkBox
-                                            Label GtkLabel "Open a Document" [named]
-                                            Label GtkLabel "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)" [named]
-                                        Button GtkButton "_New Empty File" [named]
-                                          Label GtkLabel "_New Empty File" [named]
-                  Group GtkRevealer
-                    Generic GtkWindowHandle
-                      Generic GtkBox
+              Group AdwToolbarView
+                Generic AtomosKitUtilityPane
+                  Group AdwMultiLayoutView
+                    Group AdwOverlaySplitView
+                      Generic AdwBin
                         Group AdwLayoutSlot
-                          Group AdwHeaderBar
-                            Generic GtkWindowHandle
-                              Generic GtkCenterBox
-                                Generic AdwGizmo
-                                  Generic GtkBox
-                                    Button GtkMenuButton [named]
-                                      ToggleButton GtkToggleButton [named]
-                                        Generic GtkBox
-                                          Group GtkGizmo
-                                            Group GtkStack
-                                              TabPanel GtkStackPage
-                                                Generic GtkBox
-                                                  Label GtkLabel "_Open" [named]
-                                                  Img GtkImage
-                                              TabPanel GtkStackPage
-                                    Button GtkButton [named]
-                                      Presentation GtkImage
+                          Generic AtomosKitUtilityPane
+                            Group AdwMultiLayoutView
+                              Group AdwOverlaySplitView
                                 Generic AdwBin
-                                  Generic GtkBox
-                                    Generic GtkCenterBox
-                                      Label GtkLabel "Text Editor" [named]
-                                    Generic GtkCenterBox
-                                      Label GtkLabel "" [named]
-                                Generic AdwGizmo
-                                  Generic GtkBox
-                                    ToggleButton GtkToggleButton [named]
+                                  Group AdwLayoutSlot
+                                    Group AdwViewStack
+                                      TabPanel AdwViewStackPage
+                                      TabPanel AdwViewStackPage
+                                        Group AdwStatusPage [named] [described]
+                                          Generic GtkScrolledWindow
+                                            Generic GtkViewport
+                                              Generic GtkBox
+                                                Group AdwClamp
+                                                  Generic GtkBox
+                                                    Label GtkLabel "Open a Document" [named]
+                                                    Label GtkLabel "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)" [named]
+                                                Button GtkButton "_New Empty File" [named]
+                                                  Label GtkLabel "_New Empty File" [named]
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox
+                      Group AdwHeaderBar
+                        Generic GtkWindowHandle
+                          Generic GtkCenterBox
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                Button GtkMenuButton [named]
+                                  ToggleButton GtkToggleButton [named]
+                                    Generic GtkBox
+                                      Group GtkGizmo
+                                        Group GtkStack
+                                          TabPanel GtkStackPage
+                                            Generic GtkBox
+                                              Label GtkLabel "_Open" [named]
+                                              Img GtkImage
+                                          TabPanel GtkStackPage
+                                Button GtkButton [named]
+                                  Presentation GtkImage
+                            Generic AdwBin
+                              Generic GtkBox
+                                Generic GtkCenterBox
+                                  Label GtkLabel "Text Editor" [named]
+                                Generic GtkCenterBox
+                                  Label GtkLabel "" [named]
+                            Generic AdwGizmo
+                              Generic GtkBox
+                                ToggleButton GtkToggleButton [named]
+                                  Presentation GtkImage
+                                Button GtkMenuButton [named]
+                                  ToggleButton GtkToggleButton [named]
+                                    Generic GtkBox
                                       Presentation GtkImage
-                                    Button GtkMenuButton [named]
-                                      ToggleButton GtkToggleButton [named]
-                                        Generic GtkBox
-                                          Presentation GtkImage
-                                    Group GtkWindowControls
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                                      Button GtkButton [named] [described]
-                                        Presentation GtkImage
-                        Group AdwLayoutSlot
-                          Generic AdwTabBar
-                            Group GtkRevealer
-                  Group GtkRevealer
-                    Generic GtkWindowHandle
-                      Generic GtkBox
+                                Group GtkWindowControls
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                                  Button GtkButton [named] [described]
+                                    Presentation GtkImage
+                      Generic AdwTabBar
+                        Group GtkRevealer
+                Group GtkRevealer
+                  Generic GtkWindowHandle
+                    Generic GtkBox

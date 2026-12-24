@@ -279,15 +279,6 @@ msgstr "Atitikti tik _visą žodį"
 msgid "Clear Entry"
 msgstr "Išvalyti lauką"
 
-msgid "Open a Document"
-msgstr "Atverti dokumentą"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Sukurkite naują dokumentą (Vald+N) arba atverkite esamą (Vald+O)"
-
-msgid "_New Empty File"
-msgstr "_Naujas tuščias failas"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Pagrindinis meniu"
 
 msgid "Document Properties"
 msgstr "Dokumento savybės"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Atverti dokumentą"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Sukurkite naują dokumentą (Vald+N) arba atverkite esamą (Vald+O)"
+
+msgid "_New Empty File"
+msgstr "_Naujas tuščias failas"
 
 msgid "_New Window"
 msgstr "_Naujas langas"

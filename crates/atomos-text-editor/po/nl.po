@@ -279,15 +279,6 @@ msgstr "Alleen met  hele _woord overeenkomen"
 msgid "Clear Entry"
 msgstr "Ingang wissen"
 
-msgid "Open a Document"
-msgstr "Open een document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nieuw leeg bestand"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Hoofdmenu"
 
 msgid "Document Properties"
 msgstr "Documenteigenschappen"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Open een document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Maak een nieuw document (Ctrl+N), of open een bestaand (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nieuw leeg bestand"
 
 msgid "_New Window"
 msgstr "_Nieuw venster"

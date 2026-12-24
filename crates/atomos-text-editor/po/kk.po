@@ -279,15 +279,6 @@ msgstr "Тек толық _сөзді сәйкестеу"
 msgid "Clear Entry"
 msgstr "Жазбаны тазарту"
 
-msgid "Open a Document"
-msgstr "Құжатты ашу"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Жаңа құжатты жасау (Ctrl+N) немесе барын ашу (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Жаңа бос файл"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Басты мәзір"
 
 msgid "Document Properties"
 msgstr "Құжат қасиеттері"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Құжатты ашу"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Жаңа құжатты жасау (Ctrl+N) немесе барын ашу (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Жаңа бос файл"
 
 msgid "_New Window"
 msgstr "Жаңа тере_зе"

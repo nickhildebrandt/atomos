@@ -8,6 +8,7 @@ use std::cell::{Cell, OnceCell, RefCell};
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
+use atomos_desktop_kit::utility_pane::UtilityPane;
 
 use crate::application::Windows;
 use crate::folder_pane::FolderPane;
@@ -20,10 +21,16 @@ use crate::statusbar::Statusbar;
 #[template(file = "../../data/ui/window.ui")]
 #[properties(wrapper_type = super::Window)]
 pub struct Window {
-    /// The layouts: wide, with the properties beside the text; narrow,
-    /// with them in a bottom sheet.
+    /// The header bar and the tab bar above the panes and the text.
     #[template_child]
-    pub(super) multi_layout: TemplateChild<adw::MultiLayoutView>,
+    pub(super) toolbar: TemplateChild<adw::ToolbarView>,
+    /// The folder the window opened, the kit's utility pane at the start.
+    #[template_child]
+    pub(super) folder_utility_pane: TemplateChild<UtilityPane>,
+    /// The visible document's properties, the kit's utility pane at the
+    /// end.
+    #[template_child]
+    pub(super) properties_utility_pane: TemplateChild<UtilityPane>,
     /// The folder the window opened, as a tree.
     #[template_child]
     pub(super) folder_pane: TemplateChild<FolderPane>,
@@ -89,24 +96,6 @@ pub struct Window {
     /// The button that shows the properties.
     #[template_child]
     pub(super) properties_button: TemplateChild<gtk::ToggleButton>,
-    /// The wide layout's split of the folder pane and the rest.
-    #[template_child]
-    pub(super) folder_split: TemplateChild<adw::OverlaySplitView>,
-    /// The narrow layout's folder pane, over the text.
-    #[template_child]
-    pub(super) narrow_folder_split: TemplateChild<adw::OverlaySplitView>,
-    /// The wide layout's split of text and properties.
-    #[template_child]
-    pub(super) split_view: TemplateChild<adw::OverlaySplitView>,
-    /// The narrow layout's sheet of the properties.
-    #[template_child]
-    pub(super) bottom_sheet: TemplateChild<adw::BottomSheet>,
-    /// The wide layout's bars and content.
-    #[template_child]
-    pub(super) wide_toolbar: TemplateChild<adw::ToolbarView>,
-    /// The narrow layout's bars and content.
-    #[template_child]
-    pub(super) narrow_toolbar: TemplateChild<adw::ToolbarView>,
     /// The application's windows, this one among them.
     pub(super) windows: OnceCell<Windows>,
     /// The open popover, made at its first use.
@@ -118,12 +107,6 @@ pub struct Window {
     /// The page shown.
     #[property(get, nullable, name = "visible-page")]
     pub(super) visible_page: RefCell<Option<Page>>,
-    /// Whether the properties are shown.
-    #[property(get, set = Self::set_show_properties, name = "show-properties")]
-    pub(super) show_properties: Cell<bool>,
-    /// Whether the folder pane is shown.
-    #[property(get, set = Self::set_show_folder, name = "show-folder")]
-    pub(super) show_folder: Cell<bool>,
     /// The bindings and handlers on the visible page.
     pub(super) page_bindings: RefCell<Vec<glib::Binding>>,
     /// The handlers on the visible page and its document, which live as
@@ -154,6 +137,7 @@ impl ObjectSubclass for Window {
 
     fn class_init(class: &mut Self::Class) {
         FolderPane::ensure_type();
+        UtilityPane::ensure_type();
         class.bind_template();
         super::actions::install(class);
     }
@@ -229,26 +213,5 @@ impl Window {
             label.add_css_class("numeric");
             label
         })
-    }
-
-    /// Shows or hides the properties, in the sidebar or the sheet the
-    /// layout has.
-    fn set_show_properties(&self, show: bool) {
-        if self.show_properties.replace(show) != show {
-            self.split_view.set_show_sidebar(show);
-            self.bottom_sheet.set_open(show);
-            self.obj().notify_show_properties();
-        }
-    }
-
-    /// Shows or hides the folder pane, beside the text or over it as the
-    /// layout has it; shown only while the window has a folder.
-    fn set_show_folder(&self, show: bool) {
-        let show = show && self.folder_pane.folder().is_some();
-        if self.show_folder.replace(show) != show {
-            self.folder_split.set_show_sidebar(show);
-            self.narrow_folder_split.set_show_sidebar(show);
-            self.obj().notify_show_folder();
-        }
     }
 }

@@ -69,6 +69,11 @@ name = "choice_row"
 harness = false
 name = "motion"
 
+# The utility pane at each of the kit's widths, on its own display.
+[[test]]
+harness = false
+name = "utility_pane"
+
 [dependencies]
 adw = { workspace = true }
 # Who sent a message on the bus: the bus's answer read into the one type

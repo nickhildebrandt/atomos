@@ -1,0 +1,35 @@
+Window AdwApplicationWindow
+  Generic AdwDialogHost
+    Generic AdwBin
+      Generic AdwBreakpointBin
+        Generic AtomosKitUtilityPane
+          Group AdwMultiLayoutView
+            Group AdwOverlaySplitView
+              Generic AdwBin
+                Group AdwLayoutSlot
+                  TextBox GtkEntry "" [named]
+                    None GtkText ""
+              Generic AdwBin
+                Generic GtkScrolledWindow
+                  Generic GtkViewport
+                    Group AdwLayoutSlot
+                      Region AdwBin [named]
+                        Generic GtkBox
+                          List GtkListBox
+                            ListItem AdwActionRow [named] [described]
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Label GtkLabel "42" [named]
+                                  Label GtkLabel "6 * 7" [named]
+                            ListItem AdwActionRow [named] [described]
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Label GtkLabel "3" [named]
+                                  Label GtkLabel "1 + 2" [named]
+                            ListItem AdwActionRow [named] [described]
+                              Generic GtkBox
+                                Generic GtkBox
+                                  Label GtkLabel "144" [named]
+                                  Label GtkLabel "12 * 12" [named]
+                          Button GtkButton "Clear History" [named]
+                            Label GtkLabel "Clear History" [named]

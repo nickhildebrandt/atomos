@@ -279,15 +279,6 @@ msgstr ""
 msgid "Clear Entry"
 msgstr "Sfeḍ anekcam"
 
-msgid "Open a Document"
-msgstr "Ldi-d isemli"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr ""
-
-msgid "_New Empty File"
-msgstr "Afalu amay_nut ilem"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Umuɣ agejdan"
 
 msgid "Document Properties"
 msgstr "Iraten n isemli"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Ldi-d isemli"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr ""
+
+msgid "_New Empty File"
+msgstr "Afalu amay_nut ilem"
 
 msgid "_New Window"
 msgstr "Asfaylu amay_nut"
