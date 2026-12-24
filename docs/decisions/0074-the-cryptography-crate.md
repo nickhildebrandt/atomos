@@ -17,7 +17,10 @@ handshake, and who may link OpenSSL),
 [0254](0254-atomos-reads-edits-and-signs-pdf-with-its-own-engine-adopted-from-hayro.md)
 (one standing exception for PDF signatures, written by M22.207),
 [0336](0336-one-reader-of-http-heads.md) (the test daemon's library holds
-no HTTP reader)
+no HTTP reader),
+[0280](0280-atomos-identity-written-new-from-the-standards.md) (2026-12-22:
+EX-5 names the verification an authenticator's protocol dictates --
+TOTP's HMAC-SHA-1, WebAuthn's ES256, EdDSA and RS256 -- verification only)
 
 The standard's section 3.0 cites "decision 0067" for the one-policy rule;
 its section 3 says that number stands for the next free one. This is that
