@@ -173,3 +173,43 @@ fn a_bond_is_named_once_and_bundles_sockets() {
         atomos_error::said(&error)
     );
 }
+
+/// Verifies: REQ-RISK-5. Technique: boundary. Oracle: specification.
+/// A bond's `switches` against its two sockets: none and three refused, one and two taken --
+/// the classes' fact rule (rules.md: a fact is refused where it contradicts what is derived,
+/// and a socket reaches one switch) and Q-613.
+#[test]
+fn a_bond_reaches_one_switch_at_least_and_no_more_than_its_sockets() {
+    let bond = |switches: u8| {
+        format!(
+            "bonds:\n  - name: trunk\n    mode: active-backup\n    sockets: [a4:bb:6d:00:1f:01, \
+             a4:bb:6d:00:1f:02]\n    switches: {switches}\n"
+        )
+    };
+    for (switches, problem) in [
+        (0, "a bond that reaches no switch"),
+        (3, "3 switches reached through 2 sockets"),
+    ] {
+        let invalid = expect_invalid(&bond(switches));
+        assert_eq!(
+            (invalid.field.as_str(), invalid.problem.as_str()),
+            ("bonds.switches", problem)
+        );
+    }
+    for switches in [1, 2] {
+        let bonded = format!(
+            "{}{}",
+            joined("    socket: trunk\n    tagged: false\n"),
+            bond(switches)
+        );
+        let config = on(LAN, &bonded)
+            .unwrap_or_else(|error| panic!("{switches}: {}", atomos_error::said(&error)));
+        assert_eq!(
+            config.bonds[0]
+                .switches
+                .as_ref()
+                .map(|reached| reached.value),
+            Some(switches)
+        );
+    }
+}
