@@ -21,10 +21,12 @@
 //! rule and the chain stay as they are.
 //!
 //! Each version is kept in a directory of its name: its three files under
-//! the names a machine asks for, its build's record, and the manifest its
-//! build signed beside its UKI, which declares what the version carries of
-//! whom its machine trusts and how it brakes (decision 0097). A version is
-//! put in place whole -- copied under a name nothing reads, each file
+//! the names a machine asks for and its build's record. What a version
+//! declares of whom its machine trusts and how it brakes (decision 0097) is
+//! the project's, as its file says it now, held to the digest the kept
+//! UKI's signed `.osrel` carries, and its version to the version that
+//! `.osrel` names ([`atomos_update::release::Stated`]). A version is put in
+//! place whole -- copied under a name nothing reads, each file
 //! synced, and renamed -- and taken away whole
 //! ([`atomos_removal::taken_away`]) -- so a store that was interrupted, or
 //! could not remove a file, holds every version it names whole, or not at
@@ -52,10 +54,6 @@ use atomos_vault::administrator::Day;
 
 /// The record of a kept version's build, in its directory.
 const RECORD: &str = "record.json";
-
-/// The manifest a kept version's build signed beside its UKI, in its
-/// directory: what the version declares (decision 0078).
-const PROOF: &str = "build.update-manifest";
 
 /// Where the versions of a machine are kept, in its keys directory.
 pub(crate) const DIRECTORY: &str = "published";
@@ -200,15 +198,15 @@ impl Store {
             .collect())
     }
 
-    /// The finished build at `uki` kept: its three files, its record and
-    /// the manifest it signed beside its UKI, copied, synced and put in
-    /// place whole. Answers what is kept; a
-    /// version kept already is kept as it is.
+    /// The finished build at `uki` kept: its three files and its record,
+    /// copied, synced and put in place whole. Answers what is kept; a
+    /// version kept already is kept as it is, where its UKI is this build's.
     ///
     /// # Errors
     ///
-    /// The build's record names no version or no release, or a file cannot
-    /// be copied or put in place.
+    /// The build's record names no version or no release; a version kept
+    /// already whose UKI is another; or a file cannot be read, copied or put
+    /// in place.
     pub(crate) fn keep(&self, uki: &Path) -> Result<Kept, Error> {
         let record_at = uki.with_extension("manifest.json");
         let record = std::fs::read_to_string(&record_at)
@@ -224,6 +222,21 @@ impl Store {
         let kept = Kept { version, release };
         let at = self.at.join(&kept.version);
         if at.join(RECORD).is_file() {
+            let kept_uki = self.part(&kept.version, Part::Uki);
+            let [new, before] = [uki, kept_uki.as_path()].map(|path| {
+                std::fs::read(path).with_context(|| format!("reading {}", path.display()))
+            });
+            anyhow::ensure!(
+                new? == before?,
+                "{} is another image of the version {} kept already, {}: two images of the same \
+                 inputs' moment are told apart by nothing a machine orders by, so every machine \
+                 refuses the second -- lock the inputs again (`atomos lock update`) once the \
+                 archive moved on, for a version of its own; a configuration changed alone gets \
+                 one once it is a locked input (roadmap M9.78)",
+                uki.display(),
+                kept.version,
+                kept_uki.display()
+            );
             return Ok(kept);
         }
         let staged = self.at.join(format!("{}{STAGED}", kept.version));
@@ -235,11 +248,11 @@ impl Store {
             uki.to_path_buf(),
         ];
         let to = Part::ALL.map(|part| staged.join(part.file(&kept.version)));
-        let proof = uki.with_extension(crate::placing::PROOF);
-        for (from, to) in from.iter().zip(&to).chain([
-            (&record_at, &staged.join(RECORD)),
-            (&proof, &staged.join(PROOF)),
-        ]) {
+        for (from, to) in from
+            .iter()
+            .zip(&to)
+            .chain([(&record_at, &staged.join(RECORD))])
+        {
             std::fs::copy(from, to)
                 .and_then(|_| std::fs::File::open(to)?.sync_all())
                 .with_context(|| format!("copying {} to {}", from.display(), to.display()))?;
@@ -295,15 +308,20 @@ impl Store {
     /// machine's hardware -- its own build's requirements raised to those of
     /// the version the chain ends at, so that a machine that cannot carry
     /// that version refuses the first hop, never strands on a barrier
-    /// (decision 0099) -- taken until `expires`, and what the version
-    /// declares, as its build's manifest does.
+    /// (decision 0099) -- taken until `expires`, declaring what the hop's
+    /// own build recorded of whom its machine trusts and how it brakes,
+    /// held to the digest its UKI's signed `.osrel` carries ([`stated`]):
+    /// each version its own, whatever the project declares by now, so that
+    /// a key renewed or an administrator added since never strands a
+    /// machine behind a barrier (the coordinator's ruling of 2026-12-24).
     ///
     /// # Errors
     ///
-    /// A file that cannot be read, a UKI whose command line names no system
-    /// its verity partition holds, a record of the hop's or the target's
-    /// that says nothing of the requirements, or a build's manifest that
-    /// does not read or is of another version.
+    /// A file that cannot be read, a record that declares nothing or what
+    /// does not read, a UKI whose `.osrel` names another version or another
+    /// declaration than its record, or whose command line names no system
+    /// its verity partition holds, or a record of the hop's or the target's
+    /// that says nothing of the requirements.
     pub(crate) fn described(
         &self,
         (project, machine): (&str, &str),
@@ -327,6 +345,8 @@ impl Store {
                     verity_at.display()
                 )
             })?;
+        let declared = self.declared(&hop.version)?;
+        stated(&uki, &image, (&hop.version, &declared))?;
         let [system, verity, uki] = [&system_at, &verity_at, &uki].map(|path| held(path));
         let (system, verity, uki) = (system?, verity?, uki?);
         let [own, last] = [&hop.version, &hop.target].map(|version| self.required(version));
@@ -346,9 +366,62 @@ impl Store {
             verity,
             uki,
             expires,
-            declared: self.declared(&hop.version)?,
-            purpose: atomos_update::manifest::Purpose::Update,
+            declared,
         })
+    }
+
+    /// That the machine `name`, which runs the kept `version`, runs the
+    /// system kept under it: the root hash its report says is the one the
+    /// kept UKI's signed command line names. Another is another image of
+    /// the same inputs' moment -- the machine installed from a
+    /// configuration since changed and built again from the same lock --
+    /// which nothing pushed under that version would replace.
+    ///
+    /// # Errors
+    ///
+    /// The kept UKI cannot be read, or names another system.
+    pub(crate) fn runs_kept(
+        &self,
+        name: &str,
+        version: &str,
+        root_hash: &[u8; 32],
+    ) -> Result<(), Error> {
+        let uki = self.part(version, Part::Uki);
+        let image = std::fs::read(&uki).with_context(|| format!("reading {}", uki.display()))?;
+        anyhow::ensure!(
+            atomos_update::release::root_hash(&image).as_ref() == Some(root_hash),
+            "{name} runs {version}, another system than {}: two images of the same inputs' moment \
+             are told apart by nothing a machine orders by, so {name} refuses it -- lock the \
+             inputs again (`atomos lock update`) once the archive moved on, for a version of its \
+             own; a configuration changed alone gets one once it is a locked input (roadmap \
+             M9.78)",
+            uki.display()
+        );
+        Ok(())
+    }
+
+    /// What the kept `version` declares of whom its machine trusts and how
+    /// it brakes, as its build's record says.
+    ///
+    /// # Errors
+    ///
+    /// A record that cannot be read, declares nothing -- a build of a
+    /// machine that takes no updates -- or what does not read.
+    fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared, Error> {
+        let at = self.at.join(version).join(RECORD);
+        let record =
+            std::fs::read_to_string(&at).with_context(|| format!("reading {}", at.display()))?;
+        let declaration = atomos_engine::manifest::declaration(&record).with_context(|| {
+            format!(
+                "{} declares nothing of whom the machine trusts, which every build of a machine \
+                 that takes updates records -- take {} away and publish a build of the version \
+                 again",
+                at.display(),
+                self.at.join(version).display()
+            )
+        })?;
+        atomos_update::manifest::declaration(&declaration)
+            .with_context(|| format!("reading what {} declares", at.display()))
     }
 
     /// What the kept `version` needs of a machine's hardware, as its build's
@@ -368,34 +441,57 @@ impl Store {
             )
         })
     }
+}
 
-    /// What the kept `version` declares of whom its machine trusts and how
-    /// it brakes: what the manifest its build signed beside its UKI says,
-    /// which is what its image was built with (decision 0078) -- and what
-    /// the machine holds the version to once it runs.
-    ///
-    /// # Errors
-    ///
-    /// The manifest is not there, does not read, or is of another version.
-    fn declared(&self, version: &str) -> Result<atomos_update::manifest::Declared, Error> {
-        let path = self.at.join(version).join(PROOF);
-        let bytes = std::fs::read(&path).with_context(|| {
-            format!(
-                "reading {}, the manifest the build signed beside its UKI, which declares what \
-                 the version carries: build the machine again",
-                path.display()
-            )
-        })?;
-        let proof = atomos_update::manifest::read(&bytes)
-            .with_context(|| format!("{} does not read", path.display()))?;
-        anyhow::ensure!(
-            proof.manifest.version == version,
-            "{} is of {}, and the version kept is {version}: build the machine again",
+/// That the UKI `image` at `path`, of the kept `version`, says in its
+/// signed `.osrel` that it is `version` and was built with `declared` --
+/// the administrators, the recovery key and the brake's limits its record
+/// says: the writer of a machine holds a manifest's declaration to
+/// that digest (decision 0097), so that none is signed it would refuse.
+///
+/// # Errors
+///
+/// A UKI that names no version, or another, or carries another
+/// declaration's digest, or none.
+fn stated(
+    path: &Path,
+    image: &[u8],
+    (version, declared): (&str, &atomos_update::manifest::Declared),
+) -> Result<(), Error> {
+    // Where the version is kept: what is taken away, so that its build is
+    // kept again ([`Store::keep`] keeps a version kept already as it is).
+    let kept = path.parent().unwrap_or(path);
+    let Some(atomos_update::release::Stated {
+        version: Some(named),
+        declaration,
+    }) = atomos_update::release::Stated::of_uki(image)
+    else {
+        anyhow::bail!(
+            "{} is an image without a version: its signed .osrel names none, and every build of \
+             atomos writes the moment of its inputs there -- take {} away and publish a build of \
+             the version again",
             path.display(),
-            proof.manifest.version
+            kept.display()
         );
-        Ok(proof.manifest.declared)
-    }
+    };
+    anyhow::ensure!(
+        named == version,
+        "{} says it is {named}, and the version kept is {version}: take {} away and publish a \
+         build of the version again",
+        path.display(),
+        kept.display()
+    );
+    let wanted = declared.declaration().digest();
+    anyhow::ensure!(
+        declaration == Some(wanted),
+        "{} carries the declaration {} and its record declares {} -- the record kept beside it \
+         is not this image's: take {} away and publish a build of the version again",
+        path.display(),
+        declaration.map_or_else(|| "none".to_owned(), hex::encode),
+        hex::encode(wanted),
+        kept.display()
+    );
+    Ok(())
 }
 
 /// The warning of what a prune could not do, `refused`, after `machine`
@@ -405,7 +501,7 @@ pub(crate) fn unpruned(machine: &str, version: &str, refused: &dyn std::error::E
     Warning::new(
         &warnings::NOT_PRUNED,
         format!(
-            "{machine} runs {version}, pushed, proven and marked good -- the push succeeded -- \
+            "{machine} runs {version}, pushed and marked good -- the push succeeded -- \
              and the store could not be pruned of what it no longer keeps: {}; every later \
              publication tries again",
             atomos_error::said(refused)
@@ -575,8 +671,13 @@ mod tests {
     }
 
     /// The record of the version kept at `at`, of what it needs of a
-    /// machine: `memory` at the minimum, and `cores` recommended.
-    fn needing(at: &std::path::Path, memory: u64, cores: u32) {
+    /// machine -- `memory` at the minimum, and `cores` recommended -- and
+    /// what it declares, `declared`: what a build writes beside its image.
+    fn needing(
+        at: &std::path::Path,
+        (memory, cores): (u64, u32),
+        declared: &atomos_update::manifest::Declared,
+    ) {
         let level = |cores| atomos_hardware::requirements::Level {
             memory,
             cores,
@@ -589,6 +690,7 @@ mod tests {
             at.join(super::RECORD),
             atomos_engine::manifest::Manifest {
                 requirements,
+                declaration: declared.declaration().lines(),
                 ..crate::slot::tests::a_record_of("gw")
             }
             .json(),
@@ -596,57 +698,44 @@ mod tests {
         .expect("written");
     }
 
-    /// A key, and the administrator holding it, whose key signs from
-    /// `today`.
-    fn signer(
-        today: atomos_vault::administrator::Day,
-    ) -> (
-        atomos_vault::administrator::PrivateKey,
-        atomos_vault::administrator::Administrator,
-    ) {
+    /// What a version declares where it admits an administrator alone, of a
+    /// key of their own, from `today` for thirty days.
+    fn declaring(today: atomos_vault::administrator::Day) -> atomos_update::manifest::Declared {
         let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-        let administrator = atomos_vault::administrator::Administrator {
-            name: "nick".to_owned(),
-            key: key.public().expect("public"),
-            created: today,
-            expires: today.days_later(30),
-        };
-        (key, administrator)
+        atomos_update::manifest::Declared::administrators(vec![
+            atomos_vault::administrator::Administrator {
+                name: "nick".to_owned(),
+                key: key.public().expect("public"),
+                created: today,
+                expires: today.days_later(30),
+            },
+        ])
     }
 
-    /// The manifest a build of `of` signs beside its UKI with `key`,
-    /// declaring `administrator` alone.
-    fn proof_of(
-        of: &str,
-        (key, administrator): (
-            &atomos_vault::administrator::PrivateKey,
-            &atomos_vault::administrator::Administrator,
-        ),
-        today: atomos_vault::administrator::Day,
+    /// The `os-release` of an image of `version` -- none where it names
+    /// none -- that carries the digest of `declared` where there is one:
+    /// what a build writes into the UKI's `.osrel`.
+    fn released(
+        version: Option<&str>,
+        declared: Option<&atomos_update::manifest::Declared>,
     ) -> String {
-        let held = atomos_update::manifest::Held {
-            bytes: 1,
-            sha256: [1; 32],
-        };
-        atomos_update::proof::of_a_build(
-            ("office", "gw"),
-            of,
-            [0; 32],
-            (
-                [held; 3],
-                atomos_hardware::requirements::Requirements::default(),
-            ),
-            &atomos_update::manifest::Declared::administrators(vec![administrator.clone()]),
-            today,
-        )
-        .signed(key)
-        .expect("signed")
+        let version = version.map_or_else(String::new, |version| {
+            format!("{}={version}\n", atomos_init::slot::VERSION)
+        });
+        let declaration = declared.map_or_else(String::new, |declared| {
+            format!("{}\n", declared.declaration().release_line())
+        });
+        format!("ID=atomos\n{version}{declaration}")
     }
 
     /// The version `version` kept whole in `store` at `at` -- its system,
-    /// its verity partition, a UKI whose command line names it, and its
-    /// record -- but for the manifest its build signed.
-    fn kept_but_its_proof(store: &super::Store, at: &std::path::Path, version: &str) {
+    /// its verity partition, its record declaring `declared` and a UKI
+    /// whose command line names them, its `.osrel` `release`.
+    fn kept_releasing(
+        (store, at): (&super::Store, &std::path::Path),
+        version: &str,
+        (release, declared): (&str, &atomos_update::manifest::Declared),
+    ) {
         use atomos_update::manifest::Part;
         let system: Vec<u8> = (0..4 * 4096u32)
             .map(|n| u8::try_from(n % 251).unwrap_or_default())
@@ -657,14 +746,210 @@ mod tests {
         std::fs::write(store.part(version, Part::Verity), &written.partition).expect("written");
         std::fs::write(
             store.part(version, Part::Uki),
-            crate::testing::enrolling::tests::an_image_saying(&written.verity.cmdline()),
+            crate::testing::enrolling::tests::an_image_released(release, &written.verity.cmdline()),
         )
         .expect("written");
-        needing(&at.join(version), 1 << 30, 2);
+        needing(&at.join(version), (1 << 30, 2), declared);
     }
 
     #[test]
-    fn what_a_version_declares_is_its_build_s_own_manifest_s() {
+    fn a_record_whose_declaration_has_a_line_changed_is_refused_by_its_image_s_digest() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let first = super::Hop {
+            version: "20240101T0000Z".to_owned(),
+            requires: None,
+            target: "20240101T0000Z".to_owned(),
+        };
+        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let declared = declaring(today);
+        let uki = store.part(&first.version, atomos_update::manifest::Part::Uki);
+        let kept = at.join(&first.version);
+        let wanted = hex::encode(declared.declaration().digest());
+        let described = |release: &str, recorded| {
+            kept_releasing((&store, &at), &first.version, (release, recorded));
+            store
+                .described(("office", "gw"), &first, today)
+                .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        // The record's lines with one line changed -- the administrator's
+        // expiry moved on, as a renewal writes it -- over an image built with
+        // the lines before: refused by the digest the image carries.
+        let mut changed = declared.clone();
+        changed.administrators[0].expires = today.days_later(300);
+        let why = described(&released(Some(&first.version), Some(&declared)), &changed)
+            .expect_err("a changed line");
+        assert_eq!(
+            why,
+            format!(
+                "{} carries the declaration {wanted} and its record declares {} -- the record \
+                 kept beside it is not this image's: take {} away and publish a build of the \
+                 version again",
+                uki.display(),
+                hex::encode(changed.declaration().digest()),
+                kept.display()
+            )
+        );
+        // The same lines: described.
+        let manifest = described(&released(Some(&first.version), Some(&declared)), &declared)
+            .expect("described");
+        assert_eq!(manifest.declared, declared);
+    }
+
+    #[test]
+    fn what_a_version_declares_is_its_own_record_s_held_to_what_its_image_says() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let hop = |version: &str| super::Hop {
+            version: version.to_owned(),
+            requires: None,
+            target: version.to_owned(),
+        };
+        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let declared = declaring(today);
+        let first = hop("20240101T0000Z");
+        let uki = store.part(&first.version, atomos_update::manifest::Part::Uki);
+        let kept = at.join(&first.version);
+        let described = |hop: &super::Hop, release: &str, recorded| {
+            kept_releasing((&store, &at), &hop.version, (release, recorded));
+            store
+                .described(("office", "gw"), hop, today)
+                .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        // An image that names no version: nothing is described.
+        let why =
+            described(&first, &released(None, Some(&declared)), &declared).expect_err("no version");
+        assert_eq!(
+            why,
+            format!(
+                "{} is an image without a version: its signed .osrel names none, and every build \
+                 of atomos writes the moment of its inputs there -- take {} away and publish a \
+                 build of the version again",
+                uki.display(),
+                kept.display()
+            )
+        );
+        // One that names another version than the one kept.
+        let why = described(
+            &first,
+            &released(Some("20231201T0000Z"), Some(&declared)),
+            &declared,
+        )
+        .expect_err("another version");
+        assert_eq!(
+            why,
+            format!(
+                "{} says it is 20231201T0000Z, and the version kept is 20240101T0000Z: take {} \
+                 away and publish a build of the version again",
+                uki.display(),
+                kept.display()
+            )
+        );
+        // One built with no declaration, or another than its record's: both
+        // digests said, and what to do.
+        let wanted = hex::encode(declared.declaration().digest());
+        let why = described(&first, &released(Some(&first.version), None), &declared)
+            .expect_err("no declaration");
+        assert_eq!(
+            why,
+            format!(
+                "{} carries the declaration none and its record declares {wanted} -- the record \
+                 kept beside it is not this image's: take {} away and publish a build of the \
+                 version again",
+                uki.display(),
+                kept.display()
+            )
+        );
+        let another = declaring(today);
+        let why = described(
+            &first,
+            &released(Some(&first.version), Some(&another)),
+            &declared,
+        )
+        .expect_err("another declaration");
+        assert_eq!(
+            why,
+            format!(
+                "{} carries the declaration {} and its record declares {wanted} -- the record \
+                 kept beside it is not this image's: take {} away and publish a build of the \
+                 version again",
+                uki.display(),
+                hex::encode(another.declaration().digest()),
+                kept.display()
+            )
+        );
+        // Its own version, built with what its record declares: described,
+        // declaring it -- and a later version built after a key was renewed
+        // declares its own, while the first still declares the first's, so
+        // that a machine on the first takes the hop it can trust.
+        let manifest = described(
+            &first,
+            &released(Some(&first.version), Some(&declared)),
+            &declared,
+        )
+        .expect("described");
+        assert_eq!(manifest.declared, declared);
+        assert_eq!(manifest.version, first.version);
+        let second = hop("20240201T0000Z");
+        let manifest = described(
+            &second,
+            &released(Some(&second.version), Some(&another)),
+            &another,
+        )
+        .expect("described");
+        assert_eq!(manifest.declared, another);
+        let manifest = store
+            .described(("office", "gw"), &first, today)
+            .expect("described");
+        assert_eq!(manifest.declared, declared);
+    }
+
+    #[test]
+    fn a_machine_runs_a_kept_version_only_as_the_system_kept_under_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path().join("published");
+        let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
+        let version = "20240101T0000Z";
+        let uki = store.part(version, atomos_update::manifest::Part::Uki);
+        let runs = |root_hash: &[u8; 32]| {
+            store
+                .runs_kept("gw", version, root_hash)
+                .map_err(|error| atomos_error::said(error.as_ref()))
+        };
+        // Nothing kept under the version: said.
+        let why = runs(&[3; 32]).expect_err("nothing kept");
+        assert!(
+            why.starts_with(&format!("reading {}: ", uki.display())),
+            "{why}"
+        );
+        let declared = declaring(atomos_vault::administrator::Day::of(
+            std::time::SystemTime::now(),
+        ));
+        kept_releasing(
+            (&store, &at),
+            version,
+            (&released(Some(version), Some(&declared)), &declared),
+        );
+        let root_hash = atomos_update::release::root_hash(&std::fs::read(&uki).expect("read"))
+            .expect("a root hash");
+        runs(&root_hash).expect("the system kept");
+        assert_eq!(
+            runs(&[3; 32]).expect_err("another system"),
+            format!(
+                "gw runs {version}, another system than {}: two images of the same inputs' \
+                 moment are told apart by nothing a machine orders by, so gw refuses it -- lock \
+                 the inputs again (`atomos lock update`) once the archive moved on, for a version \
+                 of its own; a configuration changed alone gets one once it is a locked input \
+                 (roadmap M9.78)",
+                uki.display()
+            )
+        );
+    }
+
+    #[test]
+    fn a_record_that_declares_nothing_or_what_does_not_read_describes_nothing() {
         let directory = tempfile::tempdir().expect("a directory");
         let at = directory.path().join("published");
         let store = super::Store::at(at.clone(), super::LOCK_WAIT).expect("made");
@@ -673,38 +958,40 @@ mod tests {
             requires: None,
             target: "20240101T0000Z".to_owned(),
         };
-        kept_but_its_proof(&store, &at, &hop.version);
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let declared = declaring(today);
+        kept_releasing(
+            (&store, &at),
+            &hop.version,
+            (&released(Some(&hop.version), Some(&declared)), &declared),
+        );
+        let record = at.join(&hop.version).join(super::RECORD);
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)
                 .map_err(|error| atomos_error::said(error.as_ref()))
         };
-        // Not there, not read, or of another version: nothing is described.
-        let why = described().expect_err("no manifest of the build's");
+        assert_eq!(described().expect("described").declared, declared);
+        // A record that declares nothing -- of a machine that takes no
+        // updates -- or what does not read: nothing is described.
+        std::fs::write(&record, "{}").expect("written");
+        let why = described().expect_err("declares nothing");
+        assert_eq!(
+            why,
+            format!(
+                "{} declares nothing of whom the machine trusts, which every build of a machine \
+                 that takes updates records -- take {} away and publish a build of the version \
+                 again",
+                record.display(),
+                at.join(&hop.version).display()
+            )
+        );
+        std::fs::write(&record, r#"{"declaration": "brake nothing\n"}"#).expect("written");
+        let why = described().expect_err("does not read");
         assert!(
-            why.contains("the manifest the build signed beside its UKI"),
+            why.starts_with(&format!("reading what {} declares: ", record.display())),
             "{why}"
         );
-        let proof = at.join(&hop.version).join(super::PROOF);
-        std::fs::write(&proof, b"no manifest").expect("written");
-        let why = described().expect_err("unread");
-        assert!(why.contains(" does not read"), "{why}");
-        let (key, administrator) = signer(today);
-        std::fs::write(
-            &proof,
-            proof_of("20231201T0000Z", (&key, &administrator), today),
-        )
-        .expect("written");
-        let why = described().expect_err("another version's");
-        assert!(why.contains(" is of 20231201T0000Z"), "{why}");
-        std::fs::write(
-            &proof,
-            proof_of(&hop.version, (&key, &administrator), today),
-        )
-        .expect("written");
-        let manifest = described().expect("described");
-        assert_eq!(manifest.declared.administrators, [administrator]);
     }
 
     #[test]
@@ -719,6 +1006,7 @@ mod tests {
             target: "20240101T0000Z".to_owned(),
         };
         let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let declared = declaring(today);
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)
@@ -746,36 +1034,35 @@ mod tests {
         assert!(why.contains("names no system"), "{why}");
         std::fs::write(
             file(Part::Uki),
-            crate::testing::enrolling::tests::an_image_saying(&written.verity.cmdline()),
+            crate::testing::enrolling::tests::an_image_released(
+                &released(Some(&hop.version), Some(&declared)),
+                &written.verity.cmdline(),
+            ),
         )
         .expect("written");
+        let record = version.join(super::RECORD);
+        let why = described().expect_err("no record");
+        assert!(
+            why.starts_with("reading ") && why.contains("record.json"),
+            "{why}"
+        );
+        // A record that declares alone, of no requirements.
+        let declaring = serde_json::json!({ "declaration": declared.declaration().lines() });
+        std::fs::write(&record, declaring.to_string()).expect("written");
         let why = described().expect_err("the system is not there");
         assert!(
             why.starts_with("reading ") && why.contains(&hop.version) && !why.contains("record"),
             "{why}"
         );
         std::fs::write(file(Part::System), &system).expect("written");
-        let why = described().expect_err("no record");
-        assert!(
-            why.starts_with("reading ") && why.contains("record.json"),
-            "{why}"
-        );
-        std::fs::write(version.join(super::RECORD), "{}").expect("written");
         let why = described().expect_err("no requirements");
         assert!(
             why.ends_with("says nothing of what the version needs of a machine's hardware"),
             "{why}"
         );
-        needing(&version, 1 << 30, 2);
-        // And the manifest its build signed, which declares what it carries.
-        let (key, administrator) = signer(today);
-        std::fs::write(
-            version.join(super::PROOF),
-            proof_of(&hop.version, (&key, &administrator), today),
-        )
-        .expect("written");
+        needing(&version, (1 << 30, 2), &declared);
         let manifest = described().expect("described");
-        assert_eq!(manifest.declared.administrators, [administrator]);
+        assert_eq!(manifest.declared, declared);
         assert_eq!(
             (manifest.version.as_str(), manifest.system.bytes),
             ("20240101T0000Z", system.len() as u64)
@@ -799,7 +1086,7 @@ mod tests {
                 .expect_err("no target kept")
         };
         assert!(why.contains("20250101T0000Z"), "{why}");
-        needing(&at.join(&hop.target), 2 << 30, 1);
+        needing(&at.join(&hop.target), (2 << 30, 1), &declared);
         let manifest = store
             .described(("office", "gw"), &hop, today)
             .expect("described");
@@ -875,7 +1162,7 @@ mod tests {
         .expect("written");
         refused("copying ");
         assert!(at.join("published/20240601T0000Z.new").is_dir());
-        for ending in ["root.raw", "root-verity.raw", "efi", "update-manifest"] {
+        for ending in ["root.raw", "root-verity.raw", "efi"] {
             std::fs::write(uki.with_extension(ending), ending).expect("written");
         }
         // Where the version's own name is taken by something else, it is
@@ -895,6 +1182,29 @@ mod tests {
             .expect("unlocked");
         let kept = store.keep(&uki).expect("kept");
         assert_eq!(kept.version, "20240601T0000Z");
+        // The same build kept again: kept as it is. Another image of the
+        // same inputs' moment -- the configuration changed and built again
+        // from the same lock -- is refused, never passed over for the one
+        // kept: no machine could tell the two apart.
+        assert_eq!(store.keep(&uki).expect("kept again").version, kept.version);
+        std::fs::write(uki.with_extension("efi"), "another efi").expect("written");
+        let twin = atomos_error::said(store.keep(&uki).expect_err("a twin").as_ref());
+        assert_eq!(
+            twin,
+            format!(
+                "{} is another image of the version 20240601T0000Z kept already, {}: two images \
+                 of the same inputs' moment are told apart by nothing a machine orders by, so \
+                 every machine refuses the second -- lock the inputs again (`atomos lock update`) \
+                 once the archive moved on, for a version of its own; a configuration changed \
+                 alone gets one once it is a locked input (roadmap M9.78)",
+                uki.display(),
+                at.join("published/20240601T0000Z/20240601T0000Z.efi")
+                    .display()
+            )
+        );
+        let kept_uki = store.part(&kept.version, atomos_update::manifest::Part::Uki);
+        std::fs::remove_file(&kept_uki).expect("taken away");
+        refused(&format!("reading {}", kept_uki.display()));
         // A store whose directory is gone cannot be listed.
         std::fs::remove_dir_all(at.join("published")).expect("taken away");
         let unlisted = atomos_error::said(store.kept().expect_err("gone").as_ref());
@@ -1032,7 +1342,7 @@ mod tests {
             (warning.id(), warning.text.as_str()),
             (
                 "not-pruned",
-                "gw runs 20240701T0000Z, pushed, proven and marked good -- the push succeeded \
+                "gw runs 20240701T0000Z, pushed and marked good -- the push succeeded \
                  -- and the store could not be pruned of what it no longer keeps: taking away \
                  /keys/published/20240601T0000Z.gone: permission denied; every later \
                  publication tries again"

@@ -385,57 +385,7 @@ impl Esp {
                 .filter(|(version, _)| unpaired(version))
                 .map(|(_, path)| path),
         );
-        // And the manifest of each version whose UKI goes: what proves a
-        // version that is no longer there.
-        gone.extend(
-            self.manifests_of_versions()
-                .into_iter()
-                .filter(|(version, _)| !kept.contains(&version.as_str()) && unpaired(version))
-                .map(|(_, path)| path),
-        );
         gone
-    }
-
-    /// The manifests on it, by version: each file of `EFI/Linux/` named
-    /// `atomos_<version>.manifest` ([`disk::boot_manifest`]), in any case.
-    fn manifests_of_versions(&self) -> Vec<(String, PathBuf)> {
-        let Ok(listed) = std::fs::read_dir(self.images()) else {
-            return Vec::new();
-        };
-        let ending = format!(".{}", disk::MANIFEST);
-        let mut found: Vec<(String, PathBuf)> = listed
-            .filter_map(Result::ok)
-            .filter_map(|entry| {
-                let name = entry.file_name().into_string().ok()?.to_ascii_lowercase();
-                let version = disk::version_of(name.strip_suffix(&ending)?)?;
-                Some((version.to_ascii_uppercase(), entry.path()))
-            })
-            .collect();
-        found.sort();
-        found
-    }
-
-    /// The manifest `text` an administrator signed for `version`, kept
-    /// beside its UKI ([`disk::boot_manifest`]) and synced, with the
-    /// directory: what proves the version the UKI is once it runs
-    /// ([`crate::proof`], decision 0078). Written before the UKI is put in
-    /// place, under its own name rather than staged and renamed: one cut
-    /// short reads as no manifest and proves nothing, and no UKI of the
-    /// version is in place beside it yet -- the next pass writes it whole
-    /// again. Written over where it is there: a write of the version tried
-    /// again.
-    ///
-    /// # Errors
-    ///
-    /// [`Error::Io`].
-    pub fn keep_manifest(&self, version: &str, text: &str) -> Result<PathBuf, Error> {
-        let path = self.at.join(disk::boot_manifest(version));
-        std::fs::create_dir_all(self.images()).map_err(io("making", &self.images()))?;
-        std::fs::write(&path, text)
-            .and_then(|()| std::fs::File::open(&path)?.sync_all())
-            .map_err(io("keeping the manifest as", &path))?;
-        self.settled()?;
-        Ok(path)
     }
 
     /// The UKIs renamed aside on it, by version.
@@ -495,10 +445,13 @@ impl Esp {
     /// counts them already. Done once the new version is in place
     /// ([`Self::put_in_place`]), as systemd-boot 257 ranks an entry that
     /// counts no boots above one that does where their sort keys and
-    /// versions are the same -- and atomos's UKIs all say Debian's version,
-    /// a version of atomos's being in no byte of them (Q-325): the new
-    /// version, on trial, would never be started (measured on the stage-3
-    /// disk, 2026-12-14). Among entries that count, the newest name is
+    /// versions are the same -- as atomos's UKIs all said Debian's version
+    /// until the version was stamped into them (Q-325): the new version, on
+    /// trial, was never started (measured on the stage-3 disk, 2026-12-14).
+    /// Since decision 0078 was amended on 2026-12-23 every UKI's `.osrel`
+    /// says its own `IMAGE_VERSION`, which systemd-boot ranks by, so the
+    /// rename is redundant there, and kept until its removal is decided
+    /// (decision 0067's ranking note). Among entries that count, the newest name is
     /// started first, and one with no tries left last: the new version three
     /// times, then this one. Its fallback boot counts its one try, and
     /// `systemd-bless-boot` marks it good again once it completes.
@@ -736,16 +689,6 @@ impl Esp {
                 Ok((anew, Some(unread)))
             }
         }
-    }
-
-    /// Whether the manifest beside `version`'s UKI is an update's -- the
-    /// version written by an update, whose publish the brake's ledger holds
-    /// -- rather than a build's proof an installation laid (decision 0097).
-    #[must_use]
-    pub fn by_update(&self, version: &str) -> bool {
-        let first = format!("{}\n", crate::manifest::Purpose::Update.first_line());
-        std::fs::read(self.at.join(disk::boot_manifest(version)))
-            .is_ok_and(|bytes| bytes.starts_with(first.as_bytes()))
     }
 
     /// The brake's ledger as the ESP keeps it, for a reader that changes

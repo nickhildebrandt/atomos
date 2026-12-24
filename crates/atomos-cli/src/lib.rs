@@ -42,7 +42,6 @@ mod material;
 mod module;
 mod peers;
 mod placing;
-mod proof;
 mod publish;
 mod reading;
 mod recipes;

@@ -16,7 +16,6 @@ use atomos_update::esp;
 use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::Part;
-use atomos_update::proof::Unproven;
 use atomos_update::written::{self, CLEARED, Device, Error, Newest};
 use atomos_vault::administrator::PrivateKey;
 
@@ -83,13 +82,7 @@ fn refused(left: Left, served: impl Fn(&Machine) -> Handing<'static>) -> Error {
                 "slot B not cleared: {}",
                 atomos_error::said(&error)
             );
-            assert_eq!(
-                on_the_esp(&machine),
-                [
-                    format!("atomos_{RUNNING}.efi"),
-                    format!("atomos_{RUNNING}.manifest")
-                ]
-            );
+            assert_eq!(on_the_esp(&machine), [format!("atomos_{RUNNING}.efi")]);
             let failed = written::newest(
                 &machine.updater(),
                 &Handing::of(Update::of(NEWER, &machine.key).served(&machine.key)),
@@ -143,10 +136,6 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
     // sectors, and the table read in the disk's own (decision 0133).
     for sector in atomos_image::sector::Size::ALL {
         let machine = Machine::on(Some(BEFORE), sector);
-        // The version before's manifest beside its UKI, as the writer kept it.
-        let mut before = common::running_manifest(&machine.key);
-        before.version = BEFORE.to_owned();
-        machine.proven_by(&before);
         let update = Update::of(NEWER, &machine.key);
         let slot_a = machine.slot_a();
         let disk = std::fs::read(machine.path("dev/vda")).expect("the disk");
@@ -166,28 +155,17 @@ fn a_signed_newer_version_is_written_into_the_free_slot_on_either_sector_size() 
         let (system, verity) = machine.slot_b();
         assert_eq!(system[..update.system.len()], update.system[..]);
         assert_eq!(verity[..update.verity.len()], update.verity[..]);
-        // The UKI in place with three tries, the version before's taken away
-        // with its manifest, the running one's left -- given its fallback boot
-        // to count, so that systemd-boot ranks it below the new one
-        // (`esp::Esp::ranked_below`) -- nothing staged; and the new version's
-        // manifest beside its UKI, as it was signed: what proves it once it
-        // runs (decision 0078).
+        // The UKI in place with three tries, the version before's taken
+        // away, the running one's left -- given its fallback boot to count,
+        // so that systemd-boot ranks it below the new one
+        // (`esp::Esp::ranked_below`) -- nothing staged.
         assert_eq!(std::fs::read(&written.uki).expect("the UKI"), update.uki);
         assert_eq!(
             on_the_esp(&machine),
             [
                 format!("atomos_{RUNNING}+1.efi"),
-                format!("atomos_{RUNNING}.manifest"),
                 format!("atomos_{NEWER}+3-0.efi"),
-                format!("atomos_{NEWER}.manifest"),
             ]
-        );
-        assert_eq!(
-            std::fs::read(
-                machine.path(&format!("efi/{}", atomos_image::disk::boot_manifest(NEWER)))
-            )
-            .expect("kept"),
-            update.served(&machine.key)["manifest"]
         );
         assert!(machine.slot_a() == slot_a, "slot A changed");
         // The disk's table, not a byte of it written.
@@ -276,6 +254,51 @@ fn nothing_is_written_while_the_version_that_runs_is_on_trial() {
 }
 
 #[test]
+fn nothing_is_written_where_no_uki_is_under_the_name_of_the_version_its_image_says() {
+    // The UKI that started laid under another version's name -- an older
+    // one's, as a record that disagreed with its image would name it: the
+    // version that runs is its image's, and tidying the ESP around it would
+    // take the UKI that runs away.
+    let machine = Machine::new(Some(BEFORE));
+    let running = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.efi"));
+    let misnamed = machine.path("efi/EFI/Linux/atomos_20261101T0000Z.efi");
+    moved(
+        Name::path(&running),
+        Name::path(&misnamed),
+        Existing::Refused,
+    )
+    .expect("misnamed");
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
+    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
+        .expect_err("unplaced");
+    assert!(
+        matches!(&error, Error::Unplaced { version } if version == RUNNING),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        error.to_string().contains(&format!(
+            "{RUNNING} runs, as its image says, and no UKI on the ESP is under its name"
+        )),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // Nothing asked, nothing changed.
+    assert!(handing.names().is_empty(), "{:?}", handing.names());
+    assert_eq!(machine.esp_hashed(), esp);
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    // Under its own name again, it is written.
+    moved(
+        Name::path(&misnamed),
+        Name::path(&running),
+        Existing::Refused,
+    )
+    .expect("named");
+    written::written(&machine.updater(), &handing, common::pass(), SlotName::B).expect("written");
+}
+
+#[test]
 fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
     let machine = Machine::new(None);
     let update = Update::of(NEWER, &machine.key);
@@ -285,8 +308,24 @@ fn the_newest_version_is_said_and_one_that_did_not_start_is_not_tried_again() {
         matches!(&newest, Newest::Newer { manifest, signer, .. } if manifest.version == NEWER && signer == "nick"),
         "{newest:?}"
     );
-    // The version that runs is nothing to write.
-    let same = Handing::of(Update::of(RUNNING, &machine.key).served(&machine.key));
+    // Another system under the version that runs: refused, nothing
+    // written -- two images of one moment are told apart by nothing a
+    // machine orders by.
+    let twin = Handing::of(Update::of(RUNNING, &machine.key).served(&machine.key));
+    let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
+    let refused = written::written(&machine.updater(), &twin, common::pass(), SlotName::B)
+        .expect_err("a twin");
+    assert!(
+        matches!(&refused, Error::Refused(Refusal::Twin { version }) if version == RUNNING),
+        "{}",
+        atomos_error::said(&refused)
+    );
+    assert_eq!(machine.esp_hashed(), esp, "the ESP changed");
+    assert!(machine.slot_b() == slot_b, "slot B changed");
+    // The system that runs, under its version, is nothing to write.
+    let mut runs = Update::of(RUNNING, &machine.key);
+    runs.manifest.root_hash = common::RUNNING_ROOT;
+    let same = Handing::of(runs.served(&machine.key));
     assert_eq!(
         written::newest(&machine.updater(), &same, common::pass()).expect("asked"),
         Newest::Running {
@@ -491,9 +530,9 @@ fn a_version_older_than_the_one_that_runs_is_refused() {
 }
 
 #[test]
-fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
+fn a_version_older_than_the_minimum_takes_no_version_below_it() {
     // QA's gap (M9.19): a version a month older than the one marked good
-    // runs -- an older UKI put back on the ESP, which atomos-init says runs.
+    // runs -- an older UKI put back on the ESP, whose image says its version.
     // A release between it and the version marked good is newer than the
     // version that runs; the TPM's minimum, the day of the version marked
     // good, refuses it, and nothing is written.
@@ -505,31 +544,15 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
         Existing::Refused,
     )
     .expect("renamed");
-    machine.write(
-        "etc/os-release",
-        format!("NAME=\"atomos\"\nIMAGE_VERSION={lowered}\n"),
-    );
+    machine.says(&format!("NAME=\"atomos\"\nIMAGE_VERSION={lowered}\n"));
     let handing = Handing::of(Update::of("20261130T2359Z", &machine.key).served(&machine.key));
-    // With no manifest beside it, the minimum anchored: no version believed
-    // to run, and the release held to the minimum alone (decision 0078).
-    assert!(matches!(
-        machine.updater().runs().expect("asked").proof,
-        Err(Unproven::Required { .. })
-    ));
     let below = written::newest(&machine.updater(), &handing, common::pass()).expect_err("below");
     assert!(
         matches!(below, Error::Refused(Refusal::Floor { .. })),
         "{}",
         atomos_error::said(&below)
     );
-    // Its own manifest beside it, as an older release put back keeps it:
-    // proven, and held to the minimum.
-    let mut manifest = common::running_manifest(&machine.key);
-    lowered.clone_into(&mut manifest.version);
-    machine.proven_by(&manifest);
-    // And the brake's ledger holding its publish, as one that took it by
-    // an update holds it (decision 0097).
-    machine.ledger_holding(lowered);
+    // Nothing written for it either.
     let (esp, slot_b) = (machine.esp_hashed(), machine.slot_b());
     let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
         .expect_err("refused");
@@ -553,59 +576,6 @@ fn a_version_older_than_the_minimum_takes_no_version_below_it_proven_or_not() {
     )
     .expect("asked");
     assert!(matches!(newer, Newest::Newer { .. }), "{newer:?}");
-}
-
-#[test]
-fn a_refused_proof_of_the_version_that_runs_locks_no_update_out() {
-    // Review 3, major 2: the manifest beside the running UKI refuses it --
-    // here an older system started under the name of the version marked
-    // good; a manifest lost to fsck or a torn write is the same -- and an
-    // update is judged by the TPM's minimum alone, written, and proves
-    // itself by its own manifest on its trial: never every update refused
-    // until the machine is installed again.
-    let machine = Machine::new(Some(BEFORE));
-    machine.booted(&[0x22; 32]);
-    assert!(matches!(
-        machine.updater().runs().expect("asked").proof,
-        Err(Unproven::OtherSystem { .. })
-    ));
-    // Below the minimum: refused, as for a version proven.
-    let below = written::newest(
-        &machine.updater(),
-        &Handing::of(Update::of("20261130T2359Z", &machine.key).served(&machine.key)),
-        common::pass(),
-    )
-    .expect_err("below");
-    assert!(
-        matches!(below, Error::Refused(Refusal::Floor { .. })),
-        "{}",
-        atomos_error::said(&below)
-    );
-    // Of the minimum's day, older than the name the machine runs under:
-    // taken, as no version is believed to run.
-    let older = "20261201T0000Z";
-    assert!(older < RUNNING, "older than the name");
-    let newest = written::newest(
-        &machine.updater(),
-        &Handing::of(Update::of(older, &machine.key).served(&machine.key)),
-        common::pass(),
-    )
-    .expect("asked");
-    assert!(matches!(newest, Newest::Newer { .. }), "{newest:?}");
-    // And written, its manifest kept beside its UKI.
-    let update = Update::of(NEWER, &machine.key);
-    let handing = Handing::of(update.served(&machine.key));
-    let written = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(written.version, NEWER);
-    let (system, verity) = machine.slot_b();
-    assert_eq!(system[..update.system.len()], update.system[..]);
-    assert_eq!(verity[..update.verity.len()], update.verity[..]);
-    assert!(
-        machine
-            .path(&format!("efi/{}", disk::boot_manifest(NEWER)))
-            .is_file()
-    );
 }
 
 #[test]
@@ -791,6 +761,236 @@ fn a_uki_that_starts_another_system_than_the_manifest_names_is_refused() {
     assert!(
         none.to_string().contains("names the root hash none"),
         "{none}"
+    );
+}
+
+/// An administrator of a key of its own, named `name`, whom no manifest of
+/// the tests declares.
+fn stranger(name: &str) -> atomos_vault::administrator::Administrator {
+    atomos_vault::administrator::Administrator {
+        name: name.to_owned(),
+        key: PrivateKey::generate()
+            .expect("a key")
+            .public()
+            .expect("public"),
+        created: "2026-12-01".parse().expect("a day"),
+        expires: "2027-12-01".parse().expect("a day"),
+    }
+}
+
+/// A UKI of `osrel` -- none where it has no `.osrel` -- whose command line
+/// names `root_hash`, its command line first: the order of its sections is
+/// none of what it says.
+fn uki_saying(osrel: Option<&str>, cmdline: &str) -> Vec<u8> {
+    match osrel {
+        Some(osrel) => common::uki_of(&[
+            (".cmdline", cmdline.as_bytes()),
+            (".osrel", osrel.as_bytes()),
+        ]),
+        None => common::uki(cmdline),
+    }
+}
+
+/// The command line that names `root_hash`.
+fn rooted(root_hash: &[u8; 32]) -> String {
+    format!("roothash={}", hex::encode(root_hash))
+}
+
+/// Requirement: decision 0078 -- an update's UKI starts the system its
+/// manifest names: the root hash of its signed command line is the
+/// manifest's; another, or none, refuses it. Technique: a breaker each way,
+/// and the image as the build makes it. Oracle: decision 0078.
+#[test]
+fn a_uki_is_held_to_its_manifest_by_its_root_hash() {
+    let key = PrivateKey::generate().expect("a key");
+    let update = Update::of(NEWER, &key);
+    let manifest = &update.manifest;
+    let release = common::os_release(NEWER, &manifest.declared);
+    // Its root hash, its version and its declaration the manifest's: the
+    // image it is signed for, in whichever order its sections are.
+    written::starts_its_system(&update.uki, manifest).expect("its image");
+    written::starts_its_system(
+        &uki_saying(Some(&release), &rooted(&manifest.root_hash)),
+        manifest,
+    )
+    .expect("its image, its command line first");
+    // Another root hash, or none: refused before its `.osrel` is read.
+    for cmdline in [rooted(&[0x77; 32]), "quiet".to_owned()] {
+        let error = written::starts_its_system(&uki_saying(Some(&release), &cmdline), manifest)
+            .expect_err("another system");
+        assert!(
+            matches!(&error, Error::RootHash { named, .. } if *named == hex::encode(manifest.root_hash)),
+            "{cmdline}: {}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
+/// Requirement: decision 0078, amended 2026-12-23 -- an update's UKI is
+/// the version its manifest is signed for, as its signed `.osrel` says it;
+/// another version, one not written as a version is, or none refuses it.
+/// Technique: a breaker each way, and the version agreeing. Oracle:
+/// decision 0078 and `atomos_update::release`.
+#[test]
+fn a_uki_is_held_to_its_manifest_by_the_version_its_image_says() {
+    let key = PrivateKey::generate().expect("a key");
+    let update = Update::of(NEWER, &key);
+    let manifest = &update.manifest;
+    let declared = &manifest.declared;
+    let release = common::os_release(NEWER, declared);
+    let line = rooted(&manifest.root_hash);
+    written::starts_its_system(&uki_saying(Some(&release), &line), manifest).expect("its version");
+    // Another version, one not written as a version is, or none -- no
+    // `.osrel` at all, or one without `IMAGE_VERSION`.
+    for (osrel, said) in [
+        (Some(common::os_release(RUNNING, declared)), RUNNING),
+        (Some(release.replace(NEWER, "latest")), "none"),
+        (
+            Some(release.replace(&format!("IMAGE_VERSION={NEWER}\n"), "")),
+            "none",
+        ),
+        (None, "none"),
+    ] {
+        let error = written::starts_its_system(&uki_saying(osrel.as_deref(), &line), manifest)
+            .expect_err("another version");
+        assert!(
+            matches!(&error, Error::OtherVersion { said: version, named } if version == said && named == NEWER),
+            "{osrel:?}: {}",
+            atomos_error::said(&error)
+        );
+    }
+    let error = written::starts_its_system(
+        &uki_saying(Some(&common::os_release(RUNNING, declared)), &line),
+        manifest,
+    )
+    .expect_err("another version");
+    assert_eq!(
+        error.to_string(),
+        format!(
+            "the UKI's signed os-release says the version {RUNNING}, and the manifest is signed \
+             for {NEWER}: an image is the version it says, an image that says none is no \
+             version, and nothing is written (decision 0078)"
+        )
+    );
+}
+
+/// Requirement: decision 0097, amended 2026-12-23 -- an update's UKI
+/// carries in its signed `.osrel` the digest of what its image declares of
+/// whom its machine trusts and how it brakes, and its manifest declares the
+/// same, which the velocity brake counted: an image that declares more or
+/// other -- an administrator the manifest understates, another recovery
+/// key, other limits -- or carries no declaration refuses it. Technique: a
+/// breaker for each part of a declaration, and none. Oracle: decision 0097
+/// and `atomos_brake::declaration`.
+#[test]
+fn a_uki_is_held_to_its_manifest_by_what_its_image_declares() {
+    let key = PrivateKey::generate().expect("a key");
+    let update = Update::of(NEWER, &key);
+    let manifest = &update.manifest;
+    let declared = &manifest.declared;
+    let line = rooted(&manifest.root_hash);
+    let named = hex::encode(declared.declaration().digest());
+    written::starts_its_system(
+        &uki_saying(Some(&common::os_release(NEWER, declared)), &line),
+        manifest,
+    )
+    .expect("its declaration");
+    let mut more = declared.clone();
+    more.administrators.push(stranger("mallory"));
+    let recovered = atomos_update::manifest::Declared {
+        recovery: Some(
+            PrivateKey::generate()
+                .expect("a key")
+                .public()
+                .expect("public"),
+        ),
+        ..declared.clone()
+    };
+    let limited = atomos_update::manifest::Declared {
+        limits: atomos_brake::limits::Limits::default().with(
+            atomos_brake::class::Class::Deletions,
+            atomos_brake::limits::Scope::Actor,
+            atomos_brake::limits::Limit { hour: 1, day: 1 },
+        ),
+        ..declared.clone()
+    };
+    for carried in [&more, &recovered, &limited] {
+        let digest = hex::encode(carried.declaration().digest());
+        let error = written::starts_its_system(
+            &uki_saying(Some(&common::os_release(NEWER, carried)), &line),
+            manifest,
+        )
+        .expect_err("understated");
+        assert!(
+            matches!(&error, Error::Understated { said, named: by } if *said == digest && *by == named),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+    // No declaration at all.
+    let undeclared = common::os_release(NEWER, declared)
+        .lines()
+        .filter(|line| !line.starts_with(atomos_brake::declaration::FIELD))
+        .fold(String::new(), |text, line| text + line + "\n");
+    let error = written::starts_its_system(&uki_saying(Some(&undeclared), &line), manifest)
+        .expect_err("no declaration");
+    assert!(
+        matches!(&error, Error::Understated { said, .. } if said == "none"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        error.to_string().starts_with(
+            "the UKI's signed os-release carries the declaration none, and the manifest declares "
+        ),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+/// Requirement: decision 0097, amended 2026-12-23 -- a manifest that
+/// understates the image it brings, whose UKI carries an administrator the
+/// manifest does not declare and the velocity brake did not count, is
+/// refused before its UKI is put in place: nothing starts it, the slot is
+/// cleared, and the version is noted refused, never tried again. And so a
+/// UKI that says another version than its manifest. Technique: a breaker
+/// end to end through the writer. Oracle: decision 0097.
+#[test]
+fn a_manifest_that_understates_its_image_is_refused_and_never_tried_again() {
+    let understated = refused(Left::Cleared { noted: true }, |machine| {
+        let update = Update::of(NEWER, &machine.key);
+        let mut carried = update.manifest.declared.clone();
+        carried.administrators.push(stranger("mallory"));
+        let manifest = update.manifest.clone();
+        let mut understating = update.declaring(carried);
+        understating.manifest.declared = manifest.declared;
+        Handing::of(understating.served(&machine.key))
+    });
+    assert!(
+        matches!(understated, Error::Understated { .. }),
+        "{}",
+        atomos_error::said(&understated)
+    );
+    assert!(
+        atomos_error::said(&understated).contains("which the brake counted it by"),
+        "{}",
+        atomos_error::said(&understated)
+    );
+    let other = refused(Left::Cleared { noted: true }, |machine| {
+        let mut update = Update::of(NEWER, &machine.key);
+        update.uki = common::image_uki(
+            &update.manifest.root_hash,
+            "20261212T0000Z",
+            &update.manifest.declared,
+        );
+        update.manifest.uki.bytes = update.uki.len() as u64;
+        update.manifest.uki.sha256 = atomos_cryptography::digest::sha256(&update.uki);
+        Handing::of(update.served(&machine.key))
+    });
+    assert!(
+        matches!(&other, Error::OtherVersion { said, named } if said == "20261212T0000Z" && named == NEWER),
+        "{}",
+        atomos_error::said(&other)
     );
 }
 
@@ -999,9 +1199,7 @@ fn a_ranking_a_power_cut_stopped_is_finished_at_the_next_pass_and_nothing_asked_
         on_the_esp(&machine),
         [
             format!("atomos_{RUNNING}+1.efi"),
-            format!("atomos_{RUNNING}.manifest"),
             format!("atomos_{NEWER}+3-0.efi"),
-            format!("atomos_{NEWER}.manifest"),
         ]
     );
     // Only the manifests asked, twice: the slot is not written again.
@@ -1055,35 +1253,6 @@ fn a_uki_that_cannot_be_put_in_place_leaves_the_slot_cleared() {
     assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
     assert!(machine.path(&blocking).exists());
     assert!(!machine.path(&format!("efi/EFI/Linux/{NEWER}.new")).exists());
-}
-
-#[test]
-fn a_manifest_that_cannot_be_kept_leaves_the_slot_cleared_and_no_uki_in_place() {
-    // Where the new version's manifest goes, something the ESP will not
-    // write over: no UKI put in place that nothing would prove.
-    let machine = Machine::new(None);
-    let blocking = format!("efi/{}/kept", atomos_image::disk::boot_manifest(NEWER));
-    machine.write(&blocking, b"not to be written over");
-    let handing = Handing::of(Update::of(NEWER, &machine.key).served(&machine.key));
-    let error = written::written(&machine.updater(), &handing, common::pass(), SlotName::B)
-        .expect_err("refused");
-    assert!(
-        error.to_string().contains("keeping the manifest as"),
-        "{}",
-        atomos_error::said(&error)
-    );
-    let (system, verity) = machine.slot_b();
-    assert!(system.iter().chain(&verity).all(|byte| *byte == 0));
-    assert!(machine.path(&blocking).exists());
-    assert_eq!(
-        on_the_esp(&machine),
-        [
-            format!("atomos_{RUNNING}.efi"),
-            format!("atomos_{RUNNING}.manifest"),
-            format!("atomos_{NEWER}.manifest"),
-        ],
-        "nothing staged, nothing in place"
-    );
 }
 
 #[test]
@@ -1253,15 +1422,10 @@ fn a_version_written_and_passed_over_is_neither_written_nor_started_again() {
     );
     assert_eq!(machine.esp_hashed(), esp);
     assert!(machine.slot_b() == slot_b, "slot B changed");
-    // Marked good, and passed over since: the same. In small letters, as
-    // systemd-boot may name an entry, the version that runs the same too.
+    // Marked good, and passed over since: the same.
     let placed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}+3-0.efi"));
     let blessed = machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi"));
     moved(Name::path(&placed), Name::path(&blessed), Existing::Refused).expect("blessed");
-    machine.write(
-        "etc/os-release",
-        format!("IMAGE_VERSION={}\n", RUNNING.to_ascii_lowercase()),
-    );
     assert!(matches!(
         written::newest(&machine.updater(), &handing, common::pass()).expect("asked"),
         Newest::Passed { tried: true, .. }

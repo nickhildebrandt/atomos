@@ -1931,7 +1931,10 @@ const STATED: &str = ". /etc/os-release && printf 'NAME=%s ID=%s VERSION_ID=%s\\
 /// `name` and `description` reach the machine, and the system names itself
 /// atomos with the release of atomos that built it (M24.56): in
 /// `os-release`, which every tool reads, in `hostnamectl`, and above a
-/// console's login.
+/// console's login -- and `/etc/os-release` is the image's link to it, so
+/// that what every tool reads is what the signed image says, the version
+/// among it, which the build stamps there and nothing writes at start
+/// (decision 0078).
 fn derive_identity(config: &Config) -> Vec<Expectation> {
     let pretty = crate::os_release::pretty_name(crate::os_release::VERSION);
     let name = Origin::declared("name", config.name.defined.line());
@@ -1953,7 +1956,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
             },
         },
         // What the running machine says it is, read as a shell reads it:
-        // the file atomos-init wrote from the image's, with its version.
+        // the image's own file, through its link.
         Expectation {
             breaker: unnamed(),
             id: "identity:named".to_owned(),
@@ -2018,5 +2021,16 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
             },
         });
     }
+    out.push(Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "identity:os_release".to_owned(),
+        // The link, read back from the running machine.
+        level: Level::One,
+        origin: Origin::declared("name", config.name.defined.line()),
+        check: Check::SymlinkTargetEndsWith {
+            path: "/etc/os-release".to_owned(),
+            suffix: "usr/lib/os-release".to_owned(),
+        },
+    });
     out
 }

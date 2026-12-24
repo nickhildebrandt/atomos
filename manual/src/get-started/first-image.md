@@ -130,7 +130,7 @@ Validate ./first-image.atomos.yaml · 6 steps
 │ Name          first-image [..]
 │ Packages      0 [..]
 │ Users         0 [..]
-│ Expectations  198 [..]
+│ Expectations  199 [..]
 │ Build steps   20 [..]
 ├─ Decisions ─[..]
 ...
@@ -193,18 +193,13 @@ on.
 
 Build the machine's image:
 
-<!-- stage 3: a build fetches Debian's packages, takes minutes and asks for the passphrase at the terminal; stage 3 follows the page, types it and builds it -->
+<!-- stage 3: a build fetches Debian's packages and takes minutes; stage 3 follows the page and builds it -->
 ```console,ignore
 $ atomos build
 ...
 ```
 
-The build asks for your passphrase once, before anything takes minutes. The
-machine takes the versions you push, so it takes only a version your
-administrator key proves, and the build proves this one with it: the
-passphrase opens the key.
-
-Then it shows its route, every step it is going to take, and works through
+The build shows its route, every step it is going to take, and works through
 them one line each. The first build fetches Debian's packages
 into the build cache, so it takes several minutes. The next build of the same
 project reuses what it can. At the end, the summary names the files the build
@@ -212,10 +207,9 @@ wrote beside the project:
 
 | File | What it is |
 | --- | --- |
-| `first-image.efi` | The machine's boot image: its kernel and what starts its system, signed with the project's Secure Boot key. |
+| `first-image.efi` | The machine's boot image: its kernel and what starts its system, signed with the project's Secure Boot key, and the version it is -- the moment of the build's inputs -- inside that signature. |
 | `first-image.root.raw`, `first-image.root-verity.raw` | Its system, and the hashes the kernel verifies the system by as it reads it. |
 | `first-image.loader.efi` | The boot loader that starts the boot image from the machine's disk. |
-| `first-image.update-manifest` | The proof of the version, signed with your administrator key, which the machine starts a version by. |
 | `first-image.manifest.json` | The build record: every input of the build, every package with its version and checksum, and the time of the build. |
 | `first-image.cdx.json` | The bill of materials, in CycloneDX format, for scanners and audits. |
 

@@ -413,7 +413,7 @@ mod tests {
         }
 
         fn manifest(&self) -> &[u8] {
-            b"atomos-update 1\n"
+            b"atomos-update\n"
         }
 
         fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {
@@ -564,7 +564,7 @@ mod tests {
         let pushed = Pushed::over(writer, Timeout::Answer.duration());
         assert_eq!(
             bounded(&pushed, &Request::Manifest, 64).expect("the manifest"),
-            b"atomos-update 1\n"
+            b"atomos-update\n"
         );
         for part in [Part::System, Part::Verity] {
             let mut read = Vec::new();
@@ -755,7 +755,7 @@ mod tests {
             refused
         );
         let (manifest, system) = writing.join().expect("written");
-        assert_eq!(manifest, b"atomos-update 1\n");
+        assert_eq!(manifest, b"atomos-update\n");
         assert_eq!(system, Part::System.word().as_bytes());
     }
 

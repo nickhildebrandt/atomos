@@ -860,7 +860,6 @@ mod tests {
             held: written.verity,
             version: "20261214T0900Z",
             loader: b"MZ, systemd-boot",
-            proof: None,
         }
     }
 

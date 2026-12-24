@@ -15,9 +15,7 @@ an installed machine's disks by `atomos install`, the project's medium by
 Every disk of a machine is one layout (`atomos_engine::disks`,
 `atomos_image::disk`): the [partition table](gpt.md), the [ESP](fat.md) of
 1 GiB with systemd-boot at the fallback path and the UKI under its version,
-`EFI/Linux/atomos_<version>.efi` -- and, for a machine that takes updates,
-beside it the manifest that proves its version,
-`EFI/Linux/atomos_<version>.manifest` -- the system's two slots, each
+`EFI/Linux/atomos_<version>.efi` -- the system's two slots, each
 partition named for where it lies and never renamed: system A, `atomos-a`,
 holding the system image, verity A, `atomos-a-verity`, its hash tree and
 parity, and system B and verity B, `atomos-b` and `atomos-b-verity`, empty
@@ -27,18 +25,15 @@ until the first update writes them
 `atomos_image::disk::SLOT_NAMES`)
 -- and a partition for each pool's member, empty and marked by its GUID,
 which the machine creates the pool on at its first start (Q-370). The
-version is the build's moment, UTC to the minute, in its record (Q-325); it
-is in the UKI's name on the ESP, never in the bytes of the UKI or the system --
-a machine that takes updates holds the name to the manifest an
-administrator signed for it
-([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one)).
-The build signs it, with the administrator key of the person who builds,
-once the UKI is signed, and writes it beside the images as
-`<name>.update-manifest`, which the installer lays onto every disk it
-writes -- a proof of the version, signed as one (`atomos-proof 1`), never
-taken as an update. The disk is described as the few pieces of it that hold
-anything, so no writer ever holds its zeroes in memory, and no file stores
-them.
+version is the moment of the build's locked inputs, UTC to the minute, in
+its record (Q-325); it is in the UKI's name on the ESP, and inside the
+image: `IMAGE_VERSION` in the system's `/usr/lib/os-release` and the UKI's
+signed `.osrel`, which is where a machine reads the version it runs
+([decision 0078](../decisions/0078-the-tpm-anchored-minimum-version.md)).
+Nothing but the build's own files is laid on a disk: no manifest lies
+beside the UKI, and the installer signs nothing. The disk is described as
+the few pieces of it that hold anything, so no writer ever holds its zeroes
+in memory, and no file stores them.
 
 ## A virtual machine's disk
 
@@ -132,12 +127,11 @@ The descriptor names the raw file by its name, so its bytes follow that name.
 **Builds are reproducible; a disk is a delivery** (Q-543: "Installations
 need no reproducibility; builds keep it"). A disk's hash is in no record:
 a disk is a delivery of a build, not a second product of it. The build's
-files are the same whoever builds (§13): Ed25519 signs deterministically, so
-the proof of a machine that takes updates is the same again for the same
-signer on the same day -- the manifest expires the day it is signed -- and
-the UKI and the system are the same bytes. The same build written with the
-same command line -- the sectors and the file's name -- is the same file,
-and the same descriptor, byte for byte, for a machine without pools; with pools, the
+files are the same whoever builds (§13): the version is the moment of the
+inputs, not of the build, so the UKI and the system are the same bytes, the
+version in them among them. The same build written with the same command
+line -- the sectors and the file's name -- is the same file, and the same
+descriptor, byte for byte, for a machine without pools; with pools, the
 disks differ in their members' GUIDs alone, sixteen bytes a member and the
 checksums of the tables that hold them.
 
@@ -152,7 +146,7 @@ installation.
 
 | Partition | Type | Size | Holds |
 | --- | --- | --- | --- |
-| ESP | EFI System, FAT32 | 1 GiB, larger where the UKIs need it | systemd-boot at the fallback path; `loader/loader.conf` (`timeout 10`, the project's first machine the default); `loader/entries/<machine>.conf`, one a machine, titled by it and sorted in the project's order (`sort-key atomos-001` onwards); `EFI/atomos/<machine>/atomos_<version>.efi` and, for a machine that takes updates, its `.manifest` |
+| ESP | EFI System, FAT32 | 1 GiB, larger where the UKIs need it | systemd-boot at the fallback path; `loader/loader.conf` (`timeout 10`, the project's first machine the default); `loader/entries/<machine>.conf`, one a machine, titled by it and sorted in the project's order (`sort-key atomos-001` onwards); `EFI/atomos/<machine>/atomos_<version>.efi` |
 | `medium-1` | Root (x86-64) | the first machine's system image, to the mebibyte | its system |
 | `medium-1-verity` | Root verity (x86-64) | its verity partition, to the mebibyte | its hash tree and parity |
 | `medium-2`, ... | | | each further machine's, in the project's order |
