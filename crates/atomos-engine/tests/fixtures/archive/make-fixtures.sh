@@ -124,7 +124,11 @@ kernel=6.12.0-atomos-amd64
 mkdir -p "$tree/boot" "$tree/usr/lib/systemd/boot/efi" "$tree/usr/bin" \
     "$tree/usr/lib/firmware/intel-ucode" "$tree/usr/lib/firmware/amd-ucode"
 printf 'a kernel' > "$tree/boot/vmlinuz-$kernel"
-printf 'CONFIG_BLK_DEV_LOOP=y\nCONFIG_SQUASHFS=y\nCONFIG_OVERLAY_FS=y\nCONFIG_SQUASHFS_ZSTD=y\n' \
+# Its settings: every module below built in, as modules.builtin says, and
+# what the build asks of the configuration itself -- squashfs's zstd and
+# dm-verity's parity (atomos_engine::deliver's BUILT_IN).
+printf 'CONFIG_%s=y\n' SQUASHFS SQUASHFS_ZSTD OVERLAY_FS BLK_DEV_DM DM_BUFIO REED_SOLOMON \
+    DM_VERITY DM_VERITY_FEC CRYPTO_USER_API CRYPTO_USER_API_HASH EFIVAR_FS \
     > "$tree/boot/config-$kernel"
 # The files depmod writes for it, as a kernel's package carries them: a
 # kernel with every module atomos-init loads built in -- the system's file

@@ -875,8 +875,8 @@ said; under Secure Boot, a hostile line handed to the UKI is dropped
 The rest is proven by booting it. A QEMU acceptance test takes `atomos-init`
 the way it ships — a release build, linked against Debian's C library, built by
 the `effect` stage before the test runs — puts it in an initramfs with its
-loader and libraries and a
-squashfs that has a real `/sbin/init` in it, and boots the result, signed
+loader and libraries, lays a squashfs that has a real `/sbin/init` in it into
+slot A of a disk with its verity partition, and boots the result, signed
 with a key of the run's own, under OVMF enforcing Secure Boot with that key
 enrolled, and with a TPM.
 It then asks the guest: is the handover process PID 1, is the root the one from
@@ -899,10 +899,11 @@ find.
 The tests above boot `atomos-init` with a root filesystem built for the
 occasion. There is a second acceptance test that boots an image this tool
 built from `examples/office/gw01.atomos.yaml` — packages, firewall,
-accounts, SSH, a service and all — and asks the only question an operator has: does the
-file start a computer. It reaches a login prompt in under three seconds of
-guest time, and then [`atomos-testd`](testd.md) answers the claims the
-configuration produced, on the machine, one by one.
+accounts, SSH, a service and all — and asks the only question an operator
+has: do its UKI and its system in a slot start a computer. It reaches a
+login prompt in under three seconds of guest time, and then
+[`atomos-testd`](testd.md) answers the claims the configuration produced, on
+the machine, one by one.
 
 What is not true yet is a list in that test with a reason beside each line,
 rather than a number that is allowed to be non-zero: the gateway is built

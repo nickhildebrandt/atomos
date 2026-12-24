@@ -2,9 +2,10 @@
 
 //! Pools and the datasets mounted from them.
 //!
-//! ZFS only ([decision 0054]), and no swap. The root filesystem is a RAM
-//! overlay from the UKI and is not described here at all: this block is about
-//! the data that has to survive an image being replaced. What a pool holds is
+//! ZFS only ([decision 0054]), and no swap. The root filesystem is the
+//! system's read-only image in its slot, with a writable layer in memory over
+//! it, and is not described here at all: this block is about the data that
+//! has to survive an image being replaced. What a pool holds is
 //! a dataset, `datasets` in the configuration, mounted where atomos mounts
 //! it (`mountpoint=legacy`).
 //!
@@ -901,7 +902,8 @@ fn default_mirrored() -> Spanned<bool> {
 }
 
 /// Paths the image owns, with everything inside them. The root filesystem is
-/// a read-only squashfs in RAM, and mounting data over any of these hides the
+/// the system's read-only squashfs in its slot, read through dm-verity
+/// (decision 0061), and mounting data over any of these hides the
 /// system that is running -- dpkg's database among it, which every package's
 /// record and every claim about one is read from. And the places atomos
 /// mounts datasets of its own, the journal's (Q-136), the runtime vault's (Q-128) and each place the services keep

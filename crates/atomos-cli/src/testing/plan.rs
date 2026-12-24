@@ -892,4 +892,56 @@ mod tests {
         assert_eq!(memory(0, plane + 1).get(), 16_385);
         assert_eq!(memory(u64::MAX, plane).get(), (1 << 44) - 1);
     }
+
+    #[test]
+    fn the_help_of_memory_says_the_rule_the_memory_a_test_boots_in_follows() {
+        // Requirement: `atomos test --memory` says the default it takes
+        // without it (Q-289; decision 0061 part 2 removed the rule of
+        // measurement 0089). Technique: boundary values of the UKI's size
+        // where the memory steps -- its copies one byte below and one byte
+        // above a step -- around a step itself, and the sizes measured.
+        // Oracle: the help as a person
+        // reads it -- its three numbers, the copies of the UKI, the MiB to
+        // run in and the step -- computed by hand.
+        use clap::CommandFactory as _;
+
+        let grammar = crate::command_line::arguments::Cli::command();
+        let help = grammar
+            .find_subcommand("test")
+            .and_then(|test| {
+                test.get_arguments()
+                    .find(|argument| argument.get_long() == Some("memory"))
+            })
+            .and_then(clap::Arg::get_help)
+            .map(ToString::to_string)
+            .expect("`atomos test --memory` has its help");
+        let numbers: Vec<u64> = help
+            .split(|character: char| !character.is_ascii_digit())
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        let [copies, to_run_in, step] = numbers[..] else {
+            panic!("three numbers in {help:?}");
+        };
+        let said = |uki: u64| {
+            (copies * uki + (to_run_in << 20))
+                .div_ceil(step << 20)
+                .saturating_mul(step)
+        };
+        let step_bytes = step << 20;
+        let edge = step_bytes / copies;
+        assert_eq!(said(edge + 1), said(edge) + step, "the edge of a step");
+        for uki in [
+            0,
+            1,
+            edge,
+            edge + 1,
+            step_bytes - 1,
+            step_bytes,
+            step_bytes + 1,
+            40_100_000,
+            150_000_000,
+        ] {
+            assert_eq!(memory(uki, 0).get(), said(uki), "a UKI of {uki} B: {help}");
+        }
+    }
 }

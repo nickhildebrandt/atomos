@@ -1249,9 +1249,9 @@ pub struct TestArguments {
     /// where none is named.
     pub file: Option<PathBuf>,
 
-    /// The image's memory, in mebibytes. Defaults to 3.5 GiB and twice its
-    /// UKI's size.
-    #[arg(long)]
+    /// The image's memory, in mebibytes; its help, with the default it
+    /// takes without it, is `memory_help`'s.
+    #[arg(long, help = memory_help())]
     pub memory: Option<NonZeroU64>,
 
     /// Where the prober is built and kept, with every other build's
@@ -1375,6 +1375,21 @@ pub struct ScanArguments {
     /// no cap (Q-213).
     #[arg(long, value_parser = a_cache_size)]
     pub cache_size: Option<u64>,
+}
+
+/// What `atomos test --memory` says of itself: the image's memory, and the
+/// default it takes without it, said out of the constants that default is
+/// computed from ([`atomos_config::requirements::memory`]), so that the help
+/// and the memory a test boots in cannot part.
+fn memory_help() -> String {
+    use atomos_config::requirements::{BOOT_IMAGE_COPIES, MEMORY_STEP, TO_RUN_IN};
+    format!(
+        "The image's memory, in mebibytes. Defaults to what its system boots and runs in: \
+         {BOOT_IMAGE_COPIES} times its UKI's size and {} MiB, rounded up to a multiple of {} MiB, \
+         or the memory its version holds the machine to, where that is more",
+        TO_RUN_IN >> 20,
+        MEMORY_STEP >> 20
+    )
 }
 
 /// A size `--cache-size` or `ATOMOS_CACHE_SIZE` gives, in bytes, as a

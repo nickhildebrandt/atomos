@@ -71,8 +71,9 @@ section. A disk a machine runs from holds:
 - System slot A, with the system and its verity partition, as the build
   wrote them and as the unified kernel image's command line names them.
 - System slot B, empty, for the first update.
-- A partition for each pool member, empty. The machine creates its pool on
-  these partitions at its first start.
+- A partition for each pool member, empty. atomos Setup creates its pool on
+  these partitions when it installs the machine; the installer that writes
+  the disks never does.
 
 [Updates and boot assessment](updates-and-boot-assessment.md) explains the
 two slots, and [Image-based and stateless](image-based-and-stateless.md)
@@ -324,8 +325,8 @@ out in.
 
 The disk is as large as the image requires a boot disk to be, in whole
 mebibytes, and the file holds only what is written. It has the layout of
-every disk of atomos, its pool members' partitions empty, for the machine to
-create its pools on at its first start. It is read back through the file:
+every disk of atomos, its pool members' partitions empty, for atomos Setup
+to create its pools on when it installs the machine. It is read back through the file:
 the unified kernel image on its EFI System Partition is the build's,
 systemd-boot starts it, and the list of members is the one drawn for it,
 each member a partition of its table. The descriptor is read back too.

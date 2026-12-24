@@ -11,14 +11,14 @@ Architectures: amd64
 Components: main rescue
 Description: a Debian archive of a test of its own
 SHA256:
- 8feacbdd596663705cd6cdd4a1d04fd41f290b840c13b058954e478003ec85fe             2109 main/binary-amd64/Packages
- 33745b0d1d3543ab03fff7c54e7f28a556d2cabaadbe43374be59b7d548a3d0d              748 main/binary-amd64/Packages.xz
+ c3765b13349334b4f5efe63855c0804f28a1d2deb9af197f89abf182a5ced454             2109 main/binary-amd64/Packages
+ 6d24ee03632d99ffb54ebfb8c38a87ba8f6e313e41810039549a62fb52509c36              760 main/binary-amd64/Packages.xz
  a625d69f5d906a1e126742d0961a230095c0df079090c54ed67565340a41cb99              398 rescue/binary-amd64/Packages
  8aee69e1d4ac611729f8804cbb4feb0415f12dd553fd73bee685e3cd66709b3d              368 rescue/binary-amd64/Packages.xz
 -----BEGIN PGP SIGNATURE-----
 
-iHUEARYIAB0WIQSMbD1oeXOOIB61XA1S0cJL+VgzZQUCar2igAAKCRBS0cJL+Vgz
-ZfxdAP430SXoFb/GebTHDLexHyD91Ha+31PVgLH+2nkZ8U/jwQD/fa4C9z6rD31H
-f6fol5mS00rnNQ/vEBOdZM1ONsLxHwI=
-=mt0a
+iHUEARYIAB0WIQR121KMrFfv4Y4+yr/Lbq+plFJsLgUCar2igAAKCRDLbq+plFJs
+LkOLAQCZAHrpzhjdJyic6ONxM4UFC0Z5GxWJYlF0J3FOo6qtrwD/dVYg/2WartxQ
+7p4O61x7KgU6eEHhJkASt97rIwXCQAE=
+=9nGH
 -----END PGP SIGNATURE-----
