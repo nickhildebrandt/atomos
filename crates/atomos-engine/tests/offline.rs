@@ -34,7 +34,7 @@ use atomos_modulekit::rootfs::{Content, Entry};
 use atomos_modulekit::sources::Sources;
 use atomos_testkit::served::Served;
 
-use common::modules::Writes;
+use common::modules::{AddsAnAccount, Writes};
 use common::offline::{GREETING, INSTALLING, Installs, LAYING, RESCUE, ROOT, Seen, fixtures};
 
 /// What this binary answers to when it is the inside rather than the test.
@@ -104,6 +104,10 @@ const TESTS: &[(&str, Test)] = &[
     (
         "an acknowledgement nothing answers holds the build before anything is packed",
         acknowledged_in_vain,
+    ),
+    (
+        "an account nobody declared refuses the build before anything is packed",
+        undeclared_account,
     ),
     (
         "a package the archive does not have is refused before anything is installed",
@@ -227,6 +231,9 @@ struct Building {
     /// The directory in the test's, and the record in it, the build writes
     /// its files to: `gw`.
     named: &'static str,
+    /// A line a step of the test's adds to the image's `/etc/passwd` after
+    /// the packages are in, or none.
+    account: Option<&'static str>,
 }
 
 impl Building {
@@ -246,6 +253,7 @@ impl Building {
             seen: Seen::default(),
             version: None,
             named: "gw",
+            account: None,
         }
     }
 }
@@ -315,6 +323,16 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
             names,
             reference: asked.reference,
             seen: asked.seen,
+        }));
+    }
+    if let Some(line) = asked.account {
+        modules.push(Box::new(AddsAnAccount {
+            line,
+            after: if asked.names.is_some() {
+                &["installs"]
+            } else {
+                &[]
+            },
         }));
     }
     modules.push(Box::new(Writes {
@@ -998,6 +1016,51 @@ fn acknowledged_in_vain(work: &Path) {
     assert!(
         said.starts_with("gw.atomos.yaml: ") && said.contains("nothing raises it"),
         "{said}"
+    );
+    // Before the image is packed: its compression never began.
+    let packing = outcome
+        .stages
+        .iter()
+        .position(|name| name.starts_with("Compress root filesystem"))
+        .unwrap_or_else(|| panic!("a stage that packs: {:?}", outcome.stages));
+    assert!(
+        outcome.watched.iter().all(|(stage, _)| *stage != packing),
+        "{:?}",
+        outcome.watched
+    );
+}
+
+fn undeclared_account(work: &Path) {
+    // Roadmap M15.108: the build holds the finished tree's accounts to what
+    // its composition derives, in the audit's stage -- an account a step
+    // made that nothing declares stops it there.
+    let served = Served::start(&fixtures());
+    let (cache, lock) = empty_cache(work);
+    let outcome = a_whole_build(
+        work,
+        &cache,
+        Building {
+            account: Some("mallory:x:1500:1500::/nonexistent:/usr/sbin/nologin\n"),
+            ..Building::of(served.root(), lock)
+        },
+    );
+    let Err(error) = outcome.built else {
+        panic!("a build went on with an account nobody declared");
+    };
+    let build::Error::Undeclared(undeclared) = &error else {
+        panic!("{}", atomos_error::said(&error));
+    };
+    let atomos_engine::derived::Undeclared::Differs { differences } = undeclared else {
+        panic!("{}", atomos_error::said(&error));
+    };
+    assert_eq!(
+        *differences,
+        [atomos_engine::derived::Difference::Undeclared {
+            kind: "account",
+            name: "mallory".to_owned(),
+        }],
+        "{}",
+        atomos_error::said(&error)
     );
     // Before the image is packed: its compression never began.
     let packing = outcome

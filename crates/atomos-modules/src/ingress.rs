@@ -301,7 +301,10 @@ impl Ingress {
             let laid = build.image.write(path, VLAN_OFFLOAD_TEXT.as_bytes(), 0o644);
             laid.map_err(|error| Error::tree(ID, "the VLAN offload's drop-in", error))?;
         }
-        let ids = account::install(build.image, &Account::service(ACCOUNT))?;
+        let ids = account::install(
+            build.image,
+            &Account::service(&atomos_config::accounts::INGRESS),
+        )?;
         systemd::bpf(
             build.image,
             ID,
