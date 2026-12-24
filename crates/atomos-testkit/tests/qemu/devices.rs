@@ -173,7 +173,7 @@ pub(super) fn placed(described: &machine::Machine) -> BTreeMap<u8, (u16, u16)> {
         match place {
             machine::Place::Virtio(slot) => placed.insert(*slot, (VIRTIO, 0x1001)),
             machine::Place::Nvme(slot) => placed.insert(*slot, (0x1b36, 0x0010)),
-            machine::Place::Sata(_) => None,
+            machine::Place::Sata(_) | machine::Place::Usb => None,
         };
     }
     placed.extend(slots.cards.iter().map(|slot| (*slot, (VIRTIO, 0x1000))));

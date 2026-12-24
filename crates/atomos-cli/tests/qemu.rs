@@ -158,6 +158,11 @@ mod host_key;
 // test stands for, booted by itself and by `atomos test` (Q-157).
 #[path = "qemu/atomos_test.rs"]
 mod atomos_test;
+// New hardware at a locked desktop: a keyboard and sticks plugged in
+// before power-on, while locked and once unlocked, the admission service's
+// confinement broken from inside its unit, and its end (decision 0310).
+#[path = "qemu/admitted.rs"]
+mod admitted;
 
 use std::path::Path;
 

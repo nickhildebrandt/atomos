@@ -230,6 +230,24 @@ pub enum Error {
         /// The slot.
         slot: u8,
     },
+    /// A USB disk bound to a slot, which is on a port of the USB
+    /// controller's.
+    #[error(
+        "disk {disk} is bound to slot {slot:#04x}, and a USB disk is on a port of the machine's \
+         USB controller, in no slot"
+    )]
+    PortedSlotted {
+        /// The disk, by its place among the machine's.
+        disk: usize,
+        /// The slot.
+        slot: u8,
+    },
+    /// A USB disk on a machine without a USB controller.
+    #[error("disk {disk} is on USB, and the machine has no USB controller to plug it into")]
+    Uncontrolled {
+        /// The disk, by its place among the machine's.
+        disk: usize,
+    },
     /// No slot is left for a device.
     #[error("every slot of the first bus is taken, and {device} needs one")]
     Full {
@@ -394,6 +412,9 @@ pub struct Machine {
     pub display: Display,
     /// Its sound card.
     pub sound: Sound,
+    /// Its USB controller, which devices are plugged into over QMP
+    /// (`crate::monitor::plug`).
+    pub usb: Usb,
     /// Where its programs keep their coverage counters, where it is
     /// measured.
     pub measurement: Option<Measurement>,
@@ -656,6 +677,10 @@ pub enum Bus {
     /// An `NVMe` controller of its own with the file as its namespace,
     /// which answers for its health as `NVMe` does.
     Nvme,
+    /// USB mass storage (`usb-storage`) on a port of the machine's xHCI
+    /// controller ([`Usb::Xhci`]), which the firmware starts from as it
+    /// starts the test laptop from its USB SSD (decision 0102).
+    Usb,
 }
 
 /// Whether what a machine writes to a disk is kept.
@@ -915,6 +940,18 @@ pub enum Sound {
     Hda,
 }
 
+/// A machine's USB controller.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Usb {
+    /// None.
+    None,
+    /// An xHCI controller, as every PC since 2012 has, called `usb` (its
+    /// bus `usb.0`): USB 3 and 2 alike, each device on a port of its own,
+    /// plugged and unplugged while the machine runs. The test world of new
+    /// hardware at a locked machine (decision 0310).
+    Xhci,
+}
+
 impl Machine {
     /// Its virtio-serial port called `name`, where it has one.
     #[must_use]
@@ -948,7 +985,8 @@ mod tests {
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
         Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
         LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
-        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT, Written, bench_table,
+        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT, Usb, Written,
+        bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -1007,6 +1045,7 @@ mod tests {
             display: Display::None,
             sound: Sound::None,
             measurement: None,
+            usb: Usb::None,
         }
     }
 
@@ -1086,6 +1125,7 @@ mod tests {
                 display: None,
                 sound: None,
                 measurement: None,
+                usb: None,
             }
         );
     }
@@ -1796,6 +1836,108 @@ mod tests {
             Some(PathBuf::from("/run/m/m,1/asked.sock"))
         );
         assert_eq!(machine.port("org.atomos.none"), None);
+    }
+
+    /// Verifies: decision 0310 (the QEMU world: a USB controller in atomos-qemu). Technique:
+    /// partition -- a machine with the controller beside a sound card, one without, and one with
+    /// no slot left. Oracle: QEMU's `qemu-xhci` device, its bus named after its `id`; the slots
+    /// as the module places them, from the last down.
+    #[test]
+    fn a_usb_controller_takes_the_next_slot_down_and_is_called_usb() {
+        let machine = Machine {
+            sound: Sound::Hda,
+            usb: Usb::Xhci,
+            ..bare()
+        };
+        let slots = machine.slots().expect("placed");
+        assert_eq!(
+            (slots.sound, slots.usb),
+            (Some(LAST_SLOT), Some(LAST_SLOT - 1))
+        );
+        assert!(
+            told(&machine).ends_with(&format!(
+                "-device qemu-xhci,id=usb,addr={:#04x}",
+                LAST_SLOT - 1
+            )),
+            "{}",
+            told(&machine)
+        );
+        assert_eq!(bare().slots().expect("placed").usb, None);
+        let full = Machine {
+            cards: (0..=LAST_SLOT - FIRST_SLOT)
+                .map(|index| card(&format!("52:54:00:00:00:{index:02x}"), None))
+                .collect(),
+            usb: Usb::Xhci,
+            ..bare()
+        };
+        assert_eq!(
+            full.arguments(),
+            Err(Error::Full {
+                device: Device::Usb
+            })
+        );
+        assert_eq!(Device::Usb.to_string(), "its USB controller");
+    }
+
+    /// Verifies: decision 0310 (PID 1 and a machine that starts from USB, in the QEMU world).
+    /// Technique: partition -- a USB disk on a machine with the controller, before a virtio one;
+    /// one bound to a slot; one on a machine without a controller. Oracle: QEMU's `usb-storage`,
+    /// plugged into the bus `usb.0` its controller makes, which must come before it.
+    #[test]
+    fn a_usb_disk_is_plugged_into_the_usb_controller_after_it_and_takes_no_slot() {
+        let machine = Machine {
+            disks: vec![
+                Disk {
+                    boot_order: Some(0),
+                    ..disk("/run/m/system.raw", Bus::Usb)
+                },
+                disk("/run/m/data.raw", Bus::Virtio),
+            ],
+            usb: Usb::Xhci,
+            ..bare()
+        };
+        let slots = machine.slots().expect("placed");
+        assert_eq!(slots.disks, [Place::Usb, Place::Virtio(FIRST_SLOT)]);
+        let said = told(&machine);
+        let controller = said
+            .find("-device qemu-xhci,id=usb")
+            .expect("the controller");
+        let plugged = said
+            .find("-device usb-storage,drive=disk0,bus=usb.0,bootindex=0")
+            .expect("the USB disk");
+        assert!(controller < plugged, "{said}");
+        assert!(
+            said.contains(&format!(
+                "-device virtio-blk-pci,drive=disk1,addr={FIRST_SLOT:#04x}"
+            )),
+            "{said}"
+        );
+        let slotted = Machine {
+            disks: vec![Disk {
+                slot: Some(FIRST_SLOT),
+                ..disk("/run/m/system.raw", Bus::Usb)
+            }],
+            usb: Usb::Xhci,
+            ..bare()
+        };
+        let refused = slotted.arguments().expect_err("refused");
+        assert_eq!(
+            refused,
+            Error::PortedSlotted {
+                disk: 0,
+                slot: FIRST_SLOT
+            }
+        );
+        let said = atomos_error::said(&refused);
+        assert!(said.contains("a USB disk is on a port"), "{said}");
+        let uncontrolled = Machine {
+            disks: vec![disk("/run/m/system.raw", Bus::Usb)],
+            ..bare()
+        };
+        assert_eq!(
+            uncontrolled.arguments(),
+            Err(Error::Uncontrolled { disk: 0 })
+        );
     }
 
     #[test]
@@ -2526,12 +2668,12 @@ mod tests {
                 prop_assert!(matches!(
                     (disk.bus, place),
                     (Bus::Virtio, Place::Virtio(_)) | (Bus::Nvme, Place::Nvme(_))
-                        | (Bus::Sata, Place::Sata(_))
+                        | (Bus::Sata, Place::Sata(_)) | (Bus::Usb, Place::Usb)
                 ));
             }
             let mut ports: Vec<u8> = slots.disks.iter().filter_map(|place| match place {
                 Place::Sata(port) => Some(*port),
-                Place::Virtio(_) | Place::Nvme(_) => None,
+                Place::Virtio(_) | Place::Nvme(_) | Place::Usb => None,
             }).collect();
             let sata = ports.len();
             ports.dedup();

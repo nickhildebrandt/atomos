@@ -341,6 +341,9 @@ impl Boot<'_> {
                 // The long run's: on the virtual clock, its periods short
                 // (Q-266).
                 short: qemu::Clock::under_test() == qemu::Clock::Virtual,
+                // The kernel holds new USB devices where its image's line
+                // says so, never by `atomos test`'s fitting (decision 0310).
+                usb: atomos_engine::deliver::Usb::AsShipped,
                 aired: &aired,
                 // Where the TPM opens the vault, the test stands in for atomos
                 // Setup, which stages it sealed (decision 0258).

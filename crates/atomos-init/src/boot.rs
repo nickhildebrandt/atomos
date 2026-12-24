@@ -403,6 +403,52 @@ pub fn asks_for_setup(cmdline: &str) -> bool {
         == Some((SETUP_PARAMETER.0, Some(SETUP_PARAMETER.1)))
 }
 
+/// The parameters the kernel's line `cmdline` gives the module in `file`
+/// (its path in `modules.dep`), as `modprobe` hands them to the kernel when
+/// it loads one: the kernel applies its line to the modules built into it
+/// alone, and one loaded later learns of its parameters from the loader
+/// only -- `usbcore.authorized_default=0`, which holds every new USB device
+/// (decision 0310), held nothing while `usbcore` was a module loaded
+/// without it. Each `<module>.<option>[=<value>]` of the line before a
+/// bare `--` (the rest is the init's), the module named as `modprobe`
+/// names it, with `-` and `_` as one, written `<option>[=<value>]`,
+/// spaced, a value with a byte the kernel splits at quoted as the kernel
+/// reads it back. A value with a quote of its own is left out: no writing
+/// of it reaches the module as one value. Empty, for a line with a NUL in
+/// it.
+#[must_use]
+pub fn module_parameters(cmdline: &str, file: &str) -> std::ffi::CString {
+    let named = |name: &str| name.replace('-', "_");
+    let module = named(
+        file.rsplit('/')
+            .next()
+            .and_then(|name| name.split('.').next())
+            .unwrap_or_default(),
+    );
+    let given: Vec<String> = parameters(cmdline)
+        .take_while(|parameter| *parameter != ("--", None))
+        .filter_map(|(name, value)| {
+            let (owner, option) = name.split_once('.')?;
+            if named(owner) != module || option.is_empty() {
+                return None;
+            }
+            match value {
+                None => Some(option.to_owned()),
+                Some(value) if value.contains('"') => None,
+                Some(value) if value.bytes().any(splits) => Some(format!("{option}=\"{value}\"")),
+                Some(value) => Some(format!("{option}={value}")),
+            }
+        })
+        .collect();
+    std::ffi::CString::new(given.join(" ")).unwrap_or_default()
+}
+
+/// Whether the kernel splits its parameters at `byte`, outside quotes: its
+/// `isspace`, as [`parameters`] reads the line by it.
+fn splits(byte: u8) -> bool {
+    byte.is_ascii_whitespace() || byte == 0x0b
+}
+
 /// `80%`, or a byte count with an optional `K`, `M` or `G`.
 fn parse_size(value: &str) -> Result<UpperSize, Error> {
     let refuse = |why| {
@@ -506,6 +552,59 @@ mod tests {
         DEFAULT_UPPER_SHARE, Departure, Error, Options, SETUP_PARAMETER, UpperSize, asks_for_setup,
         read,
     };
+
+    /// Verifies: REQ-PERIPHERAL-21, decision 0310 ("the switch"). Technique:
+    /// equivalence partitioning of the line's words. Oracle: kmod's reading
+    /// of the kernel's line (`modprobe`'s module options from `/proc/cmdline`).
+    #[test]
+    fn a_module_is_given_the_parameters_the_kernel_s_line_names_for_it_alone() {
+        let given = |cmdline: &str, file: &str| {
+            super::module_parameters(cmdline, file)
+                .into_string()
+                .expect("text")
+        };
+        let usbcore = "kernel/drivers/usb/core/usbcore.ko.xz";
+        let line = "quiet usbcore.authorized_default=0 usbhid.mousepoll=4 usbcore.autosuspend \
+                    usbcore=1 usbcore.=2 lockdown=integrity";
+        assert_eq!(given(line, usbcore), "authorized_default=0 autosuspend");
+        assert_eq!(
+            given(line, "kernel/drivers/hid/usbhid/usbhid.ko"),
+            "mousepoll=4"
+        );
+        assert_eq!(given(line, "kernel/drivers/usb/storage/uas.ko.zst"), "");
+        // modprobe names a module with `-` and `_` as one.
+        assert_eq!(
+            given(
+                "snd-hda-intel.power_save=0",
+                "kernel/sound/snd_hda_intel.ko"
+            ),
+            "power_save=0"
+        );
+        assert_eq!(
+            given("snd_hda_intel.model=auto", "snd-hda-intel.ko.xz"),
+            "model=auto"
+        );
+        // A value with a space keeps its quotes; what follows a bare `--`
+        // is the init's.
+        assert_eq!(
+            given(
+                "usbcore.quirks=\"a b\" -- usbcore.authorized_default=1",
+                usbcore
+            ),
+            "quirks=\"a b\""
+        );
+        // A value with a tab is quoted too, the kernel splitting at it as
+        // at a space; one with a quote of its own is left out.
+        assert_eq!(
+            given(
+                "usbcore.quirks=\"a\tb\" usbcore.y=1 usbcore.x=\"a\"b\"",
+                usbcore
+            ),
+            "quirks=\"a\tb\" y=1"
+        );
+        // A NUL in the line gives nothing at all.
+        assert_eq!(given("usbcore.authorized_default=0\0", usbcore), "");
+    }
 
     #[test]
     fn it_runs_as_a_program_by_its_word_or_as_any_process_but_the_first() {

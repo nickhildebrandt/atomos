@@ -43,7 +43,7 @@ use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
     self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start, TESTD_PORT,
+    Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start, TESTD_PORT, Usb,
     Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
@@ -514,6 +514,7 @@ impl Machine<'_> {
             .collect(),
             display: self.display,
             measurement: None,
+            usb: Usb::None,
             sound: Sound::None,
         }
     }
@@ -1098,7 +1099,7 @@ mod tests {
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
-        Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
+        Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Usb, Written,
         mebibytes,
     };
     use atomos_qemu::tpm::Tpm;
@@ -1345,6 +1346,7 @@ mod tests {
                 }],
                 display: Display::None,
                 measurement: None,
+                usb: Usb::None,
                 sound: Sound::None,
             }
         );
