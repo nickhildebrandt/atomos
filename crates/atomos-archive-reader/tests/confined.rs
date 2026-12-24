@@ -9,7 +9,8 @@
 //! its `main` takes its descriptors as the reader does, lays the layers it
 //! is told -- the reader's own (`atomos_archive_reader::confine`), the same
 //! with a list of every call for the trace, or some of them -- and then
-//! does the reader's work (`atomos_archive_reader::work`) or an attack,
+//! does the reader's work (`atomos_archive_reader::work`) and, once that
+//! has ended, ends as the reader's program does; or it makes an attack,
 //! says what came of it on its channel and waits there until the test ends
 //! it. Each breaker runs its attack under the layer that refuses it and,
 //! as its control, without that layer, where it succeeds. Started under a
@@ -58,10 +59,11 @@ use atomos_confinement::layers::{
 use atomos_confinement::system_calls::AllowList;
 use atomos_confinement::trace;
 use atomos_syscall::net::{
-    AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, socketpair,
+    AddressFamily, RecvFlags, SendFlags, SocketType, recv, sendmsg, shutdown_reading, socketpair,
 };
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::seccomp::SystemCall;
+use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
@@ -128,6 +130,10 @@ fn main() {
         Trial::test(
             "the_reference_work_runs_under_the_reader_s_own_list",
             the_reference_work_runs_under_the_reader_s_own_list,
+        ),
+        Trial::test(
+            "the_probe_ends_its_work_as_the_reader_s_program_does",
+            the_probe_ends_its_work_as_the_reader_s_program_does,
         ),
         Trial::test(
             "landlock_refuses_the_reader_a_file_and_without_it_the_file_opens",
@@ -209,12 +215,13 @@ fn main() {
 /// own), `traced` (its limits, and a list of every call), `short` (its
 /// limits with a second of processor time), or some of `limits`,
 /// `privileges`, `access` and `calls` (its list) -- and what to do:
-/// `work` (the reader's), `ready` (say so), `open` (a file), `memory`
+/// `work` (the reader's, ended as its program ends it), `ready` (say so),
+/// `open` (a file), `memory`
 /// (take more than the reader's address space), `descriptors` (hold nine
 /// more), `write` (into the file named next), `spin` (until that many
 /// seconds of processor time are used), `silent` (answer nothing) or
 /// `endless` (answer progress for ever). Never returns: it waits on its
-/// channel until it is ended.
+/// channel until it is ended, or, its work ended, ends as the reader does.
 fn probe(arguments: &[String]) -> ! {
     let argument = |at: usize| arguments.get(at).map_or("", String::as_str);
     // Before any layer, as the reader takes them.
@@ -226,9 +233,14 @@ fn probe(arguments: &[String]) -> ! {
     let said = match lay(argument(0)) {
         Err(error) => Some(format!("layer {}", atomos_error::said(&error))),
         Ok(()) => match argument(1) {
+            // The reader's work and its end, as its program has them
+            // (`src/main.rs`): why the work ended is said on standard
+            // error, then its exit is a call off its list, at which its
+            // filter ends it -- told to the test as the reader's end, at
+            // once and with its cause, never waited out as one that hangs.
             "work" => {
                 atomos_archive_reader::work(&given);
-                None
+                std::process::exit(0);
             }
             "ready" => Some("ok".to_owned()),
             "open" => Some(match File::open("/etc/hostname") {
@@ -1127,14 +1139,26 @@ fn channel() -> (OwnedFd, OwnedFd) {
 /// The probe's program: `arguments` after its first, its channel
 /// `theirs` as descriptor 1, the test's standard error as 2, and the
 /// archive -- or, for an action that needs none, `/dev/null` -- as 0.
-#[expect(
-    clippy::disallowed_methods,
-    reason = "the test's own standard error, handed to the probe as its descriptor 2, where a reader that could not confine itself says why: a channel handed to a child (CONTRIBUTING.md §6b)"
-)]
 fn started<T>(
     arguments: &[&str],
     theirs: &OwnedFd,
     archive: &File,
+    then: impl FnOnce(&Program<'_>) -> T,
+) -> T {
+    started_saying(arguments, theirs, archive, None, then)
+}
+
+/// The probe's program as [`started`] makes it, its standard error `said`
+/// where there is one, the test's own where not.
+#[expect(
+    clippy::disallowed_methods,
+    reason = "the test's own standard error, handed to the probe as its descriptor 2, where a reader that could not confine itself says why: a channel handed to a child (CONTRIBUTING.md §6b)"
+)]
+fn started_saying<T>(
+    arguments: &[&str],
+    theirs: &OwnedFd,
+    archive: &File,
+    said: Option<BorrowedFd<'_>>,
     then: impl FnOnce(&Program<'_>) -> T,
 ) -> T {
     let mut all: Vec<&OsStr> = vec![OsStr::new(PROBE)];
@@ -1142,11 +1166,9 @@ fn started<T>(
     let environment = environment();
     let environment: Vec<&OsStr> = environment.iter().map(OsString::as_os_str).collect();
     let standard_error = std::io::stderr();
-    let descriptors: Vec<(BorrowedFd<'_>, RawFd)> = vec![
-        (archive.as_fd(), 0),
-        (theirs.as_fd(), 1),
-        (standard_error.as_fd(), 2),
-    ];
+    let said = said.unwrap_or_else(|| standard_error.as_fd());
+    let descriptors: Vec<(BorrowedFd<'_>, RawFd)> =
+        vec![(archive.as_fd(), 0), (theirs.as_fd(), 1), (said, 2)];
     let binary = this_binary();
     then(&Program {
         path: &binary,
@@ -1450,6 +1472,68 @@ fn landlock_refuses_the_reader_a_file_and_without_it_the_file_opens() -> Result<
         return Err(format!("a file opened without Landlock: {said:?}").into());
     }
     Ok(())
+}
+
+/// How soon a reader whose work ended is ended by its filter: a tenth of
+/// the strictest timeout -- its end takes a line and a call, and a probe
+/// that waits on reaches the whole timeout.
+fn at_once() -> Duration {
+    Timeout::Answer.duration() / 10
+}
+
+/// The probe's work ends as the reader's program ends it: its answer
+/// cannot be sent -- the test's end of the channel is shut for reading
+/// before the request goes, so the send is refused (`EPIPE`) whenever it
+/// comes -- so its work ends, it says why on its standard error, and its
+/// filter ends it at its exit. Asserted: ended by `SIGSYS` within
+/// [`at_once`], and the exact line of its cause. A probe that waited on
+/// after its work ended was told as one that hangs, the strictest timeout
+/// later and without a cause (picturehang, 2026-12-24).
+fn the_probe_ends_its_work_as_the_reader_s_program_does() -> Result<(), Failed> {
+    let (mut said, standard_error) = std::io::pipe().expect("a pipe");
+    let (ours, theirs) = channel();
+    let mut helper = started_saying(
+        &["reader", "work"],
+        &theirs,
+        &nothing(),
+        Some(standard_error.as_fd()),
+        Helper::start,
+    )
+    .map_err(|error| atomos_error::said(&error))?;
+    drop(standard_error);
+    drop(theirs);
+    shutdown_reading(&ours).map_err(|error| atomos_error::said(&error))?;
+    ask(
+        &ours,
+        &Request::List {
+            entries: 1,
+            named: None,
+        },
+    );
+    let ended = helper.wait_within(at_once());
+    if !matches!(ended, Ok(Some(ChildStatus::Killed(Signal::SYS)))) {
+        let _ = helper.end();
+        return Err(format!(
+            "a probe whose answer could not be sent, within {:?}: {ended:?}",
+            at_once()
+        )
+        .into());
+    }
+    drop(helper);
+    let mut line = String::new();
+    std::io::Read::read_to_string(&mut said, &mut line).expect("its standard error");
+    let expected = format!(
+        "<3>the archive reader's work ended: {}\n",
+        std::io::Error::from(Errno::PIPE)
+    );
+    if line == expected {
+        Ok(())
+    } else {
+        Err(
+            format!("a probe whose answer could not be sent said {line:?}, not {expected:?}")
+                .into(),
+        )
+    }
 }
 
 fn the_filter_ends_the_reader_at_a_call_off_its_list_and_without_it_the_call_runs()
