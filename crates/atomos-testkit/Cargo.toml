@@ -90,6 +90,11 @@ atomos-version = { workspace = true }
 # fetch, published as their publishers publish them: FIRST's scores
 # gzip-compressed.
 flate2 = { workspace = true }
+# The user ID a test of the test bus authenticates as, in the hexadecimal
+# D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's
+# fingerprint and a policy as tpm2-tools and systemd-measure write them
+# (decision 0053's one place).
+hex = { workspace = true }
 # The feeds published current at a moment, each dated as its publisher
 # writes a date: RFC 3339, NVD's in its own zone, and HTTP's.
 jiff = { workspace = true }
@@ -148,9 +153,6 @@ atomos-kernel-modules = { workspace = true }
 atomos-modules = { workspace = true }
 # Fetching from the archive, and a package held to its hash.
 atomos-oci = { workspace = true }
-# The user ID a test of the test bus authenticates as, in the hexadecimal
-# D-Bus's EXTERNAL mechanism asks for (decision 0053's one place).
-hex = { workspace = true }
 # A kernel module unpacked as Debian compresses it, by Debian's liblzma, so
 # that what it depends on, loads around itself and the devices it is for
 # are read out of its own `.modinfo`, as depmod reads them.

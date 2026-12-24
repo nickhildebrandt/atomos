@@ -136,6 +136,7 @@ impl PrivateKey {
 /// the structure around what OpenSSL encrypted, written field by field.
 mod der {
     use super::{SCRYPT_N, SCRYPT_P, SCRYPT_R};
+    use crate::der::element;
 
     /// PBES2, 1.2.840.113549.1.5.13.
     const PBES2: &[u8] = &[0x2a, 0x86, 0x48, 0x86, 0xf7, 0x0d, 0x01, 0x05, 0x0d];
@@ -144,41 +145,14 @@ mod der {
     /// AES-256-CBC, 2.16.840.1.101.3.4.1.42.
     const AES_256_CBC: &[u8] = &[0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x01, 0x2a];
 
-    /// One element: its tag, its length, its content.
-    pub(super) fn element(tag: u8, content: &[u8]) -> Vec<u8> {
-        let mut out = vec![tag];
-        let length = content.len();
-        if length < 0x80 {
-            out.push(u8::try_from(length).unwrap_or(0));
-        } else {
-            let bytes = length.to_be_bytes();
-            let first = bytes.iter().position(|byte| *byte != 0).unwrap_or(0);
-            let significant = &bytes[first..];
-            out.push(0x80 | u8::try_from(significant.len()).unwrap_or(0));
-            out.extend_from_slice(significant);
-        }
-        out.extend_from_slice(content);
-        out
-    }
-
     fn sequence(parts: &[Vec<u8>]) -> Vec<u8> {
         element(0x30, &parts.concat())
     }
 
     /// A non-negative INTEGER, in as few bytes as it takes, a zero byte in
-    /// front of one whose highest bit is set.
+    /// front of one whose highest bit is set ([`crate::der::unsigned`]).
     pub(super) fn integer(value: u64) -> Vec<u8> {
-        let bytes = value.to_be_bytes();
-        let first = bytes
-            .iter()
-            .position(|byte| *byte != 0)
-            .unwrap_or(bytes.len() - 1);
-        let mut content = Vec::with_capacity(9);
-        if bytes[first] & 0x80 != 0 {
-            content.push(0);
-        }
-        content.extend_from_slice(&bytes[first..]);
-        element(0x02, &content)
+        crate::der::unsigned(&value.to_be_bytes())
     }
 
     /// The whole structure, for `encrypted` under a key scrypt derived with
@@ -206,8 +180,9 @@ mod tests {
     use atomos_openssl::pkey::{Id, PKey};
     use atomos_secret::SecretBox;
 
-    use super::der::{element, integer};
+    use super::der::integer;
     use super::{PrivateKey, Unopened};
+    use crate::der::element;
 
     /// The vault's pinned administrator's key
     /// (`atomos-vault/tests/fixtures/known/administrator.key`), written by

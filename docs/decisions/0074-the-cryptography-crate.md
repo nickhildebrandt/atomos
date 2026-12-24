@@ -50,6 +50,30 @@ key, before any passphrase is tried
 ([0082](0082-no-compatibility-before-1-0.md)), and the crate depends on
 `openssl` alone.
 
+*Amended 2026-12-23* (roadmap M18.4, the coordinator's ruling of the same
+day): the TPM is reached from here too. `tss-esapi` 7.7.0, without its
+default features -- none of which pulls RustCrypto at this version
+(decision 0040, Q-363) -- and under it `tss-esapi-sys` 0.6.0, which links
+Debian's TPM Software Stack (`libtss2-esys`, `-sys`, `-tctildr`, `-mu`,
+found by pkg-config, CONTRIBUTING §3), are dependencies of this crate alone,
+behind its feature `tpm`, so that only a program that asks for the TPM links
+libtss2. The module `tpm` holds the binding -- a context on the kernel's
+resource manager, sessions, objects, the policy commands, a signature -- and
+hands no type of `tss-esapi`'s on; `atomos-tpm` holds what it means for
+atomos (the storage key taken, the moment's policy, the anchor key) and does
+no cryptography itself. The module is written once for its known users --
+the anchor key now, NV indices and Setup's seals next -- and builds only
+what the first uses. Their rows are in `ci/cryptography-crates.tsv`, with
+`oid`, which `tss-esapi`'s ASN.1 types bring. The binding wipes its own
+buffers with `zeroize`, which `deny.toml` therefore lets `tss-esapi` and
+its `picky-asn1-der` depend on beside `atomos-secret` -- no crate of
+atomos's but that one still can, so decision 0156's one secret type holds
+for atomos's code -- and its build script brings `target-lexicon` 0.12
+beside the workspace's 0.13, in no binary. A new module `public_key`
+holds what a TPM's public area becomes in OpenSSL's terms: an ECC point as
+a `SubjectPublicKeyInfo`, ECDSA's `r` and `s` as DER, a verification, and an
+RSA public key's fingerprint as systemd reads `.pcrpkey`.
+
 | Module | Holds | Moved from |
 | --- | --- | --- |
 | `policy` | the standard as data: each purpose's row (algorithm, parameters, sources, the standing exception it is, and where the code stands -- `Held` with the profile the code reads, `Planned` with the plan item and what the code does today, `Delegated` to the software that chooses, or `Unbuilt`), the standing exceptions EX-1 to EX-9 with their constraint and their end, and the typed profiles the modules read: `SEAL`, `PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, and `TLS_SERVER` (added 2026-12-14 by the scan's block: the standard's server rows, still `Planned`, read by the test server alone) | new |

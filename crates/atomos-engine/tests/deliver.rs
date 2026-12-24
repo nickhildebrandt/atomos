@@ -678,6 +678,104 @@ fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
         )
 }
 
+/// Verifies: REQ-TPM-14. Technique: partition. Oracle: specification.
+///
+/// No file, two files, a file twice, a file where another part lies, and
+/// places that are none: the test layer's parts, each once.
+#[test]
+fn a_test_lays_the_files_it_stands_in_with_each_once_and_nothing_where_it_names_none() {
+    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
+    let made = |laid: &[deliver::Laid]| {
+        deliver::tested_laying(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+            laid,
+        )
+    };
+    // None laid: the test image as it was, byte for byte.
+    assert_eq!(
+        made(&[]).expect("a test image"),
+        deliver::tested(
+            &shipped,
+            &deliver::Daemon::alone(b"a daemon"),
+            deliver::TestParts::default(),
+        )
+        .expect("a test image")
+    );
+    let file = |path: &str, bytes: &[u8]| {
+        deliver::Laid::file(path, 0o644, bytes.to_vec()).expect("a place of the root's")
+    };
+    let two = [
+        file(
+            "/etc/systemd/system/atomos-test-caller.service",
+            b"[Unit]\n",
+        ),
+        deliver::Laid::link(
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-caller.service",
+            "/etc/systemd/system/atomos-test-caller.service",
+        )
+        .expect("a place of the root's"),
+    ];
+    let tested = made(&two).expect("a test image");
+    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
+    let entries = entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
+    assert_eq!(
+        laid_at(&entries, "/etc/systemd/system/atomos-test-caller.service"),
+        "[Unit]\n"
+    );
+    assert_eq!(
+        laid_at(
+            &entries,
+            "/etc/systemd/system/sysinit.target.wants/atomos-test-caller.service"
+        ),
+        "/etc/systemd/system/atomos-test-caller.service"
+    );
+    for nowhere in ["etc/passwd", "/etc/../passwd"] {
+        assert!(
+            matches!(
+                deliver::Laid::file(nowhere, 0o644, Vec::new()),
+                Err(deliver::Error::Unplaced { .. })
+            ),
+            "{nowhere}"
+        );
+    }
+    // Each once: the same place twice, or one another part lays, refused.
+    for twice in [
+        vec![two[0].clone(), two[0].clone()],
+        vec![file(
+            "/etc/systemd/system/atomos-testd.service",
+            b"another\n",
+        )],
+    ] {
+        assert!(
+            matches!(
+                made(&twice),
+                Err(deliver::Error::Initramfs(
+                    atomos_image::initramfs::Error::Duplicate(_)
+                ))
+            ),
+            "{twice:?}"
+        );
+    }
+    // A place that is none of the root's.
+    for nowhere in [
+        "etc/passwd",
+        "/etc/../passwd",
+        "/etc//passwd",
+        "/./etc",
+        "/",
+    ] {
+        assert!(
+            matches!(
+                deliver::Laid::link(nowhere, "/elsewhere"),
+                Err(deliver::Error::Unplaced { .. })
+            ),
+            "{nowhere}"
+        );
+    }
+}
+
 #[test]
 fn a_machine_pushed_to_has_its_writers_say_what_they_do_on_the_console_in_a_test_alone() {
     // Decision 0098: in a test, each slot's writer says what it does on the

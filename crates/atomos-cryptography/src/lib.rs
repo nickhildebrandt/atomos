@@ -14,7 +14,9 @@
 //! Service API's encrypted transfer of a secret ([`secret_service`]), the
 //! composite [`signature`] every signature of atomos's is, the key that
 //! signs SSH's certificates ([`ssh`]), the cipher a time packet of NTS is
-//! sealed with ([`nts`]), a [`tls`]
+//! sealed with ([`nts`]), a key's public half and its signatures in the
+//! forms the standards write them ([`public_key`]), the TPM -- built with
+//! the feature `tpm` alone (`tpm`) -- a [`tls`]
 //! client -- or the TLS server a test stands up for one to ask -- and the
 //! socket TLS is made over, which no signal interrupts
 //! ([`tls::Uninterrupted`], what every socket of atomos's given a timeout is
@@ -39,6 +41,7 @@ pub mod age;
 pub mod base64;
 pub mod certificate;
 pub mod chap;
+mod der;
 pub mod derive;
 pub mod digest;
 pub mod kem;
@@ -47,6 +50,7 @@ pub mod mac;
 pub mod nts;
 pub mod password;
 pub mod policy;
+pub mod public_key;
 pub mod random;
 pub mod seal;
 pub mod secret;
@@ -54,6 +58,8 @@ pub mod secret_service;
 pub mod signature;
 pub mod ssh;
 pub mod tls;
+#[cfg(feature = "tpm")]
+pub mod tpm;
 
 /// What OpenSSL said when it refused, as its words -- or what this crate
 /// refused before asking it, as the policy's: the one form an error of the
