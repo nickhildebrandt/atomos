@@ -66,18 +66,17 @@ atomos-places = { workspace = true }
 # connection, and what an item is (decision 0262).
 atomos-shell-interface = { workspace = true }
 atomos-shell-model = { workspace = true }
-# The clocks' timers: timerfd on CLOCK_REALTIME with TFD_TIMER_CANCEL_ON_SET
-# for the wall clock (rules R21.1, R22.4) and on CLOCK_BOOTTIME for the
-# countdowns, which go on while the machine sleeps; and in a test, the
-# limit of open files, lowered for a moment so that the kernel refuses them.
-atomos-syscall = { workspace = true }
+# The stopwatch's laps replaced whole, never half written
+# (atomos-syscall-process's replacement).
 atomos-syscall-process = { workspace = true }
+# The clocks: the wall clock and the zone watched (rules R21.1, R22.4), and
+# the countdowns' deadlines on the time since boot, which goes on while the
+# machine sleeps -- the desktop's one system clock (decision 0331).
+atomos-system-clock = { workspace = true }
 # The version and commit `--version` prints (decision 0068).
 atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
-# The timerfds of the clocks, watched on GLib's main loop.
-glib-unix = { workspace = true }
 gtk = { workspace = true }
 # The engine's instants and zones, which the program hands it the time in.
 jiff = { workspace = true }
@@ -92,6 +91,9 @@ atomos-clocks-alarms = { workspace = true }
 # The headless display, the harness, the reference pictures and the
 # accessibility trees of the UI tests (decision 0104).
 atomos-desktop-testkit = { workspace = true }
+# The limit of open files, lowered for a moment so that the kernel refuses
+# the clocks' timers.
+atomos-syscall = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The directories the tests write into (§5d rule 31).
