@@ -32,6 +32,8 @@ bitflags! {
         const NOCTTY = libc::O_NOCTTY as u32;
         /// `O_TRUNC`: cut to nothing.
         const TRUNC = libc::O_TRUNC as u32;
+        /// `O_APPEND`: every write at the end, wherever the offset is.
+        const APPEND = libc::O_APPEND as u32;
         /// `O_NONBLOCK`: no call on it waits.
         const NONBLOCK = libc::O_NONBLOCK as u32;
         /// `O_DIRECT`: past the page cache.
@@ -304,6 +306,7 @@ mod tests {
             (OFlags::RDWR.bits(), kernel::O_RDWR),
             (OFlags::CREATE.bits(), kernel::O_CREAT),
             (OFlags::EXCL.bits(), kernel::O_EXCL),
+            (OFlags::APPEND.bits(), kernel::O_APPEND),
             (OFlags::NOCTTY.bits(), kernel::O_NOCTTY),
             (OFlags::TRUNC.bits(), kernel::O_TRUNC),
             (OFlags::NONBLOCK.bits(), kernel::O_NONBLOCK),

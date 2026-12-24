@@ -5,6 +5,8 @@
 //! signal to whom it goes, every call that is not one answered with the
 //! bus's error, and the shell's interface answered to the shell alone.
 
+mod common;
+
 use std::num::NonZeroU32;
 
 use atomos_dbus::connection::{BUS, BUS_PATH};
@@ -19,6 +21,8 @@ use atomos_notifications::service::{
 };
 use atomos_notifications::store::{Store, Urgency};
 
+use common::{SHELL_OWNER, answered};
+
 /// `member` of `interface` at `path` with `body`, as the daemon receives it
 /// from `sender`.
 fn incoming(path: &str, interface: &str, member: &str, sender: &str, body: Vec<Value>) -> Message {
@@ -28,15 +32,6 @@ fn incoming(path: &str, interface: &str, member: &str, sender: &str, body: Vec<V
         .and_then(|message| message.with_body(body))
         .expect("a call");
     Message::read(&message.encode(NonZeroU32::MIN).expect("encoded")).expect("read back")
-}
-
-/// The connection that owns the shell's name in these tests.
-const SHELL_OWNER: &str = ":1.9";
-
-/// `message` answered, its sender a process of the person's outside every
-/// app's unit, as the tests' callers are unless one says otherwise.
-fn answered(store: &mut Store, message: &Message) -> Answer {
-    answered_as(store, message, Some(Caller::Host))
 }
 
 /// `message` answered, its sender told as `caller` (`None`: untold).

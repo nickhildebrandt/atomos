@@ -225,9 +225,10 @@ which `atomos_programs::desktop()` derives from the table of programs
 (`crates/atomos-programs/programs.tsv`): its internal programs (the
 compositor, the wake broker `atomos-wake`, the Clocks' alarm service
 `atomos-clocks-alarms`, the Secret Service `atomos-secret-service`, the
-grant of realtime scheduling `atomos-realtime`, the session manager
-`atomos-session-manager`, the search service `atomos-search` and the feed
-of a home's changes `atomos-search-feed`) in
+operations service `atomos-operations`, the grant of realtime scheduling
+`atomos-realtime`, the session manager `atomos-session-manager`, the search
+service `atomos-search` and the feed of a home's changes
+`atomos-search-feed`) in
 `usr/lib/atomos`, the helpers apps start (Files's `atomos-files-thumbnailer`
 and the Archive Manager's `atomos-archive-reader`) in `usr/libexec/atomos`,
 and every app of the kit in `usr/bin` -- and the cargo profile it is built with: `release`, built the
