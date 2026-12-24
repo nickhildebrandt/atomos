@@ -497,7 +497,15 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
         let result = session
             .run(Scope::Write, &message, move |control| {
                 let additions = sources::gathered(&paths, &into, &Limits::default(), control)?;
-                writing::create(&target, format, level, &additions, &Local, control)?;
+                // A special file the walk left out is not added, as before.
+                writing::create(
+                    &target,
+                    format,
+                    level,
+                    &additions.additions,
+                    &Local,
+                    control,
+                )?;
                 reading::open(&reader, &target, &Limits::default(), control)
             })
             .await;
@@ -515,7 +523,7 @@ pub async fn add_paths(window: &Window, paths: Vec<PathBuf>) -> bool {
                     });
                 }
                 let additions = sources::gathered(&paths, &into, &Limits::default(), control)?;
-                writing::add(&archive, &additions, level, &Local, control)?;
+                writing::add(&archive, &additions.additions, level, &Local, control)?;
                 reading::open(&reader, &archive.path, &Limits::default(), control)
             })
             .await;
