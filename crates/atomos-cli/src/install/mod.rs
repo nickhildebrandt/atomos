@@ -1188,13 +1188,13 @@ mod tests {
         // Hardware that does not read.
         let why = held(&config(""), &here, &machine).expect_err("unread");
         assert!(why.starts_with("reading this machine's hardware"), "{why}");
-        // Eight blocks are a gibibyte, short of the image's minimum.
-        crate::doctor::tests::a_machine(&machine, 8);
+        // Four blocks are half a gibibyte, short of the image's minimum.
+        crate::doctor::tests::a_machine(&machine, 4);
         let why = held(&config(""), &here, &machine).expect_err("short");
         assert!(
             why.starts_with("this machine does not carry the image, and nothing has been written")
                 && why.contains("memory:")
-                && why.contains("and the machine has 1024 MiB"),
+                && why.contains("and the machine has 512 MiB"),
             "{why}"
         );
         // Enough memory, and fewer processors than recommended: held until
