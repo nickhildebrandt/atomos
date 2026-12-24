@@ -54,6 +54,20 @@ fn serve_dns(
 ) -> (Server, String, JoinHandle<Vec<u8>>) {
     let tls = tls::Server::self_certified(HOST).expect("a server's certificate");
     let certificate = tls.certificate().to_owned();
+    let (port, handle) = serving(tls, answer);
+    let server = Server {
+        host: HOST.to_owned(),
+        port,
+    };
+    (server, certificate, handle)
+}
+
+/// [`serve_dns`]'s server under `tls`, on a port of the loopback: the port,
+/// and what hands back the message it read.
+fn serving(
+    tls: tls::Server,
+    answer: impl FnOnce(&[u8]) -> Vec<u8> + Send + 'static,
+) -> (u16, JoinHandle<Vec<u8>>) {
     let (port, accepted) = accepting();
     let handle = std::thread::spawn(move || {
         let mut stream = tls
@@ -71,11 +85,7 @@ fn serve_dns(
         let _ = stream.read_to_end(&mut rest);
         request
     });
-    let server = Server {
-        host: HOST.to_owned(),
-        port,
-    };
-    (server, certificate, handle)
+    (port, handle)
 }
 
 /// A port on the loopback, and the one connection it takes.
@@ -600,9 +610,10 @@ fn the_zone_is_the_one_whose_soa_the_server_answers_with() {
 
 /// What the client says first to the zone's primary, for the zone's question
 /// and for the update alike: a TLS handshake record (RFC 8446 section 5.1:
-/// type 22, a legacy version of 3.x) -- the server here reads it and closes,
-/// as a primary that speaks DNS over TLS alone does with a question in the
-/// clear (equivalence class: a primary that hears what is said first).
+/// type 22, a legacy version of 3.x) -- the server here hears the record
+/// whole and answers in the clear, as a primary without TLS on the port
+/// would, and is told nothing more and said as holding no TLS (equivalence
+/// class: a primary that hears what is said first, and speaks no TLS).
 #[test]
 fn the_zone_s_question_and_the_update_open_with_tls() {
     for asked in ["the zone's question", "the update"] {
@@ -612,8 +623,13 @@ fn the_zone_s_question_and_the_update_open_with_tls() {
                 accepted.join().expect("accepted"),
                 Timeout::Answer.duration(),
             );
-            let mut first = [0u8; 3];
+            let mut first = [0u8; 5];
             stream.read_exact(&mut first).expect("what it said first");
+            let mut record = vec![0u8; usize::from(u16::from_be_bytes([first[3], first[4]]))];
+            stream.read_exact(&mut record).expect("its record");
+            // A DNS message's length and a header, in the clear.
+            let _ = stream.write_all(&[0, 12, 0, 0, 0x80, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+            let _ = stream.read_to_end(&mut Vec::new());
             first
         });
         let server = Server {
@@ -685,9 +701,10 @@ fn a_primary_whose_certificate_does_not_prove_its_name_is_told_nothing() {
         );
         assert!(
             atomos_error::said(&error).starts_with(&format!(
-                "{HOST}:{port} held no TLS for its name: the zone's primary takes updates over \
-                 DNS over TLS (RFC 7858), with a certificate for the name it is asked by -- BIND's \
-                 `tls` and `listen-on port 853 tls`: TLS with {HOST}: certificate verify failed"
+                "{HOST}:{port} held no TLS that proves it: the zone's primary takes updates over \
+                 DNS over TLS (RFC 7858), with a certificate for the name or the address it is \
+                 asked by -- BIND's `tls` and `listen-on port 853 tls`: TLS with {HOST}: \
+                 certificate verify failed"
             )),
             "{}",
             atomos_error::said(&error)
@@ -725,8 +742,8 @@ fn a_primary_with_nothing_on_its_port_is_said_to_need_dns_over_tls() {
     assert!(
         atomos_error::said(&error).starts_with(&format!(
             "{HOST}:{port} refused the connection: the zone's primary takes updates over DNS over \
-             TLS (RFC 7858), with a certificate for the name it is asked by -- BIND's `tls` and \
-             `listen-on port 853 tls`: "
+             TLS (RFC 7858), with a certificate for the name or the address it is asked by -- \
+             BIND's `tls` and `listen-on port 853 tls`: "
         )),
         "{}",
         atomos_error::said(&error)
@@ -763,4 +780,135 @@ fn a_primary_out_of_reach_is_said_with_what_the_system_said() {
         "{}",
         atomos_error::said(&error)
     );
+}
+
+/// A primary whose connection is cut inside the handshake -- here it reads
+/// the first byte of the client's hello and closes, the rest unread, which
+/// the kernel answers with a reset (RFC 9293 section 3.6.1) -- is said as
+/// out of reach with what the system said, never as one that holds no TLS:
+/// nothing is known to be wrong with the server's TLS (equivalence class: a
+/// fault of the way to the server; a bound passed is the same class, which
+/// the TLS client's own tests hold).
+#[test]
+fn a_primary_cut_off_inside_the_handshake_is_out_of_reach_not_without_tls() {
+    let (port, accepted) = accepting();
+    let cut = std::thread::spawn(move || {
+        let mut stream = accepted.join().expect("accepted");
+        stream.read_exact(&mut [0u8; 1]).expect("the hello begun");
+    });
+    let server = Server {
+        host: HOST.to_owned(),
+        port,
+    };
+    let unseen = tls::Server::self_certified(HOST).expect("a certificate");
+    let refused = update::zone_of(
+        &server,
+        &client(unseen.certificate()),
+        &key(),
+        DOMAIN,
+        (10, now()),
+    );
+    cut.join().expect("cut");
+    let Err(error) = refused else {
+        panic!("a zone from a primary that cut the connection");
+    };
+    let said = atomos_error::said(&error);
+    match error {
+        Error::Unreachable { source, .. } => {
+            assert_eq!(source.kind(), std::io::ErrorKind::ConnectionReset, "{said}");
+        }
+        _ => panic!("not out of reach: {said}"),
+    }
+    assert!(
+        said.starts_with(&format!(
+            "{HOST}:{port}: TLS with {HOST}: the connection failed inside the handshake: "
+        )),
+        "{said}"
+    );
+}
+
+/// A certificate of a server for `address` alone among its alternative
+/// names -- an `iPAddress` (RFC 5280 section 4.2.1.6) -- signed by its own
+/// P-384 key, valid for a day: the certificate and its key, PEM.
+fn certified_for_address(address: &str) -> (String, String) {
+    use atomos_cryptography::certificate::{self, Issuer, Purpose, Request, Role, Serial};
+    use atomos_cryptography::key::{Kind, PrivateKey};
+    let key = PrivateKey::generate(Kind::EcdsaP384).expect("a key");
+    let now = i64::try_from(now()).expect("a time certificates write");
+    let certificate = certificate::issue(
+        &Request {
+            subject: "primary",
+            serial: Serial::Random,
+            from: now - 60,
+            until: now + 86_400,
+            role: Role::Leaf,
+            purpose: Some(Purpose::Server),
+            names: &[address],
+            permitted: None,
+        },
+        &key.public().expect("its public half"),
+        Issuer::Itself(&key),
+    )
+    .expect("a certificate");
+    (
+        certificate.pem().expect("its PEM"),
+        key.pem().expect("its PEM").expose_secret().to_owned(),
+    )
+}
+
+/// A primary asked by its IPv4 address is proved by its certificate's
+/// address names (RFC 5280 section 4.2.1.6), as one asked by its name is by
+/// its DNS names: under a certificate that names the address, the zone is
+/// asked and found; under one that names another address, the primary is
+/// told nothing (equivalence classes: the address named; another named).
+#[test]
+fn a_primary_asked_by_its_address_is_proved_by_the_address_its_certificate_names() {
+    let asked = Ipv4Addr::LOCALHOST.to_string();
+    for (named, proved) in [(asked.as_str(), true), ("127.0.0.2", false)] {
+        let (certificate, private) = certified_for_address(named);
+        let shown =
+            tls::Server::presenting(certificate.as_bytes(), private.as_bytes()).expect("a server");
+        let (port, accepted) = accepting();
+        let server = Server {
+            host: asked.clone(),
+            port,
+        };
+        let zone = std::thread::scope(|scope| {
+            let serving = scope.spawn(|| {
+                let mut stream = shown.accept(Uninterrupted::new(
+                    accepted.join().expect("accepted"),
+                    Timeout::Answer.duration(),
+                ))?;
+                let request = tcp::read(&mut stream)
+                    .expect("a message")
+                    .expect("one before the end");
+                tcp::write(&mut stream, &soa_answer(&request, true)).expect("answered");
+                let _ = stream.read_to_end(&mut Vec::new());
+                Ok::<(), tls::Error>(())
+            });
+            let zone = update::zone_of(&server, &client(&certificate), &key(), DOMAIN, (11, now()));
+            let handshake = serving.join().expect("served");
+            assert_eq!(handshake.is_ok(), proved, "{named}: {handshake:?}");
+            zone
+        });
+        match zone {
+            Ok(zone) if proved => assert_eq!(zone, ZONE, "{named}"),
+            Err(error @ Error::Untrusted { .. }) if !proved => {
+                let said = atomos_error::said(&error);
+                assert!(
+                    said.starts_with(&format!(
+                        "{asked}:{port} held no TLS that proves it: the zone's primary takes \
+                         updates over DNS over TLS (RFC 7858), with a certificate for the name or \
+                         the address it is asked by -- BIND's `tls` and `listen-on port 853 tls`: \
+                         TLS with {asked}: certificate verify failed"
+                    )),
+                    "{said}"
+                );
+            }
+            other => panic!(
+                "{named}: {:?}",
+                other.map_err(|error| atomos_error::said(&error))
+            ),
+        }
+    }
 }
