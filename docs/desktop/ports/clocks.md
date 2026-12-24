@@ -45,7 +45,7 @@ planned.
 | src/utils.vala (510) | `time_to_hms`, `get_time_difference_message`, `ceil_time_span`, `WallClock`, `Weekdays`, `Bell`, `list_model_contains` | model `clock_face.rs` (time text), `difference.rs`, `span.rs`, `weekdays.rs`; app `clock/` (wall and boot time on the kernel's timers), `zones.rs` (zones read off the main thread), `bell.rs` (the sound chooser's preview; the alarms' bell is the alarm service's) | decision 0110; F5, F6 |
 | src/cutils.c (186) | ICU duration formatting; first weekday from `nl_langinfo` | model `span.rs` (catalogue messages, no ICU); app `locale.rs` | §2.5 |
 | src/twilight.c (182) | sunrise/sunset at four corrections (the sunrise equation) | `atomos-places` `sun.rs` | replaced by the solar elevation (F1-F3) |
-| src/geocoding.vala (152) | GeoClue + geocode-glib -> nearest GWeather city | **dropped** | R1.4: no location service |
+| src/geocoding.vala (152) | GeoClue + geocode-glib -> nearest GWeather city | **dropped** | GeoClue is not used; the automatic clock comes back on the portal's Location (M12.67), served by atomos's own location service, `atomos-location` (Q-592, Q-630's P-1 to P-4, decision 0201; §8) |
 | src/world-item.vala (451) | `World.Item`: names, sun state, sunrise/sunset labels, day label, offset, serialisation | model `world.rs`; `atomos-places` (the place, `sun.rs`); app `world_item/` | |
 | src/world-face.vala (174), world-face.ui | list of world clocks, sorted by standard offset | app `world_face/` | F38 |
 | src/world-row.vala (98), world-row.ui | `AdwActionRow` per clock | app `world_row/` | a `GtkListBoxRow` in the one row shape (decision 0267) |

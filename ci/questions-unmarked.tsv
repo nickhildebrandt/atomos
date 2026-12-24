@@ -1,0 +1,14 @@
+# kind: exceptions
+# The questions' rows another row overtakes that are not marked yet, kept
+# as debt (CONTRIBUTING.md §8 records; atomos-conformance's records rule,
+# crates/atomos-conformance/src/records/questions.rs): a relation between
+# two rows of docs/QUESTIONS.md is said by both, the earlier row marked in
+# bold where it is overtaken, naming the later. A row here is a pair whose
+# mark another lane writes with the work it belongs to; it excuses that
+# mark alone, never the later row's naming of the earlier. A row is paid by
+# the mark -- the rule then finds it, and it is taken out -- by its last
+# day, under its roadmap row. The list only shrinks. Each row's last day
+# and roadmap row (until:, row:) stand before its why, the columns every
+# list of debts has.
+# columns:	earlier	later	why
+Q-069	Q-270	until: 2027-01-31	row: M3.1	Q-270 reverses Q-069 for the YAML; 03-yamlsubstitution marks Q-069 with decision 0017, its brief's item 7
