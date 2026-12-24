@@ -68,7 +68,7 @@ pub struct Daemon {
     /// Every account's failed attempts.
     pub throttle: Mutex<Throttle>,
     /// The list of compromised passwords a password that was right is
-    /// looked up in: the shipped one, but in a test.
+    /// looked up in: the common one every machine carries, but in a test.
     pub list: Blocklist<'static>,
     /// What starts a session.
     pub sessions: Box<dyn Sessions + Send + Sync>,
