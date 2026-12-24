@@ -8,10 +8,12 @@
 //! (<https://systemd.io/PASSWORD_AGENTS/>): a file in the directory the agents
 //! watch, saying what is asked and where to answer, and a datagram socket the
 //! answer comes to -- `+` and the passphrases, each ended by a NUL, or `-` for
-//! none.
+//! none. Both in that directory, as systemd's own askers put them: an agent
+//! sees it and nothing else of `/run` (decision 0327).
 
 use std::fs;
 use std::io::{self, Write as _};
+use std::os::unix::fs::PermissionsExt;
 use std::os::unix::net::UnixDatagram;
 use std::path::{Path, PathBuf};
 
@@ -20,6 +22,9 @@ use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where systemd's password agents look for questions.
 pub(crate) const QUESTIONS: &str = "/run/systemd/ask-password";
+
+/// The answer socket's mode: its owner's, root's, alone.
+const ROOT_ALONE: u32 = 0o600;
 
 /// The longest passphrase an answer may carry: past any a person types, and
 /// short of a buffer worth worrying about.
@@ -52,18 +57,21 @@ impl Drop for Asking {
 /// `message` as what they show, and waits for the answer -- for as long as it
 /// takes, as a person at a console may be a while.
 ///
-/// The answer comes to a socket in `private`, a directory only root may
-/// enter: the agents run as root, and nothing else can send this process a
-/// passphrase to try.
-pub(crate) fn ask(questions: &Path, private: &Path, message: &str) -> Result<Answer, io::Error> {
+/// The answer comes to a socket beside the question, which root alone may
+/// write to, as the kernel takes a connection or a datagram from who may
+/// write the socket's file (unix(7)) -- before the question names it: the
+/// agents run as root, and nothing else can send this process a passphrase
+/// to try.
+pub(crate) fn ask(questions: &Path, message: &str) -> Result<Answer, io::Error> {
     let name = format!("atomos-vault.{}", std::process::id());
     let asking = Asking {
         question: questions.join(format!("ask.{name}")),
-        socket: private.join(format!("sck.{name}")),
+        socket: questions.join(format!("sck.{name}")),
     };
     // A socket of the same name is one an earlier run of this process left.
     let _ = fs::remove_file(&asking.socket);
     let socket = UnixDatagram::bind(&asking.socket)?;
+    fs::set_permissions(&asking.socket, fs::Permissions::from_mode(ROOT_ALONE))?;
 
     // Written whole and then put in place, as the protocol asks: an agent that
     // read it half written would ask nothing, or the wrong thing. Replacing
@@ -118,6 +126,7 @@ fn one_line(text: &str) -> String {
 #[cfg(test)]
 pub(crate) mod tests {
     use std::fs;
+    use std::os::unix::fs::PermissionsExt;
     use std::os::unix::net::UnixDatagram;
     use std::path::PathBuf;
 
@@ -176,6 +185,20 @@ pub(crate) mod tests {
                 .find_map(|line| line.strip_prefix("Socket="))
                 .expect("where to answer")
                 .to_owned();
+            // Beside the question, root's alone before it was asked.
+            assert_eq!(
+                std::path::Path::new(&socket).parent(),
+                Some(questions.as_path()),
+                "{question}"
+            );
+            assert_eq!(
+                fs::metadata(&socket)
+                    .expect("the socket")
+                    .permissions()
+                    .mode()
+                    & 0o777,
+                0o600
+            );
             let sender = UnixDatagram::unbound().expect("a socket to answer from");
             for answer in answers {
                 sender.send_to(&answer, &socket).expect("the answer sent");
@@ -187,14 +210,13 @@ pub(crate) mod tests {
     #[test]
     fn a_passphrase_given_is_the_answer() {
         let questions = Scratch::new("given-questions");
-        let private = Scratch::new("given-private");
         // As systemd's agents send it: the passphrase ended by a NUL.
         let playing = agent(
             questions.path().to_path_buf(),
             vec![b"+correct horse\0".to_vec()],
         );
         let Answer::Given(passphrase) =
-            ask(questions.path(), private.path(), "Passphrase for the vault").expect("asked")
+            ask(questions.path(), "Passphrase for the vault").expect("asked")
         else {
             panic!("withdrawn");
         };
@@ -208,21 +230,18 @@ pub(crate) mod tests {
         assert!(question.contains("\nEcho=0\n"), "{question}");
         // Asked and answered, nothing is left behind.
         assert_eq!(fs::read_dir(questions.path()).expect("listed").count(), 0);
-        assert_eq!(fs::read_dir(private.path()).expect("listed").count(), 0);
     }
 
     #[test]
     fn what_is_not_an_answer_is_waited_past() {
         let questions = Scratch::new("past-questions");
-        let private = Scratch::new("past-private");
         let playing = agent(
             questions.path().to_path_buf(),
             vec![b"?".to_vec(), b"+\xff\xfe".to_vec(), b"+".to_vec()],
         );
         // An empty passphrase is a passphrase: whether it opens the vault is
         // the vault's to say.
-        let Answer::Given(passphrase) = ask(questions.path(), private.path(), "x").expect("asked")
-        else {
+        let Answer::Given(passphrase) = ask(questions.path(), "x").expect("asked") else {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "");
@@ -232,13 +251,11 @@ pub(crate) mod tests {
     #[test]
     fn of_several_passphrases_the_first_is_the_one_typed() {
         let questions = Scratch::new("several-questions");
-        let private = Scratch::new("several-private");
         let playing = agent(
             questions.path().to_path_buf(),
             vec![b"+typed\0cached\0".to_vec()],
         );
-        let Answer::Given(passphrase) = ask(questions.path(), private.path(), "x").expect("asked")
-        else {
+        let Answer::Given(passphrase) = ask(questions.path(), "x").expect("asked") else {
             panic!("withdrawn");
         };
         assert_eq!(passphrase.expose_secret(), "typed");
@@ -248,10 +265,9 @@ pub(crate) mod tests {
     #[test]
     fn a_withdrawn_question_has_no_passphrase() {
         let questions = Scratch::new("withdrawn-questions");
-        let private = Scratch::new("withdrawn-private");
         let playing = agent(questions.path().to_path_buf(), vec![b"-".to_vec()]);
         assert!(matches!(
-            ask(questions.path(), private.path(), "x").expect("asked"),
+            ask(questions.path(), "x").expect("asked"),
             Answer::Withdrawn
         ));
         playing.join().expect("the keyring");
