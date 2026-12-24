@@ -17,8 +17,7 @@
 //! The job writes each binding again into a scratch path and compares the
 //! two byte for byte, so that a file edited by hand, or one older than its
 //! inputs or than the headers installed, fails it. It runs the generator
-//! where the change since the block's base ([`crate::repository::base`])
-//! touches the binding's inputs or the file, or where the package version
+//! where the change since the block's base ([`crate::base`]) touches the binding's inputs or the file, or where the package version
 //! the file's header names is not the one dpkg says is installed; elsewhere
 //! it says so and costs nothing. A repository that holds no crate of a
 //! binding holds no binding to hold: the job says so and passes, the crate
@@ -35,6 +34,7 @@ use std::time::Duration;
 
 use atomos_output::Output;
 
+use crate::base;
 use crate::process::Program;
 use crate::repository;
 use crate::run::Outcome;
@@ -146,19 +146,12 @@ pub type Installed<'a> = dyn Fn(&Binding) -> Result<String, Uninstalled> + 'a;
 /// The bindings of the repository at `root` held to their generator, what
 /// it found written to `log`, and how the job came out; `scratch` a path of
 /// the run's own, not yet there, the generator writes into and which is
-/// removed after.
+/// removed after; `named` the base the run was given ([`base::VARIABLE`]),
+/// none for the repository's own.
 #[must_use]
-pub fn run(root: &Path, scratch: &Path, log: File) -> Outcome {
-    let named = std::env::var(repository::BASE).ok();
+pub fn run(root: &Path, scratch: &Path, log: File, named: Option<&str>) -> Outcome {
     let (lines, outcome) = on_the_machine(|installed, generate| {
-        every(
-            root,
-            &BINDINGS,
-            named.as_deref(),
-            scratch,
-            installed,
-            generate,
-        )
+        every(root, &BINDINGS, named, scratch, installed, generate)
     });
     crate::run::written(log, &lines);
     outcome
@@ -325,18 +318,30 @@ fn checked(
         .chain([GENERATOR.to_owned()])
         .collect();
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
-    let changed = repository::base(root, named).and_then(|base| {
-        let diff = [&["diff", "--name-only", base.as_str(), "--"][..], &paths].concat();
-        let untracked = [
-            &["ls-files", "--others", "--exclude-standard", "--"][..],
-            &paths,
-        ]
-        .concat();
-        let changed = repository::asked(root, &diff, None)?;
-        let added = repository::asked(root, &untracked, None)?;
-        Ok((base, !changed.is_empty() || !added.is_empty()))
+    let base = match base::resolved(root, named) {
+        Ok(base) => base,
+        Err(baseless) => {
+            return failed(
+                format!(
+                    "the generated binding {file}: the change has no base to compare with: {} \
+                     ({DECISION})",
+                    atomos_error::said(&baseless)
+                ),
+                &baseless.remedy(),
+            );
+        }
+    };
+    let diff = [&["diff", "--name-only", base.compared(), "--"][..], &paths].concat();
+    let untracked = [
+        &["ls-files", "--others", "--exclude-standard", "--"][..],
+        &paths,
+    ]
+    .concat();
+    let changed = repository::asked(root, &diff, None).and_then(|changed| {
+        repository::asked(root, &untracked, None)
+            .map(|added| !changed.is_empty() || !added.is_empty())
     });
-    let (base, changed) = match changed {
+    let changed = match changed {
         Ok(changed) => changed,
         Err(error) => {
             return failed(
@@ -345,10 +350,11 @@ fn checked(
                      ({DECISION})",
                     atomos_error::said(&error)
                 ),
-                "name a base that exists in ATOMOS_AFFECTED_BASE",
+                "make the repository readable (git status says why) and run the stage again",
             );
         }
     };
+    let base = base.commit().unwrap_or("the start").to_owned();
     let installed = match installed(binding) {
         Ok(installed) => installed,
         Err(Uninstalled { said }) => {
@@ -830,7 +836,10 @@ mod tests {
         let reason = |lines: &[String]| lines[0].clone();
         let (lines, _) = judged(root, "no-such-base", &Ok(INSTALLED.to_owned()), None);
         assert!(
-            reason(&lines).contains("Git cannot compare the tree with its base"),
+            reason(&lines).contains(
+                "the change has no base to compare with: ATOMOS_AFFECTED_BASE names \
+                 no-such-base, which is no commit of the repository"
+            ),
             "{lines:?}"
         );
         let uninstalled = Uninstalled {
@@ -921,6 +930,48 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-CI-30, REQ-CI-654. Technique: fault injection.
+    /// Oracle: specification. A change without a base, and a tree Git
+    /// cannot compare with its base, each fail the job, saying how to
+    /// mend it: never a comparison with the last commit alone.
+    #[test]
+    fn a_change_without_a_base_or_one_git_cannot_compare_fails_the_job() {
+        let (directory, _) = repository(INSTALLED);
+        let root = directory.path();
+        let scratch = tempfile::tempdir().expect("a directory of the test's own");
+        let path = scratch.path().join("bindings");
+        let installed = |_: &Binding| -> Result<String, Uninstalled> { Ok(INSTALLED.to_owned()) };
+        git(root, &["branch", "-q", "-m", "develop", "elsewhere"]);
+        let (lines, outcome) = every(root, &[X], None, &path, &installed, &generator(None));
+        assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+        assert!(
+            lines[0].contains(
+                "the change has no base to compare with: ATOMOS_AFFECTED_BASE is not set, and \
+                 the repository has no branch develop to part from"
+            ),
+            "{lines:?}"
+        );
+        assert!(
+            lines[1].contains("git fetch <remote> develop:develop"),
+            "{lines:?}"
+        );
+        std::fs::write(root.join(".git/index"), "no index").expect("written");
+        let (lines, outcome) = every(
+            root,
+            &[X],
+            Some("elsewhere"),
+            &path,
+            &installed,
+            &generator(None),
+        );
+        assert!(matches!(outcome, Outcome::Failed(_)), "{outcome:?}");
+        assert!(
+            lines[0].contains("Git cannot compare the tree with its base"),
+            "{lines:?}"
+        );
+        assert!(!path.join(X.name()).exists(), "nothing generated");
+    }
+
     /// Verifies: REQ-CI-30. Technique: state-transition. Oracle:
     /// specification. The job writes what it found to its log and comes
     /// out as it judged, every binding judged and each failure named; here
@@ -937,6 +988,7 @@ mod tests {
                 root,
                 &root.join("scratch"),
                 std::fs::File::create(&log).expect("made"),
+                None,
             );
             (outcome, std::fs::read_to_string(&log).expect("read"))
         };
