@@ -1,0 +1,26 @@
+# The completion of atomos in Elvish: the words up to the cursor handed
+# to `atomos __complete`.
+use str
+set edit:completion:arg-completer[atomos] = {|@words|
+    var answer = [(atomos __complete -- $@words[1..] 2>/dev/null)]
+    if (== (count $answer) 0) {
+        return
+    }
+    if (eq $answer[0] paths) {
+        var word = $words[-1]
+        if (and (str:has-prefix $word --) (str:contains $word =)) {
+            var at = (+ (str:index $word =) 1)
+            var prefix = $word[..$at]
+            edit:complete-filename $word[$at..] | each {|candidate|
+                edit:complex-candidate $prefix$candidate[stem]
+            }
+            return
+        }
+        edit:complete-filename $word
+        return
+    }
+    for line $answer[1..] {
+        var parts = [(str:split "\t" $line)]
+        edit:complex-candidate $parts[0] &display=(str:join ' ' $parts)
+    }
+}

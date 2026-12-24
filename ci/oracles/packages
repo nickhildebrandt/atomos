@@ -56,3 +56,8 @@ fcitx5
 # that manual does not list with the same signature. Its files are read;
 # none of its programs is started.
 systemd
+# The shells atomos-arguments' completion scripts are run in (decision
+# 0023's shells; bash is essential): zsh, and fish, the shell the atomos
+# Shell adopts.
+zsh
+fish
