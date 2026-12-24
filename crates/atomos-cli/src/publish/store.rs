@@ -850,7 +850,7 @@ mod tests {
             requires: None,
             target: "20240101T0000Z".to_owned(),
         };
-        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let today = atomos_vault::administrator::Day::today();
         let declared = declaring(today);
         let uki = store.part(&first.version, atomos_update::manifest::Part::Uki);
         let kept = at.join(&first.version);
@@ -895,7 +895,7 @@ mod tests {
             requires: None,
             target: version.to_owned(),
         };
-        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let today = atomos_vault::administrator::Day::today();
         let declared = declaring(today);
         let first = hop("20240101T0000Z");
         let uki = store.part(&first.version, atomos_update::manifest::Part::Uki);
@@ -1046,7 +1046,7 @@ mod tests {
             requires: None,
             target: "20240101T0000Z".to_owned(),
         };
-        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let today = atomos_vault::administrator::Day::today();
         let declared = declaring(today);
         kept_releasing(
             (&store, &at),
@@ -1093,7 +1093,7 @@ mod tests {
             requires: None,
             target: "20240101T0000Z".to_owned(),
         };
-        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let today = atomos_vault::administrator::Day::today();
         let declared = declaring(today);
         let described = || {
             store

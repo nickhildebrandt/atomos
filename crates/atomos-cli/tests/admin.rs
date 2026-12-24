@@ -16,6 +16,8 @@
 )]
 mod common;
 
+#[path = "admin/editing.rs"]
+mod editing;
 #[path = "admin/reference.rs"]
 mod reference;
 
@@ -33,7 +35,7 @@ use common::{PHRASE, Workspace, opened, run, run_as, says_whole, stored};
 
 /// Today, as the administrators' days are counted.
 fn today() -> Day {
-    Day::of(std::time::SystemTime::now())
+    Day::today()
 }
 
 /// The project's plane written on its one machine, the one `atomos init`
