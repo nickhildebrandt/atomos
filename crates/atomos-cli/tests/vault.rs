@@ -1841,7 +1841,7 @@ fn admin_init_tells_the_repository_to_sign_with_the_key() {
     assert!(
         config.contains("\tformat = ssh\n")
             && config.contains(&format!(
-                "\tsigningKey = {}\n",
+                "\tsigningKey = \"{}\"\n",
                 common::administrator_key(&at).display()
             )),
         "{config}"

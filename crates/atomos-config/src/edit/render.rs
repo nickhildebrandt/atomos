@@ -4,11 +4,14 @@
 //! file's indentation, or a flow collection. Text is written plain where it
 //! reads back as the same text, single-quoted where it has no line break and
 //! nothing a quote cannot hold, as a literal block where it has several
-//! lines in a block, and double-quoted otherwise. A value of text writes
-//! each `${` in it `$${`, which substitution reads as these characters
-//! (decision 0282, T2); a key is never substituted, and is written as it is.
+//! lines in a block, and double-quoted otherwise -- the last two by the one
+//! writer of atomos's YAML, `atomos_yaml::write`, whose class of characters
+//! written only escaped decides too what is written plain or single-quoted.
+//! A value of text writes each `${` in it `$${`, which substitution reads as
+//! these characters (decision 0282, T2); a key is never substituted, and is
+//! written as it is.
 
-use std::fmt::Write as _;
+use atomos_yaml::write::{double_quoted, escaped, literal_block};
 
 use super::layout::Style;
 use super::meaning::{is_null, reads_as_text, unsubstituted};
@@ -76,9 +79,14 @@ pub(super) fn key_before_a_colon(key: &str, context: Context) -> Result<String, 
 pub(super) fn scalar(scalar: &Scalar, context: Context) -> Result<Form, Unwritable> {
     if context == Context::Block
         && let Scalar::Text(text) = scalar
-        && let Some((indicator, lines)) = literal(&unsubstituted(text))
     {
-        return Ok(Form::Literal(indicator, lines));
+        let text = unsubstituted(text);
+        if let Some(block) = literal_block(&text) {
+            return Ok(Form::Literal(
+                block.indicator,
+                block.lines.into_iter().map(str::to_owned).collect(),
+            ));
+        }
     }
     inline(scalar, context).map(Form::Inline)
 }
@@ -136,61 +144,6 @@ fn plain(text: &str, context: Context) -> bool {
         && !text.chars().any(|character| {
             escaped(character) || (context == Context::Flow && flow_indicator(character))
         })
-}
-
-/// Whether `character` is written escaped, in double quotes: a control
-/// character, a line or a paragraph separator, which a person reading the
-/// file cannot see, and every character the reader holds only escaped
-/// ([`atomos_yaml::events::holds`]).
-pub(super) fn escaped(character: char) -> bool {
-    character.is_control()
-        || matches!(character, '\u{2028}' | '\u{2029}')
-        || !atomos_yaml::events::holds(character)
-}
-
-/// `text` double-quoted, every character a double-quoted scalar cannot hold
-/// as it is escaped.
-fn double_quoted(text: &str) -> String {
-    let mut written = String::with_capacity(text.len() + 2);
-    written.push('"');
-    for character in text.chars() {
-        match character {
-            '"' => written.push_str("\\\""),
-            '\\' => written.push_str("\\\\"),
-            '\n' => written.push_str("\\n"),
-            '\t' => written.push_str("\\t"),
-            _ if escaped(character) => {
-                let _ = write!(written, "\\u{:04X}", u32::from(character));
-            }
-            _ => written.push(character),
-        }
-    }
-    written.push('"');
-    written
-}
-
-/// `text` as a literal block, where it is one: a line break in it -- a
-/// line ending in one, or several lines -- the first line beginning with
-/// no white space and not empty, the last line not white space alone --
-/// where an edit could not tell the block ends -- no control character but
-/// tabs, and at most one final line break -- `|` with it, `|-` without.
-fn literal(text: &str) -> Option<(&'static str, Vec<String>)> {
-    let (body, indicator) = match text.strip_suffix('\n') {
-        Some(body) => (body, "|"),
-        None => (text, "|-"),
-    };
-    let fits = (body.contains('\n') || indicator == "|")
-        && !body.is_empty()
-        && !body.ends_with('\n')
-        && !body.starts_with(char::is_whitespace)
-        && !body
-            .rsplit('\n')
-            .next()
-            .is_some_and(|last| !last.is_empty() && last.trim().is_empty())
-        && !body
-            .chars()
-            .any(|character| escaped(character) && !matches!(character, '\n' | '\t'));
-    fits.then(|| (indicator, body.split('\n').map(str::to_owned).collect()))
 }
 
 /// The lines of a literal block's `lines`, indented by `indent`.

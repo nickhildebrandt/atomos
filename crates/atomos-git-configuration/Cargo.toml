@@ -1,0 +1,27 @@
+[package]
+name = "atomos-git-configuration"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "The one reader of Git's configuration file, `.git/config`, read as Git reads it -- sections, subsections, variables and their values, every refusal at Git's line -- and a value written in its grammar, so that what atomos tells a repository reads back as meant"
+
+[dependencies]
+thiserror = { workspace = true }
+
+[dev-dependencies]
+# An error a test reports, said with every cause under it (§5d rule 39).
+atomos-error = { workspace = true }
+# Git itself, the oracle the reader is held to (CONTRIBUTING 5d rule 33):
+# run as every program a test runs is.
+atomos-testkit = { workspace = true }
+# The reading held to any text and any value (§7).
+proptest = { workspace = true }
+# The oracle's configurations written into a directory of the test's own
+# (5d rule 31).
+tempfile = { workspace = true }
+
+[lints]
+workspace = true
