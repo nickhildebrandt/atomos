@@ -163,7 +163,7 @@ fn held_to<T>(
         changed: Condvar::new(),
     };
     let done = std::thread::scope(|scope| {
-        scope.spawn(|| watch.keep(sandbox, ends));
+        scope.spawn(crate::threads::inherited(|| watch.keep(sandbox, ends)));
         let done = work(&watch);
         watch.state().done = true;
         watch.changed.notify_all();
