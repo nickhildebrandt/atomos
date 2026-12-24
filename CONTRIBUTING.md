@@ -1159,7 +1159,7 @@ can test.
 | `atomos-image-viewer-model` | The Image Viewer's model, without a screen: a photo's edit as parameters in one fixed order, its geometry and its pixels rendered in linear light by region and scale, its automatic correction and styles, its histogram, undo, draft and save plan, and the allow-listed metadata written on export |
 | `atomos-picture` | A picture a program must not trust, opened through the decode helper: the protocol the helper answers in, and the parent's side of it -- the helper started, asked for a frame at the size it is shown at, and its answer held to the protocol before a pixel is read |
 | `atomos-picture-loader` | The decode helper: a picture a program must not trust decoded, its metadata read, its colours managed and its first frame sized to the screen, in a confinement it lays before it reads a byte |
-| `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
+| `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, read and written, and RAR 4 and RAR 5, read alone, each read under one set of bounds against hostile input, tar and ZIP written byte for byte the same from the same entries |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
@@ -1789,8 +1789,15 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on nothing of this project. It is tar and ZIP,
-  read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
+- `atomos-archive` depends on `atomos-crc` alone of this project, the one
+  CRC-32 ([decision 0234](docs/decisions/0234-one-crc-32.md)). It is tar and ZIP,
+  read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)),
+  and RAR, read alone and adopted from rar-reader ([decision
+  0339](docs/decisions/0339-the-rar-reader-adopted-from-rar-reader.md)):
+  one crate for the formats atomos reads itself, so that RAR is held to the
+  one `Limits` and shares ZIP's CRC-32 and code page, and the 7z reader
+  that follows shares its PPMd model; a BLAKE2sp digest RAR 5 stores is
+  handed on, not computed, since the crate reaches no cryptography:
   the layer reader (`atomos-oci`), the package reader and writer
   (`atomos-engine`, `atomos-modules`), the scan's OSV archive
   (`atomos-scan`) and the Archive Manager's reader reach the one reader of

@@ -23,8 +23,8 @@ pub struct Checked<R> {
     crc32: u32,
     /// How much was read.
     read: u64,
-    /// The sum of what was read.
-    sum: flate2::Crc,
+    /// The CRC-32's register over what was read.
+    sum: u32,
 }
 
 impl<R: Read> Read for Checked<R> {
@@ -46,7 +46,7 @@ impl<R: Read> Read for Checked<R> {
             if self.inner.read(&mut [0u8; 1])? != 0 {
                 return Err(failed("goes on past the size its directory names"));
             }
-            if self.sum.sum() != self.crc32 {
+            if !self.sum != self.crc32 {
                 return Err(failed("is not the CRC-32 its directory names"));
             }
             return Ok(0);
@@ -57,7 +57,7 @@ impl<R: Read> Read for Checked<R> {
         if got == 0 {
             return Err(failed("ends before the size its directory names"));
         }
-        self.sum.update(&buffer[..got]);
+        self.sum = atomos_crc::IEEE.update(self.sum, &buffer[..got]);
         self.read += got as u64;
         Ok(got)
     }
@@ -84,7 +84,7 @@ impl Entry {
             size: self.size,
             crc32: self.crc32,
             read: 0,
-            sum: flate2::Crc::new(),
+            sum: !0,
         }
     }
 

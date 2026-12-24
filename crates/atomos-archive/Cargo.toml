@@ -6,11 +6,13 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 rust-version.workspace = true
-description = "The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries"
+description = "The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, read and written, and RAR 4 and RAR 5, read alone, each read under one set of bounds against hostile input, tar and ZIP written byte for byte the same from the same entries"
 
 [dependencies]
-# Deflate, ZIP's method 8, and the CRC-32 every ZIP entry is held to,
-# through Debian's zlib (decision 0039).
+# The one CRC-32 (decision 0234), which every ZIP and RAR entry and every
+# RAR header is held to.
+atomos-crc = { workspace = true }
+# Deflate, ZIP's method 8, through Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 thiserror = { workspace = true }
 
@@ -24,6 +26,12 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+
+[features]
+# The RAR decoders' ways in for the fuzz targets (`rar::harness`), past the
+# headers' CRCs that a whole archive puts before them: no program enables
+# it.
+harness = []
 
 [lints]
 workspace = true

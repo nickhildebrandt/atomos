@@ -26,3 +26,4 @@ crates/atomos-openssl	openssl	0.10.83	0.10.83	5afbb421262f92493420c49d81f59a5935
 crates/atomos-openssl	foreign-types	0.3.2	0.5.0	d737d9aa519fb7b749cbc3b962edcf310a8dd1f4b67c91c4f83975dbdd17d965	the binding's ownership of OpenSSL's objects, adopted with it (decision 0261)
 crates/atomos-openssl	foreign-types-shared	0.1.1	0.3.1	aa9a19cbb55df58761df49b23516a86d432839add4af60fc256da840f66ed35b	the types the binding's ownership shares, adopted with it (decision 0261)
 crates/atomos-ntp	ntp-proto	1.9.0	1.9.0	f73f4f1d273d1cd34c8d821c2767c949d415b91935948f97166ba27cf6628ac0	the Network Time Protocol atomos keeps time by: NTPv4's packets, NTS's key exchange and cookies, and the clock's filter, selection and control (decision 0153)
+crates/atomos-archive	rar-reader	0.1.0	0.1.0	6c7fe14c4af845152fdef04b4b16be2745c7539d946972cd6c72f7fae58982f7	RAR 4 and RAR 5 read, libarchive 3.8.11's readers in safe Rust, every input bounded: what the Archive Manager opens (decision 0339)
