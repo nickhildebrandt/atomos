@@ -76,6 +76,7 @@ struct Declared {
     opens: Vec<String>,
     carried: bool,
     tested_on_machines: bool,
+    preview: Option<String>,
     profile: String,
 }
 
@@ -117,7 +118,7 @@ const RELEASE: &str = "release";
 /// roadmap row that lays it -- are the rule of
 /// §5's "Shipping"'s (`atomos-conformance`'s provision), which reads them
 /// with the code; the table carries neither.
-const FACTS: [&str; 14] = [
+const FACTS: [&str; 15] = [
     "role",
     "host",
     "identifier",
@@ -128,6 +129,7 @@ const FACTS: [&str; 14] = [
     "data",
     "carried",
     "tested_on_machines",
+    "preview",
     "profile",
     "licence",
     "serves",
@@ -233,6 +235,7 @@ fn declared(
             "{package} declares `waits`, which is a table of programs' rows"
         ));
     }
+    let preview = preview_of(package, facts.get("preview"))?;
     let data = data_of(package, &texts("data")?)?;
     let identifier = text("identifier")?;
     if let Some(identifier) = &identifier {
@@ -253,6 +256,7 @@ fn declared(
         opens: Vec::new(),
         carried: truth("carried", true)?,
         tested_on_machines: truth("tested_on_machines", false)?,
+        preview,
         profile: text("profile")?.unwrap_or_else(|| RELEASE.to_owned()),
     };
     held_to_its_set(package, held_together(declared)?).map(Declaration::Program)
@@ -299,7 +303,9 @@ fn hosted(
 
 /// `declared`, where its facts hold together; or why they do not: a
 /// program an image carries is built for every machine's test already, so
-/// declaring it tested on machines is refused.
+/// declaring it tested on machines is refused; and a test image's preview
+/// lays a program a release ships beside the command line, so a preview
+/// of a program no image carries is refused.
 fn held_together(declared: Declared) -> Result<Declared, String> {
     if declared.carried && declared.tested_on_machines {
         return Err(format!(
@@ -308,7 +314,36 @@ fn held_together(declared: Declared) -> Result<Declared, String> {
             declared.package
         ));
     }
+    if declared.preview.is_some() && !declared.carried {
+        return Err(format!(
+            "{} declares `preview` and is not carried: a test image's preview lays a program \
+             a release ships beside the command line",
+            declared.package
+        ));
+    }
     Ok(declared)
+}
+
+/// The roadmap row until which only a test image's preview carries
+/// `package`'s program, as its `preview` declares it with the decision that
+/// makes the preview (`preview = { decision = "0338", until = "M21.27" }`);
+/// or why it is refused. Whether the decision and the row are there, and
+/// what may ask the program, is §5 shipping's rule's (C-SHIPPING-1).
+fn preview_of(package: &str, fact: Option<&Fact>) -> Result<Option<String>, String> {
+    match fact {
+        None => Ok(None),
+        Some(Fact::Pairs(pairs))
+            if pairs.len() == 2
+                && pairs.contains_key("decision")
+                && pairs.contains_key("until") =>
+        {
+            Ok(pairs.get("until").cloned())
+        }
+        Some(_) => Err(format!(
+            "{package} declares `preview`, which is a table of the `decision` that makes the \
+             preview and the roadmap row it lasts `until`"
+        )),
+    }
 }
 
 /// The set `word` names, as `package` declares it, or why it is refused.
@@ -512,6 +547,7 @@ fn written(derived: &Derived) -> String {
     carried: {carried},
     \
              tested_on_machines: {tested_on_machines},
+    preview: {preview},
     profile: {profile:?},
 }};
 ",
@@ -530,6 +566,10 @@ fn written(derived: &Derived) -> String {
             data = data.join(", "),
             carried = declared.carried,
             tested_on_machines = declared.tested_on_machines,
+            preview = declared
+                .preview
+                .as_ref()
+                .map_or_else(|| "None".to_owned(), |row| format!("Some({row:?})")),
             profile = declared.profile,
         );
     }
@@ -575,12 +615,14 @@ fn written_tools(text: &mut String, tools: &BTreeMap<String, DeclaredTool>) {
 /// services it takes (`desktop`) and its apps, with what each needs --
 /// but what every image's base carries -- the library's [`every_image`],
 /// which the power service's module tests hold equal to what the modules run on a
-/// machine of no declaration --, `beside` for
-/// every other program an image carries, which a release ships beside the
-/// command line, `tested` for one no root reaches yet that a machine's test
-/// runs and for every tool a machine's test runs, which the effect stage
-/// builds as they would ship, and `none` for every other program no root
-/// reaches yet.
+/// machine of no declaration --, `preview` for a program only a test
+/// image's preview carries until its roadmap row (decision 0338), which a
+/// release ships beside the command line and no other root reaches,
+/// `beside` for every other program an image carries, which a release
+/// ships beside the command line, `tested` for one no root reaches yet that
+/// a machine's test runs and for every tool a machine's test runs, which
+/// the effect stage builds as they would ship, and `none` for every other
+/// program no root reaches yet.
 fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
     let Derived { programs, tools } = derived;
     let base: Vec<&str> = every_image().iter().map(|program| program.name).collect();
@@ -605,6 +647,7 @@ fn sets(derived: &Derived) -> BTreeMap<&str, &'static str> {
                 declared.carried,
             ) {
                 (true, _) => "desktop",
+                (false, true) if declared.preview.is_some() => "preview",
                 (false, true) => "beside",
                 (false, false) if declared.tested_on_machines => "tested",
                 (false, false) => "none",
@@ -623,7 +666,7 @@ fn lines(derived: &Derived) -> String {
          # every workspace member's [package.metadata.atomos] and @generated by\n\
          # crates/atomos-programs/tests/table.rs, written again by it under\n\
          # ATOMOS_BLESS=1: never edited by hand. A tool has no directory (-).\n\
-         # <program>\t<package>\t<directory>\t<profile>\t<set: desktop, beside, tested, none>\n",
+         # <program>\t<package>\t<directory>\t<profile>\t<set: desktop, preview, beside, tested, none>\n",
     );
     let sets = sets(derived);
     let rows = derived
@@ -671,8 +714,8 @@ fn the_table_is_what_the_workspace_s_manifests_declare() {
 /// Requirement: the release's shell steps read the same sets the programs
 /// do -- one derivation, two forms. Technique: equivalence of the two
 /// computations, the declarations' here and the library's. Oracle: the
-/// library's `desktop`, `beside`, and the programs and tools tested on
-/// machines, against this file's own closure.
+/// library's `desktop`, `beside` -- the previewed among them -- and the
+/// programs and tools tested on machines, against this file's own closure.
 #[test]
 fn the_sets_the_shell_reads_are_the_library_s() {
     let derived = derived(&root()).unwrap_or_else(|why| panic!("{why}"));
@@ -687,7 +730,11 @@ fn the_sets_the_shell_reads_are_the_library_s() {
         programs.into_iter().map(|program| program.name).collect()
     };
     assert_eq!(named("desktop"), of_the_library(desktop()));
-    assert_eq!(named("beside"), of_the_library(beside()));
+    let (previewed, shipped): (Vec<_>, Vec<_>) = beside()
+        .into_iter()
+        .partition(|program| program.preview.is_some());
+    assert_eq!(named("beside"), of_the_library(shipped));
+    assert_eq!(named("preview"), of_the_library(previewed));
     let mut tested: Vec<&str> = PROGRAMS
         .iter()
         .filter(|program| program.tested_on_machines)
@@ -766,7 +813,10 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
 /// identifier and its entry; data named by an identifier has one; a
 /// service the Desktop root takes, and whatever a carried program needs, is
 /// carried; a
-/// carried helper is started by a carried program. Technique: invariants
+/// carried helper is started by a carried program; a program only a test
+/// image's preview carries is shipped, and no ordinary image's set takes
+/// it -- neither the Desktop root, nor every image's base, nor a program
+/// that needs it (decision 0338). Technique: invariants
 /// over every row. Oracle: the Desktop Entry Specification (an entry is
 /// named by the identifier) and the definitions of the roles.
 #[test]
@@ -790,6 +840,16 @@ fn the_facts_of_every_program_hold_together() {
             !(program.carried && program.tested_on_machines),
             "{program:?}"
         );
+        if program.preview.is_some() {
+            assert!(program.carried, "{program:?}");
+            assert!(!desktop().contains(&program), "{program:?}");
+            assert!(!every_image().contains(&program), "{program:?}");
+            assert!(
+                PROGRAMS.iter().all(|other| other.preview.is_some()
+                    || !other.needs.iter().any(|need| need.name == program.name)),
+                "{program:?}"
+            );
+        }
         if program.carried && program.role == Role::Helper {
             assert!(
                 PROGRAMS.iter().any(|other| other.carried
@@ -803,7 +863,7 @@ fn the_facts_of_every_program_hold_together() {
 /// One breaker per refusal of a crate's declaration: what its
 /// `[package.metadata.atomos]` holds, whether it builds a binary, and a
 /// part of what the refusal says.
-const REFUSALS: [(&str, bool, &str); 20] = [
+const REFUSALS: [(&str, bool, &str); 22] = [
     ("", true, "declares neither `role` nor `host`"),
     (
         "role = \"daemon\"\n",
@@ -879,6 +939,17 @@ const REFUSALS: [(&str, bool, &str); 20] = [
         "role = \"app\"\nset = \"utilities\"\ntested_on_machines = true\n",
         true,
         "declares `tested_on_machines` and is carried",
+    ),
+    (
+        "role = \"service\"\npreview = \"M21.27\"\n",
+        true,
+        "`preview`, which is a table of the `decision`",
+    ),
+    (
+        "carried = false\nrole = \"service\"\n\
+         preview = { decision = \"0338\", until = \"M21.27\" }\n",
+        true,
+        "declares `preview` and is not carried",
     ),
     (
         "role = \"app\"\nidentifier = \"org.gnome.Calculator\"\n",
