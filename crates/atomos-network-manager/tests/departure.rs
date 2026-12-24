@@ -1,0 +1,969 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A change behind atomos's back is said once and never written back (the
+//! owner's decisions D-20261223-0423-2 and D-20261223-0659-5): the
+//! reconciler against a kernel of the tests' own, which another changes
+//! between passes as an administrator's `ip` would.
+//!
+//! State transitions, each held to the count of the reconciler's writes
+//! (the tests' kernel's log of what it was asked), never to the journal's
+//! words alone: planned, written, held; changed by another, departed --
+//! said once, zero writes over further announcements and retries --; and
+//! written again only as another object (a card plugged in again, a lease
+//! at another router) or by a reconciler started again. Over arbitrary
+//! sequences of another's changes after convergence, no object held is
+//! written, and each departure begins once and ends once.
+
+mod common;
+
+use std::collections::BTreeSet;
+use std::net::{IpAddr, Ipv4Addr};
+
+use atomos_netlink::route::{KernelKind, KernelRoute, ObservedRule};
+use atomos_network_manager::departure::{Departure, Ending, Held, Planned, Waiting};
+use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
+use atomos_network_manager::kernel::{Action, MAIN, UNICAST};
+use atomos_network_manager::reconciler::{Holding, Pass, Reconciler, compare};
+use atomos_network_plan::Family;
+use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
+
+use common::{Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
+
+/// The protocol number of what an administrator added (`RTPROT_STATIC`).
+const STATIC: u8 = 4;
+
+/// Another sets the link `name` down, as `ip link set down` does: the
+/// kernel takes the routes by it and its IPv6 addresses with it.
+fn set_down(fake: &mut Fake, name: &str) {
+    let index = fake.indices()[name];
+    if let Some(link) = fake.held.links.iter_mut().find(|link| link.index == index) {
+        link.up = false;
+    }
+    fake.held.routes.retain(|route| route.link != Some(index));
+    fake.held
+        .addresses
+        .retain(|address| !(address.link == index && address.local.family() == Family::Ipv6));
+    // And announces it (`RTM_NEWLINK` without `IFF_UP`).
+    fake.announced.push(index);
+}
+
+/// Another sets the link `name` up, as `ip link set up` does: the routes
+/// the kernel took stay away.
+fn set_up(fake: &mut Fake, name: &str) {
+    let index = fake.indices()[name];
+    if let Some(link) = fake.held.links.iter_mut().find(|link| link.index == index) {
+        link.up = true;
+    }
+}
+
+/// Another takes the address `local` away from `name`, and the kernel its
+/// subnet's route with it -- and, where it was the link's last IPv4
+/// address, every IPv4 route by the link.
+fn delete_address(fake: &mut Fake, name: &str, local: &str) {
+    let (index, local) = (fake.indices()[name], prefix(local));
+    fake.held
+        .addresses
+        .retain(|address| !(address.link == index && address.local == local));
+    fake.held.routes.retain(|route| {
+        !(route.protocol == KERNEL
+            && route.link == Some(index)
+            && route.destination == local.network())
+    });
+    fake.flushed(index);
+}
+
+/// Every rule made again by an administrator, under `RTPROT_STATIC`.
+fn remade_rules(fake: &mut Fake) {
+    for rule in &mut fake.held.rules {
+        if let ObservedRule::Marked(rule) = rule {
+            rule.protocol = STATIC;
+        }
+    }
+}
+
+/// A pass of `reconciler` on `fake`, told first what `fake` announced
+/// down since the last, as the service's loop tells it.
+fn looked(fake: &mut Fake, reconciler: &mut Reconciler, intended: &Intended) -> Pass {
+    reconciler.heard(std::mem::take(&mut fake.announced));
+    reconciler.pass(fake, intended).expect("a pass")
+}
+
+/// The words of each of `waiting`.
+fn words(waiting: &[Waiting]) -> Vec<&str> {
+    waiting.iter().map(|waits| waits.words.as_str()).collect()
+}
+
+/// Another takes the route to `destination` away.
+fn delete_route(fake: &mut Fake, destination: &str) {
+    let destination = prefix(destination);
+    fake.held
+        .routes
+        .retain(|route| route.destination != destination);
+}
+
+/// The route to 198.51.100.0/24 by the LAN's router, as the plan has it,
+/// made by `protocol`.
+fn lan_route(fake: &Fake, protocol: u8) -> KernelRoute {
+    KernelRoute {
+        table: MAIN,
+        destination: prefix("198.51.100.0/24"),
+        gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 10, 254))),
+        link: Some(fake.indices()["lan"]),
+        metric: 10,
+        protocol,
+        kind: UNICAST,
+    }
+}
+
+/// The objects each departure began at, in words.
+fn roots(departures: &[Departure]) -> Vec<String> {
+    departures
+        .iter()
+        .map(|departure| departure.root.0.to_string())
+        .collect()
+}
+
+/// `passes` passes more -- the kernel's announcements and the retries a
+/// pass that did not converge would make --, each writing nothing and
+/// saying nothing new.
+fn quiet(fake: &mut Fake, reconciler: &mut Reconciler, passes: usize) {
+    for _ in 0..passes {
+        let asked = fake.asked.len();
+        let pass = looked(fake, reconciler, &wanted());
+        assert!(pass.converged, "{pass:?}");
+        assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
+        assert!(pass.begun.is_empty(), "{:?}", pass.begun);
+        assert!(pass.ended.is_empty(), "{:?}", pass.ended);
+    }
+}
+
+/// One pass after another's change: it writes nothing, and converges.
+fn after_change(fake: &mut Fake, reconciler: &mut Reconciler) -> Pass {
+    let asked = fake.asked.len();
+    let pass = looked(fake, reconciler, &wanted());
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
+    pass
+}
+
+#[test]
+fn an_address_taken_away_by_hand_is_said_once_with_the_routes_it_took_and_never_added_back() {
+    let (mut fake, mut reconciler) = converged();
+    delete_address(&mut fake, "lan", "192.168.10.1/24");
+    let pass = after_change(&mut fake, &mut reconciler);
+    // The LAN's last IPv4 address: the kernel took the route by its router
+    // with it, which is one departure with it (Q-338).
+    assert_eq!(roots(&pass.begun), ["the address 192.168.10.1/24 on lan"]);
+    assert_eq!(
+        pass.begun[0].to_string(),
+        "the address 192.168.10.1/24 on lan departs from the plan by another's hand, and is left \
+         as it is until the service starts again: the address 192.168.10.1/24 on lan is to be \
+         there, and is gone; the route to 198.51.100.0/24 in table 254 of metric 10 by lan \
+         through 192.168.10.254 is to be there, and is gone"
+    );
+    assert_eq!(pass.departures, pass.begun);
+    quiet(&mut fake, &mut reconciler, 5);
+    // The service started again writes the plan whole: a restart brings
+    // the plan back (D-20261223-0659-5).
+    let mut restarted = Reconciler::new();
+    let pass = restarted.pass(&mut fake, &wanted()).expect("a pass");
+    assert!(pass.converged);
+    assert_eq!(pass.departures, Vec::new());
+    assert_eq!(
+        pass.applied
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "adding the address 192.168.10.1/24 to lan",
+            "adding the route to 198.51.100.0/24 in table 254 by lan",
+        ]
+    );
+}
+
+#[test]
+fn a_link_set_down_by_hand_is_one_departure_that_names_the_routes_it_took() {
+    let (mut fake, mut reconciler) = converged();
+    set_down(&mut fake, "lan");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the link lan"]);
+    let departure = &pass.begun[0];
+    assert_eq!(
+        departure
+            .departed
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["the link lan is to be up, and is down"]
+    );
+    assert_eq!(
+        words(&departure.taken),
+        ["the route to 198.51.100.0/24 for its link lan"]
+    );
+    assert_eq!(
+        departure.to_string(),
+        "the link lan departs from the plan by another's hand, and is left as it is until the \
+         service starts again: the link lan is to be up, and is down; waiting with it: the route \
+         to 198.51.100.0/24 for its link lan"
+    );
+    assert!(pass.waiting.is_empty(), "{:?}", pass.waiting);
+    quiet(&mut fake, &mut reconciler, 3);
+    // Set up again by hand: the link is as planned, and the route the
+    // kernel took with its down is the plan's to write again, as on a link
+    // made anew -- written once, and the departure ends.
+    set_up(&mut fake, "lan");
+    let pass = looked(&mut fake, &mut reconciler, &wanted());
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(
+        pass.applied
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["adding the route to 198.51.100.0/24 in table 254 by lan"]
+    );
+    assert_eq!(pass.begun, Vec::new());
+    assert_eq!(pass.departures, Vec::new());
+    assert_eq!(pass.ended.len(), 1);
+    assert_eq!(pass.ended[0].ending, Ending::Matched);
+    assert_eq!(
+        pass.ended[0].to_string(),
+        "the link lan no longer departs from the plan: the kernel holds it as planned again"
+    );
+    quiet(&mut fake, &mut reconciler, 2);
+}
+
+#[test]
+fn a_tunnel_its_writer_takes_down_and_up_again_gets_its_route_written_again() {
+    // The tunnel's `IFF_UP` is its writer's: its route waits for it, is
+    // written once it is up, and again once it is up after a down.
+    let (mut fake, mut reconciler) = converged();
+    let route = ["adding the route to 10.10.0.0/16 in table 254 by vpn"];
+    for _ in 0..2 {
+        set_up(&mut fake, "vpn");
+        let pass = looked(&mut fake, &mut reconciler, &wanted());
+        assert!(pass.converged, "{pass:?}");
+        assert_eq!(
+            pass.applied
+                .iter()
+                .map(ToString::to_string)
+                .collect::<Vec<_>>(),
+            route
+        );
+        assert_eq!(pass.departures, Vec::new());
+        set_down(&mut fake, "vpn");
+        let pass = after_change(&mut fake, &mut reconciler);
+        assert_eq!(pass.departures, Vec::new());
+        assert_eq!(pass.begun, Vec::new());
+    }
+}
+
+#[test]
+fn a_bond_taken_away_by_hand_is_never_made_again_and_takes_what_is_on_it() {
+    let (mut fake, mut reconciler) = converged();
+    // `ip link delete lan`: the VLAN device on it goes with it, its cards
+    // are released down -- one brought up again by hand --, and the
+    // addresses and routes of both go.
+    let lan = fake.indices()["lan"];
+    taken_away(&mut fake, lan);
+    set_up(&mut fake, "lan_b");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the link lan"]);
+    // The card left up outside its master is no departure of its own: it
+    // is the bond's, and is not taken down.
+    assert_eq!(
+        pass.begun[0]
+            .departed
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "the link lan is to be there, and is gone",
+            "the link lan_b is to be down until its master lan is there, and is up",
+        ]
+    );
+    let taken: BTreeSet<&str> = words(&pass.begun[0].taken).into_iter().collect();
+    assert_eq!(
+        taken,
+        BTreeSet::from([
+            "lan_a for its master lan",
+            "lan_b for its master lan",
+            "iot for the link lan it is on",
+            "the address 192.168.10.1/24 for its link lan",
+            "the address 192.168.20.1/24 for its link iot",
+            "the route to 198.51.100.0/24 for its link lan",
+        ])
+    );
+    assert!(pass.waiting.is_empty(), "{:?}", pass.waiting);
+    quiet(&mut fake, &mut reconciler, 3);
+    assert_eq!(fake.held.link("lan"), None, "never made again");
+    assert!(fake.held.link("lan_b").is_some_and(|card| card.up));
+    // Made again by hand, the bond is another kernel object: the plan is
+    // written to it, and the departure ends as of a link gone.
+    fake.add(
+        "lan",
+        KernelKind::Bond {
+            mode: Some(atomos_network_plan::BondMode::Lacp),
+        },
+        None,
+    );
+    let pass = looked(&mut fake, &mut reconciler, &wanted());
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(pass.ended[0].ending, Ending::Gone);
+    assert_eq!(
+        pass.ended[0].to_string(),
+        "the link lan no longer departs from the plan: the kernel object it was held on is gone, \
+         and what takes its place is written as planned"
+    );
+    let applied: Vec<String> = pass.applied.iter().map(ToString::to_string).collect();
+    for written in [
+        "making lan_a a member of lan",
+        "making the VLAN device of id 20 iot",
+        "adding the address 192.168.10.1/24 to lan",
+    ] {
+        assert!(
+            applied.iter().any(|done| done == written),
+            "{written}: {applied:?}"
+        );
+    }
+}
+
+#[test]
+fn a_route_and_a_rule_taken_away_by_hand_are_departures_of_their_own() {
+    let (mut fake, mut reconciler) = converged();
+    delete_route(&mut fake, "2001:db8:9::/48");
+    fake.held.rules.clear();
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(
+        roots(&pass.begun),
+        [
+            "the route to 2001:db8:9::/48 in table 254 of metric 1024 by lab",
+            "the IPv4 rule of priority 1001",
+        ]
+    );
+    quiet(&mut fake, &mut reconciler, 3);
+    let pass = Reconciler::new()
+        .pass(&mut fake, &wanted())
+        .expect("a pass");
+    assert!(pass.converged);
+    let applied: Vec<String> = pass.applied.iter().map(ToString::to_string).collect();
+    assert_eq!(
+        applied,
+        [
+            "adding the route to 2001:db8:9::/48 in table 254 by lab",
+            "adding the rule of priority 1001",
+        ]
+    );
+}
+
+#[test]
+fn a_route_another_put_in_the_place_of_one_held_is_a_departure_never_a_replacement() {
+    let (mut fake, mut reconciler) = converged();
+    let ours = lan_route(&fake, atomos_network_manager::kernel::PROTOCOL);
+    fake.held.routes.retain(|route| *route != ours);
+    // `ip route replace 198.51.100.0/24 via 192.168.10.253 metric 10`.
+    fake.held.routes.push(KernelRoute {
+        gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 10, 253))),
+        protocol: STATIC,
+        ..ours
+    });
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert!(pass.conflicts.is_empty(), "{:?}", pass.conflicts);
+    assert_eq!(
+        pass.begun[0].departed[0].to_string(),
+        "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through 192.168.10.254 is \
+         to be there, and is made by another (protocol 4)"
+    );
+    quiet(&mut fake, &mut reconciler, 2);
+}
+
+#[test]
+fn links_changed_by_hand_are_left_as_they_are_and_the_model_says_so() {
+    let (mut fake, mut reconciler) = converged();
+    let lan = fake.indices()["lan"];
+    // `ip link set lan_a nomaster`, a member set up outside its master,
+    // and `promote_secondaries` turned off on the bridge.
+    for link in &mut fake.held.links {
+        match link.name.as_str() {
+            "lan_a" => link.master = None,
+            "lab" => link.promote_secondaries = Some(false),
+            _ => {}
+        }
+    }
+    let pass = after_change(&mut fake, &mut reconciler);
+    let words: BTreeSet<String> = pass
+        .departures
+        .iter()
+        .flat_map(|departure| &departure.departed)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        words,
+        BTreeSet::from([
+            "the link lan_a is to be a member of lan, and is in no master".to_owned(),
+            "the link lab is to be told to promote a subnet's next IPv4 address when its primary \
+             goes, and is told not to"
+                .to_owned(),
+        ])
+    );
+    let wanted = wanted();
+    let holdings = compare(&wanted, &fake.held, true, reconciler.held()).holdings;
+    let holding = |link: &str| {
+        let at = wanted
+            .links
+            .iter()
+            .position(|planned| planned.name.word() == link)
+            .expect("a link of the plan");
+        holdings[at]
+    };
+    assert_eq!(holding("lan_a"), Holding::Departed);
+    assert_eq!(holding("lab"), Holding::Departed);
+    assert_eq!(holding("lan"), Holding::Held);
+    // The member put back in its master by hand: its departure ends, the
+    // bridge's stays.
+    for link in &mut fake.held.links {
+        if link.name == "lan_a" {
+            link.master = Some(lan);
+        }
+    }
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(pass.ended.len(), 1, "{pass:?}");
+    assert_eq!(roots(&pass.departures), ["the link lab"]);
+}
+
+#[test]
+fn a_card_plugged_in_again_is_another_and_written_as_planned() {
+    let (mut fake, mut reconciler) = converged();
+    set_down(&mut fake, "uplink");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the link uplink"]);
+    // The card taken off its bus: the macvlan link on it goes, and so do
+    // its addresses. Not there, it is the hardware's, not another's.
+    let uplink = fake.indices()["uplink"];
+    let probe = fake.indices()["probe"];
+    fake.held
+        .links
+        .retain(|link| link.index != uplink && link.index != probe);
+    fake.held.addresses.retain(|address| address.link != uplink);
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(pass.ended.len(), 1);
+    assert_eq!(pass.ended[0].ending, Ending::Gone);
+    assert_eq!(pass.departures, Vec::new());
+    assert_eq!(pass.missing.len(), 1);
+    // Found again, with another index: written whole.
+    fake.add("uplink", KernelKind::Device, None);
+    let pass = looked(&mut fake, &mut reconciler, &wanted());
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(pass.begun, Vec::new());
+    let applied: Vec<String> = pass.applied.iter().map(ToString::to_string).collect();
+    for written in [
+        "making the macvlan link probe",
+        "setting uplink up",
+        "adding the address 203.0.113.10/24 to uplink",
+        "adding the route to 0.0.0.0/0 in table 1001 by uplink",
+    ] {
+        assert!(
+            applied.iter().any(|done| done == written),
+            "{written}: {applied:?}"
+        );
+    }
+}
+
+#[test]
+fn a_new_intent_is_written_beside_a_departure_and_ends_it() {
+    let (mut fake, mut reconciler) = converged();
+    delete_route(&mut fake, "0.0.0.0/0");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(
+        roots(&pass.begun),
+        ["the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1"]
+    );
+    // The lease renewed at another router: another route, written.
+    let renewed = Facts {
+        leases: [(
+            name("uplink"),
+            Lease {
+                local: prefix("203.0.113.10/24"),
+                router: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 2))),
+                routes: Vec::new(),
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..leased()
+    };
+    let pass = reconciler
+        .pass(&mut fake, &intended(&gateway(), &renewed))
+        .expect("a pass");
+    assert!(pass.converged);
+    assert_eq!(
+        pass.applied
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        ["adding the route to 0.0.0.0/0 in table 1001 by uplink"]
+    );
+    assert_eq!(pass.ended[0].ending, Ending::Unplanned);
+    assert_eq!(
+        pass.ended[0].to_string(),
+        "the route to 0.0.0.0/0 in table 1001 of metric 100 by uplink through 203.0.113.1 no \
+         longer departs from the plan: the plan no longer holds it"
+    );
+    assert_eq!(pass.departures, Vec::new());
+}
+
+#[test]
+fn a_lease_lost_and_learnt_again_is_written_never_taken_for_a_departure() {
+    let (mut fake, mut reconciler) = converged();
+    let leased = prefix("203.0.113.10/24");
+    let planned = Planned::Address(
+        wanted()
+            .addresses
+            .into_iter()
+            .find(|address| address.local == leased)
+            .expect("the lease's address"),
+    );
+    assert_eq!(planned.to_string(), "the address 203.0.113.10/24 on uplink");
+    assert!(reconciler.held().contains_key(&planned));
+    // The lease lost: its address is taken away as the plan no longer
+    // holds it, and its record goes with it -- a lease of the same address
+    // learnt again is written, not taken for a departure.
+    let pass = reconciler
+        .pass(&mut fake, &intended(&gateway(), &Facts::default()))
+        .expect("a pass");
+    assert!(pass.converged);
+    assert_eq!(reconciler.held().get(&planned), None);
+    let pass = looked(&mut fake, &mut reconciler, &wanted());
+    assert!(pass.converged);
+    assert_eq!(pass.departures, Vec::new());
+    assert!(
+        pass.applied
+            .iter()
+            .any(|action| action.to_string() == "adding the address 203.0.113.10/24 to uplink"),
+        "{:?}",
+        pass.applied
+    );
+}
+
+#[test]
+fn what_another_put_in_the_place_of_an_address_a_route_or_a_rule_held_is_a_departure() {
+    let (mut fake, mut reconciler) = converged();
+    let lab = fake.indices()["lab"];
+    let wanted_address = prefix("2001:db8:5::1/64");
+    // The bridge's IPv6 address at another length, by another.
+    for address in &mut fake.held.addresses {
+        if address.link == lab && address.local == wanted_address {
+            address.local = prefix("2001:db8:5::1/80");
+            address.protocol = 0;
+        }
+    }
+    // The rule made again by an administrator.
+    remade_rules(&mut fake);
+    // The LAN's route replaced by a blackhole of atomos's own number.
+    let ours = lan_route(&fake, atomos_network_manager::kernel::PROTOCOL);
+    fake.held.routes.retain(|route| *route != ours);
+    fake.held.routes.push(KernelRoute {
+        gateway: None,
+        link: None,
+        kind: 6,
+        ..ours
+    });
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert!(pass.conflicts.is_empty(), "{:?}", pass.conflicts);
+    let words: Vec<String> = pass
+        .departures
+        .iter()
+        .flat_map(|departure| &departure.departed)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        words,
+        [
+            "the address 2001:db8:5::1/64 on lab is to be there, and is held at the length 80 as \
+             another added it (protocol 0)",
+            "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through \
+             192.168.10.254 is to be there, and is replaced by one through no router by no link \
+             of type 6",
+            "the IPv4 rule of priority 1001 is to be there, and is made by another (protocol 4)",
+        ]
+    );
+    quiet(&mut fake, &mut reconciler, 2);
+}
+
+#[test]
+fn what_atomos_s_own_number_marks_changed_by_hand_is_a_departure_too() {
+    let (mut fake, mut reconciler) = converged();
+    let lab = fake.indices()["lab"];
+    let wanted_address = prefix("2001:db8:5::1/64");
+    for address in &mut fake.held.addresses {
+        if address.link == lab && address.local == wanted_address {
+            address.local = prefix("2001:db8:5::1/96");
+        }
+    }
+    let ours = lan_route(&fake, atomos_network_manager::kernel::PROTOCOL);
+    fake.held.routes.retain(|route| *route != ours);
+    fake.held.routes.push(KernelRoute {
+        gateway: Some(IpAddr::V4(Ipv4Addr::new(192, 168, 10, 253))),
+        ..ours
+    });
+    // The dummy put in the bridge by hand.
+    for link in &mut fake.held.links {
+        if link.name == "loop" {
+            link.master = Some(lab);
+        }
+    }
+    let pass = after_change(&mut fake, &mut reconciler);
+    let words: BTreeSet<String> = pass
+        .departures
+        .iter()
+        .flat_map(|departure| &departure.departed)
+        .map(ToString::to_string)
+        .collect();
+    assert_eq!(
+        words,
+        BTreeSet::from(
+            [
+                "the address 2001:db8:5::1/64 on lab is to be there, and is held at the length 96",
+                "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through \
+                 192.168.10.254 is to be there, and is replaced by one through 192.168.10.253 by \
+                 lan of type 1",
+                "the link loop is to be in no master, and is a member of lab",
+            ]
+            .map(str::to_owned)
+        )
+    );
+    assert!(
+        fake.held
+            .link("loop")
+            .is_some_and(|found| found.master == Some(lab))
+    );
+    quiet(&mut fake, &mut reconciler, 2);
+}
+
+#[test]
+fn a_lease_renewed_at_another_address_keeps_the_routes_the_pass_s_own_writes_took() {
+    let (mut fake, mut reconciler) = converged();
+    let renewed = Facts {
+        leases: [(
+            name("uplink"),
+            Lease {
+                local: prefix("203.0.113.11/24"),
+                router: Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 1))),
+                routes: Vec::new(),
+            },
+        )]
+        .into_iter()
+        .collect(),
+        ..leased()
+    };
+    // The address the plan no longer holds goes before the new one comes:
+    // the kernel takes the way out's route with the link's last IPv4
+    // address, and the pass that took it writes it again -- its own
+    // write's doing, no departure.
+    let pass = reconciler
+        .pass(&mut fake, &intended(&gateway(), &renewed))
+        .expect("a pass");
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(pass.departures, Vec::new());
+    assert_eq!(
+        pass.applied
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "taking the address 203.0.113.10/24 away from uplink",
+            "adding the address 203.0.113.11/24 to uplink",
+            "adding the route to 0.0.0.0/0 in table 1001 by uplink",
+        ]
+    );
+}
+
+#[test]
+fn a_later_change_of_what_already_departed_is_a_departure_said_of_its_own() {
+    let (mut fake, mut reconciler) = converged();
+    set_down(&mut fake, "lan");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the link lan"]);
+    delete_address(&mut fake, "lan", "192.168.10.1/24");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the address 192.168.10.1/24 on lan"]);
+    assert_eq!(
+        roots(&pass.departures),
+        ["the link lan", "the address 192.168.10.1/24 on lan"]
+    );
+}
+
+#[test]
+fn a_departure_begun_before_its_link_s_down_stays_one_after_the_link_is_up_again() {
+    let (mut fake, mut reconciler) = converged();
+    delete_route(&mut fake, "198.51.100.0/24");
+    let pass = after_change(&mut fake, &mut reconciler);
+    let route = "the route to 198.51.100.0/24 in table 254 of metric 10 by lan through \
+                 192.168.10.254";
+    assert_eq!(roots(&pass.begun), [route]);
+    // Its link set down: the route waits for it now, and stays its own
+    // departure, not named again with the link's.
+    set_down(&mut fake, "lan");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the link lan"]);
+    assert_eq!(pass.ended, Vec::new());
+    assert_eq!(roots(&pass.departures), ["the link lan", route]);
+    assert_eq!(pass.departures[0].taken, Vec::new());
+    // Set up again: the link's departure ends; the route had departed
+    // before the down, by another's hand, and is not written -- it stays
+    // a departure (the coordinator's ruling of 2026-12-24).
+    set_up(&mut fake, "lan");
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(pass.begun, Vec::new());
+    assert_eq!(
+        roots(
+            &pass
+                .ended
+                .iter()
+                .map(|ended| ended.departure.clone())
+                .collect::<Vec<_>>()
+        ),
+        ["the link lan"]
+    );
+    assert_eq!(pass.ended[0].ending, Ending::Matched);
+    assert_eq!(roots(&pass.departures), [route]);
+    quiet(&mut fake, &mut reconciler, 2);
+}
+
+#[test]
+fn a_link_set_down_and_up_again_before_a_pass_gets_what_its_down_took_written_again() {
+    // Both announced before the pass looks: no pass ever finds the link
+    // down, and what the kernel took with the down is written all the
+    // same -- the result is the slow bounce's, whatever the timing.
+    let (mut fake, mut reconciler) = converged();
+    set_down(&mut fake, "lab");
+    set_up(&mut fake, "lab");
+    let pass = looked(&mut fake, &mut reconciler, &wanted());
+    assert!(pass.converged, "{pass:?}");
+    assert_eq!(
+        pass.applied
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "adding the address 2001:db8:5::1/64 to lab",
+            "adding the route to 2001:db8:9::/48 in table 254 by lab",
+        ]
+    );
+    assert_eq!(pass.begun, Vec::new());
+    assert_eq!(pass.departures, Vec::new());
+    quiet(&mut fake, &mut reconciler, 2);
+    // Without the announcement -- an overrun lost it --, the same bounce
+    // leaves what it took as departures, never written.
+    set_down(&mut fake, "lab");
+    set_up(&mut fake, "lab");
+    fake.announced.clear();
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(roots(&pass.begun), ["the address 2001:db8:5::1/64 on lab"]);
+    assert_eq!(
+        pass.begun[0]
+            .departed
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "the address 2001:db8:5::1/64 on lab is to be there, and is gone",
+            "the route to 2001:db8:9::/48 in table 254 of metric 1024 by lab is to be there, and \
+             is gone",
+        ]
+    );
+}
+
+#[test]
+fn a_bond_made_again_by_hand_as_a_bridge_is_a_departure_never_a_conflict() {
+    let (mut fake, mut reconciler) = converged();
+    let lan = fake.indices()["lan"];
+    taken_away(&mut fake, lan);
+    fake.add(
+        "lan",
+        KernelKind::Bridge {
+            vlan_filtering: Some(false),
+        },
+        None,
+    );
+    let pass = after_change(&mut fake, &mut reconciler);
+    assert_eq!(pass.conflicts, Vec::new());
+    assert_eq!(
+        pass.begun[0].departed[0].to_string(),
+        "the link lan is to be there, and is made again as another (Bridge { vlan_filtering: \
+         Some(false) })"
+    );
+    quiet(&mut fake, &mut reconciler, 2);
+}
+
+/// Another's change of the converged gateway, by its number.
+fn change(fake: &mut Fake, which: u8) {
+    let links = ["lan", "iot", "uplink", "probe", "lab", "loop"];
+    let link = links[usize::from(which) % links.len()];
+    // A link another took away is changed no more.
+    let Some(index) = fake.indices().get(link).copied() else {
+        return;
+    };
+    match which / 6 % 10 {
+        0 => set_down(fake, link),
+        // Down and up again before a pass looks.
+        8 => {
+            set_down(fake, link);
+            set_up(fake, link);
+        }
+        1 => set_up(fake, link),
+        2 => {
+            fake.held.addresses.retain(|address| address.link != index);
+            fake.flushed(index);
+        }
+        3 => fake.held.rules.clear(),
+        4 => fake.held.routes.retain(|route| route.link != Some(index)),
+        5 => {
+            for found in &mut fake.held.links {
+                if found.index == index {
+                    found.promote_secondaries = Some(false);
+                }
+            }
+        }
+        // `ip link delete`, but of a card, which is the hardware's: what is
+        // on the link goes with it, and its members are released down.
+        6 if link != "uplink" => taken_away(fake, index),
+        7 => {
+            let member = if index % 2 == 0 { "lan_a" } else { "lab_port" };
+            for found in &mut fake.held.links {
+                if found.name == member {
+                    found.master = None;
+                }
+            }
+        }
+        9 => remade_rules(fake),
+        _ => {}
+    }
+}
+
+/// The indices of the links the fake kernel holds down.
+fn downs(fake: &Fake) -> BTreeSet<u32> {
+    fake.held
+        .links
+        .iter()
+        .filter(|link| !link.up)
+        .map(|link| link.index)
+        .collect()
+}
+
+/// Whether `action` writes again what the kernel takes from a link set
+/// down -- a route by it, an IPv6 address on it --, on a link of `risen`.
+fn rewritten(action: &Action, risen: &BTreeSet<u32>) -> bool {
+    match action {
+        Action::AddAddress { link, local } => {
+            local.family() == Family::Ipv6 && risen.contains(&link.index)
+        }
+        Action::AddRoute(route, _) => route.link.is_some_and(|link| risen.contains(&link)),
+        _ => false,
+    }
+}
+
+/// Another takes the link of `index` away, as `ip link delete` does: the
+/// links on it go with it, its members are released down, and the
+/// addresses and routes of every link gone go too.
+fn taken_away(fake: &mut Fake, index: u32) {
+    let gone: Vec<u32> = fake
+        .held
+        .links
+        .iter()
+        .filter(|link| link.index == index || link.parent == Some(index))
+        .map(|link| link.index)
+        .collect();
+    fake.held.links.retain(|link| !gone.contains(&link.index));
+    for link in &mut fake.held.links {
+        if link.master.is_some_and(|master| gone.contains(&master)) {
+            link.master = None;
+            link.up = false;
+            fake.announced.push(link.index);
+        }
+    }
+    fake.held
+        .addresses
+        .retain(|address| !gone.contains(&address.link));
+    fake.held
+        .routes
+        .retain(|route| !route.link.is_some_and(|link| gone.contains(&link)));
+}
+
+proptest! {
+    // Each case is a converged gateway and up to a dozen of another's
+    // changes, each a pass: a hundred cases cover every change of every
+    // link many times over.
+    #![proptest_config(atomos_testkit::properties::with_cases(100))]
+
+    #[test]
+    fn whatever_another_changes_only_what_a_down_took_is_written_again_and_each_departure_is_said_once(
+        changes in proptest::collection::vec(0u8..60, 1..12),
+    ) {
+        let (mut fake, mut reconciler) = converged();
+        let mut open: BTreeSet<String> = BTreeSet::new();
+        let mut down: BTreeSet<u32> = BTreeSet::new();
+        for which in changes {
+            change(&mut fake, which);
+            // A link announced down and up now -- found down by a pass or
+            // not --: what the kernel took with its down is written again,
+            // and nothing else is ever written.
+            down.extend(fake.announced.iter().copied());
+            let risen: BTreeSet<u32> = fake
+                .held
+                .links
+                .iter()
+                .filter(|link| link.up && down.contains(&link.index))
+                .map(|link| link.index)
+                .collect();
+            let pass = looked(&mut fake, &mut reconciler, &wanted());
+            prop_assert!(pass.converged, "{:?}", pass);
+            for action in &pass.applied {
+                prop_assert!(rewritten(action, &risen), "{} written", action);
+            }
+            let still = downs(&fake);
+            down.retain(|index| still.contains(index));
+            for begun in &pass.begun {
+                // Begun once: never while it is open.
+                prop_assert!(open.insert(begun.root.0.to_string()), "{} begun twice", begun.root.0);
+            }
+            for ended in &pass.ended {
+                prop_assert!(open.remove(&ended.departure.root.0.to_string()));
+            }
+            let roots: BTreeSet<String> = roots(&pass.departures).into_iter().collect();
+            prop_assert_eq!(&roots, &open);
+        }
+        // A start writes the plan whole again -- but for a rule another
+        // made in the place of the planned one, which is another's and a
+        // conflict, as it is at every start.
+        let foreign = fake
+            .held
+            .rules
+            .iter()
+            .any(|rule| matches!(rule, ObservedRule::Marked(rule) if rule.protocol == STATIC));
+        let pass = Reconciler::new().pass(&mut fake, &wanted()).expect("a pass");
+        prop_assert_eq!(pass.converged, !foreign);
+        prop_assert_eq!(pass.conflicts.len(), usize::from(foreign));
+        prop_assert!(pass.departures.is_empty());
+        prop_assert_eq!(
+            compare(&wanted(), &fake.held, true, &Held::new()).settled(),
+            !foreign
+        );
+    }
+}
+
+#[test]
+fn every_object_of_the_plan_is_planned() {
+    let wanted = wanted();
+    let every = Planned::every(&wanted);
+    assert_eq!(
+        every.len(),
+        wanted.links.len() + wanted.addresses.len() + wanted.routes.len() + wanted.rules.len()
+    );
+    assert!(
+        every
+            .iter()
+            .any(|planned| planned.link() == Some(&name("vpn")))
+    );
+    let rule = Planned::Rule(wanted.rules[0]);
+    assert_eq!(rule.to_string(), "the IPv4 rule of priority 1001");
+}

@@ -18,33 +18,20 @@ use std::net::{IpAddr, Ipv4Addr};
 use atomos_netlink::route::{
     KernelAddress, KernelKind, KernelRoute, KernelRule, Observed, ObservedRule, WiderRule,
 };
-use atomos_network_manager::intended::{Facts, Intended, IntendedRoute, intended};
+use atomos_network_manager::departure::Held;
+use atomos_network_manager::intended::{Facts, IntendedRoute, intended};
 use atomos_network_manager::kernel::{Action, MAIN, PROTOCOL, UNICAST};
 use atomos_network_manager::reconciler::{Conflict, Missing, Reconciler, compare};
 use atomos_network_plan::{Family, Prefix};
 use proptest::prelude::{any, prop_assert, prop_assert_eq, proptest};
 
-use common::{CARDS, Fake, KERNEL, gateway, leased, name, prefix};
+use common::{CARDS, Fake, KERNEL, converged, gateway, leased, name, prefix, wanted};
 
 /// The protocol number of a route an administrator added (`RTPROT_STATIC`).
 const STATIC: u8 = 4;
 
 /// The type of a route that drops what it matches (`RTN_BLACKHOLE`).
 const BLACKHOLE: u8 = 6;
-
-fn wanted() -> Intended {
-    intended(&gateway(), &leased())
-}
-
-/// A kernel with the gateway's cards, and a reconciler that has made one
-/// pass on it.
-fn converged() -> (Fake, Reconciler) {
-    let mut fake = Fake::with_cards(&CARDS);
-    let mut reconciler = Reconciler::new();
-    let pass = reconciler.pass(&mut fake, &wanted()).expect("a pass");
-    assert!(pass.converged, "{pass:?}");
-    (fake, reconciler)
-}
 
 /// Where in what the kernel was asked the first write of these words is.
 fn asked_at(fake: &Fake, words: &str) -> usize {
@@ -59,7 +46,7 @@ fn a_gateway_converges_in_one_pass_and_the_next_writes_nothing() {
     let (mut fake, mut reconciler) = converged();
     assert!(reconciler.adopted());
     let wanted = wanted();
-    let comparison = compare(&wanted, &fake.held, true);
+    let comparison = compare(&wanted, &fake.held, true, &Held::new());
     assert!(comparison.settled(), "{comparison:?}");
     let again = reconciler.pass(&mut fake, &wanted).expect("a pass");
     assert!(again.converged);
@@ -384,7 +371,10 @@ fn a_link_of_another_kind_under_a_declared_name_is_left_as_it_is() {
         "a port waits for its bridge, down"
     );
     assert_eq!(
-        pass.waiting,
+        pass.waiting
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
         [
             "lab_port for its master lab",
             "the address 192.168.20.1/24 for its link iot",
@@ -405,7 +395,9 @@ fn a_link_on_a_link_that_is_not_there_waits_for_it() {
     assert!(fake.held.link("iot").is_none() && fake.held.link("probe").is_none());
     for waiting in ["iot for the link lan it is on", "lan_a for its master lan"] {
         assert!(
-            pass.waiting.iter().any(|found| found == waiting),
+            pass.waiting
+                .iter()
+                .any(|found| found.to_string() == waiting),
             "{waiting}: {:?}",
             pass.waiting
         );
@@ -438,7 +430,7 @@ fn an_address_on_a_link_gone_between_two_dumps_is_passed_over() {
         protocol: PROTOCOL,
         failed: false,
     });
-    let comparison = compare(&wanted(), &observed, true);
+    let comparison = compare(&wanted(), &observed, true, &Held::new());
     assert!(comparison.settled(), "{comparison:?}");
 }
 
@@ -857,7 +849,9 @@ fn a_kernel_that_holds_no_write_is_given_up_after_its_rounds() {
         .pass(&mut fake, &wanted())
         .expect("a pass");
     assert!(!pass.converged);
-    let first_round = compare(&wanted(), &fake.held, false).actions.len();
+    let first_round = compare(&wanted(), &fake.held, false, &Held::new())
+        .actions
+        .len();
     assert_eq!(fake.asked.len(), 16 * first_round);
 }
 
@@ -1131,6 +1125,6 @@ proptest! {
         let again = reconciler.pass(&mut fake, &wanted()).expect("a pass");
         prop_assert!(again.converged);
         prop_assert_eq!(again.applied, Vec::new());
-        prop_assert!(compare(&wanted(), &fake.held, true).settled());
+        prop_assert!(compare(&wanted(), &fake.held, true, &Held::new()).settled());
     }
 }

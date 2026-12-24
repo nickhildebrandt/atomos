@@ -11,6 +11,15 @@
 //! refused, and a look at the kernel that failed, at `err`; a conflict, at
 //! `warning`; what waits for a link, and what is not there, at `notice`.
 //!
+//! **A change by hand is said, never undone** (the owner's decisions
+//! D-20261223-0423-2 and D-20261223-0659-5, [`crate::departure`]): what
+//! another changed of what the kernel held as planned is said once at
+//! `warning` as it begins and once at `notice` as it ends, and the plan is
+//! written again only at the service's start -- by hand, after a crash, or
+//! with a new version of the image --, each write said at `info` as every
+//! write is. A departure keeps nothing from being ready, and makes no
+//! retry.
+//!
 //! **A card not there.** At boot a card udev has not probed or named yet
 //! looks as one that is not there: while udev's queue of events
 //! (`/run/udev/queue`) is not empty, and for [`CARD_GRACE`] after it
@@ -110,6 +119,10 @@ pub trait Waiting {
     /// Where the announcements cannot be waited for.
     fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error>;
 
+    /// The links the kernel announced administratively down since the
+    /// last call, by index.
+    fn downs(&mut self) -> BTreeSet<u32>;
+
     /// The monotonic time now.
     fn now(&self) -> Instant;
 
@@ -120,6 +133,10 @@ pub trait Waiting {
 impl Waiting for Socket {
     fn wait(&mut self, watched: &[PollFd<'_>], longest: Option<Duration>) -> Result<bool, Error> {
         Socket::wait(self, watched, longest)
+    }
+
+    fn downs(&mut self) -> BTreeSet<u32> {
+        Socket::downs(self)
     }
 
     fn now(&self) -> Instant {
@@ -200,6 +217,7 @@ struct Said {
     waiting: BTreeSet<String>,
     absent: BTreeSet<String>,
     missing: BTreeSet<String>,
+    departures: usize,
     status: String,
 }
 
@@ -227,7 +245,11 @@ impl Said {
             say(journal, Priority::Warning, words);
         }
         self.conflicts = conflicts;
-        let waiting = pass.waiting.iter().cloned().collect::<BTreeSet<_>>();
+        let waiting = pass
+            .waiting
+            .iter()
+            .map(ToString::to_string)
+            .collect::<BTreeSet<_>>();
         for words in waiting.difference(&self.waiting) {
             say(journal, Priority::Notice, format!("waiting for {words}"));
         }
@@ -237,6 +259,13 @@ impl Said {
             say(journal, Priority::Notice, format!("not there: {words}"));
         }
         self.absent = absent;
+        for departure in &pass.begun {
+            say(journal, Priority::Warning, departure);
+        }
+        for ended in &pass.ended {
+            say(journal, Priority::Notice, ended);
+        }
+        self.departures = pass.departures.len();
     }
 
     /// The cards not there, said where new: once coldplug is over, each at
@@ -288,12 +317,27 @@ impl Said {
     /// The status line of where the network stands: told where it changed.
     fn status(&mut self, converged: bool, awaited: bool) -> Option<String> {
         let not_there = self.absent.len() + self.missing.len();
+        let mut but = Vec::new();
+        if not_there > 0 {
+            but.push(format!("{not_there} things not there"));
+        }
+        if self.departures > 0 {
+            let noun = if self.departures == 1 {
+                "departure"
+            } else {
+                "departures"
+            };
+            but.push(format!("{} {noun} by another's hand", self.departures));
+        }
         let status = if awaited {
             format!("waiting for udev to name {} cards", self.missing.len())
-        } else if converged && not_there == 0 {
+        } else if converged && but.is_empty() {
             "the kernel holds the network plan".to_owned()
         } else if converged {
-            format!("the kernel holds the network plan but for {not_there} things not there")
+            format!(
+                "the kernel holds the network plan but for {}",
+                but.join(" and ")
+            )
         } else {
             format!(
                 "{} writes refused, {} conflicts, {} waiting",
@@ -631,6 +675,7 @@ pub fn run(
         let due = transactions
             .due(now, around.waiting.wall())
             .is_some_and(|due| due <= now);
+        transactions.heard(around.waiting.downs());
         if looping.look.is_some() || due || transactions.busy() {
             let advanced = transactions.advance(
                 around.kernel,

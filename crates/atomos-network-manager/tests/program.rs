@@ -27,6 +27,7 @@ use atomos_network_manager::scope::Scope;
 use atomos_network_manager::server::Server;
 use atomos_network_manager::snapshot::{self, Store, layers};
 use atomos_network_manager::transaction::{BARRIER, Layers, Transactions};
+use atomos_network_plan::Family;
 use atomos_syscall::net::RecvFlags;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::client::Client;
@@ -926,5 +927,131 @@ fn what_the_socket_s_connections_did_is_said() {
              be read: the message is JSON, but no object\n"
         ),
         "{journal}"
+    );
+}
+
+#[test]
+fn a_change_by_hand_is_said_once_at_warning_its_end_at_notice_and_nothing_is_written_or_retried() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 3);
+    assert_eq!(
+        around.told.states,
+        ["READY=1\nSTATUS=the kernel holds the network plan"]
+    );
+    // Another sets the bridge down: the kernel takes its route with it.
+    let lab = fake.held.link("lab").expect("the bridge").index;
+    let down = |fake: &mut Fake, up: bool| {
+        for link in &mut fake.held.links {
+            if link.index == lab {
+                link.up = up;
+            }
+        }
+    };
+    down(&mut fake, false);
+    let route = fake
+        .held
+        .routes
+        .iter()
+        .copied()
+        .find(|route| route.link == Some(lab))
+        .expect("the bridge's route");
+    fake.held.routes.retain(|found| *found != route);
+    let asked = fake.asked.len();
+    let waits = around.heard.longest.len();
+    // Each round heard an announcement and made a pass.
+    let (code, journal) = around.ran(&mut fake, 4);
+    assert_eq!(code, 0);
+    assert_eq!(fake.asked.len(), asked, "{:?}", &fake.asked[asked..]);
+    assert_eq!(
+        journal,
+        "<4>atomos-network-manager: the link lab departs from the plan by another's hand, and is \
+         left as it is until the service starts again: the link lab is to be up, and is down; \
+         waiting with it: the route to 2001:db8:9::/48 for its link lab\n"
+    );
+    // Each run of the test's loop begins as a start does, ready at its
+    // first pass: the departure keeps nothing from being ready.
+    assert_eq!(
+        around.told.states[1..],
+        [
+            "READY=1\nSTATUS=the kernel holds the network plan but for 1 departure by \
+             another's hand"
+        ]
+    );
+    // Converged: no retry is due, the loop waits for an announcement.
+    assert_eq!(around.heard.longest[waits..], [None; 3]);
+    // Set up again and its route added again, by hand: the end is said.
+    down(&mut fake, true);
+    fake.held.routes.push(route);
+    let (_, journal) = around.ran(&mut fake, 1);
+    assert_eq!(
+        journal,
+        "<5>atomos-network-manager: the link lab no longer departs from the plan: the kernel \
+         holds it as planned again\n"
+    );
+    assert_eq!(
+        around.told.states[2..],
+        ["READY=1\nSTATUS=the kernel holds the network plan"]
+    );
+    assert_eq!(fake.asked.len(), asked);
+}
+
+/// Verifies: the coordinator's ruling of 2026-12-24 on departuresaid (a
+/// link's down keyed on the announcements heard). Technique: scenario.
+/// Oracle: specification.
+#[test]
+fn a_link_heard_down_and_found_up_again_gets_what_its_down_took_written_again() {
+    let mut fake = Fake::with_cards(&CARDS);
+    let mut around = Around::default();
+    around.ran(&mut fake, 3);
+    // Another takes the rule away, and the LAN's route: two departures.
+    fake.held.rules.clear();
+    let lan = fake.held.link("lan").expect("the bond").index;
+    fake.held
+        .routes
+        .retain(|route| !(route.link == Some(lan) && route.metric == 10));
+    around.ran(&mut fake, 1);
+    assert_eq!(
+        around.told.states.last().map(String::as_str),
+        Some(
+            "READY=1\nSTATUS=the kernel holds the network plan but for 2 departures by \
+             another's hand"
+        )
+    );
+    // The bridge set down and up again between two looks: the kernel took
+    // its routes and its IPv6 address, and announced the down. Heard, what
+    // the down took is written again; the two departures stay.
+    let lab = fake.held.link("lab").expect("the bridge").index;
+    fake.held.routes.retain(|route| route.link != Some(lab));
+    fake.held
+        .addresses
+        .retain(|address| !(address.link == lab && address.local.family() == Family::Ipv6));
+    around.heard.downs.insert(lab);
+    let asked = fake.asked.len();
+    let (code, journal) = around.ran(&mut fake, 1);
+    assert_eq!(code, 0);
+    assert_eq!(
+        fake.asked[asked..]
+            .iter()
+            .map(ToString::to_string)
+            .collect::<Vec<_>>(),
+        [
+            "adding the address 2001:db8:5::1/64 to lab",
+            "adding the route to 2001:db8:9::/48 in table 254 by lab",
+        ]
+    );
+    assert_eq!(
+        journal.lines().collect::<Vec<_>>(),
+        [
+            "<6>atomos-network-manager: adding the address 2001:db8:5::1/64 to lab",
+            "<6>atomos-network-manager: adding the route to 2001:db8:9::/48 in table 254 by lab",
+        ]
+    );
+    assert_eq!(
+        around.told.states.last().map(String::as_str),
+        Some(
+            "READY=1\nSTATUS=the kernel holds the network plan but for 2 departures by \
+             another's hand"
+        )
     );
 }

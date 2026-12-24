@@ -31,6 +31,7 @@
 
 mod request;
 
+use std::collections::BTreeSet;
 use std::io;
 use std::os::fd::OwnedFd;
 use std::time::Duration;
@@ -42,10 +43,10 @@ use atomos_syscall::net::netlink::SocketAddrNetlink;
 use atomos_syscall::net::{RecvFlags, Waiting};
 use atomos_syscall::time::Timespec;
 use atomos_syscall_process::Errno;
-use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP};
+use netlink_packet_core::{NLM_F_ACK, NLM_F_DUMP, NetlinkBuffer, NetlinkMessage, NetlinkPayload};
 use netlink_packet_route::RouteNetlinkMessage;
 use netlink_packet_route::address::AddressMessage;
-use netlink_packet_route::link::LinkMessage;
+use netlink_packet_route::link::{LinkFlags, LinkMessage};
 use netlink_packet_route::route::RouteMessage;
 use netlink_packet_route::rule::RuleMessage;
 
@@ -117,6 +118,29 @@ pub const GROUPS: u32 = group(1) // RTNLGRP_LINK
     | group(11) // RTNLGRP_IPV6_ROUTE
     | group(19); // RTNLGRP_IPV6_RULE
 
+/// The links `datagram` announces administratively down -- an
+/// `RTM_NEWLINK` without `IFF_UP` --, by index. What cannot be read is
+/// passed over: the look an announcement starts reads the kernel whole.
+fn downs_in(datagram: &[u8]) -> Vec<u32> {
+    let mut downs = Vec::new();
+    let mut rest = datagram;
+    while let Ok(buffer) = NetlinkBuffer::new_checked(rest) {
+        let length = buffer.length() as usize;
+        let message = NetlinkMessage::<RouteNetlinkMessage>::deserialize(&rest[..length]);
+        // The next message starts at the next multiple of four.
+        rest = rest.get(length.next_multiple_of(4)..).unwrap_or_default();
+        if let Ok(NetlinkMessage {
+            payload: NetlinkPayload::InnerMessage(RouteNetlinkMessage::NewLink(link)),
+            ..
+        }) = message
+            && !link.header.flags.contains(LinkFlags::Up)
+        {
+            downs.push(link.header.index);
+        }
+    }
+    downs
+}
+
 /// The bit of the multicast group of `number`.
 const fn group(number: u32) -> u32 {
     1 << (number - 1)
@@ -134,6 +158,9 @@ pub struct Socket {
     fd: OwnedFd,
     requests: Requests,
     buffer: Vec<u8>,
+    /// The links announced administratively down since they were last
+    /// asked for, by index.
+    downs: BTreeSet<u32>,
 }
 
 impl Socket {
@@ -169,11 +196,14 @@ impl Socket {
             fd,
             requests: Requests::default(),
             buffer: vec![0; DATAGRAM],
+            downs: BTreeSet::new(),
         })
     }
 
     /// Whether the kernel announced anything since the last call: every
-    /// announcement waiting is read, and an overrun counts as one.
+    /// announcement waiting is read, and an overrun counts as one. The
+    /// links each announces administratively down are kept for
+    /// [`Socket::downs`]; those an overrun lost are not known.
     ///
     /// # Errors
     ///
@@ -187,11 +217,18 @@ impl Socket {
                 // look as good as any of them.
                 Err(Errno::NOBUFS) => heard = true,
                 received => {
-                    received.map_err(failed)?;
+                    let (size, _) = received.map_err(failed)?;
+                    self.downs.extend(downs_in(&self.buffer[..size]));
                     heard = true;
                 }
             }
         }
+    }
+
+    /// The links announced administratively down since the last call, by
+    /// index.
+    pub fn downs(&mut self) -> BTreeSet<u32> {
+        std::mem::take(&mut self.downs)
     }
 
     /// Waits for an announcement or for one of `beside` to be ready,
@@ -351,13 +388,67 @@ impl Kernel for Rtnetlink {
 
 #[cfg(test)]
 mod tests {
+    use std::collections::BTreeSet;
     use std::fs::File;
 
     use atomos_netlink::Requests;
+    use netlink_packet_core::NetlinkMessage;
     use netlink_packet_route::RouteNetlinkMessage;
-    use netlink_packet_route::link::LinkMessage;
+    use netlink_packet_route::address::AddressMessage;
+    use netlink_packet_route::link::{LinkFlags, LinkMessage};
 
-    use super::{Error, GROUPS, Socket, group, unanswered};
+    use super::{Error, GROUPS, Socket, downs_in, group, unanswered};
+
+    /// `messages` framed as the kernel frames announcements, one after
+    /// another in one datagram.
+    fn datagram(messages: Vec<RouteNetlinkMessage>) -> Vec<u8> {
+        let mut bytes = Vec::new();
+        for message in messages {
+            let mut framed = NetlinkMessage::from(message);
+            framed.finalize();
+            let mut buffer = vec![0; framed.buffer_len()];
+            framed.serialize(&mut buffer);
+            buffer.resize(buffer.len().next_multiple_of(4), 0);
+            bytes.extend(buffer);
+        }
+        bytes
+    }
+
+    /// A link message of `index`, up where `up`.
+    fn link(index: u32, up: bool) -> RouteNetlinkMessage {
+        let mut message = LinkMessage::default();
+        message.header.index = index;
+        if up {
+            message.header.flags = LinkFlags::Up;
+        }
+        RouteNetlinkMessage::NewLink(message)
+    }
+
+    /// Verifies: the coordinator's ruling of 2026-12-24 on departuresaid
+    /// (a link's down keyed on the announcements heard). Technique:
+    /// partition. Oracle: specification.
+    #[test]
+    fn the_links_an_announcement_says_down_are_read_and_nothing_else() {
+        let mut bytes = datagram(vec![
+            link(3, false),
+            link(4, true),
+            RouteNetlinkMessage::NewAddress(AddressMessage::default()),
+            RouteNetlinkMessage::DelLink(LinkMessage::default()),
+            link(7, false),
+        ]);
+        assert_eq!(downs_in(&bytes), [3, 7]);
+        // A message of a type route netlink does not have is passed over,
+        // and what follows it read.
+        let mut unknown = datagram(vec![link(9, false)]);
+        unknown[4] = 0xff;
+        unknown[5] = 0xff;
+        unknown.extend(datagram(vec![link(10, false)]));
+        assert_eq!(downs_in(&unknown), [10]);
+        // A datagram cut short is read as far as it is whole.
+        bytes.truncate(bytes.len() - 1);
+        assert_eq!(downs_in(&bytes), [3]);
+        assert_eq!(downs_in(&[]), Vec::<u32>::new());
+    }
 
     #[test]
     fn the_groups_are_the_kernel_s_bits() {
@@ -430,6 +521,7 @@ mod tests {
             fd: File::open("/dev/null").expect("/dev/null").into(),
             requests: Requests::default(),
             buffer: vec![0; 64],
+            downs: BTreeSet::new(),
         };
         let said = |error: Error| atomos_error::said(&error);
         assert_eq!(
