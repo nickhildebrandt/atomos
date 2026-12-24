@@ -1468,6 +1468,7 @@ fn outside_a_repository_nothing_is_planned() {
         &["setup", "--check"],
         &["job", "lint/rules"],
         &["job", "replay/corpus"],
+        &["job", "mechanism/password-lists"],
     ] {
         let said = Said::from(
             Run::new(PROGRAM)
