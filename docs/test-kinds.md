@@ -235,6 +235,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-yaml | yes | yes | yes | yes |
 | atomos-frametrace | yes | yes | yes | yes |
 | atomos-hardware-harness | yes | yes | yes | yes |
+| atomos-media-harness | yes | yes | yes | no -- reads no bytes itself: GStreamer's demuxers and parsers read the clips, and the record's writer is the harness's, fuzzed there |
 | atomos-shell-model | yes | yes | yes | yes |
 | atomos-shell-interface | yes | yes | yes | no -- the bytes of a call are GLib's to read into a value of its type, and the items it holds the model's, fuzzed in the model's target (`read_provided_items`); a desktop entry is GLib's key-file reader's, and the file action's keys the model's, fuzzed in `read_file_action` |
 | atomos-shell | yes | yes | no -- what the compositor tells and what apps send its dock are the model's to read, held by the model's property tests and fuzz targets | no -- no target under fuzz/targets/ names its library; they fuzz atomos-shell-model |
