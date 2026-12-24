@@ -176,6 +176,15 @@ that only joins does not ([`hardening`](hardening.md)).
   switches, and one address must belong to one network. Across the project,
   each fixed address is one host's, and none is in a run handed out
   ([projects](../planning/projects.md#addresses)).
+- **The ingress program has room for every network it protects.** The XDP
+  program ([decision 0086](../decisions/0086-xdp-and-the-dhcp-limit.md))
+  judges a network's frames at each place they arrive -- its port, or each
+  card of a bond, with its VLAN -- by an entry of a table of 256 that no flood
+  can grow; a PPPoE session and a tunnel take none. A machine whose networks
+  would take more is refused by `atomos validate`, and by the build once a
+  settings file's bonds are known, naming the places, the limit, the first
+  network past it and the last within it -- never left to the kernel's
+  refusal at boot.
 - **Secrets are references.** A WLAN passphrase and a PPPoE password can only
   be written as `vault:<entry>`; that is the field's type, not a check that
   could be forgotten on the next secret-bearing field.
