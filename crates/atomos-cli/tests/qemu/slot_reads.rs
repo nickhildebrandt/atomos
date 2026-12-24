@@ -42,7 +42,7 @@ use atomos_testkit::qemu::{Machine, described, plain, user_network, workspace};
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
-use crate::acceptance::booted::{beside_its_own, pool_disks, pool_listed, tail};
+use crate::acceptance::booted::{beside_its_own, judged_alone, pool_disks, pool_listed, tail};
 use crate::acceptance::building::{
     Starting, a_virtual_machine, around, atomos_build, enrolled_firmware, flagship_in,
     installer_written, listed_on, output, shipped, signed_as_built,
@@ -219,19 +219,7 @@ impl Reference {
         );
         // Every claim but the operator's tests left out: what the daemon
         // would otherwise ask first and wait on is no part of a boot.
-        let claims = atomos_image::uki::carried(&fitted, atomos_image::uki::Section::Claims)
-            .expect("the image's claims");
-        let left: Vec<&str> = std::str::from_utf8(claims)
-            .expect("claims in UTF-8")
-            .lines()
-            .filter_map(|line| line.split('\t').next())
-            .filter(|id| !id.starts_with("tests:"))
-            .collect();
-        std::fs::write(
-            left_out(at),
-            format!("io.systemd.credential:atomos.left-out={}", left.join("\n")),
-        )
-        .expect("the claims left out");
+        judged_alone(&fitted, &["tests:"], &left_out(at));
         let pristine = at.join("pristine.qcow2");
         if let Some((pool, disks)) = self.pool() {
             around(
