@@ -95,7 +95,7 @@ fn the_worked_example_validates() {
     );
     let stdout = String::from_utf8_lossy(&out.stdout);
     assert!(stdout.contains("Configuration valid"), "{stdout}");
-    assert!(stdout.contains("\u{2502} Expectations  407"), "{stdout}");
+    assert!(stdout.contains("\u{2502} Expectations  429"), "{stdout}");
 }
 
 fn the_studio_validates_each_machine_told_of_the_others() {

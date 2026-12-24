@@ -2761,3 +2761,144 @@ fn the_pcr_barrier_is_laid_only_for_a_step_that_installs_the_tpm_stack() {
     }
     assert_eq!(TPM_GROUP, "tss");
 }
+
+// --- what the machine takes from outside its image (decision 0337) ---------
+
+/// The text of the file at `path` of `rootfs`, past the two lines of its
+/// header that say who wrote it.
+fn body_of(rootfs: &Rootfs, path: &str) -> String {
+    let text = String::from_utf8(rootfs.read(path).expect("written").to_vec()).expect("text");
+    assert!(text.starts_with("# Written by atomos: "), "{text}");
+    text.splitn(3, '\n').nth(2).expect("a body").to_owned()
+}
+
+#[test]
+fn a_masked_unit_is_the_link_systemctl_mask_makes_and_the_builder_s() {
+    let mut rootfs = Rootfs::new();
+    systemd::mask(&mut rootfs, "debug-shell.service").expect("masked");
+    let path = "/etc/systemd/system/debug-shell.service";
+    let entry = rootfs.entry(path).expect("a link");
+    assert_eq!(entry.content, Content::Symlink("/dev/null".to_owned()));
+    assert!(systemd::placed_by_the_builder(path, entry));
+    // Where a step that masks it says it writes, as the image keys a path.
+    assert!(systemd::masking("debug-shell.service").holds(&path[1..]));
+    let laid: Vec<&String> = rootfs
+        .entries()
+        .iter()
+        .filter(|(_, entry)| !matches!(entry.content, Content::Directory))
+        .map(|(path, _)| path)
+        .collect();
+    assert_eq!(
+        laid,
+        ["etc/systemd/system/debug-shell.service"],
+        "the link alone"
+    );
+}
+
+#[test]
+fn a_unit_that_cannot_be_masked_is_refused_saying_which() {
+    // A name that is no unit's: nothing written.
+    let mut rootfs = Rootfs::new();
+    let said = systemd::mask(&mut rootfs, "debug shell")
+        .expect_err("refused")
+        .to_string();
+    assert!(said.contains("masking \"debug shell\""), "{said}");
+    assert!(rootfs.entries().is_empty());
+    // Where the link goes, a directory: the unit is named.
+    rootfs
+        .directory(
+            "/etc/systemd/system/debug-shell.service",
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory");
+    let said = atomos_error::said(
+        &systemd::mask(&mut rootfs, "debug-shell.service").expect_err("no link over a directory"),
+    );
+    assert!(said.contains("masking debug-shell.service"), "{said}");
+}
+
+#[test]
+fn a_service_that_imports_none_has_its_imports_reset_after_the_package_s_file() {
+    let mut rootfs = Rootfs::new();
+    systemd::import_none(
+        &mut rootfs,
+        "getty@.service",
+        &[
+            "Imports no credential the machine was handed:",
+            "agetty.autologin",
+        ],
+    )
+    .expect("written");
+    let path = format!(
+        "/etc/systemd/system/getty@.service.d/{}.conf",
+        atomos_config::expectations::CREDENTIALS_DROP_IN
+    );
+    assert_eq!(
+        body_of(&rootfs, &path),
+        "# Imports no credential the machine was handed:\n# agetty.autologin\n\
+         [Service]\nImportCredential=\n"
+    );
+    assert!(systemd::placed_by_the_builder(
+        &path,
+        rootfs.entry(&path).expect("there")
+    ));
+    assert!(systemd::importing_none("getty@.service").holds(&path[1..]));
+}
+
+#[test]
+fn imports_closed_on_what_is_no_service_or_cannot_be_said_are_refused() {
+    for (unit, because, problem) in [
+        ("getty@.socket", "why", "not a service"),
+        ("getty .service", "why", "not a unit's name"),
+        ("getty@.service", "two\nlines", "is not one line"),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::import_none(&mut rootfs, unit, &[because])
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            said.contains(&format!("the credentials of {unit}: ")) && said.contains(problem),
+            "{unit:?}: {said}"
+        );
+        assert!(rootfs.entries().is_empty(), "{unit:?}");
+    }
+}
+
+#[test]
+fn a_socket_for_root_is_made_0600_by_a_drop_in_of_the_builder_s() {
+    let mut rootfs = Rootfs::new();
+    systemd::for_root(&mut rootfs, "systemd-creds.socket", &["Root's alone."]).expect("written");
+    let path = format!(
+        "/etc/systemd/system/systemd-creds.socket.d/{}.conf",
+        atomos_config::expectations::VARLINK_DROP_IN
+    );
+    assert_eq!(
+        body_of(&rootfs, &path),
+        "# Root's alone.\n[Socket]\nSocketMode=0600\n"
+    );
+    assert!(systemd::placed_by_the_builder(
+        &path,
+        rootfs.entry(&path).expect("there")
+    ));
+    assert!(systemd::for_root_at("systemd-creds.socket").holds(&path[1..]));
+}
+
+#[test]
+fn a_socket_for_root_that_is_no_socket_or_cannot_be_said_is_refused() {
+    for (unit, because, problem) in [
+        ("systemd-creds.service", "why", "not a socket"),
+        ("", "why", "not a unit's name"),
+        ("systemd-creds.socket", "a\\", "is not one line"),
+    ] {
+        let mut rootfs = Rootfs::new();
+        let said = systemd::for_root(&mut rootfs, unit, &[because])
+            .expect_err("refused")
+            .to_string();
+        assert!(
+            said.contains(&format!("the mode of {unit}: ")) && said.contains(problem),
+            "{unit:?}: {said}"
+        );
+        assert!(rootfs.entries().is_empty(), "{unit:?}");
+    }
+}

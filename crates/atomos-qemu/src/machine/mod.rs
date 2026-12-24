@@ -186,6 +186,11 @@ const HANDED_UNDER: &str = concat!("opt/", atomos_namespace::reverse_domain!(), 
 /// directories with it: 56 bytes with the zero that ends it.
 const HANDED_PATH_LENGTH: usize = 55;
 
+/// Where systemd looks for its credentials in QEMU's firmware
+/// configuration (systemd's `import-creds.c`, `QEMU_FWCFG_PATH`), before a
+/// credential's name.
+const CREDENTIALS_UNDER: &str = "opt/io.systemd.credentials/";
+
 /// `count` mebibytes of memory, as a machine is given them: for a constant,
 /// which a count of none fails to compile.
 ///
@@ -344,6 +349,17 @@ pub enum Error {
         HANDED_PATH_LENGTH - HANDED_UNDER.len()
     )]
     HandedName {
+        /// The name.
+        name: String,
+    },
+    /// The name of a credential handed through the firmware configuration,
+    /// too long for it or no name.
+    #[error(
+        "{name:?} is no name a credential is handed through the firmware configuration under: \
+         1 to {} bytes, no `/`",
+        HANDED_PATH_LENGTH - CREDENTIALS_UNDER.len()
+    )]
+    CredentialName {
         /// The name.
         name: String,
     },
@@ -834,7 +850,8 @@ pub struct Handed {
 }
 
 /// A credential of systemd's, which it imports at boot from SMBIOS type 11
-/// and keeps under `/run/credentials/@system`.
+/// -- or from QEMU's firmware configuration, where its sysfs is there by
+/// then -- and keeps under `/run/credentials/@system`.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Credential {
     /// From a file whose content is `io.systemd.credential:<name>=<value>`:
@@ -843,6 +860,15 @@ pub enum Credential {
     File(PathBuf),
     /// Its value on the command line.
     Value {
+        /// Its name.
+        name: String,
+        /// Its value.
+        value: String,
+    },
+    /// Its value on the command line, handed through QEMU's firmware
+    /// configuration device under `opt/io.systemd.credentials/<name>`: a
+    /// hypervisor's other road to systemd, beside SMBIOS (decision 0337).
+    Configured {
         /// Its name.
         name: String,
         /// Its value.
@@ -1744,6 +1770,63 @@ mod tests {
              type=11,value=io.systemd.credential:atomos.failing=dns:validates,, \
              networks:aggregated/"
         ));
+    }
+
+    /// Requirement: decision 0337 -- a test hands a machine systemd's
+    /// credentials by each road a hypervisor has. Technique: example.
+    /// Oracle: the arguments QEMU is told, the firmware configuration's
+    /// name systemd reads (`import-creds.c`) and its value with each comma
+    /// written twice.
+    #[test]
+    fn a_credential_handed_through_the_firmware_configuration_is_told_under_systemd_s_name() {
+        let machine = Machine {
+            credentials: vec![Credential::Configured {
+                name: "sysusers.extra".to_owned(),
+                value: "u mark - \"a, mark\" /\n".to_owned(),
+            }],
+            ..bare()
+        };
+        assert!(told(&machine).contains(
+            "-fw_cfg name=opt/io.systemd.credentials/sysusers.extra,string=u mark - \"a,, \
+             mark\" /\n"
+        ));
+    }
+
+    /// Requirement: QEMU takes a firmware configuration's name of 55 bytes
+    /// at most, so a longer one is refused before it starts. Technique:
+    /// boundary values -- the longest name, one byte more, none, and one
+    /// with a `/`. Oracle: the error, and its words.
+    #[test]
+    fn a_credential_under_a_name_the_firmware_configuration_cannot_keep_is_refused() {
+        let configured = |name: &str| Machine {
+            credentials: vec![Credential::Configured {
+                name: name.to_owned(),
+                value: "v".to_owned(),
+            }],
+            ..bare()
+        };
+        // 27 bytes of `opt/io.systemd.credentials/`, and 28 of the name: 55.
+        let longest = "n".repeat(28);
+        assert!(
+            told(&configured(&longest))
+                .contains(&format!("name=opt/io.systemd.credentials/{longest},"))
+        );
+        for name in ["", "a/b", &"n".repeat(29)] {
+            assert_eq!(
+                configured(name).arguments(),
+                Err(Error::CredentialName {
+                    name: name.to_owned()
+                })
+            );
+        }
+        assert_eq!(
+            Error::CredentialName {
+                name: "a/b".to_owned()
+            }
+            .to_string(),
+            "\"a/b\" is no name a credential is handed through the firmware configuration \
+             under: 1 to 28 bytes, no `/`"
+        );
     }
 
     #[test]

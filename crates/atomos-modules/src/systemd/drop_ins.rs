@@ -9,7 +9,7 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::HARDENING_DROP_IN;
+use atomos_config::expectations::{CREDENTIALS_DROP_IN, HARDENING_DROP_IN, VARLINK_DROP_IN};
 use atomos_config::layers::Layer;
 use atomos_config::schema::update::FALLBACK;
 use atomos_modulekit::effects::Place;
@@ -856,6 +856,116 @@ pub fn upheld(rootfs: &mut Rootfs, by: &str, unit: &str, because: &str) -> Resul
             path: format!("{DIRECTORY}/{by}.d/{UPHOLDS}"),
             contents: format!("[Unit]\nUpholds={unit}\n"),
             because: because.to_owned(),
+        },
+    )
+}
+
+/// What a masked unit's link points at, as `systemctl mask` makes it.
+const MASKED: &str = "/dev/null";
+
+/// Where [`mask`] links `unit`: what a step that masks it says it writes.
+#[must_use]
+pub fn masking(unit: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{unit}"))
+}
+
+/// Keep a unit the image has from ever starting, whoever asks for it -- a
+/// dependency, a device's `SYSTEMD_WANTS`, the bus or `systemctl start`:
+/// the link to `/dev/null` beside the units, as `systemctl mask` makes it,
+/// which systemd reads before the package's file and loads as `masked`.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no unit's; [`Error::Tree`],
+/// naming the unit.
+pub fn mask(rootfs: &mut Rootfs, unit: &str) -> Result<(), Error> {
+    if !unit_name(unit) {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("masking {unit:?}: not a unit's name as systemd spells one"),
+        });
+    }
+    super::link_unit(rootfs, &format!("{DIRECTORY}/{unit}"), MASKED)
+        .map_err(super::doing(format!("masking {unit}")))
+}
+
+/// Where [`import_none`] writes for `unit`: what a step that closes it says
+/// it writes.
+#[must_use]
+pub fn importing_none(unit: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{unit}.d/{CREDENTIALS_DROP_IN}.conf"))
+}
+
+/// Have a service a package ships import none of the credentials the machine
+/// was handed at boot: its `ImportCredential=` reset, every glob of the
+/// package's, in a drop-in of this project's own ([`CREDENTIALS_DROP_IN`]),
+/// read after the unit's file. What the service is given it is given by
+/// `LoadCredential=`, from the image's own files, as any service of
+/// atomos's is.
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no service's or a reason that
+/// is not one line; [`Error::Tree`], naming the drop-in.
+pub fn import_none(rootfs: &mut Rootfs, unit: &str, because: &[&str]) -> Result<(), Error> {
+    if let Some(problem) = unsayable_drop_in(unit, CREDENTIALS_DROP_IN, because)
+        .or_else(|| (!unit.ends_with(".service")).then(|| "not a service".to_owned()))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the credentials of {unit}: {problem}"),
+        });
+    }
+    let mut out = String::new();
+    for line in because {
+        let _ = writeln!(out, "# {line}");
+    }
+    out.push_str("[Service]\nImportCredential=\n");
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{unit}.d/{CREDENTIALS_DROP_IN}.conf"),
+            contents: out,
+            because: format!("that {unit} imports no credential the machine was handed"),
+        },
+    )
+}
+
+/// Where [`for_root`] writes for `socket`: what a step that narrows it says
+/// it writes.
+#[must_use]
+pub fn for_root_at(socket: &str) -> Place {
+    Place::path(format!("{DIRECTORY}/{socket}.d/{VARLINK_DROP_IN}.conf"))
+}
+
+/// Have a socket a package ships opened by root alone: the file systemd
+/// makes for each of its listeners `0600` (`SocketMode=`), in a drop-in of
+/// this project's own ([`VARLINK_DROP_IN`]).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] for a name that is no socket's or a reason that
+/// is not one line; [`Error::Tree`], naming the drop-in.
+pub fn for_root(rootfs: &mut Rootfs, socket: &str, because: &[&str]) -> Result<(), Error> {
+    if let Some(problem) = unsayable_drop_in(socket, VARLINK_DROP_IN, because)
+        .or_else(|| (!socket.ends_with(".socket")).then(|| "not a socket".to_owned()))
+    {
+        return Err(Error::Unsupported {
+            module: ID,
+            problem: format!("the mode of {socket}: {problem}"),
+        });
+    }
+    let mut out = String::new();
+    for line in because {
+        let _ = writeln!(out, "# {line}");
+    }
+    out.push_str("[Socket]\nSocketMode=0600\n");
+    super::write_unit(
+        rootfs,
+        &SystemFile {
+            path: format!("{DIRECTORY}/{socket}.d/{VARLINK_DROP_IN}.conf"),
+            contents: out,
+            because: format!("that {socket} is root's alone"),
         },
     )
 }
