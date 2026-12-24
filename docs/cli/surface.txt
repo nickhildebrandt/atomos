@@ -307,6 +307,7 @@ atomos test
     --vault <VAULT>
     --keys <KEYS>
     --settings <FILE>...
+    --network-manager-preview
     --peer <NETWORK/NAME=FILE>...
 
 atomos validate

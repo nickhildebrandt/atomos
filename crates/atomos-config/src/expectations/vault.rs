@@ -19,6 +19,7 @@
 //! there (decision 0031, Q-115).
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
+use crate::machine::Subsystem;
 use crate::schema::vault::{
     CARRIED, DEVICE_VAULT_DATASET, DEVICE_VAULT_MOUNT, KEYBOARD_OPTION, KEYRING_UNIT, OPENED_UNIT,
     PROGRAM, SEALED, Unlock,
@@ -31,10 +32,10 @@ const GATE: &str = "/etc/systemd/system/atomos-vault-opened.service";
 /// Where the gate's unit is kept while a claim about it is broken.
 const GATE_ASIDE: &str = "/run/atomos-vault-opened.service.kept";
 
-/// The units the network is up by, none of which the keyring may be
-/// ordered before (decision 0152): the network never waits for the vault.
-const NETWORK: [&str; 5] = [
-    "NetworkManager.service",
+/// The targets the network is up by, none of which the keyring may be
+/// ordered before (decision 0152), beside the unit of what owns the links
+/// ([`Subsystem::unit`]): the network never waits for the vault.
+const NETWORK: [&str; 4] = [
     "network-pre.target",
     "network.target",
     "nss-lookup.target",
@@ -58,8 +59,14 @@ const NETWORK: [&str; 5] = [
 ///   names the fallback; the keyring stays up, and fails no more.
 /// - `vault:network_never_waits`: the network never waits for a person at
 ///   the console: the keyring is ordered before none of the units the
-///   network is up by ([`NETWORK`]).
-fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<Expectation> {
+///   network is up by -- `links`, the unit of what owns the links, and
+///   [`NETWORK`].
+fn not_opened(
+    way: &str,
+    origin: &dyn Fn() -> Origin,
+    falls_back: bool,
+    links: &str,
+) -> Vec<Expectation> {
     use crate::schema::update::FALLBACK;
     let claim = |id: &str, breaker: Breaker, script: String| Expectation {
         breaker,
@@ -102,15 +109,11 @@ fn not_opened(way: &str, origin: &dyn Fn() -> Origin, falls_back: bool) -> Vec<E
     }
     claims.push(claim(
         "network_never_waits",
-        dropped_in(
-            KEYRING_UNIT,
-            Section::Unit,
-            "Before=NetworkManager.service\n",
-        ),
+        dropped_in(KEYRING_UNIT, Section::Unit, &format!("Before={links}\n")),
         format!(
-            "before=\" $(systemctl show -P Before {KEYRING_UNIT}) \"; for unit in {network}; do \
-                 case \"$before\" in *\" $unit \"*) echo \"{KEYRING_UNIT} is ordered before $unit: \
-                 the network waits for the vault\"; exit 1;; esac; done",
+            "before=\" $(systemctl show -P Before {KEYRING_UNIT}) \"; for unit in {links} \
+                 {network}; do case \"$before\" in *\" $unit \"*) echo \"{KEYRING_UNIT} is \
+                 ordered before $unit: the network waits for the vault\"; exit 1;; esac; done",
             network = NETWORK.join(" "),
         ),
     ));
@@ -182,13 +185,13 @@ fn serves_without(unit: &str, origin: Origin) -> Expectation {
 }
 
 /// What serves without the vault on a machine of `config` (Q-499), each
-/// claimed from `origin`: the network's backend and the firewall where it
-/// has networks, the resolver where it serves a network.
+/// claimed from `origin`: what owns the links ([`Subsystem::unit`]) and the
+/// firewall where it has networks, the resolver where it serves a network.
 fn served_without(config: &Config, origin: impl Fn() -> Origin) -> Vec<Expectation> {
     use crate::schema::networks::Role;
     let mut units = Vec::new();
     if !config.networks.is_empty() {
-        units.extend(["NetworkManager.service", "nftables.service"]);
+        units.extend([Subsystem::of(config).unit(), "nftables.service"]);
     }
     if config
         .networks
@@ -297,7 +300,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     // The fallback where the version that runs may be on trial: a machine an
     // administrator signs versions for, as the vault's gate's unit says it
     // (decision 0078).
-    claims.extend(not_opened(way.word(), &origin, config.published.is_some()));
+    claims.extend(not_opened(
+        way.word(),
+        &origin,
+        config.published.is_some(),
+        Subsystem::of(config).unit(),
+    ));
     // Where a network's secret is the vault's, NetworkManager took the keyring
     // that gives it (decision 0032): the keyring says so once NetworkManager
     // accepted it, and not before.

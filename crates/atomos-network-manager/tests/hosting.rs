@@ -62,6 +62,7 @@ fn kernel(links: &[(&str, u32, bool)]) -> Observed {
                 medium: atomos_netlink::route::Medium::Shared,
                 inet: None,
                 port: None,
+                permanent_address: None,
             })
             .collect(),
         ..Observed::default()

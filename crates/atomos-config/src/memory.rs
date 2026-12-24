@@ -50,6 +50,7 @@
 
 use std::fmt;
 
+use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
 use crate::seat::SeatSession;
 
@@ -172,41 +173,59 @@ pub struct Survivor {
     pub what: &'static str,
 }
 
-/// The services that must survive, each kept what it runs in.
-pub const SURVIVORS: [Survivor; 5] = [
-    Survivor {
-        unit: "systemd-logind.service",
-        mebibytes: 4,
-        what: "The logins' daemon",
-    },
-    Survivor {
-        unit: "systemd-journald.service",
-        mebibytes: 16,
-        what: "The journal",
-    },
-    Survivor {
-        unit: crate::schema::networks::BACKEND_UNIT,
-        mebibytes: 16,
-        what: "The network",
-    },
-    // The clock: the time service's two processes that keep it (decision
-    // 0207), the synchronising process and the steerer that alone sets it
-    // -- not its waiter, which ends once the clock is set, nor its server,
-    // which keeps other machines' clocks and not this one's. Not measured
-    // yet: measurement 0193 measured chrony, 4.0 MiB for one process that
-    // did both; each is kept that budget until a run of its own measures
-    // it.
-    Survivor {
-        unit: crate::schema::time::SYNCHRONISER_UNIT,
-        mebibytes: 8,
-        what: "The clock's synchronising process",
-    },
-    Survivor {
-        unit: crate::schema::time::STEERER_UNIT,
-        mebibytes: 8,
-        what: "The clock's steerer",
-    },
-];
+/// The services that must survive on a machine whose links `subsystem`
+/// owns, each kept what it runs in: the network is the service that owns
+/// its links (decision 0338), never one the image does not carry.
+#[must_use]
+pub const fn survivors(subsystem: Subsystem) -> [Survivor; 5] {
+    [
+        Survivor {
+            unit: "systemd-logind.service",
+            mebibytes: 4,
+            what: "The logins' daemon",
+        },
+        Survivor {
+            unit: "systemd-journald.service",
+            mebibytes: 16,
+            what: "The journal",
+        },
+        match subsystem {
+            Subsystem::NetworkManager => Survivor {
+                unit: crate::schema::networks::BACKEND_UNIT,
+                mebibytes: 16,
+                what: "The network",
+            },
+            // The atomos Network Manager, which owns the links under the
+            // preview (decision 0338): measured in the preview router's QEMU
+            // run on 2026-12-24 (atomos-build13, its claims held, a fixed way
+            // out and a LAN it serves), its unit's `memory.peak` 3.1 MiB
+            // (3,272,704 bytes; VmHWM 3,996 kB) -- 4 MiB by measurement 0193's
+            // rule. Roadmap M21.52 measures it again beside NetworkManager.
+            Subsystem::AtomosNetworkManager => Survivor {
+                unit: NETWORK_MANAGER_UNIT,
+                mebibytes: 4,
+                what: "The network",
+            },
+        },
+        // The clock: the time service's two processes that keep it (decision
+        // 0207), the synchronising process and the steerer that alone sets it
+        // -- not its waiter, which ends once the clock is set, nor its server,
+        // which keeps other machines' clocks and not this one's. Not measured
+        // yet: measurement 0193 measured chrony, 4.0 MiB for one process that
+        // did both; each is kept that budget until a run of its own measures
+        // it.
+        Survivor {
+            unit: crate::schema::time::SYNCHRONISER_UNIT,
+            mebibytes: 8,
+            what: "The clock's synchronising process",
+        },
+        Survivor {
+            unit: crate::schema::time::STEERER_UNIT,
+            mebibytes: 8,
+            what: "The clock's steerer",
+        },
+    ]
+}
 
 /// Each share by its name, as a build's step carries them: `directory 10%,
 /// login 20%, ...`.

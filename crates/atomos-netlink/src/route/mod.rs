@@ -124,6 +124,10 @@ pub struct KernelLink {
     pub inet: Option<InetConfiguration>,
     /// Its flags as a bridge's port, where it is one.
     pub port: Option<BridgePort>,
+    /// The hardware address it came with (`IFLA_PERM_ADDRESS`), which a
+    /// bond or a name udev gives later leaves as it was; none for a link
+    /// the kernel made, which has no hardware.
+    pub permanent_address: Option<Vec<u8>>,
 }
 
 /// What a link reaches ([`KernelLink::medium`]).
@@ -933,6 +937,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut inet = None;
     let mut state = State::Unknown;
     let mut port = None;
+    let mut permanent_address = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
@@ -946,6 +951,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
             LinkAttribute::AfSpecUnspec(families) => {
                 inet = configuration(families).or(inet);
             }
+            LinkAttribute::PermAddress(found) => permanent_address = Some(found.clone()),
             _ => {}
         }
     }
@@ -970,6 +976,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
         },
         inet,
         port,
+        permanent_address,
     })
 }
 

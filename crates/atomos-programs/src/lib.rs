@@ -45,11 +45,14 @@
 //! built, not yet carried, its absence stated rather than implied; one of
 //! them a machine's test runs says that too ([`Reach::TestedOnMachines`]),
 //! and the effect stage builds it as it would ship
-//! ([`Program::built_for_machines`]). A tool of the build host's has no
-//! role and no image carries it; one a machine's test runs declares
-//! `tested_on_machines` beside `host = "tool"`, and the table holds it apart
-//! from the programs ([`Tool`], [`TESTED_TOOLS`]), built by the effect stage
-//! as they are.
+//! ([`Program::built_for_machines`]). A program a release ships beside the
+//! command line that only a test image's preview lays says that
+//! ([`Program::preview`], decision 0338): no ordinary image's root reaches
+//! it until the roadmap row that ends the preview. A tool of the build
+//! host's has no role and no image carries it; one a machine's test runs
+//! declares `tested_on_machines` beside `host = "tool"`, and the table holds
+//! it apart from the programs ([`Tool`], [`TESTED_TOOLS`]), built by the
+//! effect stage as they are.
 //!
 //! **A unit's name is systemd's escape** ([`unit_name::escaped`]): a string
 //! or a path written into a part of a unit's name as `systemd-escape`
@@ -275,6 +278,13 @@ pub struct Program {
     /// How far it reaches yet: whether an image carries it, and where none
     /// does, whether a machine's test runs it.
     pub reach: Reach,
+    /// The roadmap row until which only a test image's preview carries it
+    /// (decision 0338's parameter of the test world), its set `preview`: a
+    /// release ships it beside the command line ([`beside`]), and no
+    /// ordinary image's root reaches it -- a program an ordinary image
+    /// carries `waits` for it, never `needs` it (C-SHIPPING-1). `None` for
+    /// every other program.
+    pub preview: Option<&'static str>,
     /// The cargo profile the release builds it with: `release`, or one its
     /// panic strategy needs (a profile's, never a package's).
     pub profile: &'static str,
@@ -754,6 +764,7 @@ mod tests {
         packages: &[],
         opens: &[],
         reach: Reach::Carried,
+        preview: None,
         profile: "release",
         undumpable: false,
         opens_beneath: false,
