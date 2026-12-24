@@ -1614,6 +1614,17 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
         // Cargo, asked for each workspace's targets, within its bound.
         Work::Suites => crate::suites::run(root, log),
+        // The sources in the cache the run's environment names, the test
+        // built with the jobserver it handed on.
+        Work::PasswordLists => crate::password_lists::run(
+            &crate::replay::Setting {
+                root: root.to_owned(),
+                environment: Vec::new(),
+                jobserver: None,
+                stop: unset(),
+            },
+            log,
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -2428,6 +2439,28 @@ mod tests {
         assert_eq!(
             super::ran(&plan::Work::Format, directory.path(), log, &within),
             Outcome::Failed("Format is no job of the driver's own".to_owned())
+        );
+    }
+
+    // Requirement: REQ-CI-607 -- the driver's own program runs the job that
+    // builds the lists of compromised passwords again. Technique: the one
+    // partition that needs no cache, a repository without the record.
+    // Oracle: the job's own refusal, naming the record it reads first.
+    #[test]
+    fn the_driver_s_own_program_runs_the_lists_job() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let log = std::fs::File::create(directory.path().join("log")).expect("made");
+        let within = super::Within {
+            tier: Tier::Release,
+            strict: false,
+            run: directory.path().join("run"),
+            base: None,
+        };
+        let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
+        assert!(
+            matches!(&outcome, Outcome::Failed(why)
+                if why.starts_with(&format!("{} could not be read", crate::password_lists::RECORD))),
+            "{outcome:?}"
         );
     }
 

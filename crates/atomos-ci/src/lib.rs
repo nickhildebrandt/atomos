@@ -38,13 +38,14 @@
 //! ([`rules`], [`skips`]), the secrets scan ([`secrets`]), the manual's
 //! style by Vale ([`style`]), the doc tests, the fuzz targets' corpora
 //! replayed ([`replay`]), atomos-openssl's binding held to its generator
-//! ([`binding`]), and the `contract` stage's audit of the one crate that
+//! ([`binding`]), the `contract` stage's audit of the one crate that
 //! chooses cryptography ([`cryptography`]) and its job of the toolchain's
-//! currency ([`toolchain`]), each the driver's own program started again
-//! for it, `cargo xtask job <stage>/<name>` ([`task`]), so that every job
-//! is a program. Every test target is run by the stages of its suite,
-//! which the stages of the script ask the driver for and the contract
-//! stage holds ([`suites`]). The `deps` stage is the driver's own whole
+//! currency ([`toolchain`]), and in stage 3 the lists of compromised
+//! passwords built again from their pinned sources ([`password_lists`]),
+//! each the driver's own program started again for it, `cargo xtask job
+//! <stage>/<name>` ([`task`]), so that every job is a program. Every test
+//! target is run by the stages of its suite, which the stages of the script
+//! ask the driver for and the contract stage holds ([`suites`]). The `deps` stage is the driver's own whole
 //! ([`deps`]), judged against the local snapshots of the advisories and of
 //! the toolchain ([`snapshot`]), which the CI's scheduled jobs refresh
 //! ([`schedule`]). A stage moves into Rust whole, its
@@ -116,6 +117,7 @@ pub mod kept_cases;
 pub mod listing;
 pub mod machine;
 pub mod model;
+pub mod password_lists;
 pub mod plan;
 pub mod process;
 pub mod reaper;

@@ -114,6 +114,10 @@ pub enum Work {
     /// Every test target in the stages of its suite, on what Cargo says of
     /// both workspaces' targets ([`crate::suites`]).
     Suites,
+    /// The lists of compromised passwords built again from the sources
+    /// their record pins, kept in a cache of the person's, by the driver's
+    /// own program ([`crate::password_lists`]).
+    PasswordLists,
 }
 
 impl Work {
@@ -267,6 +271,10 @@ impl Job {
                 "cargo metadata of both workspaces, every test target in the stages of its suite"
                     .to_owned()
             }
+            Work::PasswordLists => {
+                "the lists of compromised passwords built again from their pinned sources"
+                    .to_owned()
+            }
         };
         format!(
             "{what}, the driver's own program: cargo xtask {} {}",
@@ -414,6 +422,16 @@ pub fn need_of(stage: Stage, tier: Tier, machine: &Machine) -> Need {
     }
 }
 
+/// What the job that builds the lists of compromised passwords again
+/// needs: four cores for its build, the memory its test holds the sources
+/// in, and the test programs' turn.
+pub const PASSWORD_LISTS: Need = Need {
+    cores: 4,
+    memory: 4 * GIB,
+    tests: true,
+    build: Some(TARGET),
+};
+
 /// What a job of the driver's own needs: one core, and half a gibibyte --
 /// the index read whole and a file's syntax tree at a time; rustfmt and
 /// Vale, which read the sources a file at a time.
@@ -530,6 +548,19 @@ fn jobs_of(
             job("cryptography", Work::Cryptography, OWN),
             job("toolchain", Work::Toolchain, OWN),
             job("suites", Work::Suites, OWN),
+        ],
+        // Beside the script's tests, the lists of compromised passwords
+        // built again from their sources (decision 0270): the crate's test
+        // built in release and run once, holding the ten million sources'
+        // passwords at once -- 1.5 GiB at its peak on a build VM
+        // (measurement 0239).
+        Stage::Mechanism => vec![
+            job(
+                "legacy",
+                Work::Legacy { arguments },
+                need_of(stage, tier, machine),
+            ),
+            job("password-lists", Work::PasswordLists, PASSWORD_LISTS),
         ],
         _ => vec![job(
             "legacy",
