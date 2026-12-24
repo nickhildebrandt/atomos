@@ -29,8 +29,10 @@ use super::booted::tail;
 use super::building::{
     built_with_its_desktop, enrolled_firmware, its_raw_disk, signing_keys, started_from,
 };
+use super::desktop_memory::readout;
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in};
+use super::memory_budgets;
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
 use crate::common::fixtures::edited;
 
@@ -1692,12 +1694,23 @@ pub(crate) fn every_app_stopped(machine: &Machine, port: u16, key: &Path) -> Pic
 /// Every app of the kit, started alone in the session by `ada`'s service
 /// manager, draws its window: the screen, once still, is held to the app's
 /// reference picture. The apps the session started are stopped first, so
-/// that each is alone on the screen.
-pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
+/// that each is alone on the screen. The session's memory, idle with no
+/// app, and each app's, idle and alone once it has drawn, are held to their
+/// budgets (measurement 0186), read as root with `root`'s key.
+pub(crate) fn every_app_draws(machine: &Machine, port: u16, (key, root): (&Path, &Path)) {
+    let budgets = memory_budgets::budgets();
+    let ask = |script: &str, what: &str| as_ada(port, key, script, what);
+    let read = |when: &str| readout(port, root, when);
+    let as_root = |script: &str| super::pooled::as_root(port, root, script);
     let units = the_session_s_apps_run(machine, port, key);
     every_app_stopped(machine, port, key);
+    memory_budgets::the_session_s_memory(&budgets, &ask, &as_root, &read);
     let references = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/golden/desktop");
-    for (app, unit) in atomos_config::schema::desktop::APPS.iter().zip(&units) {
+    for (index, (app, unit)) in atomos_config::schema::desktop::APPS
+        .iter()
+        .zip(&units)
+        .enumerate()
+    {
         let started = Instant::now();
         as_ada(
             port,
@@ -1740,6 +1753,8 @@ pub(crate) fn every_app_draws(machine: &Machine, port: u16, key: &Path) {
             app.program,
             reference.display()
         );
+        // The breakers once, on the first app.
+        memory_budgets::an_app_s_memory(&budgets, (app, unit), index == 0, &ask, &read);
         as_ada(
             port,
             key,

@@ -399,6 +399,7 @@ dependencies = [
  "atomos-feeds",
  "atomos-frametrace",
  "atomos-hardware",
+ "atomos-hardware-harness",
  "atomos-https",
  "atomos-image",
  "atomos-init",
