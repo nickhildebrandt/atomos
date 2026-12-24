@@ -10,14 +10,11 @@
 
 mod common;
 
-use std::fmt::Write as _;
-
 use atomos_engine::deliver;
-use atomos_modulekit::rootfs::Rootfs;
 use atomos_testkit::kernel_module::LINUX_7_3;
 
 use common::bootable::{
-    CAPABLE, DECLARED, VERSION, bootable, entries_of, initrd_of, kernel, uki, with_modules,
+    CAPABLE, DECLARED, VERSION, bootable, entries_of, initrd_of, kernel, uki, with_modules, without,
 };
 
 #[test]
@@ -245,45 +242,49 @@ fn every_module_atomos_init_declares_goes_into_the_initrd() {
 
 #[test]
 fn a_module_atomos_init_declares_that_the_kernel_lacks_refuses_the_build_by_name() {
-    // Requirement: M15.71 -- a root the kernel has neither as a module nor
-    // built in is named. Technique: decision table over (module, built in,
-    // neither).
-    let mut image = bootable(CAPABLE);
-    with_modules(
-        &mut image,
-        &[],
-        ("", "", "kernel/fs/overlayfs/overlay.ko\n"),
-    );
-    let without_overlay = |image: &mut Rootfs| {
-        let under = format!("/usr/lib/modules/{VERSION}");
-        let mut listed = String::new();
-        for (path, needs) in DECLARED
-            .iter()
-            .filter(|(path, _)| !path.contains("overlay"))
-        {
-            writeln!(listed, "{path}: {}", needs.join(" ")).expect("a string takes it");
-        }
-        image
-            .write(&format!("{under}/modules.dep"), listed.as_bytes(), 0o644)
-            .expect("modules.dep");
-    };
-    // Built in: nothing to carry, and fine.
-    without_overlay(&mut image);
-    let made = uki(&image, b"x", false).expect("built in");
-    assert!(
-        !entries_of(initrd_of(&made))
-            .iter()
-            .any(|(path, _)| path.contains("overlay"))
-    );
-    // Neither: refused, naming it and the kernel.
-    with_modules(&mut image, &[], ("", "", ""));
-    without_overlay(&mut image);
-    let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
-        panic!("a kernel without the overlay cannot boot this");
-    };
-    let said = atomos_error::said(&error);
-    assert!(said.contains("overlay") && said.contains(VERSION), "{said}");
-    assert!(said.contains("neither as a module nor built in"), "{said}");
+    // Requirement: M15.71 and decision 0061 -- every module atomos-init
+    // loads, dm-verity and what reads the slot with it among them, is a
+    // module the initrd carries or built into the kernel; one the kernel
+    // has neither way is refused, naming it and the kernel. Technique:
+    // decision table over each declared module x (a module carried, built
+    // in, neither). Oracle: depmod's own files -- `modules.dep` lists a
+    // module's file, `modules.builtin` one built in, and neither lists a
+    // module the kernel does not have.
+    let every_one_a_module = uki(&bootable(CAPABLE), b"x", false).expect("modules");
+    for (path, _) in DECLARED {
+        let file = path.rsplit('/').next().expect("a file name");
+        let carries = |made: &[u8]| {
+            entries_of(initrd_of(made))
+                .iter()
+                .any(|(entry, _)| entry.ends_with(&format!("/{file}")))
+        };
+
+        // A module carried: in the initrd.
+        assert!(
+            carries(&every_one_a_module),
+            "{path}, a module, is not carried"
+        );
+
+        // Built in: nothing to carry, and fine.
+        let mut image = bootable(CAPABLE);
+        let built_in = format!("{}\n", path.trim_end_matches(".xz"));
+        with_modules(&mut image, &[], ("", "", &built_in));
+        without(&mut image, path);
+        let made = uki(&image, b"x", false)
+            .unwrap_or_else(|error| panic!("{path} built in: {}", atomos_error::said(&error)));
+        assert!(!carries(&made), "{path} is built in, and was carried");
+
+        // Neither: refused, naming it and the kernel.
+        with_modules(&mut image, &[], ("", "", ""));
+        without(&mut image, path);
+        let Err(error) = deliver::ingredients(&image, &kernel(), &common::init(), true) else {
+            panic!("a kernel without {path} cannot boot this");
+        };
+        let said = atomos_error::said(&error);
+        let module = file.trim_end_matches(".ko.xz");
+        assert!(said.contains(module) && said.contains(VERSION), "{said}");
+        assert!(said.contains("neither as a module nor built in"), "{said}");
+    }
 }
 
 #[test]
