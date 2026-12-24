@@ -213,6 +213,14 @@ impl Followed {
         }
     }
 
+    /// Its pidfd, readable once it has ended -- for a wait on a loop of
+    /// the test's own beside other sources; none where it had ended
+    /// already when it was taken.
+    #[must_use]
+    pub(crate) fn descriptor(self) -> Option<OwnedFd> {
+        self.named
+    }
+
     /// Whether it has ended within `within` of now: ended and not yet
     /// reaped, or gone. The wait blocks until the kernel says so, its pidfd
     /// readable, or until `within` has passed.

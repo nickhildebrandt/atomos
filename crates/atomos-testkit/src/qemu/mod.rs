@@ -29,6 +29,7 @@
 mod refusals;
 mod workspaces;
 
+mod heard;
 mod unheard;
 
 mod claims;
@@ -1269,17 +1270,37 @@ impl Machine {
         patience: Duration,
         enough: impl Fn(&Said) -> bool,
     ) -> Result<Said, Unheard> {
-        let _waiting = crate::evidence::waiting(self.launched.serial());
-        let mut log = self.followed();
-        let watched = self.watch_said(&mut log, patience, |log, _| {
-            crate::evidence::heard(self.launched.serial());
-            self.held_to_its_verdict(log);
-            let said = self.whole_said(log);
+        self.try_watching(patience, |said| {
             if enough(&said) {
                 ControlFlow::Break(said)
             } else {
                 ControlFlow::Continue(None)
             }
+        })
+    }
+
+    /// Read the serial line as [`Self::try_waiting_for`] does, `look`
+    /// handed its whole lines at the first look and at each wake, and
+    /// saying when it is to look again by at the latest, where it is to
+    /// ([`Look`]): for a wait that ends on a silence -- nothing more said
+    /// for a while after the last line it found -- which only the watch's
+    /// own moment tells, never a pause.
+    ///
+    /// # Errors
+    ///
+    /// [`Unheard`] where the wait ends before `look` ends it, as
+    /// [`Self::try_waiting_for`]'s does.
+    pub fn try_watching<B>(
+        &self,
+        patience: Duration,
+        mut look: impl FnMut(Said) -> Look<B>,
+    ) -> Result<B, Unheard> {
+        let _waiting = crate::evidence::waiting(self.launched.serial());
+        let mut log = self.followed();
+        let watched = self.watch_said(&mut log, patience, |log, _| {
+            crate::evidence::heard(self.launched.serial());
+            self.held_to_its_verdict(log);
+            look(self.whole_said(log))
         });
         watched.map_err(|unsaid| self.unheard(&log, &unsaid, patience))
     }

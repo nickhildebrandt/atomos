@@ -18,6 +18,7 @@
 use std::collections::VecDeque;
 use std::io::ErrorKind;
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
+use std::path::Path;
 use std::process::{Child, Stdio};
 use std::sync::{Arc, LazyLock, mpsc};
 use std::time::{Duration, Instant};
@@ -458,18 +459,26 @@ fn kea() -> Child {
     });
     let server = serving.join().expect("Kea started in its namespace");
     // Listening once it says it started, its sockets open before.
-    let until = Instant::now() + Timeout::Start.duration();
-    while !kea_said().contains("DHCP4_STARTED ") {
-        assert!(Instant::now() < until, "Kea never started:\n{}", kea_said());
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): Kea's DHCP4_STARTED line, its log file read again \
-                      every 10 ms; the event it should wait on instead: the line read from Kea's \
-                      output pipe as it writes it"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    kea_says("DHCP4_STARTED ", &server, Timeout::Start);
     server
+}
+
+/// Until Kea, `server`, has said a line holding `word` in its log, within
+/// `within`: looked for at once, and again each time the one watch of the
+/// file system tells its log made or written to, or Kea ends
+/// ([`atomos_testkit::watched::until_written`]) -- its word as it says it.
+fn kea_says(word: &str, server: &Child, within: Timeout) {
+    assert!(
+        atomos_testkit::watched::until_written(
+            Path::new("/run/kea.out"),
+            Some(server.id()),
+            within.duration(),
+            || kea_said().contains(word)
+        ),
+        "Kea has not said {word} within {:?}, or ended first:\n{}",
+        within.duration(),
+        kea_said()
+    );
 }
 
 /// What Kea logged, and wrote besides.
@@ -550,21 +559,7 @@ fn kea_leases() {
         moved.sent.last(),
         Some(&(Kind::Release, Destination::Server(SERVER)))
     );
-    let until = Instant::now() + Timeout::Answer.duration();
-    while !kea_said().contains("DHCP4_RELEASE ") {
-        assert!(
-            Instant::now() < until,
-            "Kea took no release:\n{}",
-            kea_said()
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): Kea's DHCP4_RELEASE line, its log file read again \
-                      every 50 ms; the event it should wait on instead: the line read from Kea's \
-                      output pipe as it writes it"
-        )]
-        std::thread::sleep(Duration::from_millis(50));
-    }
+    kea_says("DHCP4_RELEASE ", &server, Timeout::Answer);
 
     // On the project's own network: the identity the machine has there,
     // and its host name, which Kea takes; Rapid Commit offered, and Kea,

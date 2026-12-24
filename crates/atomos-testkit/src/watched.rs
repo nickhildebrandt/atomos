@@ -17,6 +17,11 @@
 //! state looked at again. A directory that cannot be watched because it is
 //! gone, or that goes while it is watched, has nothing left to change in
 //! it: the state is looked at once more, and not waited for.
+//!
+//! A file another process writes as a test reads it -- a server's log, a
+//! name a process it killed tells -- is waited on by the same watch, its
+//! file's ([`until_written`]), beside the writer's end, after which nothing
+//! more is written: its pidfd, on the same loop.
 
 #![expect(
     clippy::disallowed_types,
@@ -27,7 +32,7 @@ use std::os::fd::OwnedFd;
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_event_loop::{Error, EventLoop, FileChange, FileWatch};
+use atomos_event_loop::{Error, EventLoop, FileChange, FileWatch, Generic, PostAction};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
 use atomos_syscall::fs::inotify::{self, CreateFlags, EventFlags, WatchFlags};
 use atomos_syscall_process::Errno;
@@ -64,6 +69,74 @@ pub fn until(directory: &Path, within: Duration, mut holds: impl FnMut() -> bool
         changes
             .dispatch(Some(left), &mut ended)
             .expect("the directory's changes waited for");
+    }
+    true
+}
+
+/// Whether `holds` holds within `within`: looked at once, and again each
+/// time the watch of the file at `path` tells a change to it -- a file
+/// made at its name, its contents written ([`FileWatch::file`]) -- or the
+/// process `writer` ends, where one is named: the process whose word in the
+/// file is waited for, after whose end nothing more comes, looked at once
+/// more then and not waited for. Its end is told by its pidfd on the same
+/// loop as the watch ([`crate::processes::Followed`]).
+///
+/// # Panics
+///
+/// Where the watch is refused -- but for a directory that is gone -- or
+/// the writer's pidfd -- but for a writer that has ended -- or the wait:
+/// what a test cannot go on from.
+pub fn until_written(
+    path: &Path,
+    writer: Option<u32>,
+    within: Duration,
+    mut holds: impl FnMut() -> bool,
+) -> bool {
+    let watch = match FileWatch::file(path) {
+        Err(Error::Kernel {
+            errno: Errno::NOENT,
+            ..
+        }) => return holds(),
+        watched => watched.expect("the file watched"),
+    };
+    let mut changes = EventLoop::<bool>::new().expect("a loop to wait on");
+    changes
+        .handle()
+        .insert_source(watch, |change, ended: &mut bool| {
+            *ended |= change == FileChange::Ended;
+        })
+        .expect("the file's watch waited on");
+    // Taken after the watch, so that a write before its end is told.
+    let mut ended = false;
+    if let Some(writer) = writer {
+        match crate::processes::Followed::of(writer)
+            .expect("the writer's pidfd")
+            .descriptor()
+        {
+            Some(pidfd) => {
+                changes
+                    .handle()
+                    .insert_source(
+                        Generic::<_, std::io::Error>::new(pidfd),
+                        |_, ended: &mut bool| {
+                            *ended = true;
+                            Ok(PostAction::Remove)
+                        },
+                    )
+                    .expect("the writer's end waited on");
+            }
+            None => ended = true,
+        }
+    }
+    let deadline = Instant::now() + within;
+    while !holds() {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if ended || left.is_zero() {
+            return false;
+        }
+        changes
+            .dispatch(Some(left), &mut ended)
+            .expect("the file's changes waited for");
     }
     true
 }
@@ -191,7 +264,7 @@ mod tests {
 
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
-    use super::{Openings, made, made_with_parents, until};
+    use super::{Openings, made, made_with_parents, until, until_written};
     use crate::timeout::Timeout;
 
     /// State transitions, oracle `inotify(7)`: a state that holds at the
@@ -227,6 +300,96 @@ mod tests {
         let gone = at.join("gone");
         assert!(!until(&gone, Timeout::Answer.duration(), || false));
         assert!(until(&gone, Timeout::Answer.duration(), || true));
+    }
+
+    /// State transitions of a file another writes, oracle `inotify(7)`: a
+    /// file made at its name after the watch wakes the wait, and so does a
+    /// write to it; with nothing written the wait ends at its bound, false;
+    /// a directory that is gone is looked at once.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_file_made_or_written_after_its_watch_wakes_the_wait() {
+        let directory =
+            crate::shallow::directory("written").expect("a directory of the test's own");
+        let file = directory.path().join("kea.out");
+        let said = || std::fs::read_to_string(&file).unwrap_or_default();
+        assert!(!until_written(&file, None, Duration::ZERO, || said().contains("STARTED")));
+        for (written, word) in [("made\n", "made"), ("made\nSTARTED\n", "STARTED")] {
+            let mut looks = 0;
+            let mut writer = None;
+            assert!(until_written(
+                &file,
+                None,
+                Timeout::Answer.duration(),
+                || {
+                    looks += 1;
+                    if looks == 1 {
+                        let writing = file.clone();
+                        writer = Some(std::thread::spawn(move || {
+                            std::fs::write(writing, written).expect("written");
+                        }));
+                        return false;
+                    }
+                    said().contains(word)
+                }
+            ));
+            writer.expect("started").join().expect("the writer ended");
+            assert!(looks >= 2, "looked at again after the write: {looks}");
+        }
+        let gone = directory.path().join("gone").join("kea.out");
+        assert!(!until_written(
+            &gone,
+            None,
+            Timeout::Answer.duration(),
+            || false
+        ));
+    }
+
+    /// State transitions of the writer, oracle `pidfd_open(2)`: its end
+    /// ends the wait after a last look, long before its bound, false; a
+    /// writer reaped before the wait has ended already, and is looked for
+    /// once.
+    /// Verifies: STD-TEST-12
+    #[test]
+    fn a_writer_s_end_ends_the_wait_after_a_last_look() {
+        let directory = crate::shallow::directory("writer").expect("a directory of the test's own");
+        let file = directory.path().join("told");
+        let mut child = crate::run::command("cat")
+            .stdin(std::process::Stdio::piped())
+            .stdout(std::process::Stdio::null())
+            .spawn()
+            .expect("cat runs");
+        let mut input = child.stdin.take();
+        let mut looks = 0;
+        let began = std::time::Instant::now();
+        assert!(!until_written(
+            &file,
+            Some(child.id()),
+            Timeout::Answer.duration(),
+            || {
+                looks += 1;
+                // Its input closed after the first look: it ends, writing nothing.
+                drop(input.take());
+                false
+            }
+        ));
+        assert!(
+            began.elapsed() < Timeout::Answer.duration(),
+            "ended by its end"
+        );
+        assert!(looks >= 2, "looked at once more after its end: {looks}");
+        assert!(child.wait().expect("cat ended").success());
+        let mut looks = 0;
+        assert!(!until_written(
+            &file,
+            Some(child.id()),
+            Timeout::Answer.duration(),
+            || {
+                looks += 1;
+                false
+            }
+        ));
+        assert_eq!(looks, 1, "a reaped writer is looked for once");
     }
 
     /// State transition, oracle `inotify(7)`'s `IN_DELETE_SELF`, told by
