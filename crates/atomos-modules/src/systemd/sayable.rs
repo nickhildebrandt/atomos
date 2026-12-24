@@ -237,6 +237,18 @@ fn unsayable_commands(service: &Service) -> Option<String> {
                 .to_owned(),
         );
     }
+    if let super::Pids::Callers(why) = service.pids {
+        if !matches!(service.user, User::Fixed(_)) {
+            return Some(
+                "reading its callers among the machine's processes is a service account's to \
+                 ask for: root's is its case's (§12b), and a user of the moment asks nobody"
+                    .to_owned(),
+            );
+        }
+        if why.trim().is_empty() {
+            return Some("a service that reads its callers says why".to_owned());
+        }
+    }
     if service.refused_status == Some(0) {
         return Some("status 0 is a success already, and no refusal".to_owned());
     }

@@ -29,8 +29,6 @@ use atomos_cryptography::key::{Kind, PrivateKey, RsaBits};
 use atomos_image::pcr;
 use atomos_image::uki::{self, Section};
 
-use crate::der;
-
 /// How large the key is, in bits.
 pub const KEY_BITS: u32 = 2048;
 
@@ -129,12 +127,9 @@ impl PolicyKey {
                 ),
             });
         }
-        // The public half as PKCS #1 writes it: a SEQUENCE of the modulus
-        // and the exponent, each an unsigned INTEGER.
-        let pkcs1 = der::sequence(&[&der::unsigned(&modulus), &der::unsigned(&exponent)]);
         Ok(Self {
             key,
-            fingerprint: atomos_cryptography::digest::sha256(&pkcs1),
+            fingerprint: atomos_cryptography::public_key::rsa_fingerprint(&modulus, &exponent),
         })
     }
 

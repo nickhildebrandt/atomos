@@ -142,6 +142,10 @@ atomos-ruleset = { workspace = true }
 # it may run -- one place, the program's own, as the broker's socket is
 # atomos-wake's.
 atomos-scand = { workspace = true }
+# The device signer's socket, program and account, and the image's
+# admissions written as the signer reads them: one format between the
+# module and the program, linking no TPM stack (roadmap M4.69).
+atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
 # and the places its units name -- its socket, its status, the lists it

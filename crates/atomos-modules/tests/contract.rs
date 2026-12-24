@@ -86,6 +86,18 @@ const ROWS: &[Row] = &[
         faults: Not(BASE),
     },
     Row {
+        id: "signer",
+        claims: Claimed::Not(BASE),
+        oracle: Not(BASE),
+        // No image carries the signer yet: the QEMU tests stand in for the
+        // module that asks it, and boot it under its unit as it ships.
+        scenario: Tests(&[
+            "the_anchor_key_signs_the_boot_s_start_in_the_moment",
+            "a_unit_admitted_to_nothing_is_refused_and_the_admitted_ones_answered",
+        ]),
+        faults: Tests(&["the_anchor_key_is_refused_once_the_moment_has_ended"]),
+    },
+    Row {
         id: "apt",
         claims: Claimed::Not(BASE),
         oracle: Not(BASE),
