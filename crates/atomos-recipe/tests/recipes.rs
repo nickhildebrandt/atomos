@@ -1061,6 +1061,8 @@ fn versions() -> impl Strategy<Value = String> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
+
     /// Requirement: a recipe's version reads exactly when the release
     /// index can write it, so that a version is refused at its recipe's
     /// line and never first at the release (the review of block baseindex,

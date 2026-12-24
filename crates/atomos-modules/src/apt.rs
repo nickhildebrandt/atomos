@@ -1555,6 +1555,8 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Whatever a package names inside a directory of scripts no
         /// machine runs is left out, at any depth and by any name; and
         /// whatever it names in a directory beside them is kept (oracle:

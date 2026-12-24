@@ -72,7 +72,7 @@ fn lasting() -> Duration {
 /// The next of a sequence of pseudo-random numbers, `SplitMix64`'s: the same
 /// seed gives the same sequence, so what a load wrote is written again to
 /// compare with what is read.
-fn next(state: &mut u64) -> u64 {
+fn split_mix(state: &mut u64) -> u64 {
     *state = state.wrapping_add(0x9e37_79b9_7f4a_7c15);
     let mut mixed = *state;
     mixed = (mixed ^ (mixed >> 30)).wrapping_mul(0xbf58_476d_1ce4_e5b9);
@@ -86,7 +86,7 @@ fn seeded_bytes(seed: u64, length: usize) -> Vec<u8> {
     let mut state = seed;
     let mut bytes = Vec::with_capacity(length + 8);
     while bytes.len() < length {
-        bytes.extend_from_slice(&next(&mut state).to_le_bytes());
+        bytes.extend_from_slice(&split_mix(&mut state).to_le_bytes());
     }
     bytes.truncate(length);
     bytes
@@ -352,13 +352,13 @@ fn small_files_rewritten_at_once_in_an_encrypted_dataset_are_written_without_an_
                 // truncate, 4 to 7 write in place, and so on.
                 let truncating = (writer / 4) % 2 == 0;
                 while failures.going(until) {
-                    let length = 512 + usize::try_from(next(&mut state) % 7681).unwrap_or(0);
-                    let mut content = format!("/*{}*/", next(&mut state) >> 34).into_bytes();
+                    let length = 512 + usize::try_from(split_mix(&mut state) % 7681).unwrap_or(0);
+                    let mut content = format!("/*{}*/", split_mix(&mut state) >> 34).into_bytes();
                     content.resize(content.len() + length, b'x');
                     let place = if truncating {
                         0
                     } else {
-                        next(&mut state) % u64::try_from(SMALL - content.len()).unwrap_or(1)
+                        split_mix(&mut state) % u64::try_from(SMALL - content.len()).unwrap_or(1)
                     };
                     let written = OpenOptions::new()
                         .write(true)
@@ -534,7 +534,7 @@ fn written_into_the_clone(
         block < blocks
     } {
         let target = if random {
-            usize::try_from(next(&mut state)).unwrap_or(0) % blocks
+            usize::try_from(split_mix(&mut state)).unwrap_or(0) % blocks
         } else {
             block
         };
@@ -609,8 +609,8 @@ fn blocks_read_at_once_from_an_encrypted_dataset_are_what_was_written() {
             scope.spawn(move || {
                 let mut state = 19_643 + reader as u64;
                 while failures.going(until) {
-                    let first = usize::try_from(next(&mut state)).unwrap_or(0) % blocks;
-                    let count = (1 + usize::try_from(next(&mut state) % 8).unwrap_or(0))
+                    let first = usize::try_from(split_mix(&mut state)).unwrap_or(0) % blocks;
+                    let count = (1 + usize::try_from(split_mix(&mut state) % 8).unwrap_or(0))
                         .min(blocks - first);
                     let mut buffer = vec![0_u8; count * VOLUME_BLOCK];
                     if let Err(error) =
