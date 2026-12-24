@@ -1140,6 +1140,11 @@ impl Config {
         // wrong produces confident nonsense.
         crate::coherence::validate(path, self)?;
 
+        // Last, what no block builds yet: refused only once everything the
+        // file says of it holds, so that a value wrong on its own terms is
+        // told as that first.
+        storage::not_built(path, &self.pools)?;
+
         Ok(())
     }
 }

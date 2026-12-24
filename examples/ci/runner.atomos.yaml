@@ -18,7 +18,6 @@ pools:
   - name: data
     capacity: 2GiB
     disks: 1
-    mirrored: false
     datasets:
       - name: work
         path: /srv/work

@@ -30,7 +30,6 @@ pools:
   - name: data
     capacity: 2GiB
     disks: 1
-    mirrored: false
     datasets:
       - name: srv
         path: /srv

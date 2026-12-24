@@ -374,12 +374,21 @@ entries! {
     /// repository (decision 0101).
     WRITE_FOREIGN = "write-foreign", Security, Operational, Configuration, None,
         "A file under a name atomos writes was not written by atomos for this user";
-    /// `mirrored: false` where the risk analysis requires a pool's
-    /// redundancy -- a machine others depend on (Q-337, the owner's rule of
-    /// 2026-12-20): a checksum error found and not repaired, and the
-    /// machine down with its one disk.
+    /// A pool of one disk where the risk analysis requires a pool's
+    /// redundancy -- a machine others depend on, a database on it (Q-337,
+    /// the owner's rule of 2026-12-20; zfs-tuning §10.4): a checksum error
+    /// found and not repaired, and the machine down with its one disk.
     POOL_WITHOUT_INTEGRITY = "pool-without-integrity", Reliability, Held(High), Configuration, Some("pool"),
         "A pool finds its checksum errors and does not repair them";
+    /// A pool written to survive fewer of its disks than the table says
+    /// (Q-509, decision 0100): every such `survives` held, weighed by why the
+    /// risk analysis would require it redundant.
+    POOL_REDUNDANCY_LOWERED = "pool-redundancy-lowered", Reliability, Held(High), Configuration, Some("pool"),
+        "A pool survives fewer failed disks than the standard";
+    /// A dataset's `zfs` block that keeps only some of its metadata twice
+    /// (zfs-tuning §10.3).
+    DATASET_METADATA_LESS_REDUNDANT = "dataset-metadata-less-redundant", Reliability, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
+        "A dataset keeps only some of its metadata twice";
     /// A machine that keeps data on a pool, and no hub of its site backs it
     /// up (Q-454): what a lost disk, a theft or a mistake takes is gone.
     DATA_WITHOUT_BACKUP = "data-without-backup", Reliability, Held(High), Configuration, None,
@@ -496,6 +505,11 @@ entries! {
     /// that fails at every attempt, before its program runs.
     UNIT_TASKS_BELOW_ITS_START = "unit-tasks-below-its-start", Sense, Refused, Tree, None,
         "A unit's task ceiling is below what its start holds";
+    /// A dataset's `zfs` block that writes it uncompressed (zfs-tuning
+    /// §10.3): it weighs nothing for safety, and is said, as it costs room
+    /// and saves no time.
+    DATASET_UNCOMPRESSED = "dataset-uncompressed", Sense, Held(Low), Configuration, Some("dataset, as ZFS names it -- `data/odd`"),
+        "A dataset is written uncompressed";
     /// A network without `socket:`, whose socket only the installer knows:
     /// about the build run, which was given no machine's settings to bind
     /// it -- the installer's settings, or `--settings`, end it -- never

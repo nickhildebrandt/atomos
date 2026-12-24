@@ -14,7 +14,6 @@ pools:
   - name: data
     capacity: 8GiB
     disks: 1
-    mirrored: false
     encrypted: true
 
 vault:

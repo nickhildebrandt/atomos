@@ -1,0 +1,18 @@
+# The storage design's §5.2, six disks of mixed media: an NVMe pair that
+# holds the state and a database, and four rotational disks of media.
+pools:
+  - name: fast
+    disks: 2
+    holds: [state]
+    datasets:
+      - name: db
+        path: /srv/db
+  - name: bulk
+    disks: 4
+    datasets:
+      - name: media
+        path: /srv/media
+acknowledge:
+  - warning: data-without-backup
+    digest: 7237b733385f7ff1477f8d391276e9c35cbe60fac9538ca235b6c741fd726cf8
+    because: a test of the storage design's examples, whose data nobody restores

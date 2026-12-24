@@ -66,7 +66,8 @@ crates/atomos-config/src/schema/system.rs	configuration validation -- System ide
 crates/atomos-config/src/schema/users.rs	configuration validation -- Accounts, their groups and their SSH keys
 crates/atomos-config/src/schema/networks.rs	configuration validation -- Logical networks
 crates/atomos-config/src/schema/ssh.rs	configuration validation -- Remote access over SSH, for the accounts this block names
-crates/atomos-config/src/schema/storage.rs	configuration validation -- Pools and the datasets mounted from them
+crates/atomos-config/src/schema/storage/mod.rs	configuration validation -- Pools and the datasets mounted from them
+crates/atomos-config/src/schema/storage/zfs.rs	configuration validation -- A dataset's ZFS properties and the weakenings they write
 crates/atomos-config/src/schema/delivery.rs	configuration validation -- Where the system is going
 crates/atomos-config/src/schema/firewall.rs	configuration validation -- Who may reach whom
 crates/atomos-config/src/schema/files.rs	configuration validation -- Files copied into the image at build time

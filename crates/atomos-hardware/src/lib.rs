@@ -42,7 +42,11 @@
 //! - [`throttling`]: what holds the machine's GPUs and processors back now,
 //!   and what they counted of it -- the one reader of the hardware's
 //!   throttling, with the binary metrics of an AMD GPU [`gpu_metrics`]
-//!   reads (M7.83).
+//!   reads (M7.83);
+//! - [`redundancy`]: how many of its disks a pool survives by the standard,
+//!   for its members' medium and count, and the layout that keeps a number
+//!   -- the one table `validate`, the installation's plan and the pools'
+//!   creation read.
 //!
 //! ## Why it is a crate of its own
 //!
@@ -72,6 +76,7 @@ pub mod judged;
 pub mod level;
 pub mod memory;
 pub mod parts;
+pub mod redundancy;
 pub mod requirements;
 pub mod serial;
 pub mod signatures;

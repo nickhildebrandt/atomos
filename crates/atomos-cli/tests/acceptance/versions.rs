@@ -47,7 +47,6 @@ const HOME_ON_A_POOL: &str = "pools:
   - name: data
     capacity: 2GiB
     disks: 1
-    mirrored: false
     datasets:
       - name: ada
         path: /home/ada

@@ -1078,7 +1078,7 @@ mod tests {
         // A pool: the place on it, a dataset of its own.
         let pooled = config(
             "",
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
         );
         assert_eq!(pooled.state_places(), [&CLOCK, &TIMERS]);
@@ -1105,7 +1105,7 @@ mod tests {
         // pool or without.
         for source in [
             "target: vm\n",
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
         ] {
             let config =
@@ -1123,7 +1123,7 @@ mod tests {
         let config = |blocks: &str, source: &str| {
             crate::recommended::on(blocks, source).expect("the case reads")
         };
-        let pools = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+        let pools = "pools:\n  - name: data\n    disks: 1\n    \
                      capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
         let alone = config("domain: home.arpa\n", &format!("target: vm\n{pools}"));
         assert_eq!(alone.state_places(), [&CLOCK, &TIMERS]);
@@ -1146,7 +1146,7 @@ mod tests {
                       https://telemetry.office.example.com:4318\n";
         let shipping = "target: vm\nvault:\n  unlock: passphrase\n";
         let pooled = format!(
-            "{shipping}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "{shipping}pools:\n  - name: data\n    disks: 1\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n"
         );
         let config = |blocks: &str, source: &str| {
@@ -1200,7 +1200,7 @@ mod tests {
         assert_eq!(SCANNER_KEYS.content, None);
         let desktop = "target: vm\nusers:\n  - name: ada\n    service: false\n    shell: \
                        /bin/bash\ndesktop:\n  users: [ada]\n";
-        let pool = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    capacity: \
+        let pool = "pools:\n  - name: data\n    disks: 1\n    capacity: \
                     8GiB\n    datasets:\n      - name: srv\n        path: /srv\n";
         let config = |source: &str| {
             crate::recommended::on("domain: home.arpa\n", source).expect("the case reads")
@@ -1239,8 +1239,8 @@ mod tests {
         );
         assert_eq!(class("bluetooth"), Some(Class::Kept(&BONDS)));
         let config = |source: &str| crate::recommended::on("", source).expect("the case reads");
-        let pooled = "pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
-                      datasets:\n      - name: srv\n        path: /srv\n";
+        let pooled = "pools:\n  - name: data\n    disks: 1\n    datasets:\n      \
+                      - name: srv\n        path: /srv\n";
         let with = config(&format!("hardware: [bluetooth, audio]\n{pooled}"));
         assert_eq!(with.state_places(), [&CLOCK, &BONDS, &TIMERS]);
         assert_eq!(
