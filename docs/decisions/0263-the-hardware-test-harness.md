@@ -1,11 +1,14 @@
 # 0263 -- The hardware test harness: a program copied to the machine, a controller in the CI folder
 
-**Date:** 2026-12-22 · **Status:** accepted (the builder's, under the
+**Date:** 2026-12-22 · **Status:** amended; accepted (the builder's, under the
 owner's "the laptop is entirely yours; test, test, test", voice 2026-12-22,
 and Q-586: the test laptop runs the hardware tests by itself) ·
 **Paragraphs:** §3, §5, §5d rule 3, §7, §10, §15.15 · **Roadmap:**
 [M22.33](../planning/roadmap.md), M22.102 ·
-**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md)
+**Measurement:** [0184](../measurements/0184-the-test-laptop-s-hardware-claims.md) ·
+**Amended by:** [0343](0343-the-statistics-of-every-measurement.md): the
+verdict `undecided`, a latency claim's run whose samples did not decide its
+budget, its runs on a machine and image combined by `cargo xtask hardware`
 
 > **Amended 2026-12-23** by [decision
 > 0256](0256-one-standard-of-logging-and-diagnosis.md) (the diagnostics
@@ -99,6 +102,7 @@ evidence as sentences. The verdicts:
 | `held` | the machine did what the claim says | 0 |
 | `failed` | it did not: a defect of the machine or of atomos | 1 |
 | `invalid` | the measurement says nothing of the machine (the trace lost events, or its vblank handlers ran late) | 75, made again |
+| `undecided` | a latency claim's samples, at their most, decided neither way (decision 0343): its runs on the machine and image are combined until they do | 75, made again |
 | `unmet` | what the claim needs is not there (mains power for a battery's drain, no Wi-Fi network configured): neither pass nor failure | 0, said; the controller ends with 2, as the CI's skips |
 | `recorded` | measured for the trend, no bound yet (SP-20's bound is GNOME 48's figure, not yet frozen) | 0 |
 
@@ -124,7 +128,11 @@ verdict, its measures and the trend of its first measure. **A record's
 first measure is its headline**: the bounded number its trend is drawn by
 -- the slowest resume, the 95th percentile, the hottest zone, the frames
 dropped, package power -- never a count of what was done; the program puts
-it first (`Claim::headline`), the rest in the order measured.
+it first (`Claim::headline`), the rest in the order measured. The
+controller reads the file back too: a latency claim's runs on the machine
+and image are combined by the product of the e-values each stopped at, so
+a claim run again after a red cannot pass by chance (decision 0343,
+point 8).
 
 **What drew the frames.** A figure of a claim that judges a GPU's frames is
 a GPU's only where a GPU drew them. The session's compositor says once, as
