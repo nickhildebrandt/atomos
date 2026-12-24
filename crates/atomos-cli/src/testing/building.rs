@@ -750,7 +750,7 @@ mod tests {
 
     use super::{
         around, consoles_kept, every_image, kept_for_a_test, laid_in, over, shared_with, taken,
-        whole, workspace,
+        workspace,
     };
 
     #[test]

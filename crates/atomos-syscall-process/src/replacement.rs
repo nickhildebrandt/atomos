@@ -957,7 +957,7 @@ mod tests {
     use std::os::unix::fs::{MetadataExt as _, PermissionsExt as _};
     use std::path::Path;
 
-    use proptest::prelude::{ProptestConfig, any, prop, proptest};
+    use proptest::prelude::{any, prop, proptest};
 
     use super::{
         Attributes, Batch, Existing, FUSE_SUPER_MAGIC, KERNEL, Kernel, Name, Observer, Owner,
@@ -2100,7 +2100,7 @@ mod tests {
         // Each case writes, syncs and names a file, and syncs its
         // directory, up to five times: a few dozen cover the sequences as
         // well as the tier's count would, at a fraction of the disk's time.
-        #![proptest_config(ProptestConfig::with_cases(64))]
+        #![proptest_config(atomos_testkit::properties::with_cases(64))]
 
         /// Verifies: REQ-FILE-1, REQ-FILE-4. Technique: property --
         /// replacements of generated contents in sequence. Oracle: the

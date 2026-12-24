@@ -2459,6 +2459,7 @@ dependencies = [
  "atomos-error",
  "atomos-ledger",
  "atomos-secret",
+ "atomos-testkit",
  "hex",
  "proptest",
  "thiserror",
