@@ -20,6 +20,8 @@ mod judging;
 mod listing;
 #[path = "ci/tasks.rs"]
 mod tasks;
+#[path = "ci/toolchain.rs"]
+mod toolchain;
 
 use std::fmt::Write as _;
 use std::os::unix::net::{UnixListener, UnixStream};
@@ -1270,6 +1272,8 @@ fn a_replay_asked_to_end_ends_its_deaf_target_at_once_and_ends_with_the_signal()
             ("ATOMOS_CI_TIER", "feature".as_ref()),
             ("ATOMOS_CI_STRICT", "0".as_ref()),
             ("ATOMOS_CI_RUN", run.as_os_str()),
+            ("ATOMOS_CI_HISTORY", fixture.history().as_os_str()),
+            ("ATOMOS_CI_DRIVER", PROGRAM.as_ref()),
             ("RUSTC_WRAPPER", "".as_ref()),
             ("RUSTC_WORKSPACE_WRAPPER", "".as_ref()),
             ("RUSTFLAGS", "".as_ref()),
@@ -2119,53 +2123,6 @@ fn what_the_run_cannot_stand_on_ends_it_before_any_job() {
     assert!(said.errors.contains("ci/tools.tsv, line 1"), "{said:?}");
 }
 
-/// Verifies: REQ-CI-590. Technique: scenario. Oracle: specification -- the
-/// release tier's job of the toolchain's currency, started as a run starts
-/// it, holds the index's pin to the stable release the machine's snapshot
-/// says and the day it came out, and says what it found.
-#[test]
-fn the_release_tier_s_toolchain_job_holds_the_pin_to_the_snapshot() {
-    let fixture = Fixture::new(TOOLS);
-    fixture.audited();
-    let said = Run::new("date")
-        .args(["-u", "+%Y-%m-%dT%H:%M:%SZ"])
-        .output()
-        .expect("date ran");
-    let snapshot = fixture.rustup().join("atomos-toolchain-snapshot");
-    std::fs::create_dir_all(&snapshot).expect("made");
-    std::fs::write(snapshot.join(atomos_ci::snapshot::STAMP), &said.stdout).expect("stamped");
-    let run = fixture.directory.path().join("run");
-    let job = |stable: &str| {
-        std::fs::write(snapshot.join(atomos_ci::snapshot::STABLE), stable).expect("written");
-        fixture.xtask(
-            &["job", "contract/toolchain"],
-            &[
-                ("ATOMOS_CI_TIER", "release"),
-                ("ATOMOS_CI_STRICT", "1"),
-                ("ATOMOS_CI_RUN", run.to_str().expect("a UTF-8 path")),
-            ],
-        )
-    };
-    let current = job(&format!("1.98.0 2026-08-20\n{PINNED} 2026-12-11\n"));
-    assert_eq!(current.code, Some(0), "{current:?}");
-    assert!(
-        current
-            .output
-            .contains(&format!("the pin, {PINNED}, is the current stable release")),
-        "{current:?}"
-    );
-    // A release after it, out long ago: due, and the job fails.
-    let behind = job("1.99.0 2025-12-11\n1.100.0 2026-01-01\n");
-    assert_eq!(behind.code, Some(1), "{behind:?}");
-    assert!(
-        behind.output.contains(
-            "pinned to 1.99.0 but Rust 1.100.0 came out on 2026-01-01, the current stable \
-             release 1.100.0: taken, due since 2026-01-08"
-        ),
-        "{behind:?}"
-    );
-}
-
 #[test]
 fn outside_a_repository_nothing_is_planned() {
     let directory = tempfile::tempdir().expect("a directory of the test's own");
@@ -2187,6 +2144,7 @@ fn outside_a_repository_nothing_is_planned() {
                 .env("ATOMOS_CI_TIER", "commit")
                 .env("ATOMOS_CI_STRICT", "0")
                 .env("ATOMOS_CI_RUN", directory.path().join("run"))
+                .env("ATOMOS_CI_DRIVER", PROGRAM)
                 .timeout(Timeout::Start)
                 .output()
                 .expect("ran"),
