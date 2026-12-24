@@ -260,28 +260,24 @@ fn listen(shared: &Shared) -> Calls {
         }
         // Ready to read for a call, hung up once no thread is under the
         // filter, which is the end of the work; a slice that passed with
-        // nothing, or a signal that interrupted the wait, is no end of it.
+        // nothing is no end of it.
         let mut ready = [PollFd::new(listener, PollFlags::IN)];
-        let polled = kept(
-            &mut refused,
-            unless(poll(&mut ready, Some(&SLICE)), Errno::INTR),
-        );
+        let polled = kept(&mut refused, poll(&mut ready, Some(&SLICE)).map(Some));
         if polled.is_some_and(|count| count > 0) {
             if !ready[0].revents().contains(PollFlags::IN) {
                 return refused.map_or(Ok((calls, true)), Err);
             }
             // A call received, noted unless the starting thread's, and let
             // run; one whose thread was killed in between is gone with it.
-            let answered =
-                unless(seccomp_notify_receive(listener), Errno::NOENT).and_then(|received| {
-                    received.map_or(Ok(None), |notification| {
-                        if notification.pid != starter {
-                            calls.push((notification.pid, notification.number));
-                        }
-                        let answered = seccomp_notify_continue(listener, notification.id);
-                        unless(answered, Errno::NOENT)
-                    })
-                });
+            let answered = unless_gone(seccomp_notify_receive(listener)).and_then(|received| {
+                received.map_or(Ok(None), |notification| {
+                    if notification.pid != starter {
+                        calls.push((notification.pid, notification.number));
+                    }
+                    let answered = seccomp_notify_continue(listener, notification.id);
+                    unless_gone(answered)
+                })
+            });
             kept(&mut refused, answered);
         }
     }
@@ -306,14 +302,13 @@ fn panicked<T>(_: T) -> Error {
     Error::Panicked
 }
 
-/// A listener's answer, where `passed` is no end of the trace: `ENOENT`
-/// for a thread killed between its call and the receipt or the answer,
-/// gone with its call, and `EINTR` for a wait a signal interrupted; any
-/// other refusal ends the trace.
-fn unless<T>(answer: Result<T, Errno>, passed: Errno) -> Result<Option<T>, Errno> {
+/// A listener's answer, where `ENOENT` -- a thread killed between its call
+/// and the receipt or the answer, gone with its call -- is no end of the
+/// trace; any other refusal ends it.
+fn unless_gone<T>(answer: Result<T, Errno>) -> Result<Option<T>, Errno> {
     match answer {
         Ok(value) => Ok(Some(value)),
-        Err(error) if error == passed => Ok(None),
+        Err(Errno::NOENT) => Ok(None),
         Err(error) => Err(error),
     }
 }
@@ -394,16 +389,16 @@ mod tests {
     use atomos_syscall::seccomp::SystemCall;
     use atomos_syscall_process::Errno;
 
-    use super::{Error, Trace, kept, panicked, unless};
+    use super::{Error, Trace, kept, panicked, unless_gone};
 
     #[test]
-    fn a_thread_gone_or_a_wait_interrupted_is_passed_over_and_any_other_refusal_ends_the_trace() {
+    fn a_thread_gone_is_passed_over_and_any_other_refusal_ends_the_trace() {
         assert!(matches!(panicked(Box::new("a panic")), Error::Panicked));
         assert!(matches!(
             panicked(std::sync::mpsc::RecvError),
             Error::Panicked
         ));
-        assert_eq!(unless(Ok(7), Errno::NOENT), Ok(Some(7)));
+        assert_eq!(unless_gone(Ok(7)), Ok(Some(7)));
         // A refusal is kept, the first of them, and goes on as no answer.
         let mut refused = None;
         assert_eq!(kept(&mut refused, Ok(Some(3))), Some(3));
@@ -412,16 +407,11 @@ mod tests {
         assert_eq!(kept::<u8>(&mut refused, Err(Errno::BADF)), None);
         assert_eq!(kept::<u8>(&mut refused, Err(Errno::INVAL)), None);
         assert_eq!(refused, Some(Errno::BADF));
-        assert_eq!(unless::<u8>(Err(Errno::NOENT), Errno::NOENT), Ok(None));
-        assert_eq!(unless::<u8>(Err(Errno::INTR), Errno::INTR), Ok(None));
-        assert_eq!(
-            unless::<u8>(Err(Errno::INTR), Errno::NOENT),
-            Err(Errno::INTR)
-        );
-        assert_eq!(
-            unless::<u8>(Err(Errno::BADF), Errno::NOENT),
-            Err(Errno::BADF)
-        );
+        assert_eq!(unless_gone::<u8>(Err(Errno::NOENT)), Ok(None));
+        assert_eq!(unless_gone::<u8>(Err(Errno::BADF)), Err(Errno::BADF));
+        // An interruption is no thread gone: a refusal like any other (the
+        // poll before the receipt never answers one).
+        assert_eq!(unless_gone::<u8>(Err(Errno::INTR)), Err(Errno::INTR));
         assert_eq!(
             Error::Lingering {
                 within: std::time::Duration::ZERO

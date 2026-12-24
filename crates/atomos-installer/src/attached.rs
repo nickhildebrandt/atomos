@@ -98,15 +98,10 @@ impl Udev {
 
 impl Records for Udev {
     fn waited(&mut self, longest: Duration) -> Result<(), Error> {
-        let timeout = atomos_syscall::time::Timespec {
-            tv_sec: i64::try_from(longest.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(longest.subsec_nanos()),
-        };
+        let timeout = atomos_syscall::time::Timespec::from(longest);
         let mut asked = [PollFd::new(&self.watch, PollFlags::IN)];
-        atomos_syscall::io::retry_on_intr(|| {
-            atomos_syscall::event::poll(&mut asked, Some(&timeout))
-        })
-        .said("waiting for a disk to be attached")?;
+        atomos_syscall::event::poll(&mut asked, Some(&timeout))
+            .said("waiting for a disk to be attached")?;
         // What waits is read and passed over: a node or a link put in place
         // says only that the disks are to be found again.
         let mut events = [0_u8; EVENTS];
