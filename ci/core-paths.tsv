@@ -58,6 +58,7 @@ crates/atomos-oci/src/reference.rs	the base image's fetch and verification -- Na
 crates/atomos-oci/src/manifest.rs	the base image's fetch and verification -- What a registry answers with, and how to read it
 crates/atomos-oci/src/digest.rs	the base image's fetch and verification -- Checking that a blob is the blob that was asked for
 crates/atomos-oci/src/challenge.rs	the base image's fetch and verification -- How a registry says "you need a token, and here is where to get one"
+crates/atomos-oci/src/token.rs	the base image's fetch and verification -- What a token endpoint answers: the bearer token, or why it is none
 crates/atomos-oci/src/layer.rs	the base image's fetch and verification -- What is inside a layer, as data
 crates/atomos-config/src/schema/mod.rs	configuration validation -- The configuration schema
 crates/atomos-config/src/schema/packages.rs	configuration validation -- Debian packages to install
@@ -147,6 +148,7 @@ crates/atomos-dns/src/lib.rs	DNS's wire format, read and written once (decision 
 crates/atomos-dns/src/name.rs	A domain name (RFC 1035 section 3.1) -- read from outside (M0.17)
 crates/atomos-dns/src/message.rs	A DNS message (RFC 1035 section 4.1) -- read from outside (M0.17)
 crates/atomos-dns/src/tsig.rs	A transaction signature's framing (RFC 8945) -- read from outside (M0.17)
+crates/atomos-dns/src/tcp.rs	A message on a stream after its two octets of length (RFC 1035 section 4.2.2) -- read from outside (M0.17)
 crates/atomos-reflect/src/mdns.rs	Multicast DNS reflected between a client network's responders and the networks the table lets reach them (RFC 6762, decision 0284) -- read from outside (M0.17)
 crates/atomos-reflect/src/ssdp.rs	An SSDP message the reflector reads -- an announcement, a search and its answer (UPnP Device Architecture 2.0, decision 0284) -- read from outside (M0.17)
 

@@ -300,4 +300,47 @@ proptest! {
         prop_assert!(name < below);
         prop_assert!(below.is_within(&name));
     }
+
+    /// A host name's text names what its labels are, and the master file's
+    /// reader names the same: RFC 1123's grammar generated, the round trip
+    /// through the text the oracle.
+    #[test]
+    fn a_host_name_reads_as_its_labels_and_its_text_again(
+        labels in vec("[a-zA-Z0-9]([a-zA-Z0-9-]{0,12}[a-zA-Z0-9])?", 1..=8),
+    ) {
+        let text = labels.join(".");
+        let read = name::host(&text).expect("a host name");
+        prop_assert_eq!(read.to_string(), text.clone());
+        prop_assert_eq!(read.label_count(), labels.len());
+        prop_assert_eq!(read, text.parse::<Name>().expect("a name"));
+    }
+
+    /// Any text is a host name or refused where a rule breaks, never a
+    /// panic; what is taken holds RFC 1123's grammar character by
+    /// character.
+    #[test]
+    fn any_text_is_a_host_name_or_refused_at_a_character_within_it(text in "\\PC{0,40}") {
+        match name::host(&text) {
+            Ok(read) => {
+                prop_assert!(text.bytes().all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'.'));
+                prop_assert_eq!(read.to_string(), text);
+            }
+            Err(error) => prop_assert!(error.at <= text.len()),
+        }
+    }
+
+    /// A label read off the wire is a host name's label exactly where its
+    /// text, a label alone, is a host name: the wire's rule and the text's
+    /// are one (metamorphic: the same bytes through both readers).
+    #[test]
+    fn a_host_label_is_what_a_host_name_of_one_label_is(
+        label in prop_oneof![
+            vec(any::<u8>(), 0..70),
+            "[a-zA-Z0-9-]{0,66}".prop_map(String::into_bytes),
+        ],
+    ) {
+        let as_text = std::str::from_utf8(&label)
+            .is_ok_and(|text| !text.contains('.') && name::host(text).is_ok());
+        prop_assert_eq!(name::is_host_label(&label), as_text);
+    }
 }
