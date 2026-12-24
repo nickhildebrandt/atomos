@@ -21,7 +21,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `python3` | Debian 13's | all | the stages not yet ported run their checks in Python (ci/*.py) |
 | `curl` | Debian 13's | all | Vale and the toolchain's release are fetched with it |
 | `build-essential` | Debian 13's | all | the C compiler and linker every Rust program is linked by, the driver's own among them |
-| `coreutils` | Debian 13's | secrets, bench | the secrets stage's digest of every finding, one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
+| `coreutils` | Debian 13's | secrets, bench, tests, contract | the secrets stage's digest of every finding, and the runner of the test steps' programs' key of each in its histories of their times (decision 0144), one sha256sum over them all: the driver chooses no cryptography of its own (CONTRIBUTING section 4); and df, by which the bench reads the room on the disk it writes into before it lays anything out (roadmap M15.49) |
 | `pkg-config` | Debian 13's | compile | every -sys crate asks it for Debian's library (CONTRIBUTING section 3) |
 | `libssl-dev` | Debian 13's | compile, deps | OpenSSL, the one cryptography library (section 4), which atomos-cryptography links, and whose headers atomos-openssl's binding is generated from again in the deps stage (decision 0261) |
 | `libgtk-4-dev` | Debian 13's | workspace, effect, package, bench | GTK 4, which the atomos Desktop is built on (decision 0104) |
@@ -57,7 +57,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `weston` | Debian 13's | tests | the headless compositor the atomos Desktop's UI tests draw on (decision 0104) |
 | `dbus-daemon` | Debian 13's | tests | Debian's reference broker, the oracle atomos-bus's differential tests hold the broker to (decision 0228); every other test meets atomos's own broker; and the private buses the program behaviour catalogue reads the names a program takes on (roadmap M3.165) |
 | `dbus-bin` | Debian 13's | tests | dbus-monitor, which watches the program behaviour catalogue's private buses for the names a program takes (roadmap M3.165) |
-| `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165) |
+| `strace` | Debian 13's | tests | what a program attempts -- the clock, netfilter and link writes, /proc/sys, the watchdog and TPM devices -- which the program behaviour catalogue records by its trace (roadmap M3.165); and the gate's runner's tests make the kernel refuse a system call of the driver with it (`-e inject`), each failure the runner tells apart (atomos-xtask's tests/programs.rs) |
 | `fonts-dejavu-core` | Debian 13's | tests | the one font family the UI tests' reference pictures are drawn in (decision 0104) |
 | `adwaita-icon-theme` | Debian 13's | tests | the icons the UI tests' reference pictures show (decision 0104) |
 | `gettext` | Debian 13's | tests | msgfmt, the oracle of atomos-gettext (decision 0105) |
@@ -113,8 +113,9 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `clang-19` | Debian 13's | deps | clang -E, which says which header defines each macro of the C libraries' bindings when they are generated again (decision 0261) |
 | `clang-tools-19` | Debian 13's | deps | c-index-test, which says which header declares each item of the C libraries' bindings when they are generated again (decision 0261) |
 | `graphviz` | Debian 13's | docbuild, package, bench | dot, which draws the manual's diagrams, in docbuild and in the manual the package carries (decision 0087) |
-| `util-linux` | Debian 13's | replay, tests | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7), and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180) |
+| `util-linux` | Debian 13's | replay, tests, contract | prlimit, which ends each fuzz target the replay runs past its bound of the processor (CONTRIBUTING section 7); unshare and setpriv, by which the runner of the test steps' programs starts each in a network of its own and with no capability (decision 0144, CONTRIBUTING section 5d rule 33); and with which atomos-ci's tests/conservation.rs ends a program as its profiling runtime writes (measurement 0180) |
 | `e2fsprogs` | Debian 13's | tests | debugfs, with which the coverage stage reads the measured machines' records off their shares, and mkfs.ext4, with which atomos-ci's tests/conservation.rs lays such a share (measurement 0180) |
+| `iproute2` | Debian 13's | tests, contract | ip, by which the runner of the test steps' programs brings up the loopback of a program's own network (decision 0144) |
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |

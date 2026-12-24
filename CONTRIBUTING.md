@@ -3667,9 +3667,9 @@ again to write it (`atomos_syscall_process::file::openat2`,
     says the same; a switch in the program or a filter on its output is
     never the way (the documentation's transcripts, red by chance in nine
     lanes, 2026-12-23). And every test program a gate runs runs in a
-    network of its own (`ci/test-programs.py`): a user and a network
-    namespace made as it starts, the loopback alone, no route and no
-    capability -- so that a test that reaches past the machine fails in
+    network of its own (the CI's runner, `atomos_ci::programs`): a user
+    and a network namespace made as it starts, the loopback alone, no route
+    and no capability -- so that a test that reaches past the machine fails in
     the gate that adds it, every time. The steps of the tests behind
     `network` alone run on the machine's network, recorded so by
     `ci/legacy.sh`; a test that needs the machine itself -- its other
@@ -4396,10 +4396,10 @@ kernel refuses a pool and a mount outside a namespace of its own, and a
 loop device unless the user is in the group `disk`, which a build
 machine's is not; all but the machine-bound ones (`ci/machine-bound.tsv`)
 run in a user and a network namespace of their own that end with the
-test program, not with each of its tests (`ci/test-programs.py`'s
-`own_network`); and what a test makes inside a machine it boots goes
-with the machine, which it holds as an `atomos_testkit::qemu::Machine`
-whose drop stops it and its TPM, through a failed assertion too. A
+test program, not with each of its tests (`atomos_ci::programs::network`);
+and what a test makes inside a machine it boots goes with the machine,
+which it holds as an `atomos_testkit::qemu::Machine` whose drop stops
+it and its TPM, through a failed assertion too. A
 control group is not held so: a test can make one in the tree its user
 is delegated, and review alone would see it left. On 2026-12-24 no test
 of a crate makes any of the four kinds outside a machine it boots
@@ -7519,8 +7519,8 @@ said, and fails no step.
 **Every job the CI's driver starts has a deadline, by the same rule.** The
 rule is written in Rust once, `atomos_ci::deadline`; the script's steps
 and acceptance tests ask the driver for theirs (`cargo xtask deadlines`),
-`ci/test-programs.py`'s copy for each program is deleted when that runner
-moves to Rust in CI-6 (roadmap M0.87), and the driver draws each job's as
+the runner of the steps' programs draws each program's by it
+(`atomos_ci::programs`, CI-6, roadmap M0.87), and the driver draws each job's as
 it starts, from its stage's times on the machine in the tier, between the
 floor and the bound of the never measured its stage declares ([the
 CI](docs/ci.md#from-a-request-to-a-run), [measurement
@@ -7543,7 +7543,7 @@ it has ended, and the stages ran their steps so too: a program whose last
 test waits on a server held every program after it, and the hundred and more
 oracle groups, each a few seconds of one core, ran one at a time on a build
 VM of 64. So cargo is asked only how it starts each program: it runs them
-through `ci/test-programs.py record` as its runner, which notes each
+through the driver's `cargo xtask programs record` as its runner, which notes each
 program's arguments, directory and whole environment and starts nothing, and
 a step fails where cargo says it ran a program the runner did not note, or
 doc tests, which rustdoc runs past it, and where its command starts no
@@ -7566,7 +7566,9 @@ the effect stage's acceptance tests start, is no test step's. A step whose
 cargo command differs from one asked before only in the arguments it hands
 the programs -- an oracle group naming its tests -- is not asked again: the
 programs noted for the earlier one are handed its arguments instead
-(`again`). `ci/test-programs.py run` then starts every program of every step
+(`again`). The driver's runner, `cargo xtask programs run`
+(`atomos_ci::programs`, ported from the first runner in Python by CI-6),
+then starts every program of every step
 run together, the slowest first by the median of its last five passing times
 in the tier on the machine, one never timed before all of them, and as many
 at once as the machine has cores for, as the effect stage admits its tests
@@ -7585,7 +7587,15 @@ value that is no count fails the steps, saying so). Asked more of than it
 has, the machine made the desktop apps' window tests lose their race with
 their own timeouts. Each program runs in a process group of its own, its
 standard input closed, ended whole at its deadline and by an interrupt of
-the run, and killed by the kernel where the runner dies first; what each
+the run, and killed by the kernel where the runner dies first (each is
+started through the driver's own stage, `cargo xtask programs enter`,
+which binds it to the runner by `PR_SET_PDEATHSIG` and, for a network of
+its own, sits between util-linux's `unshare --user --map-current-user
+--net --keep-caps`, which makes the namespaces, and `setpriv
+--inh-caps=-all --ambient-caps=-all`, which gives every capability up
+before the program: the driver forbids `unsafe`, and its own code adds no
+system call between a fork and an exec, where std's `Command` makes only
+its own); what each
 said is shown in the order cargo started them, and one that failed is named
 as cargo names it. The same tests run as before, with the same arguments, in
 the same directories and environments; only programs now run beside each
@@ -7601,15 +7611,17 @@ slower gate. The contract
 stage's checks, each a function that reads the tree, run side by side too:
 what each said, its output and its errors in the order said, shown in their
 order, and the skip list's breaker asked once for the stage.
-`check_test_programs` runs the runner on planted programs in the contract
-stage: their output in the recorded order and directory, a failure named, a
+The runner's own tests hold it to planted programs (atomos-ci's unit tests
+and atomos-xtask's `tests/programs.rs`, through the driver's program):
+their output in the recorded order and directory, a failure named, a
 program past its deadline ended with its group and one deaf to the end
 killed, the order, the room and a whole-machine program alone, the deadline
 rule and the deadline the tree's, the cores kept, a program that cannot
 start, the history kept short, written under its lock and failing nothing
 where it cannot be written, a count that is none refused, `again` and
-`record`, a binary built again found and not started, an interrupt ending
-every group, and a runner killed outright leaving no program.
+`record`, a binary built again found and not started, the networks and the
+list of what needs the machine's, an interrupt ending every group, and a
+runner killed outright leaving no program.
 `check_test_steps` holds the shell's half to planted steps and a planted
 cargo: a step refused where cargo ran a program past the runner, ran doc
 tests, or did not start at all; a group taken `again`, not asked of cargo
@@ -7857,8 +7869,8 @@ owners or interfaces is listed in `ci/machine-bound.tsv` with why, the list
 a gate's runner holds to as well (§5d rule 33) -- a whole binary runs row 6
 on the machine's network, a test of libtest's is left out of it -- and a
 test the list names that its binary does not list fails the stage. The
-namespaces are the gate's runner's (`own_network` of
-`ci/test-programs.py`). The sandbox's rows are temporary: such a test runs
+namespaces are the gate's runner's (`atomos_ci::programs::network`, its
+stage `cargo xtask programs enter`). The sandbox's rows are temporary: such a test runs
 in a namespace of its own once the stage's namespace maps the person's
 subordinate range, each ID to itself, and the test keeps CAP_SETUID and
 CAP_SETGID there -- the namespace's own capabilities, no privilege over the

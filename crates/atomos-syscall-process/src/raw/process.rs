@@ -84,6 +84,15 @@ pub(crate) fn wait4(pid: i32) -> Result<(i32, libc::rusage), Errno> {
     Ok((status, usage))
 }
 
+/// `close_range(2)` with `CLOSE_RANGE_CLOEXEC`: every descriptor from
+/// `first` on marked to close at the next `execve`, none closed now.
+pub(crate) fn close_range_on_exec(first: u32) -> Result<(), Errno> {
+    let flags = libc::c_int::try_from(libc::CLOSE_RANGE_CLOEXEC).map_err(|_| Errno::INVAL)?;
+    // SAFETY: SC-16 -- integers only; with `CLOSE_RANGE_CLOEXEC` it closes
+    // no descriptor, it sets their flags.
+    checked(unsafe { libc::close_range(first, libc::c_uint::MAX, flags) }).map(drop)
+}
+
 /// `umask(2)`.
 pub(crate) fn umask(mask: u32) -> u32 {
     // SAFETY: SC-16 -- an integer; it cannot fail.

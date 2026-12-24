@@ -290,6 +290,49 @@ the kernel still answered `kill(pid, 0)` for 226 of 300 such orphans, 96 of
 them still running, 119 zombies and 11 gone by the time `/proc` was read,
 which failed the contract stage in 13 runs of 11 lanes.
 
+*Amended 2026-12-24* (CI-6's first piece, roadmap M0.87): the runner is
+Rust, `atomos_ci::programs` -- `cargo xtask programs record`, `stale`,
+`again` and `run`, which `ci/legacy.sh`'s test steps call -- and
+`ci/test-programs.py` and `check_test_programs` are deleted with it. Each
+rule this section lists is kept and held by a test of the driver's
+(atomos-ci's unit tests, atomos-xtask's `tests/programs.rs`), the step
+logs' lines and the recording's form unchanged, so that what reads them
+-- the steps' shell half, the quarantine's reader -- reads them as before,
+and a program's key is the one the first runner wrote (the SHA-256 of its
+arguments, taken by the driver's one way to a digest, a `sha256sum` over
+all of a run's programs at once, as the driver chooses no cryptography of
+its own), so that the machines' histories keep ordering. `programs run`
+names each of its values (`--jobs`, `--floor`, ... `--machine-bound`), as
+the driver's command-line standard asks. Three things
+are done otherwise, each for a reason of the driver's: the network of a
+program's own is made by util-linux's `unshare` and `setpriv` around the
+driver's own stage, `cargo xtask programs enter`, which binds the program
+to its runner and brings its loopback up (the driver forbids `unsafe`,
+and the first runner made the namespace between a fork and an exec); a
+program's end is waited for, never looked for after a pause -- the
+machine's load is read on a clock, as nothing says it changed, and the
+deadlines and a noted signal at each look; and a program past its deadline
+is killed `crate::process::GRACE` (ten seconds) after it was asked to end,
+the driver's one grace, not sixty. Five smaller ones follow from the port.
+A program file that is none to run -- not there, or no user's to run --
+is not started, as before, but where the kernel refuses one that is
+(a file system mounted `noexec`, a file of no format it runs), a stage of
+the chain has started and says so, and the run is kept as failed. The
+machine's cores are `std::thread::available_parallelism`, which counts a
+control group's quota besides the processors the runner may run on. A
+step cut short by a signal is named as the amendment of 2026-12-23 names
+it (`cut_short_longest`), and a program never measured needs its share
+(`shared_out`) and waits for the one before it to settle (`settled`), the
+three rules and the `.done` line's seconds and programs never started
+ported with the runner, each held by a test that fails without it. And the runner marks
+every descriptor its starter left open to close as it starts a program
+(`close_range(2)`), as the first runner's `close_fds` closed them, so
+that no test program joins the CI's jobserver (decision 0200). And the
+group of a program asked to end -- past its deadline, or with the run
+-- is killed as the program is reaped, so that a child deaf to the end
+asked of it never outlives it, where the first runner reaped the program
+alone; one that ended by itself is left its own, as before.
+
 ## Consequences
 
 - The same tests run, with the same arguments, in the same directories and

@@ -386,6 +386,12 @@ mod tests {
             // `/proc/meminfo` (decision 0067's amendment of 2026-12-23).
             "sysinfo",
             "Zeroable for sysinfo",
+            // every inherited descriptor marked to close at the next
+            // `execve(2)`, `close_range(2)`: the test programs' runner
+            // hands them none of its starter's -- the CI's jobserver among
+            // them -- as Python's runner did not (decision 0144's
+            // amendment of 2026-12-24).
+            "close_range",
         ];
         // And moved since, unchanged, from atomos-syscall's `raw/` to this
         // crate's, which the count over both does not see: the calls of the
