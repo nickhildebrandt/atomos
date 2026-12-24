@@ -110,7 +110,7 @@ crates/atomos-testd/src/full.rs	15
 crates/atomos-testd/src/main.rs	80
 crates/atomos-testd/src/probe/audits.rs	111
 crates/atomos-testd/src/probe/crossing.rs	59
-crates/atomos-testd/src/probe/dhcp.rs	141
+crates/atomos-testd/src/probe/dhcp.rs	133
 crates/atomos-testd/src/probe/layout.rs	2
 crates/atomos-testd/src/probe/lookup.rs	60
 crates/atomos-testd/src/probe/mod.rs	128

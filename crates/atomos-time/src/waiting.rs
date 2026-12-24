@@ -142,6 +142,17 @@ impl Watched {
         )
     }
 
+    /// The timer read -- cancelled as the clock was set (`ECANCELED`), run
+    /// out, or with nothing to read (`EAGAIN`) -- and armed again for the
+    /// next.
+    fn rearmed(&self) -> Result<(), Errno> {
+        let read = atomos_syscall::io::read(&self.timer, &mut [0; 8]);
+        if !matches!(read, Err(Errno::CANCELED | Errno::AGAIN)) {
+            read?;
+        }
+        self.armed()
+    }
+
     /// The directory watched for its marker made, where it is there: a
     /// watch added again where one stands is the same.
     fn watched(&self) -> Result<(), Errno> {
@@ -177,13 +188,7 @@ impl Woken for Watched {
             self.watched()?;
         }
         if !set.is_empty() {
-            // Cancelled as the clock was set (`ECANCELED`), or run out:
-            // either way armed again for the next.
-            let read = atomos_syscall::io::read(&self.timer, &mut [0; 8]);
-            if !matches!(read, Err(Errno::CANCELED | Errno::AGAIN)) {
-                read?;
-            }
-            self.armed()?;
+            self.rearmed()?;
         }
         Ok(true)
     }
@@ -289,6 +294,19 @@ mod tests {
         .expect("watched");
         assert!(watched.woken(Duration::ZERO).expect("woken"));
         assert!(watched.woken(Duration::ZERO).expect("woken again"));
+    }
+
+    #[test]
+    fn a_timer_with_nothing_to_read_is_armed_again_as_one_cancelled() {
+        // The kernel answers a cancelled timer's read (`ECANCELED`, the
+        // clock set) and an empty one's (`EAGAIN`) alike with no count:
+        // neither is a failure, and the waiter is armed again. A test
+        // cannot set the clock; a timer far off has nothing to read.
+        let root = tempfile::tempdir().expect("a directory");
+        let mut watched = Watched::of(&root.path().join("atomos-time")).expect("watched");
+        assert_eq!(watched.rearmed(), Ok(()));
+        // Armed again for the far future: it wakes nobody.
+        assert!(!watched.woken(Duration::ZERO).expect("asked"));
     }
 
     #[test]

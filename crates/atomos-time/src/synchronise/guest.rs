@@ -270,6 +270,32 @@ mod tests {
     }
 
     #[test]
+    fn a_hypervisor_s_clock_missed_beside_a_server_leaves_the_clock_to_it() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], true, directory.path());
+        synchroniser.guest.as_mut().expect("a guest").since = Instant::now()
+            .checked_sub(HYPERVISOR_PATIENCE)
+            .expect("a machine up for ten seconds");
+        let mut journal = Vec::new();
+        due(&mut synchroniser);
+        synchroniser.hypervisor(
+            &mut Prepared(VecDeque::from([Err(unnamed())])),
+            &mut journal,
+        );
+        // Its absence is said with what keeps the clock now: the server.
+        let lines = said(&journal);
+        assert!(
+            lines.starts_with(
+                "<4>atomos-time: the hypervisor's clock is not there, and the clock is kept \
+                 from its servers alone: "
+            ),
+            "{lines}"
+        );
+        // And the waiters are not told that nothing can set it.
+        assert!(!synchroniser.unsettable());
+    }
+
+    #[test]
     fn nothing_sets_the_clock_once_the_hypervisor_s_is_missed_until_one_is_read() {
         let directory = tempfile::tempdir().expect("a directory");
         let unsettable = directory.path().join(crate::waiting::UNSETTABLE);
