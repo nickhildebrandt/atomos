@@ -279,15 +279,6 @@ msgstr "Illesztés csak teljes _szóra"
 msgid "Clear Entry"
 msgstr "Bejegyzés törlése"
 
-msgid "Open a Document"
-msgstr "Dokumentum megnyitása"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Új dokumentum létrehozása (Ctrl+N) vagy egy meglévő megnyitása (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "Ú_j üres fájl"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Főmenü"
 
 msgid "Document Properties"
 msgstr "Dokumentum tulajdonságai"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Dokumentum megnyitása"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Új dokumentum létrehozása (Ctrl+N) vagy egy meglévő megnyitása (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "Ú_j üres fájl"
 
 msgid "_New Window"
 msgstr "Új _ablak"

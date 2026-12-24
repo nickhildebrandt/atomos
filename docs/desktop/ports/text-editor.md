@@ -420,23 +420,26 @@ The owner's wish of 2026-12-20 (roadmap M12.22; desktop unification
 §5.5): a window opens a folder -- "Open Folder" in the open popover,
 Shift+Ctrl+O, or a folder named on the command line or handed over by the
 desktop -- and shows it as a tree in a utility pane at the start of the
-window, below the header bar, beside the text in the wide layout and over
-it in the narrow one, where it closes once it has opened a file. F9
+window, below the header bar: beside the text above the two-column width,
+over it below that width and a bottom sheet from the narrow width down,
+where it starts hidden and closes once it has opened a file. F9
 toggles it, as the HIG's side-pane key; the properties moved from F9 to
 Alt+Return, the HIG's Properties key. One folder per window; the session
 keeps it with the window and restores it (`folder` of a window in the
 session file).
 
-The pane is an `AdwOverlaySplitView` of the window's own, not the kit's
+The pane is the kit's utility pane (`atomos_desktop_kit::utility_pane`,
+R23.7, roadmap M22.184), as the properties are, not the kit's
 `kit::sidebar`, which roadmap M12.22's change of 2026-12-20 named:
 `kit::sidebar` is `AdwSidebar`'s flat list of places with one selection,
 and a folder is a tree (the coordinator's amendment of 2026-12-22, as
 M12.19 found for the Calculator's history). The pane's content is a widget
-of its own (`FolderPane`, in a layout slot), apart from the split view, so
-that it moves without a rewrite into the kit's one utility pane, with a
-bottom sheet below the narrow width (R23.7), which the block `utilitypane`
-builds for the Calculator and the Text Editor; until then it overlays the
-text there.
+of its own (`FolderPane`), which the kit's pane holds; until 2026-12-24 it
+was an `AdwOverlaySplitView` of the window's own, which overlaid the text
+below the narrow width. The window has no layouts of its own: one toolbar
+view holds the header bar, the tab bar and the two panes, the folder's
+around the properties' around the text, and a window shows one of them
+over the text at a time.
 
 - **The tree** (`folder_pane`) is a `GtkListView` over a `GtkTreeListModel`
   whose every level is a directory's own listing (below): listed without
@@ -1351,7 +1354,7 @@ release (R23.14).
 | Primary menu (R23.2) | the style selector, the zoom row, New Window, Show Open Tabs, Save, Save As, Discard Changes, Find/Replace, Print, Fullscreen, then Preferences, Keyboard Shortcuts, About (no Help) | the zoom row; _New Window, New _Tab; _Save, Save _As…, _Discard Changes…, _Find/Replace…, _Print…, F_ullscreen (hidden in fullscreen, where the header's button leaves it); the kit's _Preferences, _Keyboard Shortcuts, _Help, _About Text Editor | The style selector is gone (R23.10). Show Open Tabs gives way to the tab button. The zoom row is a custom row the rulebook now names (R23.2). _Print keeps upstream's P beside the kit's _Preferences in another group |
 | Tab menu (R23.3) | Move Left, Move Right, Move to New Window, Close Other Tabs, Close | Move to New Window, Close Other Tabs, Close | Move Left and Right dropped: no "left" or "right" (R23.3); `AdwTabView`'s keys move a tab |
 | Keys (R7.3, R23.9) | an accelerator per action; F1 still opens help | the app's table (`keys::TABLE`), in the kit's `Shortcut` type, each row scoped (`shortcuts::Scope`): the application's accelerators, the keys the page and the editing view bind (`Shortcut::bound`) and GTK's own; F10 a capture-phase shortcut of the window, ahead of GtkWindow's own, so that it opens the primary menu over the tabs' overview too; the common keys with the kit's: Ctrl+N New Window, Ctrl+T a document, Ctrl+W the tab and the window with its last, F1 Help, Ctrl+, Preferences, F9 the folder pane and Alt+Return the properties (the HIG's side-pane and Properties keys, roadmap M12.22), Shift+Ctrl+O Open Folder, F11 fullscreen, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H find and replace | Ctrl+L keeps upstream's Select Line: the editor has no location to edit |
-| Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the kit's widths: narrow at `600sp` (the properties in a bottom sheet, the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header) | Fixed. The wide layout's hidden properties are scrolled sideways where libadwaita lays them out narrower than themselves while a breakpoint changes (R23.7) |
+| Breakpoints (R23.7) | narrow at 650sp: the properties in a bottom sheet; compact at 400sp | the kit's widths: narrow at `600sp` (the tab button), compact at `400sp` (Open as an icon, New Tab and the properties' toggle out of the header); the folder and the properties are the kit's utility panes, laid out by the room they are given at the kit's widths by themselves: beside the text above the two-column width, over it below that, bottom sheets from the narrow width down (roadmap M22.184); the properties go by the room the folder leaves them, so from 721 to about 1000 px a shown folder moves them over the text, and both are 280 to 360 `sp` wide where the window's former split views gave the properties at least 350 and the folder 220 | Fixed. The kit's pane scrolls a hidden pane sideways where libadwaita lays it out narrower than itself while a breakpoint changes (R23.7) |
 | Smallest size (R23.7) | 360 by 294 | 360 by 294 with one document and with two and the search bar, nothing warned of; pictures at 360 by 294 and at 1280 by 800 (`tests/golden/one-document`, `two-documents`) | Fixed |
 | Search (R23.4) | a find and replace bar in the page | the same, Ctrl+F, Ctrl+G, Shift+Ctrl+G, Ctrl+H | None |
 | Long work (R23.5) | a progress bar over the page while a document loads | the same | The kit's operations indicator does not exist yet (`[pending]` in R23.5); loading and saving become its operations with step 4 |
