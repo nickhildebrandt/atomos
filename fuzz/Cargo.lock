@@ -322,6 +322,7 @@ dependencies = [
 name = "atomos-conformance"
 version = "0.1.0"
 dependencies = [
+ "atomos-cargo",
  "atomos-cargo-configuration",
  "atomos-error",
  "jiff",

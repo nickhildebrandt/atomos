@@ -547,8 +547,46 @@ published go without a version, as the fuzz targets name the workspace's
 crates by their paths. It is held to that: the `lint` stage's rule of §7a
 rule 17 fails a path dependency, in any manifest of the repository, that
 names no crate of the workspace under `crates/`.
-The `deps` stage fails when a direct dependency in any `Cargo.toml` has no
-corresponding entry under `docs/decisions/`.
+
+**The dependency tables (C-DEPS-1).** Every direct dependency -- of a crate
+of the workspace or of the fuzz targets -- is judged once, in a row of
+`ci/dependencies.tsv` (the owner, 2026-12-20; roadmap M3.101): the version
+judged, by the part Cargo counts compatible versions by (`1`, `0.22`); the
+decision records that decide it, by their numbers; the four fields of their
+paragraph -- what it does, why this one, the alternative, what dropping it
+costs; its maintainers' health, as read and when; its pain, one (no burden)
+to five (act now); and what to do: `keep`, `watch`, `update M<row>` or
+`replace M<row>`, the roadmap's row that carries the work. To remove one is
+no recommendation: a dependency judged removable is removed in the change
+that judges it so. Only a record in force decides -- accepted, amended, or
+superseded in part -- and a row that no cited record in force decides is
+a dated debt (`until:`, `row:`) until one does (the coordinator,
+2026-12-24). The `deps` stage's rule C-DEPS-1 fails a direct dependency
+without its row, a row without its dependency or twice, a row judged at
+another version than the lock resolves, a cited record that does not name
+the crate, a row no record in force decides that is no debt, a pain
+outside one to five, a recommendation of another form, or naming a row the
+roadmap does not hold or holds as built (90 % or more), and a list that
+does not declare its columns.
+
+`docs/dependencies.md` is written from the list, the locks and the
+licences `cargo metadata` reads by `cargo xtask generate dependencies`, in
+two tables -- what a member of the workspace links, and what serves
+development alone -- with what the lock and the metadata say of each
+counted, never written by hand: its version, its licence, the crates of
+ours that use it, the packages it alone brings into the lock's graph and
+those beneath it. The licences are Cargo's to say, so stage 2 holds the
+page to its writing, as every generated file of `ci/generated.tsv` is.
+
+**No Git library (C-DEPS-2, class S).** atomos's own code depends on no
+library of Git's (Q-491, 2026-12-16; Q-423 as amended 2026-12-20): what
+atomos needs of a history it writes in Rust, and Git stays a person's
+optional tool outside it. `ci/owners.tsv` bans gitoxide -- `gix`; `gix-hash`,
+the object id each of its crates that reads a repository is built on; and
+`git-repository` and `git-hash`, their names before -- and libgit2 --
+`git2`, and `libgit2-sys` under any binding -- from every graph, and
+cargo-deny refuses any of them however it comes in. Keeping Git out is the
+decision itself, a security invariant, not the memory of a removal.
 
 ### Cryptography: one library, the standard, never our own
 
@@ -721,7 +759,10 @@ Every crate of the workspace has its row in the table below, saying its
 responsibility, and every row names a crate of the workspace: the `deps`
 stage's rule §5 (`atomos-conformance`) holds the table and the members of
 `Cargo.toml` to one list, at every commit. How many crates there are is
-written nowhere by hand; the list is the count (roadmap M0.111). A crate is
+written nowhere by hand; the list is the count (roadmap M0.111). Every
+crate atomos builds, the fuzz targets' package among them, is named
+`atomos-` and its words, lower-case letters and digits with a hyphen
+between two (C-WORKSPACE-1, the `deps` stage's; STD-NAME-05). A crate is
 created when its responsibility is named, even while empty. Cutting a grown
 monolith into crates afterwards does not work — by the time you try,
 everything depends on everything.

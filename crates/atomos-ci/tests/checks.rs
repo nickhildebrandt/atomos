@@ -170,7 +170,7 @@ const PORTED: &[(&str, &str, &str, &str)] = &[
     // Slice CI-4 (M0.83): the deps stage's rules over the manifests, and
     // the graph's job.
     ("deps", "check_crate_table", "rules", "\u{a7}5"),
-    ("deps", "check_dependency_docs", "rules", "\u{a7}4"),
+    ("deps", "check_dependency_docs", "rules", "C-DEPS-1"),
     ("deps", "check_fuzz_lock", "rules", "\u{a7}5d.1"),
     ("deps", "check_manifests", "rules", "\u{a7}5d.2"),
     ("deps", "check_licence_fence", "rules", "\u{a7}11"),

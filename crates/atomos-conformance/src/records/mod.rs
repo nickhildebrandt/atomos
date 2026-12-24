@@ -36,6 +36,8 @@ mod references;
 
 use crate::{Case, Class, Finding, Rule, Set, Tree};
 
+pub(crate) use decisions::in_force;
+
 /// The paragraph.
 const PARAGRAPH: &str = "\u{a7}8 records";
 

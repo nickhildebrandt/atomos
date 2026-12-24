@@ -178,6 +178,7 @@ pub mod commits;
 pub mod cryptography;
 mod data_places;
 mod day;
+pub mod dependencies;
 mod desktop;
 mod digests;
 mod direction;
@@ -196,6 +197,7 @@ mod licence_headers;
 pub mod licences;
 mod listed;
 pub mod lists;
+mod lock;
 mod macros;
 pub mod makeshift;
 pub mod manifests;
@@ -490,8 +492,9 @@ pub const RULES: &[Rule] = &[
     documents::DATABASE_STANDARDS,
     documents::MODULE_PAGES,
     documents::CUT_TO_ATOMOS,
-    manifests::DEPENDENCY_RECORDS,
+    dependencies::RULE,
     manifests::CRATE_TABLE,
+    manifests::WORKSPACE_NAMES,
     direction::RULE,
     manifests::WORKSPACE_VERSIONS,
     manifests::MANIFEST_SHAPE,
@@ -707,8 +710,9 @@ mod tests {
         assert_eq!(
             paragraphs(Set::Deps),
             [
-                "\u{a7}4",
+                "C-DEPS-1",
                 "\u{a7}5",
+                "C-WORKSPACE-1",
                 "\u{a7}5 direction",
                 "\u{a7}5d.1",
                 "\u{a7}5d.2",

@@ -21,6 +21,7 @@
 # From the tree, by `cargo xtask generate`; stage 2 holds each to its generator (`--check`).
 crates/atomos-wayland-protocols/src/generated/	cargo xtask generate wayland	crates/atomos-wayland-protocols/protocols/	the Wayland protocols' code, never at build time by a macro (M22.74)
 docs/host-tools.md	cargo xtask generate host-tools	ci/tools.tsv	the host's tools as a page, from the one list (decision 0200)
+docs/dependencies.md	cargo xtask generate dependencies	Cargo.lock, fuzz/Cargo.lock, the manifests, ci/dependencies.tsv, cargo metadata's licences	the dependency tables as a page, the locks' counts and the licences beside the judgements (roadmap M3.101); the deps stage's rule C-DEPS-1 holds the rows in stage 1, and stage 2 the page (`--check`)
 crates/atomos-wayland-protocols/tests/golden/every-construct/	cargo xtask generate every-construct	crates/atomos-wayland-protocols/tests/fixtures/	the scanner's code of a protocol of every construct, which tests/every_construct.rs compiles
 docs/requirements.md	cargo xtask generate requirements	crates/atomos-config/src/requirements.rs	part: tail	what each part of a machine needs, from the one place the code derives it from (Q-318, STD-UNI-05)
 manual/styles/atomos/Terminology.yml	cargo xtask generate vocabulary	manual/terminology.yaml	the words to avoid, as the rule Vale reads (decision 0073)

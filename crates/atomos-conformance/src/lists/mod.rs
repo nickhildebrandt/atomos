@@ -66,7 +66,7 @@ const HORIZON_DAYS: i64 = 92;
 /// The share of a roadmap row from which it counts as built: a row built
 /// and landed waits at 90 % until stage 3 has passed (the roadmap's own
 /// rule), so the work that ends the debt is there.
-const BUILT_SHARE: u32 = 90;
+pub(crate) const BUILT_SHARE: u32 = 90;
 
 /// How many days before its last day a debt is said to end soon.
 pub const NOTICE_DAYS: i64 = 14;
@@ -191,6 +191,8 @@ pub(crate) struct Listed {
     pub(crate) line: usize,
     /// Its named columns but the reason, in their order.
     pub(crate) named: Vec<String>,
+    /// Its reason, where its list has one.
+    pub(crate) why: String,
     /// The list's optional `[key:]` columns it has, as written, `key:
     /// value`, in order.
     pub(crate) keyed: Vec<String>,
@@ -211,6 +213,7 @@ pub(crate) fn listed(text: &str) -> Vec<Listed> {
             .map(|row| Listed {
                 line: row.line,
                 named: row.subject.split('\t').map(str::to_owned).collect(),
+                why: row.why,
                 debt: row.until.is_some() && row.ended_by.is_some(),
                 keyed: row.keyed,
             })
