@@ -17,6 +17,11 @@
 //! at least [`crate::sleep::HARDWARE_SLEEP_LEAST`] thousandths of the time
 //! asleep; the claim holds when every cycle did and the compositor that
 //! slept is the one that woke.
+//!
+//! Each cycle's resume is split into its phases by the kernel's own trace
+//! of it ([`crate::resume`]), read after the cycle's pause to settle, so
+//! that a resume over its bound says which phase grew against the run's
+//! resumes within it; the slowest resume's phases are measured.
 
 use std::time::Duration;
 
@@ -26,6 +31,8 @@ use crate::command::Settings;
 use crate::machine::{self, Machine};
 use crate::pace::{Pace, Wall, microseconds};
 use crate::record::{Measure, Record, Unit, Verdict};
+use crate::resume::recorder::Recorder;
+use crate::resume::{self, Split};
 use crate::session;
 use crate::sleep::{self, Slept, Statistics};
 
@@ -48,8 +55,9 @@ pub const MEM_SLEEP: &str = "/sys/power/mem_sleep";
 /// Where a sleep is asked for.
 pub const STATE: &str = "/sys/power/state";
 
-/// How long the machine is left between cycles, for its devices to settle.
-const SETTLE: Duration = Duration::from_secs(3);
+/// How long the machine is left between cycles, for its devices to settle;
+/// the cycle's trace runs on as long ([`resume::FOLLOWED`]).
+const SETTLE: Duration = resume::FOLLOWED;
 
 /// How the machine is put to sleep.
 pub trait Sleep {
@@ -83,16 +91,32 @@ pub fn chosen(offered: &str) -> Option<&str> {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, settings: &Settings) -> Record {
-    measured(machine, settings, &mut Wall, &mut Kernel)
+    resume::recording(machine, |recorder| {
+        measured(machine, settings, &mut Wall, &mut Kernel, recorder)
+    })
+}
+
+/// One cycle measured: its number, its sleep and its resume's phases,
+/// where they were split.
+#[derive(Debug)]
+struct Cycle {
+    /// Its number, from one.
+    number: u32,
+    /// Its sleep.
+    slept: Slept,
+    /// Its resume's phases.
+    split: Option<Split>,
 }
 
 /// The claim asked of `machine`, its time read and its waits made by
-/// `pace` and its sleeps by `sleep`.
-pub fn measured(
+/// `pace`, its sleeps by `sleep` and each resume recorded by `recorder`,
+/// where there is one.
+pub fn measured<R: Recorder>(
     machine: &Machine,
     settings: &Settings,
     pace: &mut impl Pace,
     sleep: &mut impl Sleep,
+    mut recorder: Option<&mut R>,
 ) -> Record {
     let cycles = settings.cycles.unwrap_or(CYCLES);
     let seconds = settings.seconds.unwrap_or(SECONDS);
@@ -123,23 +147,42 @@ pub fn measured(
         return unmet(record, &atomos_error::said(&error));
     }
     let sessions = session::compositors(machine);
-    let mut slept = Vec::new();
+    let mut measured = Vec::new();
     // Each failed cycle's faults, and the cycles that failed: a cycle with
     // several faults is one failed cycle.
     let mut faults = Vec::new();
     let mut failed: u32 = 0;
-    for cycle in 1..=cycles {
-        let found = match one(machine, pace, sleep, seconds) {
-            Ok(sleep) => {
+    for number in 1..=cycles {
+        let began = recorder
+            .as_deref_mut()
+            .map(|recorder| recorder.begin(pace.now()));
+        let cycle = one(machine, pace, sleep, seconds);
+        pace.pause(SETTLE);
+        let found = match cycle {
+            Ok(slept) => {
                 record.evidence.push(format!(
-                    "cycle {cycle}: asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
-                    sleep.asleep / 1_000_000,
-                    sleep.resume / 1_000_000,
-                    (sleep.uncertainty + 999_999) / 1_000_000,
-                    sleep.hardware_share()
+                    "cycle {number}: asleep {} ms, resumed {} ms after the alarm (to within {} ms), the deepest state {} per mille",
+                    slept.asleep / 1_000_000,
+                    slept.resume / 1_000_000,
+                    (slept.uncertainty + 999_999) / 1_000_000,
+                    slept.hardware_share()
                 ));
-                let found = sleep.faults();
-                slept.push(sleep);
+                let split = recorder
+                    .as_deref_mut()
+                    .zip(began)
+                    .and_then(|(recorder, began)| {
+                        resume::noted(
+                            resume::recorded(recorder, began, pace.now(), &slept),
+                            &format!("cycle {number}: its resume"),
+                            &mut record.evidence,
+                        )
+                    });
+                let found = slept.faults();
+                measured.push(Cycle {
+                    number,
+                    slept,
+                    split,
+                });
                 found
             }
             Err(error) => vec![atomos_error::said(&error)],
@@ -150,9 +193,8 @@ pub fn measured(
         faults.extend(
             found
                 .into_iter()
-                .map(|fault| format!("cycle {cycle}: {fault}")),
+                .map(|fault| format!("cycle {number}: {fault}")),
         );
-        pace.pause(SETTLE);
     }
     if let Some(chosen) = before.filter(|chosen| chosen != "s2idle")
         && let Err(error) = machine.write(MEM_SLEEP, &chosen)
@@ -169,7 +211,7 @@ pub fn measured(
             "the compositor's processes were {sessions:?} and are {woke:?}"
         ));
     }
-    judged(record, &slept, (cycles, failed), faults)
+    judged(record, &measured, (cycles, failed), faults)
 }
 
 /// Why one cycle was not measured.
@@ -231,19 +273,20 @@ fn one(
     Ok(Slept::measured(&alarm, start, back, &before, &after))
 }
 
-/// The claim's record, its measures and verdict from the cycles `slept`,
-/// the cycles asked and failed, and every fault found.
+/// The claim's record, its measures and verdict from the cycles
+/// `measured`, the cycles asked and failed, and every fault found.
 fn judged(
     mut record: Record,
-    slept: &[Slept],
+    measured: &[Cycle],
     (cycles, failed): (u32, u32),
-    faults: Vec<String>,
+    mut faults: Vec<String>,
 ) -> Record {
+    let slept: Vec<&Slept> = measured.iter().map(|cycle| &cycle.slept).collect();
     let resumes: Vec<i64> = slept
         .iter()
         .map(|sleep| microseconds(sleep.resume))
         .collect();
-    let shares: Vec<i64> = slept.iter().map(Slept::hardware_share).collect();
+    let shares: Vec<i64> = slept.iter().map(|sleep| sleep.hardware_share()).collect();
     record
         .measures
         .push(Measure::new("cycles", i64::from(cycles), Unit::Count));
@@ -262,7 +305,7 @@ fn judged(
                 .push(Measure::new(name, value, Unit::Microseconds));
         }
     }
-    if let Some(most) = slept.iter().map(Slept::awake).max() {
+    if let Some(most) = slept.iter().map(|sleep| sleep.awake()).max() {
         record
             .measures
             .push(Measure::new("awake-in-sleep-max", most, Unit::Microseconds));
@@ -278,6 +321,25 @@ fn judged(
         record
             .measures
             .push(Measure::new("deepest-state-least", *least, Unit::PerMille));
+    }
+    // The slowest resume's phases, where it was split.
+    if let Some(split) = measured
+        .iter()
+        .max_by_key(|cycle| cycle.slept.resume)
+        .and_then(|cycle| cycle.split.as_ref())
+    {
+        record.measures.extend(split.measures("resume-max"));
+    }
+    // Each resume over its bound against the run's resumes within it.
+    let within: Vec<&Split> = measured
+        .iter()
+        .filter(|cycle| !cycle.slept.over())
+        .filter_map(|cycle| cycle.split.as_ref())
+        .collect();
+    for cycle in measured.iter().filter(|cycle| cycle.slept.over()) {
+        if let Some(split) = &cycle.split {
+            faults.push(format!("cycle {}: {}", cycle.number, split.grown(&within)));
+        }
     }
     record.evidence.push(format!(
         "bounds: a resume within {} ms, the deepest state at least {} per mille of each sleep",
@@ -300,17 +362,29 @@ fn unmet(mut record: Record, why: &str) -> Record {
 
 #[cfg(test)]
 mod tests {
+    use std::cell::RefCell;
+    use std::rc::Rc;
+
     use super::{Kernel, MEM_SLEEP, STATE, Sleep, chosen, measured};
     use crate::command::Settings;
     use crate::machine::{self, Machine};
     use crate::record::{Unit, Verdict};
+    use crate::resume::recorder::{Instance, Recorder};
+    use crate::resume::tests::Tracing;
     use crate::sleep::tests::{Ticking, laid_out};
+
+    /// No recorder: the claims' tests that are not about the split.
+    const UNRECORDED: Option<&mut Instance> = None;
 
     /// A sleep of a test's own: the clock moves on to `resume_ms` after the
     /// alarm, and the kernel's counts move as `counted` says.
     struct Asleep<'a> {
         clock: &'a std::cell::RefCell<i64>,
         resume_ms: i64,
+        /// The first sleep's resume, where it differs.
+        first_resume_ms: Option<i64>,
+        /// Each sleep's alarm and the moment it ended, on the wall clock.
+        sleeps: &'a RefCell<Vec<(i64, i64)>>,
         hardware_per_mille: i64,
         counted: bool,
         refused: bool,
@@ -324,7 +398,10 @@ mod tests {
             let alarm: i64 = machine.integer("/sys/class/rtc/rtc0/wakealarm")?;
             let start = *self.clock.borrow();
             let at = alarm * 1_000_000_000;
-            *self.clock.borrow_mut() = at + self.resume_ms * 1_000_000;
+            let resume_ms = self.first_resume_ms.take().unwrap_or(self.resume_ms);
+            let back = at + resume_ms * 1_000_000;
+            *self.clock.borrow_mut() = back;
+            self.sleeps.borrow_mut().push((at, back));
             let hardware = (at - start) / 1_000 * self.hardware_per_mille / 1_000;
             machine.write(
                 "/sys/power/suspend_stats/last_hw_sleep",
@@ -368,12 +445,43 @@ mod tests {
         machine
     }
 
+    /// How the test's sleeps go: each resume's length, the first's where
+    /// it differs, the deepest state's share, and whether the kernel counts
+    /// or refuses each.
+    #[derive(Clone, Copy)]
+    struct Going {
+        resume_ms: i64,
+        first_resume_ms: Option<i64>,
+        hardware_per_mille: i64,
+        counted: bool,
+        refused: bool,
+    }
+
     fn asked(
         machine: &Machine,
         resume_ms: i64,
         hardware_per_mille: i64,
         counted: bool,
         refused: bool,
+    ) -> crate::record::Record {
+        let going = Going {
+            resume_ms,
+            first_resume_ms: None,
+            hardware_per_mille,
+            counted,
+            refused,
+        };
+        asked_with(machine, going, &RefCell::new(Vec::new()), UNRECORDED)
+    }
+
+    /// Two cycles of ten seconds asked of `machine` as `going` says, each
+    /// sleep's alarm and end logged in `sleeps`, each resume recorded by
+    /// `recorder`.
+    fn asked_with<R: Recorder>(
+        machine: &Machine,
+        going: Going,
+        sleeps: &RefCell<Vec<(i64, i64)>>,
+        recorder: Option<&mut R>,
     ) -> crate::record::Record {
         let clock = std::cell::RefCell::new(1_000_700_000_000);
         let mut pace = Shared {
@@ -386,10 +494,12 @@ mod tests {
         };
         let mut sleep = Asleep {
             clock: &clock,
-            resume_ms,
-            hardware_per_mille,
-            counted,
-            refused,
+            resume_ms: going.resume_ms,
+            first_resume_ms: going.first_resume_ms,
+            sleeps,
+            hardware_per_mille: going.hardware_per_mille,
+            counted: going.counted,
+            refused: going.refused,
         };
         measured(
             machine,
@@ -400,7 +510,92 @@ mod tests {
             },
             &mut pace,
             &mut sleep,
+            recorder,
         )
+    }
+
+    #[test]
+    fn each_resume_is_split_and_a_slow_one_says_which_phase_grew() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let sleeps = Rc::new(RefCell::new(Vec::new()));
+        let going = Going {
+            resume_ms: 420,
+            first_resume_ms: Some(1_140),
+            hardware_per_mille: 980,
+            counted: true,
+            refused: false,
+        };
+        let record = asked_with(
+            &machine,
+            going,
+            &sleeps,
+            Some(&mut Tracing::of(&sleeps, (false, false))),
+        );
+        assert_eq!(record.verdict, Verdict::Failed);
+        let said = record.evidence.join("\n");
+        for line in [
+            "cycle 1: its resume's phases: wake 1.5 ms, platform-resume 5.0 ms, noirq 1019.0 ms, \
+             early 10.0 ms, devices 100.0 ms, complete 1.0 ms, thaw 2.0 ms, program 2.0 ms; the \
+             platform woke once; no blank delivered in the 3002.0 ms the trace ran on after the thaw",
+            "cycle 2: its resume's phases: wake 1.5 ms, platform-resume 5.0 ms, noirq 299.0 ms,",
+            "cycle 1: the resume took 1140 ms, more than 1000 ms",
+            "cycle 1: its noirq grew most, to 1019.0 ms against 299.0 ms in the run's resumes within the bound",
+        ] {
+            assert!(said.contains(line), "{line}\n{said}");
+        }
+        let value = |name: &str| {
+            record
+                .measures
+                .iter()
+                .find(|measure| measure.name == name)
+                .map(|measure| measure.value)
+        };
+        // The slowest resume's phases.
+        assert_eq!(value("resume-max-noirq"), Some(1_019_000));
+        assert_eq!(value("resume-max-wakes"), Some(1));
+        assert_eq!(value("resume-max-first-blank"), None);
+    }
+
+    #[test]
+    fn a_recorder_that_fails_leaves_each_resume_unsplit_and_said() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = machine(directory.path(), "[s2idle]\n");
+        let going = Going {
+            resume_ms: 420,
+            first_resume_ms: None,
+            hardware_per_mille: 980,
+            counted: true,
+            refused: false,
+        };
+        for (failing, why) in [
+            ((true, false), "written: permission denied"),
+            ((false, true), "read: entity not found"),
+        ] {
+            let sleeps = Rc::new(RefCell::new(Vec::new()));
+            let record = asked_with(
+                &machine,
+                going,
+                &sleeps,
+                Some(&mut Tracing::of(&sleeps, failing)),
+            );
+            assert_eq!(record.verdict, Verdict::Held, "{record:?}");
+            assert!(
+                record.evidence.contains(&format!(
+                    "cycle 1: its resume was not split: the recorder failed: \
+                     /sys/kernel/tracing/instances/atomos-hardware-harness/trace could not be {why}"
+                )),
+                "{:?}",
+                record.evidence
+            );
+            assert!(
+                !record
+                    .measures
+                    .iter()
+                    .any(|measure| measure.name.starts_with("resume-max-")),
+                "{record:?}"
+            );
+        }
     }
 
     #[test]
@@ -517,6 +712,7 @@ mod tests {
             },
             &mut pace,
             &mut Locking,
+            UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Failed);
         assert!(
@@ -580,6 +776,7 @@ mod tests {
             },
             &mut pace,
             &mut Unclearing,
+            UNRECORDED,
         );
         assert!(
             record.evidence.iter().any(|line| line.contains(
@@ -617,6 +814,7 @@ mod tests {
             },
             &mut pace,
             &mut Crashing,
+            UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Failed);
         assert!(
@@ -657,6 +855,7 @@ mod tests {
             &Settings::default(),
             &mut crate::pace::Wall,
             &mut Kernel,
+            UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Unmet);
         assert_eq!(
@@ -692,6 +891,7 @@ mod tests {
             },
             &mut pace,
             &mut Replacing,
+            UNRECORDED,
         );
         assert_eq!(record.verdict, Verdict::Failed);
         assert!(

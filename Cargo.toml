@@ -651,6 +651,16 @@ opt-level = 3
 [profile.dev.package.zune-jpeg]
 opt-level = 3
 
+# The hardware harness's thermal load (decision 0263) is held by a test to the
+# instructions its loop is built of -- integer ones of x86-64's baseline alone,
+# the same load at every level -- read from the test's own memory. Unoptimised,
+# the loop calls the atomic load and `black_box` as functions of their own and
+# says nothing of the loop the machine under test runs; optimised as a release
+# build is, it is the four instructions the release's disassembly showed
+# (2026-12-23). Its overflow checks stay on, as a debug build has them.
+[profile.dev.package.atomos-hardware-harness]
+opt-level = 3
+
 # The workspace's own tasks, `cargo xtask` and the CI's driver behind it
 # (decision 0200): built once per tree and started at every commit, so it is
 # compiled quickly and runs fast enough to read the whole tree. At opt-level 1
