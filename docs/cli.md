@@ -494,7 +494,7 @@ Validate docs/listings/variables/gw.atomos.yaml · 6 steps
 │ Description   gateway 2.4.1 [..]                                                                 │
 │ Packages      0                                                                                  │
 │ Users         0                                                                                  │
-│ Expectations  167                                                                                │
+│ Expectations  168                                                                                │
 │ Build steps   19                                                                                 │
 ├─ Variables ──────────────────────────────────────────────────────────────────────────────────────┤
 │ release   2.4.1         from a literal                                                           │
@@ -792,12 +792,12 @@ Validate examples/studio/desk.atomos.yaml · 6 steps
 │ router  WireGuard into remote on udp/51820, and nothing else                                     │
 └──────────────────────────────────────────────────────────────────────────────────────────────────┘
 ┌─ Workloads and the entries that keep their data ─────────────────────────────────────────────────┐
-│ workload wiki             runs                   2 copies (line 145)                             │
+│ workload wiki             runs                   2 copies (line 148)                             │
 │ workload wiki             placement              spread by the scheduler                         │
 │ workload wiki             identity               spiffe://studio.example.com/workload/wiki (line │
-│                                                  143)                                            │
+│                                                  146)                                            │
 ...
-│ database cluster wiki-db  placement              on files, intranet (line 131)                   │
+│ database cluster wiki-db  placement              on files, intranet (line 134)                   │
 ...
 │ bucket wiki-attachments   placement              across the object storage's servers             │
 ...

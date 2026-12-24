@@ -1715,7 +1715,7 @@ mod tests {
             "name: two\ndescription: \"two of ${edition}\"\nsites:\n  - name: office\n    \
              timezone: UTC\n    people: 1\nmachines:\n  - name: a\n    instances: one\n  - name: \
              b\n    instances: one\n    file: machines/b.atomos.yaml\nproprietary: \
-             true\nvariables:\n  - name: edition\n    value: one\n  - name: shared\n    value: \
+             true\nretention:\n  security_evidence: 90d\nvariables:\n  - name: edition\n    value: one\n  - name: shared\n    value: \
              s\n  - name: rev\n    value: r\n",
         )
         .expect("written");

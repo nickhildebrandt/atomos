@@ -16,7 +16,6 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use atomos_compositor::desktop::ANSWER_BOUND_US;
-use atomos_compositor::time::now_us;
 use atomos_journal::Priority;
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
@@ -26,7 +25,7 @@ use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_wm_base;
 
-use common::world::{Guest, Window, World, heard_by, location, told_shell};
+use common::world::{Guest, Window, World, heard_by, location, stepped_headless, told_shell};
 
 /// The key the person presses: `KEY_A`.
 const KEY_A: u32 = 30;
@@ -80,13 +79,13 @@ fn close_dialog(world: &mut World) -> (Guest, Window, atomos_shell_v1::AtomosShe
 
 /// The person presses a key in the window with the focus; the ping that
 /// press asks for, its serial, and when it reaches the bound -- read
-/// between the clock before and after, as the session stamps it.
+/// between the session's clock before and after, as the session stamps it.
 fn pressed(world: &mut World) -> (u32, i64) {
     let pings = world.told.pings.len();
-    let before = now_us().expect("the clock");
+    let before = world.now_us();
     world.tap(KEY_A);
     world.until(|told| told.pings.len() > pings, "the ping");
-    let after = now_us().expect("the clock");
+    let after = world.now_us();
     assert_eq!(world.told.pings.len(), pings + 1, "one ping a press");
     let serial = world.told.pings[pings].1;
     let due = world
@@ -99,6 +98,13 @@ fn pressed(world: &mut World) -> (u32, i64) {
         "{due}"
     );
     (serial, due)
+}
+
+/// The session at `time_us`: its stepped clock moved on there, and what is
+/// due then done, as its loop does where it wakes then.
+fn reached(world: &mut World, time_us: i64) {
+    world.reach(time_us);
+    world.session.advance(time_us).expect("the session's frame");
 }
 
 /// The session's lines said, the warnings and notices of who answers.
@@ -134,18 +140,15 @@ fn a_client_that_answers_within_the_bound_however_late_is_never_marked() {
     world.tap(KEY_A);
     assert_eq!(world.told.pings.len(), 1);
     // A moment before the bound, not marked.
-    world.session.advance(due - 1).expect("the session's frame");
+    reached(&mut world, due - 1);
     assert_eq!(world.session.desktop().close_dialog_window(), None);
     // Answered then, it is never marked: not at the bound, nor after.
     let wm_base = world.told.pings[0].0.clone();
     wm_base.pong(serial);
     world.pump();
     assert_eq!(world.session.desktop().answer_deadline(), None);
-    world.session.advance(due).expect("the session's frame");
-    world
-        .session
-        .advance(due + ANSWER_BOUND_US)
-        .expect("the session's frame");
+    reached(&mut world, due);
+    reached(&mut world, due + ANSWER_BOUND_US);
     assert_eq!(world.session.desktop().close_dialog_window(), None);
     let (x, y) = location(&world, &window).expect("placed");
     let [x, y] = [x, y].map(|at| u32::try_from(at + 2).expect("on the screen"));
@@ -340,7 +343,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         .number
         .0;
     let (_serial, due) = world.as_guest(&mut app, pressed);
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     let told = told_shell(&mut world, &mut dialog);
     assert!(told.contains(&format!("close dialog {number}")), "{told:?}");
     let _said = world.session.take_said();
@@ -379,7 +382,7 @@ fn the_person_waits_for_an_application_or_ends_it_through_the_pidfd_its_connecti
         .desktop()
         .answer_deadline()
         .expect("the ping out");
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     let told = told_shell(&mut world, &mut dialog);
     assert!(told.contains(&format!("close dialog {number}")), "{told:?}");
     let _said = world.session.take_said();
@@ -480,9 +483,9 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         .desktop()
         .answer_deadline()
         .expect("the ping out");
-    world.session.advance(due - 1).expect("the session's frame");
+    reached(&mut world, due - 1);
     assert_eq!(parts_said(&mut world), []);
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     assert_eq!(
         parts_said(&mut world),
         [(
@@ -514,7 +517,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         .desktop()
         .answer_deadline()
         .expect("the ping out");
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     assert_eq!(
         parts_said(&mut world),
         [(
@@ -541,7 +544,7 @@ fn a_component_of_the_shell_that_does_not_answer_is_ended_through_its_pidfd() {
         .desktop()
         .answer_deadline()
         .expect("the ping out");
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     assert_eq!(
         parts_said(&mut world),
         [(
@@ -610,7 +613,7 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
     world.tap(KEY_LEFTMETA);
     assert!(world.session.desktop().is_overview_shown());
     let due = asked(&mut world, &mut overview, "the hidden overview asked");
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     assert_eq!(
         parts_said(&mut world),
         [(
@@ -631,11 +634,11 @@ fn a_hidden_component_is_asked_as_it_is_due_to_show_and_ended_where_it_does_not_
     let mut dialog = hidden_component(&mut world, ShellRole::CloseDialog, Some(pidfd));
     world.told.silent = true;
     let (_serial, due) = pressed(&mut world);
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     let said = liveness_said(&mut world);
     assert_eq!(said.len(), 1, "{said:?}");
     let due = asked(&mut world, &mut dialog, "the hidden close dialog asked");
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     assert_eq!(
         parts_said(&mut world),
         [(
@@ -664,7 +667,7 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
         let _window = application(world);
         world.told.silent = true;
         let (_serial, due) = pressed(world);
-        world.session.advance(due).expect("the session's frame");
+        reached(world, due);
     });
     assert_eq!(
         world.session.take_said(),
@@ -694,7 +697,7 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
     world.button(BTN_LEFT, true);
     world.button(BTN_LEFT, false);
     let due = asked(&mut world, &mut banners, "the banners asked");
-    world.session.advance(due).expect("the session's frame");
+    reached(&mut world, due);
     assert_eq!(
         liveness_said(&mut world),
         [(
@@ -709,25 +712,17 @@ fn a_privileged_client_or_a_kiosk_s_program_that_does_not_answer_is_said_alone()
         assert!(!world.told.ended, "the banners' component ended");
     });
 
-    let screen = atomos_compositor::headless::Headless::new(
-        atomos_graphics::Size {
-            width: common::world::WIDTH,
-            height: common::world::HEIGHT,
-        },
-        atomos_wayland::output::Scale::ONE,
-        60_000,
-        atomos_compositor::time::Monotonic,
-    )
-    .expect("a headless screen");
+    let (screen, clock) = stepped_headless(common::world::WIDTH, common::world::HEIGHT, 60_000);
     let session = atomos_compositor::session::Session::new(screen, common::keyboard::us(), None)
         .expect("a session");
-    let mut kiosk = World::kiosk(session, atomos_compositor::kiosk::Kiosk::default());
+    let mut kiosk =
+        World::kiosk_stepped(session, atomos_compositor::kiosk::Kiosk::default(), clock);
     let window = application(&mut kiosk);
     window.toplevel.set_app_id("org.example.Kiosk".to_owned());
     kiosk.pump();
     kiosk.told.silent = true;
     let (_serial, due) = pressed(&mut kiosk);
-    kiosk.session.advance(due).expect("the session's frame");
+    reached(&mut kiosk, due);
     let said = liveness_said(&mut kiosk);
     assert_eq!(said.len(), 1, "{said:?}");
     assert_eq!(
