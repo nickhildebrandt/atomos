@@ -79,7 +79,7 @@ use wayland_server::{Client, Display, DisplayHandle};
 
 use crate::quota;
 use deadline::Deadline;
-use machine::{Machine, Sample};
+use machine::{Machine, Observation, Sample};
 use spent::Spent;
 
 /// Messages a client sends, at the least, between two counts of its
@@ -155,19 +155,16 @@ struct Served {
 }
 
 /// A client watched since its window came past [`quota::JUDGED_TIME`]:
-/// what its dispatches used since, and the machine's times at the start of
-/// the first of them, against which the machine's share is measured
-/// whole -- so that neither the ticks of `/proc/stat` nor those of a
-/// thread's time in the kernel are rounded once a dispatch. The share
-/// measured is the dispatching thread's over the whole time watched, its
-/// work for other clients among it: a client watched may be charged less
-/// than it used, never more.
+/// what its dispatches used since, and the dispatching thread observed
+/// from the start of the first of them, against which the machine's share
+/// is measured whole. The share measured is the dispatching thread's over
+/// the whole time watched, its work for other clients among it: a client
+/// watched may be charged less than it used, never more.
 #[derive(Debug, Default)]
 struct Watch {
-    /// The machine's times at the start of the first dispatch watched.
-    first: Option<Sample>,
-    /// The processors the dispatching thread was seen on since.
-    seen: Vec<usize>,
+    /// The dispatching thread, observed from the start of the first
+    /// dispatch watched.
+    observation: Option<Observation>,
     /// The processor time of the dispatches watched, as the thread's clock
     /// counts it.
     used: Duration,
@@ -537,7 +534,7 @@ impl Clients {
             .iter()
             .find(|served| served.id == *id)
             .and_then(|served| served.watch.as_ref())
-            .map(|watch| watch.first.is_some())
+            .map(|watch| watch.observation.is_some())
     }
 
     /// Adds `used`, the processor time of a dispatch of the client `id`
@@ -562,17 +559,13 @@ impl Clients {
             let window = served.spent.add(span, used);
             if let (Some(watch), Some(last)) = (&mut served.watch, last) {
                 if let Some(first) = first.take() {
-                    watch.seen.extend(first.on());
-                    watch.first = Some(first);
-                }
-                if let Some(on) = last.on().filter(|on| !watch.seen.contains(on)) {
-                    watch.seen.push(on);
+                    watch.observation = Some(Observation::new(first));
                 }
                 watch.used = watch.used.saturating_add(used);
                 let taken = watch
-                    .first
-                    .as_ref()
-                    .map_or(Duration::ZERO, |first| last.taken_since(first, &watch.seen));
+                    .observation
+                    .as_mut()
+                    .map_or(Duration::ZERO, |observation| observation.taken(last));
                 let own = watch.used.saturating_sub(taken);
                 if window > quota::DISPATCH_TIME && own >= quota::JUDGED_TIME {
                     past = Some(Judged {

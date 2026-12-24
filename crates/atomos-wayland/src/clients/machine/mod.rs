@@ -37,14 +37,14 @@
 //! process's control group, the thread's time in the kernel and the
 //! processor it was last on, and the steal of each processor. What two
 //! samples of a thread differ by is what the machine took between them:
-//! the steal of each processor the thread was seen on -- at a sample, a
-//! caller keeps them -- and never of the others, whose time was never on
-//! its clock; and the stall, no longer than the thread's time in the kernel.
-//! A processor's steal while the thread was elsewhere counts too, so a
-//! client may be charged less than it used, never for the steal of a
-//! processor it was seen on; the steal of a processor the thread ran on
-//! only between two samples is missed, and the samples of a judged
-//! dispatch are a sixteenth of the budget apart at most.
+//! the steal of each processor the thread was seen on -- at a sample, an
+//! `Observation` keeps them -- and never of the others, whose time was
+//! never on its clock; and the stall, no longer than the thread's time in
+//! the kernel. A processor's steal while the thread was elsewhere counts
+//! too, so a client may be charged less than it used, never for the steal
+//! of a processor it was seen on; the steal of a processor the thread ran
+//! on only between two samples is missed, and the samples of a judged
+//! dispatch are the judged part of the budget apart at most.
 //!
 //! A source the machine does not have -- a kernel without pressure stall
 //! information, a `/proc` the process does not see -- counts nothing:
@@ -198,10 +198,9 @@ impl Machine {
 }
 
 impl Sample {
-    /// The processor the thread was last on, where that was read: one a
-    /// caller keeps among those the thread was seen on.
-    #[must_use]
-    pub fn on(&self) -> Option<usize> {
+    /// The processor the thread was last on, where that was read: one an
+    /// [`Observation`] keeps among those the thread was seen on.
+    fn on(&self) -> Option<usize> {
         self.thread.map(|thread| thread.processor)
     }
 
@@ -209,8 +208,7 @@ impl Sample {
     /// sample of the same thread: the steal of the processors in `seen`,
     /// those the thread was seen on, and the control group's stall no
     /// longer than the thread's time in the kernel meanwhile.
-    #[must_use]
-    pub fn taken_since(&self, earlier: &Self, seen: &[usize]) -> Duration {
+    fn taken_since(&self, earlier: &Self, seen: &[usize]) -> Duration {
         let stalled = match (self.stalled, earlier.stalled, self.thread, earlier.thread) {
             (Some(now), Some(then), Some(thread), Some(before)) => now
                 .saturating_sub(then)
@@ -230,6 +228,43 @@ impl Sample {
     }
 }
 
+/// One thread observed from a first sample of it on: what the machine took
+/// of its clock since, measured against that sample whole, so that neither
+/// the ticks of `/proc/stat` nor those of the thread's time in the kernel
+/// are rounded once a sample; and the processors the thread was seen on at
+/// any sample, each counted whole since, so that no processor's steal is
+/// counted twice. The deadline judges a dispatch by one, and the clients'
+/// windows a client watched.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Observation {
+    /// The machine's times at the first sample.
+    first: Sample,
+    /// The processors the thread was seen on since, each once.
+    seen: Vec<usize>,
+}
+
+impl Observation {
+    /// An observation that begins with `first`, the thread seen on the
+    /// processor it says.
+    #[must_use]
+    pub(crate) fn new(first: Sample) -> Self {
+        Self {
+            seen: first.on().into_iter().collect(),
+            first,
+        }
+    }
+
+    /// What the machine took of the thread's clock between the first
+    /// sample and `now`, a later sample of the same thread, the processor
+    /// `now` says counted from here on among those the thread was seen on.
+    pub(crate) fn taken(&mut self, now: &Sample) -> Duration {
+        if let Some(on) = now.on().filter(|on| !self.seen.contains(on)) {
+            self.seen.push(on);
+        }
+        now.taken_since(&self.first, &self.seen)
+    }
+}
+
 /// A count as the kernel writes one: decimal digits alone.
 fn count(word: &[u8]) -> Option<u64> {
     if word.is_empty() || !word.iter().all(u8::is_ascii_digit) {
@@ -246,7 +281,7 @@ mod tests {
     use atomos_syscall_process::process::Pid;
 
     use super::task::Thread;
-    use super::{Machine, Sample};
+    use super::{Machine, Observation, Sample};
 
     /// The calling thread.
     fn own() -> Pid {
@@ -389,5 +424,48 @@ mod tests {
                 .taken_since(&sample(&[100], Some((0, 0)), Some(10)), &[0, 7]),
             Duration::ZERO
         );
+    }
+
+    #[test]
+    fn an_observation_counts_the_steal_of_each_processor_the_thread_was_seen_on_once() {
+        // First seen on processor 1, which has stolen 20 ms since; then on
+        // processor 0, which stole 10 ms since the first sample, all of it
+        // counted though the thread was seen there only now.
+        let mut observation = Observation::new(sample(&[100, 200, 300], Some((0, 1)), None));
+        assert_eq!(
+            observation.taken(&sample(&[110, 220, 300], Some((0, 0)), None)),
+            Duration::from_millis(10 + 20)
+        );
+        // Seen on processor 1 again, it is not counted twice; processor 2,
+        // never seen, not at all.
+        assert_eq!(
+            observation.taken(&sample(&[115, 230, 900], Some((0, 1)), None)),
+            Duration::from_millis(15 + 30)
+        );
+        assert_eq!(
+            observation,
+            Observation {
+                first: sample(&[100, 200, 300], Some((0, 1)), None),
+                seen: vec![1, 0],
+            }
+        );
+    }
+
+    #[test]
+    fn an_observation_counts_a_processor_only_once_a_sample_says_the_thread_was_on_it() {
+        // Neither the first sample nor a later one read the thread's
+        // `stat`: no processor was seen, and no steal is the thread's.
+        let mut observation = Observation::new(sample(&[100], None, Some(10)));
+        assert_eq!(
+            observation.taken(&sample(&[200], None, Some(30))),
+            Duration::ZERO
+        );
+        assert_eq!(observation.seen, Vec::<usize>::new());
+        // Its processor read later is counted from the first sample on.
+        assert_eq!(
+            observation.taken(&sample(&[250], Some((0, 0)), Some(40))),
+            Duration::from_millis(150)
+        );
+        assert_eq!(observation.seen, [0]);
     }
 }

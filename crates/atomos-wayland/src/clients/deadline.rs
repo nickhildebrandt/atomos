@@ -53,12 +53,15 @@
 //! rectangles, at most 341 more, each 12 bytes.
 //!
 //! The thread costs nothing while the compositor is idle: it sleeps until
-//! a dispatch is armed, stays awake for one budget after the last one --
-//! after one it shut, not at all -- and is woken again only from that
-//! sleep. Arming asks the kernel for the dispatching thread's number and
-//! reads its clock, and disarming reads the clock again, for the processor
-//! time the dispatch used: three system calls for each client dispatched
-//! with something to read. Arming and disarming take a lock the thread
+//! a dispatch is armed, and stays awake after the last one -- after one it
+//! shut, not at all -- for the budget less its judged part, the time a
+//! dispatch takes at the earliest to come near the budget, so that one
+//! armed meanwhile, which does not wake it, is still looked at when its
+//! look is due; it is woken again only from that sleep. Arming asks the
+//! kernel for the dispatching thread's number and reads its clock, and
+//! disarming reads the clock again, for the processor time the dispatch
+//! used: three system calls for each client dispatched with something to
+//! read. Arming and disarming take a lock the thread
 //! holds only to look, to sample the machine, and to shut and drain a
 //! socket.
 
@@ -66,6 +69,7 @@ use std::io::Read as _;
 use std::net::Shutdown;
 use std::os::unix::net::UnixStream;
 use std::sync::{Arc, Condvar, Mutex, PoisonError};
+use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
 use atomos_syscall::time::{self, ClockId};
@@ -73,15 +77,17 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Pid;
 
 use super::Judged;
-use super::machine::{Machine, Sample};
+use super::machine::{Machine, Observation};
 use crate::locking::locked;
 
-/// A dispatch's deadline, kept by a thread of its own: the thread ends by
-/// itself once the deadline is dropped.
+/// A dispatch's deadline, kept by a thread of its own: the thread ends,
+/// and is joined, as the deadline is dropped.
 #[derive(Debug)]
 pub(crate) struct Deadline {
     bound: Bound,
     shared: Arc<Shared>,
+    /// The deadline's thread, until it is joined.
+    keeping: Option<JoinHandle<()>>,
 }
 
 /// What a dispatch may use: its budget, and the last part of it judged.
@@ -109,6 +115,8 @@ struct Slot {
     /// How many dispatches were armed: what tells the thread, back from a
     /// wait, whether the compositor was busy meanwhile.
     dispatches: u64,
+    /// How many had been armed when the thread last waited.
+    seen: u64,
     /// Whether the thread sleeps without a time, and must be woken.
     asleep: bool,
     /// How the armed dispatch was judged, where its socket was shut.
@@ -159,10 +167,8 @@ struct Armed {
 struct Judging {
     /// What the clock read when it neared the budget.
     from: Duration,
-    /// The machine's times then.
-    first: Sample,
-    /// The processors the thread was seen on since.
-    seen: Vec<usize>,
+    /// The dispatching thread, observed from then on.
+    observation: Observation,
 }
 
 impl Deadline {
@@ -185,12 +191,14 @@ impl Deadline {
             machine,
         });
         let keeping = Arc::clone(&shared);
-        // Not joined: it ends at its next look once told to stop, holding
-        // nothing but what it shares with this.
-        let _keeping = std::thread::Builder::new()
+        let keeping = std::thread::Builder::new()
             .name("client deadline".to_owned())
-            .spawn(move || keep(&keeping, bound))?;
-        Ok(Self { bound, shared })
+            .spawn(move || keep(&keeping, bound, used))?;
+        Ok(Self {
+            bound,
+            shared,
+            keeping: Some(keeping),
+        })
     }
 
     /// A dispatch, on the calling thread, of the client whose socket
@@ -247,11 +255,19 @@ impl Deadline {
 }
 
 impl Drop for Deadline {
+    /// Tells the thread to stop, and joins it: it ends once it takes the
+    /// lock, at once where it waits, or once it let go of the socket it
+    /// shuts. A thread that panicked is joined as well, its panic its own.
     fn drop(&mut self) {
         locked(&self.shared.slot).stopping = true;
         self.shared.changed.notify_one();
+        let _ended = self.keeping.take().map(JoinHandle::join);
     }
 }
+
+/// How the deadline reads a dispatching thread's processor clock: the
+/// time it counted, or why it could not be read.
+type ProcessorClock = fn(ClockId) -> Result<Duration, Errno>;
 
 /// The processor time `clock` counted.
 fn used(clock: ClockId) -> Result<Duration, Errno> {
@@ -271,6 +287,7 @@ fn drain(socket: &UnixStream) {
 }
 
 /// What a look at the armed dispatch `armed`, at `now`, decides.
+#[derive(Debug, PartialEq, Eq)]
 enum Verdict {
     /// Look again then.
     Later(Instant),
@@ -278,37 +295,31 @@ enum Verdict {
     Shut(Judged),
 }
 
-/// Looks at `armed` at `now`: its clock against `bound`'s budget, and once
-/// that is near, what of its time since was its own, `machine` saying the
-/// rest.
-fn look(armed: &mut Armed, now: Instant, bound: Bound, machine: &Machine) -> Verdict {
+/// Looks at `armed` at `now`, when its thread's clock says it `used` that
+/// much processor time: that against `bound`'s budget, and once it is near,
+/// what of its time since was its own, `machine` saying the rest.
+fn look(
+    armed: &mut Armed,
+    now: Instant,
+    used: Duration,
+    bound: Bound,
+    machine: &Machine,
+) -> Verdict {
     let Bound { budget, judged } = bound;
-    // A clock that cannot be read is of a thread that ended, whose dispatch
-    // is over: nothing is left to bound.
-    let used = used(armed.clock).map_or(Duration::ZERO, |used| used.saturating_sub(armed.began));
     let again = |left: Duration| Verdict::Later(now + left.max(budget / 16));
     let Some(judging) = &mut armed.judging else {
         let near = budget.saturating_sub(judged);
         if let Some(left) = near.checked_sub(used).filter(|left| !left.is_zero()) {
             return again(left);
         }
-        let first = machine.sample(armed.thread);
         armed.judging = Some(Judging {
             from: used,
-            seen: first.on().into_iter().collect(),
-            first,
+            observation: Observation::new(machine.sample(armed.thread)),
         });
         return again(judged);
     };
-    // Measured against the first sample, the processors the thread was
-    // seen on at any look counted whole since: no processor's steal is
-    // counted twice, nor its ticks' rounding.
-    let now = machine.sample(armed.thread);
-    if let Some(on) = now.on().filter(|on| !judging.seen.contains(on)) {
-        judging.seen.push(on);
-    }
     let measured = used.saturating_sub(judging.from);
-    let own = measured.saturating_sub(now.taken_since(&judging.first, &judging.seen));
+    let own = measured.saturating_sub(judging.observation.taken(&machine.sample(armed.thread)));
     match judged.checked_sub(own).filter(|left| !left.is_zero()) {
         Some(left) => again(left),
         None => Verdict::Shut(Judged {
@@ -319,19 +330,42 @@ fn look(armed: &mut Armed, now: Instant, bound: Bound, machine: &Machine) -> Ver
     }
 }
 
-/// The thread: shuts the armed socket once its dispatch used the budget,
-/// judged so; sleeps without a time once a whole budget passed with no
-/// dispatch armed.
-fn keep(shared: &Shared, bound: Bound) {
-    let mut slot = locked(&shared.slot);
-    let mut seen = slot.dispatches;
-    while !slot.stopping {
-        let now = Instant::now();
-        // The guard's fields, each borrowed on its own.
-        let fields = &mut *slot;
-        let wait = match &mut fields.armed {
+/// What the deadline's thread does next.
+#[derive(Debug, PartialEq, Eq)]
+enum Next {
+    /// Decide again at once: it looked at the armed dispatch.
+    Again,
+    /// Wait to be woken, or for no longer than the time given.
+    Wait(Option<Duration>),
+}
+
+impl Slot {
+    /// What the deadline's thread does at `now`, a dispatching thread's
+    /// clock read by `read`, its dispatches bounded by `bound` and the
+    /// machine's share read from `machine`: looks at the armed dispatch
+    /// once its look is due, shutting its socket where it used the budget,
+    /// judged so; waits for the next look where one is armed; stays awake
+    /// for the budget less its judged part where dispatches were armed
+    /// since it last waited, though none is armed now, so that one armed
+    /// meanwhile, whose look is due no sooner, is looked at in time; and
+    /// otherwise sleeps without a time, until a dispatch wakes it. Called
+    /// with the slot's lock held: what it decides is the slot's, `now`'s
+    /// and the clock's alone, in whatever order the thread came to the lock
+    /// against arming and disarming.
+    fn next(
+        &mut self,
+        now: Instant,
+        read: ProcessorClock,
+        bound: Bound,
+        machine: &Machine,
+    ) -> Next {
+        let wait = match &mut self.armed {
             Some(armed) if armed.look <= now => {
-                match look(armed, now, bound, &shared.machine) {
+                // A clock that cannot be read is of a thread that ended,
+                // whose dispatch is over: nothing is left to bound.
+                let used = read(armed.clock)
+                    .map_or(Duration::ZERO, |used| used.saturating_sub(armed.began));
+                match look(armed, now, used, bound, machine) {
                     Verdict::Later(next) => armed.look = next,
                     Verdict::Shut(judged) => {
                         // The read side alone, and what was queued
@@ -340,29 +374,42 @@ fn keep(shared: &Shared, bound: Bound) {
                         // error, which changes nothing.
                         let _shut = armed.socket.shutdown(Shutdown::Read);
                         drain(&armed.socket);
-                        fields.armed = None;
-                        fields.shut = Some(judged);
+                        self.armed = None;
+                        self.shut = Some(judged);
                     }
                 }
-                continue;
+                return Next::Again;
             }
             Some(armed) => Some(armed.look.saturating_duration_since(now)),
-            None if fields.dispatches == seen => None,
-            None => Some(bound.budget),
+            None if self.dispatches == self.seen => None,
+            None => Some(bound.budget.saturating_sub(bound.judged)),
         };
-        seen = slot.dispatches;
-        slot = if let Some(wait) = wait {
-            shared
-                .changed
-                .wait_timeout(slot, wait)
-                .unwrap_or_else(PoisonError::into_inner)
-                .0
-        } else {
-            slot.asleep = true;
-            shared
+        self.seen = self.dispatches;
+        self.asleep = wait.is_none();
+        Next::Wait(wait)
+    }
+}
+
+/// The thread: shuts the armed socket once its dispatch used the budget,
+/// judged so, the dispatching thread's clock read by `read`; sleeps without
+/// a time once no dispatch was armed for as long as one takes to near the
+/// budget ([`Slot::next`]).
+fn keep(shared: &Shared, bound: Bound, read: ProcessorClock) {
+    let mut slot = locked(&shared.slot);
+    while !slot.stopping {
+        slot = match slot.next(Instant::now(), read, bound, &shared.machine) {
+            Next::Again => slot,
+            Next::Wait(Some(wait)) => {
+                shared
+                    .changed
+                    .wait_timeout(slot, wait)
+                    .unwrap_or_else(PoisonError::into_inner)
+                    .0
+            }
+            Next::Wait(None) => shared
                 .changed
                 .wait(slot)
-                .unwrap_or_else(PoisonError::into_inner)
+                .unwrap_or_else(PoisonError::into_inner),
         };
     }
 }
@@ -376,13 +423,22 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use atomos_syscall::time::ClockId;
+    use atomos_syscall_process::Errno;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Deadline, Machine, locked};
+    use super::{Armed, Bound, Deadline, Judged, Machine, Next, Slot, Verdict, locked, look};
+
+    /// The bound of the tests that decide a step themselves: a budget of
+    /// 80 ms, its last 20 judged.
+    const BOUND: Bound = Bound {
+        budget: Duration::from_millis(80),
+        judged: Duration::from_millis(20),
+    };
 
     /// A machine that says nothing was taken: none of its sources is
-    /// there. What a machine takes is the subject of `tests/clients.rs`,
-    /// through the whole dispatch.
+    /// there. What a machine takes is the subject of
+    /// `a_look_judges_the_dispatch_s_own_time_from_near_its_budget_on`, and
+    /// of `tests/clients.rs` through the whole dispatch.
     fn taking_nothing(directory: &Path) -> Arc<Machine> {
         Arc::new(Machine::at(
             directory.join("no-stat"),
@@ -394,6 +450,202 @@ mod tests {
     /// The calling thread's processor time.
     fn own_clock() -> ClockId {
         ClockId::ThreadCpuTime(atomos_syscall::thread::gettid().expect("own"))
+    }
+
+    /// The clock of a thread that ended, as the kernel answers it.
+    fn ended(_: ClockId) -> Result<Duration, Errno> {
+        Err(Errno::SRCH)
+    }
+
+    /// When the budget could at the earliest be near.
+    fn near() -> Duration {
+        BOUND.budget.saturating_sub(BOUND.judged)
+    }
+
+    /// A dispatch of the calling thread armed as [`Deadline::arm`] arms
+    /// one, its clock counted from zero and its first look due at `look`;
+    /// and the client's end of its socket.
+    fn armed(look: Instant) -> (Armed, UnixStream) {
+        let (ours, theirs) = UnixStream::pair().expect("a pair");
+        let thread = atomos_syscall::thread::gettid().expect("own");
+        let armed = Armed {
+            socket: Arc::new(ours),
+            thread,
+            clock: ClockId::ThreadCpuTime(thread),
+            began: Duration::ZERO,
+            look,
+            judging: None,
+        };
+        (armed, theirs)
+    }
+
+    /// Writes in `directory` what the machine took as the kernel says it:
+    /// each processor's steal in `/proc/stat`'s ticks of 10 ms, and the
+    /// processor the calling thread is on in its `stat`.
+    fn say(directory: &Path, stolen: [u64; 2], on: usize) {
+        let thread = atomos_syscall::thread::gettid().expect("own");
+        let task = directory
+            .join("task")
+            .join(thread.as_raw_nonzero().to_string());
+        std::fs::create_dir_all(&task).expect("made");
+        let [first, second] = stolen;
+        std::fs::write(
+            directory.join("stat"),
+            format!("cpu0 0 0 0 0 0 0 0 {first}\ncpu1 0 0 0 0 0 0 0 {second}\n"),
+        )
+        .expect("written");
+        let fields = |count: usize| vec!["0"; count].join(" ");
+        std::fs::write(
+            task.join("stat"),
+            format!("7 (x) R {} 0 {} {on} 0 0\n", fields(11), fields(23)),
+        )
+        .expect("written");
+    }
+
+    #[test]
+    fn a_thread_back_from_a_wait_a_dispatch_came_and_went_in_stays_awake_for_the_next_one() {
+        // Back from its wait, the thread finds no dispatch armed, though one
+        // was armed and disarmed meanwhile -- the order it takes where it
+        // comes to the lock only after the dispatch's end. It waits for as
+        // long as a dispatch armed now takes to near the budget.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = taking_nothing(directory.path());
+        let now = Instant::now();
+        let mut slot = Slot {
+            dispatches: 1,
+            ..Slot::default()
+        };
+        assert_eq!(
+            slot.next(now, ended, BOUND, &machine),
+            Next::Wait(Some(near()))
+        );
+        assert!(!slot.asleep);
+        assert_eq!(slot.seen, 1);
+        // A dispatch armed during that wait, which does not wake the
+        // thread: back at its end, the thread finds the dispatch's look not
+        // yet due, and waits for it.
+        let armed_at = now + BOUND.budget / 16;
+        let (dispatch, _theirs) = armed(armed_at + near());
+        slot.armed = Some(dispatch);
+        slot.dispatches = 2;
+        assert_eq!(
+            slot.next(now + near(), ended, BOUND, &machine),
+            Next::Wait(Some(BOUND.budget / 16))
+        );
+        // Disarmed before its look, and none armed since: the thread sleeps
+        // without a time, and says so for the next dispatch to wake it.
+        slot.armed = None;
+        assert_eq!(
+            slot.next(armed_at + near(), ended, BOUND, &machine),
+            Next::Wait(None)
+        );
+        assert!(slot.asleep);
+        assert_eq!(slot.seen, 2);
+    }
+
+    #[test]
+    fn an_armed_dispatch_is_waited_for_until_its_look_and_then_looked_at() {
+        // The order in which the thread comes to the lock while the
+        // dispatch is still armed.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = taking_nothing(directory.path());
+        let now = Instant::now();
+        let due = now + near();
+        let (dispatch, _theirs) = armed(due);
+        let mut slot = Slot {
+            armed: Some(dispatch),
+            dispatches: 1,
+            ..Slot::default()
+        };
+        assert_eq!(
+            slot.next(now, ended, BOUND, &machine),
+            Next::Wait(Some(near()))
+        );
+        assert_eq!(slot.seen, 1);
+        // Due, it is looked at: its thread's clock says half the judged
+        // part, far from the budget, so the next look is when the budget
+        // could at the earliest be near, and the thread waits for it.
+        let read = |_: ClockId| Ok(BOUND.judged / 2);
+        assert_eq!(slot.next(due, read, BOUND, &machine), Next::Again);
+        let left = near().saturating_sub(BOUND.judged / 2);
+        let looked = slot.armed.as_ref().expect("armed");
+        assert_eq!(looked.look, due + left);
+        assert!(looked.judging.is_none());
+        assert_eq!(
+            slot.next(due, ended, BOUND, &machine),
+            Next::Wait(Some(left))
+        );
+        assert_eq!(slot.shut, None);
+    }
+
+    #[test]
+    fn a_dispatch_whose_thread_s_clock_cannot_be_read_is_counted_as_having_used_nothing() {
+        // The clock of a thread that ended: its dispatch is over, and
+        // nothing of it is left to bound.
+        let directory = tempfile::tempdir().expect("a directory");
+        let machine = taking_nothing(directory.path());
+        let now = Instant::now();
+        let (dispatch, _theirs) = armed(now);
+        let mut slot = Slot {
+            armed: Some(dispatch),
+            dispatches: 1,
+            ..Slot::default()
+        };
+        assert_eq!(slot.next(now, ended, BOUND, &machine), Next::Again);
+        let looked = slot.armed.as_ref().expect("armed");
+        assert_eq!(looked.look, now + near());
+        assert!(looked.judging.is_none());
+        assert_eq!(slot.shut, None);
+    }
+
+    #[test]
+    fn a_look_judges_the_dispatch_s_own_time_from_near_its_budget_on() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let at = directory.path();
+        say(at, [0, 0], 0);
+        let machine = Machine::at(at.join("stat"), at.join("task"), None);
+        let now = Instant::now();
+        let (mut armed, _theirs) = armed(now);
+        // Far from the budget, looked at again when it could at the
+        // earliest be near; close to it, no sooner than a sixteenth of it.
+        let later = |after: u64| Verdict::Later(now + Duration::from_millis(after));
+        let used = Duration::from_millis;
+        assert_eq!(look(&mut armed, now, used(10), BOUND, &machine), later(50));
+        assert_eq!(look(&mut armed, now, used(58), BOUND, &machine), later(5));
+        assert!(armed.judging.is_none());
+        // Near it, judged from here on: looked at again when the last
+        // quarter could at the earliest be its own.
+        assert_eq!(look(&mut armed, now, used(60), BOUND, &machine), later(20));
+        // The thread moved to the other processor, and each stole 10 ms:
+        // both counted, all of the 15 ms measured the machine's.
+        say(at, [1, 1], 1);
+        assert_eq!(look(&mut armed, now, used(75), BOUND, &machine), later(20));
+        // 15 ms of 35 its own, and 5 ms left: looked at again no sooner
+        // than a sixteenth of the budget.
+        assert_eq!(look(&mut armed, now, used(95), BOUND, &machine), later(5));
+        // Back on the first processor, which is not counted twice: 25 ms of
+        // 45 its own, and its socket is shut.
+        say(at, [1, 1], 0);
+        assert_eq!(
+            look(&mut armed, now, used(105), BOUND, &machine),
+            Verdict::Shut(Judged {
+                used: used(105),
+                measured: used(45),
+                own: used(25),
+            })
+        );
+    }
+
+    #[test]
+    fn a_deadline_dropped_has_its_thread_ended_and_joined() {
+        let directory = tempfile::tempdir().expect("a directory");
+        let deadline = Deadline::new(BOUND.budget, BOUND.judged, taking_nothing(directory.path()))
+            .expect("thread");
+        let shared = Arc::downgrade(&deadline.shared);
+        drop(deadline);
+        // The thread held the other share of what the two shared: joined,
+        // it had let go of it when the drop returned.
+        assert!(shared.upgrade().is_none());
     }
 
     #[test]
@@ -498,7 +750,7 @@ mod tests {
     }
 
     #[test]
-    fn the_thread_sleeps_without_a_time_once_a_budget_passed_idle() {
+    fn the_thread_sleeps_without_a_time_once_it_idled_and_a_dispatch_wakes_it() {
         let directory = tempfile::tempdir().expect("a directory");
         let budget = Duration::from_millis(20);
         let deadline =
@@ -506,8 +758,8 @@ mod tests {
         let (ours, _theirs) = UnixStream::pair().expect("a pair");
         let dispatch = deadline.arm(Arc::new(ours)).expect("armed");
         assert_eq!(deadline.disarm(&dispatch).shut, None);
-        // Awake for a budget after the dispatch, then asleep: a dispatch
-        // must wake it, and does.
+        // Awake for the budget less its judged part after the dispatch,
+        // then asleep: a dispatch must wake it, and does.
         let asleep = Instant::now();
         while !locked(&deadline.shared.slot).asleep {
             assert!(

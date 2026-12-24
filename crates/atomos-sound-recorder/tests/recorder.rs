@@ -8,6 +8,7 @@
 
 mod common;
 
+use std::cell::Cell;
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -439,6 +440,26 @@ const KEPT_TONE: Devices = Devices {
     provider: provider::NAME,
 };
 
+thread_local! {
+    /// Whether a capture on this thread made its source: what the
+    /// recorder does on the context's thread once the file is there, and
+    /// before which a pause or a resume finds no pipeline.
+    static CAPTURED: Cell<bool> = const { Cell::new(false) };
+}
+
+/// The test tone, the capture that made it said on the calling thread.
+fn said_tone(device: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    CAPTURED.set(true);
+    tone(device)
+}
+
+/// The test tone, its capture said, and silence.
+const SAID_TONE: Devices = Devices {
+    source: said_tone,
+    sink: silence,
+    provider: provider::NAME,
+};
+
 /// Starts a recording of the kept tone and waits for its first level.
 fn listening(context: &glib::MainContext, recorder: &Recorder, place: &Path) {
     recorder.start(
@@ -458,26 +479,25 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
         let recorder = Recorder::new();
         recorder.resume();
         assert_eq!(recorder.state(), State::Idle, "nothing to resume");
-        recorder.start(
-            TONE,
-            None,
-            place.path(),
-            encoding(Profile::Opus, Channels::Mono),
-            "Early %d",
-        );
-        recorder.start(
-            TONE,
-            None,
-            place.path(),
-            encoding(Profile::Opus, Channels::Mono),
-            "Early %d",
-        );
-        // Paused while its file is still being made: it begins paused.
+        // Started twice: the second start is refused.
+        CAPTURED.set(false);
+        for _ in 0..2 {
+            recorder.start(
+                SAID_TONE,
+                None,
+                place.path(),
+                encoding(Profile::Opus, Channels::Mono),
+                "Early %d",
+            );
+        }
+        // Paused while its file is still being made: it begins paused. The
+        // capture begins on this thread once the file is there, never as
+        // soon as the file is: a resume before it would find no pipeline
+        // to resume, and the capture would begin recording.
         recorder.pause();
         assert_eq!(recorder.status(), Status::Paused);
-        awaited(context, "the file", || {
-            place.path().join("Early 1.opus").exists()
-        });
+        awaited(context, "the capture", || CAPTURED.get());
+        assert!(place.path().join("Early 1.opus").exists());
         for _ in 0..20 {
             context.iteration(false);
         }
