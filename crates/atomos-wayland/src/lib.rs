@@ -24,9 +24,8 @@
 //! with, [`shell`] atomos's private protocol with its own shell's
 //! components, [`socket`] the listening socket, and [`clients`] each client
 //! dispatched on its own, so that a client's failure ends that client
-//! alone; [`layer_shell`] the shell's surfaces on the output's layers,
-//! [`session_lock`] the lock screen, [`activation`] one window handing
-//! another the focus, [`presentation`] when a frame was shown,
+//! alone; [`session_lock`] the lock screen, [`activation`] one window
+//! handing another the focus, [`presentation`] when a frame was shown,
 //! [`viewporter`] a surface's crop and scale, [`fractional_scale`] the
 //! scale a surface is asked to draw at, and [`security_context`] the
 //! sandboxes' own sockets. [`access`] decides which client sees which of
@@ -64,7 +63,6 @@ pub mod geometry;
 #[cfg(feature = "harness")]
 pub mod harness;
 pub mod input_method;
-pub mod layer_shell;
 pub mod linux_dmabuf;
 mod locking;
 pub mod output;

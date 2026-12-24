@@ -203,11 +203,6 @@ pub const ACTIVATION_TOKENS_PER_CLIENT: usize = 32;
 /// and its own; past it, the oldest is forgotten.
 pub const ACTIVATION_TOKENS: usize = 256;
 
-/// Bytes of a layer surface's namespace that are kept; a longer one is cut
-/// at the last character that fits. A namespace names what a surface is
-/// for -- "panel", "wallpaper" -- and nothing grants by it.
-pub const LAYER_NAMESPACE_BYTES: usize = 255;
-
 /// Security contexts accepting at once, over all clients: one is made per
 /// sandboxed app's instance, and each holds two of the compositor's
 /// descriptors -- the listening socket and the close end -- so that 128 hold

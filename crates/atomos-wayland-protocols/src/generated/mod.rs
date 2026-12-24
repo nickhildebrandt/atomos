@@ -48,8 +48,5 @@ pub mod ext_session_lock;
 /// The protocol `security_context_v1`.
 pub mod security_context;
 
-/// The protocol `wlr_layer_shell_unstable_v1`.
-pub mod wlr_layer_shell;
-
 /// The protocol `wp_primary_selection_unstable_v1`.
 pub mod primary_selection;

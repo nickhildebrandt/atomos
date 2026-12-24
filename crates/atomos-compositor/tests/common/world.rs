@@ -102,11 +102,6 @@ pub(crate) struct Told {
     pub(crate) closed: usize,
     /// What the last toplevel was told it may ask (`wm_capabilities`).
     pub(crate) capabilities: Vec<u32>,
-    /// Each layer surface's configures: its protocol id, the serial, the
-    /// width and the height.
-    pub(crate) layer_configures: Vec<(u32, u32, u32, u32)>,
-    /// The layer surfaces told they are closed, by their protocol ids.
-    pub(crate) layer_closed: Vec<u32>,
     /// What the session lock was told: `locked` or `finished`, in order.
     pub(crate) lock: Vec<&'static str>,
     /// Each lock surface's configures: the serial, the width and height.

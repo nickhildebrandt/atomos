@@ -6,7 +6,7 @@
 //! - **Locking.** A lock is accepted where no other holds the session --
 //!   only the lock client's role sees the global (`atomos_wayland::access`)
 //!   -- and from then on nothing but its lock surfaces is drawn or takes
-//!   input: no window, no layer surface, no popup; every grab is ended.
+//!   input: no window, no popup; every grab is ended.
 //!   Where a lock surface is missing, the background's solid colour shows.
 //! - **`locked` only once shown.** The lock is told `locked` only after a
 //!   frame drawn since it was accepted was presented on every output -- a
