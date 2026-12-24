@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! One frame of the desktop as the scene's elements: every window's
-//! surfaces bottom to top, the popups, the overview's colours, outlines and
+//! surfaces bottom to top, the popups, the overview's colours, borders and
 //! close buttons, the place a dragged window would go and a capture's
 //! flash, and the pointer's image last -- what Mutter's stage paints, with
 //! its cursor drawn by the GPU where no cursor plane shows it -- over the

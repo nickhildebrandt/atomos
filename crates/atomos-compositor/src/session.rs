@@ -1611,8 +1611,9 @@ impl<S: Screen> Session<S> {
 
     /// The time the session next has something to do without being woken
     /// by a client or the device -- a frame, the removal of a monitor's
-    /// global gone, the switcher's list shown, or a shell's component
-    /// started again --, in microseconds.
+    /// global gone, the switcher's list shown, a window asked to close
+    /// from the overview come back, or a shell's component started again
+    /// --, in microseconds.
     #[must_use]
     pub fn deadline(&self) -> Option<i64> {
         let restart = self.shell.as_ref().and_then(Supervisor::deadline);
@@ -1715,10 +1716,10 @@ impl<S: Screen> Session<S> {
 
     /// Does what is due at `now_us`: draws again a screen let go for a
     /// switch logind accepted but did not make ([`SWITCH_WAIT_US`]), the
-    /// desktop's own -- the switcher's list shown --, then presents the
-    /// frames whose time has come, dispatches the frames the clocks ask
-    /// for, head by head, reaps the shell's components that ended and
-    /// starts again those whose time has come.
+    /// desktop's own -- the switcher's list shown, a departed window come
+    /// back --, then presents the frames whose time has come, dispatches the
+    /// frames the clocks ask for, head by head, reaps the shell's components
+    /// that ended and starts again those whose time has come.
     ///
     /// # Errors
     ///
@@ -1746,7 +1747,8 @@ impl<S: Screen> Session<S> {
         self.desktop
             .remove_retired_globals(&self.display.handle(), now_us);
         // What the desktop's own changed -- the switcher's list shown, told
-        // its component -- is drawn in this turn.
+        // its component, a departed window come back -- is drawn in this
+        // turn.
         self.want_frames(now_us);
         self.say_overdue(now_us);
         loop {

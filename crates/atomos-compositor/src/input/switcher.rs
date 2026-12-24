@@ -22,7 +22,25 @@
 //!   among the applications; Down shows the chosen application's windows
 //!   and chooses its first, Up goes back to the applications.
 //!
-//! Letting go of the modifier commits the choice; Escape cancels it.
+//! Letting go of the modifier commits the choice; Escape cancels it. The
+//! owner's rules of 2026-12-23 (07:42, D-20261223-0742-2) depart from
+//! gnome-shell's pointer, and are this model's alone, so that whatever
+//! draws the list -- the shell's switcher component -- shows them and
+//! decides none:
+//!
+//! - An application chosen stands for its most recently used window,
+//!   which letting go of the modifier raises; where its windows show,
+//!   the list marks that window from the start ([`Switcher::marked`]), so
+//!   that nothing raised comes as a surprise.
+//! - The pointer never chooses by hovering: no entry of this model follows
+//!   it, where gnome-shell's `SwitcherList` chooses the item under a
+//!   moving pointer.
+//! - A click on an application of one window raises it; on one of several
+//!   it shows its windows at once, without the 500 ms of their own, and
+//!   raises nothing; a click on a window shown raises it
+//!   ([`Switcher::click_application`], [`Switcher::click_window`]).
+//! - The windows of every workspace are switched between, with no setting
+//!   (gnome-shell's `current-workspace-only` is not ported).
 
 /// How a switch starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -32,6 +50,16 @@ pub enum Start {
     /// Among the windows of the application with the focus
     /// (`switch-group`).
     Group,
+}
+
+/// What a click on the switcher's list does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Click<T> {
+    /// The choice is made on this window: it is raised.
+    Raise(T),
+    /// The application clicked is chosen and its windows shown, its most
+    /// recently used marked; nothing is raised.
+    Listed,
 }
 
 /// The switcher's applications and its choice.
@@ -131,8 +159,48 @@ impl<T: Clone + PartialEq> Switcher<T> {
     /// application's most recently used.
     #[must_use]
     pub fn chosen(&self) -> &T {
-        let windows = &self.applications[self.application];
-        &windows[self.window.unwrap_or(0)]
+        &self.applications[self.application][self.marked()]
+    }
+
+    /// The index among the chosen application's windows of the one the
+    /// choice stands for, which a list of them marks from the moment it
+    /// shows: the window chosen, else its most recently used, the first --
+    /// the window letting go of the modifier raises (the owner, 2026-12-23
+    /// 07:42).
+    #[must_use]
+    pub fn marked(&self) -> usize {
+        self.window.unwrap_or(0)
+    }
+
+    /// A click on the application holding `window` -- the window its entry
+    /// is told by: of one window, the choice is made on it; of several, it
+    /// is chosen with its windows shown, its most recently used chosen
+    /// among them, and nothing raised (the owner, 2026-12-23 07:42). `None`
+    /// where no application holds `window`, gone since it was told.
+    pub fn click_application(&mut self, window: &T) -> Option<Click<T>> {
+        let application = self
+            .applications
+            .iter()
+            .position(|windows| windows.contains(window))?;
+        self.application = application;
+        let windows = &self.applications[application];
+        if let [alone] = windows.as_slice() {
+            self.window = None;
+            return Some(Click::Raise(alone.clone()));
+        }
+        self.window = Some(0);
+        Some(Click::Listed)
+    }
+
+    /// A click on `window` among the chosen application's windows: the
+    /// choice is made on it, and it is raised. `None` where it is not one
+    /// of them -- of another application, or gone since it was told.
+    pub fn click_window(&mut self, window: &T) -> Option<T> {
+        let at = self.applications[self.application]
+            .iter()
+            .position(|held| held == window)?;
+        self.window = Some(at);
+        Some(window.clone())
     }
 
     /// The windows of the application chosen.
@@ -226,7 +294,7 @@ pub fn applications<T: Clone>(windows: &[(T, Option<String>)]) -> Vec<Vec<T>> {
 mod tests {
     use proptest::prelude::*;
 
-    use super::{Start, Switcher, applications};
+    use super::{Click, Start, Switcher, applications};
 
     fn windows() -> Vec<(u32, Option<String>)> {
         vec![
@@ -360,14 +428,76 @@ mod tests {
         assert_eq!(group.kept(|_| false), None);
     }
 
+    /// Verifies: R21.7. Technique: state-transition. Oracle: specification
+    /// -- "releasing Alt raises the window used last", and the list "marks
+    /// that window from the start" (the owner, 2026-12-23 07:42).
+    #[test]
+    fn the_list_marks_from_the_start_the_window_letting_go_raises() {
+        // Alt+Tab onto the Text Editor, then back to the Calculator: two
+        // windows, its most recently used, 1, marked before any is chosen.
+        let mut switcher =
+            Switcher::start(&windows(), Start::Applications, false).expect("a switcher");
+        assert_eq!((switcher.marked(), *switcher.chosen()), (0, 2));
+        switcher.step_application(true);
+        assert_eq!((switcher.view().1, switcher.view().2), (0, None));
+        assert_eq!((switcher.marked(), *switcher.chosen()), (0, 1));
+        // Shown by Down, the same window stays marked and chosen.
+        switcher.show_windows();
+        assert_eq!((switcher.marked(), *switcher.chosen()), (0, 1));
+        // Another chosen among them is what is marked, and raised.
+        switcher.step_window(false);
+        assert_eq!((switcher.marked(), *switcher.chosen()), (1, 3));
+        // Up, back among the applications: the most recently used again.
+        switcher.hide_windows();
+        assert_eq!((switcher.marked(), *switcher.chosen()), (0, 1));
+    }
+
+    /// Verifies: R21.7. Technique: state-transition, partition. Oracle:
+    /// specification -- "a click on an app with several windows opens its
+    /// list and raises nothing", one of one window raises it, and "a click
+    /// on a window there raises it" (the owner, 2026-12-23 07:42).
+    #[test]
+    fn a_click_raises_an_application_of_one_window_and_lists_one_of_several() {
+        let mut switcher =
+            Switcher::start(&windows(), Start::Applications, false).expect("a switcher");
+        // The Calculator, by the window its entry is told by: two windows,
+        // listed, its most recently used chosen, nothing raised.
+        assert_eq!(switcher.click_application(&1), Some(Click::Listed));
+        assert_eq!(
+            (switcher.view().1, switcher.view().2, *switcher.chosen()),
+            (0, Some(0), 1)
+        );
+        // A click on its other window raises that one.
+        assert_eq!(switcher.click_window(&3), Some(3));
+        assert_eq!((switcher.marked(), *switcher.chosen()), (1, 3));
+        // A window of another application is none of the list's.
+        assert_eq!(switcher.click_window(&2), None);
+        assert_eq!(*switcher.chosen(), 3);
+        // A click on the Calculator again, by any of its windows, lists it
+        // anew from its most recently used.
+        assert_eq!(switcher.click_application(&3), Some(Click::Listed));
+        assert_eq!((switcher.view().2, *switcher.chosen()), (Some(0), 1));
+        // The Text Editor has one window: chosen whole, and raised.
+        assert_eq!(switcher.click_application(&2), Some(Click::Raise(2)));
+        assert_eq!((switcher.view().1, switcher.view().2), (1, None));
+        // A window with no id is an application of its own.
+        assert_eq!(switcher.click_application(&5), Some(Click::Raise(5)));
+        // A window gone since its entry was told: nothing changes.
+        assert_eq!(switcher.click_application(&9), None);
+        assert_eq!(switcher.click_window(&9), None);
+        assert_eq!(*switcher.chosen(), 5);
+    }
+
     proptest! {
-        /// Whatever the windows and the keys, the choice is always one of
-        /// the windows held, and a window chosen among the chosen
-        /// application's.
+        /// Verifies: R21.7. Technique: property, state-transition. Oracle:
+        /// invariant -- whatever the windows, the keys and the clicks, the
+        /// choice is always one of the windows held, among the chosen
+        /// application's, and a click raises the window chosen or lists an
+        /// application of several with its most recently used chosen.
         #[test]
         fn the_choice_is_always_a_window_held(
             ids in proptest::collection::vec(proptest::option::of(0_u8..4), 1..12),
-            keys in proptest::collection::vec(0_u8..7, 0..40),
+            keys in proptest::collection::vec((0_u8..9, 0_usize..12), 0..40),
             start in any::<bool>(),
             backward in any::<bool>(),
         ) {
@@ -379,7 +509,8 @@ mod tests {
             let start = if start { Start::Applications } else { Start::Group };
             let mut switcher = Switcher::start(&windows, start, backward).expect("windows");
             let mut gone = Vec::new();
-            for key in keys {
+            for (key, at) in keys {
+                let window = at % windows.len();
                 match key {
                     0 => switcher.step_application(false),
                     1 => switcher.step_application(true),
@@ -387,6 +518,28 @@ mod tests {
                     3 => switcher.step_across(true),
                     4 => switcher.show_windows(),
                     5 => switcher.hide_windows(),
+                    6 => match switcher.click_application(&window) {
+                        Some(Click::Raise(raised)) => {
+                            prop_assert_eq!(raised, *switcher.chosen());
+                            prop_assert_eq!(switcher.chosen_application(), [raised]);
+                        }
+                        Some(Click::Listed) => {
+                            prop_assert!(switcher.chosen_application().len() > 1);
+                            prop_assert!(switcher.chosen_application().contains(&window));
+                            prop_assert_eq!(switcher.view().2, Some(0));
+                        }
+                        None => prop_assert!(gone.contains(&window)),
+                    },
+                    7 => {
+                        let listed = switcher.chosen_application().contains(&window);
+                        match switcher.click_window(&window) {
+                            Some(raised) => {
+                                prop_assert!(listed);
+                                prop_assert_eq!(raised, *switcher.chosen());
+                            }
+                            None => prop_assert!(!listed),
+                        }
+                    }
                     _ => {
                         gone.push(*switcher.chosen());
                         let Some(left) = switcher.kept(|window| !gone.contains(window)) else {

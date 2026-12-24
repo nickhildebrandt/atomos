@@ -126,7 +126,7 @@ use wayland_server::{Client, DisplayHandle, Resource};
 
 use crate::cursor;
 use crate::time::callback_time;
-use overview::{between, close_place, lifted, miniature, scaled};
+use overview::{between, close_place, miniature, scaled};
 use pointer::Pointer;
 
 pub use outputs::RETIRED_FOR;
@@ -761,17 +761,35 @@ impl Desktop {
         self.changed != Changed::Nothing || !self.callbacks.is_empty()
     }
 
+    /// When the desktop next has something to do of its own, in
+    /// microseconds: the switcher's popup to show, or its windows; a window
+    /// asked to close from the overview to come back.
+    #[must_use]
+    pub fn deadline(&self) -> Option<i64> {
+        self.switcher_deadline()
+            .into_iter()
+            .chain(self.overview_deadline())
+            .min()
+    }
+
+    /// Does what is due at `now_us` ([`Self::deadline`]).
+    pub fn advance(&mut self, now_us: i64) {
+        self.advance_switcher(now_us);
+        self.advance_overview(now_us);
+    }
+
     /// Whether something moves at the frame being drawn, or is to start
-    /// moving with the next: the overview's passage, a window lifting or
-    /// settling, the switcher's component fading out, or the handover frame
-    /// revealing or concealing the content (decision 0269).
+    /// moving with the next: the overview's passage, a window of it lifting
+    /// or settling, moving to a new slot or fading as it closes, the
+    /// switcher's component fading out, or the handover frame revealing or
+    /// concealing the content (decision 0269).
     #[must_use]
     pub fn is_animating(&self) -> bool {
         self.management
             .overview
             .passage
             .is_moving(self.management.frame_us)
-            || self.lifts_moving()
+            || self.overview_moving()
             || self.switcher_fading()
             || self.handover_moving()
     }
@@ -833,7 +851,7 @@ impl Desktop {
         self.management.frame_us = at_us;
         if area.intersection(self.output_rect()).is_some() {
             self.management.overview.passage.start(frame);
-            self.start_lifts(frame);
+            self.start_overview_motion(frame);
             self.start_switcher_fade(frame);
             self.set_handover_time(frame);
         }
@@ -1211,26 +1229,22 @@ impl Desktop {
             .filter_map(|window| Some((window, window.location?)));
         for (window, at) in windows {
             let root = window.toplevel.wl_surface();
-            let real = Rectangle::new(at, self.geometry(root).size);
-            let slot = self.overview_slot(&root.id()).unwrap_or(real);
-            // A minimised window has no place of its own to move from.
-            let from = if window.minimised { slot } else { real };
-            let (lift, overlay) = self.lift_of(&root.id());
-            let into = lifted(between(from, slot, progress), lift);
+            let into = self.overview_place(window, at, progress);
+            let opacity = self.overview_opacity(&root.id());
+            if opacity <= 0.0 {
+                // Faded out, asked to close: nothing of it is drawn.
+                continue;
+            }
             placed.push(Placed::Surface {
                 root: root.clone(),
                 at,
                 clip: None,
                 into: Some(into),
-                opacity: 1.0,
+                opacity,
             });
+            let overlay = self.lift_of(&root.id()).1;
             if overlay > 0.0 {
-                // Its outline and close button fade in as it lifts.
-                placed.extend(border(
-                    grown(into, overview::OUTLINE_WIDTH),
-                    overview::OUTLINE_WIDTH,
-                    translucent(ACCENT, overlay),
-                ));
+                // Its close button fades in as it lifts.
                 placed.push(Placed::Close {
                     place: close_place(into),
                     hovered: self.management.overview.on_close && highlighted == Some(&root.id()),
