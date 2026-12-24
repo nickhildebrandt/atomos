@@ -121,17 +121,29 @@ fn made(
             atomos_engine::secure_boot::made_for_a_project(&config.name.value.to_string())?;
         atomos_engine::secure_boot::Signer::new(key.expose_secret(), &certificate)
     })?;
-    let prebuilt = route.step("Build the recipes", || {
-        atomos_engine::build::recipes(
-            (config, registry, &sources),
-            (sandbox.as_ref(), &signer),
-            &store,
-            prepared,
-            &atomos_engine::progress::Silent,
-        )
-        .with_context(|| format!("{display}: building its recipes"))
-    })?;
-    Ok((display, prebuilt))
+    // Each step through the last that builds from source a step on the
+    // route as a build says it -- taken from the cache, the time its result
+    // took to be laid into the tree, or run -- and so in the command's
+    // timeline (`ATOMOS_TIMINGS`).
+    let Some(prepared) = prepared.up_to_its_recipes(registry) else {
+        return Ok((display, Prebuilt::default()));
+    };
+    let leg = crate::build::Leg::from(
+        route,
+        crate::build::staged(route, &prepared.stages(config).through_the_steps()),
+    );
+    let prebuilt = atomos_engine::build::recipes(
+        (config, registry, &sources),
+        (sandbox.as_ref(), &signer),
+        &store,
+        prepared,
+        &leg,
+    )
+    .with_context(|| format!("{display}: building its recipes"));
+    if prebuilt.is_err() {
+        leg.failed();
+    }
+    Ok((display, prebuilt?))
 }
 
 /// What `prebuilt` found of the recipes of the configuration `display`
@@ -312,9 +324,11 @@ mod tests {
         // Technique: state transitions of the cache -- empty, holding the
         // recipe, told to be fresh -- and a recipe whose build fails, through
         // the whole of `--recipes-only` but the modules and the sandbox.
-        // Oracle: docs/cli.md's `--recipes-only` and `said`'s rows.
+        // Oracle: docs/cli.md's `--recipes-only` and `said`'s rows; the
+        // command's timeline as a build's says its steps.
         let (directory, file) = project();
         let cache = directory.path().join("cache");
+        let timeline = directory.path().join("timeline.json");
         let place = Place::File(file);
         let ran = |modules: Vec<Box<dyn Module>>, fresh| {
             let registry = atomos_modulekit::registry::Registry::new(modules, |_| {
@@ -325,7 +339,9 @@ mod tests {
                 Box<dyn atomos_modulekit::sandbox::Sandbox>,
                 anyhow::Error,
             > { Ok(Box::new(atomos_modulekit::sandbox::Refusing)) };
-            let route = atomos_output::Output::new(false).route("Recipes of gw");
+            let output = atomos_output::Output::new(false);
+            output.timed_into(&timeline).expect("a timeline");
+            let route = output.route("Recipes of gw");
             made(&place, (Some(&cache), fresh), (&registry, &opening), &route)
                 .map(|(display, prebuilt)| said(&display, &prebuilt))
                 .map_err(|error| atomos_error::said(error.as_ref()))
@@ -341,6 +357,23 @@ mod tests {
         };
         let built = ran(compiling(false), false).expect("built");
         assert_eq!(built[1..], rows("built, and kept in the cache"));
+        // Each step through the recipe's in the timeline, as a build's: by
+        // its phase and module, and how it ended.
+        let timed = std::fs::read_to_string(&timeline).expect("the timeline");
+        for (step, module) in [
+            ("Mark the image", "marking"),
+            ("Build from source", "recipe"),
+        ] {
+            assert!(
+                timed.lines().any(|event| {
+                    event.contains(&format!("\"name\":\"{step}\""))
+                        && event.contains("\"cat\":\"step\"")
+                        && event.contains(&format!("\"module\":\"{module}\""))
+                        && event.contains("\"outcome\":\"ran\"")
+                }),
+                "{step}:\n{timed}"
+            );
+        }
         assert_eq!(built[0][0], "File");
         // Every run's db key its own: the step runs again, and its recipe,
         // keyed by its inputs alone, is found.

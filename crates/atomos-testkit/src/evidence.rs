@@ -45,6 +45,15 @@
 //!   [`CONSOLES`], and `atomos test` copies there its machines' consoles,
 //!   passed or failed --, numbered in that order and named by its path in
 //!   the workspace, `/` written `-`.
+//! - `breakers/<n>-<name>`: what each breaker of a breaking run did, a
+//!   line a claim -- how it came out, and what it was answered while broken
+//!   and once mended (`atomos_test_world::broken`) -- for every file of the
+//!   workspace named [`BREAKERS`] or `<machine>.breakers.log`, which the
+//!   test kit writes of each breaking run it reads
+//!   ([`crate::qemu::Machine::broken`]) and `atomos test` of its own, kept
+//!   where its machines' consoles are, passed or failed: so that a run that
+//!   passed shows afterwards that each breaker turned its claim red for the
+//!   claim's own reason.
 //! - `left-out`, where anything was: a line for each file the record does
 //!   not keep, and why, and a line where it found no console at all.
 //!
@@ -130,12 +139,23 @@ pub const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
 /// (atomos-ci holds its own name of it equal to this one).
 pub const TIMELINE: &str = "timeline.json";
 
-/// The programs' timelines, in its record.
-const PROGRAMS: &str = "programs";
+/// The programs' timelines, in its record: `programs/<n>.json`, which the
+/// CI's effect stage sums by phase (atomos-ci's `timelines`, holding its own
+/// name of it equal to this one).
+pub const PROGRAMS: &str = "programs";
 
 /// The consoles, in its record; and the directory of the workspace the
 /// programs keep their machines' consoles in, `<n>` for the `n`th.
 const KEPT_CONSOLES: &str = "consoles";
+
+/// What each breaker of a breaking run did, in a workspace and in the
+/// record: `breakers.log` or `<machine>.breakers.log`, which the test kit
+/// writes of a breaking run it reads and `atomos test` of its own
+/// (docs/cli.md "Its machines' consoles").
+pub const BREAKERS: &str = atomos_test_world::broken::BREAKERS;
+
+/// The breaking runs' lines, in the record.
+const KEPT_BREAKERS: &str = "breakers";
 
 /// What the record does not keep, and why.
 const LEFT_OUT: &str = "left-out";
@@ -609,6 +629,16 @@ impl Recording {
             let name = format!("{}-{}.gz", number + 1, inside.display()).replace('/', "-");
             room.console(console, &consoles.join(name), self.bounds)?;
         }
+        let breakers = named_in(&self.workspace, BREAKERS);
+        if !breakers.is_empty() {
+            let kept = self.record.join(KEPT_BREAKERS);
+            std::fs::create_dir_all(&kept).map_err(at(&kept))?;
+            for (number, run) in breakers.iter().enumerate() {
+                let inside = run.strip_prefix(&self.workspace).unwrap_or(run);
+                let name = format!("{}-{}", number + 1, inside.display()).replace('/', "-");
+                room.breakers(run, &kept.join(name))?;
+            }
+        }
         if !room.left_out.is_empty() {
             let path = self.record.join(LEFT_OUT);
             std::fs::write(&path, room.left_out.concat()).map_err(at(&path))?;
@@ -649,6 +679,27 @@ impl Room {
         if kept.as_bytes() != bytes {
             std::fs::write(path, &kept).map_err(at(path))?;
         }
+        self.left -= size;
+        Ok(())
+    }
+
+    /// What each breaker of a breaking run did, at `run`, kept at `into`
+    /// with every secret withheld -- where there is room for it: a line
+    /// each, each bounded by whoever wrote it
+    /// (`atomos_test_world::broken::kept`).
+    fn breakers(&mut self, run: &Path, into: &Path) -> Result<(), Unkept> {
+        let bytes = std::fs::read(run).map_err(at(run))?;
+        let kept = withheld(BREAKERS, &bytes);
+        let size = u64::try_from(kept.len()).unwrap_or(u64::MAX);
+        if size > self.left {
+            self.left_out.push(format!(
+                "{}: {size} bytes, more than the {} the record had left\n",
+                run.display(),
+                self.left
+            ));
+            return Ok(());
+        }
+        std::fs::write(into, kept).map_err(at(into))?;
         self.left -= size;
         Ok(())
     }
@@ -728,10 +779,17 @@ fn cut(path: &Path, bounds: Bounds) -> Result<String, Unkept> {
 
 /// The consoles in the workspace `workspace` that no machine of the harness
 /// said: every file named `serial.log` or `<machine>.serial.log` under it,
-/// in the order of their paths. A link is not followed, and a directory
-/// that cannot be read -- an overlay's `work`, a build's sandbox -- is
-/// passed over.
+/// in the order of their paths ([`named_in`]).
 fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
+    named_in(workspace, "serial.log")
+}
+
+/// Every file under the workspace `workspace` named `name` or
+/// `<machine>.<name>`, in the order of their paths. A link is not followed,
+/// and a directory that cannot be read -- an overlay's `work`, a build's
+/// sandbox -- is passed over.
+fn named_in(workspace: &Path, name: &str) -> Vec<PathBuf> {
+    let dotted = format!(".{name}");
     let mut found = Vec::new();
     let mut directories = vec![workspace.to_owned()];
     while let Some(directory) = directories.pop() {
@@ -743,16 +801,10 @@ fn consoles_in(workspace: &Path) -> Vec<PathBuf> {
             let path = entry.path();
             match entry.file_type() {
                 Ok(kind) if kind.is_dir() => directories.push(path),
-                Ok(kind)
-                    if kind.is_file()
-                        && entry
-                            .file_name()
-                            .as_encoded_bytes()
-                            .ends_with(b"serial.log") =>
-                {
-                    let name = entry.file_name();
-                    let name = name.as_encoded_bytes();
-                    if name == b"serial.log" || name.ends_with(b".serial.log") {
+                Ok(kind) if kind.is_file() => {
+                    let file = entry.file_name();
+                    let file = file.as_encoded_bytes();
+                    if file == name.as_bytes() || file.ends_with(dotted.as_bytes()) {
                         found.push(path);
                     }
                 }
@@ -1161,8 +1213,9 @@ mod tests {
     use std::time::{Duration, Instant, SystemTime};
 
     use super::{
-        Bounds, Phase, Recording, State, Unkept, Watched, begin, begin_for, begin_in, begin_timed,
-        end, heard, phase, placed, program, reset, shutting_down, started, swept, told, waiting,
+        BREAKERS, Bounds, KEPT_BREAKERS, Phase, Recording, State, Unkept, Watched, begin,
+        begin_for, begin_in, begin_timed, end, heard, phase, placed, program, reset, shutting_down,
+        started, swept, told, waiting,
     };
     use crate::run::Run;
     use crate::timeout::Timeout;
@@ -1786,6 +1839,43 @@ mod tests {
             })
             .collect();
         assert_eq!(kept.len(), 2, "{kept:?}");
+    }
+
+    /// Verifies: REQ-TEST-850. Technique: partition, boundary. Oracle: specification (each breaking run's lines kept under `breakers/` whether the test passed or not, a secret withheld; one larger than the room left named in `left-out`).
+    #[test]
+    fn what_each_breaker_did_is_kept_in_the_record_of_a_test_that_passed() {
+        let (_directory, workspace, record) = places();
+        let bounds = Bounds {
+            record: 3000,
+            ..Bounds::KEPT
+        };
+        begin_in("evidence::breakers", &workspace, &record, bounds).expect("begun");
+        let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
+        let failed = "TESTD broken failed a:b [c:1]\tclosed\tasked=TESTD failed a:b [c:1]\\tclosed";
+        std::fs::write(
+            workspace.join("gw.breakers.log"),
+            format!("{failed}\nTESTD broken held d:e [f:1]\tsaid {token}\n"),
+        )
+        .expect("written");
+        // A run's own, larger than the room the record has left.
+        let run = workspace.join("run").join("broken");
+        std::fs::create_dir_all(&run).expect("made");
+        std::fs::write(run.join(BREAKERS), "x".repeat(5000)).expect("written");
+        // No breaking run's: another name.
+        std::fs::write(workspace.join("xbreakers.log"), "not kept").expect("written");
+        end(true).expect("kept");
+        assert_eq!(
+            std::fs::read_to_string(record.join(KEPT_BREAKERS).join("1-gw.breakers.log"))
+                .expect("kept"),
+            format!("{failed}\nTESTD broken held d:e [f:1]\tsaid <withheld>\n")
+        );
+        let kept = std::fs::read_dir(record.join(KEPT_BREAKERS)).expect("read");
+        assert_eq!(kept.count(), 1, "the run's own left out");
+        let left_out = std::fs::read_to_string(record.join("left-out")).expect("said");
+        assert!(
+            left_out.contains("run/broken/breakers.log: 5000 bytes, more than the "),
+            "{left_out}"
+        );
     }
 
     #[test]
