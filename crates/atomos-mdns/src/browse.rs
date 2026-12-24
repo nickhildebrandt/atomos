@@ -562,9 +562,8 @@ impl Sockets {
             .map(|socket| PollFd::new(*socket, PollFlags::IN))
             .chain(announcements.map(|socket| PollFd::new(socket, PollFlags::IN)))
             .collect();
-        waited_out(until, |left| {
-            event::poll(&mut waited, Some(&timespec(left)))
-        })?;
+        let left = Timespec::from(until.saturating_duration_since(Instant::now()));
+        event::poll(&mut waited, Some(&left))?;
         Ok(())
     }
 }
@@ -892,29 +891,6 @@ impl Cards {
                 }
             }
         }
-    }
-}
-
-/// `wait` given what is left until `until`, and given it again where a
-/// signal interrupted it: what it answered otherwise.
-fn waited_out<T>(
-    until: Instant,
-    mut wait: impl FnMut(Duration) -> Result<T, Errno>,
-) -> Result<T, Errno> {
-    loop {
-        match wait(until.saturating_duration_since(Instant::now())) {
-            Err(Errno::INTR) => {}
-            answered => return answered,
-        }
-    }
-}
-
-/// `length` as poll(2) takes it; a length beyond what it holds, as long as
-/// it holds.
-fn timespec(length: Duration) -> Timespec {
-    Timespec {
-        tv_sec: i64::try_from(length.as_secs()).unwrap_or(i64::MAX),
-        tv_nsec: i64::from(length.subsec_nanos()),
     }
 }
 
@@ -1427,7 +1403,6 @@ mod tests {
         Joined, LONGEST_DATAGRAM, LONGEST_QUERY, Listed, MULTICAST, MULTICAST_V6, PACE, PORT, Pace,
         Pending, QUERIES_A_SECOND, QUIET, Sockets, Unasked, WINDOW, batches, bound, ended,
         identifier, instances, missing, on_link, out_of, question, received, relisted, sent_on,
-        timespec, waited_out,
     };
 
     /// `text` as a name, which it is.
@@ -1859,7 +1834,7 @@ mod tests {
         use super::{
             ANSWERS_KEPT, Asked, Asking, Browse, Cards, Destination, LONGEST_DATAGRAM, Listed,
             MULTICAST, MULTICAST_V6, Message, PORT, Sockets, Unasked, WINDOW, bound, identifier,
-            on_link, received, relisted, responding, sent_on, timespec, uscan, waited_out,
+            on_link, received, relisted, responding, sent_on, uscan,
         };
 
         /// The groups of the browse of every card.
@@ -2075,31 +2050,6 @@ mod tests {
                     .is_none(),
                 "nothing came, said at once"
             );
-        }
-
-        #[test]
-        fn a_wait_a_signal_interrupts_is_made_again_with_what_is_left() {
-            let until = std::time::Instant::now() + WINDOW;
-            let mut given = Vec::new();
-            let answered = waited_out(until, |left| {
-                given.push(left);
-                if given.len() == 1 {
-                    Err(Errno::INTR)
-                } else {
-                    Ok(given.len())
-                }
-            });
-            assert_eq!(answered, Ok(2));
-            assert!(given[1] <= given[0] && given[0] <= WINDOW, "{given:?}");
-            let refused = waited_out(until, |_| Err::<(), _>(Errno::INVAL));
-            assert_eq!(refused, Err(Errno::INVAL));
-        }
-
-        #[test]
-        fn a_length_is_given_to_poll_whole_and_one_beyond_it_as_long_as_it_holds() {
-            let window = timespec(WINDOW);
-            assert_eq!((window.tv_sec, window.tv_nsec), (1, 500_000_000));
-            assert_eq!(timespec(std::time::Duration::MAX).tv_sec, i64::MAX);
         }
 
         #[test]

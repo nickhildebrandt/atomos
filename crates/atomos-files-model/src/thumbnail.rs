@@ -614,20 +614,14 @@ impl Exchange<'_> {
     /// Whether the channel has something to read, or was closed, before
     /// the deadline.
     fn readable(&self) -> Result<bool, io::Error> {
-        let polled = again(|| {
-            let left = self.deadline.map(|deadline| {
-                let left = deadline.saturating_duration_since(Instant::now());
-                Timespec {
-                    tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                    tv_nsec: i64::from(left.subsec_nanos()),
-                }
-            });
-            poll(
-                &mut [PollFd::new(&*self.channel, PollFlags::IN)],
-                left.as_ref(),
-            )
-        });
-        Ok(polled? > 0)
+        let left = self
+            .deadline
+            .map(|deadline| Timespec::from(deadline.saturating_duration_since(Instant::now())));
+        let polled = poll(
+            &mut [PollFd::new(&*self.channel, PollFlags::IN)],
+            left.as_ref(),
+        )?;
+        Ok(polled > 0)
     }
 
     /// What a helper that closed its channel before its answer was whole is
@@ -638,35 +632,5 @@ impl Exchange<'_> {
         self.helper
             .end()
             .map_or_else(Error::Ending, |status| Error::Ended { status })
-    }
-}
-
-/// `call` made again for as long as a signal interrupts it (`EINTR`): a
-/// wait on the channel that a stop and a continue interrupt is no failure.
-fn again<T>(
-    mut call: impl FnMut() -> Result<T, atomos_syscall_process::Errno>,
-) -> Result<T, io::Error> {
-    loop {
-        match call() {
-            Err(atomos_syscall_process::Errno::INTR) => {}
-            answered => return answered.map_err(io::Error::from),
-        }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use atomos_syscall_process::Errno;
-
-    use super::again;
-
-    #[test]
-    fn a_wait_a_signal_interrupts_is_made_again_and_any_other_answer_is_kept() {
-        let mut answers = vec![Ok(5), Err(Errno::INTR), Err(Errno::INTR)];
-        let answered = again(|| answers.pop().expect("an answer"));
-        assert_eq!(answered.expect("answered"), 5);
-        assert_eq!(answers, Vec::<Result<u8, Errno>>::new());
-        let refused = again(|| Err::<u8, _>(Errno::BADF)).expect_err("refused");
-        assert_eq!(refused.raw_os_error(), Some(9));
     }
 }

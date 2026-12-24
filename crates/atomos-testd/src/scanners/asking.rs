@@ -29,7 +29,6 @@ use atomos_cryptography::digest::Hashing;
 use atomos_error::said;
 use atomos_json::{Map, Value, json};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_varlink::client::{Answer, Client};
 use atomos_varlink::message::Call;
@@ -238,21 +237,17 @@ fn read_page(pipe: OwnedFd, most: Option<usize>, patience: Duration) -> Result<P
                 cut: true,
             });
         }
-        let timeout = Timespec {
-            tv_sec: i64::try_from(patience.as_secs()).unwrap_or(i64::MAX),
-            tv_nsec: i64::from(patience.subsec_nanos()),
-        };
+        let timeout = Timespec::from(patience);
         // Nothing where no byte came within the patience; a failure of the
         // wait or of the read is the page's, said alike.
-        let read = retry_on_intr(|| {
+        let read =
             atomos_syscall::event::poll(&mut [PollFd::new(&file, PollFlags::IN)], Some(&timeout))
-        })
-        .map_err(std::io::Error::from)
-        .and_then(|ready| match ready {
-            0 => Ok(None),
-            _ => file.read(&mut piece[..want]).map(Some),
-        })
-        .map_err(|error| format!("the page: {}", said(&error)))?;
+                .map_err(std::io::Error::from)
+                .and_then(|ready| match ready {
+                    0 => Ok(None),
+                    _ => file.read(&mut piece[..want]).map(Some),
+                })
+                .map_err(|error| format!("the page: {}", said(&error)))?;
         let Some(read) = read else {
             return Err(format!(
                 "the page: no byte came within {} s, after {bytes}",
