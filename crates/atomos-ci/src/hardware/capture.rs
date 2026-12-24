@@ -350,6 +350,7 @@ fn captured(capture: &Capture, output: &Output) -> Result<Row, Fault> {
     let mut row = asked_of(
         &capture.remote,
         &capture.program,
+        PROGRAM,
         &["capture", capture.topic],
         &label,
         &capture.numbers,
