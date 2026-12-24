@@ -98,8 +98,9 @@
 //!   written again by the command `ci/generated.tsv` names for it
 //!   ([`crate::generate`]);
 //! - `cargo xtask manual ...`, `desktop ...`, `site ...`, `oracles ...`,
-//!   `wayland ...`, `pdf-lab ...` and `compliance ...` -- handed to
-//!   `atomos-manual-build`, which links the product the driver does not.
+//!   `wayland ...`, `pdf-lab ...`, `compliance ...` and `rust ...` --
+//!   handed to `atomos-manual-build`, which links the product the driver
+//!   does not.
 
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
@@ -207,9 +208,8 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "restructure" => crate::restructure::main(rest),
         "parts" => crate::partition::main(rest),
         "binding" => crate::binding::task(rest),
-        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance" => {
-            manual(&arguments)
-        }
+        "manual" | "desktop" | "site" | "oracles" | "wayland" | "pdf-lab" | "compliance"
+        | "rust" => manual(&arguments),
         "help" | "--help" | "-h" => {
             atomos_output::answer(&usage());
             ExitCode::SUCCESS
@@ -333,10 +333,12 @@ const TASKS: &str = "usage: cargo xtask <task>\n\n\
     \x20                    what cargo resolves, the features each build root turns on,\n\
     \x20                    written down for the cache epochs, or held to the file\n\
     \x20 manual ..., desktop ..., site ..., oracles ..., wayland ..., pdf-lab ...,\n\
-    \x20 compliance ...\n\
+    \x20 compliance ..., rust ...\n\
     \x20                    the manual, the desktop's tree, the website, the oracles'\n\
-    \x20                    packages, the Wayland protocols' code, the PDF corpus and\n\
-    \x20                    the Grundschutz++ catalogue's pin (atomos-manual-build)\n\
+    \x20                    packages, the Wayland protocols' code, the PDF corpus,\n\
+    \x20                    the Grundschutz++ catalogue's pin and a release of\n\
+    \x20                    Rust's verified by its signed manifest\n\
+    \x20                    (atomos-manual-build)\n\
     \x20 generate [--check] [<name>...]\n\
     \x20                    every file ci/generated.tsv names written again by its command,\n\
     \x20                    or the generators named alone; --check writes nothing and fails\n\
@@ -1746,6 +1748,13 @@ pub struct Within {
     pub strict: bool,
     /// The run's directory (`ATOMOS_CI_RUN`).
     pub run: PathBuf,
+    /// The directory the machine's history is kept in
+    /// (`ATOMOS_CI_HISTORY`), which a run under a candidate of Rust keeps
+    /// its own beside ([`crate::candidate`]).
+    pub history: PathBuf,
+    /// The driver's own program the run is a run of (`ATOMOS_CI_DRIVER`),
+    /// which a run under a candidate of Rust runs again.
+    pub driver: PathBuf,
     /// The base the run was given to compare with, where it was given one
     /// ([`crate::repository::BASE`]): the caller's, which every job
     /// inherits; none for the repository's own ([`crate::repository::base`]).
@@ -1771,6 +1780,8 @@ impl Within {
                 .map_err(|_| Error::Unrun("ATOMOS_CI_TIER"))?,
             strict: set("ATOMOS_CI_STRICT")? == "1",
             run: PathBuf::from(set("ATOMOS_CI_RUN")?),
+            history: PathBuf::from(set("ATOMOS_CI_HISTORY")?),
+            driver: PathBuf::from(set("ATOMOS_CI_DRIVER")?),
             base: variable(crate::repository::BASE).map(|base| base.to_string_lossy().into_owned()),
         })
     }
@@ -1823,9 +1834,16 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
     match work {
         Work::Rules(set) => crate::rules::run(root, log, *set, within.tier, within.strict, base),
         Work::Style => crate::style::run(root, log, unset()),
+        // Its builds below the candidate's home in a run under one, below
+        // the checkout's root otherwise.
         Work::Replay => crate::replay::run(
             &crate::replay::Setting {
                 root: root.to_owned(),
+                build: crate::candidate::builds(
+                    root,
+                    std::env::var_os(crate::candidate::BUILD_BASE).as_deref(),
+                )
+                .join(crate::replay::BUILD),
                 environment: Vec::new(),
                 jobserver: None,
                 stop: unset(),
@@ -1854,6 +1872,7 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::PasswordLists => crate::password_lists::run(
             &crate::replay::Setting {
                 root: root.to_owned(),
+                build: root.join(crate::replay::BUILD),
                 environment: Vec::new(),
                 jobserver: None,
                 stop: unset(),
@@ -1866,6 +1885,12 @@ fn uncounted(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within
         Work::Flakes => crate::flakes::run(root, log, within),
         // The absolute budgets, on the machine the stage waits to be quiet.
         Work::Budgets => crate::budgets::run(root, log),
+        // The candidate the snapshot found as the run finds it records, and
+        // the tier run under it by this program.
+        Work::Candidate => crate::candidate::run(
+            &crate::candidate::Setting::of_run(root.to_owned(), &snapshots(), within, unset()),
+            log,
+        ),
         other => Outcome::Failed(format!("{other:?} is no job of the driver's own")),
     }
 }
@@ -1947,8 +1972,12 @@ fn refreshed(
 ) -> Result<(), snapshot::Error> {
     for kind in snapshot::Kind::ALL {
         if plan.jobs.iter().any(|job| job.stage == kind.judged_by()) {
+            // Given the checkout, whose adopted crates and pinned release
+            // the advisories' refresh records, and Rust's servers, whose
+            // manifests the checkout's verifier believes.
             let given = snapshot::adopted::Given::Checkout(root.to_path_buf());
-            let said = snapshot::refresh(kind, places.of(kind).as_deref(), &given)?;
+            let sources = snapshot::toolchain::Sources::rust(snapshot::toolchain::checkout(root));
+            let said = snapshot::refresh(kind, places.of(kind).as_deref(), &given, &sources)?;
             for line in &said {
                 output.note(line);
             }
