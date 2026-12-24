@@ -35,7 +35,7 @@
 use atomos_conformance::{RULES, Tree, check};
 
 /// The files the input is: each one the rules read.
-const PATHS: [&str; 37] = [
+const PATHS: [&str; 38] = [
     "crates/atomos-ci/src/fuzzed.rs",
     "crates/atomos-ci/tests/fuzzed.rs",
     "crates/atomos-ci/Cargo.toml",
@@ -55,6 +55,7 @@ const PATHS: [&str; 37] = [
     "docs/test-kinds.md",
     "ci/macros.tsv",
     "ci/long-files.tsv",
+    "ci/temporary-code.tsv",
     "ci/own-binaries.tsv",
     "ci/foreign-words.tsv",
     "ci/parser-names.tsv",
