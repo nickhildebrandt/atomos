@@ -21,6 +21,7 @@ use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
+use super::console_lines::asked_as_said;
 use super::desktop::{as_ada, console_end};
 use super::desktop_shell::{READ, property, said_in_the_journal_of};
 use super::login::logged_in;
@@ -354,51 +355,59 @@ pub(crate) fn a_session_that_cannot_start_gives_the_screen_to_the_consoles(
     )
     .trim()
     .to_owned();
+    // Its compositor killed, and killed again as the service manager says
+    // it started the session anew, until it says it failed to start it.
     let until = Instant::now() + Timeout::Boot.duration();
-    let said = loop {
-        let (_, said) = logged_in(
-            port,
-            key,
-            &format!(
-                "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
-                 [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
-            ),
-        );
-        if said.contains("ActiveState=failed") {
-            break said;
-        }
-        assert!(
-            Instant::now() < until,
-            "the session never failed for good:\n{said}\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-    };
-    // The consoles' unit runs once the session's has failed: read until it
-    // ran anew, within the bound.
+    let mut said = String::new();
+    let failed = asked_as_said(
+        machine,
+        until,
+        || {
+            said = logged_in(
+                port,
+                key,
+                &format!(
+                    "pid=$(systemctl show -p MainPID --value atomos-desktop.service); \
+                     [ \"$pid\" -gt 0 ] && kill -KILL \"$pid\"; {AFTER_THE_FAILURE}"
+                ),
+            )
+            .1;
+            said.contains("ActiveState=failed").then_some(())
+        },
+        |line| {
+            line.contains("]: Started atomos-desktop.service")
+                || line.contains("]: Failed to start atomos-desktop.service")
+        },
+    );
+    assert!(
+        failed.is_some(),
+        "the session never failed for good:\n{said}\n{}",
+        tail(&plain(&machine.said()))
+    );
+    // The consoles' unit runs once the session's has failed: read again as
+    // the service manager says something of it, until it ran anew, within
+    // the bound.
     let ran = |said: &str| {
         said.lines().any(|line| {
             line.strip_prefix("consoles ExecMainExitTimestampMonotonic=")
                 .is_some_and(|at| at.trim() != "0" && at.trim() != before)
         })
     };
-    let mut said = said;
-    while !ran(&said) {
+    if !ran(&said) {
+        let consoles = asked_as_said(
+            machine,
+            until,
+            || {
+                said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
+                ran(&said).then_some(())
+            },
+            |line| line.contains(" atomos-consoles.service"),
+        );
         assert!(
-            Instant::now() < until,
+            consoles.is_some(),
             "the consoles' unit never ran:\n{said}\n{}",
             tail(&plain(&machine.said()))
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session's state asked over ssh every 300 ms; the event it should wait on instead: the user manager's line of the failure, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(300));
-        said = as_ada(port, key, AFTER_THE_FAILURE, "the state after the failure");
     }
     println!("after the session failed for good:\n{said}");
     for line in [
