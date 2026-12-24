@@ -913,13 +913,44 @@ impl<'r> Frame<'r> {
         alpha: f32,
         damage: &[Rect],
     ) {
+        self.textured(texture, source, destination, alpha, false, damage);
+    }
+
+    /// `source` of `texture` drawn at `destination` as [`Frame::draw`]
+    /// draws it at full alpha, but as opaque: each texel's alpha taken as
+    /// one, so that it replaces what is there rather than blending over
+    /// it. What a client says is opaque of a surface whose format has
+    /// alpha is drawn so, as Mutter's `MetaShapedTexture` draws the opaque
+    /// region with blending off and wlroots with `BLEND_MODE_NONE`: what
+    /// lies beneath was not drawn.
+    pub fn draw_opaque(
+        &mut self,
+        texture: &Texture,
+        source: Rect,
+        destination: Rect,
+        damage: &[Rect],
+    ) {
+        self.textured(texture, source, destination, 1.0, true, damage);
+    }
+
+    /// `source` of `texture` drawn at `destination` with `alpha`, its
+    /// texels' alpha taken as one where `opaque` or its format has none.
+    fn textured(
+        &mut self,
+        texture: &Texture,
+        source: Rect,
+        destination: Rect,
+        alpha: f32,
+        opaque: bool,
+        damage: &[Rect],
+    ) {
         if !self.ready(Some(&texture.context), "texture") {
             return;
         }
         let renderer = &*self.renderer;
         // What the driver samples needs no swizzle: an imported buffer's
         // channels are its format's, and an unused alpha reads as one.
-        let (program, blue_first, opaque, y_inverted) = match texture.sampling {
+        let (program, blue_first, format_opaque, y_inverted) = match texture.sampling {
             Sampling::Upload(format) => (
                 &renderer.textured,
                 format.is_blue_first(),
@@ -941,7 +972,7 @@ impl<'r> Frame<'r> {
         raw::uniform_quadruple(program.source, sampled(source, texture.size, y_inverted));
         raw::uniform_float(program.alpha, alpha);
         raw::uniform_float(program.blue_first, switch(blue_first));
-        raw::uniform_float(program.opaque, switch(opaque));
+        raw::uniform_float(program.opaque, switch(opaque || format_opaque));
         raw::bind_texture(texture.sampling.target(), texture.name);
         self.quads(damage);
     }

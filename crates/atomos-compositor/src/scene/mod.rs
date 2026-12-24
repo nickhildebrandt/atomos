@@ -34,10 +34,24 @@
 //! unknown age, is drawn whole. A frame that changed nothing is not drawn
 //! at all (rules R22.29), and its buffer is not swapped.
 //!
+//! What is opaque is what Mutter's `MetaShapedTexture` takes for opaque: a
+//! colour of full alpha, a texture of a format without alpha whole, and of
+//! any other texture its surface's opaque region (`wl_surface.set_opaque_region`,
+//! [`Opaque`]), held to the surface and mapped onto the output inwards --
+//! each element drawn at full opacity. A texture's own update reaches the
+//! output only where nothing opaque above it hides it in this frame, as
+//! Mutter's surface actor queues only its unobscured damage: a window
+//! covered whole that draws changes no pixel, and so draws no frame
+//! (R22.29). That holds for the update alone: an element above that moved,
+//! came, went, faded or was raised changes where it is on its own.
+//!
 //! Within the damage, each element is drawn only where nothing opaque above
-//! it hides it -- an opaque texture or colour of full alpha -- and the
-//! background is cleared only where no opaque element lies, so that a
-//! window covering the output costs one quad, not one per window beneath.
+//! it hides it, and the background is cleared only where no opaque element
+//! lies, so that a window covering the output costs one quad, not one per
+//! window beneath. What of each element a person can see at all -- shown
+//! on the output and not hidden by what is above -- is the same reckoning
+//! over the whole output ([`Exposure`]): what the desktop answers frame
+//! callbacks and suspends windows by.
 //!
 //! Its buffers are kept from frame to frame: once warm, finding the damage
 //! and what to draw allocates nothing.
@@ -68,8 +82,35 @@ pub enum Content<'a> {
     Fill(Colour),
 }
 
+/// The part of a texture that hides what lies beneath it, whatever its
+/// format: its surface's opaque region, in the surface's own logical
+/// pixels, and the size of the surface they are of -- what the element's
+/// destination shows, scaled to it. A client says it as a hint
+/// (`wl_surface.set_opaque_region`), and what it claims opaque is drawn
+/// unblended ([`Frame::draw_opaque`]), as Mutter's `MetaShapedTexture`
+/// and wlroots draw it: nothing of what it hides shows through a pixel it
+/// draws translucent.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct Opaque<'a> {
+    /// The rectangles, none overlapping another.
+    pub region: &'a [Rect],
+    /// The size of the surface they are of.
+    pub size: Size,
+}
+
+impl Opaque<'_> {
+    /// Nothing opaque beyond what the format says.
+    pub const NONE: Opaque<'static> = Opaque {
+        region: &[],
+        size: Size {
+            width: 0,
+            height: 0,
+        },
+    };
+}
+
 /// One thing a frame draws: what, where on the output, the part of the
-/// output it may show on, and its opacity.
+/// output it may show on, its opacity, and what of it is opaque.
 #[derive(Debug, Clone, Copy)]
 pub struct Element<'a> {
     /// What it shows.
@@ -80,6 +121,9 @@ pub struct Element<'a> {
     pub clip: Rect,
     /// Its opacity, from 0 to 1.
     pub alpha: f32,
+    /// What of a texture of a format with alpha hides what lies beneath:
+    /// its surface's opaque region. A fill's colour says it of a fill.
+    pub opaque: Opaque<'a>,
 }
 
 impl Element<'_> {
@@ -88,13 +132,48 @@ impl Element<'_> {
         intersection(self.destination, self.clip).and_then(|shown| intersection(shown, output))
     }
 
-    /// Whether every pixel it draws hides what is beneath.
-    fn is_opaque(&self) -> bool {
-        let content = match self.content {
-            Content::Texture { texture, .. } => texture.format().is_some_and(Format::is_opaque),
-            Content::Fill(colour) => colour.alpha >= 1.0,
+    /// Adds to `hidden` what of `output` it hides: where it is shown, of a
+    /// fill of full alpha or a texture whose format has none, all of it;
+    /// of any other texture its opaque region mapped onto the output; of
+    /// an element drawn translucent, nothing.
+    fn hide(&self, output: Rect, hidden: &mut Region) {
+        if self.alpha < 1.0 {
+            return;
+        }
+        let Some(shown) = self.shown(output) else {
+            return;
         };
-        content && self.alpha >= 1.0
+        match self.content {
+            Content::Fill(colour) => {
+                if colour.alpha >= 1.0 {
+                    hidden.add_exact(shown);
+                }
+            }
+            Content::Texture { texture, .. } if texture.format().is_some_and(Format::is_opaque) => {
+                hidden.add_exact(shown);
+            }
+            Content::Texture { source, .. } => {
+                for part in self.said_opaque(source) {
+                    if let Some(part) = intersection(part, shown) {
+                        hidden.add_exact(part);
+                    }
+                }
+            }
+        }
+    }
+
+    /// What its surface's opaque region says, mapped inwards onto the
+    /// output: what it hides, and what is drawn as opaque. Scaled as the
+    /// texture's `source` is, as `mapped` reckons it: a surface of a
+    /// scale's buffer on an output of that scale is not, though its
+    /// logical pixels are.
+    fn said_opaque(&self, source: Rect) -> impl Iterator<Item = Rect> + '_ {
+        let scaled =
+            source.width != self.destination.width || source.height != self.destination.height;
+        self.opaque
+            .region
+            .iter()
+            .filter_map(move |rect| inward(*rect, self.opaque.size, self.destination, scaled))
     }
 
     /// Its identity from frame to frame.
@@ -219,6 +298,9 @@ pub struct Scene {
     before: Vec<usize>,
     in_order: Vec<bool>,
     changes: Region,
+    /// Each texture's update this frame, on the output, by the index of its
+    /// element: what is cut by what lies above it before it is a change.
+    updates: Vec<(usize, Rect)>,
     history: [Region; KEPT_FRAMES],
     newest: usize,
     kept: usize,
@@ -270,6 +352,7 @@ impl Scene {
         self.current
             .extend(elements.iter().map(|element| Recorded::of(element, output)));
         self.compare(elements);
+        self.cut_updates(elements, output);
         self.changes.clip(output);
         std::mem::swap(&mut self.previous, &mut self.current);
         if self.whole {
@@ -302,10 +385,11 @@ impl Scene {
     }
 
     /// The frame's changes against the last frame's elements, in
-    /// `changes`; `self.current` holds this frame's, `self.previous` the
-    /// last's.
+    /// `changes`, and the textures' updates, in `updates`; `self.current`
+    /// holds this frame's, `self.previous` the last's.
     fn compare(&mut self, elements: &[Element<'_>]) {
         self.changes.clear();
+        self.updates.clear();
         self.matches.clear();
         self.taken.clear();
         self.taken.resize(self.previous.len(), false);
@@ -345,11 +429,11 @@ impl Scene {
                                 mapped(changed, texture.size(), now.source, now.destination)
                                     .and_then(|mapped| intersection(mapped, shown))
                             {
-                                self.changes.add(on_output);
+                                self.updates.push((index, on_output));
                             }
                         }
                     }
-                    None => self.changes.add(shown),
+                    None => self.updates.push((index, shown)),
                 }
             }
         }
@@ -359,6 +443,31 @@ impl Scene {
             }
         }
         self.restacked();
+    }
+
+    /// The textures' updates added to the changes where nothing opaque
+    /// above their elements hides them in this frame, from the top down.
+    fn cut_updates(&mut self, elements: &[Element<'_>], output: Rect) {
+        if self.updates.is_empty() {
+            return;
+        }
+        self.hidden.clear();
+        let mut updates = self.updates.len();
+        for (index, element) in elements.iter().enumerate().rev() {
+            while updates > 0 && self.updates[updates - 1].0 == index {
+                updates -= 1;
+                self.pieces.clear();
+                self.hidden
+                    .subtracted_from(self.updates[updates].1, &mut self.pieces);
+                for piece in &self.pieces {
+                    self.changes.add(*piece);
+                }
+            }
+            if updates == 0 {
+                return;
+            }
+            element.hide(output, &mut self.hidden);
+        }
     }
 
     /// The elements that kept their place but not their order add where
@@ -430,9 +539,7 @@ impl Scene {
                     .map(|piece| area(*piece))
                     .sum::<u64>();
             }
-            if element.is_opaque() {
-                self.hidden.add_exact(shown);
-            }
+            element.hide(output, &mut self.hidden);
         }
         for damaged in self.damage.rectangles() {
             self.hidden.subtracted_from(*damaged, &mut self.background);
@@ -461,9 +568,37 @@ impl Scene {
 }
 
 impl Element<'_> {
-    /// Draws the element on `frame` inside `pieces`.
+    /// Draws the element on `frame` inside `pieces`: of a texture of full
+    /// alpha whose format has alpha, what its surface says is opaque drawn
+    /// as opaque ([`Frame::draw_opaque`]) -- what it hides was not drawn
+    /// beneath it -- and the rest blended.
     fn draw(&self, frame: &mut Frame<'_>, pieces: &[Rect]) {
         match self.content {
+            Content::Texture { texture, source }
+                if self.alpha >= 1.0
+                    && !self.opaque.region.is_empty()
+                    && !texture.format().is_some_and(Format::is_opaque) =>
+            {
+                // The opaque region's rectangles never overlap, nor do
+                // they once mapped inwards: each fits the region whole.
+                let mut solid = Region::new();
+                for part in self.said_opaque(source) {
+                    solid.add_exact(part);
+                }
+                let mut blended = Vec::new();
+                let mut unblended = Vec::new();
+                for piece in pieces {
+                    solid.subtracted_from(*piece, &mut blended);
+                    unblended.extend(
+                        solid
+                            .rectangles()
+                            .iter()
+                            .filter_map(|part| intersection(*part, *piece)),
+                    );
+                }
+                frame.draw(texture, source, self.destination, self.alpha, &blended);
+                frame.draw_opaque(texture, source, self.destination, &unblended);
+            }
             Content::Texture { texture, source } => {
                 frame.draw(texture, source, self.destination, self.alpha, pieces);
             }
@@ -494,6 +629,75 @@ pub fn draw_whole(elements: &[Element<'_>], frame: &mut Frame<'_>, size: Size, b
             element.draw(frame, &[shown]);
         }
     }
+}
+
+/// What of a frame's elements a person can see: for each element, whether
+/// any of it is shown on the output and not hidden by what is opaque above
+/// it -- what Mutter's culling leaves of a surface actor, its unobscured
+/// region, empty or not. Its buffers are kept from frame to frame.
+#[derive(Debug, Default)]
+pub struct Exposure {
+    hidden: Region,
+    pieces: Vec<Rect>,
+    exposed: Vec<bool>,
+}
+
+impl Exposure {
+    /// For each of `elements`, bottom to top, on an output of `size`,
+    /// whether a person can see any of it: one drawn wholly transparent
+    /// shows nothing.
+    pub fn of(&mut self, elements: &[Element<'_>], size: Size) -> &[bool] {
+        let output = Rect::of(size);
+        self.hidden.clear();
+        self.exposed.clear();
+        self.exposed.resize(elements.len(), false);
+        for (index, element) in elements.iter().enumerate().rev() {
+            let Some(shown) = element.shown(output) else {
+                continue;
+            };
+            self.pieces.clear();
+            self.hidden.subtracted_from(shown, &mut self.pieces);
+            self.exposed[index] = element.alpha > 0.0 && !self.pieces.is_empty();
+            element.hide(output, &mut self.hidden);
+        }
+        &self.exposed
+    }
+}
+
+/// `rect`, of a surface of `size` in its logical pixels, on the output
+/// where the surface is drawn at `destination`: the output pixels it covers
+/// whole, its edges rounded inwards, and where its texture is `scaled` one
+/// pixel less on each side, since a scaled texture's filter blends in the
+/// texels beyond the rectangle's edge. `None` where that is no pixel.
+fn inward(rect: Rect, size: Size, destination: Rect, scaled: bool) -> Option<Rect> {
+    let rect = intersection(rect, Rect::of(size))?;
+    let margin = i128::from(scaled);
+    // In i128, so that no surface's or output's coordinates overflow; a
+    // surface of no pixels has no rectangle, so neither length is nought.
+    let along = |offset: i32, length: u32, to: i32, from: u32, onto: u32| {
+        let (from, onto) = (i128::from(from), i128::from(onto));
+        let start = i128::from(offset);
+        let end = start + i128::from(length);
+        let first = i128::from(to) + (start * onto + from - 1).div_euclid(from) + margin;
+        let last = i128::from(to) + (end * onto).div_euclid(from) - margin;
+        (narrowed(first), narrowed(last))
+    };
+    let (left, right) = along(
+        rect.x,
+        rect.width,
+        destination.x,
+        size.width,
+        destination.width,
+    );
+    let (top, bottom) = along(
+        rect.y,
+        rect.height,
+        destination.y,
+        size.height,
+        destination.height,
+    );
+    let mapped = region::of_edges(left, top, right, bottom);
+    (!region::is_empty(mapped)).then_some(mapped)
 }
 
 /// The last frame's first element of `key` not taken yet, taken: its
@@ -578,7 +782,10 @@ mod tests {
     use atomos_graphics::{Colour, Display, Format, Offscreen, Rect, Renderer, Size, Texture};
     use proptest::prelude::{prop_assert_eq, proptest};
 
-    use super::{Content, Element, KEPT_FRAMES, Painted, Scene, draw_whole, mapped};
+    use super::region::Region;
+    use super::{
+        Content, Element, Exposure, KEPT_FRAMES, Opaque, Painted, Scene, draw_whole, inward, mapped,
+    };
 
     const OUTPUT: Size = Size {
         width: 64,
@@ -628,6 +835,7 @@ mod tests {
             destination,
             clip: Rect::of(OUTPUT),
             alpha: 1.0,
+            opaque: Opaque::NONE,
         }
     }
 
@@ -840,6 +1048,271 @@ mod tests {
         );
     }
 
+    /// `texture` at `destination`, saying `region` of it opaque, its surface
+    /// as large as its texture.
+    fn saying<'a>(texture: &'a Texture, destination: Rect, region: &'a [Rect]) -> Element<'a> {
+        Element {
+            opaque: Opaque {
+                region,
+                size: texture.size(),
+            },
+            ..placed(texture, destination)
+        }
+    }
+
+    #[test]
+    fn what_an_opaque_region_says_hides_as_an_opaque_format_does() {
+        let mut renderer = renderer();
+        let below = texture(&mut renderer, Format::Xrgb8888, OUTPUT, 1);
+        // Of a format with alpha, as GTK's windows are, around a body it
+        // says is opaque: its shadow, ten pixels wide.
+        let covering = texture(&mut renderer, Format::Argb8888, OUTPUT, 2);
+        let body = [rect(10, 10, 44, 28)];
+        let elements = [
+            placed(&below, Rect::of(OUTPUT)),
+            saying(&covering, Rect::of(OUTPUT), &body),
+        ];
+        let mut scene = Scene::new(OUTPUT);
+        assert!(scene.prepare(&elements, 0));
+        // The covering window whole, and of the one beneath only what the
+        // body leaves: no background, which the window beneath hides.
+        assert_eq!(
+            scene.painted(),
+            Painted {
+                damaged: 64 * 48,
+                drawn: 64 * 48 + (64 * 48 - 44 * 28),
+                elements: 2,
+            }
+        );
+        // Faded, it hides nothing, whatever it says.
+        let mut faded = elements;
+        faded[1].alpha = 0.5;
+        assert!(scene.prepare(&faded, 1));
+        assert_eq!(scene.painted().drawn, 64 * 48 * 2);
+    }
+
+    #[test]
+    fn what_a_window_says_is_opaque_is_drawn_as_opaque_though_its_pixels_are_not() {
+        // A client's word is taken as Mutter and wlroots take it: what it
+        // hides is not drawn, and the body it says is opaque is drawn
+        // unblended -- in part, by the scene, as drawn whole.
+        let mut renderer = renderer();
+        let below = texture(&mut renderer, Format::Xrgb8888, OUTPUT, 200);
+        let lying = texture(&mut renderer, Format::Argb8888, OUTPUT, 100);
+        let body = [rect(10, 10, 44, 28)];
+        let elements = [
+            placed(&below, Rect::of(OUTPUT)),
+            saying(&lying, Rect::of(OUTPUT), &body),
+        ];
+        let mut scene = Scene::new(OUTPUT);
+        assert!(scene.prepare(&elements, 0));
+        let mut target = renderer.offscreen(OUTPUT).expect("an output");
+        let mut frame = renderer.frame(&mut target).expect("a frame");
+        scene.paint(&elements, &mut frame, GREY);
+        frame.finish().expect("the frame");
+        let drawn = renderer
+            .read(&target, Rect::of(OUTPUT))
+            .expect("the pixels");
+        assert!(drawn == drawn_whole(&mut renderer, &elements));
+        let at = |x: usize, y: usize| {
+            let index = (y * 64 + x) * 4;
+            drawn[index..index + 4].to_vec()
+        };
+        // Inside the body its own pixels at full alpha, nothing beneath.
+        assert_eq!(at(20, 20), [100, 100, 100, 255]);
+        // In its shadow, blended over the window beneath: 100 and 200 times
+        // what its alpha leaves, 155 of 255.
+        let shadow = at(2, 2);
+        assert!(
+            (221..=222).contains(&shadow[0]) && shadow[3] == 255,
+            "{shadow:?}"
+        );
+    }
+
+    #[test]
+    fn what_lies_off_the_output_or_outside_its_surface_hides_nothing() {
+        let mut renderer = renderer();
+        let covering = texture(&mut renderer, Format::Argb8888, OUTPUT, 2);
+        let output = Rect::of(OUTPUT);
+        let mut hidden = Region::default();
+        // Opaque throughout, as it says, but beside the output.
+        let whole = [output];
+        saying(&covering, rect(100, 100, 64, 48), &whole).hide(output, &mut hidden);
+        // On the output, saying a rectangle beyond its own pixels opaque.
+        let beyond = [rect(70, 50, 10, 10)];
+        saying(&covering, output, &beyond).hide(output, &mut hidden);
+        // Half on the output, saying a part of it opaque that is off it.
+        let off = [rect(40, 0, 20, 20)];
+        saying(&covering, rect(40, 0, 64, 48), &off).hide(output, &mut hidden);
+        assert!(hidden.is_empty(), "{:?}", hidden.rectangles());
+        // Its body said, that is hidden.
+        let body = [rect(10, 10, 44, 28)];
+        saying(&covering, output, &body).hide(output, &mut hidden);
+        assert_eq!(hidden.rectangles(), body);
+    }
+
+    /// `beneath` at (10, 10), and over it `covering`, as large as the
+    /// output, saying `region` of it opaque.
+    fn covered<'a>(
+        beneath: &'a Texture,
+        covering: &'a Texture,
+        region: &'a [Rect],
+    ) -> [Element<'a>; 2] {
+        [
+            placed(beneath, rect(10, 10, 20, 20)),
+            saying(covering, Rect::of(OUTPUT), region),
+        ]
+    }
+
+    #[test]
+    fn a_window_covered_whole_that_draws_draws_no_frame() {
+        // The damage bench of a covered window: the one beneath updates a
+        // pixel, then all of it; a window opaque throughout that says so
+        // over it leaves no pixel changed, and the frame is neither drawn
+        // nor flipped. Where it is uncovered, its update shows there alone.
+        let mut renderer = renderer();
+        let size = Size {
+            width: 20,
+            height: 20,
+        };
+        let beneath = texture(&mut renderer, Format::Argb8888, size, 200);
+        let covering = renderer
+            .upload(Format::Argb8888, OUTPUT, 64 * 4, &pixels(64 * 48, 9, true))
+            .expect("the texture");
+        let whole = [Rect::of(OUTPUT)];
+        let mut scene = Scene::new(OUTPUT);
+        assert!(scene.prepare(&covered(&beneath, &covering, &whole), 0));
+        renderer
+            .update(&beneath, rect(3, 4, 1, 1), 80, &[1; 80])
+            .expect("one pixel");
+        assert!(!scene.prepare(&covered(&beneath, &covering, &whole), 1));
+        assert!(scene.damage().is_empty());
+        renderer
+            .update(&beneath, Rect::of(size), 80, &[1; 1600])
+            .expect("every pixel");
+        assert!(!scene.prepare(&covered(&beneath, &covering, &whole), 1));
+        // A hole in what it says: no pixel changes by that alone, the
+        // window being opaque throughout. The update after it shows
+        // through the hole alone.
+        let holed = [
+            rect(0, 0, 64, 15),
+            rect(0, 15, 15, 33),
+            rect(17, 15, 47, 33),
+        ];
+        assert!(!scene.prepare(&covered(&beneath, &covering, &holed), 1));
+        renderer
+            .update(&beneath, Rect::of(size), 80, &[2; 1600])
+            .expect("every pixel");
+        assert!(scene.prepare(&covered(&beneath, &covering, &holed), 1));
+        assert_eq!(damage(&scene), [rect(15, 15, 2, 15)]);
+    }
+
+    #[test]
+    fn an_opaque_region_is_held_to_its_surface_and_mapped_inwards() {
+        let size = Size {
+            width: 10,
+            height: 10,
+        };
+        // Unscaled: where it is, held to the surface.
+        assert_eq!(
+            inward(rect(2, 3, 4, 5), size, rect(100, 100, 10, 10), false),
+            Some(rect(102, 103, 4, 5))
+        );
+        // The same, its texture scaled -- a buffer of another scale than
+        // the surface's drawn at the surface's size: a pixel less on each
+        // side.
+        assert_eq!(
+            inward(rect(2, 3, 4, 5), size, rect(100, 100, 10, 10), true),
+            Some(rect(103, 104, 2, 3))
+        );
+        assert_eq!(
+            inward(rect(-5, -5, 100, 100), size, rect(0, 0, 10, 10), false),
+            Some(rect(0, 0, 10, 10))
+        );
+        assert_eq!(
+            inward(rect(20, 20, 4, 4), size, rect(0, 0, 10, 10), false),
+            None
+        );
+        // Halved, its edges rounded inwards and a pixel less on each side,
+        // where the filter blends in what lies beyond it.
+        assert_eq!(
+            inward(rect(1, 1, 8, 8), size, rect(0, 0, 5, 5), true),
+            Some(rect(2, 2, 1, 1))
+        );
+        // Doubled, and too small to cover a pixel once scaled.
+        assert_eq!(
+            inward(rect(2, 2, 4, 4), size, rect(0, 0, 20, 20), true),
+            Some(rect(5, 5, 6, 6))
+        );
+        assert_eq!(
+            inward(rect(1, 1, 1, 1), size, rect(0, 0, 15, 15), true),
+            None
+        );
+        // A surface of no pixels, or drawn into none, says nothing.
+        assert_eq!(
+            inward(rect(0, 0, 1, 1), Size::default(), rect(0, 0, 10, 10), false),
+            None
+        );
+        assert_eq!(
+            inward(rect(0, 0, 10, 10), size, rect(0, 0, 0, 0), true),
+            None
+        );
+    }
+
+    #[test]
+    fn an_element_is_exposed_where_nothing_opaque_above_hides_all_of_it() {
+        let mut renderer = renderer();
+        let small = Size {
+            width: 8,
+            height: 8,
+        };
+        let window = texture(&mut renderer, Format::Argb8888, small, 7);
+        let covering = texture(&mut renderer, Format::Xrgb8888, OUTPUT, 3);
+        let saying_all = texture(&mut renderer, Format::Argb8888, OUTPUT, 3);
+        let all = [Rect::of(OUTPUT)];
+        let mut exposure = Exposure::default();
+        let on = placed(&window, rect(4, 4, 8, 8));
+        // Alone, it shows; off the output, or wholly transparent, it does
+        // not.
+        assert_eq!(exposure.of(&[on], OUTPUT), [true]);
+        let mut transparent = on;
+        transparent.alpha = 0.0;
+        assert_eq!(exposure.of(&[transparent], OUTPUT), [false]);
+        assert_eq!(
+            exposure.of(&[placed(&window, rect(64, 0, 8, 8))], OUTPUT),
+            [false]
+        );
+        // Under an opaque format, or a region that says all of it, it is
+        // hidden; under a part, or a faded window, it shows.
+        assert_eq!(
+            exposure.of(&[on, placed(&covering, Rect::of(OUTPUT))], OUTPUT),
+            [false, true]
+        );
+        assert_eq!(
+            exposure.of(&[on, saying(&saying_all, Rect::of(OUTPUT), &all)], OUTPUT),
+            [false, true]
+        );
+        let part = [rect(0, 0, 10, 48)];
+        assert_eq!(
+            exposure.of(&[on, saying(&saying_all, Rect::of(OUTPUT), &part)], OUTPUT),
+            [true, true]
+        );
+        let mut faded = placed(&covering, Rect::of(OUTPUT));
+        faded.alpha = 0.5;
+        assert_eq!(exposure.of(&[on, faded], OUTPUT), [true, true]);
+        // A colour of full alpha hides as an opaque texture does; one
+        // translucent does not.
+        let fill = |alpha: f32| Element {
+            content: Content::Fill(Colour { alpha, ..GREY }),
+            destination: Rect::of(OUTPUT),
+            clip: Rect::of(OUTPUT),
+            alpha: 1.0,
+            opaque: Opaque::NONE,
+        };
+        assert_eq!(exposure.of(&[on, fill(1.0)], OUTPUT), [false, true]);
+        assert_eq!(exposure.of(&[on, fill(0.5)], OUTPUT), [true, true]);
+    }
+
     #[test]
     fn a_translucent_fill_is_drawn_over_what_lies_beneath_by_its_alpha() {
         let mut renderer = renderer();
@@ -855,6 +1328,7 @@ mod tests {
             destination: rect(0, 0, 4, 4),
             clip: Rect::of(OUTPUT),
             alpha: 0.5,
+            opaque: Opaque::NONE,
         }];
         let mut scene = Scene::new(OUTPUT);
         assert!(scene.prepare(&elements, 0));
@@ -891,6 +1365,7 @@ mod tests {
             destination: rect(10, 10, 2, 4),
             clip: Rect::of(OUTPUT),
             alpha: 1.0,
+            opaque: Opaque::NONE,
         }];
         let mut scene = Scene::new(OUTPUT);
         assert!(scene.prepare(&elements, 0));
@@ -929,6 +1404,7 @@ mod tests {
                     },
                     clip: Rect::of(size),
                     alpha: 1.0,
+                    opaque: Opaque::NONE,
                 })
                 .collect();
             let mut scene = Scene::new(size);
@@ -957,6 +1433,7 @@ mod tests {
             destination,
             clip: Rect::of(OUTPUT),
             alpha: 1.0,
+            opaque: Opaque::NONE,
         };
         let shown = fill(rect(4, 4, 8, 8));
         let pixels = drawn_whole(&mut renderer, &[shown, fill(rect(64, 0, 8, 8))]);
@@ -976,6 +1453,7 @@ mod tests {
             destination,
             clip: Rect::of(OUTPUT),
             alpha: 1.0,
+            opaque: Opaque::NONE,
         };
         assert!(scene.prepare(&[fill(GREY, rect(0, 0, 4, 4))], 0));
         assert!(!scene.prepare(&[fill(GREY, rect(0, 0, 4, 4))], 1));
@@ -1072,9 +1550,27 @@ mod tests {
         assert_eq!(mapped_whole.map(|rect| rect.x), Some(i32::MIN));
     }
 
-    /// The elements the property test drives: three windows, the first
-    /// and last opaque by their format, and two fills, the first opaque.
-    const DRIVEN: usize = 5;
+    /// The elements the property test drives: four windows, the first
+    /// and third opaque by their format, the fourth of a format with alpha
+    /// but opaque throughout and saying a part of it is by its opaque
+    /// region, the second of translucent pixels it says in part are opaque
+    /// all the same, and two fills, the first opaque.
+    const DRIVEN: usize = 6;
+
+    /// The window of the property test whose opaque region it drives.
+    const SAYS_OPAQUE: usize = 3;
+
+    /// The window of the property test that lies: its pixels translucent,
+    /// it says [`LIE`] of them is opaque.
+    const LIES: usize = 1;
+
+    /// What the lying window says is opaque, in its pixels.
+    const LIE: [Rect; 1] = [Rect {
+        x: 3,
+        y: 5,
+        width: 9,
+        height: 7,
+    }];
 
     /// One step of a desktop the property test drives.
     #[derive(Debug, Clone)]
@@ -1093,13 +1589,15 @@ mod tests {
         Raise(usize),
         /// An element hidden or shown again.
         Toggle(usize),
+        /// The opaque region of [`SAYS_OPAQUE`] set anew, in its pixels.
+        Opaque(Rect),
     }
 
     fn steps() -> impl proptest::strategy::Strategy<Value = Vec<Step>> {
         use proptest::prelude::prop_oneof;
         use proptest::strategy::Strategy as _;
         let element = 0_usize..DRIVEN;
-        let window = 0_usize..3;
+        let window = 0_usize..4;
         proptest::collection::vec(
             prop_oneof![
                 (
@@ -1124,6 +1622,8 @@ mod tests {
                     .prop_map(|(index, faded)| Step::Fade(index, faded)),
                 element.clone().prop_map(Step::Raise),
                 element.prop_map(Step::Toggle),
+                (0_i32..16, 0_i32..16, 0_u32..17, 0_u32..17)
+                    .prop_map(|(x, y, width, height)| Step::Opaque(rect(x, y, width, height))),
             ],
             1..12,
         )
@@ -1150,13 +1650,23 @@ mod tests {
         hidden: bool,
     }
 
-    /// The desktop the property test drives: three windows' textures, two
-    /// fills' colours, each element's state and their order.
+    /// The desktop the property test drives: four windows' textures, two
+    /// fills' colours, each element's state and their order, and the
+    /// opaque region of [`SAYS_OPAQUE`].
     struct Desk {
         windows: Vec<Texture>,
         fills: [Colour; 2],
         driven: Vec<Driven>,
         order: Vec<usize>,
+        opaque: [Rect; 1],
+    }
+
+    /// `pixels` pixels of `byte` in each channel, of full alpha where
+    /// `opaque` says: the window of [`SAYS_OPAQUE`] never lies about its
+    /// opaque region.
+    fn pixels(pixels: usize, byte: u8, opaque: bool) -> Vec<u8> {
+        let alpha = if opaque { u8::MAX } else { byte };
+        [byte, byte, byte, alpha].repeat(pixels)
     }
 
     impl Desk {
@@ -1165,13 +1675,25 @@ mod tests {
                 width: 16,
                 height: 16,
             };
-            let formats = [Format::Xrgb8888, Format::Argb8888, Format::Xrgb8888];
+            let formats = [
+                Format::Xrgb8888,
+                Format::Argb8888,
+                Format::Xrgb8888,
+                Format::Argb8888,
+            ];
             let windows = formats
                 .iter()
                 .enumerate()
                 .map(|(index, format)| {
                     let byte = u8::try_from(index * 60 + 30).expect("a byte");
-                    texture(renderer, *format, size, byte)
+                    renderer
+                        .upload(
+                            *format,
+                            size,
+                            16 * 4,
+                            &pixels(16 * 16, byte, index == SAYS_OPAQUE),
+                        )
+                        .expect("the texture")
                 })
                 .collect();
             let fills = [
@@ -1192,6 +1714,7 @@ mod tests {
                 rect(4, 4, 16, 16),
                 rect(14, 10, 16, 16),
                 rect(30, 20, 16, 16),
+                rect(20, 16, 16, 16),
                 rect(40, 2, 12, 12),
                 rect(10, 30, 20, 10),
             ];
@@ -1209,6 +1732,7 @@ mod tests {
                 fills,
                 driven,
                 order: (0..DRIVEN).collect(),
+                opaque: [rect(2, 2, 12, 12)],
             }
         }
 
@@ -1221,7 +1745,7 @@ mod tests {
                             &self.windows[*index],
                             *region,
                             stride,
-                            &vec![*byte; stride * 16],
+                            &pixels(16 * 16, *byte, *index == SAYS_OPAQUE),
                         )
                         .expect("the update");
                 }
@@ -1244,6 +1768,7 @@ mod tests {
                 Step::Toggle(index) => {
                     self.driven[*index].hidden = !self.driven[*index].hidden;
                 }
+                Step::Opaque(region) => self.opaque = [*region],
             }
         }
 
@@ -1265,6 +1790,23 @@ mod tests {
                         destination: state.place,
                         clip: Rect::of(OUTPUT),
                         alpha: state.alpha,
+                        opaque: match *index {
+                            SAYS_OPAQUE => Opaque {
+                                region: &self.opaque,
+                                size: Size {
+                                    width: 16,
+                                    height: 16,
+                                },
+                            },
+                            LIES => Opaque {
+                                region: &LIE,
+                                size: Size {
+                                    width: 16,
+                                    height: 16,
+                                },
+                            },
+                            _ => Opaque::NONE,
+                        },
                     }
                 })
                 .collect()
@@ -1290,7 +1832,21 @@ mod tests {
             };
             if !scene.prepare(&elements, age) {
                 // Nothing drawn, nothing swapped: the buffer shown stays,
-                // and is what a frame drawn whole shows.
+                // and is what a frame drawn whole shows -- whatever changed
+                // beneath an opaque element.
+                if let Some(last) = drawn.checked_sub(1) {
+                    let shown = renderer
+                        .read(&buffers[last % chain], Rect::of(OUTPUT))
+                        .expect("the pixels");
+                    let whole = drawn_whole(&mut renderer, &elements);
+                    prop_assert_eq!(
+                        shown == whole,
+                        true,
+                        "undrawn after frame {} of {:?}",
+                        drawn,
+                        steps
+                    );
+                }
                 continue;
             }
             let buffer = &mut buffers[drawn % chain];

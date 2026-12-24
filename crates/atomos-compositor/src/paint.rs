@@ -76,7 +76,7 @@ use atomos_wayland::output::{self, Scale};
 use crate::cursor;
 use crate::desktop::handover::Cover;
 use crate::desktop::{Cursor, Desktop, Drawn, translucent};
-use crate::scene::{Content, Element};
+use crate::scene::{Content, Element, Opaque};
 
 /// What shows where no window is, until the shell draws a background:
 /// `#241f31`, the darkest colour of GNOME's default background
@@ -247,6 +247,7 @@ fn handover<'a>(cover: &Cover<'a>, view: &View) -> Vec<Element<'a>> {
             destination: place,
             clip: whole,
             alpha,
+            opaque: Opaque::NONE,
         });
     }
     elements
@@ -297,30 +298,38 @@ fn height(rect: Rect) -> i32 {
 /// indicators, and what a capture takes ([`crate::capture`]).
 #[must_use]
 pub fn windows<'a>(desktop: &'a Desktop, view: &View) -> Vec<Element<'a>> {
-    let whole = Rect::of(view.size);
     desktop
         .visible(view.area())
-        .map(|drawn| match drawn {
-            Drawn::Texture {
-                texture,
-                source,
-                anchor,
-                place,
-                shown,
-                alpha,
-            } => Element {
-                content: Content::Texture { texture, source },
-                destination: anchor
-                    .map_or_else(|| view.region(place), |anchor| view.placed(anchor, place)),
-                clip: view.region(shown),
-                alpha,
-            },
-            Drawn::Fill {
-                rect: place,
-                colour,
-            } => fill(view.region(place), colour, whole),
-        })
+        .map(|drawn| element(&drawn, view))
         .collect()
+}
+
+/// `drawn`, of the logical space, as the element of `view`.
+#[must_use]
+pub fn element<'a>(drawn: &Drawn<'a>, view: &View) -> Element<'a> {
+    match *drawn {
+        Drawn::Texture {
+            texture,
+            source,
+            anchor,
+            place,
+            shown,
+            alpha,
+            opaque,
+            ..
+        } => Element {
+            content: Content::Texture { texture, source },
+            destination: anchor
+                .map_or_else(|| view.region(place), |anchor| view.placed(anchor, place)),
+            clip: view.region(shown),
+            alpha,
+            opaque,
+        },
+        Drawn::Fill {
+            rect: place,
+            colour,
+        } => fill(view.region(place), colour, Rect::of(view.size)),
+    }
 }
 
 /// The pointer's image as an output shows it: its texture, where it lies
@@ -398,6 +407,7 @@ pub fn cursor<'a>(desktop: &'a Desktop, view: &View) -> Option<Element<'a>> {
         destination: on.destination,
         clip: Rect::of(view.size),
         alpha: 1.0,
+        opaque: Opaque::NONE,
     })
 }
 
@@ -408,6 +418,7 @@ const fn fill<'a>(destination: Rect, colour: Colour, clip: Rect) -> Element<'a> 
         destination,
         clip,
         alpha: 1.0,
+        opaque: Opaque::NONE,
     }
 }
 

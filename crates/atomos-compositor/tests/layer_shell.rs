@@ -275,10 +275,10 @@ fn a_closed_surface_shows_nothing_and_takes_no_keyboard_whatever_it_commits() {
     // Margins that leave it no room close it.
     world.as_guest(&mut panel, |world| {
         role.set_margin(0, 200, 0, 200);
-        world.show(&surface, 320, 20, BLUE);
+        world.committed(&surface, 320, 20, BLUE);
         assert_eq!(world.told.layer_closed, [role.id().protocol_id()]);
         // A buffer committed after is not shown, nor given the keyboard.
-        world.show(&surface, 320, 20, BLUE);
+        world.committed(&surface, 320, 20, BLUE);
     });
     world.show(&window.surface, 100, 80, RED);
     assert!(near(world.pixel(160, 10), background()));

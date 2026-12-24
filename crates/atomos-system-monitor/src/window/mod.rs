@@ -14,6 +14,14 @@
 //! worker thread ([`Sampler`]); a second one is not started while one runs,
 //! and what was asked meanwhile is read after it.
 //!
+//! While the compositor says the window is suspended -- nobody has seen it
+//! for a while: it is minimised, on another workspace or covered whole --
+//! nothing is read and nothing drawn, and back, everything is read at once
+//! and the timers start again, as upstream's `cb_main_window_suspended`
+//! freezes and thaws the page shown. Here every reading pauses, since every
+//! one runs whichever page is shown; the graphs' first point after the
+//! pause is the machine's average over it.
+//!
 //! A signal is sent only to the person's own processes: the actions are
 //! disabled while another user's process is selected, and the model
 //! refuses one before any system call too
@@ -88,8 +96,14 @@ impl Window {
     }
 
     /// Reads everything now, and then each reading at its own interval,
-    /// as the preferences set them.
+    /// as the preferences set them; a window suspended starts once it is
+    /// back.
     pub fn start(&self) {
+        let imp = self.imp();
+        if imp.suspended.get() {
+            imp.paused.set(true);
+            return;
+        }
         self.refresh();
         for schedule in [Schedule::Graphs, Schedule::Table, Schedule::FileSystems] {
             self.scheduled(schedule);
@@ -100,6 +114,31 @@ impl Window {
     pub fn refresh(&self) {
         self.read_file_systems();
         self.ask(true);
+    }
+
+    /// The compositor said the window is `suspended`, or back: the
+    /// readings started pause, or are read at once and start again.
+    pub fn suspension_changed(&self, suspended: bool) {
+        let imp = self.imp();
+        imp.suspended.set(suspended);
+        if suspended {
+            let timers = imp.timers.take();
+            if !timers.is_empty() {
+                imp.paused.set(true);
+            }
+            for (_, timer) in timers {
+                timer.remove();
+            }
+        } else if imp.paused.replace(false) {
+            self.start();
+        }
+    }
+
+    /// Whether the readings wait for the window's return from its
+    /// suspension: for the tests.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.imp().paused.get()
     }
 
     /// Whether a reading -- of the system, or of the file systems -- runs
@@ -161,9 +200,13 @@ impl Window {
     }
 
     /// Wires what the template cannot: the search's key capture and the
-    /// actions' enabled state, both following the page and the selection.
+    /// actions' enabled state, both following the page and the selection,
+    /// and the readings, following the window's suspension.
     fn build(&self) {
         let imp = self.imp();
+        self.connect_suspended_notify(|window| {
+            window.suspension_changed(window.is_suspended());
+        });
         imp.stack.connect_visible_child_name_notify(glib::clone!(
             #[weak(rename_to = window)]
             self,
@@ -330,7 +373,8 @@ impl Window {
     }
 
     /// Restarts the timer of `schedule` at its interval now, where it runs:
-    /// a window not started has none.
+    /// a window not started, or paused, has none; a paused one starts at
+    /// the intervals as they are then.
     fn rescheduled(&self, schedule: Schedule) {
         if self
             .imp()
