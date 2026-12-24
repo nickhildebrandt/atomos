@@ -313,6 +313,112 @@ mod end_to_end {
         }
     }
 
+    /// What a session `fact` says that no clock and no draw changes: the
+    /// round trip, a session's age and the redial's spread left out.
+    fn transcribed(fact: &Fact) -> String {
+        match fact {
+            Fact::Discovered(established) => format!(
+                "discovered session {} of {:?}, larger payload {}",
+                established.session, established.name, established.larger_payload
+            ),
+            Fact::Ended {
+                failure, redial, ..
+            } => format!("ended: {failure:?}, dialled again {}", redial.is_some()),
+            other => format!("{other:?}"),
+        }
+    }
+
+    /// What the concentrator says of a packet a machine sends again when
+    /// its timer runs out before the answer arrives: the lines a loaded
+    /// machine's retransmission can repeat.
+    const SENT_AGAIN: [&str; 4] = [
+        "concentrator: PADI",
+        "concentrator: LCP request",
+        "concentrator: PAP accepted",
+        "concentrator: CHAP accepted",
+    ];
+
+    /// `transcript` without what a packet sent again adds: a line of
+    /// [`SENT_AGAIN`] the concentrator said before in the same session --
+    /// since the last provider's header, PADR or hang-up -- is left out,
+    /// so that a request a loaded machine sent again reads as the one it
+    /// was; every other line stays, however often it comes. The note's
+    /// lines, beginning with `#`, are left out too.
+    fn once_each(transcript: &str) -> String {
+        let mut session = std::collections::BTreeSet::new();
+        let mut kept = String::new();
+        for line in transcript.lines().filter(|line| !line.starts_with('#')) {
+            if line.starts_with("== ")
+                || line.starts_with("concentrator: PADR")
+                || line.starts_with("concentrator: hung up")
+            {
+                session.clear();
+            }
+            if SENT_AGAIN.contains(&line) && !session.insert(line) {
+                continue;
+            }
+            kept.push_str(line);
+            kept.push('\n');
+        }
+        kept
+    }
+
+    /// Verifies: REQ-PPPOE-7. Technique: differential. Oracle: reference.
+    /// The simulator moved onto the shared automaton behaves towards a client
+    /// as it did before: what it saw of each session and what the client was
+    /// told, for every scripted provider, through a hang-up and a session
+    /// dialled again. Its inputs: differential (the hand-written simulator is
+    /// the reference); decided by the transcripts recorded from develop
+    /// 7f8c2a9a2b's simulator, with its hand-written LCP and IPCP, before the
+    /// change (`fixtures/transcripts/hand-written-simulator.txt`), never
+    /// written by the code under test; asked by M21.34.
+    #[test]
+    fn every_scripted_provider_s_sessions_read_as_they_did_before_the_shared_automaton() {
+        use std::fmt::Write as _;
+
+        let mut transcript = String::new();
+        for (proof, authentication, then) in [
+            (Proof::Pap, Authentication::Chap, Some(Proof::EapMd5)),
+            (Proof::Pap, Authentication::ChapAndPap, None),
+            (Proof::Chap, Authentication::Chap, Some(Proof::Pap)),
+            (Proof::MsChapV1, Authentication::Chap, Some(Proof::Chap)),
+            (Proof::EapMd5, Authentication::Chap, Some(Proof::MsChapV1)),
+        ] {
+            let mut line = Line::new(proof, authentication);
+            line.driver.handle(Event::Start);
+            line.up();
+            match then {
+                Some(then) => line.concentrator.hang_up_asking(then),
+                None => line.concentrator.hang_up(),
+            }
+            line.ended();
+            line.up();
+            let then = then.map_or_else(|| "as it settled".to_owned(), |then| then.to_string());
+            // The recording names PAP as the setting before the method set
+            // named it: refused, or acknowledged beside CHAP.
+            let pap = if authentication.admits_pap() {
+                "Acknowledged"
+            } else {
+                "Refused"
+            };
+            writeln!(transcript, "== {proof}, PAP {pap}, then {then}").expect("written");
+            for seen in line.concentrator.seen() {
+                writeln!(transcript, "concentrator: {seen}").expect("written");
+            }
+            for fact in &line.driver.facts {
+                writeln!(transcript, "client: {}", transcribed(fact)).expect("written");
+            }
+        }
+        let recorded = once_each(include_str!(
+            "fixtures/transcripts/hand-written-simulator.txt"
+        ));
+        assert_eq!(
+            once_each(&transcript),
+            recorded,
+            "the transcripts, as they are now:\n{transcript}"
+        );
+    }
+
     #[test]
     fn a_line_gone_silent_is_found_dead_by_the_watch() {
         let mut line = Line::new(Proof::Chap, Authentication::Chap);

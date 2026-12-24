@@ -156,7 +156,7 @@ entered by the block that adds it.
 | [0141](../decisions/0141-a-virtual-machine-s-disk-is-the-installer-s.md) | - | in force | owed: INSTALL, IMAGE |
 | [0143](../decisions/0143-the-sound-recorder-s-capture-settings.md) | - | in force | owed: DESKTOP |
 | [0144](../decisions/0144-test-programs-side-by-side.md) | amended 2026-12-22 | in force | REQ-CI-8, REQ-CI-66, REQ-CI-346, REQ-CI-358, REQ-CI-391, REQ-CI-399, REQ-CI-400, REQ-CI-402, REQ-CI-403, REQ-CI-404, REQ-CI-405, REQ-CI-406, REQ-CI-407, REQ-CI-408, REQ-CI-409, REQ-CI-410, REQ-CI-416, REQ-CI-562 |
-| [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-21 | in force | REQ-SYSCALL-4; owed: NET, TEST |
+| [0145](../decisions/0145-the-pppoe-client.md) | amended 2026-12-24 | in force | REQ-PPPOE-1, REQ-PPPOE-5, REQ-PPPOE-6, REQ-PPPOE-7, REQ-SYSCALL-4; owed: NET, TEST |
 | [0147](../decisions/0147-a-feed-is-current-by-its-content.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force | owed: SCAN |
 | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | amended 2026-12-21 | in force | REQ-CI-540, REQ-CI-541, REQ-CI-542, REQ-DEP-2, REQ-DEP-5; owed: DEP, DESKTOP |
 | [0150](../decisions/0150-atomos-dbus.md) | amended 2026-12-21 | in force | REQ-CI-532, REQ-NAMESPACE-5, REQ-NAMESPACE-7, REQ-VAULT-131, REQ-VAULT-137; owed: BUS |
@@ -392,7 +392,7 @@ entered by the block that adds it.
 | Q-154 | - | in force | REQ-PERM-56; owed: MODULE, PERIPHERAL |
 | Q-155 | - | superseded by Q-233 | REQ-FIREWALL-25 |
 | Q-156 | amended 2026-12-16 | in force | REQ-FIREWALL-53, REQ-FIREWALL-67 |
-| Q-157 | - | in force | owed: TEST |
+| Q-157 | - | in force | REQ-PPPOE-6, REQ-PPPOE-9, REQ-PPPOE-10, REQ-PPPOE-11; owed: TEST |
 | Q-158 | - | in force | owed: NET, CONFIG |
 | Q-159 | - | in force | owed: TEST, NET |
 | Q-160 | - | in force | owed: NET |
@@ -1245,7 +1245,7 @@ entered by the block that adds it.
 | M4.26 | - | in force | REQ-SIGN-59 |
 | M4.27 | 2026-12-22 | in force | REQ-SIGN-84, REQ-SIGN-144 |
 | M4.28 | 2026-12-20 | in force | owed: NET |
-| M4.29 | 2026-12-20 | in force | owed: NET |
+| M4.29 | 2026-12-20 | in force | REQ-PPPOE-9; owed: NET |
 | M4.30 | 2026-12-15 | superseded by Q-454 | owed: BACKUP |
 | M4.31 | - | in force | owed: IDENTITY, CRYPTO |
 | M4.32 | - | in force | REQ-SIGN-75 |
@@ -2113,7 +2113,7 @@ entered by the block that adds it.
 | M21.32 | amended 2026-12-20 | in force | owed: NET, OBSERVE |
 | M21.33 | - | in force | owed: NET |
 | M21.35 | - | in force | owed: NET, DESKTOP |
-| M21.34 | - | in force | owed: TEST, NET |
+| M21.34 | - | in force | REQ-PPPOE-1, REQ-PPPOE-2, REQ-PPPOE-3, REQ-PPPOE-4, REQ-PPPOE-5, REQ-PPPOE-7, REQ-PPPOE-8; owed: TEST, NET |
 | M21.36 | - | in force | owed: NET |
 | M21.37 | amended 2026-12-22 | in force | owed: NET, CONFIG |
 | M21.38 | amended 2026-12-22 | in force | REQ-FIREWALL-154; owed: NET |
