@@ -60,8 +60,7 @@ fn an_application_is_asked_as_its_people_ask_it_and_broken() {
         ],
         &[PASSPHRASE],
     );
-    // The run's own words, which docs/cli.md's transcript of an
-    // application's tests is taken from.
+    // The run's own words of an application's tests.
     println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     assert_eq!(said.matches("Test passed").count(), 2, "{said}");

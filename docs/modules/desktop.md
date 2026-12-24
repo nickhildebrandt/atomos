@@ -318,7 +318,7 @@ writes `mimeapps.list`, the PAM service, the environment, the person's
 units and the alarm service's and the Secret Service's units and files; [`systemd-unit`](systemd-unit.md) writes the session's unit
 under the baseline, and the broker's service and socket;
 [`memory`](memory.md), which the desktop needs on its machine and which
-comes first ([`atomos module show desktop`](../cli.md#atomos-module-verb)),
+comes first ([`atomos module show desktop`](../../manual/src/concepts/how-a-configuration-is-checked.md#modules-pulled-in)),
 installs what opens a login session in logind. The
 desktop's programs -- the alarms' two and the Secret Service among them --
 and the manual are laid

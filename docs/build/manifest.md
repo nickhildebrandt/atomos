@@ -18,7 +18,7 @@ archive's state with each release file and index it is
 made of, every package by version and SHA-256. `atomos build --from-record`
 reads it back and builds from exactly those inputs, the archive's from
 snapshot.debian.org as it was, and refuses where one cannot be had as recorded
-([built from a record](../cli.md#built-from-a-record)). Reproducibility is that
+([built from a record](../../manual/src/concepts/building-from-a-record.md)). Reproducibility is that
 the same inputs give the same result: never today's build against tomorrow's.
 
 ## What it says

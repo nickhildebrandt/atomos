@@ -1628,7 +1628,7 @@ mod tests {
         // another one. Oracle: the owner's rule of 2026-12-09 (a build is
         // reproducible from a lock list): the prober's lock list, beside
         // its configuration, is taken by every build of the same prober,
-        // and raised only by another prober (docs/cli.md, `atomos test`).
+        // and raised only by another prober (the manual's "How a machine is tested", "The prober").
         let temporary = tempfile::tempdir().expect("a directory");
         let config = temporary.path().join("prober.atomos.yaml");
         let lock = crate::lock::kept_beside(&config);

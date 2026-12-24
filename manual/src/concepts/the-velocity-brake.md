@@ -159,11 +159,48 @@ one, which needs the recovery key. A version that only its count blocks is
 pushed, so that the machine blocks it and says so: a burst is something to
 see, a second pair of eyes is routine.
 
-Every `atomos` run in a project's directory says the brake's alerts first.
-The project keeps a record of what was published from it, beside its file
-in `atomos.project.brake/`, counted as the machines count it, and
-`atomos brake show` shows it. The record is advice: each machine's own
-count decides, and `atomos-update brake` on the machine shows that.
+## Counted before a push
+
+A version's manifest declares what the version carries that decides whom
+its machine trusts and how it brakes: the administrators, the public half
+of the recovery key and the brake's limits, as the build declared them in
+the manifest it signed beside the unified kernel image. The machine counts
+the update by what the manifest declares, and holds the version to it once
+it runs it.
+
+`atomos publish` counts each hop before it pushes anything, the way the
+machine counts it: against the version published before, by the lower of
+both versions' limits. It says each act with its counts. A hop that needs
+four eyes or the recovery key is held back until it is approved. A hop that
+the machine blocks by its count alone is said as an alert, with the
+command that approves it, and pushed; `atomos publish` then fails with the
+machine's refusal.
+
+The manifest pushed before is kept beside the new one, as
+`manifest.before`: an approval counts its acts against it.
+
+## The project's record
+
+Each hop is recorded, as the machine decides it, in the project's
+record beside the project file: `atomos.project.brake/<machine>.ledger`.
+Every `atomos` run in the project's directory says the record's alerts
+first. `atomos brake show` shows the whole record:
+
+- The alerts: a publication blocked until it is approved, and a count at
+  half its limit or more.
+- For each machine, each class it counts, with its limits for one
+  administrator and for all of them, and the counts in the last hour and
+  the last day.
+- Every plan and publication.
+- Last, what the versions kept of each machine hold back and have
+  published, and which of them have an approval beside them.
+
+The record is advice. Each machine counts on its own, by its own clocks,
+and decides. On the machine, `atomos-update brake` shows what the brake
+counts there -- the alerts first, then each class's limits and counts,
+every plan and every release -- reading the ledger and never writing it.
+`atomos-update brake metrics` exposes the same in the OpenMetrics format,
+for monitoring.
 
 ## Limits a project sets
 

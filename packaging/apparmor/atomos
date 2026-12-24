@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 #
-# AppArmor profiles for atomos (docs/cli.md, "Ubuntu";
-# docs/build/sandbox-security.md, R5).
+# AppArmor profiles for atomos (the atomos Manual, "Requirements",
+# "Ubuntu's restriction of user namespaces"; docs/build/sandbox-security.md, R5).
 #
 # Ubuntu, from 24.04 on, lets an unconfined program make a user namespace
 # but takes every capability in it away, unless the program's own profile

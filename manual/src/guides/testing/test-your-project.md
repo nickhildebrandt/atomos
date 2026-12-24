@@ -16,19 +16,28 @@ declared on, and run the test again.
   is missing.
 - What a claim is, and the tests a project adds of its own, are explained in
   [expectations and claims](../../concepts/expectations-and-claims.md) and
-  [write tests of your own](write-tests-of-your-own.md).
+  [write tests of your own](write-tests-of-your-own.md). What a test does
+  to a machine, and the world it stands up around it, is explained in [how
+  a machine is tested](../../concepts/how-a-machine-is-tested.md).
 
 ## Test every machine
 
-Run `atomos test` in the project's directory. It builds each machine, boots
-it beside the other machines of the project and the prober, asks every
-claim from inside the machine and from every network, disturbs it, and
-breaks each claim that held to show that it can fail. Each answer is a line
-of its own as it arrives, and a summary ends each machine's test.
+Run `atomos test` in the project's directory. It builds each machine once,
+and asks for the passphrase of your administrator key once for all of them.
+Then it boots each machine beside the other machines of the project and the
+prober, asks every claim from inside the machine and from every network,
+disturbs it, and breaks each claim that held to show that it can fail. Each
+answer is a line of its own as it arrives, and a summary ends each
+machine's test. A machine that fails does not keep the others from being
+tested.
 
-A test of one machine is `atomos test <machine>.atomos.yaml`. A run that is
-to be short leaves out what it need not do with `--leave-out`: `breaking`,
-`disturbing`, one disturbance by its word, or claims by their ids.
+A test of one machine is `atomos test <machine>.atomos.yaml`, or `atomos
+test <machine>` by its name in the project's directory; the other machines
+are still built and booted beside it. A run that is to be short leaves out
+what it need not do with `--leave-out`: `breaking`, `disturbing`, one
+disturbance by its word, or claims by their ids. A `--leave-out` that
+matches none of the machine's claims is refused, so a mistyped id does not
+pass unnoticed.
 
 ## Write the reports
 
@@ -95,7 +104,9 @@ A claim that did not hold is a test whose `status` is `failed`. Its
 `assertionFailures` say the value expected and the one found, where its
 kind has them; its `attachments` name the files kept: the machine's serial
 console and the frames of each card. The run's directory holding them is
-kept only when something failed.
+kept only when something failed, under `test/` in the cache, and the
+command, which exits with 1, says where. The frames are `card<N>.pcap`
+files, which any tool that reads pcap files opens.
 
 ## Run it again
 
@@ -111,5 +122,6 @@ and the CTRF report's summary counts no failed test.
 ## Related
 
 - [The test record and its reports](../../concepts/the-test-record.md)
+- [How a machine is tested](../../concepts/how-a-machine-is-tested.md)
 - [Write tests of your own](write-tests-of-your-own.md)
 - [Work on a project as an agent](work-as-an-agent.md)

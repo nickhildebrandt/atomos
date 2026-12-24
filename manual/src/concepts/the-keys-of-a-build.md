@@ -1,0 +1,194 @@
+---
+type: explanation
+area: building
+---
+
+# The keys of a build
+
+A build signs what it makes, and makes the keys a configuration asks for.
+It signs the boot image for Secure Boot, signs the policy the machine's
+TPM releases its secrets under, and proves the image's version with your
+administrator key. It also makes the key material a machine or a project
+needs and does not have yet. This page explains which keys a build reads,
+which it makes, where it keeps them and why it refuses what it refuses.
+[Trust and keys](trust-and-keys.md) explains the chain these keys are part
+of.
+
+## The keys directory
+
+Every machine has a directory of keys of its own,
+`atomos.project.keys/<machine>/` beside the project file. Two machines of
+a project are two identities. The build reads the machine's keys there and
+writes what it makes there. The directory stays on the computer that
+builds, and `atomos init` adds it to `.gitignore`.
+
+A private key found there is trusted the way `ssh` trusts its own keys:
+
+- It is a file, not a link.
+- It belongs to the person who builds, and nobody else can read it.
+- Nobody else can write to the directory; its group can only where that
+  group is the builder's own.
+
+Anything else stops the build before it starts, and the build says which
+file and how to correct it. A key that somebody else could have put there
+is a key the image would let in.
+
+## Signed for Secure Boot
+
+The keys directory holds the **db key**, `secure-boot-db.key`, and its
+certificate `secure-boot-db.crt` beside it, which [The keys an image is
+signed with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes.
+The build signs with the key:
+
+- The unified kernel image, last and whole, with Authenticode, as the
+  firmware checks it.
+- The boot loader beside it.
+- Every kernel module the build compiles, such as the OpenZFS modules of a
+  machine with a pool.
+
+The signed command line names the root hash of the system in its slot, so
+one changed byte of the system is a byte the machine refuses to read. The
+summary names the directory of the key the image is signed with.
+
+No build is unsigned. A machine whose keys directory holds no db key is
+refused before anything is built, and the refusal names the directory and
+the two files. Another machine of the project takes a copy of the first
+machine's key and certificate. A key that does not belong to its
+certificate, or a certificate without its key, also stops the build before
+it starts.
+
+## The PCR policy key
+
+Beside the db key is the **PCR policy key**, `pcr-policy.key`, the
+machine's own, which [The keys an image is signed
+with](trust-and-keys.md#the-keys-an-image-is-signed-with) describes. Every
+build reads it, trusted as every private key in the directory is.
+
+The build signs each unified kernel image's policy with it. The key's
+public half goes into the image's `.pcrpkey` section, and the value PCR 11
+holds once systemd's stub has measured the image goes, signed, into
+`.pcrsig`. The machine seals its secrets to that signed policy, so a new
+image signed with the same key opens them, and an image of another machine
+does not. That is why the policy is never signed with the db key: the
+project's machines share it, so an image of another machine of the project
+would open what this one sealed.
+
+A build never makes a PCR policy key unasked. A machine whose keys hold
+none is refused before anything is built, and the refusal says how one is
+made. A key made where the machine's key was lost would sign an update
+under which no installed machine opens its sealed secrets.
+
+`atomos build --new-pcr-policy-key` makes one where none is there. It is
+for another machine of the project, whose first build it is, or for a key
+that is knowingly made anew in place of a lost one. After that, every
+installed machine of it opens its sealed secrets once by its recovery path
+and seals them again. Where a key is there, the option is refused, and it
+is refused for a build of several machines. A file of that name that is not
+an RSA-2048 key with the exponent 65537 stops the build before it starts.
+
+## The proof of the version
+
+A machine of a project that takes updates carries the manifest that proves
+its version. The build asks for the passphrase of your administrator key
+once for the command, before anything that takes minutes. It refuses a key
+the project does not list, or one past its days. Once the unified kernel
+image is signed for Secure Boot, the build signs the manifest of its
+version: the project, the machine, the version, the root hash and each
+part's size and SHA-256. The manifest expires the day it is signed: it is a
+proof, signed as one, and is never taken as an update.
+
+The manifest lies beside the image as `<name>.update-manifest`. The
+installer lays it beside the unified kernel image on every disk it writes,
+as [How a machine is
+installed](how-a-machine-is-installed.md#the-build-is-checked-against-its-record)
+explains. Once a version it proves is marked good, the machine
+no longer believes the name of a unified kernel image without its proof.
+Publishing a version is `atomos publish`'s, as [Updates and boot
+assessment](updates-and-boot-assessment.md) explains.
+
+## Keys a configuration asks for
+
+A configuration can ask the build to make a key: `generate` among an SSH
+user's `keys`, or `key: generate` for a WireGuard peer, whose device is
+then handed a file of its own. The build makes the key in the machine's
+keys directory and says so in a summary of its own, with every file it
+wrote and that this is the only copy of the private half.
+
+The private half is stored with the mode 0600 in that directory and
+nowhere else: not in the image, not in the vault and not in the build's
+output. A second build of the same configuration finds the key and uses it
+again, and says it is kept from an earlier build, so an update does not
+make every client trust the machine anew. Nothing in the directory is ever
+overwritten: a file there that is not a key stops the build and is named.
+
+The public half of a key whose private half is gone also stops the build,
+and so does a key file that appears while the build makes that key: the
+image would trust a key nobody has, and is not put in place.
+`atomos validate` makes no key, so you can run it on a computer that is
+not allowed to hold one.
+
+## Keys the project derives
+
+Some keys are the project's, not one machine's: the root of the project's
+internal certificate authority, the server key of each WireGuard access
+to a network that a machine serves, and the keys of both ends of each
+WireGuard link.
+A machine needs the root where its clock or its database is certified by
+it, or where it trusts the root and its vault opens at boot. [Secrets the
+project derives](trust-and-keys.md#secrets-the-project-derives) explains
+these entries and how `atomos vault rotate` replaces them.
+
+Where the project's vault lacks one of these keys, the build makes it, as
+`atomos vault rotate` makes one, before it reads anything of it. It asks
+for the passphrase of your administrator key once for the command. The key
+goes into the vault as `ca_root`, `wireguard_<network>` or
+`wireguard_<link>_<end>`. Its public part goes into the project's keys
+directory as `ca-root.crt`, `wireguard-<network>.pub` or
+`wireguard-<link>-<end>.pub`, where every machine of the project built
+after it finds it, and so does a device or a peer you configure by hand.
+Making them is a step of the route, `Make <entries> in <vault>`, and each
+is a row of the summary's section **Made by this build**. The next build
+finds them and makes nothing.
+
+A public part in the keys directory whose entry the vault lacks is refused
+rather than made again, because something may still trust it, and the
+refusal names `atomos vault rotate`. A vault that cannot be written fails
+the build, naming the entries it was to keep.
+
+What a build makes, it makes under the vault's lock, `vault.lock` in the
+project's keys directory. The build reads the vault again once it holds the
+lock, and makes only what is still missing, so two builds at the same time
+never make two roots: the second finds the first's. A lock held for longer
+than two minutes is reported, naming its file. A command that builds
+several machines of a project, such as `atomos build` or `atomos test` of
+the project, first makes what all of them need, with a route and a summary
+of its own, and builds the first machine after that: no machine is built
+before the root it trusts exists. A machine with no secret of its own is
+not asked for the passphrase, and trusts the root once a machine built
+before it has made it.
+
+## The machine's vault
+
+A machine of a project whose vault opens at boot carries a vault of its
+own, which the build keeps up to date from the project's vault: the
+entries the machine's configuration refers to and no others. The build
+asks for the passphrase of your administrator key for it, before anything
+that takes minutes, and a note after the summary says what the machine's
+vault holds. [The machine's vault](trust-and-keys.md#the-machines-vault)
+explains why it is kept rather than made anew, and what to do to build the
+machine on another computer. To type the machine's passphrase at a machine
+that asks for it, `atomos vault show <project> passphrase_<machine>
+--reveal` shows it.
+
+So the keys directory is an input of the image, like its configuration,
+its sources and its packages: what its keys sign, and the machine's vault,
+are in the image's bytes. The same configuration, sources, packages and
+keys directory make the same image, bit for bit.
+
+## Related
+
+- [Trust and keys](trust-and-keys.md)
+- [What a build delivers](what-a-build-delivers.md)
+- [Updates and boot assessment](updates-and-boot-assessment.md)
+- [Manage Secure Boot keys and the TPM policy](../guides/secrets/manage-secure-boot-keys.md)
+- [UEFI Secure Boot](../foundations/boot/uefi-secure-boot.md)

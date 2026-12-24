@@ -35,7 +35,7 @@ project file's, and a refusal or a claim says so
 is the project's secret, `wireguard_<network>`, which the provider's build
 makes into the project's vault where it lacks it, and whose public half it
 writes beside the project, `atomos.project.keys/wireguard-<network>.pub`
-([the CLI](../cli.md#atomos-build-config)); `atomos vault rotate <network>`
+([the CLI](../../manual/src/concepts/what-a-build-delivers.md)); `atomos vault rotate <network>`
 makes it anew. The provider's own
 vault holds it, and no other machine's. A tunnel no machine ends is refused:
 a network with `wireguard` that no machine of the project provides is a
@@ -112,7 +112,7 @@ refused, as a tunnel the project's network does not say.
 | `networks.wireguard.peers.tunnel` | `split` \| `full` | none: a choice | What the device sends through the tunnel: what its network reaches through the machine, or everything, the machine its way out (Q-197) -- which needs a route from its network to the public one it is let along, or is refused. For a device whose key is written, its own file is the device's to write; the machine's side is the route. A choice written on every peer; `split` is recommended (decision 0100) |
 
 The server's key is not a field. It is the project vault's entry
-`wireguard_<network>`, made once by [the build](../cli.md#atomos-build-config)
+`wireguard_<network>`, made once by [the build](../../manual/src/concepts/what-a-build-delivers.md)
 where the vault lacks it — the private half into the vault, the public half
 beside the project as `atomos.project.keys/wireguard-<network>.pub`, where a
 peer configured by hand finds it — and made anew by `atomos vault rotate
@@ -369,7 +369,7 @@ looks the name up again: one that restarts its tunnel, or runs
 `reresolve-dns.sh` from wireguard-tools' `contrib` on a timer. The machine
 cannot tell the device: after a reboot it no longer knows where the device
 was. `atomos test` stands as a device that looks the name up again
-([disturbing it](../cli.md#disturbing-it)).
+([disturbing it](../../manual/src/concepts/how-a-machine-is-tested.md#disturbing-the-machine)).
 
 ## Example
 

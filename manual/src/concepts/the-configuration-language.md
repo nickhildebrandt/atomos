@@ -9,7 +9,8 @@ A project is a few files a person writes and reads, and atomos builds
 exactly what they say. This page explains the rules those files follow:
 fields that name what is meant rather than how a program does it, one
 spelling for each thing, a kind for every field that decides what leaving
-it out means, the part of YAML atomos reads and what it makes of each value
+it out means, the variables a file is filled in with before it is read,
+the part of YAML atomos reads and what it makes of each value
 -- and why a file that breaks one of these rules is refused at its line
 rather than read as atomos guesses it was meant.
 
@@ -126,6 +127,44 @@ versions arrive by an installer stick alone; and the project's
 Each word is of one kind wherever a file writes it: `reachable_from` is an
 opening on SSH as on a service, `address` is a fact, and `users` is a list
 wherever it appears.
+
+## Variables, filled before the file is read
+
+A configuration can name values that are looked up on the build machine,
+in its `variables` block: a release number written once, the commit the
+project is at, the contents of a file beside it. Each variable has a name
+and exactly one source -- a literal `value`, a `file` or a `command`, a
+program by its absolute path with its arguments, never run through a
+shell. A variable cannot refer to another.
+
+Every variable is filled once, before anything else. atomos reads the
+`variables` block first, fills each variable, and then renders the whole
+file with the values, written `{{ name }}` where each is used; a name that
+no variable sets is refused. A variable may hold any value YAML can hold,
+a list or a table among them, and the file may loop over a list. What
+comes out is a configuration with nothing left to look up, and everything
+after it reads that same text: the checks, the plan, the keys of the build
+cache and the build record. Nothing is filled on the machine itself: no
+command runs at boot to find something out.
+
+This is a phase of its own, not a convenience, because a value looked up
+late can be looked up differently twice in one build. Two modules that read
+the same variable would then write two different files, and nothing would
+say which one the machine got. Three things follow from it:
+
+- **`atomos validate` runs the same commands a build would**, so a
+  configuration whose variables cannot be filled fails at the check rather
+  than halfway through a build. Its summary lists each variable, as [How a
+  configuration is checked](how-a-configuration-is-checked.md#variables)
+  explains, and the build record keeps them.
+- **A changed variable changes every step it feeds**, not only the lines
+  that mention it, as it is part of what the configuration is.
+- **A line number can be the rendered text's.** A file with a loop in it
+  has lines its source does not, so a refusal at line 40 can name a line
+  that is not line 40 of the file you wrote. Where rendering changed the
+  file, `atomos validate` and `atomos build` say so with the refusal, and
+  `atomos render` prints the rendered text the line numbers refer to, and
+  nothing else, so that you can pipe it into another program.
 
 ## The YAML atomos reads
 

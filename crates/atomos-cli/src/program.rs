@@ -1143,7 +1143,7 @@ mod tests {
     #[test]
     fn a_configuration_that_cannot_be_read_is_rendered_as_nothing_and_named() {
         // Technique: an error guessing case -- a file that is not there.
-        // Oracle: `docs/cli.md`'s `atomos render`, which prints the
+        // Oracle: `atomos render`'s help, which says it prints the
         // rendered configuration and nothing else, so a failure prints none.
         let directory = tempfile::Builder::new()
             .prefix("atomos-render-")
@@ -1321,7 +1321,8 @@ mod tests {
     fn the_recipes_alone_of_a_configuration_that_builds_none_write_nothing_beside_it() {
         // Technique: partition -- a configuration none of whose steps builds
         // from source, through the whole of `atomos build --recipes-only`;
-        // and an option of an image beside it, refused. Oracle: docs/cli.md:
+        // and an option of an image beside it, refused. Oracle: the manual's "What a build
+        // delivers", "Its recipes alone":
         // no image, no record and no key is written, and the transcript's
         // refusal of `--output`.
         use clap::Parser as _;

@@ -5,7 +5,7 @@ names to what is known to be vulnerable: Debian's security tracker, OSV,
 NVD, CISA's catalogue of known exploited vulnerabilities (KEV) and FIRST's
 scores of exploitation (EPSS). It runs where images are built, never on a
 device (round 16), and reads nothing of the image but its bill. The command
-is [in the command line's page](../cli.md#atomos-scan---bill-of-materials-file);
+is [explained in the manual](../../manual/src/concepts/the-vulnerability-scan.md);
 the choices, [decision 0075](../decisions/0075-the-vulnerability-scan.md) and,
 for how current a feed is, [decision 0147](../decisions/0147-a-feed-is-current-by-its-content.md).
 

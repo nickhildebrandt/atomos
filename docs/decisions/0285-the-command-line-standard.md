@@ -10,6 +10,13 @@ clause: `--yes=<machine>` (CLI-056);
 §6b, §10 · roadmap M3.39, M3.40 · **Relates:** Q-422, Q-501, Q-452, decision 0028,
 decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft)
 
+> **Amended 2026-12-24** (roadmap M3.46, the block clireference): `docs/cli.md`
+> is not rewritten as `docs/cli/README.md` -- it is gone. The command
+> reference is the grammar's alone, as CLI-073 now says: `--help`, the
+> manual pages, the manual's generated command pages and `surface.txt`;
+> its concepts are the manual's explanation pages, and its links point
+> there. The sentence on `docs/cli/README.md` below is the plan of its day.
+
 ## Context
 
 The owner asked on 2026-12-13 for one uniform command line, by a written
