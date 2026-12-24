@@ -325,8 +325,8 @@ pub fn main(arguments: &[String]) -> ExitCode {
             if passed { "passed" } else { "failed" }
         ));
         if !passed && let Ok(said) = said {
-            output.relayed(&String::from_utf8_lossy(&said.output));
-            output.relayed(&String::from_utf8_lossy(&said.errors));
+            output.relayed(&said.output);
+            output.relayed(&said.errors);
         }
     }
     output.note(&summary(&asked.test, &outcomes));
