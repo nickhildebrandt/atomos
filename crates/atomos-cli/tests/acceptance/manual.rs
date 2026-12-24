@@ -22,6 +22,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_testkit::qemu::workspace;
+use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
 
 use super::atomos_test::shared_with_every_test;
@@ -139,6 +140,22 @@ fn a_page_s_atomos_test_is_bounded_as_a_whole_run_and_every_other_command_as_a_s
     assert_eq!(bound_of(&[]), Timeout::Scenario);
 }
 
+/// `atomos <arguments>` of a page, run by `run` in `at` as its reader runs
+/// it: what the page has them type, and a new recovery key's words typed
+/// back as a reader types them from the paper.
+fn ran_as_reader(run: Run, at: &Path, arguments: &[String]) -> std::process::Output {
+    let mut run = run
+        .args(arguments)
+        .stdin(typed_to(arguments))
+        .timeout(bound_of(arguments));
+    let words: Vec<&str> = arguments.iter().map(String::as_str).collect();
+    if let Some(answering) = crate::common::recovery::typing_back(at, &words) {
+        run = run.answering(answering);
+    }
+    run.output()
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
 /// `page`, followed in `at` as its reader follows it.
 #[must_use]
 fn followed(page: &Path, at: &Path) -> Followed {
@@ -200,13 +217,12 @@ fn followed(page: &Path, at: &Path) -> Followed {
                     followed.reader = into;
                 }
                 "atomos" => {
-                    let ran = reader(installed.join("atomos"), &followed.reader, &home)
-                        .env("XDG_CACHE_HOME", &cache_home)
-                        .args(arguments)
-                        .stdin(typed_to(arguments))
-                        .timeout(bound_of(arguments))
-                        .output()
-                        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+                    let ran = ran_as_reader(
+                        reader(installed.join("atomos"), &followed.reader, &home)
+                            .env("XDG_CACHE_HOME", &cache_home),
+                        &followed.reader,
+                        arguments,
+                    );
                     let wrong = held(&block.at, &shown, &ran);
                     followed.said.push((
                         shown.command.clone(),
