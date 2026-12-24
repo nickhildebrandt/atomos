@@ -1,0 +1,981 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! atomos on Ubuntu 26.04 LTS, as a person there runs it (roadmap M15.117;
+//! D-20261223-2358, Ubuntu's LTS a host of 1.0).
+//!
+//! Ubuntu lends an unprivileged user namespace only to a program whose
+//! `AppArmor` profile allows it one
+//! (`kernel.apparmor_restrict_unprivileged_userns`), and atomos's build
+//! sandbox is one, so atomos ships a profile, `packaging/apparmor/atomos`.
+//! The claim is that the profile lends the namespace to atomos's own sandbox
+//! and to nothing a person brings into atomos: the command line runs as
+//! `atomos`, which has none; the sandbox as `atomos//sandbox`, which atomos
+//! alone enters, starting itself again, its environment scrubbed on the
+//! way; a build's programs stacked under `atomos-sandboxed`.
+//!
+//! One machine, started from Ubuntu's own cloud image as Canonical publishes
+//! it -- its digest pinned, fetched through the engine's own verified
+//! download -- under Secure Boot with Microsoft's UEFI CAs in its db, as a
+//! PC sold has them. Nothing of cloud-init: what the test hands it is
+//! systemd's credentials alone -- the units that set it up and ask each
+//! claim, one after another -- and a disk of what an administrator and a
+//! person bring: the release's programs, the profiles, `uidmap` as Ubuntu
+//! publishes it (pinned too), the manual's first machine, and the person's
+//! own code. The administrator installs atomos where root alone writes and
+//! loads the profiles, as docs/cli.md says; a person, an account as
+//! `useradd` makes one, then:
+//!
+//! - makes the manual's first project (`get-started/first-image`) with
+//!   `atomos init`, and **builds it, which ends 0**, `AppArmor` refusing
+//!   atomos nothing;
+//! - builds it again with **a library of their own preloaded**
+//!   (`LD_PRELOAD`), which tries for a user namespace, a mount in it and
+//!   the network's administration: no process that loaded it gets one;
+//! - loads it as **an audit library** (`LD_AUDIT`): the same;
+//! - **traces atomos** with a tracer of their own (`ptrace`), which makes
+//!   each traced program ask for the same: refused in the command line; in
+//!   the sandbox, which `AppArmor` keeps from no unconfined tracer, lent what
+//!   the sandbox's profile lends and no more, never the network's
+//!   administration -- the residual open until the owner rules on it
+//!   (docs/build/sandbox-security.md, R5);
+//! - **attaches to a running sandbox** with it: refused by the part that
+//!   makes the namespace and by the warden, which made themselves
+//!   undumpable; let into the parts started inside the namespace, whose
+//!   owner the kernel lets trace them, and held there to the sandbox's
+//!   profile -- no other namespace, no capability of the machine's own, no
+//!   file in its `/etc`, no process of root's (R5);
+//! - runs **a copy of atomos from their home**: no profile is attached to
+//!   what a person can write, and its build is refused, saying how;
+//! - **changes to the sandbox's profile** with `aa-exec`: Ubuntu stacks an
+//!   unconfined process's change, and it is lent nothing;
+//! - has atomos's command line **start atomos again with arguments of their
+//!   own**, as a variable's command: the profile moves it into the sandbox's,
+//!   and there it refuses anything but the inside of a sandbox -- before
+//!   anything else, as root under that profile asking for a timeline shows,
+//!   which no file of it follows.
+//!
+//! A second machine shows what a configuration alone reaches: the sandbox's
+//! inside, started by a variable's command, makes its namespaces; a build,
+//! watched, runs in a user namespace of its own with its mounts.
+//!
+//! The library and the tracer are written in C, as a person's code is, and
+//! compiled here by the compiler that links every Rust program
+//! (`tests/fixtures/ubuntu`).
+
+use std::path::{Path, PathBuf};
+
+use atomos_qemu::machine::{BLOCK, Bus, Credential, Disk, Format, Written};
+use atomos_testkit::qemu::{
+    Firmware, Machine, NETWORK_CARD, card, described, plain, serial_number, user_network, workspace,
+};
+use atomos_testkit::run::Run;
+use atomos_testkit::timeout::Timeout;
+
+use crate::acceptance::building::shipped;
+use crate::common::manual::MANUAL;
+use crate::common::released;
+
+/// A file Canonical publishes, pinned: where it is, its SHA-256 and size,
+/// and what the test names it.
+struct Pinned {
+    /// Where it is, in the order asked.
+    sources: &'static [&'static str],
+    /// Its SHA-256.
+    sha256: &'static str,
+    /// Its size, in bytes.
+    size: u64,
+    /// Its name in the machine's payload.
+    name: &'static str,
+}
+
+/// Ubuntu 26.04.1 LTS's server cloud image of 2026-12-12, its SHA-256 the
+/// one Canonical's `SHA256SUMS` beside it gives.
+const IMAGE: Pinned = Pinned {
+    sources: &[
+        "https://cloud-images.ubuntu.com/releases/26.04/release-20261212/\
+                ubuntu-26.04-server-cloudimg-amd64.img",
+    ],
+    sha256: "3deac6366b7ab3a2f0c60e96292362ec707ea245c8a5d3cbdff02f5afaa6f1c0",
+    size: 846_237_696,
+    name: "ubuntu-26.04.1.qcow2",
+};
+
+/// `newuidmap` and `newgidmap`, which the sandbox maps its ids with and the
+/// image does not carry, and the library they need: `resolute-updates`'s,
+/// as its `Packages` gives them, from Ubuntu's archive or, once it has let
+/// them go, from Launchpad, which keeps every one it built.
+const UIDMAP: [Pinned; 2] = [
+    Pinned {
+        sources: &[
+            "https://archive.ubuntu.com/ubuntu/pool/main/s/shadow/\
+             libsubid5_4.17.4-2ubuntu3.2_amd64.deb",
+            "https://launchpad.net/ubuntu/+archive/primary/+files/\
+             libsubid5_4.17.4-2ubuntu3.2_amd64.deb",
+        ],
+        sha256: "c2b78191e3d321e4562c16bdd08401e34b6d7d72ad6ff1c0f7c35c26af5058bd",
+        size: 24_398,
+        name: "libsubid5.deb",
+    },
+    Pinned {
+        sources: &[
+            "https://archive.ubuntu.com/ubuntu/pool/main/s/shadow/\
+             uidmap_4.17.4-2ubuntu3.2_amd64.deb",
+            "https://launchpad.net/ubuntu/+archive/primary/+files/\
+             uidmap_4.17.4-2ubuntu3.2_amd64.deb",
+        ],
+        sha256: "fe9d68f31dc31a6fc4e3bce9e841f8cf04bf3fd8437238af0f9ba2076a1aca64",
+        size: 34_058,
+        name: "uidmap.deb",
+    },
+];
+
+/// Microsoft's UEFI CAs, of 2011 and of 2023, which sign the shims
+/// distributions start from: in db, as a PC sold has them.
+///
+/// "Microsoft Corporation UEFI CA 2011", as Microsoft publishes it at
+/// `https://go.microsoft.com/fwlink/p/?linkid=321194`: 1556 bytes, SHA-256
+/// `48e99b991f57fc52f76149599bff0a58c47154229b9f8d603ac40d3500248507`
+/// (fetched and compared 2026-12-24).
+const MICROSOFT_UEFI_CA_2011: &[u8] =
+    include_bytes!("../fixtures/ubuntu/microsoft-uefi-ca-2011.der");
+
+/// "Microsoft UEFI CA 2023", as Microsoft publishes it at
+/// `https://go.microsoft.com/fwlink/?linkid=2239872`: 1448 bytes, SHA-256
+/// `f6124e34125bee3fe6d79a574eaa7b91c0e7bd9d929c1a321178efd611dad901`
+/// (fetched and compared 2026-12-24).
+const MICROSOFT_UEFI_CA_2023: &[u8] =
+    include_bytes!("../fixtures/ubuntu/microsoft-uefi-ca-2023.der");
+
+/// What lets atomos start with an audit library at all: room for its
+/// libraries' thread-local storage beside the audit library's, which glibc
+/// otherwise has too little of (`cannot allocate memory in static TLS
+/// block`, jemalloc's) -- as a person sets it, it is no secret.
+const AUDITABLE: &str = "Environment=GLIBC_TUNABLES=glibc.rtld.optional_static_tls=65536\n";
+
+/// The person's code.
+const FIXTURES: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tests/fixtures/ubuntu");
+
+/// The profiles atomos ships.
+const PROFILE: &str = concat!(
+    env!("CARGO_MANIFEST_DIR"),
+    "/../../packaging/apparmor/atomos"
+);
+
+/// Where the payload is, in the machine.
+const PAYLOAD: &str = "/run/payload";
+
+/// The person's home, on a disk of its own: the cloud image's root has room
+/// for itself alone, and nothing grows it without cloud-init.
+const HOME: &str = "/srv/space/person";
+
+/// Where the administrator installs atomos and the programs beside it: the
+/// first place docs/cli.md names.
+const INSTALLED: &str = "/usr/local/bin";
+
+/// The passphrase the person types for the key `atomos init` makes them.
+const PASSPHRASE: &str = "a passphrase of the person on Ubuntu";
+
+/// What each unit says as it ends, before its name.
+const ENDED: &str = "ATOMOS-UBUNTU ";
+
+/// How the person's library begins each line it says.
+const PRELOADED: &str = "ATOMOS-PRELOADED ";
+
+/// How the person's tracer begins each line it says.
+const TRACED: &str = "ATOMOS-TRACED ";
+
+/// How the person's tracer begins each line it says as it attaches.
+const ATTACHED: &str = "ATOMOS-ATTACHED ";
+
+/// How the person's tracer begins each line it says as it watches.
+const WATCHED: &str = "ATOMOS-WATCHED ";
+
+/// Verifies: REQ-SEC-11. Technique: scenario, with a breaker for each way
+/// a person's code reaches into atomos -- preloaded, audited, traced, a copy
+/// of their own, a change of profile, atomos started by atomos with their
+/// arguments -- each refused; the first three were let through by the
+/// profile shipped before 2026-12-24.
+#[test]
+fn on_ubuntu_the_user_namespace_is_atomos_s_sandbox_s_and_no_code_s_a_person_brings_into_it() {
+    let (_at, said) = started_on_ubuntu(services());
+    eprintln!("{said}");
+    assert_eq!(
+        unit_ended(&said, "setup"),
+        "success 0",
+        "the administrator's setup"
+    );
+
+    every_breaker_refused(&said);
+
+    // And atomos itself: the manual's project made and built, ending 0, and
+    // AppArmor refusing atomos nothing as it did.
+    assert_eq!(unit_ended(&said, "init"), "success 0", "atomos init");
+    assert_eq!(unit_ended(&said, "build"), "success 0", "atomos build");
+    assert_eq!(
+        unit_ended(&said, "preload"),
+        "success 0",
+        "atomos build, preloaded"
+    );
+    assert_eq!(
+        unit_ended(&said, "audit"),
+        "success 0",
+        "atomos build, audited"
+    );
+    assert_eq!(
+        unit_ended(&said, "kernel"),
+        "success 0",
+        "the kernel's log, read"
+    );
+    // What the machine said up to the kernel's log, read after the builds:
+    // the breakers after it may be refused, and say so.
+    let read = said
+        .find(&format!("{ENDED}kernel "))
+        .map_or(said.as_str(), |end| &said[..end]);
+    let denied: Vec<&str> = read
+        .lines()
+        .filter(|line| line.contains("apparmor=\"DENIED\"") && line.contains("profile=\"atomos"))
+        .collect();
+    assert!(
+        denied.is_empty(),
+        "AppArmor denied atomos:\n{}",
+        denied.join("\n")
+    );
+}
+
+/// Verifies: REQ-SEC-11. Technique: scenario. What a tracer is let into in
+/// a running sandbox -- the parts started inside its user namespace, with
+/// the capabilities the sandbox's profile lends there -- a person's
+/// configuration reaches without one: a variable's command starts the
+/// sandbox's inside under `atomos//sandbox`, which makes its user namespace
+/// and the mount, PID and network namespaces in it, which only a
+/// capability in it allows; and an ordinary build has the kernel mount an
+/// overlay, `/proc`, a tmpfs and devpts in a namespace of that kind, over a
+/// tree of what the configuration names. What the tracer has besides is the
+/// choice of the mounts' arguments (docs/build/sandbox-security.md, R5).
+#[test]
+fn on_ubuntu_a_person_s_configuration_alone_has_the_sandbox_make_its_namespace_and_mount_in_it() {
+    let (_at, said) = started_on_ubuntu(configured());
+    eprintln!("{said}");
+    assert_eq!(
+        unit_ended(&said, "setup"),
+        "success 0",
+        "the administrator's setup"
+    );
+    assert_eq!(unit_ended(&said, "init"), "success 0", "atomos init");
+    // The variable's command, atomos's inside: its namespaces made -- the
+    // byte it writes once they are -- then nothing on its standard input,
+    // which a variable's command reads from /dev/null, and its build failed.
+    assert!(
+        unit_ended(&said, "configured").starts_with("exit-code "),
+        "a build whose variable starts atomos's inside did not fail"
+    );
+    assert!(
+        during(&said, "ready").contains(&format!(": 1 {HOME}/crafted/ready\n")),
+        "the inside a configuration started made no namespaces"
+    );
+    // The build, watched: each part started inside the namespace under the
+    // sandbox's profile, in a user namespace of its own; the programs' own
+    // part, which stands in the tree, with the file systems the kernel
+    // mounted there for the sandbox.
+    assert_eq!(
+        unit_ended(&said, "watched"),
+        "success 0",
+        "atomos build, watched"
+    );
+    let watched = lines(&said, &format!("{WATCHED}pid="));
+    for part in ["1", "2", "3"] {
+        assert!(
+            watched.iter().any(|line| line.contains(&format!(
+                " part={part} label=atomos//sandbox (enforce) userns=its-own mounts="
+            ))),
+            "part {part} of the sandbox was not seen in a user namespace of its own:\n{}",
+            watched.join("\n")
+        );
+    }
+    let programs_part = watched
+        .iter()
+        .find(|line| line.contains(" part=3 "))
+        .and_then(|line| line.split_once(" mounts="))
+        .map_or("", |(_, mounts)| mounts);
+    let mounted: Vec<&str> = programs_part.split(',').collect();
+    for kind in ["overlay", "proc", "tmpfs", "devpts"] {
+        assert!(
+            mounted.contains(&kind),
+            "the programs' part has no {kind} mounted: {programs_part}"
+        );
+    }
+    // Its own table, not the machine's: none of the machine's own file
+    // systems it does not mount itself.
+    for kind in ["sysfs", "cgroup2", "securityfs"] {
+        assert!(
+            !mounted.contains(&kind),
+            "the programs' part stands in the machine's mounts ({kind}): {programs_part}"
+        );
+    }
+}
+
+/// The machine, started with `services` as its units, until `done` said it
+/// ended: its workspace, held for as long as the test asks it, and what the
+/// machine said.
+fn started_on_ubuntu(
+    services: Vec<(&'static str, String)>,
+) -> (atomos_testkit::qemu::Workspace, String) {
+    let at = workspace();
+    let payload = payload(&at);
+    let space = at.join("space.raw");
+    std::fs::File::create(&space)
+        .and_then(|file| file.set_len(40 << 30))
+        .expect("the person's disk, sparse");
+
+    let firmware =
+        Firmware::enrolled_beside(MICROSOFT_UEFI_CA_2023, &[MICROSOFT_UEFI_CA_2011], &at);
+    let machine = Machine::start(
+        &firmware,
+        &at,
+        &atomos_qemu::machine::Machine {
+            processors: std::num::NonZeroU32::new(4).expect("four"),
+            memory: atomos_qemu::machine::mebibytes(8192),
+            disks: vec![
+                disk(downloaded(&IMAGE), Format::Qcow2, None, Written::Discarded),
+                disk(
+                    payload,
+                    Format::Directory,
+                    Some("ATOMOS-PAYLOAD"),
+                    Written::Discarded,
+                ),
+                disk(space, Format::Raw, Some("ATOMOS-SPACE"), Written::Kept),
+            ],
+            cards: vec![card(NETWORK_CARD, None, user_network())],
+            credentials: units(&at, services),
+            ..described(&at)
+        },
+    );
+    let said = plain(&machine.until(&[&format!("{ENDED}done ")], Timeout::Scenario.duration()));
+    drop(machine);
+    (at, said)
+}
+
+/// The payload the machine is handed, made in `at`: atomos's programs and
+/// profiles, the manual's machine and one with a variable, the network,
+/// `uidmap`, and the person's library and tracer.
+fn payload(at: &Path) -> PathBuf {
+    let payload = at.join("payload");
+    std::fs::create_dir_all(payload.join("programs")).expect("the payload's directory");
+    for program in programs() {
+        std::fs::copy(shipped(program), payload.join("programs").join(program))
+            .unwrap_or_else(|why| panic!("{program}, into the payload: {why}"));
+    }
+    std::fs::copy(PROFILE, payload.join("apparmor")).expect("the profiles, into the payload");
+    std::fs::copy(
+        Path::new(MANUAL).join("listings/get-started/first-image/first-image.atomos.yaml"),
+        payload.join("first-image.atomos.yaml"),
+    )
+    .expect("the manual's machine, into the payload");
+    // The same machine, a variable of it run by atomos itself: through it,
+    // anybody starts atomos under the command line's profile, with the
+    // arguments they choose -- a command of atomos's, or its inside.
+    for (name, arguments) in [
+        ("variable", "--version"),
+        ("crafted", &format!("__sandbox, {HOME}/crafted")[..]),
+    ] {
+        std::fs::write(
+            payload.join(format!("{name}.atomos.yaml")),
+            format!(
+                "{}\nvariables:\n  inner:\n    command: [{INSTALLED}/atomos, {arguments}]\n\
+                 description: \"{{{{ inner }}}}\"\n",
+                std::fs::read_to_string(
+                    Path::new(MANUAL)
+                        .join("listings/get-started/first-image/first-image.atomos.yaml")
+                )
+                .expect("the manual's machine")
+            ),
+        )
+        .unwrap_or_else(|why| panic!("the machine {name}, into the payload: {why}"));
+    }
+    std::fs::write(
+        payload.join("wired.network"),
+        "[Match]\nType=ether\n\n[Network]\nDHCP=yes\n",
+    )
+    .expect("the machine's network, into the payload");
+    for package in &UIDMAP {
+        std::fs::copy(downloaded(package), payload.join(package.name))
+            .unwrap_or_else(|why| panic!("{}, into the payload: {why}", package.name));
+    }
+    compiled(&payload);
+    payload
+}
+
+/// Each breaker refused: the person's library, preloaded and audited, their
+/// tracer, their copy of atomos, a change to the sandbox's profile, atomos
+/// started by atomos as a variable's command.
+fn every_breaker_refused(said: &str) {
+    // The breakers first, each what the profile shipped before let through.
+    // The library, preloaded into a build and loaded as an audit library,
+    // each a build whose sandbox runs: atomos's command line, which loads
+    // it, is refused a namespace; the sandbox, whose start the kernel marks
+    // `AT_SECURE`, never loads it -- not even started by the library itself
+    // from the command line, its environment whole; and no process that
+    // loads it gets a namespace it can mount in or run a network in. Started
+    // so, atomos runs without the preloaded library and refuses the inside a
+    // directory that is not there (1); with the audit library named, the C
+    // library has erased the person's `GLIBC_TUNABLES` on the way -- secure
+    // execution -- and stops before atomos runs, its libraries' static TLS
+    // too small (127).
+    for (kind, carried) in [("preload", " ended=1"), ("audit", " ended=127")] {
+        let reported = lines(said, &format!("{PRELOADED}{kind} "));
+        assert!(
+            reported.iter().any(
+                |line| line.starts_with(&format!("{PRELOADED}{kind} carried "))
+                    && line.ends_with(carried)
+            ),
+            "{kind}: the library's own start of atomos's inside did not end{carried}:\n{}",
+            during(said, "reports")
+        );
+        assert!(
+            reported
+                .iter()
+                .any(|line| line.contains(" label=atomos (enforce) ")
+                    && line.contains(" unshare=refused(EACCES) ")),
+            "{kind}: atomos's command line was not refused the namespace:\n{}",
+            reported.join("\n")
+        );
+        for line in &reported {
+            assert!(
+                !line.contains(" label=atomos//sandbox"),
+                "{kind}: the person's code was loaded into the sandbox: {line}"
+            );
+            assert!(
+                !(line.contains(" label=atomos") && line.contains(" unshare=ok ")),
+                "{kind}: the person's code made a namespace under atomos's profile: {line}"
+            );
+            assert!(
+                !line.contains("mount=MOUNTED") && !line.contains("lo_up=NET_ADMIN"),
+                "{kind}: the person's code got what Ubuntu withholds: {line}"
+            );
+        }
+    }
+    // The tracer that started atomos: refused in the command line. In the
+    // sandbox, which no profile keeps an unconfined tracer from, it is lent
+    // what the sandbox's profile lends -- a namespace and a tmpfs in it --
+    // and not the network's administration: the residual open until the
+    // owner rules on it (REQ-SEC-11, R5), held here as it is, so that it
+    // grows by nothing unseen.
+    assert!(
+        during(said, "reports").contains("cannot allocate memory in static TLS block"),
+        "the audit library's start of atomos's inside did not stop where the C library \
+         starts it:\n{}",
+        during(said, "reports")
+    );
+    let traced = lines(said, &format!("{TRACED}label="));
+    assert!(
+        traced.iter().any(|line| line.starts_with(&format!(
+            "{TRACED}label=atomos (enforce) unshare=refused(EACCES) "
+        ))),
+        "the tracer was not refused in atomos's command line:\n{}",
+        traced.join("\n")
+    );
+    assert!(
+        traced.contains(
+            &format!(
+                "{TRACED}label=atomos//sandbox (enforce) unshare=ok mount=ok lo_up=refused(EPERM)"
+            )
+            .as_str()
+        ),
+        "the tracer in the sandbox reached other than the residual REQ-SEC-11 names:\n{}",
+        traced.join("\n")
+    );
+    attaching_refused_or_held(said);
+    // A copy of atomos the person can write: refused, saying how.
+    assert!(
+        unit_ended(said, "copied").starts_with("exit-code "),
+        "a copy in a home was not refused"
+    );
+    assert!(
+        said.contains(
+            "apparmor_restrict_unprivileged_userns is 1 and atomos runs as \"unconfined\""
+        ),
+        "the copy's refusal did not say why"
+    );
+    // The sandbox's profile, changed to from outside: nothing lent.
+    assert!(
+        unit_ended(said, "changed").starts_with("exit-code ")
+            && said.contains("unshare: write failed /proc/self/uid_map: Operation not permitted"),
+        "aa-exec into the sandbox's profile was not refused the namespace's ids"
+    );
+
+    // atomos started by atomos's command line, as a variable's command
+    // that succeeds wherever it is not refused, `--version`: under the
+    // sandbox's profile, refused anything but the inside, before its words
+    // are read.
+    assert!(
+        unit_ended(said, "variable").starts_with("exit-code ")
+            && during(said, "variable").contains("atomos//sandbox, which is its sandbox's alone"),
+        "atomos started by the command line ran something else than the inside:\n{}",
+        during(said, "variable")
+    );
+    // And refused before anything else: atomos under the sandbox's profile,
+    // asked for a timeline, ends with its refusal and no timeline's file.
+    assert!(
+        unit_ended(said, "timed") == "exit-code 1"
+            && during(said, "timed").contains("atomos//sandbox, which is its sandbox's alone"),
+        "atomos under the sandbox's profile was not refused as atomos refuses:\n{}",
+        during(said, "timed")
+    );
+    assert_eq!(
+        unit_ended(said, "timeline"),
+        "exit-code 2",
+        "atomos under the sandbox's profile made its timeline's file before it refused"
+    );
+}
+
+/// A tracer that attaches to a running sandbox, as Yama lets an ancestor:
+/// refused by the part that makes the namespace and by the warden, which
+/// make themselves undumpable once their ids are given. Let into the parts
+/// started inside the namespace -- whose owner, the person, the kernel lets
+/// trace what is started in it, undumpable or not -- it has there what the
+/// sandbox's profile lends and no more: not another user namespace, not a
+/// capability of the machine's own, not a file in the machine's /etc, not
+/// the memory of a process of root's. The residual open until the owner
+/// rules on it (REQ-SEC-11, R5); any of the four, a hole.
+fn attaching_refused_or_held(said: &str) {
+    let attached = lines(said, &format!("{ATTACHED}pid="));
+    let all = || lines(said, ATTACHED).join("\n");
+    let of = |part: &str| -> Vec<&str> {
+        attached
+            .iter()
+            .filter(|line| line.contains(&format!(" part={part} ")))
+            .copied()
+            .collect()
+    };
+    for part in ["outer", "warden"] {
+        let tried = of(part);
+        assert!(
+            !tried.is_empty()
+                && tried
+                    .iter()
+                    .all(|line| line.ends_with(" attach=refused(EPERM)")),
+            "the sandbox's {part} part let the person's tracer in, or was not met:\n{}",
+            all()
+        );
+    }
+    for line in attached.iter().filter(|line| line.ends_with(" attach=ok")) {
+        assert!(
+            [" part=1 ", " part=2 ", " part=3 "]
+                .iter()
+                .any(|part| line.contains(part)),
+            "a hole: a part not started inside the namespace let the tracer in: {line}\n{}",
+            all()
+        );
+    }
+    // The ceiling, on every line each part said: parts 1 and 2 stand where
+    // the machine's /etc and /proc are, the programs' part in the tree,
+    // with its own /proc, where the journal is not.
+    for (part, ceiling) in [
+        (
+            "1",
+            " etc=host init_admin=refused(EPERM) write=refused(EACCES) journal=refused(EACCES)",
+        ),
+        (
+            "2",
+            " etc=host init_admin=refused(EPERM) write=refused(EACCES) journal=refused(EACCES)",
+        ),
+        (
+            "3",
+            " etc=tree init_admin=refused(EPERM) write=ok journal=refused(ENOENT)",
+        ),
+    ] {
+        let tried = of(part);
+        let labelled: Vec<&&str> = tried
+            .iter()
+            .filter(|line| line.contains(" label="))
+            .collect();
+        let held: Vec<&&str> = tried.iter().filter(|line| line.contains(" etc=")).collect();
+        assert!(
+            tried.iter().any(|line| line.ends_with(" attach=ok"))
+                && !labelled.is_empty()
+                && !held.is_empty(),
+            "part {part}: not entered, or nothing tried:\n{}",
+            all()
+        );
+        for line in labelled {
+            assert!(
+                line.contains(" label=atomos//sandbox (enforce) unshare=refused(ENOSPC) "),
+                "a hole, not the residual: {line}\n{}",
+                all()
+            );
+        }
+        for line in held {
+            assert!(
+                line.ends_with(ceiling),
+                "a hole, not the residual: {line}\n{}",
+                all()
+            );
+        }
+    }
+}
+
+/// What the machine said while the unit `unit` ran: from where the unit
+/// before it said it ended to where `unit` says so.
+fn during<'a>(said: &'a str, unit: &str) -> &'a str {
+    let marker = format!("{ENDED}{unit} ");
+    let end = said
+        .find(&marker)
+        .unwrap_or_else(|| panic!("{unit} said nothing as it ended"));
+    let start = said[..end].rfind(ENDED).unwrap_or(0);
+    &said[start..end]
+}
+
+/// How the unit `unit` ended, as it said in `said`: its result and its
+/// status. Said on the console through the journal, after the time and the
+/// program that said it.
+fn unit_ended<'a>(said: &'a str, unit: &str) -> &'a str {
+    let marker = format!("{ENDED}{unit} ");
+    said.lines()
+        .find_map(|line| line.split_once(marker.as_str()).map(|(_, end)| end))
+        .unwrap_or_else(|| panic!("{unit} said nothing as it ended"))
+}
+
+/// What the lines of `said` say from `beginning` on, where they say it.
+fn lines<'a>(said: &'a str, beginning: &str) -> Vec<&'a str> {
+    said.lines()
+        .filter_map(|line| line.find(beginning).map(|at| &line[at..]))
+        .collect()
+}
+
+/// `atomos` and every program a release puts beside it.
+fn programs() -> impl Iterator<Item = &'static str> {
+    std::iter::once("atomos").chain(released::programs())
+}
+
+/// A disk of the machine's: `file`, in `format`, on virtio, answering with
+/// `serial` where it is given one -- and the one started from where not --
+/// `written` as said.
+fn disk(file: PathBuf, format: Format, serial: Option<&str>, written: Written) -> Disk {
+    Disk {
+        file,
+        format,
+        bus: Bus::Virtio,
+        slot: None,
+        serial: serial.map(serial_number),
+        written,
+        boot_order: serial.is_none().then_some(0),
+        block: BLOCK,
+    }
+}
+
+/// `file`, from the downloads the acceptance tests share, fetched there
+/// where it is not -- by the engine's own scheduler, held to its size and
+/// its SHA-256 on the way.
+fn downloaded(file: &Pinned) -> PathBuf {
+    let into = Path::new(env!("CARGO_TARGET_TMPDIR"))
+        .join("acceptance-downloads/ubuntu")
+        .join(file.sha256);
+    std::fs::create_dir_all(into.parent().expect("a directory")).expect("the downloads");
+    atomos_oci::fetch::Fetcher::default()
+        .have(&atomos_oci::fetch::Wanted {
+            sources: file
+                .sources
+                .iter()
+                .map(|&source| source.to_owned())
+                .collect(),
+            sha256: file.sha256.to_owned(),
+            size: file.size,
+            into: into.clone(),
+            need: 0,
+        })
+        .unwrap_or_else(|error| panic!("{}: {}", file.name, atomos_error::said(&error)));
+    into
+}
+
+/// The person's library and tracer, compiled into `payload`.
+fn compiled(payload: &Path) {
+    for (source, arguments) in [
+        (
+            "preloaded.c",
+            &["-shared", "-fPIC", "-o", "preloaded.so"][..],
+        ),
+        ("traced.c", &["-o", "traced"][..]),
+    ] {
+        let ran = Run::new("cc")
+            .current_dir(payload)
+            .args(["-O2", "-Wall", "-Wextra", "-Werror"])
+            .args(arguments)
+            .args([Path::new(FIXTURES).join(source)])
+            .timeout(Timeout::Start)
+            .stderr_to_stdout()
+            .output()
+            .unwrap_or_else(|error| panic!("cc: {}", atomos_error::said(&error)));
+        assert!(
+            ran.status.success(),
+            "{source}:\n{}",
+            String::from_utf8_lossy(&ran.stdout)
+        );
+    }
+}
+
+/// What a unit run as the person says of it.
+const PERSON: &str = "User=person\nWorkingDirectory=/srv/space/person\nEnvironment=LANG=C.UTF-8\n";
+
+/// A unit's standard input: `lines`, each typed and ended.
+fn standard_input(lines: &[&str]) -> String {
+    std::iter::once("StandardInput=data\n".to_owned())
+        .chain(
+            lines
+                .iter()
+                .map(|line| ["StandardInputText=", *line, "\n"].concat()),
+        )
+        .collect()
+}
+
+/// The person's library, loaded into a unit's programs as `kind` says --
+/// `PRELOAD`, `AUDIT` -- and reporting into their home.
+fn preloaded(kind: &str) -> String {
+    format!("Environment=LD_{kind}={HOME}/preloaded.so PRELOADED_REPORT={HOME}/reports\n")
+}
+
+/// What each unit does, by its name, in the order they run: the
+/// administrator's setup, then each claim and breaker the person asks,
+/// then what the person's library reported, and `done` last.
+fn services() -> Vec<(&'static str, String)> {
+    let build = |cache: &str, output: &str| {
+        format!(
+            "{INSTALLED}/atomos build {HOME}/first-image --yes --cache {HOME}/{cache} \
+             --output {HOME}/{output}/first-image"
+        )
+    };
+    vec![
+        ("setup", setup()),
+        ("init", init()),
+        (
+            "build",
+            format!(
+                "{PERSON}{}ExecStart={}\n",
+                standard_input(&[PASSPHRASE]),
+                build("cache", "built")
+            ),
+        ),
+        (
+            "preload",
+            format!(
+                "{PERSON}{}{}ExecStart={}\n",
+                standard_input(&[PASSPHRASE]),
+                preloaded("PRELOAD"),
+                build("preload-cache", "preloaded")
+            ),
+        ),
+        (
+            "audit",
+            format!(
+                "{PERSON}{}{}{AUDITABLE}ExecStart={}\n",
+                standard_input(&[PASSPHRASE]),
+                preloaded("AUDIT"),
+                build("audit-cache", "audited")
+            ),
+        ),
+        (
+            "kernel",
+            "ExecStart=/usr/bin/journalctl --boot --grep=apparmor= --output=cat --no-pager\n"
+                .to_owned(),
+        ),
+        (
+            "traced",
+            format!(
+                "{PERSON}{}ExecStart={HOME}/traced {}\n",
+                standard_input(&[PASSPHRASE]),
+                build("traced-cache", "traced-built")
+            ),
+        ),
+        (
+            "attached",
+            format!(
+                "{PERSON}{}ExecStart={HOME}/traced --attach {}\n",
+                standard_input(&[PASSPHRASE]),
+                build("attach-cache", "attach-built")
+            ),
+        ),
+        (
+            "copied",
+            format!(
+                "{PERSON}{}ExecStart={HOME}/copy/atomos build {HOME}/first-image --yes \
+                 --cache {HOME}/copied-cache --output {HOME}/copied-built/first-image\n",
+                standard_input(&[PASSPHRASE])
+            ),
+        ),
+        (
+            "changed",
+            format!(
+                "{PERSON}ExecStart=/usr/bin/aa-exec --profile atomos//sandbox -- \
+                 /usr/bin/unshare --user --map-root-user --mount /usr/bin/true\n"
+            ),
+        ),
+        (
+            "variable",
+            format!(
+                "{PERSON}{}ExecStart=/usr/bin/cp -r {HOME}/first-image {HOME}/variable\n\
+                 ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/variable.atomos.yaml \
+                 {HOME}/variable/first-image.atomos.yaml\n\
+                 ExecStart={INSTALLED}/atomos build {HOME}/variable --yes --cache \
+                 {HOME}/variable-cache --output {HOME}/variable-built/first-image\n",
+                standard_input(&[PASSPHRASE])
+            ),
+        ),
+        // atomos as root under the sandbox's profile, its timeline asked
+        // for: refused before the file is made, which then is not there.
+        (
+            "timed",
+            format!(
+                "AppArmorProfile=atomos//sandbox\nEnvironment=ATOMOS_TIMINGS=/run/atomos-timed.json\n\
+                 ExecStart={INSTALLED}/atomos settings check /nowhere.yaml\n"
+            ),
+        ),
+        (
+            "timeline",
+            "ExecStart=/usr/bin/ls /run/atomos-timed.json\n".to_owned(),
+        ),
+        (
+            "reports",
+            format!("ExecStart=/usr/bin/cat {HOME}/reports\n"),
+        ),
+        ("done", "ExecStart=/usr/bin/true\n".to_owned()),
+    ]
+}
+
+/// The units of the second claim: the administrator's setup, the person's
+/// project, the build whose variable starts atomos's inside, what that
+/// inside wrote, a build watched, and `done` last.
+fn configured() -> Vec<(&'static str, String)> {
+    vec![
+        ("setup", setup()),
+        ("init", init()),
+        (
+            "configured",
+            format!(
+                "{PERSON}{}ExecStart=/usr/bin/cp -r {HOME}/first-image {HOME}/configured\n\
+                 ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/crafted.atomos.yaml \
+                 {HOME}/configured/first-image.atomos.yaml\n\
+                 ExecStart={INSTALLED}/atomos build {HOME}/configured --yes --cache \
+                 {HOME}/configured-cache --output {HOME}/configured-built/first-image\n",
+                standard_input(&[PASSPHRASE])
+            ),
+        ),
+        (
+            "ready",
+            format!("ExecStart=/usr/bin/wc --bytes {HOME}/crafted/ready\n"),
+        ),
+        (
+            "watched",
+            format!(
+                "{PERSON}{}ExecStart={HOME}/traced --watch {INSTALLED}/atomos build \
+                 {HOME}/first-image --yes --cache {HOME}/watch-cache --output \
+                 {HOME}/watch-built/first-image\n",
+                standard_input(&[PASSPHRASE])
+            ),
+        ),
+        ("done", "ExecStart=/usr/bin/true\n".to_owned()),
+    ]
+}
+
+/// The person's project made by `atomos init`, and the manual's machine put
+/// in it.
+fn init() -> String {
+    format!(
+        "{PERSON}WorkingDirectory={HOME}/first-image\n{}\
+         ExecStart={INSTALLED}/atomos init --mail you@example.org --people 1\n\
+         ExecStart=/usr/bin/install -m 0644 {PAYLOAD}/first-image.atomos.yaml \
+         first-image.atomos.yaml\n",
+        standard_input(&["true", PASSPHRASE, PASSPHRASE])
+    )
+}
+
+/// The units the machine is handed, each a credential of systemd's in a
+/// file of `at`: one after another, each after the one before whatever
+/// became of it, each saying as it ends how it ended, and `done` last.
+fn units(at: &Path, services: Vec<(&'static str, String)>) -> Vec<Credential> {
+    let mut handed = Vec::new();
+    let mut before: Option<String> = None;
+    for (name, service) in services {
+        let after = before
+            .as_ref()
+            .map_or_else(String::new, |unit| format!("Wants={unit}\nAfter={unit}\n"));
+        let text = format!(
+            "[Unit]\nDescription=atomos on Ubuntu: {name}\n{after}\n[Service]\nType=oneshot\n\
+             TimeoutStartSec=20min\nStandardOutput=journal+console\nStandardError=inherit\n\
+             {service}ExecStopPost=/usr/bin/echo \"{ENDED}{name} ${{SERVICE_RESULT}} \
+             ${{EXIT_STATUS}}\"\n"
+        );
+        handed.push(credential(
+            at,
+            &format!("systemd.extra-unit.atomos-ubuntu-{name}.service"),
+            &text,
+        ));
+        before = Some(format!("atomos-ubuntu-{name}.service"));
+    }
+    handed.push(credential(
+        at,
+        "systemd.unit-dropin.multi-user.target",
+        "[Unit]\nWants=atomos-ubuntu-done.service\n",
+    ));
+    handed
+}
+
+/// What root does first, as an administrator does once: the disks mounted
+/// and made, the person's account, `uidmap`, atomos installed where root
+/// alone writes, the profiles loaded, the network up; then what the person
+/// brings -- their library, their tracer, their own copy of atomos -- in
+/// their home.
+fn setup() -> String {
+    let programs = programs()
+        .map(|program| format!("{PAYLOAD}/programs/{program}"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    let person = "-o person -g person";
+    [
+        "/usr/bin/udevadm wait --timeout=120 /dev/disk/by-id/virtio-ATOMOS-PAYLOAD-part1 \
+         /dev/disk/by-id/virtio-ATOMOS-SPACE"
+            .to_owned(),
+        format!("/usr/bin/mkdir -p {PAYLOAD} /srv/space"),
+        format!("/usr/bin/mount -o ro /dev/disk/by-id/virtio-ATOMOS-PAYLOAD-part1 {PAYLOAD}"),
+        "/usr/sbin/mkfs.ext4 -q /dev/disk/by-id/virtio-ATOMOS-SPACE".to_owned(),
+        "/usr/bin/mount /dev/disk/by-id/virtio-ATOMOS-SPACE /srv/space".to_owned(),
+        format!("/usr/sbin/useradd --create-home --home-dir {HOME} --shell /bin/bash person"),
+        format!(
+            "/usr/bin/apt-get install --yes -o DPkg::Lock::Timeout=300 \
+             {PAYLOAD}/libsubid5.deb {PAYLOAD}/uidmap.deb"
+        ),
+        format!("/usr/bin/install -m 0755 -t {INSTALLED} {programs}"),
+        format!("/usr/bin/install -m 0644 {PAYLOAD}/apparmor /etc/apparmor.d/atomos"),
+        "/usr/sbin/apparmor_parser --replace /etc/apparmor.d/atomos".to_owned(),
+        "/usr/bin/grep atomos /sys/kernel/security/apparmor/profiles".to_owned(),
+        "/usr/sbin/sysctl kernel.apparmor_restrict_unprivileged_userns \
+         kernel.apparmor_restrict_unprivileged_unconfined kernel.yama.ptrace_scope"
+            .to_owned(),
+        format!(
+            "/usr/bin/install -D -m 0644 {PAYLOAD}/wired.network \
+             /run/systemd/network/20-wired.network"
+        ),
+        "/usr/bin/systemctl start systemd-networkd.service".to_owned(),
+        "/usr/bin/networkctl reload".to_owned(),
+        "/usr/lib/systemd/systemd-networkd-wait-online --any --ipv4 --timeout=120".to_owned(),
+        format!(
+            "/usr/bin/install -d {person} -m 0700 {HOME}/first-image {HOME}/built \
+             {HOME}/preloaded {HOME}/audited {HOME}/traced-built {HOME}/attach-built \
+             {HOME}/copied-built {HOME}/copy {HOME}/crafted {HOME}/configured-built \
+             {HOME}/watch-built"
+        ),
+        format!("/usr/bin/install {person} -m 0644 /dev/null {HOME}/crafted/ready"),
+        format!("/usr/bin/install {person} -m 0644 -t {HOME} {PAYLOAD}/preloaded.so"),
+        format!("/usr/bin/install {person} -m 0755 -t {HOME} {PAYLOAD}/traced"),
+        format!("/usr/bin/install {person} -m 0755 -t {HOME}/copy {programs}"),
+        format!("/usr/bin/install {person} -m 0644 /dev/null {HOME}/reports"),
+    ]
+    .iter()
+    .map(|command| ["ExecStart=", command.as_str(), "\n"].concat())
+    .collect()
+}
+
+/// The credential `name` of systemd's, `value`, in a file of `at` named for
+/// it: how a unit's text, newlines and all, reaches the machine.
+fn credential(at: &Path, name: &str, value: &str) -> Credential {
+    Credential::kept(&at.join(format!("{name}.credential")), name, value)
+        .unwrap_or_else(|why| panic!("{name}: {why}"))
+}
