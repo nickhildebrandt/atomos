@@ -36,6 +36,9 @@ atomos-error = { workspace = true }
 # What the three recipes' plans made, read back by the one ELF reader
 # (roadmap M24.2).
 atomos-image = { workspace = true }
+# Whether the run compares the fuzz targets' seeds with the records or
+# blesses them: the one reading of `ATOMOS_BLESS` (§5d rule 32).
+atomos-testkit = { workspace = true }
 # A recipe's key and compile line held to their properties (§5d rule 41).
 proptest = { workspace = true }
 

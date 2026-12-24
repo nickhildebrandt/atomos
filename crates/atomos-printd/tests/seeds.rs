@@ -21,10 +21,10 @@ fn corpus(target: &str) -> PathBuf {
 }
 
 /// `bytes` held to the seed `name` of `target`, or written there where
-/// `ATOMOS_BLESS` is set.
+/// `ATOMOS_BLESS=1` asks it.
 fn held(target: &str, name: &str, bytes: &[u8]) {
     let path = corpus(target).join(name);
-    if std::env::var_os("ATOMOS_BLESS").is_some() {
+    if atomos_testkit::golden::Mode::asked().blesses() {
         std::fs::write(&path, bytes).expect("the seed written");
     }
     let kept = std::fs::read(&path).expect("the seed");

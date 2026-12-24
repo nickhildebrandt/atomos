@@ -2238,6 +2238,7 @@ dependencies = [
  "atomos-error",
  "atomos-hardware",
  "atomos-image",
+ "atomos-testkit",
  "atomos-yaml",
  "hex",
  "proptest",
