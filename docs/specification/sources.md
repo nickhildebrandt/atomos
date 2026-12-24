@@ -76,7 +76,7 @@ entered by the block that adds it.
 | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | - | in force | REQ-PERM-41, REQ-SIGN-2, REQ-SIGN-28, REQ-SIGN-31; owed: BUILD, DEP |
 | [0056](../decisions/0056-the-build-sandbox-a-central-facility.md) | amended 2026-12-13 | in force | REQ-RESOURCE-5, REQ-SIGN-33, REQ-SIGN-35, REQ-SIGN-36; owed: BUILD, CONTAINER |
 | [0057](../decisions/0057-the-administrators-trust-model.md) | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-LOGIN-115, REQ-LOGIN-116, REQ-PERM-127, REQ-PERM-135, REQ-PERM-136, REQ-PERM-139, REQ-PERM-144, REQ-SIGN-88, REQ-SIGN-116, REQ-SIGN-124, REQ-VAULT-168, REQ-VAULT-170, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-183, REQ-VAULT-193, REQ-VAULT-200, REQ-VAULT-208, REQ-VAULT-209, REQ-VAULT-272; owed: IDENTITY |
-| [0058](../decisions/0058-the-backup-role.md) | amended 2026-12-20 | in force in part; superseded in part by Q-454, [0097](../decisions/0097-the-velocity-brake.md) | owed: BACKUP, STORAGE |
+| [0058](../decisions/0058-the-backup-role.md) | amended 2026-12-20 | in force in part; superseded in part by Q-454, [0097](../decisions/0097-the-velocity-brake.md) | REQ-CRYPTO-2; owed: BACKUP, STORAGE |
 | [0059](../decisions/0059-the-test-strategy.md) | amended by [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md) | in force in part; superseded in part by [0115](../decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md), Q-586 | REQ-CI-8, REQ-CI-9, REQ-CI-10, REQ-CI-26, REQ-CI-330, REQ-CI-331, REQ-CI-332, REQ-CI-333, REQ-CI-334, REQ-CI-336, REQ-CI-337, REQ-CI-338, REQ-CI-339, REQ-CI-340, REQ-CI-415, REQ-CI-419, REQ-CI-429, REQ-CI-430, REQ-CI-431, REQ-CI-439, REQ-CI-440, REQ-CI-453, REQ-CI-484, REQ-CI-485, REQ-CI-499, REQ-CI-500, REQ-CI-587, REQ-CI-588, REQ-RESOURCE-17; owed: TEST |
 | [0060](../decisions/0060-the-administrators-keys.md) | amended by [0270](../decisions/0270-one-password-policy-enforced-through-the-login-daemon.md) | in force | REQ-LOGIN-25, REQ-LOGIN-26, REQ-PERM-132, REQ-SIGN-123, REQ-SIGN-125, REQ-VAULT-168, REQ-VAULT-171, REQ-VAULT-173, REQ-VAULT-174, REQ-VAULT-175, REQ-VAULT-176, REQ-VAULT-177, REQ-VAULT-178, REQ-VAULT-179, REQ-VAULT-181, REQ-VAULT-182, REQ-VAULT-193, REQ-VAULT-194, REQ-VAULT-195, REQ-VAULT-196, REQ-VAULT-197, REQ-VAULT-199, REQ-VAULT-200, REQ-VAULT-201, REQ-VAULT-202, REQ-VAULT-203, REQ-VAULT-209, REQ-VAULT-210, REQ-VAULT-211, REQ-VAULT-212, REQ-VAULT-213, REQ-VAULT-214, REQ-VAULT-216, REQ-VAULT-217, REQ-VAULT-272; owed: IDENTITY, CRYPTO |
 | [0061](../decisions/0061-the-system-on-partitions-of-its-own.md) | amended 2026-12-20 | in force | REQ-BOOT-4, REQ-BOOT-5, REQ-BOOT-12, REQ-BOOT-25, REQ-BOOT-41, REQ-BOOT-42, REQ-BOOT-44, REQ-BOOT-45, REQ-BOOT-46, REQ-BOOT-47, REQ-BOOT-48, REQ-BOOT-49, REQ-BOOT-50, REQ-BOOT-51, REQ-BOOT-52, REQ-BOOT-54, REQ-BOOT-55, REQ-BOOT-56, REQ-BOOT-67, REQ-BOOT-69, REQ-BOOT-70, REQ-BOOT-71, REQ-BOOT-80, REQ-BOOT-87, REQ-BOOT-88, REQ-BOOT-156, REQ-BOOT-158, REQ-IMAGE-4, REQ-SIGN-49, REQ-SIGN-55, REQ-SIGN-65, REQ-UPDATE-12, REQ-UPDATE-35, REQ-UPDATE-53, REQ-UPDATE-55; owed: IMAGE |
@@ -92,7 +92,7 @@ entered by the block that adds it.
 | [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
-| [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
+| [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-CRYPTO-3, REQ-CRYPTO-4, REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |
 | [0075](../decisions/0075-the-vulnerability-scan.md) | amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | in force in part; superseded in part by [0162](../decisions/0162-one-software-advisory-step.md) | owed: SCAN, DEP |
 | [0076](../decisions/0076-lease-names-read-from-kea-s-leases.md) | amended by [0128](../decisions/0128-a-router-pair-shares-its-leases-through-kea.md) | in force | owed: NET, SEC |
 | [0077](../decisions/0077-oracles-from-pinned-debian-packages.md) | amended 2026-12-18 | in force | REQ-CI-555, REQ-CI-570; owed: TEST |
@@ -471,7 +471,7 @@ entered by the block that adds it.
 | Q-233 | - | in force | REQ-FIREWALL-24, REQ-FIREWALL-25 |
 | Q-234 | amended 2026-12-14 | in force | owed: NET |
 | Q-235 | - | in force | REQ-CI-518 |
-| Q-236 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-VAULT-19, REQ-VAULT-35, REQ-VAULT-36; owed: CRYPTO |
+| Q-236 | amended by [0082](../decisions/0082-no-compatibility-before-1-0.md) | in force | REQ-CRYPTO-3, REQ-VAULT-19, REQ-VAULT-35, REQ-VAULT-36; owed: CRYPTO |
 | Q-237 | - | in force | owed: CRYPTO, DEP |
 | Q-238 | amended 2026-12-16 | in force | REQ-BOOT-147; owed: OBSERVE, DEP |
 | Q-239 | - | in force | owed: TEST, CLI |
@@ -1672,7 +1672,7 @@ entered by the block that adds it.
 | M10.12 | amended 2026-12-20 | in force | owed: BACKUP |
 | M10.13 | amended 2026-12-14 | superseded by M10.8 | owed: BACKUP, STORAGE |
 | M10.14 | amended 2026-12-20 | in force | owed: BACKUP, STORAGE |
-| M10.15 | amended 2026-12-20 | in force | owed: BACKUP, CRYPTO |
+| M10.15 | amended 2026-12-20 | in force | REQ-CRYPTO-1; owed: BACKUP, CRYPTO |
 | M10.16 | amended 2026-12-20 | in force | REQ-VAULT-191, REQ-VAULT-269; owed: BACKUP |
 | M10.17 | amended 2026-12-14 | in force | owed: BACKUP |
 | M10.18 | amended 2026-12-22 | in force | owed: BACKUP, CONFIG |
@@ -2276,7 +2276,7 @@ entered by the block that adds it.
 | M23.5 | - | in force | owed: STORAGE |
 | M23.6 | amended 2026-12-20 | in force | owed: STORAGE, CLUSTER |
 | M23.7 | - | in force | owed: STORAGE, CLUSTER |
-| M23.8 | - | in force | owed: STORAGE, CRYPTO |
+| M23.8 | - | in force | REQ-CRYPTO-1, REQ-CRYPTO-3, REQ-CRYPTO-5; owed: STORAGE, CRYPTO |
 | M23.9 | - | in force | owed: STORAGE |
 | M23.10 | amended 2026-12-20 | in force | owed: STORAGE |
 | M23.11 | - | in force | owed: STORAGE |
