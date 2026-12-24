@@ -279,15 +279,6 @@ msgstr "Poklopi samo _cele reči"
 msgid "Clear Entry"
 msgstr "Očisti unos"
 
-msgid "Open a Document"
-msgstr "Otvori dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Pravi novi dokument (Ctrl+N) ili otvara postojeći (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nova prazna datoteka"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Glavni meni"
 
 msgid "Document Properties"
 msgstr "Svojstva dokumenta"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Otvori dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Pravi novi dokument (Ctrl+N) ili otvara postojeći (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nova prazna datoteka"
 
 msgid "_New Window"
 msgstr "_Novi prozor"

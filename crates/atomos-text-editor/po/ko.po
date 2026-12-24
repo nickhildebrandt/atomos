@@ -279,15 +279,6 @@ msgstr "완전히 일치하는 단어만(_W)"
 msgid "Clear Entry"
 msgstr "기록 지우기"
 
-msgid "Open a Document"
-msgstr "문서 열기"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "새 문서 만들기 (Ctrl+N) 또는 기존 문서를 엽니다 (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "새로운 빈 파일(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "주 메뉴"
 
 msgid "Document Properties"
 msgstr "문서 속성"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "문서 열기"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "새 문서 만들기 (Ctrl+N) 또는 기존 문서를 엽니다 (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "새로운 빈 파일(_N)"
 
 msgid "_New Window"
 msgstr "새 창(_N)"

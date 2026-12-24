@@ -279,15 +279,6 @@ msgstr "単語単位で一致(_W)"
 msgid "Clear Entry"
 msgstr "入力を削除"
 
-msgid "Open a Document"
-msgstr "文書を開く"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "新規文書を作成 (Ctrl+N) するか、既存の文書を開く (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "新しい空のファイル(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "メインメニュー"
 
 msgid "Document Properties"
 msgstr "文書のプロパティ"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "文書を開く"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "新規文書を作成 (Ctrl+N) するか、既存の文書を開く (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "新しい空のファイル(_N)"
 
 msgid "_New Window"
 msgstr "新しいウィンドウ(_N)"

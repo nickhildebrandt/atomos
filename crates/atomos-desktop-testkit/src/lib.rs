@@ -20,7 +20,8 @@
 //! asserts the list empty: its primary [`menu`], its [`keys`], its
 //! [`layout`] -- the widths its breakpoints name, and its window at the
 //! smallest size with nothing GTK [`warnings`] of -- its page of the
-//! [`manual`], its long work's [`operations`] indicator, its [`sidebar`],
+//! [`manual`], its long work's [`operations`] indicator, its [`sidebar`]
+//! and its panes beside the content ([`utility_pane`]),
 //! the one [`motion`] of every stack and revealer and, in an app of
 //! locations, its path bar ([`location`]); and its [`activation`], by which
 //! every launcher reaches it on the bus. Every app makes them all in one
@@ -49,6 +50,7 @@ pub mod picture;
 pub mod session;
 pub mod sidebar;
 pub mod translations;
+pub mod utility_pane;
 pub mod warnings;
 
 mod widgets;

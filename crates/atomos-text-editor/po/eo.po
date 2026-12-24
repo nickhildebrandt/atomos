@@ -279,15 +279,6 @@ msgstr "Kongrui nur _tutvorte"
 msgid "Clear Entry"
 msgstr "Vakigi kampon"
 
-msgid "Open a Document"
-msgstr "Malfermi dokumenton"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Kreu novan dokumenton (Ctrl+N), aŭ malfermu ekzistantan (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nova malplena dosiero"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Ĉefa menuo"
 
 msgid "Document Properties"
 msgstr "Dokumentaj atributoj"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Malfermi dokumenton"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Kreu novan dokumenton (Ctrl+N), aŭ malfermu ekzistantan (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nova malplena dosiero"
 
 msgid "_New Window"
 msgstr "Nova fenestro"

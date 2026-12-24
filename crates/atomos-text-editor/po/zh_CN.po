@@ -279,15 +279,6 @@ msgstr "只匹配整个单词(_W)"
 msgid "Clear Entry"
 msgstr "清除条目"
 
-msgid "Open a Document"
-msgstr "打开文档"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "创建新文档（Ctrl+N），或打开现有文档（Ctrl+O）"
-
-msgid "_New Empty File"
-msgstr "新建空白文件(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "主菜单"
 
 msgid "Document Properties"
 msgstr "文档属性"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "打开文档"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "创建新文档（Ctrl+N），或打开现有文档（Ctrl+O）"
+
+msgid "_New Empty File"
+msgstr "新建空白文件(_N)"
 
 msgid "_New Window"
 msgstr "新建窗口(_N)"

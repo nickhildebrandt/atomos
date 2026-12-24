@@ -279,15 +279,6 @@ msgstr "Solo parole _intere"
 msgid "Clear Entry"
 msgstr "Cancella voce"
 
-msgid "Open a Document"
-msgstr "Apri documento"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Creare un nuovo documento (Ctrl+N) o aprirne uno esistente (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nuovo file vuoto"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menù principale"
 
 msgid "Document Properties"
 msgstr "Proprietà del documento"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Apri documento"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Creare un nuovo documento (Ctrl+N) o aprirne uno esistente (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nuovo file vuoto"
 
 msgid "_New Window"
 msgstr "_Nuova finestra"

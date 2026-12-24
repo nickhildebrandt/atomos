@@ -13,6 +13,8 @@
 //! - its page of the [`manual`];
 //! - its long work's [`operations`] indicator, and in an app of locations
 //!   its path bar ([`location`]);
+//! - its panes beside the content, each the kit's utility pane or a split
+//!   view of the kit's sidebar ([`utility_pane`]);
 //! - the one [`motion`] of every stack and revealer in its main window, and
 //!   none of its templates or code giving one of its own;
 //! - its [`activation`]: its desktop entry and its application as every
@@ -29,7 +31,9 @@ use atomos_desktop_kit::layout::{CONDITIONS, MINIMUM_HEIGHT, MINIMUM_WIDTH};
 use atomos_desktop_kit::program::Program;
 use gtk::prelude::*;
 
-use crate::{activation, keys, layout, location, manual, menu, motion, operations, sidebar};
+use crate::{
+    activation, keys, layout, location, manual, menu, motion, operations, sidebar, utility_pane,
+};
 
 /// What breaks the rulebook in the app `program` describes: `application`
 /// made of it, `window` its main window as it first opens, and
@@ -72,6 +76,7 @@ pub fn violations(
     ));
     found.extend(motion::violations(window.upcast_ref::<gtk::Window>()));
     found.extend(operations::violations(window));
+    found.extend(utility_pane::violations(window));
     found.extend(location::violations(application, window));
     found.extend(activation::violations(
         program,

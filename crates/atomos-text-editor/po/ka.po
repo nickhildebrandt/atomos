@@ -279,15 +279,6 @@ msgstr "_მხოლოდ მთლიანი სიტყვის და�
 msgid "Clear Entry"
 msgstr "ჩანაწერის გასუფთავება"
 
-msgid "Open a Document"
-msgstr "დოკუმენტის გახსნა"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "ახალი დოკუმენტის შექმნა (Ctrl+N), ან არებულის გახსნა (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_ახალი ცარიელი ფაილი"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "მთავარი მენიუ"
 
 msgid "Document Properties"
 msgstr "დოკუმენტის თვისებები"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "დოკუმენტის გახსნა"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "ახალი დოკუმენტის შექმნა (Ctrl+N), ან არებულის გახსნა (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_ახალი ცარიელი ფაილი"
 
 msgid "_New Window"
 msgstr "_ახალი ფანჯარა"

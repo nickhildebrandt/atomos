@@ -279,15 +279,6 @@ msgstr "Treff berre _heilord"
 msgid "Clear Entry"
 msgstr "Tøm feltet"
 
-msgid "Open a Document"
-msgstr "Opne eit dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Lag eit nytt dokument (Ctrl+N), eller opne eit eksisterande (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Ny tom fil"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Hovudmeny"
 
 msgid "Document Properties"
 msgstr "Dokumenteigenskapar"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Opne eit dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Lag eit nytt dokument (Ctrl+N), eller opne eit eksisterande (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Ny tom fil"
 
 msgid "_New Window"
 msgstr "_Nytt vindauge"

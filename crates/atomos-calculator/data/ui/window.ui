@@ -58,18 +58,6 @@
          beside the keys. -->
     <property name="width-request">360</property>
     <property name="height-request">294</property>
-    <!-- Below the two-column width (the rulebook, R23.7) the keys and the
-         history no longer sit side by side: the history overlays the keys,
-         hidden until it is asked for, and beside them again as the person
-         left it (`Window::place_history`). Only one breakpoint applies at
-         a time, the last that matches, so each narrower one says it
-         again. -->
-    <child>
-      <object class="AdwBreakpoint">
-        <condition>max-width: 720sp</condition>
-        <setter object="split_view" property="collapsed">true</setter>
-      </object>
-    </child>
     <!-- The narrow width leaves the header too little room for the view's
          whole title beside Undo, Redo, the history's toggle and the menu:
          Redo leaves it, and keeps its key, Ctrl+Shift+Z; the tab bar gives
@@ -77,20 +65,17 @@
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 600sp</condition>
-        <setter object="split_view" property="collapsed">true</setter>
         <setter object="redo_button" property="visible">false</setter>
         <setter object="tab_bar" property="visible">false</setter>
         <setter object="tab_slot" property="visible">true</setter>
       </object>
     </child>
     <!-- The compact width keeps the header's start action, its title and
-         its menu: the history's toggle leaves it too, and keeps F9 and the
-         swipe from the window's edge that shows an overlaid pane; Undo
+         its menu: the history's toggle leaves it too, and keeps F9; Undo
          and the tab button stay. -->
     <child>
       <object class="AdwBreakpoint">
         <condition>max-width: 400sp</condition>
-        <setter object="split_view" property="collapsed">true</setter>
         <setter object="redo_button" property="visible">false</setter>
         <setter object="tab_bar" property="visible">false</setter>
         <setter object="tab_slot" property="visible">true</setter>
@@ -267,14 +252,16 @@
                     <property name="view">tab_view</property>
                   </object>
                 </child>
-                <!-- The history is a utility pane at the end, beside the
-                     tabs: the pane of the selected tab's workspace. -->
+                <!-- The history is the kit's utility pane at the end: the
+                     pane of the selected tab's workspace, beside the tabs,
+                     over them below the two-column width, and a bottom
+                     sheet from the narrow width down (the rulebook, R23.7);
+                     none in the Conversion view (`Window::place_history`). -->
                 <property name="content">
-                  <object class="AdwOverlaySplitView" id="split_view">
-                    <property name="sidebar-position">end</property>
-                    <property name="min-sidebar-width">280</property>
-                    <property name="max-sidebar-width">280</property>
-                    <property name="sidebar">
+                  <object class="AtomosKitUtilityPane" id="history_pane">
+                    <property name="title" translatable="yes">History</property>
+                    <property name="position">end</property>
+                    <property name="pane">
                       <object class="GtkStack" id="history_stack">
                         <property name="hhomogeneous">false</property>
                       </object>

@@ -58,6 +58,11 @@ name = "patterns"
 harness = false
 name = "motion"
 
+# The utility pane at each of the kit's widths, on its own display.
+[[test]]
+harness = false
+name = "utility_pane"
+
 [dependencies]
 adw = { workspace = true }
 atomos-error = { workspace = true }

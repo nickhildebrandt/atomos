@@ -279,15 +279,6 @@ msgstr "Hľadať iba _celé slová"
 msgid "Clear Entry"
 msgstr "Vymaže pole"
 
-msgid "Open a Document"
-msgstr "Otvoriť dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Vytvorenie nového dokumentu (Ctrl+N), alebo otvorenie existujúceho (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Nový prázdny súbor"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Hlavná ponuka"
 
 msgid "Document Properties"
 msgstr "Vlastnosti dokumentu"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Otvoriť dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Vytvorenie nového dokumentu (Ctrl+N), alebo otvorenie existujúceho (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Nový prázdny súbor"
 
 msgid "_New Window"
 msgstr "_Nové okno"
