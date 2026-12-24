@@ -8299,20 +8299,17 @@ the programs a release ships are the Debian package's, the release set's
 command line and the programs beside it (`ci/release-flags.sh`'s
 `release_programs`), the stage builds every
 one of them as a release does -- the whole release set in one invocation,
-`release_package_arguments` -- and the tests hand every one to every command that
-takes it, from one table of which command takes which
-(`tests/common/released.rs`); the trees a release lays beside them that a
-command reads by an option -- the atomos Manual and the atomos Desktop, of
-`release_lists` -- they hand with them, in the same place, each by the
-option of its name, from one table of the trees (`TREES`, REQ-CI-775) --
-and run an `atomos` copied alone into a
+`release_package_arguments` -- and the tests hand every command that
+builds an image the one directory the stage builds them in, by `--programs`
+(`tests/common/released.rs`, M3.41), where the trees a release lays beside
+them -- the atomos Manual and the atomos Desktop, of `release_lists` -- are
+too, and run an `atomos` copied alone into a
 directory of its own, so that a program or tree not handed is missing on every
 machine: the tests' own `atomos` is a debug build, and a stage that passed
 on a machine where an earlier run had left programs in `target/debug` beside
 it failed on a new one (2026-12-17). `atomos-cli`'s `tests/released.rs`
-holds the table to the package's list, as `release_programs` reads it, the
-trees to `release_lists`, and both
-to the command line's grammar, and that no acceptance test starts any other
+holds the programs to the package's list, as `release_programs` reads it,
+and that no acceptance test starts any other
 `atomos`; `tests/validate.rs` holds every fixture of the acceptance tests to
 `atomos validate` as its tests build it -- admitted, but those
 `data/built-without-an-administrator.tsv` lists, and in each form a test
