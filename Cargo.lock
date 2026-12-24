@@ -1052,6 +1052,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-journal",
  "atomos-programs",
+ "atomos-search",
  "atomos-syscall",
  "atomos-testkit",
  "atomos-version",
@@ -1062,6 +1063,7 @@ dependencies = [
  "jiff",
  "libadwaita",
  "tempfile",
+ "thiserror",
 ]
 
 [[package]]
@@ -1608,6 +1610,7 @@ dependencies = [
  "atomos-realtime",
  "atomos-reflect",
  "atomos-ruleset",
+ "atomos-search-feed",
  "atomos-template",
  "atomos-testkit",
  "atomos-time",
@@ -2300,12 +2303,16 @@ dependencies = [
 name = "atomos-search"
 version = "0.1.0"
 dependencies = [
+ "atomos-dbus",
  "atomos-error",
+ "atomos-journal",
  "atomos-matching",
  "atomos-mounts",
  "atomos-search-feed",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-testkit",
+ "atomos-version",
  "hex",
  "libtest-mimic",
  "memchr",
@@ -2448,6 +2455,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-error",
  "atomos-gettext",
+ "atomos-search",
  "jiff",
  "proptest",
  "thiserror",
