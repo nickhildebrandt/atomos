@@ -57,6 +57,7 @@ use atomos_network_plan::Authentication;
 use atomos_pppoe::ethernet::Address;
 use atomos_pppoe::negotiation;
 use atomos_pppoe::ppp::Method;
+use atomos_pppoe::ppp::lcp::PPPOE_MRU;
 
 use crate::authentication::{Credentials, Policy};
 use crate::discovery::{Discovery, Outcome, Wanted};
@@ -852,7 +853,7 @@ impl Client {
                     let limit = if established.larger_payload {
                         lcp::LARGER_MRU
                     } else {
-                        lcp::PPPOE_MRU
+                        PPPOE_MRU
                     };
                     // The Restart timer begins at two round trips and a
                     // little, at least LEAST_RESTART (RFC 1661 section 4.6).
@@ -967,6 +968,194 @@ impl Client {
                 }));
                 self.stage = Stage::Waiting;
             }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    //! The client's LCP and IPCP against the access concentrator's, both on
+    //! the one automaton of `atomos-pppoe` (decision 0145, roadmap M21.34):
+    //! whatever a concentrator offers that the provider simulator can play,
+    //! the two ends agree on the same method, the same payloads and the same
+    //! addresses -- or, where the owner's policy admits nothing the
+    //! concentrator verifies, never open.
+
+    use std::collections::VecDeque;
+    use std::net::Ipv4Addr;
+
+    use atomos_network_plan::Authentication;
+    use atomos_pppoe::negotiation::concentrator::{AddressOptions, Addressing, Link, LinkOptions};
+    use atomos_pppoe::negotiation::{Event, Negotiator, Options, Output, State};
+    use atomos_pppoe::ppp::lcp::{DEFAULT_MRU, LEAST_MRU, PPPOE_MRU};
+    use atomos_pppoe::ppp::{Method, control};
+    use proptest::sample::{select, subsequence};
+    use proptest::strategy::Strategy as _;
+
+    use crate::authentication::Policy;
+    use crate::{Randomness, drawn, ipcp, lcp};
+
+    /// Randomness the same every run: a counter stirred.
+    struct Seeded(u64);
+
+    impl Randomness for Seeded {
+        fn fill(&mut self, bytes: &mut [u8]) {
+            for byte in bytes {
+                self.0 = self
+                    .0
+                    .wrapping_mul(6_364_136_223_846_793_005)
+                    .wrapping_add(1);
+                *byte = self.0.to_be_bytes()[0];
+            }
+        }
+    }
+
+    /// Packets delivered before a negotiation counts as never ending: two
+    /// automata that each gave up answer each other's requests from Stopped
+    /// for as long as both keep asking (RFC 1661's table, Stopped and RCR).
+    const MOST_DELIVERED: usize = 1000;
+
+    /// The client's automaton and the concentrator's, opened and up at once,
+    /// over a link that loses nothing: their packets delivered in the order
+    /// they were sent until neither sends any more, or [`MOST_DELIVERED`] of
+    /// them were.
+    fn negotiated<C: Options, A: Options>(
+        client: &mut Negotiator<C>,
+        concentrator: &mut Negotiator<A>,
+    ) {
+        let mut flight: VecDeque<(bool, Vec<u8>)> = VecDeque::new();
+        let sent =
+            |to_client: bool, outputs: Vec<Output>, flight: &mut VecDeque<(bool, Vec<u8>)>| {
+                for output in outputs {
+                    if let Output::Send(packet) = output {
+                        flight.push_back((to_client, packet));
+                    }
+                }
+            };
+        for event in [Event::Open, Event::Up] {
+            sent(false, client.event(event), &mut flight);
+            sent(true, concentrator.event(event), &mut flight);
+        }
+        for _ in 0..MOST_DELIVERED {
+            let Some((to_client, packet)) = flight.pop_front() else {
+                return;
+            };
+            let packet = control::read(&packet).expect("a packet of the automaton's");
+            if to_client {
+                sent(false, client.receive(packet, false), &mut flight);
+            } else {
+                sent(true, concentrator.receive(packet, false), &mut flight);
+            }
+        }
+    }
+
+    /// An address one host can have.
+    fn host() -> impl proptest::strategy::Strategy<Value = Ipv4Addr> {
+        (1..=223_u8, 0..=255_u8, 0..=255_u8, 1..=254_u8)
+            .prop_filter("not the loopback's", |(a, ..)| *a != 127)
+            .prop_map(|(a, b, c, d)| Ipv4Addr::new(a, b, c, d))
+    }
+
+    proptest::proptest! {
+        /// Verifies: REQ-PPPOE-5, REQ-PPPOE-2. Technique: property. Oracle: specification.
+        /// Whichever method a concentrator asks for first and whichever of CHAP
+        /// and PAP it verifies, the client and the concentrator open LCP on the
+        /// same method -- CHAP wherever the concentrator asks for it or
+        /// verifies it, PAP only where the owner acknowledged it and the
+        /// concentrator verifies nothing else -- and never open on one where
+        /// those leave none; and each end sends no more than the other
+        /// receives, nor than either's line carries. Its inputs: property
+        /// (combinatorial over the concentrator's options and the client's);
+        /// decided by RFC 1661 sections 4 and 6.1, A-7's policy; asked by A-7,
+        /// decision 0145, M21.34.
+        #[test]
+        fn the_client_and_a_concentrator_agree_on_the_method_and_the_payloads(
+            asked in select(vec![Method::Pap, Method::ChapMd5, Method::MsChapV1, Method::Eap]),
+            verified in subsequence(vec![Method::ChapMd5, Method::Pap], 1..=2),
+            reversed in proptest::bool::ANY,
+            payload in select(vec![PPPOE_MRU, DEFAULT_MRU]),
+            mru in proptest::option::of(400..=1500_u16),
+            limit in select(vec![PPPOE_MRU, DEFAULT_MRU]),
+            authentication in select(vec![Authentication::Chap, Authentication::ChapAndPap]),
+            seed in 0..=u64::MAX,
+        ) {
+            let mut verified = verified;
+            if reversed {
+                verified.reverse();
+            }
+            let mru = mru.map(|mru| mru.min(payload));
+            // RFC 4638's larger payload is agreed in discovery only where
+            // the concentrator's line carries it: the client's limit is
+            // never more than the line's.
+            let limit = limit.min(payload);
+            let mut random = Seeded(seed);
+            let mut concentrator = Negotiator::new(LinkOptions::new(Link {
+                method: asked,
+                verified: verified.clone(),
+                mru,
+                payload,
+                magic: drawn::magic(&mut random),
+            }));
+            let options = lcp::LinkOptions::new(limit, Policy::new(authentication), &mut random);
+            let mut client = Negotiator::new(options);
+            negotiated(&mut client, &mut concentrator);
+            // CHAP, wherever it is asked for or the concentrator moves to it
+            // on the client's Nak; else PAP, where the owner acknowledged it
+            // and the concentrator, verifying it alone, asks for it again.
+            let agreed = if asked == Method::ChapMd5 || verified.contains(&Method::ChapMd5) {
+                Some(Method::ChapMd5)
+            } else {
+                (verified.contains(&Method::Pap) && authentication.admits_pap())
+                    .then_some(Method::Pap)
+            };
+            // Open on a method: a client that refused every method asked for
+            // Rejects the option once it refuses (RFC 1661 section 4.6), and
+            // LCP opens on none -- which the concentrator ends the link on.
+            let opened = (client.state(), concentrator.state()) == (State::Opened, State::Opened);
+            let method = opened.then(|| concentrator.options().method()).flatten();
+            proptest::prop_assert_eq!(method, agreed);
+            if opened {
+                proptest::prop_assert_eq!(client.options().method(), method);
+                let received = mru.unwrap_or(DEFAULT_MRU).clamp(LEAST_MRU, limit);
+                proptest::prop_assert_eq!(client.options().mtu(), received);
+                proptest::prop_assert_eq!(concentrator.options().mtu(), limit.min(payload));
+                proptest::prop_assert_eq!(client.options().mru(), limit.min(payload));
+                // Neither end sends more than the line carries.
+                proptest::prop_assert!(client.options().mtu() <= payload);
+                proptest::prop_assert!(concentrator.options().mtu() <= payload);
+            }
+        }
+
+        /// Verifies: REQ-PPPOE-6. Technique: property. Oracle: specification.
+        /// The client opens IPCP at the address the concentrator hands out,
+        /// knows the concentrator's own, and has the name servers it has, in
+        /// its order, and no other. Its inputs: property (any addresses, any
+        /// name servers present or not); decided by RFC 1332 section 3.3, RFC
+        /// 1877 section 1, quirk Q-8; asked by RFC 1332, RFC 1877, Q-8.
+        #[test]
+        fn the_client_opens_ipcp_at_the_address_and_with_the_name_servers_a_concentrator_hands_out(
+            local in host(),
+            handed in host(),
+            name_servers in [proptest::option::of(host()), proptest::option::of(host())],
+        ) {
+            let mut concentrator = Negotiator::new(AddressOptions::new(Addressing {
+                local,
+                handed,
+                name_servers,
+            }));
+            let mut client = Negotiator::new(ipcp::AddressOptions::new());
+            negotiated(&mut client, &mut concentrator);
+            proptest::prop_assert_eq!(client.state(), State::Opened);
+            proptest::prop_assert_eq!(concentrator.state(), State::Opened);
+            proptest::prop_assert_eq!(
+                client.options().agreed(),
+                Some(ipcp::Ipv4 {
+                    local: handed,
+                    peer: Some(local),
+                    name_servers: name_servers.into_iter().flatten().collect(),
+                })
+            );
+            proptest::prop_assert_eq!(concentrator.options().handed(), handed);
         }
     }
 }

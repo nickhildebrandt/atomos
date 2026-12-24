@@ -58,6 +58,7 @@ source that owes them named in the inventory.
 | OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
 | BACKUP | Backup | `REQ-BACKUP-<n>` | -- | `atomos-modules` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
+| PPPOE | PPPoE and PPP as both ends of a provider's line speak them: the one automaton, the client's agreement with its concentrator, and the provider simulator a test dials | `REQ-PPPOE-<n>` | [pppoe.md](pppoe.md) | `atomos-pppoe`, `atomos-network-pppoe`, `atomos-provider-simulator` |
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
 | DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | -- | `atomos-manual-build` |
