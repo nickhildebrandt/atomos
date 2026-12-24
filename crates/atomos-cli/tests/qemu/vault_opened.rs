@@ -124,10 +124,14 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     // Decision 0152 §7, which replaced decision 0031's halt: a vault that
     // does not open stops the keyring alone, and the machine runs on
     // without its secrets -- its network, its base -- where a version on
-    // trial would fall back instead.
+    // trial would fall back instead. No secret is handed out: what needs
+    // one fails, and says why -- NetworkManager's connections that need the
+    // vault's keys with the reason `no-secrets` (the run of 2026-12-24 saw
+    // the WireGuard tunnel and the line fail so).
     let said = plain(&machine.until(
         &[
             "atomos-keyring: the vault does not open",
+            "(reason 'no-secrets'",
             "Reached target multi-user.target",
         ],
         Timeout::Boot.duration(),
@@ -135,6 +139,12 @@ fn a_virtual_machine_opens_its_vault_from_its_hypervisor() {
     assert!(
         !said.contains("reboot: System halted"),
         "a machine whose vault did not open halted, where it runs on without its secrets:\n{}",
+        tail(&said)
+    );
+    assert!(
+        said.contains("(reason 'no-secrets'") && !said.contains("the ISP's password"),
+        "a connection that needs the vault's secrets did not fail for want of them, or a \
+         secret reached the console:\n{}",
         tail(&said)
     );
     // The reason, as a person at the console reads it: the line's priority
