@@ -337,11 +337,15 @@ impl Derivation {
                     soft
                 };
                 // A note's sonames are alternatives in order of preference
-                // (UAPI.12): its feature is met by one of them.
+                // (UAPI.12): a feature of one note is met by one of them; a
+                // feature of several notes requires each note's one soname
+                // (decision 0264, amended 2026-12-24).
                 (relation == strength
                     && from == File
                     && matches!(to, Interface(N::Soname | N::Feature)))
-                    || (member && from == Interface(N::Feature) && to == Interface(N::Soname))
+                    || ((member || relation == hard)
+                        && from == Interface(N::Feature)
+                        && to == Interface(N::Soname))
             }
             Self::Registry => {
                 (requires && from == File && to == Interface(N::Slot))
@@ -475,7 +479,7 @@ mod tests {
     /// derivation, the kinds an edge may start at, its relations and the
     /// kinds it may end at. The oracle the grammar is held to, over every
     /// combination.
-    const SPECIFICATION: [(&str, &str, &str, &str); 40] = [
+    const SPECIFICATION: [(&str, &str, &str, &str); 43] = [
         ("package", "package", "has-member", "debian local"),
         ("provides", "package", "has-member", "debian local"),
         ("pre-depends", "debian local", "requires", "package"),
@@ -527,10 +531,13 @@ mod tests {
         ("interpreter", "file", "requires", "path"),
         ("note-required", "file", "requires", "soname feature"),
         ("note-required", "feature", "has-member", "soname"),
+        ("note-required", "feature", "requires", "soname"),
         ("note-recommended", "file", "wants", "soname feature"),
         ("note-recommended", "feature", "has-member", "soname"),
+        ("note-recommended", "feature", "requires", "soname"),
         ("note-suggested", "file", "wants", "soname feature"),
         ("note-suggested", "feature", "has-member", "soname"),
+        ("note-suggested", "feature", "requires", "soname"),
         ("shebang", "file", "requires", "path"),
         ("exec", "file", "requires", "path"),
         ("registry", "file", "requires wants", "slot"),

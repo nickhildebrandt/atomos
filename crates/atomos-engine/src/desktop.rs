@@ -259,7 +259,7 @@ pub(crate) fn written(
     {
         let mode = match placed(&desktop.programs, file) {
             Some(Placed::Program(name)) => {
-                crate::deliver::loadable(rootfs, contents, name)?;
+                crate::deliver::loadable(rootfs, &format!("/{file}"), contents, name)?;
                 0o755
             }
             // Read whole and checked: nothing else is in it.
@@ -404,7 +404,7 @@ pub(crate) fn consoles_written(
     if config.desktop.is_none() {
         return Ok(());
     }
-    crate::deliver::loadable(rootfs, init, "atomos-init")?;
+    crate::deliver::loadable(rootfs, CONSOLES_PROGRAM, init, "atomos-init")?;
     rootfs
         .write(CONSOLES_PROGRAM, init, 0o700)
         .map_err(|error| Error::DesktopLaid(Box::new(error)))

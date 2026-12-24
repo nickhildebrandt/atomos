@@ -39,19 +39,22 @@ use atomos_config::warnings::{self, Warning};
 use atomos_config::wrapped::{DEPTH, MOVING, Wrapped, wrapped};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
+use crate::units::SEARCHED;
 use files::{
     a_bus_configuration, a_file_of_keys, a_modprobe_file, a_pam_stack, an_exec_file,
     an_sshd_configuration, an_sshrc, exec_lines, field_codes, forced_commands, key_commands,
     key_file_value, keyed_commands, login_shells, modprobe_commands, pam_programs, service_helpers,
 };
 use udev::{a_udev_rule, udev_programs, udev_words};
-use unit::{Unit, UnitCommand, a_unit, unit_commands, unit_lines};
+use unit::unit_lines;
+
+pub(crate) use unit::{Unit, UnitCommand, a_unit, unit_starts};
 
 /// Why a reader does not take a line as its program reads it: what
 /// systemd, udev or GLib refuses, warns of, or reads otherwise than
 /// written.
 #[derive(Debug, PartialEq, Eq, thiserror::Error)]
-enum Error {
+pub(crate) enum Error {
     /// A program only the machine determines.
     #[error("only the machine determines the program {word:?}")]
     FilledIn {
@@ -97,29 +100,6 @@ const COMMANDS: &[&str] = &[
     "usr/local/bin",
     "usr/local/sbin",
     "usr/games",
-];
-
-/// Where systemd looks for a program a unit names without a path, and
-/// where a wrapper looks for its command (`PATH`).
-const SEARCHED: &[&str] = &[
-    "usr/local/sbin",
-    "usr/local/bin",
-    "usr/sbin",
-    "usr/bin",
-    "sbin",
-    "bin",
-];
-
-/// The keys of a unit that start a program.
-const STARTS: &[&str] = &[
-    "ExecCondition",
-    "ExecStartPre",
-    "ExecStart",
-    "ExecStartPost",
-    "ExecReload",
-    "ExecStop",
-    "ExecStopPre",
-    "ExecStopPost",
 ];
 
 /// The blanks systemd and udev part words at (`WHITESPACE`).
@@ -271,8 +251,8 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
             found.declaring = declared.contains(path);
             let unit = Unit::of(path, &file.at);
             let lookup = elsewhere.lookup(&unit);
-            for line in unit_lines(&text) {
-                found.unit_line(entries, (path, &unit, &lookup), &line);
+            for (line, commands) in unit_starts(&text, &unit) {
+                found.unit_line(entries, (path, &lookup), line, commands);
             }
         } else if a_udev_rule(path) {
             for (line, command) in udev_programs(&text) {
@@ -787,7 +767,7 @@ struct Findings {
 
 /// A unit read: its path, the unit it is of, and where its programs are
 /// looked up.
-type UnitRead<'a> = (&'a str, &'a Unit, &'a Lookup);
+type UnitRead<'a> = (&'a str, &'a Lookup);
 
 impl Findings {
     fn add(&mut self, path: &str, kind: Kind, line: String) {
@@ -816,31 +796,27 @@ impl Findings {
         }
     }
 
-    /// A unit's line: its prefixes, and what its program is.
+    /// A unit's line that starts `commands`: their prefixes, and what each
+    /// program is.
     fn unit_line(
         &mut self,
         entries: &BTreeMap<String, Entry>,
-        (path, unit, lookup): UnitRead<'_>,
-        line: &str,
+        (path, lookup): UnitRead<'_>,
+        line: String,
+        commands: Result<Vec<UnitCommand>, Error>,
     ) {
-        let Some((key, value)) = line.split_once('=') else {
-            return;
-        };
-        if !STARTS.contains(&key.trim()) {
-            return;
-        }
-        let Ok(commands) = unit_commands(value.trim(), unit) else {
-            return self.add(path, Kind::Unreadable, line.to_owned());
+        let Ok(commands) = commands else {
+            return self.add(path, Kind::Unreadable, line);
         };
         for UnitCommand { prefixes, words } in commands {
             if prefixes.contains(['+', '!']) {
-                self.add(path, Kind::Privileged, line.to_owned());
+                self.add(path, Kind::Privileged, line.clone());
             }
             if prefixes.contains('|') {
-                self.add(path, Kind::Interpreted, line.to_owned());
+                self.add(path, Kind::Interpreted, line.clone());
                 continue;
             }
-            self.program(entries, (path, line), &words, (Searched::Unit, lookup), 0);
+            self.program(entries, (path, &line), &words, (Searched::Unit, lookup), 0);
         }
     }
 
@@ -914,7 +890,7 @@ impl Findings {
             // neither a program nor a script to /bin/sh.
             if matches!(searched, Searched::Path)
                 && !bytes.starts_with(b"\x7fELF")
-                && !bytes.starts_with(b"#!")
+                && crate::edges::Shebang::of(bytes).is_none()
             {
                 self.add(path, Kind::Interpreted, line.to_owned());
             }
@@ -959,7 +935,7 @@ impl Findings {
 
     /// The file at `at`, of `bytes`, where it is a script.
     fn script_at(&mut self, at: &str, bytes: &[u8]) {
-        if let Some(interpreter) = first_line(bytes).filter(|first| first.starts_with("#!")) {
+        if let Some(interpreter) = script_line(bytes) {
             self.add(at, Kind::Script, interpreter);
         }
     }
@@ -1029,7 +1005,14 @@ fn interpreter_line(mode: u32, contents: &[u8]) -> Option<String> {
     if mode & 0o111 == 0 {
         return None;
     }
-    first_line(contents).filter(|line| line.starts_with("#!"))
+    script_line(contents)
+}
+
+/// The first line of `contents`, where the kernel reads it as a script's
+/// interpreter line ([`crate::edges::Shebang`]): none for one that names no
+/// interpreter, which the kernel refuses to run.
+fn script_line(contents: &[u8]) -> Option<String> {
+    crate::edges::Shebang::of(contents).and_then(|_| first_line(contents))
 }
 
 /// The first line of `bytes`, as text.
@@ -1161,10 +1144,9 @@ mod tests {
     use super::files::{field_codes, key_file_value};
     use super::files::{kmod_lines, pam_lines, pam_words};
     use super::udev::{udev_keys, udev_lines};
-    use super::unit::{read_lines, unit_word};
+    use super::unit::{read_lines, unit_commands, unit_word};
     use super::{
-        Error, Found, UNKNOWN, Unit, audited, declared_units, found, udev_words, unit_commands,
-        unit_lines, words,
+        Error, Found, UNKNOWN, Unit, audited, declared_units, found, udev_words, unit_lines, words,
     };
 
     /// A program of the tree's that is no script.
@@ -1350,6 +1332,12 @@ mod tests {
                 "{path}"
             );
         }
+        // A socket stops by a command no service has.
+        let socket = "etc/systemd/system/a.socket";
+        assert_eq!(
+            kinds(&[(socket, 0o644, "[Socket]\nExecStopPre=/bin/sh -c true\n")]),
+            one(socket, Kind::Interpreted)
+        );
         for path in [
             "etc/systemd/system/a.timer",
             "etc/systemd/system/a.service.d/notes.txt",
@@ -1376,9 +1364,12 @@ mod tests {
             kinds(&[("usr/bin/tool", 0o755, script), (UNIT, 0o644, &text)]),
             one("usr/bin/tool", Kind::Script)
         );
-        // No one may run it, or it begins with no interpreter line: none.
+        // No one may run it, or it begins with no interpreter line -- `#!`
+        // naming none, which the kernel refuses as one: none.
         assert_eq!(kinds(&[("usr/lib/x/hook", 0o644, script)]), []);
-        assert_eq!(kinds(&[("usr/lib/x/hook", 0o755, "# !/bin/sh\n")]), []);
+        for first in ["# !/bin/sh\n", "#!\n", "#!   \n"] {
+            assert_eq!(kinds(&[("usr/lib/x/hook", 0o755, first)]), [], "{first:?}");
+        }
     }
 
     #[test]
@@ -2365,7 +2356,7 @@ mod tests {
         /// `+` or `!` is found as such.
         #[test]
         fn what_systemd_would_run_with_a_shell_is_found(
-            key in prop::sample::select(super::STARTS),
+            key in prop::sample::select(crate::units::STARTS),
             failing in any::<bool>(),
             named in any::<bool>(),
             lifted in prop::sample::select(&["", "+", "!", "!!"][..]),
@@ -2634,6 +2625,7 @@ mod tests {
             ("usr/local/bin/foo", 0o644, "\x7fELF"),
             ("usr/bin/foo", 0o755, "#!/bin/sh\n"),
             ("usr/lib/x/job", 0o755, "echo hi\n"),
+            ("usr/lib/x/unnamed", 0o755, "#!\n"),
             ("opt/x/bar", 0o755, "\x7fELF"),
             ("usr/bin/bar", 0o755, "\x7fELF"),
         ];
@@ -2652,6 +2644,12 @@ mod tests {
         assert!(with(&unit("ExecStart=foo")).contains(&("usr/bin/foo".to_owned(), Kind::Script)));
         for (line, kind) in [
             ("ExecStart=/usr/bin/nice /usr/lib/x/job", Kind::Interpreted),
+            // `#!` naming no interpreter is no script: execvp hands it to
+            // /bin/sh as well.
+            (
+                "ExecStart=/usr/bin/nice /usr/lib/x/unnamed",
+                Kind::Interpreted,
+            ),
             ("ExecStart=/usr/lib/x/run -c x", Kind::Interpreted),
             (
                 "ExecStart=/usr/bin/env PATH=/usr/games /usr/bin/nice true",

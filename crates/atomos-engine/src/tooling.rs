@@ -59,6 +59,7 @@ use atomos_debian::status;
 use atomos_modulekit::rootfs::{Content, Rootfs};
 
 use crate::manifest;
+use crate::units::SEARCHED;
 
 /// Where dpkg keeps each package's control files: `<name>.list`, or
 /// `<name>:<architecture>.list`, and its `.triggers`.
@@ -161,9 +162,6 @@ const DEPENDS: &[&str] = &["Pre-Depends", "Depends"];
 /// apt's autoremove counts them (`APT::AutoRemove::RecommendsImportant` and
 /// `SuggestsImportant`, both true by default).
 const WANTS: &[&str] = &["Pre-Depends", "Depends", "Recommends", "Suggests"];
-
-/// Where `env` looks for an interpreter a script names by its name.
-const SEARCHED: &[&str] = &["usr/local/sbin", "usr/local/bin", "usr/sbin", "usr/bin"];
 
 /// Why the tooling could not be taken out.
 #[derive(Debug, thiserror::Error)]
@@ -968,10 +966,6 @@ fn needed(image: &Rootfs, removed: &BTreeSet<String>, lists: &Lists) -> Wanted {
     needed
 }
 
-/// Where systemd finds the units a machine runs: the administrator's, which
-/// are atomos's, and the packages'.
-const UNITS: &[&str] = &["etc/systemd/system/", "usr/lib/systemd/system/"];
-
 /// The packages among those `going` that a unit's command needs at run
 /// time, each with the first such unit and what it needs: the program it
 /// runs, or a file that program, a script, sources -- `. /path` or `source
@@ -979,16 +973,24 @@ const UNITS: &[&str] = &["etc/systemd/system/", "usr/lib/systemd/system/"];
 /// whose own file goes is not asked.
 fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
     let mut needed = Wanted::new();
-    let units = image.entries().iter().filter(|(path, _)| {
-        UNITS.iter().any(|directory| path.starts_with(directory))
-            && !going.contains_key(path.as_str())
-    });
-    for (unit, entry) in units {
-        let Content::File(contents) = &entry.content else {
-            continue;
-        };
+    let units = image
+        .entries()
+        .iter()
+        .filter_map(|(path, entry)| match &entry.content {
+            Content::File(contents)
+                if crate::makeshift::a_unit(path) && !going.contains_key(path.as_str()) =>
+            {
+                Some((path, contents))
+            }
+            _ => None,
+        });
+    for (unit, contents) in units {
         let contents = String::from_utf8_lossy(contents);
-        for program in contents.lines().filter_map(executed) {
+        let (started, _) = crate::edges::started(image.entries(), unit, &contents);
+        for program in started
+            .iter()
+            .filter_map(|started| started.found.as_deref())
+        {
             let key = followed(image, program);
             if let Some(package) = going.get(key.as_str()) {
                 needed
@@ -996,13 +998,10 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
                     .or_insert_with(|| format!("/{unit} runs {program}"));
                 continue;
             }
-            let Some(Content::File(script)) = image.entries().get(&key).map(|entry| &entry.content)
-            else {
-                continue;
+            let script = match image.entries().get(&key).map(|entry| &entry.content) {
+                Some(Content::File(script)) if script.starts_with(b"#!") => script,
+                _ => continue,
             };
-            if !script.starts_with(b"#!") {
-                continue;
-            }
             for sourced in String::from_utf8_lossy(script).lines().filter_map(sourced) {
                 if let Some(package) = going.get(followed(image, sourced).as_str()) {
                     needed.entry((*package).to_owned()).or_insert_with(|| {
@@ -1013,32 +1012,6 @@ fn run_by_units(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
         }
     }
     needed
-}
-
-/// The directives of a unit whose value is a command, systemd.service(5)'s.
-const COMMANDS: &[&str] = &[
-    "ExecCondition",
-    "ExecStartPre",
-    "ExecStart",
-    "ExecStartPost",
-    "ExecReload",
-    "ExecStop",
-    "ExecStopPost",
-];
-
-/// The program a unit's line runs by its path, where it is a command
-/// ([`COMMANDS`]), its prefixes taken off.
-fn executed(line: &str) -> Option<&str> {
-    let (directive, command) = line.trim().split_once('=')?;
-    if !COMMANDS.contains(&directive.trim_end()) {
-        return None;
-    }
-    command
-        .trim_start()
-        .trim_start_matches(['@', '-', ':', '+', '!', '|'])
-        .split_whitespace()
-        .next()
-        .filter(|program| program.starts_with('/'))
 }
 
 /// The file a line of a shell script sources by its path: `. /path` or
@@ -1078,43 +1051,29 @@ fn interpreters_needed(image: &Rootfs, going: &BTreeMap<&str, &str>) -> Wanted {
         let Content::File(contents) = &entry.content else {
             continue;
         };
-        let Some(line) = contents.strip_prefix(b"#!") else {
-            continue;
-        };
         if entry.mode & 0o111 == 0 || going.contains_key(path.as_str()) {
             continue;
         }
-        let end = line
-            .iter()
-            .position(|byte| *byte == b'\n')
-            .unwrap_or(line.len());
-        let line = String::from_utf8_lossy(&line[..end]).into_owned();
-        let mut words = line.split_whitespace();
-        let Some(interpreter) = words.next() else {
+        let Some(shebang) = crate::edges::Shebang::of(contents) else {
             continue;
         };
-        let package = if interpreter.ends_with("/env") {
-            let found: Vec<String> = words.next().map_or_else(Vec::new, |name| {
-                SEARCHED
-                    .iter()
-                    .map(|directory| format!("{directory}/{name}"))
-                    .filter(|key| image.entries().contains_key(key))
-                    .collect()
-            });
-            // Found where it stays too, env runs that.
-            found
+        let package = match shebang.through_env() {
+            // `env` runs the first copy its search finds, and the next once
+            // that one is gone: a need only where every copy goes, of the
+            // first's package.
+            Some(name) => crate::edges::copies(image.entries(), name, SEARCHED)
                 .iter()
-                .map(|key| going.get(key.as_str()))
+                .map(|copy| going.get(resolved(image, copy).as_str()))
                 .collect::<Option<Vec<_>>>()
-                .and_then(|packages| packages.first().copied())
-        } else {
-            going.get(resolved(image, interpreter).as_str())
+                .and_then(|packages| packages.first().copied()),
+            None => going.get(resolved(image, &shebang.interpreter).as_str()),
         };
-        if let Some(package) = package {
-            needed
-                .entry((*package).to_owned())
-                .or_insert_with(|| format!("/{path} starts #!{}", line.trim()));
-        }
+        let Some(package) = package else {
+            continue;
+        };
+        needed
+            .entry((*package).to_owned())
+            .or_insert_with(|| format!("/{path} starts {}", shebang.line()));
     }
     needed
 }
@@ -1518,6 +1477,25 @@ mod tests {
         let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
         assert_eq!(kept(&taken), []);
         assert!(taken.packages.contains(&"perl-base".to_owned()));
+        // And where the Perl that stays comes after the one that goes, which
+        // `env` runs once the first is gone; one no one may run is passed by.
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write("/usr/bin/kbdnames", b"#!/usr/bin/env perl", 0o755)
+            .expect("written");
+        image.write("/sbin/perl", b"", 0o755).expect("written");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(kept(&taken), []);
+        let mut image = root(&debian(), &debian_lists());
+        image
+            .write("/usr/bin/kbdnames", b"#!/usr/bin/env perl", 0o755)
+            .expect("written");
+        image.write("/sbin/perl", b"", 0o644).expect("written");
+        let taken = take_out(&mut image, &BTreeSet::new(), &[]).expect("taken");
+        assert_eq!(
+            kept(&taken),
+            [("perl-base", "/usr/bin/kbdnames starts #!/usr/bin/env perl")]
+        );
     }
 
     /// [`debian`] with ssl-cert, whose `make-ssl-cert` sources debconf's

@@ -1682,9 +1682,10 @@ fn a_virtual_machine_keeps_its_console_on_the_serial_line() {
 
 #[test]
 fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
-    // Decision 0039: the init is linked against Debian's C library, so the
-    // initramfs carries what it names, at the paths the image holds it at --
-    // the links on the way to the loader included. This test's own program
+    // Decision 0039: the init is linked against the base's C library, so
+    // the initramfs carries what the loader loads for it, at the paths the
+    // image holds it at -- the links on the way to the loader included; each
+    // library here an ELF object that needs nothing more. This test's own program
     // stands for it: a dynamic one, built by Rust, as the init is -- and,
     // where the test is built for measuring, measured as such an init is,
     // so the image holds what a measured one takes besides (M0.101).
@@ -1703,7 +1704,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         .and_then(|()| {
             image.write(
                 "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
-                b"the loader",
+                &common::init(),
                 0o755,
             )
         })
@@ -1712,7 +1713,7 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
         image
             .write(
                 &format!("/usr/lib/x86_64-linux-gnu/{library}"),
-                library.as_bytes(),
+                &common::init(),
                 0o644,
             )
             .expect("a library");
@@ -1763,16 +1764,20 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
     missing
         .link("/lib64", "usr/lib64")
         .expect("a link to nothing");
-    let Err(deliver::Error::Library { program, library }) = deliver::ingredients(
+    let Err(deliver::Error::Unloadable {
+        program,
+        why: atomos_image::elf::Unmet::Interpreter { interpreter, .. },
+    }) = deliver::ingredients(
         &missing,
         &kernel(),
         &std::fs::read(std::env::current_exe().expect("this test")).expect("readable"),
         true,
-    ) else {
+    )
+    else {
         panic!("an init without its loader went in");
     };
     assert_eq!(program, "atomos-init");
-    assert_eq!(Some(library), named.interpreter);
+    assert_eq!(Some(interpreter), named.interpreter);
 }
 
 #[test]
