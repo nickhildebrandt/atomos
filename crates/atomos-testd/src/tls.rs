@@ -1185,9 +1185,18 @@ mod tests {
         // `answer` and closes: a banner of SSH's, a head with a line feed
         // alone, and a head cut short.
         for (answer, said) in [
-            (&b"SSH-2.0-OpenSSH_9.9\r\n\r\n"[..], "no answer to / that is HTTP"),
-            (b"HTTP/1.1 200 OK\nServer: x\n\n", "no answer to / that is HTTP"),
-            (b"HTTP/1.1 200 OK\r\n", "the answer to / ended before its head"),
+            (
+                &b"SSH-2.0-OpenSSH_9.9\r\n\r\n"[..],
+                "no answer to / that is HTTP",
+            ),
+            (
+                b"HTTP/1.1 200 OK\nServer: x\n\n",
+                "no answer to / that is HTTP",
+            ),
+            (
+                b"HTTP/1.1 200 OK\r\n",
+                "the answer to / ended before its head",
+            ),
         ] {
             let server = Server::self_certified("site.test").expect("a server");
             let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
