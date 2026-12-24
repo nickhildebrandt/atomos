@@ -240,10 +240,10 @@ pub fn reserve_unit(pool: &str) -> String {
 }
 
 /// The room the runtime vault's dataset keeps, in bytes: the runtime vault
-/// is a file of a few kilobytes, rewritten whole beside itself, and ZFS's
-/// copies of its metadata take more than it does; 64 MiB is all of that
-/// many times over, and nothing on a pool.
-pub const KEYRING_RESERVATION: u64 = 64 << 20;
+/// is a file of a few kilobytes, rewritten whole beside itself by its one
+/// writer, the keyring -- the room of one writer at a time
+/// ([`crate::state::room`]), as every place's.
+pub const KEYRING_RESERVATION: u64 = crate::state::room(1);
 
 /// The most room the journal's dataset keeps where `journal.size` is not
 /// written, in bytes: journald's own most for a journal it sizes itself,
@@ -743,11 +743,13 @@ impl super::Config {
                 Some(KEYRING_RESERVATION),
             ));
         }
-        out.extend(
-            self.state_places()
-                .into_iter()
-                .map(|place| (dataset(name, place.dataset), Some(place.reservation))),
-        );
+        out.extend(self.state_places().into_iter().map(|place| {
+            let room = crate::state::room(self.writers(place));
+            (
+                dataset(name, place.dataset),
+                Some(place.reservation.max(room)),
+            )
+        }));
         if self.cluster.is_some() {
             out.push((
                 dataset(name, crate::project::CLUSTER_DATASET),
@@ -757,10 +759,24 @@ impl super::Config {
         out
     }
 
+    /// How many write in `place` at once on this machine: Kea's leases one
+    /// for each network it hands addresses out on, each network's Kea its
+    /// own process ([`crate::state::LEASES`]); every other place its own
+    /// count ([`crate::state::Place::writers`]).
+    #[must_use]
+    pub fn writers(&self, place: &crate::state::Place) -> u64 {
+        if place.keeper != crate::state::Keeper::Leases {
+            return place.writers;
+        }
+        u64::try_from(self.handing_out().count())
+            .unwrap_or(u64::MAX)
+            .max(place.writers)
+    }
+
     /// The bytes [`Self::reserved`] keeps on a state pool created on
     /// partitions of `partition` bytes: what each dataset is sized to, and
-    /// the journal's tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`],
-    /// where the machine sizes it so -- as the unit that sets them works it
+    /// the journal's tenth of the pool, at most [`JOURNAL_RESERVATION_MOST`]
+    /// and at least [`crate::state::LEAST_ROOM`], where the machine sizes it so -- as the unit that sets them works it
     /// out from `zpool get size`, [`pool_size`]. Nought without a pool.
     #[must_use]
     pub fn reserved_on(&self, partition: u64) -> u64 {
@@ -768,7 +784,7 @@ impl super::Config {
             return 0;
         };
         let size = pool_size(partition, first.top_level_devices());
-        let tenth = (size / 10).min(JOURNAL_RESERVATION_MOST);
+        let tenth = (size / 10).clamp(crate::state::LEAST_ROOM, JOURNAL_RESERVATION_MOST);
         self.reserved()
             .iter()
             .map(|(_, size)| size.unwrap_or(tenth))
@@ -1008,9 +1024,10 @@ mod tests {
     use proptest::prelude::{prop_assert, proptest};
 
     use super::{
-        JOURNAL_RESERVATION_MOST, MODELLED_OPENZFS, hides_the_system, least_holding, pool_size,
-        reservable,
+        JOURNAL_RESERVATION_MOST, KEYRING_RESERVATION, MODELLED_OPENZFS, hides_the_system,
+        least_holding, pool_size, reservable,
     };
+    use crate::state::LEAST_ROOM;
 
     const MIB: u64 = 1 << 20;
     const GIB: u64 = 1 << 30;
@@ -1138,10 +1155,11 @@ mod tests {
             assert!(reservable(least, devices) >= kept.reserved_on(least));
         }
         // The size `zpool` says is every device's: the tenth with it, and
-        // the 16 MiB each of the clock's saved time and the timers' records.
+        // the least room each of the clock's saved time and the timers'
+        // records keeps.
         assert_eq!(
             pooled((2, false), false).reserved_on(512 * MIB),
-            992 * MIB / 10 + 2 * 16 * MIB
+            992 * MIB / 10 + 2 * LEAST_ROOM
         );
     }
 
@@ -1152,24 +1170,22 @@ mod tests {
             config(true).least_member("tank"),
             crate::schema::vm::MINIMUM_POOL
         );
-        // A journal sized by the pool -- a tenth, at most 4 GiB -- fits in
+        // A journal sized by the pool -- a tenth, at most 4 GiB and at least
+        // the least room a place keeps -- fits in
         // the least partition a pool is, and with it the runtime vault's,
-        // and the 16 MiB each of the clock's saved time and the timers'
-        // records, which every machine keeps.
+        // and the least room each of the clock's saved time and the timers'
+        // records keeps, which every machine keeps.
         let tenth = config(true);
         assert_eq!(tenth.least_member("data"), crate::schema::vm::MINIMUM_POOL);
         assert_eq!(
             tenth.reserved_on(512 * MIB),
-            496 * MIB / 10 + 64 * MIB + 2 * 16 * MIB
+            LEAST_ROOM + KEYRING_RESERVATION + 2 * LEAST_ROOM
         );
         assert_eq!(
             tenth.reserved_on(1 << 50),
-            4 * GIB + 64 * MIB + 2 * 16 * MIB
+            4 * GIB + KEYRING_RESERVATION + 2 * LEAST_ROOM
         );
-        assert_eq!(
-            config(false).reserved_on(512 * MIB),
-            496 * MIB / 10 + 2 * 16 * MIB
-        );
+        assert_eq!(config(false).reserved_on(512 * MIB), 3 * LEAST_ROOM);
         // Without a pool, nothing is reserved and any pool is the least.
         let none = crate::recommended::alone("gw.atomos.yaml", "gw", "").expect("reads");
         assert_eq!(none.reserved_on(GIB), 0);
