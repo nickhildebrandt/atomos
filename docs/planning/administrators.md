@@ -200,35 +200,50 @@ written.
 ## The recovery key
 
 One key stands beside the administrators (Q-384): **the recovery key**, made
-by `atomos init`, printed once and kept on paper, in a safe. It is a single
+by `atomos init`, its words shown once and written on paper by hand, kept in a safe. It is a single
 key, never split -- no Shamir, no custodians. It is what is left when every
 administrator is gone: a key lost, a person who left, a laptop wiped. The
 vault is encrypted to it, and it admits an administrator.
 
 ```
-ada$  atomos init --administrator ada --mail ada@example.org   # prints the recovery key, once
+ada$  atomos init --administrator ada --mail ada@example.org   # shows the recovery key once; typed back
       ...every administrator gone...
 bert$ atomos admin init bert --mail bert@example.org           # bert asks; commit and push
 bert$ atomos admin add --recovery bert --right full            # the paper typed in: bert admitted
 bert$ atomos admin remove ada                 # the key that was lost, taken out
 ```
 
-**Printed, not kept.** The private half is an Ed25519 seed, printed in
-Bech32m (BIP-350) -- `ATOMOS-RECOVERY1` and the rest in groups of four,
-upper case, five groups to a line -- the encoding `age` writes its keys in:
-a checksum that finds every mistake of up to four characters for certain,
-and any other but for one chance in about a billion, in an alphabet without
-`1`, `b`, `i` and `o` ([decision 0060](../decisions/0060-the-administrators-keys.md)).
-It is typed back on one line or several, in either case; a mistyped
-character is refused, naming the checksum, and nothing changes. atomos keeps
-it nowhere: not in the project, not in the vault, not on the disk -- unless
-`--recovery-key-file <path>` names a file for it, which is written for its
-owner alone and never over another -- first, and taken away again where the
-project's file or its vault cannot be written after it, both put back as
-they were: no file holds a key the project does not name.
+**Written by hand, not kept.** The key is a code of `atomos-recovery`, the
+one engine of every recovery code: 27 words of BIP-39's English list in nine
+numbered rows of three, under the title "PROJECT RECOVERY KEY: opens
+<project>'s machines and backups" -- 24 that carry the code's kind and 256
+secret bits, and three Reed-Solomon check words bound to its kind, which
+find any three wrong words for certain or correct one and name it ([decision
+0060](../decisions/0060-the-administrators-keys.md), as amended 2026-12-24).
+The Ed25519 key is derived from the code for the scope the project's file
+records with it -- the project's name the day it was made, kept through a
+rename -- so the same paper opens no other project, and a renamed one
+still. The person writes the words by hand, never through a printer, whose
+spool keeps what it prints; `atomos admin recovery-key --blank-sheet
+<file>` writes a blank sheet of the layout, with no word, for any printer.
+**Typed back before anything is made:** the 27 words are typed back from
+the paper, whole, and only then is the key derived into the project's file
+and its vault; a mistake names its place and never a word, and nothing
+typed or a third mistake ends it with the project as it was. They are typed
+back on one line or several, in either case, with the rows' numbers or
+without, a word by its first four letters; a word that is none is refused
+at its place, one word miscopied is corrected and said ("word 14 is
+probably 'alarm'; correct your paper too"), two are refused, and a code of
+another kind or project is refused saying what it is -- and nothing
+changes. atomos keeps it nowhere: not in the project, not in the vault, not
+on the disk -- unless `--recovery-key-file <path>` names a file for its
+words, which is written for its owner alone and never over another --
+first, and taken away again where the project's file or its vault cannot be
+written after it, both put back as they were: no file holds a key the
+project does not name.
 
-**In the project's file**, under `recovery`, stand its public half and the
-day it was made, vouched for by the administrator who made it -- their
+**In the project's file**, under `recovery`, stand its public half, the
+day it was made and its scope, vouched for by the administrator who made it -- their
 signature over it (`atomos-recovery-key`): it is a root of the admissions
 beside the first administrator, and the vouching, like an admission, is
 signed again by whoever removes that administrator, or by their key renewed
