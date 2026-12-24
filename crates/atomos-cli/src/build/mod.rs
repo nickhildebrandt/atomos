@@ -182,24 +182,31 @@ impl Carried {
     }
 }
 
-/// The machine's vault in `kept_in` and its passphrase in its project's
-/// vault one pair ([`crate::vault::paired_as_kept`]), for a machine of a
-/// project, where its own vault opens at boot
-/// ([`atomos_config::schema::Config::vault_opened_at_boot`]), held before
-/// the build writes anything. A project without its vault is
-/// [`own_vault`]'s to say.
-fn whole_pair(
+/// What a build holds of the machine's vault before it writes anything: no
+/// vault of the machine's left in `kept_in`, the keys directory it reads
+/// ([`material::no_machine_vault`]); and, for a machine of a project, where
+/// its own vault opens at boot
+/// ([`atomos_config::schema::Config::vault_opened_at_boot`]), its
+/// compartment of the project's vault there wherever a build here kept it,
+/// keeping the vault a build here kept
+/// ([`crate::vault::witnessed_as_kept`], which asks for the administrator's
+/// key by `asking` only where a build here kept one). A project without its
+/// vault is [`own_vault`]'s to say.
+fn machine_vault_held(
     place: &Place,
     config: &atomos_config::schema::Config,
     kept_in: &Path,
+    asking: &crate::vault::Asking,
 ) -> Result<(), Error> {
-    let (Place::Machine { name, .. }, Some(_)) = (place, config.vault_opened_at_boot()) else {
+    material::no_machine_vault(kept_in)?;
+    let (Place::Machine { project, name, .. }, Some(_)) = (place, config.vault_opened_at_boot())
+    else {
         return Ok(());
     };
     if !crate::vault::beside(place.home()).is_file() {
         return Ok(());
     }
-    crate::vault::paired_as_kept(place.home(), name, kept_in)
+    crate::vault::witnessed_as_kept(project, name, asking)
 }
 
 /// How the machine's vault opens, where it opens at boot -- and, for a
@@ -208,7 +215,6 @@ fn whole_pair(
 fn own_vault(
     place: &Place,
     config: &atomos_config::schema::Config,
-    kept_in: &Path,
     (route, asking): (&Route, &crate::vault::Asking),
 ) -> Result<
     (
@@ -238,10 +244,7 @@ fn own_vault(
     }
     crate::vault::asked_for_opening(place.home(), asking)?;
     let own = route.step(
-        format!(
-            "Bring the machine's vault in {} up to date",
-            kept_in.display()
-        ),
+        format!("Bring the machine's vault in compartment machines/{name} up to date"),
         || {
             let mut wanted: std::collections::BTreeMap<String, Vec<crate::vault::Reason>> =
                 std::collections::BTreeMap::new();
@@ -268,7 +271,7 @@ fn own_vault(
                         floor: reference.floor(),
                     });
             }
-            crate::vault::of_the_machine(project, asking, name, &wanted, kept_in)
+            crate::vault::of_the_machine(project, asking, name, &wanted)
         },
     )?;
     Ok((opens, Some(own)))
@@ -381,9 +384,11 @@ fn ready(
     let programs = shipped_programs(&read.config, &registry, asked)?;
     // Where the build keeps what is the machine's own.
     let kept_in = asked.keys.cloned().unwrap_or_else(|| place.keys());
-    // The machine's vault and its passphrase one pair before anything is
-    // written: a build on another computer, without the vault, stops here.
-    whole_pair(place, &read.config, &kept_in)?;
+    // The machine's vault held before anything is written: a compartment
+    // lost where a build here kept it, or keeping another vault than it
+    // kept, stops the build here, as does a vault left beside the machine's
+    // keys.
+    machine_vault_held(place, &read.config, &kept_in, asking)?;
     // What the project derives and its vault lacks, made before anything of
     // it is read from beside the project: the root the machine trusts, the
     // key the other end of a link is configured with (M3.5).
@@ -428,10 +433,7 @@ fn ready(
         })?;
     let config = &read.config;
     unbound_refused(wanted, (&display, config))?;
-    let (opens, own) = own_vault(place, config, &kept_in, (route, asking))?;
-    if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
-        output.note(&made);
-    }
+    let (opens, own) = own_vault(place, config, (route, asking))?;
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
@@ -585,9 +587,10 @@ pub(crate) struct Made {
     /// what it says -- after a test, where one follows.
     pub(crate) warnings: Vec<Said>,
     /// The machine's own vault the image carries, for a machine of a project
-    /// whose vault opens at boot: where it is kept, and its passphrase, which
-    /// a test opens a copy of it by rather than asking again.
-    pub(crate) vault: Option<(PathBuf, atomos_secret::SecretBox<str>)>,
+    /// whose vault opens at boot: as the image carries it, and its
+    /// passphrase, which a test opens a copy of it by rather than asking
+    /// again.
+    pub(crate) vault: Option<(String, atomos_secret::SecretBox<str>)>,
     /// For a class's image, the class's name: each device it boots is named
     /// of it at boot (Q-273), and a test boots two.
     pub(crate) class: Option<String>,
@@ -869,7 +872,7 @@ impl Made {
     fn carrying(mut self, vaulted: Option<Carried>, output: &Output) -> Self {
         if let Some(own) = vaulted.and_then(|carried| carried.own) {
             output.note(&own.said());
-            self.vault = Some((own.path, own.passphrase));
+            self.vault = Some((own.written, own.passphrase));
         }
         self
     }

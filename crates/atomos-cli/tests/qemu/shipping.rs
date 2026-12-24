@@ -76,7 +76,7 @@ fn a_machine_ships_its_journal_and_metrics_and_loses_no_line_while_its_receiver_
                 // (D-20261224-0120).
                 credentials: vec![
                     credential("atomos.vault", &built.own),
-                    setup_credential(&at, &built.own),
+                    setup_credential(&at, &built.vault, &built.own),
                 ],
                 ..described(&at)
             },
