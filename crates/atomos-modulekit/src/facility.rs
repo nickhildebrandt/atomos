@@ -95,6 +95,28 @@ pub struct Pinned<'a> {
     pub key_sha256: &'a str,
 }
 
+/// What a step of a recipe gave: its tree, the content address the
+/// facility keeps it under ([`Facility::keep`]), and whether it was built
+/// now. An image's build installs the tree; atomos's sysroot lays the
+/// headers, libraries and pkg-config files of the same tree.
+#[derive(Debug)]
+pub struct Kept {
+    /// What the step left, at the paths an image takes it at.
+    pub tree: Rootfs,
+    /// The content address it is kept under: its key in the store.
+    pub address: [u8; 32],
+    /// Whether it was built now, rather than kept from an earlier build.
+    pub now: bool,
+}
+
+impl Kept {
+    /// How a log says where it came from: `built`, or `kept`.
+    #[must_use]
+    pub fn origin(&self) -> &'static str {
+        if self.now { "built" } else { "kept" }
+    }
+}
+
 /// What the engine gives a module that builds from source ([decision 0056]).
 ///
 /// [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
