@@ -126,6 +126,8 @@ use atomos_config::schema::desktop::{
     CONSOLES_UNIT, CONSOLES_WORD, REALTIME, RESCUE_UNITS, SCHEMAS, SECRETS, WAKE,
 };
 use atomos_config::schema::{Config, at};
+use atomos_desktop_entry::entry;
+use atomos_desktop_entry::keyfile::{KeyFile, Unwritable, Value};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -959,18 +961,48 @@ pub fn bus_file(identifier: &str) -> String {
 /// shell knows it for the provider of the timers' and the alarms' live
 /// items it is (`Implements=`, decision 0262; the interface's name written
 /// again here, as §11 has the Apache side write the GPL side's names).
-#[must_use]
-pub fn alarms_entry() -> String {
-    format!(
-        "[Desktop Entry]\n\
-         Type=Application\n\
-         Name=Clocks\n\
-         Icon={CLOCKS}\n\
-         Exec={ALARMS}\n\
-         NoDisplay=true\n\
-         X-GNOME-UsesNotifications=true\n\
-         Implements=de.ts13.atomos.Shell.LiveItems1;\n"
-    )
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where the one writer of the format refuses a
+/// value or a key, which these keys and values never make it.
+pub fn alarms_entry() -> Result<String, Error> {
+    let string = |text: &str| Value::from_string(text);
+    entry_of(&[
+        ("Type", string("Application")),
+        ("Name", string("Clocks")),
+        ("Icon", string(CLOCKS)),
+        ("Exec", string(ALARMS)),
+        ("NoDisplay", string("true")),
+        ("X-GNOME-UsesNotifications", string("true")),
+        (
+            "Implements",
+            Value::from_list(&["de.ts13.atomos.Shell.LiveItems1"]),
+        ),
+    ])
+}
+
+/// The desktop entry of `pairs`, each a key of `[Desktop Entry]` and its
+/// value, written by the one writer of the format (decision 0342).
+///
+/// # Errors
+///
+/// [`Error::Unsupported`] where a value cannot be written, or the writer
+/// refuses a key.
+fn entry_of(pairs: &[(&str, Result<Value, Unwritable>)]) -> Result<String, Error> {
+    let refused = |error: Unwritable| Error::Unsupported {
+        module: ID,
+        problem: format!(
+            "a desktop entry it cannot write: {}",
+            atomos_error::said(&error)
+        ),
+    };
+    let mut written = Vec::with_capacity(pairs.len());
+    for (key, value) in pairs {
+        written.push((*key, value.clone().map_err(refused)?));
+    }
+    let file = KeyFile::of_group(entry::GROUP, written).map_err(refused)?;
+    Ok(file.to_string())
 }
 
 /// The Secret Service's unit, of the person's service manager: a D-Bus
@@ -1031,7 +1063,7 @@ fn alarms_laid(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         ),
         (
             ALARMS_ENTRY,
-            alarms_entry(),
+            alarms_entry()?,
             "the name and icon of the alarm service's notifications, and its live items in the \
              shell (desktop)",
         ),
@@ -1165,9 +1197,38 @@ mod tests {
     //! `tests/desktop.rs`'s.
 
     use atomos_config::schema::desktop::APPS;
+    use atomos_desktop_entry::keyfile::{Unwritable, Value};
+    use atomos_modulekit::module::Error;
 
-    use super::{SOCKET, environment, units};
+    use super::{SOCKET, alarms_entry, entry_of, environment, units};
     use crate::systemd::person::Unit;
+
+    /// Verifies: REQ-SEC-19. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_desktop_entry_it_writes_is_the_one_writer_s_or_refused() {
+        let written = alarms_entry().expect("the alarms' entry");
+        let read = atomos_desktop_entry::entry::read(&written).expect("an entry");
+        assert_eq!(
+            read.key_file()
+                .value("Desktop Entry", "Implements")
+                .map(Value::raw),
+            Some("de.ts13.atomos.Shell.LiveItems1;")
+        );
+        for refused in [
+            entry_of(&[("Name", Value::from_string("a\u{7}"))]),
+            entry_of(&[("Na=me", Value::from_string("a"))]),
+        ] {
+            assert!(
+                matches!(&refused, Err(Error::Unsupported { problem, .. })
+                    if problem.starts_with("a desktop entry it cannot write")),
+                "{refused:?}"
+            );
+        }
+        assert_eq!(
+            Value::from_string("a\u{7}"),
+            Err(Unwritable::Control('\u{7}'))
+        );
+    }
 
     #[test]
     fn the_session_s_target_starts_every_app_once_the_compositor_serves() {
