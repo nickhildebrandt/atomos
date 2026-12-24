@@ -25,7 +25,9 @@
 //! Whatever they are, the rules answer with findings, each in a file of the
 //! tree or the absence, at no line, of a path under the finding rule's own
 //! places that the tree does not hold (D8) -- a docs rule's page, a deps
-//! rule's manifest or `CONTRIBUTING.md` -- and never stop.
+//! rule's manifest or `CONTRIBUTING.md` -- and never stop: read whole, and
+//! read as stage 1 reads a change that touched the crate's source alone
+//! (roadmap M0.213).
 //!
 //! Under AFL, which builds with `--cfg fuzzing`, proc-macro2 places every
 //! token at the start of the file, so what the order rules make of a
@@ -33,7 +35,9 @@
 //! is not what they make of it in a run; their unit tests and properties
 //! hold that, and this target that no input ends a rule.
 
-use atomos_conformance::{RULES, Tree, check};
+use std::collections::BTreeSet;
+
+use atomos_conformance::{RULES, Scope, Tree, check};
 
 /// The files the input is: each one the rules read.
 const PATHS: [&str; 40] = [
@@ -85,7 +89,12 @@ fn exercise(data: &[u8]) {
     for path in PATHS {
         tree.insert(path, data);
     }
-    for finding in check(RULES, &tree) {
+    let touched = BTreeSet::from([PATHS[0].to_owned()]);
+    let whole = check(RULES, &tree, Scope::Whole);
+    for finding in whole
+        .into_iter()
+        .chain(check(RULES, &tree, Scope::Touched(&touched)))
+    {
         // Every finding is in a file of the input, or says the absence of
         // what its own rule reads (D8): at no line, of a path the tree does
         // not hold, at or under one of that rule's places.

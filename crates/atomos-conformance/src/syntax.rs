@@ -5,10 +5,9 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::hash::{Hash as _, Hasher as _};
 use std::rc::Rc;
 
-use proc_macro2::{Span, TokenStream, TokenTree};
+use proc_macro2::{Delimiter, Span, TokenStream, TokenTree};
 
 use crate::{Finding, Tree};
 
@@ -22,7 +21,11 @@ pub const DEEPEST: usize = 64;
 /// loop's `in`. After such a group the parser is back at the group's items,
 /// statements or arms, which it reads in a loop, so the items of a file
 /// each start a run anew; an `else if` chain, a cast before an assignment's
-/// `=` and a struct's pattern before `in` recurse on, and run on.
+/// `=` and a struct's pattern before `in` recurse on, and run on. An
+/// attribute -- `#`, an inner one's `!`, and its `[..]` -- counts nothing:
+/// syn reads attributes in a loop, so a module's documentation, a `//!`
+/// line each, is as long as it needs to be, while what the attributes
+/// stand between counts as ever.
 pub const LONGEST: usize = 512;
 
 /// The stack a check runs on. syn's parser recurses about a frame for each
@@ -50,21 +53,36 @@ pub(crate) fn lexed<'a>(
         rule,
         message: format!("is no Rust the rule can read ({why}; the compiler refuses it too)"),
     };
-    let tokens = remembered(&LEXED, path, bytes, || {
+    let tokens = tokens(path, bytes).map_err(|Unreadable(why)| unread(why))?;
+    let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
+    Ok((text, tokens))
+}
+
+/// The tokens of the file at `path`, read once in a run ([`memoised`]):
+/// what [`lexed`] hands a rule, and what [`read`] parses.
+fn tokens(path: &str, bytes: &[u8]) -> Result<TokenStream, Unreadable> {
+    remembered(&LEXED, path, bytes, || {
         let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
         text.parse().map_err(|why: proc_macro2::LexError| {
             let (line, column) = place(why.span());
             Unreadable(format!("line {line}, column {column}: {why}"))
         })
     })
-    .map_err(|Unreadable(why)| unread(why))?;
-    let text = std::str::from_utf8(bytes).map_err(|why| unread(why.to_string()))?;
-    Ok((text, tokens))
 }
 
 /// What one run of the rules over a tree has read ([`memoised`]): each
-/// file by its path and a digest of its bytes, and what reading it gave.
-type Read<T> = RefCell<Option<HashMap<(String, u64), Result<T, Unreadable>>>>;
+/// file by its path, with the bytes it was read from and what reading them
+/// gave.
+type Read<T> = RefCell<Option<HashMap<String, Kept<T>>>>;
+
+/// A file a run has read: its bytes, compared whole with those a rule
+/// hands in, and what reading them gave.
+struct Kept<T> {
+    /// The bytes read.
+    bytes: Box<[u8]>,
+    /// What reading them gave.
+    read: Result<T, Unreadable>,
+}
 
 /// Why a file is no Rust a rule can read, as its finding says it.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -77,13 +95,31 @@ thread_local! {
     static PARSED: Read<Rc<syn::File>> = const { RefCell::new(None) };
 }
 
+#[cfg(test)]
+thread_local! {
+    /// How often this thread lexed or parsed each file, by its path and
+    /// the reading's kind: what the test build counts, so that a test can
+    /// see that a run reads each file once.
+    static READINGS: RefCell<std::collections::BTreeMap<(String, &'static str), usize>> =
+        const { RefCell::new(std::collections::BTreeMap::new()) };
+}
+
+/// How often this thread has lexed or parsed each file since it last
+/// asked, by its path and the reading's kind (the test build's count).
+#[cfg(test)]
+pub(crate) fn readings() -> std::collections::BTreeMap<(String, &'static str), usize> {
+    READINGS.with(|readings| std::mem::take(&mut *readings.borrow_mut()))
+}
+
 /// `run`, every file a rule of it lexes or parses read once, however many
 /// rules read it: the rules of one stage read the same files, and each
 /// read them all anew (a third of a second for the parse alone, the CI
 /// research measured, for every rule that reads every file). What is
-/// read is kept by the file's path and a digest of its bytes, so that a
-/// rule that reads a text of its own making is never handed another's,
-/// and it is let go when `run` ends, however it ends.
+/// read is kept by the file's path with its bytes, and handed only to a
+/// rule that hands in the same bytes, compared whole -- so that a rule
+/// that reads a text of its own making is never handed another's, and a
+/// rule's part of the tree ([`crate::Scope`]) is handed the whole tree's
+/// reading -- and it is let go when `run` ends, however it ends.
 pub(crate) fn memoised<T>(run: impl FnOnce() -> T) -> T {
     /// Lets the run's files go when dropped.
     struct Forget;
@@ -107,23 +143,33 @@ fn remembered<T: Clone>(
     bytes: &[u8],
     read: impl FnOnce() -> Result<T, Unreadable>,
 ) -> Result<T, Unreadable> {
-    let mut digest = std::hash::DefaultHasher::new();
-    bytes.hash(&mut digest);
-    let key = (path.to_owned(), digest.finish());
     let kept = memory.with(|memory| {
         memory
             .borrow()
             .as_ref()
-            .and_then(|kept| kept.get(&key).cloned())
+            .and_then(|kept| kept.get(path))
+            .filter(|kept| *kept.bytes == *bytes)
+            .map(|kept| kept.read.clone())
     });
     if let Some(found) = kept {
         return found;
     }
+    #[cfg(test)]
+    READINGS.with(|readings| {
+        *readings
+            .borrow_mut()
+            .entry((path.to_owned(), std::any::type_name::<T>()))
+            .or_default() += 1;
+    });
     let found = read();
-    // Kept where a run keeps what it reads; read anew otherwise.
+    // Kept where a run keeps what it reads, the first bytes read at a path
+    // the ones kept; read anew otherwise.
     memory.with(|memory| {
         if let Some(kept) = memory.borrow_mut().as_mut() {
-            kept.insert(key, found.clone());
+            kept.entry(path.to_owned()).or_insert_with(|| Kept {
+                bytes: bytes.into(),
+                read: found.clone(),
+            });
         }
     });
     found
@@ -174,7 +220,10 @@ pub(crate) fn parsed<'t>(
 /// past what a rule reads -- so a rule fails closed rather than pass what
 /// it could not read.
 pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<syn::File>, Finding> {
-    remembered(&PARSED, path, bytes, || syntax_tree(bytes).map(Rc::new)).map_err(|why| Finding {
+    remembered(&PARSED, path, bytes, || {
+        syntax_tree(path, bytes).map(Rc::new)
+    })
+    .map_err(|why| Finding {
         path: path.to_owned(),
         line: 0,
         column: 0,
@@ -183,25 +232,28 @@ pub(crate) fn read(path: &str, bytes: &[u8], rule: &'static str) -> Result<Rc<sy
     })
 }
 
-/// `bytes` parsed as a file of Rust, or why they are none a rule reads.
-fn syntax_tree(bytes: &[u8]) -> Result<syn::File, Unreadable> {
+/// The file at `path` of `bytes` parsed as a file of Rust, from its tokens
+/// as the run read them ([`tokens`]), or why it is none a rule reads.
+fn syntax_tree(path: &str, bytes: &[u8]) -> Result<syn::File, Unreadable> {
     let text = std::str::from_utf8(bytes).map_err(|why| Unreadable(why.to_string()))?;
     let refused = |why: String| Unreadable(format!("{why}; the compiler refuses it too"));
     // The tokens first, which proc-macro2 reads without recursing: how
     // deep the file goes is known before syn's parser, which recurses, is
-    // given it.
-    let tokens: proc_macro2::TokenStream = text
-        .strip_prefix('\u{feff}')
-        .unwrap_or(text)
-        .parse()
-        .map_err(|why: proc_macro2::LexError| {
-            let (line, column) = place(why.span());
-            refused(format!("line {line}, column {column}: {why}"))
-        })?;
-    if let Some(past) = past_the_bounds(tokens) {
+    // given them.
+    let tokens = tokens(path, bytes).map_err(|Unreadable(why)| refused(why))?;
+    if let Some(past) = past_the_bounds(tokens.clone()) {
         return Err(Unreadable(past.said()));
     }
-    syn::parse_file(text).map_err(|why| {
+    // A script's first line, `#!` but no inner attribute's `#![`, is
+    // syn's to pass over from the text, as the compiler does; every other
+    // file is parsed from the tokens already read.
+    let text = text.strip_prefix('\u{feff}').unwrap_or(text);
+    let parsed = if text.starts_with("#!") && !text.starts_with("#![") {
+        syn::parse_file(text)
+    } else {
+        syn::parse2(tokens)
+    };
+    parsed.map_err(|why| {
         let start = why.span().start();
         refused(format!(
             "line {}, column {}: {why}",
@@ -236,25 +288,59 @@ impl Past {
     }
 }
 
+/// A group of tokens being read for [`past_the_bounds`].
+struct Open {
+    /// Its tokens still to read.
+    tokens: proc_macro2::token_stream::IntoIter,
+    /// How many in a row.
+    run: usize,
+    /// Whether the last was a `{..}` group.
+    braced: bool,
+    /// The tokens of an attribute begun and not yet counted: its `#`, and
+    /// an inner one's `!`.
+    attribute: usize,
+}
+
 /// Where `tokens` first nest deeper than [`DEEPEST`] or run longer than
 /// [`LONGEST`]; none where they never do.
 fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
-    // Each open group: its tokens still to read, how many in a row, and
-    // whether the last was a `{..}` group.
-    let mut open: Vec<(proc_macro2::token_stream::IntoIter, usize, bool)> =
-        vec![(tokens.into_iter(), 0, false)];
-    while let Some((tokens, run, braced)) = open.last_mut() {
-        let Some(token) = tokens.next() else {
+    let mut open = vec![Open {
+        tokens: tokens.into_iter(),
+        run: 0,
+        braced: false,
+        attribute: 0,
+    }];
+    while let Some(group) = open.last_mut() {
+        let Some(token) = group.tokens.next() else {
             open.pop();
             continue;
         };
-        if *braced && starts_anew(&token) {
-            *run = 0;
+        if group.braced && starts_anew(&token) {
+            group.run = 0;
         }
-        *braced = matches!(&token, proc_macro2::TokenTree::Group(group) if group.delimiter() == proc_macro2::Delimiter::Brace);
-        *run += 1;
+        group.braced =
+            matches!(&token, TokenTree::Group(inner) if inner.delimiter() == Delimiter::Brace);
+        // An attribute -- its `#`, an inner one's `!` and its `[..]` --
+        // counts nothing toward the run: syn reads attributes in a loop.
+        let begun = group.attribute;
+        match &token {
+            TokenTree::Group(inner) if begun > 0 && inner.delimiter() == Delimiter::Bracket => {
+                group.attribute = 0;
+            }
+            TokenTree::Punct(punct) if begun == 1 && punct.as_char() == '!' => {
+                group.attribute = 2;
+            }
+            TokenTree::Punct(punct) if punct.as_char() == '#' => {
+                group.run += begun;
+                group.attribute = 1;
+            }
+            _ => {
+                group.run += begun + 1;
+                group.attribute = 0;
+            }
+        }
         let (line, column) = place(token.span());
-        if *run > LONGEST {
+        if group.run > LONGEST {
             return Some(Past {
                 line,
                 column,
@@ -262,10 +348,10 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
             });
         }
         match token {
-            proc_macro2::TokenTree::Punct(punct) if matches!(punct.as_char(), ',' | ';') => {
-                *run = 0;
+            TokenTree::Punct(punct) if matches!(punct.as_char(), ',' | ';') => {
+                group.run = 0;
             }
-            proc_macro2::TokenTree::Group(group) => {
+            TokenTree::Group(inner) => {
                 if open.len() >= DEEPEST {
                     return Some(Past {
                         line,
@@ -273,7 +359,12 @@ fn past_the_bounds(tokens: proc_macro2::TokenStream) -> Option<Past> {
                         deep: true,
                     });
                 }
-                open.push((group.stream().into_iter(), 0, false));
+                open.push(Open {
+                    tokens: inner.stream().into_iter(),
+                    run: 0,
+                    braced: false,
+                    attribute: 0,
+                });
             }
             _ => {}
         }
@@ -461,7 +552,7 @@ mod tests {
     use std::rc::Rc;
 
     use super::{DEEPEST, LONGEST, is_production, is_rust, is_test, lexed, memoised, read};
-    use crate::{Set, Tree, check, of, owners};
+    use crate::{Scope, Set, Tree, check, of, owners};
 
     /// Verifies: REQ-CI-42. Technique: state transition (outside a run, in
     /// one, after it, after one that panicked). Oracle: invariant -- a file
@@ -510,6 +601,42 @@ mod tests {
         let after = read("a.rs", file, "\u{a7}0").expect("Rust");
         let again = read("a.rs", file, "\u{a7}0").expect("Rust");
         assert!(!Rc::ptr_eq(&after, &again));
+    }
+
+    /// Verifies: REQ-CI-42 (the oneparse block). Technique: state-based,
+    /// by the test build's count of the readings. Oracle: invariant -- a
+    /// file a run parses is lexed once, the syntax tree built from the
+    /// tokens a rule that lexes it is handed, and a script's first line is
+    /// passed over as the compiler passes over it.
+    #[test]
+    fn a_file_is_parsed_from_the_tokens_the_run_lexed() {
+        let file = b"fn f() {}\n";
+        let _ = super::readings();
+        memoised(|| {
+            let (_, tokens) = lexed("a.rs", file, "\u{a7}0").expect("Rust");
+            let parsed = read("a.rs", file, "\u{a7}0").expect("Rust");
+            assert_eq!(parsed.items.len(), 1);
+            assert_eq!(tokens.to_string(), "fn f () { }");
+        });
+        let kinds: Vec<(String, &str, usize)> = super::readings()
+            .into_iter()
+            .map(|((path, kind), count)| (path, kind.rsplit("::").next().unwrap_or(kind), count))
+            .collect();
+        assert_eq!(
+            kinds,
+            [
+                ("a.rs".to_owned(), "File>", 1),
+                ("a.rs".to_owned(), "TokenStream", 1)
+            ]
+        );
+        let script = read("s.rs", b"#!/usr/bin/env run\nfn f() {}\n", "\u{a7}0").expect("a script");
+        assert_eq!(script.shebang.as_deref(), Some("#!/usr/bin/env run"));
+        let attribute =
+            read("t.rs", b"#![forbid(unsafe_code)]\nfn f() {}\n", "\u{a7}0").expect("Rust");
+        assert_eq!(
+            (attribute.shebang.clone(), attribute.attrs.len()),
+            (None, 1)
+        );
     }
 
     fn attributes(source: &str) -> Vec<syn::Attribute> {
@@ -660,10 +787,14 @@ mod tests {
         // each reads -- the rules of other places find those absent, and the
         // records' rule, which reads no Rust, says only that the records are
         // not in this tree.
-        let found: Vec<_> = check(&[of(Set::Lint), of(Set::Unsafe)].concat(), &tree)
-            .into_iter()
-            .filter(|finding| finding.path == "crates/atomos-ci/src/deep.rs")
-            .collect();
+        let found: Vec<_> = check(
+            &[of(Set::Lint), of(Set::Unsafe)].concat(),
+            &tree,
+            Scope::Whole,
+        )
+        .into_iter()
+        .filter(|finding| finding.path == "crates/atomos-ci/src/deep.rs")
+        .collect();
         assert_eq!(found, [], "read, and nothing found in it");
         let finding = read("a.rs", nested(DEEPEST - 1, 1).as_bytes(), "\u{a7}0")
             .err()
@@ -704,6 +835,35 @@ mod tests {
 
     #[test]
     fn items_each_start_a_run_and_what_recurses_on_runs_on() {
+        // A module's documentation, a `//!` line each, and outer attributes
+        // in a row: attributes, which count nothing toward a run.
+        let documented = format!(
+            "{}{}fn f() {{}}\n",
+            "//! A line.\n".repeat(LONGEST),
+            "#[doc = \"a\"]\n".repeat(LONGEST)
+        );
+        assert!(read("d.rs", documented.as_bytes(), "\u{a7}0").is_ok());
+        // What the attributes stand between counts as ever: a minus after
+        // each pair recurses in syn, and runs on; and so does a `#` that
+        // begins no attribute.
+        for running in [
+            format!(
+                "fn f() {{ let _ = {}0; }}",
+                "- #[a] #![b] ".repeat(LONGEST + 1)
+            ),
+            format!("fn f() {{ m!({}); }}", "# x ".repeat(LONGEST)),
+        ] {
+            let finding = read("i.rs", running.as_bytes(), "\u{a7}0")
+                .err()
+                .expect("too long");
+            assert!(
+                finding
+                    .message
+                    .contains("tokens in a row with no `,` or `;`"),
+                "{}",
+                finding.message
+            );
+        }
         // More tokens than a run holds, none of them a separator: items,
         // each after an attribute or a word that ends the one before.
         let items = "/// An item.\npub fn f(&self) -> bool { true }\n".repeat(LONGEST / 4);

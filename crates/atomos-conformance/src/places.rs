@@ -19,7 +19,7 @@
 use std::collections::BTreeSet;
 
 use crate::syntax::{is_rust, is_test, place, read};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id, written beside its paragraph, CONTRIBUTING.md's §6.
 const ID: &str = "C-REFUSALS-1";
@@ -61,6 +61,8 @@ pub(crate) const RULE: Rule = Rule {
     // It states what each listed refusal type is, against the list.
     class: Class::Positive,
     set: Set::Lint,
+    // The tree's: a row of the list is judged by the file it names.
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
