@@ -308,6 +308,7 @@ impl Fake {
             multicast: name != "lo",
             promote_secondaries: Some(false),
             port: None,
+            permanent: None,
         });
         index
     }
@@ -321,7 +322,8 @@ impl Fake {
             .collect()
     }
 
-    fn link_mut(&mut self, index: u32) -> Option<&mut KernelLink> {
+    /// The link of `index`, as the kernel holds it, to change.
+    pub(crate) fn link_mut(&mut self, index: u32) -> Option<&mut KernelLink> {
         self.held.links.iter_mut().find(|link| link.index == index)
     }
 
@@ -803,14 +805,42 @@ fn network(text: &str, addressing: Addressing) -> Network {
     }
 }
 
+/// The hardware of a test: what it enumerated, as the test lays it out, and
+/// how often it was asked.
+#[derive(Debug, Default)]
+pub(crate) struct Enumerated {
+    /// What it says.
+    pub(crate) enumeration: atomos_network_manager::enumeration::Enumeration,
+    /// How often it was asked.
+    pub(crate) asked: usize,
+}
+
+impl atomos_network_manager::program::Hardware for Enumerated {
+    fn enumerated(
+        &mut self,
+    ) -> Result<atomos_network_manager::enumeration::Enumeration, std::io::Error> {
+        self.asked += 1;
+        Ok(self.enumeration.clone())
+    }
+}
+
 /// The cards the gateway's hardware brings.
 pub(crate) const CARDS: [&str; 4] = ["lan_a", "lan_b", "uplink", "lab_port"];
+
+/// A wired card, known by its permanent address `52:54:00:00:00:<last>`:
+/// in a container, where the cards are a namespace's `veth`s, an identity
+/// the reconciler names nothing by.
+pub(crate) fn wired(last: u8) -> LinkKind {
+    LinkKind::Ethernet {
+        card: atomos_network_plan::Card::PermanentAddress([0x52, 0x54, 0, 0, 0, last].into()),
+    }
+}
 
 /// The gateway's links.
 fn links() -> Vec<Link> {
     vec![
-        link("lan_a", LinkKind::Ethernet, Some("lan")),
-        link("lan_b", LinkKind::Ethernet, Some("lan")),
+        link("lan_a", wired(1), Some("lan")),
+        link("lan_b", wired(2), Some("lan")),
         link(
             "lan",
             LinkKind::Bond {
@@ -826,7 +856,7 @@ fn links() -> Vec<Link> {
             },
             None,
         ),
-        link("uplink", LinkKind::Ethernet, None),
+        link("uplink", wired(3), None),
         link(
             "probe",
             LinkKind::Macvlan {
@@ -842,7 +872,7 @@ fn links() -> Vec<Link> {
             },
             None,
         ),
-        link("lab_port", LinkKind::Ethernet, Some("lab")),
+        link("lab_port", wired(4), Some("lab")),
         link("loop", LinkKind::Dummy, None),
         link(
             "vpn",
@@ -980,6 +1010,7 @@ pub(crate) fn wired_card(carrier: bool) -> Card {
     Card {
         wireless: false,
         carrier,
+        permanent: None,
     }
 }
 
@@ -988,6 +1019,7 @@ pub(crate) fn wireless_card(carrier: bool) -> Card {
     Card {
         wireless: true,
         carrier,
+        permanent: None,
     }
 }
 

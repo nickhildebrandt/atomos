@@ -2169,6 +2169,7 @@ mod tests {
                 multicast: true,
                 promote_secondaries: None,
                 port: None,
+                permanent: None,
             }
         }
 
