@@ -85,6 +85,10 @@ pub struct Handover {
     frames: u32,
     /// The first of them's presentation time, in microseconds.
     first_us: Option<i64>,
+    /// The last of them's, in microseconds.
+    last_us: Option<i64>,
+    /// How long the passage under way takes, in microseconds.
+    passage_us: i64,
 }
 
 /// How fast the screen draws a frame that repaints a whole output: the
@@ -135,6 +139,25 @@ impl Pace {
     pub fn too_slow_for(&self, duration_us: i64) -> Option<i64> {
         self.median_us().filter(|median| *median >= duration_us)
     }
+
+    /// What the pace is, as the stop says it before it conceals: the
+    /// median whole frame of the last ones timed, or that too few were.
+    #[must_use]
+    pub fn said(&self) -> String {
+        let timed = self.times.len();
+        match self.median_us() {
+            Some(median) => format!(
+                "the screen's pace: a frame of the whole screen takes {} ms to draw, the median \
+                 of the last {timed}",
+                median / 1000
+            ),
+            None => format!(
+                "the screen's pace is not known: {timed} frame(s) of the whole screen timed, {} \
+                 wanted",
+                Self::SEVERAL
+            ),
+        }
+    }
 }
 
 /// A passage that ended at the frame being drawn: which way it went, in
@@ -149,6 +172,10 @@ pub struct Passed {
     pub frames: u32,
     /// From its first frame's presentation to its last's, in microseconds.
     pub over_us: i64,
+    /// How long after the frame before its last frame came, where that
+    /// was the whole passage or longer and the passage ended there, at
+    /// its target: a screen that slow cannot show it as a fade.
+    pub cut_after_us: Option<i64>,
 }
 
 impl Default for Handover {
@@ -162,6 +189,8 @@ impl Default for Handover {
             passing: false,
             frames: 0,
             first_us: None,
+            last_us: None,
+            passage_us: 0,
         }
     }
 }
@@ -234,7 +263,9 @@ impl Handover {
     /// handover frame waiting for content counts its deadline from the
     /// first frame's predicted presentation.
     ///
-    /// The passage that ends at this frame, where one does.
+    /// The passage that ends at this frame, where one does: by its time,
+    /// or at once where this frame came the whole passage or longer after
+    /// the passage's frame before (decision 0269, amended 2026-12-24).
     pub fn set_frame_time(&mut self, frame: FrameTime) -> Option<Passed> {
         let at_us = frame.at_us;
         self.frame_us = at_us;
@@ -247,6 +278,18 @@ impl Handover {
         }
         self.frames = self.frames.saturating_add(1);
         let first = *self.first_us.get_or_insert(at_us);
+        // A frame that comes the whole passage or longer after the one
+        // before tells a screen too slow for this passage as it runs --
+        // whatever its pace was known to be when it began: the passage
+        // ends in this frame, at its target. A single frame a little late
+        // leaves it (its lateness is counted out of the transition).
+        let gap_us = self.last_us.map(|last| at_us.saturating_sub(last));
+        self.last_us = Some(at_us);
+        let cut_after_us =
+            gap_us.filter(|gap| *gap >= self.passage_us && self.cover.is_moving(at_us));
+        if cut_after_us.is_some() {
+            self.cover = Transition::resting(self.cover.target(), Curve::Fade);
+        }
         if self.cover.is_moving(at_us) {
             return None;
         }
@@ -255,6 +298,7 @@ impl Handover {
             revealed: self.cover.target() < 0.5,
             frames: self.frames,
             over_us: at_us.saturating_sub(first),
+            cut_after_us,
         })
     }
 
@@ -308,6 +352,8 @@ impl Handover {
         self.passing = true;
         self.frames = 0;
         self.first_us = None;
+        self.last_us = None;
+        self.passage_us = duration_us;
     }
 }
 
@@ -467,6 +513,17 @@ impl Desktop {
     /// screen it was drawn on (decision 0269).
     pub(super) fn set_handover_time(&mut self, frame: FrameTime) {
         if let Some(passed) = self.handover.handover.set_frame_time(frame) {
+            if let Some(gap_us) = passed.cut_after_us {
+                self.said.push((
+                    Priority::Info,
+                    format!(
+                        "the passage ends at once: a frame came {} ms after the one before, \
+                         the passage's {} ms or longer",
+                        gap_us / 1000,
+                        self.handover.handover.passage_us / 1000
+                    ),
+                ));
+            }
             self.said.push((
                 Priority::Info,
                 format!(
@@ -566,7 +623,7 @@ impl Desktop {
 #[cfg(test)]
 mod tests {
     use super::{FrameTime, Handover, PASSAGE_US, Pace, Passed, REVEAL_DEADLINE_US};
-    use crate::desktop::Before;
+    use crate::desktop::{Before, PresentationTime};
 
     /// A frame to be presented at `at_us`, after one that changed nothing.
     const fn frame(at_us: i64) -> FrameTime {
@@ -637,7 +694,8 @@ mod tests {
             Some(Passed {
                 revealed: true,
                 frames: 3,
-                over_us: PASSAGE_US
+                over_us: PASSAGE_US,
+                cut_after_us: None,
             })
         );
         assert!(close(taken.coverage(), 0.0));
@@ -703,7 +761,8 @@ mod tests {
             Some(Passed {
                 revealed: false,
                 frames: 3,
-                over_us: PASSAGE_US
+                over_us: PASSAGE_US,
+                cut_after_us: None,
             }),
             "asked again, the passage counts on"
         );
@@ -784,6 +843,108 @@ mod tests {
         assert_eq!(
             paced(&[PASSAGE_US - 1, PASSAGE_US - 1, 1]).too_slow_for(PASSAGE_US),
             None
+        );
+    }
+
+    /// A frame to be presented at `at_us`, after one predicted for
+    /// `predicted_us` that was presented at `presented_us`.
+    const fn after(at_us: i64, predicted_us: i64, presented_us: i64) -> FrameTime {
+        FrameTime {
+            at_us,
+            before: Before::Presented(PresentationTime {
+                predicted_us,
+                at_us: presented_us,
+            }),
+        }
+    }
+
+    /// Requirement: decision 0294's passages within the stop's bound on a
+    /// screen that turns slow as a passage runs -- the effect stage's red of
+    /// 2026-12-24, a stop whose frames took 0.6 to 1.3 s each. Technique:
+    /// state transition, both ways. Oracle: the passage's first frame
+    /// presented 790 ms late has that lateness counted out, so the frame
+    /// after still shows the passage's start; coming 800 ms after the one
+    /// before -- the whole passage or longer -- it ends the passage there,
+    /// at its target, and says how late it came.
+    #[test]
+    fn a_frame_a_whole_passage_after_the_one_before_ends_the_passage_at_its_target() {
+        for (reveal, at_us) in [(true, 10_000), (false, 2_000_000)] {
+            let mut taken = Handover::covering();
+            taken.set_frame_time(frame(1_000));
+            if reveal {
+                taken.reveal(PASSAGE_US);
+            } else {
+                taken.reveal(0);
+                taken.set_frame_time(frame(2_000));
+                taken.conceal(PASSAGE_US);
+            }
+            assert_eq!(taken.set_frame_time(frame(at_us)), None);
+            assert_eq!(
+                taken.set_frame_time(after(at_us + 800_000, at_us, at_us + 790_000)),
+                Some(Passed {
+                    revealed: reveal,
+                    frames: 2,
+                    over_us: 800_000,
+                    cut_after_us: Some(800_000),
+                })
+            );
+            assert!(!taken.is_moving());
+            let target = if reveal { 0.0 } else { 1.0 };
+            assert!(close(taken.coverage(), target), "{}", taken.coverage());
+        }
+        // A frame whose passage's time is past already ends it by its time,
+        // not as a cut, however long after the one before it came.
+        let mut taken = Handover::covering();
+        taken.set_frame_time(frame(1_000));
+        taken.reveal(PASSAGE_US);
+        assert_eq!(taken.set_frame_time(frame(10_000)), None);
+        assert_eq!(
+            taken.set_frame_time(frame(10_000 + 800_000)),
+            Some(Passed {
+                revealed: true,
+                frames: 2,
+                over_us: 800_000,
+                cut_after_us: None,
+            })
+        );
+    }
+
+    /// Requirement: 92d2468390's allowance -- a single frame a little late
+    /// leaves the passage a fade. Technique: boundary below the passage.
+    /// Oracle: the first frame presented 140 ms late is counted out, the
+    /// next comes 150 ms after it, less than the passage's 200 ms, and the
+    /// passage goes on through its time, four frames, with no cut.
+    #[test]
+    fn a_passage_with_one_late_frame_still_fades() {
+        let mut taken = Handover::covering();
+        taken.set_frame_time(frame(1_000));
+        taken.reveal(PASSAGE_US);
+        assert_eq!(taken.set_frame_time(frame(10_000)), None);
+        assert_eq!(taken.set_frame_time(after(160_000, 10_000, 150_000)), None);
+        assert!(taken.coverage() > 0.0 && taken.coverage() < 1.0);
+        assert_eq!(taken.set_frame_time(frame(250_000)), None);
+        assert!(taken.is_moving());
+        assert_eq!(
+            taken.set_frame_time(frame(350_000)),
+            Some(Passed {
+                revealed: true,
+                frames: 4,
+                over_us: 340_000,
+                cut_after_us: None,
+            })
+        );
+    }
+
+    #[test]
+    fn the_pace_says_its_median_or_that_too_few_were_timed() {
+        assert_eq!(
+            paced(&[900_000, 16_000]).said(),
+            "the screen's pace is not known: 2 frame(s) of the whole screen timed, 3 wanted"
+        );
+        assert_eq!(
+            paced(&[16_000, 640_000, 17_000]).said(),
+            "the screen's pace: a frame of the whole screen takes 17 ms to draw, the median of \
+             the last 3"
         );
     }
 }

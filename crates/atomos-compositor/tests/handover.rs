@@ -46,6 +46,8 @@ struct Recording {
     busy: Rc<Cell<bool>>,
     /// Whether the device refuses to leave the frame on the screen.
     refusing: Rc<Cell<bool>>,
+    /// How long each frame takes to draw, spent on the stepped clock.
+    drawing: Rc<Cell<i64>>,
 }
 
 impl Recording {
@@ -61,6 +63,7 @@ impl Recording {
             frames: Rc::clone(&frames),
             busy: Rc::clone(&busy),
             refusing: Rc::new(Cell::new(false)),
+            drawing: Rc::new(Cell::new(0)),
         };
         (screen, frames, busy)
     }
@@ -87,6 +90,7 @@ impl Screen for Recording {
         interval_us: i64,
     ) -> Result<Rendered, Error> {
         assert!(!self.busy.get(), "a frame drawn on a busy screen");
+        self.clock.advance(self.drawing.get());
         let rendered = self.inner.render(head, desktop, view, interval_us)?;
         if rendered != Rendered::Unchanged {
             self.frames.borrow_mut().push(self.inner.read()?);
@@ -1009,4 +1013,76 @@ fn a_logo_the_renderer_refuses_is_said_and_the_handover_frame_is_black() {
                 && line.starts_with("the firmware's logo could not be uploaded: ")),
         "{said:?}"
     );
+}
+
+/// A recording session that took its screen from the firmware, and the
+/// time each of its frames takes to draw.
+fn slowed(logo: Option<Logo>) -> (World<Recording>, Rc<Cell<i64>>) {
+    let (screen, _frames, _busy) = Recording::new();
+    let clock = screen.clock.clone();
+    let drawing = Rc::clone(&screen.drawing);
+    let mut session = Session::new(screen, us(), None).expect("a session");
+    let now_us = session.now_us().expect("the clock");
+    session.take_screen(logo, true, now_us);
+    (World::serving_stepped(session, clock), drawing)
+}
+
+#[test]
+fn a_stop_whose_frames_draw_slowly_is_concealed_within_the_bound() {
+    // The pace before the stop fast (the reveal fades through fast whole
+    // frames) or not known (the reveal drawn at once); then every frame
+    // takes 800 ms, as on a loaded machine's software rasteriser.
+    for unknown in [false, true] {
+        let (mut world, drawing) = slowed(Some(logo()));
+        world.session.desktop_mut().set_reduced_motion(unknown);
+        let _window = world.shown(100, 80, 0xffff_ffff);
+        turn_until(
+            &mut world,
+            |session| session.desktop().handover_frame().is_none(),
+            "the content revealed",
+        );
+        world.session.desktop_mut().set_reduced_motion(false);
+        world.session.take_said();
+        drawing.set(800_000);
+        world.session.ask_to_stop("the test");
+        let asked = world.now_us();
+        turn_until(
+            &mut world,
+            |session| session.may_stop(session.now_us().expect("the clock")),
+            "the session may stop",
+        );
+        let stopped = world.now_us() - asked;
+        let said: Vec<String> = world
+            .session
+            .take_said()
+            .into_iter()
+            .map(|(_, line)| line)
+            .collect();
+        println!("pace unknown {unknown}: may stop after {stopped} us; said {said:?}");
+        assert!(
+            world.session.desktop().is_concealed() && stopped < STOP_BOUND_US,
+            "pace unknown {unknown}: not concealed within the bound ({stopped} us): {said:?}"
+        );
+        let pace = if unknown {
+            "the screen's pace is not known"
+        } else {
+            "the screen's pace: a frame of the whole screen takes 0 ms"
+        };
+        assert!(said[1].starts_with(pace), "{said:?}");
+        assert!(
+            said.iter()
+                .any(|line| line.starts_with("the passage ends at once: a frame came 8")),
+            "{said:?}"
+        );
+        // Once its last frame is presented, the handover frame alone is on
+        // the screen: it is left there.
+        let presented = world.now_us() + REFRESH_US;
+        world.reach(presented);
+        world
+            .session
+            .advance(presented)
+            .expect("the frame presented");
+        world.session.give_up_screen();
+        assert_eq!(left_on_the_screen(&mut world), 1);
+    }
 }

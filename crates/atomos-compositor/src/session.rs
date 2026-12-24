@@ -905,6 +905,11 @@ impl<S: Screen> Session<S> {
         let asked = if let Some(asked) = self.stop_asked_us {
             asked
         } else {
+            // What the concealing is judged by, where there is anything to
+            // conceal: the screen's pace, or that it is not known.
+            if !self.desktop.is_concealed() {
+                self.said.push((Priority::Info, self.pace.said()));
+            }
             self.desktop.conceal(&self.pace);
             self.want_frames(now_us);
             *self.stop_asked_us.insert(now_us)

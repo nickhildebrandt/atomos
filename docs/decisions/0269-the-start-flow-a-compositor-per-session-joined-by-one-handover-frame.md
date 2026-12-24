@@ -181,6 +181,18 @@ the session's compositor exists, and keeps the greeter alive 10 s after
      alone is not timed; one slow frame among fast ones does not make a
      fast screen cut. A stop the bound ends before the content was
      concealed says so as a warning.
+     **Amended 2026-12-24** (a coordinator's amendment, not the
+     owner's: the coordinator's ruling on the effect stage's red of
+     stack 2, roadmap M22.166; a stop whose frames took 0.6 to 1.3 s
+     each on a loaded machine concealed over 2.4 s in 4 frames, past
+     the bound, its pace fast or not known when it began): a passage
+     judges its own frames as they come. One that comes the whole
+     passage or longer after the one before ends the passage there, at
+     its target -- the reveal and the conceal alike, whatever the pace
+     was known to be when it began --, and says how late it came; a
+     single frame a little late leaves it a fade, its lateness counted
+     out of the passage. The stop says the pace it conceals by: the
+     median whole frame, or that too few were timed. The bound stays.
    - The passages are the desktop's one motion (decision 0257,
      `atomos-motion`): a fade, the reveal and the conceal alike over its
      one duration, 200 ms, on libadwaita's `ease` -- not gnome-shell's
