@@ -210,6 +210,7 @@ crates/atomos-ingress/src/clients.rs	Duration::from_secs(60)	the watchdog's time
 crates/atomos-ingress/src/clients.rs	Duration::from_secs(30)	the half of the watchdog's time, which the writer must wait no longer than
 crates/atomos-journal/src/notify.rs	Duration::from_secs(1)	the watchdog's time written into the notifier and read back from it
 crates/atomos-journal/src/notify.rs	Duration::from_mins(1)	the watchdog's time systemd's microseconds are read as
+crates/atomos-network-manager/tests/checkpoint.rs	Duration::from_secs(30)	a checkpoint's time to be confirmed, on the model's clock, which the test moves on itself: nothing waits for it
 crates/atomos-network-manager/tests/common/supplicant.rs	Duration::from_millis(10)	the simulated supplicant's turn: how long it listens on the bus before it looks at its orders again; its end fails nothing
 crates/atomos-network-manager/tests/engine.rs	Duration::from_secs(1)	a neighbour's time to live, before which the engine is not to tell it gone
 crates/atomos-network-manager/tests/kernel.rs	Duration::from_millis(20)	the watchdog's time handed to the service, which tells systemd it is alive at its half
