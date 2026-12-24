@@ -14,7 +14,7 @@ use atomos_testkit::qemu::workspace;
 use crate::acceptance::atomos_test::{
     atomos_test_told, shared_with_every_test, the_prober_held_its_own_claims,
 };
-use crate::acceptance::building::{every_machine_keyed, everything_beside, machine_keys};
+use crate::acceptance::building::{every_machine_keyed, machine_keys};
 use crate::acceptance::projects::INSTALLED;
 use crate::acceptance::slots::{installed_beside_another_system, read_at};
 use crate::acceptance::vaulted::atomos_installed;
@@ -65,7 +65,7 @@ fn installed_and_booted(sector: atomos_image::sector::Size) {
         project.join("box.atomos.yaml"),
         project.join("settings.yaml"),
     );
-    let (cache, beside) = (at.join("cache"), everything_beside("install"));
+    let (cache, programs) = (at.join("cache"), crate::common::released::programs());
     let bytes = sector.bytes().to_string();
     let mut arguments: Vec<&std::ffi::OsStr> = vec![
         "install".as_ref(),
@@ -81,7 +81,7 @@ fn installed_and_booted(sector: atomos_image::sector::Size) {
     if sector != atomos_image::sector::Size::Bytes512 {
         arguments.extend([std::ffi::OsStr::new("--sector-size"), bytes.as_ref()]);
     }
-    arguments.extend(beside.iter().map(std::ffi::OsString::as_os_str));
+    arguments.extend(programs.iter().map(std::ffi::OsString::as_os_str));
     let said = atomos_installed(&arguments);
     assert!(said.contains("Installed"), "{said}");
     assert!(said.contains("Read every disk back"), "{said}");
