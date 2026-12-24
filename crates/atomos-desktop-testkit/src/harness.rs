@@ -67,6 +67,26 @@ const CHILD: &str = "ATOMOS_DESKTOP_TEST_CHILD";
 /// The variable that names the file the child records its tests in.
 const RECORD: &str = "ATOMOS_DESKTOP_TEST_RECORD";
 
+/// The test this process runs now, as the harness named it: a window
+/// target runs every test of its own in one process, on GTK's one thread,
+/// so a test's name is the harness's to say, not the thread's.
+static RUNNING: std::sync::Mutex<Option<&'static str>> = std::sync::Mutex::new(None);
+
+/// The name of the test the harness runs in this process now, where it
+/// runs one: what a failed test keeps is kept by it ([`crate::picture`]).
+pub(crate) fn running() -> Option<&'static str> {
+    *RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner)
+}
+
+/// Says `name` as the test running now, or none.
+fn run_as(name: Option<&'static str>) {
+    *RUNNING
+        .lock()
+        .unwrap_or_else(std::sync::PoisonError::into_inner) = name;
+}
+
 /// The variables of the parent's environment the child is given: those a
 /// run of tests is configured by, and none of a desktop session's -- the
 /// zone among them, which the flakes stage varies to find a test that
@@ -552,7 +572,9 @@ fn trials(tests: &[Test], record: Option<&Arc<File>>, language: Option<fn(&Path)
                 let before = gtk::Window::list_toplevels();
                 let began = Began::now();
                 recorded(record.as_deref(), BEGAN, name);
+                run_as(Some(name));
                 let outcome = std::panic::catch_unwind(body);
+                run_as(None);
                 let word = if outcome.is_ok() { PASSED } else { FAILED };
                 recorded(record.as_deref(), word, name);
                 if let Err(failure) = outcome {
