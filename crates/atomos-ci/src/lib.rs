@@ -113,6 +113,7 @@ pub mod machine;
 pub mod model;
 pub mod plan;
 pub mod process;
+pub mod programs;
 pub mod reaper;
 pub mod recipes;
 pub mod release;

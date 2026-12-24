@@ -2,7 +2,8 @@
 
 //! The calls whose effect is the whole process's, each held in a process of
 //! its own (§5d rule 36): its signals' handlers, its mask of permissions,
-//! the orphans it takes in, and the end of its parent it hears. A test of a
+//! the descriptors it hands on, the orphans it takes in, and the end of its
+//! parent it hears. A test of a
 //! harness runs beside others on threads of one process; this is a program
 //! of its own, run once, that panics on the first claim that fails.
 
@@ -27,9 +28,14 @@ fn main() {
         heir();
         return;
     }
+    if std::env::var_os(ROLE).is_some_and(|role| role == "inheritor") {
+        inheritor();
+        return;
+    }
     a_noted_signal_is_kept_rather_than_ending_the_process();
     the_mask_is_set_and_the_one_before_handed_back();
     the_signal_a_parent_s_end_sends_is_set_and_taken_away();
+    every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now();
     an_orphan_is_handed_to_its_reaper_and_hears_its_parent_s_end();
 }
 
@@ -49,6 +55,72 @@ fn heir() {
     println!("set {}", std::process::id());
     let _ = std::io::stdin().read_to_end(&mut Vec::new());
     std::process::exit(3);
+}
+
+/// The descriptor an inheritor is started with open, as a shell leaves a
+/// descriptor it opened open across the `execve` it starts a program with.
+const INHERITED: u32 = 7;
+
+/// Whether this process's descriptor `descriptor` closes at the next
+/// `execve(2)`: its `O_CLOEXEC`, as `/proc/self/fdinfo` says its flags, in
+/// octal.
+fn closes_at_exec(descriptor: u32) -> bool {
+    let info = std::fs::read_to_string(format!("/proc/self/fdinfo/{descriptor}"))
+        .expect("the descriptor is open");
+    let flags = info
+        .lines()
+        .find_map(|line| line.strip_prefix("flags:"))
+        .and_then(|flags| u32::from_str_radix(flags.trim(), 8).ok())
+        .expect("its flags");
+    flags & libc::O_CLOEXEC.cast_unsigned() != 0
+}
+
+/// The role of an inheritor: its descriptor [`INHERITED`] open across the
+/// `execve` that started it, then marked with every one from 3 on to close
+/// at the next, and still open. Says `marked` once it is; a claim that
+/// fails ends it with a panic, and says nothing.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn inheritor() {
+    assert!(!closes_at_exec(INHERITED), "the shell left it open");
+    process::close_on_exec_from(3).expect("marked");
+    assert!(
+        closes_at_exec(INHERITED),
+        "marked to close at the next execve"
+    );
+    println!("marked");
+}
+
+/// Verifies: REQ-CI-613. Technique: state-transition. Oracle: observation.
+/// A descriptor inherited open, then marked: the kernel's `fdinfo`.
+fn every_descriptor_from_the_first_is_closed_at_the_next_exec_and_none_now() {
+    let program = std::env::current_exe().expect("this program");
+    let script = format!("exec \"$0\" {INHERITED}</dev/null");
+    let mut inheritor = atomos_testkit::run::command("/bin/sh")
+        .args([
+            std::ffi::OsStr::new("-c"),
+            script.as_ref(),
+            program.as_os_str(),
+        ])
+        .env(ROLE, "inheritor")
+        .stdout(Stdio::piped())
+        .spawn()
+        .expect("started");
+    let mut output = inheritor.stdout.take().expect("its output");
+    let (said, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut text = String::new();
+        let _ = output.read_to_string(&mut text);
+        let _ = said.send(text);
+    });
+    assert_eq!(
+        heard.recv_timeout(WITHIN).as_deref(),
+        Ok("marked\n"),
+        "the inheritor's claims failed, or it never ended"
+    );
+    assert!(inheritor.wait().expect("reaped").success());
 }
 
 fn a_noted_signal_is_kept_rather_than_ending_the_process() {
@@ -84,9 +156,9 @@ fn the_signal_a_parent_s_end_sends_is_set_and_taken_away() {
         libc::PR_GET_PDEATHSIG.cast_unsigned(),
         kernel::PR_GET_PDEATHSIG
     );
-    // What this program was started with: ci/test-programs.py, which runs
-    // it in the CI, sets SIGKILL, and an exec keeps it (prctl(2)); a run by
-    // hand sets none. Each is given back as it was found.
+    // What this program was started with: the CI's runner of test
+    // programs (atomos_ci::programs) sets SIGKILL, and an exec keeps it
+    // (prctl(2)); a run by hand sets none. Each is given back as found.
     let started = process::parent_process_death_signal().expect("read");
     process::set_parent_process_death_signal(None).expect("taken away");
     assert_eq!(process::parent_process_death_signal(), Ok(None));
