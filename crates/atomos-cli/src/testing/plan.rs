@@ -956,4 +956,58 @@ mod tests {
             system + 1
         );
     }
+
+    #[test]
+    fn the_help_of_memory_says_the_rule_the_memory_a_test_boots_in_follows() {
+        // Requirement: `atomos test --memory` says the default it takes
+        // without it (Q-289; decision 0061 part 2 removed the rule of
+        // measurement 0089). Technique: boundary values of the UKI's size
+        // where the memory steps -- its copies one byte below and one byte
+        // above a step -- around a step itself, and the sizes measured.
+        // Oracle: the help as a person reads it -- its two numbers, the
+        // copies of the UKI and the step -- held by hand: the memory a
+        // whole number of steps, no less than with no UKI, and a UKI a step
+        // larger asks for as many steps more as it is held in copies.
+        use clap::CommandFactory as _;
+
+        let grammar = crate::command_line::arguments::Cli::command();
+        let help = grammar
+            .find_subcommand("test")
+            .and_then(|test| {
+                test.get_arguments()
+                    .find(|argument| argument.get_long() == Some("memory"))
+            })
+            .and_then(clap::Arg::get_help)
+            .map(ToString::to_string)
+            .expect("`atomos test --memory` has its help");
+        let numbers: Vec<u64> = help
+            .split(|character: char| !character.is_ascii_digit())
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        let [copies, step] = numbers[..] else {
+            panic!("two numbers in {help:?}");
+        };
+        let step_bytes = step << 20;
+        let edge = step_bytes / copies;
+        let least = memory(0, 0).get();
+        for uki in [
+            0,
+            1,
+            edge,
+            edge + 1,
+            step_bytes - 1,
+            step_bytes,
+            step_bytes + 1,
+            40_100_000,
+            150_000_000,
+        ] {
+            let said = memory(uki, 0).get();
+            assert_eq!(said % step, 0, "a UKI of {uki} B: {help}");
+            assert!(said >= least, "a UKI of {uki} B: {help}");
+            assert!(
+                memory(uki + step_bytes, 0).get() >= said + copies * step,
+                "a UKI of {uki} B and a step more: {help}"
+            );
+        }
+    }
 }
