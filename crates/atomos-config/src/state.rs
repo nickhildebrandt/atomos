@@ -86,6 +86,10 @@ pub enum Keeper {
     /// start together, which loses nothing the journal does not -- and no
     /// place is kept.
     Shipper,
+    /// The shipper of the machine's own metrics, where the journal's is
+    /// kept and the machine runs a producer of them (roadmap M7.2): its
+    /// buffer shares the journal's fate, as the cursor does.
+    Metrics,
     /// The time service, which keeps the clock on every machine (decision
     /// 0207).
     Clock,
@@ -526,8 +530,48 @@ pub const SCANNER_KEYS: Place = Place {
     loss: Loss::Holding,
 };
 
+/// The readings of the machine's own metrics the receiver has not taken
+/// (roadmap M7.2, Q-366's buffer on disk): they share the journal's fate,
+/// as the cursor does -- kept on the pool the journal is kept on, so that
+/// a start while the receiver is away ships what was read before it.
+pub const BUFFER: Place = Place {
+    keeper: Keeper::Metrics,
+    path: "/var/lib/atomos-node-metrics",
+    dataset: crate::schema::telemetry::METRICS_STATE,
+    unit: Some(crate::schema::telemetry::METRICS_UNIT),
+    // The journal shipper's account, which both of the agent's units run
+    // as.
+    user: crate::schema::telemetry::STATE,
+    group: crate::schema::telemetry::STATE,
+    mode: 0o755,
+    // The buffer's bound, 64 MiB (`atomos_node::buffer::BOUND`), and the
+    // reading written beside it before the oldest goes.
+    reservation: 80 << 20,
+    // Writers at once: one, the shipper of the metrics.
+    writers: 1,
+    content: None,
+    holds: "the machine's own metrics the receiver has not taken",
+    lost: "the readings of the machine's own metrics the receiver had not taken before the \
+           start, so that the history of the brake's and the firewall's sets' figures has a \
+           gap where the receiver was away",
+    reach: Reach::Required,
+    // A gap in the history of the machine's own figures, nobody left
+    // unprotected: kept only where the journal is, as the cursor is, so
+    // never in memory.
+    loss: Loss::Upkeep,
+};
+
 /// Every place of the model, in the order a machine's are said.
-pub const PLACES: [Place; 7] = [LEASES, FEEDS, CURSOR, CLOCK, BONDS, SCANNER_KEYS, TIMERS];
+pub const PLACES: [Place; 8] = [
+    LEASES,
+    FEEDS,
+    CURSOR,
+    CLOCK,
+    BONDS,
+    SCANNER_KEYS,
+    TIMERS,
+    BUFFER,
+];
 
 // No place keeps less than its writers' room: refused as the crate is
 // built.
@@ -726,6 +770,11 @@ impl Config {
             // The cursor where the journal is kept: in memory, the two are
             // lost together.
             Keeper::Shipper => self.ships_its_journal() && self.journal_pool().is_some(),
+            // The buffer where its shipper runs -- a producer of metrics
+            // there -- and the journal is kept: both share its fate.
+            Keeper::Metrics => {
+                self.keeps(Keeper::Shipper) && !crate::schema::telemetry::providers(self).is_empty()
+            }
             // Every machine keeps its clock; and every image runs a
             // persistent calendar timer of atomos's own, the memory
             // controllers' daily check (the health module).
