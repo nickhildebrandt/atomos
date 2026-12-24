@@ -867,17 +867,19 @@ mod tests {
                 .collect::<Vec<_>>()
         };
         let lost = said(GATEWAY);
-        assert_eq!(lost.len(), 1, "{lost:?}");
-        for told in [
-            "this machine has no pool, so it keeps in memory and loses at every reboot: ",
-            "Kea's leases (every lease Kea handed out",
-            "; the threat feeds' zones and lists and what the fetcher knows of each (every \
-             threat feed's zone and list",
-            "; the timers' records (when each timer last fired, so that a run missed while \
-             the machine was off or restarting is not made up",
-        ] {
-            assert!(lost[0].contains(told), "{told}: {}", lost[0]);
-        }
+        // Each place as the model says it, once: what it holds, and what is
+        // lost with it -- the one text the warning page explains.
+        let place = |place: &crate::state::Place| format!("{} ({})", place.holds, place.lost);
+        assert_eq!(
+            lost,
+            [format!(
+                "this machine has no pool, so it keeps in memory and loses at every reboot: {}; \
+                 {}; {} -- a pool keeps them",
+                place(&crate::state::LEASES),
+                place(&crate::state::FEEDS),
+                place(&crate::state::TIMERS)
+            )]
+        );
         let pooled = format!(
             "{GATEWAY}pools:\n  - name: data\n    disks: 2\n    datasets:\n      - name: srv\n        \
              path: /srv\n"
