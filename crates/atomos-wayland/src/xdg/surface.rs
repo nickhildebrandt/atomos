@@ -27,23 +27,29 @@ use crate::serial::Serial;
 use crate::xdg::wm_base::forget;
 use crate::xdg::{
     Kind, PopupConfigure, PopupData, PopupState, PopupSurface, Positioner, PositionerData,
-    RoleState, ToplevelData, ToplevelState, ToplevelSurface, XdgShellHandler, XdgShellState,
-    offered, shell_error,
+    RoleInner, RoleState, ToplevelData, ToplevelState, ToplevelSurface, XdgShellHandler,
+    XdgShellState, offered, shell_error,
 };
 
-/// What an `xdg_surface` carries: its surface, and its role state once the
-/// global made it.
+/// What an `xdg_surface` carries: its surface, and the state of its role,
+/// made with it.
 #[derive(Debug)]
 pub struct XdgSurfaceData {
-    pub(crate) role: Arc<Mutex<Option<Arc<RoleState>>>>,
+    /// The role's state, shared with the surface's [`RoleState`]: made
+    /// before the object, which the role state then names.
+    pub(crate) state: Arc<Mutex<RoleInner>>,
     pub(crate) surface: WlSurface,
     /// The shell object it was made by, which forgets it when it goes.
     pub(crate) wm_base: XdgWmBase,
 }
 
 impl XdgSurfaceData {
-    fn role(&self) -> Option<Arc<RoleState>> {
-        locked(&self.role).clone()
+    /// The role state of `xdg_surface`, the object this data is of.
+    fn role(&self, xdg_surface: &XdgSurface) -> Arc<RoleState> {
+        Arc::new(RoleState {
+            xdg_surface: xdg_surface.clone(),
+            inner: self.state.clone(),
+        })
     }
 }
 
@@ -64,11 +70,8 @@ where
         _handle: &DisplayHandle,
         data_init: &mut DataInit<'_, D>,
     ) {
-        // The slot is filled as the object is made, before a request of it
-        // is read.
-        if let Some(role) = data.role() {
-            requested(state, xdg_surface, request, data, role, data_init);
-        }
+        let role = data.role(xdg_surface);
+        requested(state, xdg_surface, request, data, role, data_init);
     }
 
     fn destroyed(
@@ -262,11 +265,7 @@ fn get_popup<D>(
         }
         // A parent is a window or a popup: an xdg_surface with no role
         // object yet is neither (xdg_wm_base.invalid_popup_parent).
-        Some(parent)
-            if parent
-                .role()
-                .is_none_or(|role| matches!(locked(&role.inner).kind, Kind::Undecided)) =>
-        {
+        Some(parent) if matches!(locked(&parent.state).kind, Kind::Undecided) => {
             shell_error(
                 &wm_base,
                 xdg_wm_base::Error::InvalidPopupParent,

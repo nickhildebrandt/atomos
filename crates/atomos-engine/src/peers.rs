@@ -305,6 +305,22 @@ mod tests {
             through.contains("AllowedIPs = 10.99.0.0/24, 192.168.20.0/24\n"),
             "{through}"
         );
+        // Partition: a route to a network the machine is handed its address
+        // on, which says no subnet of its own. Oracle: what the file can
+        // name is a subnet the configuration fixes, so the device is handed
+        // its own network alone.
+        let leased = on(
+            &format!("{PROJECT}  - name: lab\n    internet: none\n"),
+            &SOURCE
+                .replace("dns:\n", "  - network: lab\ndns:\n")
+                .replace(
+                    "vault:\n",
+                    "firewall:\n  routes:\n    - from: vpn\n      to: lab\nvault:\n",
+                ),
+        );
+        let access = &leased.wireguard[0];
+        let alone = file(&leased, access, &access.peers.value[0], "a", "b").expect("a file");
+        assert!(alone.contains("AllowedIPs = 10.99.0.0/24\n"), "{alone}");
         // Read back as it was written.
         let Joining {
             private,

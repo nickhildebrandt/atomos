@@ -206,6 +206,63 @@ fn a_layer_the_cache_does_not_keep_is_asked_of_the_registry_and_its_failure_said
 }
 
 #[test]
+fn what_a_tag_names_is_asked_of_the_registry_on_every_build() {
+    // Q-260, §13 -- requirement: a tag names what its registry says now, so
+    // it is asked before anything kept is looked at, with the HEAD a
+    // registry does not count as a pull. Technique: equivalence partition of
+    // the reference (by tag), against a registry that refuses at once.
+    // Oracle: the client's own words for that question, which the failure
+    // carries.
+    let workspace = common::directory("tagged");
+    let cache = common::cache(workspace.path());
+    let Err(error) = images::resolve("127.0.0.1:1/base:latest", &cache, &mut Vec::new()) else {
+        panic!("a tag was answered without asking");
+    };
+    assert!(
+        matches!(error, images::Error::Registry(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        error.to_string().contains("asking what base:latest names"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+#[test]
+fn a_document_named_by_digest_the_cache_does_not_keep_is_fetched_by_that_digest() {
+    // Q-260 -- requirement: a reference by digest names what it names for
+    // good, so where the cache does not keep it, the document is fetched by
+    // that digest -- no tag asked first. Technique: equivalence partition of
+    // the digest reference (kept, not kept: the kept one above), against a
+    // registry that refuses at once. Oracle: the client's words for fetching
+    // a document, naming the digest.
+    let workspace = common::directory("unkept");
+    let cache = common::cache(workspace.path());
+    let named = digest(&manifest(&[]));
+    let Err(error) = images::resolve(
+        &format!("127.0.0.1:1/base@{named}"),
+        &cache,
+        &mut Vec::new(),
+    ) else {
+        panic!("a document came from nowhere");
+    };
+    assert!(
+        matches!(error, images::Error::Registry(_)),
+        "{}",
+        atomos_error::said(&error)
+    );
+    assert!(
+        error
+            .to_string()
+            .contains(&format!("fetching the manifest for base:{named}")),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
+#[test]
 fn every_kind_a_layer_holds_is_the_tree_s_kind_and_a_link_carries_no_attribute() {
     use atomos_modulekit::rootfs::Content;
     use atomos_oci::layer::{Kind, Present};

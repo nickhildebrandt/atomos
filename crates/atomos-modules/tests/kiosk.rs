@@ -982,3 +982,24 @@ fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
         }
     }
 }
+
+#[test]
+fn a_kiosk_that_shows_neither_a_page_nor_a_program_plans_nothing() {
+    // The schema refuses a kiosk without `url` or `command`; one made in a
+    // program without its reader is planned as no kiosk, never as a session
+    // with nothing in it. Partition: a page, and neither.
+    use atomos_modulekit::material::Generated;
+    use atomos_modulekit::module::Module as _;
+    let planned = |config: &atomos_config::schema::Config| {
+        atomos_modules::kiosk::Kiosk
+            .steps(config, &Generated::default())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+            .len()
+    };
+    let mut config = common::alone(&kiosk(""));
+    assert!(planned(&config) > 0, "a page is shown");
+    let shown = &mut config.kiosk.as_mut().expect("a kiosk").value;
+    shown.url = None;
+    shown.command = None;
+    assert_eq!(planned(&config), 0);
+}
