@@ -40,7 +40,7 @@ use std::collections::BTreeMap;
 
 use crate::helpers::{Kind, Lexeme, production_lexemes};
 use crate::syntax::{self, is_production};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The id of [`BASELINE`] (decision 0279).
 const BASELINE_ID: &str = "C-HARDENING-1";
@@ -515,6 +515,7 @@ pub(crate) const BASELINE: Rule = Rule {
     // both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: BASELINE_PLACES,
     check: baseline,
     breakers: &[
@@ -623,6 +624,10 @@ pub(crate) const UNIT_WRITERS: Rule = Rule {
     // the unit module renders, is the unit module's to build.
     class: Class::Construction,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: EXCEPTED,
+    },
     places: CRATES,
     check: unit_writers,
     breakers: &[
@@ -740,6 +745,10 @@ pub(crate) const SWITCHES: Rule = Rule {
     // is the queued lane 01-standardsweakenings', which replaces this rule.
     class: Class::Security,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: CRATES,
     check: switches,
     breakers: &[

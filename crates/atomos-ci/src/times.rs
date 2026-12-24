@@ -354,6 +354,29 @@ fn since_the_epoch(at: SystemTime) -> String {
         .to_string()
 }
 
+/// The run's own time, as its summary says it: what it `took` of the
+/// clock over its jobs, from before the first started to after the last
+/// was reaped, and what its jobs `done` spent of the processor together --
+/// which a caller's measure around the run is not: a build VM's gate
+/// counts its sync and the driver's build too.
+#[must_use]
+pub fn own(took: Duration, done: &[Done]) -> String {
+    let spent = spent(done).map_or_else(
+        || "spent a part of the processor that was not all accounted".to_owned(),
+        |spent| {
+            format!(
+                "spent {:.1} s of the processor together",
+                spent.as_secs_f64()
+            )
+        },
+    );
+    format!(
+        "the run itself took {:.1} s of the clock, and its jobs {spent}: a time measured \
+         around the run counts what was done before and after it too",
+        took.as_secs_f64()
+    )
+}
+
 /// Whether `spent` is within `bound`: at the bound is within it.
 #[must_use]
 pub fn within(spent: Duration, bound: Duration) -> bool {
@@ -570,6 +593,37 @@ mod tests {
         assert_eq!(
             loosened(None, &bound(241)),
             Ok("stage 1's bound 241 s, the change's base holding none".to_owned())
+        );
+    }
+
+    // Requirement: the summary says the run's own time, its clock and its
+    // jobs' processor together, so that a time measured around it -- a
+    // build VM's gate counts its sync -- is not read as the stage's
+    // (roadmap M0.213; the oneparse block's third step). Technique:
+    // partition by whether every job's processor time was accounted.
+    // Oracle: the driver's own measures, the clock from the first job's
+    // start to the last's end and the sum of the jobs' processor time.
+    #[test]
+    fn the_run_s_own_time_is_its_clock_and_its_jobs_processor_together() {
+        let whole = planned(&Asked::default());
+        let jobs = u32::try_from(whole.jobs.len()).expect("a few jobs");
+        let accounted = passed(&whole, 30.0, 1.5);
+        assert_eq!(
+            super::own(Duration::from_millis(65_100), &accounted),
+            format!(
+                "the run itself took 65.1 s of the clock, and its jobs spent {:.1} s of the \
+                 processor together: a time measured around the run counts what was done \
+                 before and after it too",
+                1.5 * f64::from(jobs)
+            )
+        );
+        let mut unaccounted = accounted;
+        unaccounted[0].processor = None;
+        assert_eq!(
+            super::own(Duration::from_secs(12), &unaccounted),
+            "the run itself took 12.0 s of the clock, and its jobs spent a part of the processor \
+             that was not all accounted: a time measured around the run counts what was done \
+             before and after it too"
         );
     }
 

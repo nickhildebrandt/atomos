@@ -47,7 +47,7 @@ use super::{Declared, Place, judged, sources};
 use crate::listed::Listed;
 use crate::syntax::{self, place, unraw, within_crate};
 use crate::test_code::{CRATES, TestCode};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-ERROR-5";
@@ -77,6 +77,7 @@ pub(crate) const STRINGS: Rule = Rule {
     // from the syntax tree, matched to the list both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[
@@ -246,7 +247,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
     });
     findings.extend(judged);
     excepted.extend(unread.iter().flat_map(|path| listed.keys_of(path)));
-    findings.extend(listed.unused(&excepted, ID, |key| {
+    findings.extend(listed.unused(tree, &excepted, ID, |key| {
         format!(
             "lists {} in {}, which returns no string error",
             key.get(1).map_or("", String::as_str),

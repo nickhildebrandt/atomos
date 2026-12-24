@@ -47,7 +47,7 @@ use proc_macro2::{TokenStream, TokenTree};
 use crate::syntax::{self, is_punct, is_test_function_attribute, unraw};
 use crate::test_code::CRATES;
 use crate::unsafety::{attribute, is_separator, streams};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-INVENTORY-3";
@@ -135,6 +135,7 @@ pub(crate) const RULE: Rule = Rule {
     // table equals what the tree holds of each kind.
     class: Class::TestRegistry,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: PLACES,
     check,
     breakers: &[

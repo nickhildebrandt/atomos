@@ -43,7 +43,7 @@ use syn::ext::IdentExt as _;
 use syn::visit::Visit;
 
 use crate::syntax::{self, is_rust};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-PROCESS-2";
@@ -365,6 +365,10 @@ pub(crate) const RULE: Rule = Rule {
     // program started, the property of §3 itself.
     class: Class::Security,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[],
+    },
     places: PLACES,
     check,
     breakers: &[

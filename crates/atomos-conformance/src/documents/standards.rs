@@ -16,7 +16,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::missing;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The levels a rule may have: BCP 14's, and `withdrawn`, in the order of
 /// their bytes, as a finding names them.
@@ -81,6 +81,7 @@ pub(crate) const API: Rule = Rule {
     // The standard's table matched to its own form.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &["docs/api/standard.md"],
     check: |tree| check(tree, API_STANDARD, API_ID),
     breakers: &[
@@ -187,6 +188,7 @@ pub(crate) const DATABASE: Rule = Rule {
     // The standards' tables matched to their own form.
     class: Class::Positive,
     set: Set::Docs,
+    reach: Reach::Tree,
     places: &[
         "docs/database/access.md",
         "docs/database/design.md",

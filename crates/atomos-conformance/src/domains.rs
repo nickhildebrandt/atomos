@@ -43,7 +43,7 @@ use std::fmt;
 use std::str::FromStr;
 
 use crate::manifests::{ROOT, finding, headers, members, toml_of};
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// What the crates of a domain are (Q-597): what ships, what tests it, or
 /// what the workspace's own tasks run. The role is the domain's, with one
@@ -753,6 +753,7 @@ pub(crate) const DECLARED: Rule = Rule {
     // A table -- the domains -- matched to the tree (measurement 0182).
     class: Class::Positive,
     set: Set::Deps,
+    reach: Reach::Tree,
     places: &[ROOT, "crates/"],
     check: declarations,
     breakers: &[
