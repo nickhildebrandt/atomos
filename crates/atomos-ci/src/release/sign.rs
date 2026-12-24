@@ -1,48 +1,58 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The signer's half of decision 0115, and the lane's way to it.
+//! The signer's half of decision 0115, and the lane's way to it. A release
+//! is built once (decision 0115 as amended on 2026-12-24,
+//! D-20261224-0010): what is signed is the one build's list of sums, checked
+//! against its statement and the commit.
 //!
 //! **The seam** ([`sign`], `cargo xtask release sign <exchange>`) is the one
 //! program the release key is opened for: its unit
 //! (`ci/jobs/atomos-release-sign.service`) has systemd open both private
-//! halves from the TPM into its credentials directory, for it alone. It
-//! reads the request -- the commit, each builder's `SHA256SUMS` and
-//! statement -- compares the two lists itself, checks both statements
-//! against the commit and the list, writes `CHECKS.txt` from them
-//! ([`crate::release::checks`]), and signs the agreed list and `CHECKS.txt`
-//! with each half, or writes why it did not. It asks no other program than
+//! halves -- a file the owner keeps (D-20261223-0652-2), held as encrypted
+//! credentials -- into its credentials directory, for it alone. It
+//! reads the request -- the commit, the build's `SHA256SUMS` and statement
+//! -- checks the statement against the commit and the list itself
+//! ([`provenance::released`]), writes `CHECKS.txt` from them
+//! ([`crate::release::checks`]), and signs the list and `CHECKS.txt` with
+//! each half, or writes why it did not. It asks no other program than
 //! `openssl`, reaches no network, and reads no repository: what it signs is
-//! what it compared ([`Agreed`]) and what it wrote of it, and nothing it was
+//! what it checked ([`Release`]) and what it wrote of it, and nothing it was
 //! told.
 //!
 //! **The lane** ([`request`], `cargo xtask release request`) runs beside it
-//! as the lane's account: the same comparison and checks first, so that a
-//! mismatch is said and kept without asking the key -- `diffoscope`'s report
-//! on it is the release VM's ([`crate::release::evidence`]), never made
-//! here; then the publication's precondition ([`crate::release::held`]);
-//! then the request handed to the seam through the exchange directory, and
-//! its answer checked: every file the one the lane writes itself from the
-//! same inputs, and each signature verified against the project's public
-//! half in the repository.
+//! as the lane's account: the same checks first, so that a build that does
+//! not attest the commit is said without asking the key; then, as the lane
+//! reads the repository, the statement's version and lock list held to the
+//! ones the commit makes ([`Release::sourced`]); then the
+//! publication's precondition ([`crate::release::held`]); then the request
+//! handed to the seam through the exchange directory, and its answer
+//! checked: every file the one the lane writes itself from the same inputs,
+//! and each signature verified against the project's public half in the
+//! repository.
+//!
+//! **Two builds compared** ([`compared`], `cargo xtask release compare`):
+//! the tool that shows whether two builds of one commit made the same bytes
+//! -- a test of repeatability, never a condition of the signature -- with
+//! `diffoscope`'s report on the first artefact that differs kept where it
+//! is asked for ([`crate::release::evidence`]). No job runs it: no CI build
+//! writes the list and statement it compares yet (decision 0115, §6).
 //!
 //! The exchange directory, shared by the lane's group and the seam alone:
 //!
-//! - `request/`: `commit`, and `first/` and `second/`, each a builder's
-//!   `SHA256SUMS` and `provenance.json`; made whole as `request.part/` and
-//!   moved into place, which starts the seam (its path unit), in place of
-//!   a request the seam never took; its directories `2770` and its files
-//!   `0660`, set after each is made, so that the seam, another account of
-//!   the group, can remove what it took whatever the lane's mask; no file
-//!   of it read beyond [`LONGEST_FILE`];
+//! - `request/`: `commit`, and `build/`, the build's `SHA256SUMS` and
+//!   `provenance.json`; made whole as `request.part/` and moved into place,
+//!   which starts the seam (its path unit), in place of a request the seam
+//!   never took; its directories `2770` and its files `0660`, set after
+//!   each is made, so that the seam, another account of the group, can
+//!   remove what it took whatever the lane's mask; no file of it read
+//!   beyond [`LONGEST_FILE`];
 //! - `signing/`: the request, taken by the seam as it starts and removed by
 //!   it once it answered: the lane owns a request until it moves it into
 //!   place, the seam from then on;
-//! - `answer/`: `SHA256SUMS`, `CHECKS.txt`, both statements as
+//! - `answer/`: `SHA256SUMS`, `CHECKS.txt`, the statement as
 //!   `provenance.<host>.json`, and a signature of each half of the first
 //!   two, `<file>.<half>.sig` -- or `refused`, saying why -- made whole as
-//!   `answer.part/` and moved into place, and removed by the next lane;
-//! - `evidence/<commit>/refusal.txt`: why the lane refused a commit whose
-//!   builders differ.
+//!   `answer.part/` and moved into place, and removed by the next lane.
 
 use std::fs;
 use std::io::{Read as _, Write as _};
@@ -55,11 +65,11 @@ use atomos_syscall_process::replacement::{self, Existing, Name};
 use crate::json::Unparsed;
 use crate::process::Program;
 use crate::release::checks;
-use crate::release::compare::{self, Agreed, Disagreement, Side};
+use crate::release::compare::{self, Agreed, Disagreement};
 use crate::release::evidence;
 use crate::release::held::{self, Held};
-use crate::release::provenance::{self, Statement, Unattested};
-use crate::release::sums::Digest;
+use crate::release::provenance::{self, Release, Side, Statement, Unattested};
+use crate::release::sums::{Digest, Malformed, Sums};
 use crate::repository;
 
 /// One half of the hybrid release key (F34): its name in a signature's
@@ -90,10 +100,10 @@ pub const HALVES: [Half; 2] = [
     },
 ];
 
-/// The list of sums a builder leaves, and the one signed.
+/// The list of sums a build leaves, and the one signed.
 pub const SUMS: &str = "SHA256SUMS";
 
-/// A builder's statement.
+/// A build's statement.
 pub const STATEMENT: &str = "provenance.json";
 
 /// The request, its parts and the answer, in the exchange directory.
@@ -106,18 +116,16 @@ pub const ANSWER: &str = "answer";
 pub const REFUSED: &str = "refused";
 /// The commit, in the request.
 pub const COMMIT: &str = "commit";
-/// The first builder's part of the request.
-pub const FIRST: &str = "first";
-/// The second builder's part of the request.
-pub const SECOND: &str = "second";
+/// The release build's part of the request.
+pub const BUILD: &str = "build";
 
 /// The longest `openssl` is given to sign or verify: under a second each
 /// on the test laptop, an ML-DSA-87 signature included.
 pub const OPENSSL_WITHIN: Duration = Duration::from_mins(1);
 
 /// The longest the lane waits for the seam's answer: the release key's
-/// unit opened both halves from the TPM and signed within seconds on the
-/// test laptop; two minutes, as its first seam waited.
+/// unit opened both halves from its encrypted credentials and signed within
+/// seconds; two minutes, as its first seam waited.
 pub const ANSWER_WITHIN: Duration = Duration::from_mins(2);
 
 /// The longest file of a request or an answer that is read: a list of a
@@ -131,7 +139,7 @@ const LOOK: Duration = Duration::from_millis(100);
 /// Why a release is not signed: a refusal, never a failure of the program.
 #[derive(Debug, thiserror::Error)]
 pub enum Refusal {
-    /// A builder's file could not be read.
+    /// A build's file could not be read.
     #[error("{} could not be read", path.display())]
     Unread {
         /// It.
@@ -140,16 +148,23 @@ pub enum Refusal {
         #[source]
         source: std::io::Error,
     },
-    /// A builder's file is longer than any list or statement.
+    /// A build's file is longer than any list or statement.
     #[error("{} is longer than {LONGEST_FILE} bytes, which no list or statement is", path.display())]
     Oversized {
         /// It.
         path: PathBuf,
     },
-    /// The two lists differ, or one is not a list.
+    /// Two lists compared differ, or one is not a list.
     #[error(transparent)]
     Disagreement(#[from] Disagreement),
-    /// A builder's statement is not one.
+    /// The release build's list is not one.
+    #[error("{}'s SHA256SUMS is not a list of sums", Side::Release)]
+    List {
+        /// Why.
+        #[source]
+        why: Malformed,
+    },
+    /// A build's statement is not one.
     #[error("{side}'s statement is not an in-toto statement of this form")]
     Statement {
         /// Whose.
@@ -158,7 +173,7 @@ pub enum Refusal {
         #[source]
         source: Unparsed,
     },
-    /// The statements do not attest the list.
+    /// A statement does not attest its list.
     #[error(transparent)]
     Unattested(#[from] Unattested),
     /// The commit is not signed yet.
@@ -169,7 +184,7 @@ pub enum Refusal {
     NoCommit,
     /// A half of the key was not opened for the seam.
     #[error(
-        "no {credential} in the credentials directory: the release key is opened from the TPM for the signer's unit alone"
+        "no {credential} in the credentials directory: the release key is opened from its encrypted credential for the signer's unit alone"
     )]
     Unopened {
         /// The credential.
@@ -215,6 +230,10 @@ pub enum Error {
     /// A program could not be started or waited for.
     #[error(transparent)]
     Program(#[from] crate::process::Error),
+    /// What the commit makes the release's version and lock list could not
+    /// be read from the repository.
+    #[error("the commit's version and lock list could not be read")]
+    Source(#[source] crate::release::build::Error),
 }
 
 /// What became of a release.
@@ -222,7 +241,7 @@ pub enum Error {
 pub enum Outcome {
     /// Signed: the answer's directory.
     Signed(PathBuf),
-    /// Compared and agreed, and not signed: held, and why.
+    /// Checked, and not signed: held, and why.
     Held(Held),
     /// Not signed, and why.
     Refused(Refusal),
@@ -239,7 +258,7 @@ pub enum Answer {
     Refused(Refusal),
 }
 
-/// A builder's directory read: its list and its statement.
+/// A build's directory read: its list and its statement.
 #[derive(Debug)]
 pub struct Built {
     /// `SHA256SUMS`, as bytes.
@@ -248,7 +267,7 @@ pub struct Built {
     pub statement: Statement,
 }
 
-/// The builder `side`'s directory read.
+/// The build `side`'s directory read.
 ///
 /// # Errors
 ///
@@ -281,7 +300,7 @@ fn read(path: &Path) -> Result<Vec<u8>, Refusal> {
     Ok(bytes)
 }
 
-/// The two builders' lists compared and their statements checked against
+/// Two builds' lists compared and their statements checked against
 /// `commit`: the list both wrote.
 ///
 /// # Errors
@@ -293,11 +312,10 @@ pub fn agreed(first: &Built, second: &Built, commit: &str) -> Result<Agreed, Ref
     Ok(agreed)
 }
 
-/// The two builders' directories compared, as `cargo xtask release
-/// compare` does: the list they agree on, the commit both built; or the
-/// refusal, kept with `diffoscope`'s report on the first artefact that
-/// differs in `evidence` where one is named -- the release lane's, on the
-/// release VM ([`evidence::kept`]).
+/// Two builds' directories compared, as `cargo xtask release compare`
+/// does: the list they agree on, the commit both built; or the refusal,
+/// kept with `diffoscope`'s report on the first artefact that differs in
+/// `evidence` where one is named ([`evidence::kept`]).
 ///
 /// # Errors
 ///
@@ -328,9 +346,22 @@ pub fn compared(
         })
 }
 
+/// The release build's directory read and checked against `commit`: the
+/// one thing the key signs.
+///
+/// # Errors
+///
+/// A file that cannot be read, a list or statement that is not one, or a
+/// statement that does not attest the list and the commit.
+pub fn release(directory: &Path, commit: &str) -> Result<Release, Refusal> {
+    let built = built(Side::Release, directory)?;
+    let sums = Sums::read(&built.sums).map_err(|why| Refusal::List { why })?;
+    Ok(provenance::released(sums, built.statement, commit)?)
+}
+
 /// The seam: the request in `exchange`, if there is one, signed with the
-/// halves in `credentials` where both builders agree -- or refused, saying
-/// why in the answer.
+/// halves in `credentials` where its build attests the commit -- or
+/// refused, saying why in the answer.
 ///
 /// # Errors
 ///
@@ -352,8 +383,8 @@ pub fn sign(exchange: &Path, credentials: &Path) -> Result<Answer, Error> {
         .mode(0o700)
         .create(&answer)
         .map_err(unwritten(&answer))?;
-    let outcome = agreed_request(&signing).and_then(|(agreed, first, second)| {
-        let files = checks::published(&agreed, &first.statement, &second.statement, sha256)?;
+    let outcome = released_request(&signing).and_then(|release| {
+        let files = checks::published(&release, sha256)?;
         let signatures = signed_with(&files[..2], credentials)?;
         Ok((files, signatures))
     });
@@ -379,18 +410,16 @@ pub fn sign(exchange: &Path, credentials: &Path) -> Result<Answer, Error> {
     })
 }
 
-/// The request in `signing` compared and checked: the list both builders
-/// wrote, and the two builders' directories read.
-fn agreed_request(signing: &Path) -> Result<(Agreed, Built, Built), Refusal> {
+/// The request in `signing` read and checked: its build against its
+/// commit.
+fn released_request(signing: &Path) -> Result<Release, Refusal> {
     let commit = read(&signing.join(COMMIT))?;
     let commit = String::from_utf8_lossy(&commit);
     let commit = commit.trim_end_matches('\n');
     if !crate::release::build::is_commit(commit) {
         return Err(Refusal::NoCommit);
     }
-    let first = built(Side::First, &signing.join(FIRST))?;
-    let second = built(Side::Second, &signing.join(SECOND))?;
-    agreed(&first, &second, commit).map(|agreed| (agreed, first, second))
+    release(&signing.join(BUILD), commit)
 }
 
 /// The SHA-256 of `bytes`, as `openssl` sums them.
@@ -463,22 +492,22 @@ pub struct Asked<'a> {
     pub keys: &'a Path,
     /// The revision to sign.
     pub revision: &'a str,
-    /// The first builder's directory.
-    pub first: &'a Path,
-    /// The second builder's directory.
-    pub second: &'a Path,
+    /// The release build's directory.
+    pub build: &'a Path,
     /// The exchange directory.
     pub exchange: &'a Path,
     /// How long the seam is waited for.
     pub within: Duration,
 }
 
-/// The lane: `asked`'s two builds compared, checked and held to the
-/// precondition, handed to the seam, and its answer checked.
+/// The lane: `asked`'s build checked against the commit, held to the
+/// version and lock list the commit makes and to the precondition, handed
+/// to the seam, and its answer checked.
 ///
 /// # Errors
 ///
-/// Where the exchange directory cannot be written or Git not asked.
+/// Where the exchange directory cannot be written, Git not asked, or the
+/// commit's version and lock list not read.
 pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
     let said = repository::asked(
         asked.root,
@@ -491,38 +520,21 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
         None,
     )?;
     let commit = String::from_utf8_lossy(&said).trim().to_owned();
-    let evidence = asked.exchange.join("evidence").join(&commit);
-    let checked = built(Side::First, asked.first).and_then(|first| {
-        built(Side::Second, asked.second).and_then(|second| {
-            agreed(&first, &second, &commit).map(|agreed| (agreed, first, second))
-        })
-    });
-    let (agreed, first, second) = match checked {
-        Ok(checked) => checked,
-        Err(refusal) => {
-            if let Refusal::Disagreement(difference) = &refusal
-                && let Some(artefact) = difference.artefact()
-            {
-                fs::create_dir_all(&evidence).map_err(unwritten(&evidence))?;
-                let kept = evidence.join(evidence::REFUSAL);
-                removed(&kept)?;
-                write(
-                    &kept,
-                    format!(
-                        "{}\ndiffoscope's report on {artefact} is the release lane's, on the release VM, never made here\n",
-                        atomos_error::said(&refusal)
-                    )
-                    .as_bytes(),
-                )?;
-            }
-            return Ok(Outcome::Refused(refusal));
-        }
+    let source = crate::release::build::source_of(asked.root, &commit).map_err(Error::Source)?;
+    let release = match release(asked.build, &commit).and_then(|release| {
+        release
+            .sourced(&source)
+            .map(|()| release)
+            .map_err(Refusal::from)
+    }) {
+        Ok(release) => release,
+        Err(refusal) => return Ok(Outcome::Refused(refusal)),
     };
     if let Err(held) = held::signable(asked.root, &commit) {
         return Ok(Outcome::Held(held));
     }
     // What the answer must hold, written here from the same inputs.
-    let expected = match checks::published(&agreed, &first.statement, &second.statement, sha256) {
+    let expected = match checks::published(&release, sha256) {
         Ok(expected) => expected,
         Err(refusal) => return Ok(Outcome::Refused(refusal)),
     };
@@ -531,15 +543,13 @@ pub fn request(asked: &Asked<'_>) -> Result<Outcome, Error> {
     let part = asked.exchange.join(format!("{REQUEST}.part"));
     removed(&part)?;
     handed(&part, None)?;
-    for (side, built) in [(FIRST, &first), (SECOND, &second)] {
-        let directory = part.join(side);
-        handed(&directory, None)?;
-        handed(&directory.join(SUMS), Some(&built.sums))?;
-        handed(
-            &directory.join(STATEMENT),
-            Some(built.statement.written().as_bytes()),
-        )?;
-    }
+    let directory = part.join(BUILD);
+    handed(&directory, None)?;
+    handed(&directory.join(SUMS), Some(&release.bytes()))?;
+    handed(
+        &directory.join(STATEMENT),
+        Some(release.statement().written().as_bytes()),
+    )?;
     handed(&part.join(COMMIT), Some(format!("{commit}\n").as_bytes()))?;
     // A request the seam never took, an earlier lane's, gives way to this.
     let request = asked.exchange.join(REQUEST);

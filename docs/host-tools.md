@@ -118,7 +118,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `dpkg-dev` | Debian 13's | package | dpkg-shlibdeps, which reads the release package's dependencies from the command line's ELF (decision 0069) |
 | `mmdebstrap` | Debian 13's | package | the new Debian 13 the release package is installed on and lintian runs in (decision 0069) |
 | `xz-utils` | Debian 13's | package | xz, which ci/package-check.sh reads the package's members with (decision 0069) |
-| `diffoscope-minimal` | Debian 13's | package | diffoscope, whose report on the first artefact two builders made differently the release VM keeps when a release is refused, in a unit of its own and never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115) |
+| `diffoscope-minimal` | Debian 13's | package | diffoscope, whose report on the first artefact two builds of one commit made differently `cargo xtask release compare --evidence` keeps, never where the key is; the archives through libarchive, the programs through build-essential's binutils (decision 0115) |
 
 ## Programs cargo installs
 

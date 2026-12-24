@@ -1,14 +1,15 @@
 # SPDX-License-Identifier: Apache-2.0
 # The release key's one user (decision 0115, the release key's rules): the
-# two private halves sealed to this machine's TPM, opened by systemd for
-# this unit alone, from the encrypted credential store
+# two private halves, a file whose security the owner looks after
+# (D-20261223-0652-2), opened by systemd for this unit alone, from the
+# encrypted credential store
 # (/etc/credstore.encrypted/ or /run/credstore.encrypted/), and handed to
-# `cargo xtask release sign`, which compares the two builders' lists itself
-# and signs only the bytes both wrote. No key on a disk in plaintext, no
+# `cargo xtask release sign`, which checks the release build's list against
+# its statement and the commit itself and signs only that list. No key on a disk in plaintext, no
 # network, no account of its own, no capability; it writes nothing but the
 # exchange directory, which it shares with the lane's group alone.
 [Unit]
-Description=Sign atomos's release where two builders agree (decision 0115)
+Description=Sign atomos's release build (decision 0115)
 
 [Service]
 Type=oneshot
@@ -19,7 +20,7 @@ Environment=PATH=/usr/bin:/bin
 # As long as the lane waits for the answer (ANSWER_WITHIN): a signer that
 # runs longer is ended, and the lane says it did not answer.
 TimeoutStartSec=2min
-# Two lists, two statements, and openssl signing a few lines: far below.
+# A list, a statement, and openssl signing a few lines: far below.
 MemoryMax=256M
 TasksMax=16
 DynamicUser=yes
