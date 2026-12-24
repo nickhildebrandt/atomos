@@ -1510,6 +1510,7 @@ dependencies = [
  "atomos-png",
  "atomos-programs",
  "atomos-removal",
+ "atomos-sysroot",
  "atomos-testkit",
  "atomos-wayland-scanner",
  "atomos-yaml",
@@ -2533,6 +2534,23 @@ dependencies = [
  "bitflags",
  "libc",
  "linux-raw-sys",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-sysroot"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-error",
+ "atomos-image",
+ "atomos-output",
+ "atomos-removal",
+ "atomos-syscall-process",
+ "atomos-testkit",
+ "hex",
  "proptest",
  "tempfile",
  "thiserror",
