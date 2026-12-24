@@ -470,20 +470,31 @@ comments were not reachable without an account. Line numbers are
   (`user-utils.c:361`, `gdk_pixbuf_new_from_file_at_size` on the main
   thread). Here the file is opened once, `O_NONBLOCK`, and only what was
   opened, asked by `fstat`, is read where it is a regular file -- a pipe
-  would hold the read forever -- one mebibyte at most, on the main loop;
-  only a PNG or a JPEG
-  is handed to gdk-pixbuf, by the bytes it begins with; a picture with a
-  side over 4096 pixels is refused as its size is read, before its pixels
-  are; and it is decoded at the avatar's size. As upstream, GNOME's own picture
-  of the initials (`tEXt::source` "gnome-generated") leaves the avatar to
-  draw them. A picture is shown once read, and only while it is still the
-  person's, so that a slow read of one since replaced never comes back.
+  would hold the read forever -- one mebibyte at most, on the main loop.
+  Upstream decodes it with GdkPixbuf's C loaders in its own process; here
+  no decoder of the Settings' reads it (decisions 0235 and 0247,
+  amending 0241 on 2026-12-24): the bytes read are handed to the confined
+  decode helper as a sealed copy, which answers a frame fitted into the
+  avatar's square in sRGB, checked by its client, on GIO's pool of
+  threads; every format and bound is the helper's, and a helper that
+  refuses, stalls or crashes leaves the initials and the Settings
+  running. As upstream, GNOME's own picture of the initials (the first
+  `tEXt::source` before the pixels "gnome-generated", where and as
+  GdkPixbuf takes it) leaves the avatar to draw them, told by the one
+  reader of a PNG's framing without a helper. A picture is shown once
+  decoded, one decode at a time, the last said shown last, so that a slow
+  decode of one since replaced never comes back and a burst of changes
+  starts one helper.
   As upstream's `ActUser`, the person is read again whole where
   accountsservice says only that they changed (its `Changed` signal), and
   the picture with them, though its place is the same: a picture written
-  anew is shown. *Done* (`feeds::portrait`, `feeds::bounded`,
-  `page::picture`; the window tests
-  `a_picture_is_read_only_where_it_is_a_small_regular_picture`,
+  anew is shown. *Done* (`portrait::portrait`, `feeds::bounded`,
+  `users::generated`, `page::picture`; the window tests
+  `a_picture_is_read_only_where_it_is_a_small_regular_file_and_decoded_by_the_helper`,
+  `every_format_decodes_to_the_pixels_gdkpixbuf_decoded`,
+  `a_malformed_picture_is_refused_by_the_helper_and_its_crash_ends_it_alone`,
+  `a_window_whose_decode_helper_crashes_shows_the_initials_and_goes_on`,
+  `pictures_said_in_turn_are_decoded_in_turn_and_the_last_is_shown`,
   `a_picture_that_cannot_be_read_leaves_the_initials`,
   `a_person_said_changed_is_read_again_their_picture_too`).
 - **D13** Upstream's "Automatic Date & Time" switch is a row that says

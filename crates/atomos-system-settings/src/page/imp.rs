@@ -3,10 +3,12 @@
 //! The page's subclass: its template's children, the view it shows and
 //! the rows of each of its groups.
 
-use std::cell::RefCell;
+use std::cell::{OnceCell, RefCell};
 
 use adw::subclass::prelude::*;
 use atomos_system_settings_model::view::View;
+
+use crate::sources::Sources;
 
 /// The page's subclass.
 #[derive(Debug, Default, gtk::CompositeTemplate)]
@@ -22,6 +24,10 @@ pub struct Page {
     /// Its status.
     #[template_child]
     pub(super) status: TemplateChild<adw::StatusPage>,
+    /// Where its view's pictures are decoded: the window's sources, which
+    /// [`super::Page::new`] sets, and nothing else; a page made another
+    /// way decodes no picture.
+    pub(super) sources: OnceCell<Sources>,
     /// The view shown.
     pub(super) view: RefCell<View>,
     /// The groups shown, each with the items of its rows.

@@ -392,7 +392,8 @@ atomos-sound-recorder-model = { path = "../crates/atomos-sound-recorder-model" }
 # (`read_proc`).
 atomos-system-monitor-model = { path = "../crates/atomos-system-monitor-model" }
 # The power service's state, the Network Manager's answers, XKB's list of
-# layouts and a search of the panels, as the Settings read them
+# layouts, a search of the panels and a person's picture looked at for
+# GNOME's mark of the initials, as the Settings read them
 # (`read_settings_answers`).
 atomos-system-settings-model = { path = "../crates/atomos-system-settings-model" }
 # What a `PulseAudio` server sends, packet after packet, as the Settings'

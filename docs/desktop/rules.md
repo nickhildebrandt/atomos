@@ -1390,6 +1390,13 @@ test laptop, the owner's answer to DQ-8 of 2026-12-18.)*
   confinement architecture, Q-575, Q-576). glycin's loaders start through
   atomos's sandbox helper, changed in atomos's copy of glycin, never
   through bwrap (DQ-24 (Q-616, the research's recommendation, in the coordinator's disposition of 2026-12-20)) (SE-15, SE-35).
+  A picture a program must not trust is decoded by the decode helper
+  started so, never in the program's own process (decisions 0235 and
+  0247): GdkPixbuf's loaders and GDK's and GTK's functions that decode a
+  file, a stream or bytes are refused by Clippy in every crate, rows of
+  `ci/owners.tsv`, each proven live by the desktop kit's test
+  `every_decoder_the_workspace_refuses_is_named_and_decodes_a_picture`
+  (a check of class S, decision 0279; added 2026-12-24).
 - **R22.17** [A] Video and camera frames go through `GtkGraphicsOffload`
   with offload enabled (`GtkVideo`'s default is off) and nothing that
   defeats it (FL-7, ME-7).

@@ -421,7 +421,7 @@ pub const PICTURE_LOADER: Program = Program {
     data: &[],
     desktop: false,
     needs: &[],
-    carried: false,
+    carried: true,
     tested_on_machines: false,
     profile: "release",
 };
@@ -660,7 +660,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     identifier: Some("de.ts13.atomos.SystemSettings"),
     data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
     desktop: false,
-    needs: &[],
+    needs: &[&PICTURE_LOADER],
     carried: true,
     tested_on_machines: false,
     profile: "release",

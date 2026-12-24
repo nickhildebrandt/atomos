@@ -137,6 +137,10 @@ fn main() {
             a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement,
         ),
         Trial::test(
+            "a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives",
+            a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives,
+        ),
+        Trial::test(
             "the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over",
             the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over,
         ),
@@ -713,6 +717,61 @@ fn a_jpeg_is_opened_through_the_loader_under_the_helpers_own_confinement() -> Re
         Ok(ChildStatus::Killed(Signal::KILL)) => Ok(()),
         other => Err(format!("the helper ended: {other:?}").into()),
     }
+}
+
+/// The same bytes give the same frame whether the helper is handed the
+/// file or a sealed copy of what the program read of it (decision 0247,
+/// "The person's file in the helper"): a metamorphic relation, a PNG and
+/// a JPEG each, fitted and whole.
+fn a_picture_handed_as_a_sealed_copy_is_the_frame_its_file_gives() -> Result<(), Failed> {
+    let directory = directory();
+    let pictures = [
+        ("photo.jpg", images::photo_jpeg(640, 480)),
+        (
+            "picture.png",
+            images::png(
+                64,
+                48,
+                images::RGBA,
+                8,
+                &images::photo(64, 48)
+                    .as_chunks::<3>()
+                    .0
+                    .iter()
+                    .flat_map(|&[red, green, blue]| [red, green, blue, 0xc0])
+                    .collect::<Vec<u8>>(),
+                &[],
+            ),
+        ),
+    ];
+    for (name, bytes) in pictures {
+        let (path, _) = written(directory.path(), name, &bytes);
+        for request in [
+            Request::fitted(32, 32, Colour::Into(Space::Srgb)).expect("a box"),
+            Request::whole(Colour::Native),
+        ] {
+            let mut frames = Vec::new();
+            for loader in [
+                Loader::start(Path::new(HELPER), &path),
+                Loader::start_copied(Path::new(HELPER), &bytes),
+            ] {
+                let mut loader = loader.map_err(|error| atomos_error::said(&error))?;
+                let frame = loader
+                    .frame(request, Timeout::Answer.duration())
+                    .map_err(|error| atomos_error::said(&error))?;
+                let pixels = frame.pixels().map_err(|error| atomos_error::said(&error))?;
+                frames.push((*frame.header(), pixels));
+            }
+            if frames[0] != frames[1] {
+                return Err(format!(
+                    "{name}, {request:?}: the file's {:?}, the copy's {:?}",
+                    frames[0].0, frames[1].0
+                )
+                .into());
+            }
+        }
+    }
+    Ok(())
 }
 
 fn the_loader_says_a_refusal_and_goes_on_and_refuses_what_it_cannot_hand_over() -> Result<(), Failed>

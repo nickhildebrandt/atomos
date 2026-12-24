@@ -164,6 +164,51 @@ disallowed-methods = [
     { path = "std::thread::sleep", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
     { path = "std::thread::sleep_until", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44", allow-invalid = true },
     { path = "std::thread::park_timeout", reason = "a test and a program wait for an event, never for a while; a pause the code keeps says why in an expect, a debt listed in ci/pauses.tsv for a test (C-TEST-44) or ci/polls.tsv for a program's poll (C-CODE-44), §5d rule 44" },
+    # The desktop's rulebook, R22.16 (decisions 0235 and 0247): a picture a
+    # program must not trust -- a photo from a web page, a message, a USB
+    # stick, the picture a person chose -- is decoded in the confined decode
+    # helper through atomos_picture::client, never by a C decoder in the
+    # program's own process. A check of class S (decision 0279, section 2):
+    # keeping these decoders out of a program's process is the security
+    # property. GdkPixbuf's loaders, and GDK's and GTK's functions that decode
+    # a file, a stream or bytes, are refused by their resolved paths; the kit's
+    # test `every_decoder_the_workspace_refuses_is_named_and_decodes_a_picture`
+    # names each under an `expect` and has it decode a picture, so that no row
+    # names a function gone or stops firing unnoticed. A test reading a
+    # reference picture of its own, or one it wrote, is granted it here. Not
+    # refused: an icon of the theme and a picture compiled into the program (a
+    # resource). Not reached by a path, and so not refused: a picture's file
+    # set as a property (`Picture::builder().file(..)`), a loader made as any
+    # GObject (`PixbufLoader::default`, `Object::new`), a header read
+    # (`Pixbuf::file_info`), an icon of a file (`gio::FileIcon` shown by an
+    # `Image`) and a picture pasted or dropped (`Clipboard::read_texture`,
+    # `Drop`) -- none of which atomos uses today.
+    { path = "gdk_pixbuf::PixbufLoader::new", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::PixbufLoader::with_type", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::PixbufLoader::with_mime_type", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_file_at_size", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_file_at_scale", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_stream", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_stream_at_scale", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_stream_async", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_stream_future", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_stream_at_scale_async", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_stream_at_scale_future", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::Pixbuf::from_read", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::PixbufAnimation::from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::PixbufAnimation::from_stream", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::PixbufAnimation::from_stream_async", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk_pixbuf::PixbufAnimation::from_stream_future", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk4::Texture::from_bytes", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk4::Texture::from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gdk4::Texture::from_filename", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gtk4::Picture::for_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gtk4::Picture::for_filename", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gtk4::Picture::set_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gtk4::Picture::set_filename", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gtk4::Image::from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
+    { path = "gtk4::Image::set_from_file", reason = "a picture a program must not trust is decoded in the confined decode helper through atomos_picture::client, never by a C decoder in the program's process (decisions 0235 and 0247; the desktop's rulebook, R22.16)", allow-invalid = true },
 ]
 
 disallowed-types = [
