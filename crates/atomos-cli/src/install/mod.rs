@@ -298,13 +298,7 @@ pub(crate) fn install(
     // machine's: installed from the build PC onto a disk it carries to the
     // machine, nothing of the selection was found here (decision 0133).
     selection_said(output, &settings, &whose, Path::new("/"));
-    // With the manifest that proves its version, for a machine that takes
-    // updates: copied onto every disk, never signed here (decision 0078).
     let system = slot.in_its_slot();
-    let system = atomos_image::disk::System {
-        proof: proof_beside(&config, &built, &uki, (system.version, system.proof))?,
-        ..system
-    };
     let id = fresh_machine_id()?;
     let settings_text =
         std::fs::read(settings_at).with_context(|| format!("reading {}", settings_at.display()))?;
@@ -723,57 +717,6 @@ fn external(
         .and_then(|real| Some(real.file_name()?.to_string_lossy().into_owned()))?;
     let disk = machine.block.join(name);
     atomos_hardware::transport::external(&disk, &disk)
-}
-
-/// The manifest the build at `built` wrote beside its UKI, `uki` -- `proof`,
-/// as its system of `version` carries it ([`crate::slot::Slot`]) -- that
-/// proves the version, for a machine of `config` that takes
-/// updates (decision 0078); nothing for one that takes none. An
-/// installation copies it onto every disk beside the UKI and never signs:
-/// the machine holds no administrator's key, and root never builds. Held
-/// first to what the machine will ask of it -- signed by an administrator
-/// the project admits, for this machine and version, naming this UKI's
-/// bytes -- so that no disk is written whose start would refuse it.
-///
-/// # Errors
-///
-/// None beside the UKI, or one that does not prove it, nothing written.
-pub(crate) fn proof_beside<'a>(
-    config: &atomos_config::schema::Config,
-    built: &Path,
-    uki: &[u8],
-    (version, proof): (&str, Option<&'a [u8]>),
-) -> Result<Option<&'a [u8]>, Error> {
-    let Some(published) = &config.published else {
-        return Ok(None);
-    };
-    let path = built.with_extension(crate::placing::PROOF);
-    let bytes = proof.ok_or_else(|| {
-        anyhow::anyhow!(
-            "no {} lies beside {}: the manifest that proves its version -- a machine that \
-             takes updates is installed with it beside its UKI (decision 0078), and a build of \
-             this atomos writes it there: build the machine again, and nothing has been written",
-            path.display(),
-            built.display()
-        )
-    })?;
-    atomos_update::proof::proves(
-        bytes,
-        (version, &path),
-        (built, uki),
-        &atomos_update::verifier::Ed25519 {
-            administrators: &published.administrators,
-        },
-        (&published.project, &config.name.value.to_string()),
-    )
-    .with_context(|| {
-        format!(
-            "{} does not prove the version of {}, and nothing has been written",
-            path.display(),
-            built.display()
-        )
-    })?;
-    Ok(Some(bytes))
 }
 
 /// Each of `targets` laid out, every one held to what it must hold before
@@ -1873,92 +1816,6 @@ mod tests {
             super::not_written(&error, &["taking Boot0002 away again: busy".to_owned()]),
             "writing them failed (the variable is immutable), and taking back what was written \
              failed too (taking Boot0002 away again: busy)"
-        );
-    }
-
-    #[test]
-    fn the_build_s_manifest_is_copied_only_where_it_proves_the_uki_installed() {
-        // Decision 0078: a machine that takes updates is installed with the
-        // manifest its build signed, held to the UKI before a byte is
-        // written; a machine that takes none, with none.
-        let directory = tempfile::tempdir().expect("a directory");
-        let built = directory.path().join("gw.efi");
-        // A UKI whose command line names the root hash its manifest does.
-        let uki = crate::slot::tests::a_uki_of(
-            atomos_image::uki::Section::Cmdline,
-            &format!("roothash={}", hex::encode([3; 32])),
-        );
-        let key = atomos_vault::administrator::PrivateKey::generate().expect("a key");
-        let nick = atomos_vault::administrator::Administrator {
-            name: "nick".to_owned(),
-            key: key.public().expect("public"),
-            created: "2026-12-01".parse().expect("a day"),
-            expires: "2027-12-01".parse().expect("a day"),
-        };
-        let mut config =
-            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let version = "20261214T0517Z";
-        // The system for its slot A as `crate::slot::Slot` reads it from
-        // beside the UKI, with the manifest there or without it.
-        let slot = |proof: Option<&'static [u8]>| (version, proof);
-        // A machine that takes none is installed with none, whatever lies
-        // beside its UKI.
-        assert_eq!(
-            super::proof_beside(&config, &built, &uki, slot(Some(b"stale"))).expect("none asked"),
-            None
-        );
-        config.published = Some(atomos_config::schema::update::Published {
-            project: "office".to_owned(),
-            at: atomos_config::error::Location { line: 1, column: 1 },
-            administrators: vec![nick],
-            recovery: None,
-            brake: atomos_brake::limits::Limits::default(),
-        });
-        // None beside it: refused, naming where it was looked for.
-        let missing = super::proof_beside(&config, &built, &uki, slot(None)).expect_err("none");
-        assert!(
-            atomos_error::said(missing.as_ref()).starts_with(&format!(
-                "no {} lies beside {}: the manifest that proves its version",
-                directory.path().join("gw.update-manifest").display(),
-                built.display()
-            )),
-            "{}",
-            atomos_error::said(missing.as_ref())
-        );
-        let held = |bytes: &[u8]| atomos_update::manifest::Held {
-            bytes: bytes.len() as u64,
-            sha256: atomos_cryptography::digest::sha256(bytes),
-        };
-        let signed = atomos_update::proof::of_a_build(
-            ("office", "gw"),
-            version,
-            [3; 32],
-            (
-                [held(b"system"), held(b"verity"), held(&uki)],
-                atomos_hardware::requirements::Requirements::default(),
-            ),
-            &crate::proof::declared(config.published.as_ref().expect("published")),
-            "2026-12-14".parse().expect("a day"),
-        )
-        .signed(&key)
-        .expect("signed");
-        let signed = signed.into_bytes();
-        let proven = (version, Some(signed.as_slice()));
-        assert_eq!(
-            super::proof_beside(&config, &built, &uki, proven).expect("proven"),
-            Some(signed.as_slice())
-        );
-        // Beside another UKI: refused, nothing written.
-        let other =
-            super::proof_beside(&config, &built, b"MZ, another", proven).expect_err("another UKI");
-        assert!(
-            atomos_error::said(other.as_ref()).starts_with(&format!(
-                "{} does not prove the version of {}, and nothing has been written: the UKI",
-                directory.path().join("gw.update-manifest").display(),
-                built.display()
-            )),
-            "{}",
-            atomos_error::said(other.as_ref())
         );
     }
 

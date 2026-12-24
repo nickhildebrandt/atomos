@@ -324,19 +324,19 @@ mod tests {
 
     #[test]
     fn the_manifest_is_read_whole_up_to_its_bound_and_refused_beyond_it() {
-        let source = Holding(Some(b"atomos-update 1\n"));
+        let source = Holding(Some(b"atomos-update\n"));
         assert_eq!(
             bounded(&source, &Request::Manifest, 64).expect("read"),
-            b"atomos-update 1\n"
+            b"atomos-update\n"
         );
         // At the bound, and one byte beyond it.
         assert_eq!(
-            bounded(&source, &Request::Manifest, 16).expect("read"),
-            b"atomos-update 1\n"
+            bounded(&source, &Request::Manifest, 14).expect("read"),
+            b"atomos-update\n"
         );
-        let refused = bounded(&source, &Request::Manifest, 15).expect_err("too long");
+        let refused = bounded(&source, &Request::Manifest, 13).expect_err("too long");
         assert_eq!(refused.kind(), std::io::ErrorKind::InvalidData);
-        assert_eq!(refused.to_string(), "the manifest is longer than 15 bytes");
+        assert_eq!(refused.to_string(), "the manifest is longer than 13 bytes");
         // A source that cannot be reached is said as it failed.
         let unreached = bounded(&Holding(None), &Request::Manifest, 64).expect_err("nobody there");
         assert_eq!(unreached.kind(), std::io::ErrorKind::ConnectionRefused);

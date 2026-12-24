@@ -4,19 +4,12 @@
 //! 0061]): each a pure function, so that what PID 1 writes is tested without
 //! a machine.
 //!
-//! - **The version** (Q-325): the name of the UKI systemd-boot started,
-//!   `atomos_20261209T0130Z.efi`, which it says in its EFI variable
-//!   `LoaderEntrySelected`, is the version the machine runs -- never in the
-//!   image's bytes, which stay the same for the same inputs, and never in
-//!   the slot's partition, which keeps its name whatever it holds. It goes
-//!   into `/etc/os-release` as `IMAGE_VERSION=`, beside the image's own
-//!   `IMAGE_ID`, where `os-release(5)` says it and an update
-//!   compares a newer version with it (decision 0067). Taken only from an
-//!   entry named exactly as a version's UKI is ([`version`]). A name nothing
-//!   signs: what holds a version to the TPM's minimum, raises it or takes
-//!   an update believes it only where the manifest an administrator signed
-//!   for that version, beside the UKI on the ESP, names the root hash the
-//!   system was verified against (`atomos_update::proof`, decision 0078).
+//! - **The version** is the image's own, in `/usr/lib/os-release` and the
+//!   UKI's signed `.osrel`, written by the build (Q-325 and decision 0078,
+//!   amended 2026-12-23): PID 1 says it ([`imaged`]) and writes nothing of
+//!   it. The name of the entry systemd-boot started ([`version`]) is read
+//!   only to find the UKI's file on the ESP ([`crate::esp`]), never as the
+//!   version the machine runs.
 //! - **The device the root came from**: the root is an overlay over the
 //!   system read through dm-verity, which no program can trace to a disk.
 //!   `/run/systemd/volatile-root` names the slot's partition by its numbers,
@@ -40,9 +33,6 @@ pub enum Error {
         /// What the kernel said.
         why: std::io::Error,
     },
-    /// No entry systemd-boot says it started of a version's name.
-    #[error(transparent)]
-    Entry(#[from] Entry),
     /// A file or a link in the new root that could not be made.
     #[error("{path} could not be written: {why}")]
     Unwritten {
@@ -281,20 +271,6 @@ pub fn counted_file(variable: &[u8]) -> Option<CountedFile> {
     })
 }
 
-/// The `os-release` of the running machine: the image's own, `image` --
-/// atomos, the release of it and the image's name, as the identity module
-/// wrote it (M24.56) -- with the slot's `version` as `IMAGE_VERSION`, in
-/// place of any the image said.
-#[must_use]
-pub fn os_release(image: &str, version: &str) -> String {
-    let kept: String = image
-        .lines()
-        .filter(|line| !line.starts_with("IMAGE_VERSION="))
-        .flat_map(|line| [line, "\n"])
-        .collect();
-    format!("{kept}IMAGE_VERSION={version}\n")
-}
-
 /// What `/run/systemd/volatile-root` points at for the partition whose
 /// numbers the kernel shows as `numbers` (`8:3`): its node by them, as
 /// systemd reads it back. Nothing for numbers that are none.
@@ -305,9 +281,90 @@ pub fn volatile_root(numbers: &str) -> Option<String> {
     Some(format!("/dev/block/{}:{}", number(major)?, number(minor)?))
 }
 
+/// The field of an image's `os-release` that names its version.
+pub const VERSION: &str = "IMAGE_VERSION";
+
+/// The version the image says it is, [`VERSION`] in its `os-release`,
+/// `text` ([`field`]). Said at every start, for the console and the journal
+/// to name the version that runs; nothing decides by it -- the updater
+/// reads the version itself (decision 0078, amended 2026-12-23).
+#[must_use]
+pub fn imaged(text: &str) -> Option<&str> {
+    field(text, VERSION)
+}
+
+/// The value `text`, an `os-release`, gives `key`, its quotes taken off:
+/// the last line that assigns it, after `os-release(5)` -- `KEY=value`
+/// lines, a value in double or single quotes or none, comments and blank
+/// lines passed over, the last assignment the one that holds, as systemd's
+/// own reader takes it. None where no line assigns it, or the value is
+/// empty. The one reader of an `os-release` in atomos: PID 1 says the
+/// version by it ([`imaged`]), and `atomos-update` reads what an image says
+/// of itself by it (`atomos_update::release`).
+#[must_use]
+pub fn field<'a>(text: &'a str, key: &str) -> Option<&'a str> {
+    text.lines()
+        .filter_map(|line| {
+            let (named, value) = line.trim().split_once('=')?;
+            (named == key).then(|| unquoted(value))
+        })
+        .next_back()
+        .filter(|value| !value.is_empty())
+}
+
+/// `value` without one pair of the quotes around it, double or single.
+fn unquoted(value: &str) -> &str {
+    ['"', '\'']
+        .into_iter()
+        .find_map(|quote| value.strip_prefix(quote)?.strip_suffix(quote))
+        .unwrap_or(value)
+}
+
 #[cfg(test)]
 mod tests {
-    use super::{Entry, counted_file, os_release, stops_the_machine, version, volatile_root};
+    use super::{Entry, counted_file, field, imaged, stops_the_machine, version, volatile_root};
+
+    #[test]
+    fn the_version_an_image_says_is_its_os_release_s_last_assignment() {
+        assert_eq!(
+            imaged("ID=debian\nIMAGE_ID=gw\nIMAGE_VERSION=20261223T0641Z\n"),
+            Some("20261223T0641Z")
+        );
+        for quoted in ["\"20261223T0641Z\"", "'20261223T0641Z'"] {
+            assert_eq!(
+                imaged(&format!("IMAGE_VERSION={quoted}\n")),
+                Some("20261223T0641Z")
+            );
+        }
+        // The last one said holds, as every reader of os-release takes it.
+        assert_eq!(
+            imaged("IMAGE_VERSION=20261201T0000Z\nIMAGE_VERSION=20261223T0641Z\n"),
+            Some("20261223T0641Z")
+        );
+        for none in [
+            "",
+            "ID=debian\n",
+            "IMAGE_VERSION=\n",
+            "IMAGE_VERSION=\"\"\n",
+            "XIMAGE_VERSION=1\n",
+        ] {
+            assert_eq!(imaged(none), None, "{none:?}");
+        }
+    }
+
+    #[test]
+    fn a_field_is_its_own_key_s_last_assignment_and_no_other_s() {
+        let text =
+            "# PRETTY_NAME=commented\nPRETTY_NAME=\"atomos\"\n\n  ID=atomos  \nID_LIKE=debian\n";
+        assert_eq!(field(text, "PRETTY_NAME"), Some("atomos"));
+        assert_eq!(field(text, "ID"), Some("atomos"));
+        assert_eq!(field(text, "ID_LIKE"), Some("debian"));
+        // A key only a prefix of another's, or a line with no assignment,
+        // names nothing; one pair of quotes alone is taken off.
+        assert_eq!(field("IDX=1\nID\n", "ID"), None);
+        assert_eq!(field("ID=\"'atomos'\"\n", "ID"), Some("'atomos'"));
+        assert_eq!(field("ID=\"atomos\n", "ID"), Some("\"atomos"));
+    }
 
     #[test]
     fn a_unit_that_halts_or_powers_off_when_it_fails_stops_the_machine_and_no_other() {
@@ -495,21 +552,6 @@ mod tests {
             counted_file(&[6, 0, 0, 0, 0x00, 0xd8, 0, 0]),
             None,
             "no text"
-        );
-    }
-
-    /// Requirement: decision 0061 and Q-325 (the version the slot's name),
-    /// M24.56 (the system's statement the image's). Technique: example of
-    /// the identity module's file with a stale version. Oracle:
-    /// os-release(5), one `IMAGE_VERSION`.
-    #[test]
-    fn the_running_os_release_says_the_image_and_its_version_once() {
-        let image = "NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\n\
-                     PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_VERSION=stale\nIMAGE_ID=gw01\n";
-        assert_eq!(
-            os_release(image, "20261209T0130Z"),
-            "NAME=\"atomos\"\nID=atomos\nVERSION_ID=0.1.0\nPRETTY_NAME=\"atomos 0.1.0\"\n\
-             IMAGE_ID=gw01\nIMAGE_VERSION=20261209T0130Z\n"
         );
     }
 

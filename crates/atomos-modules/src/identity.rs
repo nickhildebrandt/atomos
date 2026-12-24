@@ -6,7 +6,9 @@
 //! file beside it. What it has is `/usr/lib/os-release`, which every tool on a
 //! Linux system reads and which a boot menu shows. So the system says there
 //! what it is: **atomos, with atomos's version** (the owner, 2026-12-23
-//! 04:09; M24.56) -- and the build's `name`, which image of it this is.
+//! 04:09; M24.56) -- and the build's `name`, which image of it this is;
+//! and `/etc/os-release` is made the link to it, whatever the root held
+//! there, which the claim `identity:os_release` holds.
 //!
 //! ## The system's statement, whole
 //!
@@ -25,11 +27,12 @@
 //! `/etc/debian_version`, which the build holds to the one Debian it builds
 //! on (decision 0044) -- not the system's name.
 //!
-//! The **image's version**, the moment it was built, is in no byte of the
-//! image (Q-325): `atomos-init` writes it into the running machine's
-//! `/etc/os-release` as `IMAGE_VERSION`, from the name of the UKI the machine
-//! started (decision 0061), and nothing here does. `VERSION_ID` is atomos's,
-//! an input of the build like every program of the release.
+//! The **image's version**, the moment of the build's locked inputs, is not
+//! written here either: the build stamps it as `IMAGE_VERSION` into this
+//! file after every module, and with it into the signed UKI's `.osrel`,
+//! and nothing writes it at start (D-20261223-0641-3, decision 0078
+//! amended 2026-12-23). `VERSION_ID` is atomos's, an input of the build
+//! like every program of the release.
 //!
 //! `/etc/issue` says the same by construction: `\S`, which `agetty` replaces
 //! with `PRETTY_NAME` as it reads `os-release` when it shows the login, so
@@ -103,10 +106,19 @@ use crate::systemfile::{self, SystemFile, SystemLink};
 pub const ID: ModuleId = ModuleId::new("identity");
 
 /// The file every tool on the system reads. In the image `/etc/os-release` is
-/// a symbolic link to it, so writing this writes both; on the running machine
-/// `atomos-init` puts a file of its own there, this one with the version
-/// it started (decision 0061).
+/// a symbolic link to it, so writing this writes both -- on the running
+/// machine too: the build stamps the version into it after every module, and
+/// into the signed UKI's `.osrel` with it, and nothing writes it at start
+/// (decision 0078).
 const OS_RELEASE: &str = "/usr/lib/os-release";
+
+/// Where every tool looks for the file first, `os-release(5)`'s: the link
+/// to [`OS_RELEASE`], relative so that it holds in any root the image is
+/// mounted under.
+const ETC_OS_RELEASE: &str = "/etc/os-release";
+
+/// What [`ETC_OS_RELEASE`] points at.
+const TO_OS_RELEASE: &str = "../usr/lib/os-release";
 
 /// Who systemd thinks this machine is. Empty here, on purpose.
 pub(crate) const MACHINE_ID: &str = "/etc/machine-id";
@@ -243,8 +255,10 @@ impl Module for Identity {
             format!("Write OS identification: {}", config.name.value),
             crate::limits::WRITES,
         )
+        .reads(Place::path(ETC_OS_RELEASE))
         .reads(Place::path(DBUS_MACHINE_ID))
         .writes(Place::path(OS_RELEASE))
+        .writes(Place::path(ETC_OS_RELEASE))
         .writes(Place::path(ISSUE))
         .writes(Place::path(ISSUE_NET))
         .writes(Place::path(TARGET))
@@ -303,6 +317,22 @@ impl Module for Identity {
                     .to_owned(),
             },
         )?;
+        // The link, in place of the distribution's: what every tool reads is
+        // the image's own statement, the version the build stamps into it
+        // among it, which nothing writes at start (decision 0078, amended
+        // 2026-12-23). A root that holds a file there instead is refused by
+        // its name, as the tree refuses a link over a file.
+        systemfile::link(
+            build.image,
+            &SystemLink {
+                path: ETC_OS_RELEASE.to_owned(),
+                target: TO_OS_RELEASE.to_owned(),
+                because: "what every tool reads is the image's own os-release, its version \
+                          among it"
+                    .to_owned(),
+            },
+        )?;
+
         // No header: `agetty` shows every line of the file, and a remote
         // login's server every line of the other.
         systemfile::install_value(

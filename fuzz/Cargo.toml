@@ -942,6 +942,10 @@ name = "read_machine_report"
 path = "targets/read_machine_report.rs"
 
 [[bin]]
+name = "read_os_release"
+path = "targets/read_os_release.rs"
+
+[[bin]]
 name = "read_brake_ledger"
 path = "targets/read_brake_ledger.rs"
 

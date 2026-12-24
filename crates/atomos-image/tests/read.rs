@@ -239,7 +239,6 @@ fn on_a_disk_with_a_system_in_its_slot_the_newest_version_s_uki_is_read() {
             held: held.verity,
             version: "20261209T0130Z",
             loader: b"MZ, systemd-boot",
-            proof: None,
         }),
         data: Vec::new(),
         whole: None,

@@ -219,7 +219,7 @@ Under QEMU, the same form restarted the machine and was skipped:
   logged `atomos-update-reboot.service - … skipped, unmet condition check ConditionDirectoryNotEmpty=/run/atomos-update-restart`
   right after the writer's `Triggering OnSuccess= dependencies.`, and the
   machine stayed up.
-- `pushed::a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first`
+- `pushed::a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_first`
   and
   `floor::a_version_on_trial_below_the_minimum_is_never_marked_good_and_starts_again_at_once`
   started the machine again through it (2026-12-23).
