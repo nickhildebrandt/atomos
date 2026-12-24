@@ -7,7 +7,7 @@
 # workspace with its tests' dependencies, the release -- every program of
 # release-set.tsv beside this file, built in one cargo invocation -- and
 # each program whose build works out a cache epoch.
-inputs	b14b80fa52a3470d
+inputs	8f229d52c622a4c0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -172,8 +172,10 @@ workspace	atomos-network-manager 0.1.0	-
 workspace	atomos-network-plan 0.1.0	-
 workspace	atomos-network-pppoe 0.1.0	-
 workspace	atomos-node 0.1.0	-
+workspace	atomos-node-health 0.1.0	-
 workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
+workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
@@ -224,6 +226,7 @@ workspace	atomos-replication 0.1.0	-
 workspace	atomos-report-oracles 0.1.0	-
 workspace	atomos-resample 0.1.0	-
 workspace	atomos-revision 0.1.0	-
+workspace	atomos-roadmap 0.1.0	-
 workspace	atomos-rollout 0.1.0	-
 workspace	atomos-ruleset 0.1.0	-
 workspace	atomos-s3 0.1.0	-
@@ -767,8 +770,10 @@ workspace-tests	atomos-network-manager 0.1.0	-
 workspace-tests	atomos-network-plan 0.1.0	-
 workspace-tests	atomos-network-pppoe 0.1.0	-
 workspace-tests	atomos-node 0.1.0	-
+workspace-tests	atomos-node-health 0.1.0	-
 workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
+workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
@@ -819,6 +824,7 @@ workspace-tests	atomos-replication 0.1.0	-
 workspace-tests	atomos-report-oracles 0.1.0	-
 workspace-tests	atomos-resample 0.1.0	-
 workspace-tests	atomos-revision 0.1.0	-
+workspace-tests	atomos-roadmap 0.1.0	-
 workspace-tests	atomos-rollout 0.1.0	-
 workspace-tests	atomos-ruleset 0.1.0	-
 workspace-tests	atomos-s3 0.1.0	-
@@ -1224,6 +1230,7 @@ release	atomos-archive-reader 0.1.0	-
 release	atomos-backup-moment 0.1.0	-
 release	atomos-brake 0.1.0	-
 release	atomos-budget 0.1.0	-
+release	atomos-bus-policy 0.1.0	-
 release	atomos-cache 0.1.0	-
 release	atomos-calculator 0.1.0	-
 release	atomos-calculator-answers 0.1.0	-
@@ -1294,6 +1301,7 @@ release	atomos-installer 0.1.0	-
 release	atomos-intake 0.1.0	-
 release	atomos-jinja 0.1.0	-
 release	atomos-journal 0.1.0	-
+release	atomos-jpeg 0.1.0	-
 release	atomos-json 0.1.0	-
 release	atomos-jsonpath 0.1.0	-
 release	atomos-kernel-modules 0.1.0	-
@@ -1318,7 +1326,9 @@ release	atomos-namespace 0.1.0	-
 release	atomos-netlink 0.1.0	-
 release	atomos-network-plan 0.1.0	-
 release	atomos-node 0.1.0	-
+release	atomos-node-health 0.1.0	-
 release	atomos-ntp 0.1.0	-
+release	atomos-objects 0.1.0	-
 release	atomos-oci 0.1.0	-
 release	atomos-openssl 0.1.0	-
 release	atomos-oscal 0.1.0	-
@@ -1354,6 +1364,7 @@ release	atomos-register 0.1.0	-
 release	atomos-removal 0.1.0	-
 release	atomos-resample 0.1.0	-
 release	atomos-revision 0.1.0	-
+release	atomos-roadmap 0.1.0	-
 release	atomos-ruleset 0.1.0	-
 release	atomos-s3-generator 0.1.0	-
 release	atomos-scan 0.1.0	-
@@ -1547,6 +1558,7 @@ release	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,
 release	muldiv 1.0.1	-
 release	netlink-packet-core 0.9.0	-
 release	netlink-packet-route 0.34.0	-
+release	netlink-packet-sock-diag 0.5.0	-
 release	new_debug_unreachable 1.0.6	-
 release	num-integer 0.1.47	i128
 release	num-modular 0.6.5	-
@@ -1742,6 +1754,7 @@ atomos-cli	atomos-netlink 0.1.0	-
 atomos-cli	atomos-network-plan 0.1.0	-
 atomos-cli	atomos-node 0.1.0	-
 atomos-cli	atomos-ntp 0.1.0	-
+atomos-cli	atomos-objects 0.1.0	-
 atomos-cli	atomos-oci 0.1.0	-
 atomos-cli	atomos-openssl 0.1.0	-
 atomos-cli	atomos-output 0.1.0	-
@@ -1833,6 +1846,7 @@ atomos-cli	log 0.4.34	alloc,std
 atomos-cli	memchr 2.8.3	alloc,default,std
 atomos-cli	netlink-packet-core 0.9.0	-
 atomos-cli	netlink-packet-route 0.34.0	-
+atomos-cli	netlink-packet-sock-diag 0.5.0	-
 atomos-cli	once_cell 1.21.4	alloc,default,race,std
 atomos-cli	percent-encoding 2.3.2	alloc,default,std
 atomos-cli	pin-project-lite 0.2.19	-
@@ -1953,6 +1967,7 @@ atomos-manual-build	atomos-netlink 0.1.0	-
 atomos-manual-build	atomos-network-plan 0.1.0	-
 atomos-manual-build	atomos-node 0.1.0	-
 atomos-manual-build	atomos-ntp 0.1.0	-
+atomos-manual-build	atomos-objects 0.1.0	-
 atomos-manual-build	atomos-oci 0.1.0	-
 atomos-manual-build	atomos-openssl 0.1.0	-
 atomos-manual-build	atomos-oscal 0.1.0	-
@@ -2096,6 +2111,7 @@ atomos-manual-build	miniz_oxide 0.9.1	default,simd,simd-adler32,with-alloc
 atomos-manual-build	moxcms 0.9.3	avx,avx_luts,avx_shaper_fixed_point_paths,avx_shaper_paths,default,lut,neon,neon_luts,neon_shaper_fixed_point_paths,neon_shaper_paths,sse,sse_luts,sse_shaper_fixed_point_paths,sse_shaper_paths
 atomos-manual-build	netlink-packet-core 0.9.0	-
 atomos-manual-build	netlink-packet-route 0.34.0	-
+atomos-manual-build	netlink-packet-sock-diag 0.5.0	-
 atomos-manual-build	new_debug_unreachable 1.0.6	-
 atomos-manual-build	num-modular 0.6.5	-
 atomos-manual-build	num-order 1.2.0	default
