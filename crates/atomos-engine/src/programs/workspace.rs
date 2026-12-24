@@ -5,10 +5,11 @@
 //!
 //! What a build reads: the manifest and the lock file, `rust-toolchain.toml`
 //! (the toolchain's release), `.cargo/config.toml` (what reaches the
-//! compile, [`atomos_cargo_configuration`]) and every file below the folders of the
-//! workspace's members, as its manifest names them (`folders`) -- every
-//! crate of the workspace, and not only the programs', since cargo reads
-//! every member of a workspace before it builds one; `crates/` for atomos's.
+//! compile, [`atomos_cargo::configuration`]) and every file below the
+//! folders of the workspace's members, as its manifest names them
+//! (`folders`) -- every crate of the workspace, and not only the
+//! programs', since cargo reads every member of a workspace before it
+//! builds one; `crates/` for atomos's.
 //! Every other path the manifest names lies below one of those folders, or
 //! the build is refused: cargo would read it, and the environment would not
 //! hold it. Nothing else of the repository: not the documentation, not
@@ -53,7 +54,7 @@ const TOP: [&str; 4] = [
 /// What of the top cargo is given in the environment, besides its members'
 /// folders:
 /// the toolchain is laid by the build, and what `.cargo/config.toml` may
-/// say reaches cargo through its home ([`atomos_cargo_configuration`]).
+/// say reaches cargo through its home ([`atomos_cargo::configuration`]).
 const LAID: [&str; 2] = ["Cargo.toml", "Cargo.lock"];
 
 /// The most the workspace may hold: it is a few dozen mebibytes.
@@ -285,7 +286,7 @@ pub(super) fn folders(manifest: &str) -> Result<BTreeSet<String>, Unread> {
                 listing = true;
             } else {
                 members.extend(
-                    atomos_cargo_configuration::strings(value).ok_or_else(|| elsewhere(line))?,
+                    atomos_cargo::configuration::strings(value).ok_or_else(|| elsewhere(line))?,
                 );
             }
             continue;

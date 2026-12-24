@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	4d2f7f373c6f6d98
+inputs	9812317ae0ce8eb0
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -36,7 +36,6 @@ workspace	atomos-calculator-model 0.1.0	-
 workspace	atomos-camera 0.1.0	-
 workspace	atomos-camera-model 0.1.0	-
 workspace	atomos-cargo 0.1.0	-
-workspace	atomos-cargo-configuration 0.1.0	-
 workspace	atomos-catalogue 0.1.0	-
 workspace	atomos-ci 0.1.0	-
 workspace	atomos-cli 0.1.0	-
@@ -507,7 +506,6 @@ workspace-tests	atomos-calculator-model 0.1.0	-
 workspace-tests	atomos-camera 0.1.0	-
 workspace-tests	atomos-camera-model 0.1.0	-
 workspace-tests	atomos-cargo 0.1.0	-
-workspace-tests	atomos-cargo-configuration 0.1.0	-
 workspace-tests	atomos-catalogue 0.1.0	-
 workspace-tests	atomos-ci 0.1.0	-
 workspace-tests	atomos-cli 0.1.0	-
@@ -890,7 +888,7 @@ workspace-tests	string_cache 0.9.0	-
 workspace-tests	string_cache_codegen 0.6.1	-
 workspace-tests	strsim 0.11.1	-
 workspace-tests	syn 2.0.119	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro
-workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit-mut
+workspace-tests	syn 3.0.10	clone-impls,default,derive,extra-traits,full,parsing,printing,proc-macro,visit,visit-mut
 workspace-tests	syn 3.0.10	full,parsing,printing,visit
 workspace-tests	system-deps 7.0.8	-
 workspace-tests	system-deps 9.0.1	default
@@ -957,7 +955,6 @@ atomos-cli	atomos-archive 0.1.0	-
 atomos-cli	atomos-brake 0.1.0	-
 atomos-cli	atomos-cache 0.1.0	-
 atomos-cli	atomos-cargo 0.1.0	-
-atomos-cli	atomos-cargo-configuration 0.1.0	-
 atomos-cli	atomos-catalogue 0.1.0	-
 atomos-cli	atomos-cli 0.1.0	-
 atomos-cli	atomos-config 0.1.0	-
@@ -1114,7 +1111,6 @@ atomos-manual-build	atomos-archive 0.1.0	-
 atomos-manual-build	atomos-brake 0.1.0	-
 atomos-manual-build	atomos-cache 0.1.0	-
 atomos-manual-build	atomos-cargo 0.1.0	-
-atomos-manual-build	atomos-cargo-configuration 0.1.0	-
 atomos-manual-build	atomos-catalogue 0.1.0	-
 atomos-manual-build	atomos-cli 0.1.0	-
 atomos-manual-build	atomos-config 0.1.0	-

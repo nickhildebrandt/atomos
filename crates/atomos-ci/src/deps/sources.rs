@@ -13,7 +13,7 @@
 //!   anywhere in the tree, where any cargo run below it would take it,
 //!   that holds anything but the keys the repository uses -- read by the
 //!   one reader of Cargo's configuration, an allow-list
-//!   ([`atomos_cargo_configuration::read`]), so that a `[patch]`, a `paths`
+//!   ([`atomos_cargo::configuration::read`]), so that a `[patch]`, a `paths`
 //!   override, a `[source]` replacement and an `include` of another file
 //!   that says them are refused as any key Cargo learns later is;
 //! - and whatever comes through all the same: a package of either graph

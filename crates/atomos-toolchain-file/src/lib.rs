@@ -41,10 +41,14 @@
 //! chooses a program from anywhere else. A setting the workspace needs
 //! beyond these is added here, on purpose, with what it may say -- never
 //! passed on unread.
+//!
+//! It is a crate of its own, not a module of `atomos-cargo`, whose strings
+//! it reads with: the file is rustup's, which chooses the toolchain every
+//! cargo runs under, and none of Cargo's.
 
 #![forbid(unsafe_code)]
 
-use atomos_cargo_configuration::{basic_string, strings};
+use atomos_cargo::configuration::{basic_string, strings};
 
 /// The one table the file holds.
 const TABLE: &str = "[toolchain]";
