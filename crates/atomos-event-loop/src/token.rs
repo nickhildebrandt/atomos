@@ -60,11 +60,11 @@ impl Token {
 }
 
 /// A source in the loop, as [`LoopHandle::insert_source`] returns it: what
-/// [`LoopHandle::disable`] and [`LoopHandle::enable`] are told.
+/// [`LoopHandle::remove`] is told. Once its source has left the loop it
+/// names no source ever again, whatever the loop holds later.
 ///
 /// [`LoopHandle::insert_source`]: crate::LoopHandle::insert_source
-/// [`LoopHandle::disable`]: crate::LoopHandle::disable
-/// [`LoopHandle::enable`]: crate::LoopHandle::enable
+/// [`LoopHandle::remove`]: crate::LoopHandle::remove
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct RegistrationToken {
     slot: u32,
