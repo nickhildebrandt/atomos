@@ -1,0 +1,25 @@
+id	cpu_s	serial_s	pmax	mem_gib	source
+python3	265	40	32	2.8	M basebuildplan run-A atomos-build5 2026-12-24: CPython 3.14 plain, configure 28 s, build 233 cpu-s, install 9; anon peak 2.8 GiB at -j64
+perl	245	62	16	1.3	M run-A: Perl 5.42.3, Configure 40 s serial, build 187 cpu-s, install 22 s
+cmake	2019	40	64	13.1	M run-A: CMake 4.5.2, bootstrap 518 cpu-s in 75 s, build 1496 cpu-s; anon peak 13.1 GiB at -j64
+openssl	429	10	32	2.9	M run-A: OpenSSL 3.5.10 linux-x86_64, build 419 cpu-s in 18 s; anon peak 2.9 GiB
+xz	46	14	16	0.65	M run-small1: xz 5.8.5
+zstd	82	1	32	1.1	M run-small1: zstd 1.6.0 (make)
+dav1d	98	3	64	0.75	M run-small1: dav1d 1.5.5 (meson)
+llvm-lib	4196	15	64	12.7	M run-B: LLVM 23.1.8 libraries, X86 only, static, no tools, Release; 4,181 cpu-s in 130 s; anon peak 12.7 GiB
+ffmpeg	1001	8	64	3.2	M run-B: FFmpeg 9.1 shared, programs and docs off
+x265	127	1	64	1.6	M run-B: x265 4.2, 8-bit
+svt-av1	313	4	64	2.7	M run-B: SVT-AV1 4.3.1
+harfbuzz	721	17	64	16.3	M run-B: HarfBuzz 15.2.0 meson defaults; anon peak 16.3 GiB at -j64
+cairo	105	4	64	1.2	M run-B: cairo 1.18.6 meson
+chromium	110520	700	64	37.4	M giants.md (atomos-build8, use_sysroot=true, symbol_level=0, bundled toolchain, load 85-250): 30.65 vCPU-h; 37.4 GiB at -j64
+gcc-g1	18792	900	16	18.1	M giants.md: GCC 16.2 3-stage bootstrap 5.22 vCPU-h, mean parallelism 8.6
+glibc	792	60	16	0.7	M giants.md: 0.22 vCPU-h
+systemd	648	15	64	1.3	M giants.md: 0.18 vCPU-h
+glib	288	15	64	1.5	M giants.md: 0.08 vCPU-h (memory E)
+gtk4	1296	20	64	4.0	M giants.md: 0.36 vCPU-h, Vulkan and GStreamer off (memory E)
+libadwaita	216	10	64	1.0	M giants.md: 0.06 vCPU-h (memory E)
+mesa	1476	40	64	7.5	M giants.md: 0.41 vCPU-h, 7.5 GiB at -j64
+gcc	18792	900	16	18.1	E: generation 2 GCC as its own native bootstrap = giants.md 3-stage bootstrap 5.22 vCPU-h
+cargo-c	684	60	32	3.2	M basebuildplan run-C1 atomos-build5 2026-12-24: cargo install cargo-c --locked --offline, 684 cpu-s, anon 3.2 GiB
+atomos-programs	1701	120	32	6.0	M run-C2: cargo +1.100.1 build --release --locked --workspace --bins (43 programs, fat LTO, one codegen unit), 1701 cpu-s, 191 s wall under load 94, anon 6.0 GiB

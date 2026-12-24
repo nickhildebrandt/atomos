@@ -46,6 +46,27 @@ crate the modules' crate links. The two paragraphs below on what the
 foundation does not see and on the exception left in
 `ci/data-places.tsv` are closed by it; they say so.
 
+**Amended 2026-12-24** (block graphorder, roadmap M3.109 and M3.111, the
+implementer's within point 1): **list scheduling** joins the analyses --
+which node to start next by a priority of the caller's, the first of the
+list that fits the resources free -- each named, so that a node asking
+more than there is is refused with the resource it asks for -- either way
+round, online (`Scheduler`,
+told as each node finishes) and planned (`Schedule`, each node's work run
+as one job server shares its tokens, a client's own token never taken
+from it, beside the critical path and each resource's energy bound); the
+critical-path rule (`bottom_levels`, HLFET) and a value carried back from
+what waits (`carried`) work out the priorities. A list never reaches a
+node on a cycle, and a schedule names the cycle as the order does.
+`Graph::of_edges` makes a graph of plain edges, with nothing in it to
+refuse. Three more places read the engine: the
+build's step order (decision 0022's key, every cycle named by its shortest
+way round where the hand-written walk followed one), the network plan's
+links (what stands on what, refused round with every link named, and the
+order the Network Manager makes them in, a plan in that order a type of
+its own, `OrderedPlan`, the only one the manager takes), and the order a configuration's
+accounts are made in, one closure for `validate` and the build.
+
 ## Context
 
 atomos reads many graphs, and each was a walk written for its place. On

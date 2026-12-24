@@ -27,7 +27,10 @@
 //!   references is declared, nothing is declared twice, the links' lower
 //!   links form no cycle, and every number is within its protocol's
 //!   bounds. The reconciler acts on nothing a reader of the file could not
-//!   have refused.
+//!   have refused, and makes the links in the order [`Plan::ordered`]
+//!   gives them -- each after its parent and its master, on the same graph
+//!   the reader's cycles are found on. It takes only an [`OrderedPlan`],
+//!   which nothing else makes.
 
 #![forbid(unsafe_code)]
 
@@ -36,6 +39,7 @@ mod entities;
 mod file;
 mod names;
 mod prefixes;
+mod stack;
 
 pub use authentication::{Authentication, PAP_ACKNOWLEDGEMENT, Refused};
 pub use entities::{
@@ -45,3 +49,4 @@ pub use entities::{
 pub use file::{Error, read};
 pub use names::{InterfaceName, SecretReference, Unnamed, Unreferenced, Untagged, VlanId};
 pub use prefixes::{Family, Prefix, Unprefixed};
+pub use stack::OrderedPlan;

@@ -21,6 +21,9 @@
 //! [§11c]: ../../../../CONTRIBUTING.md
 //! [§12b]: ../../../../CONTRIBUTING.md
 
+use std::collections::BTreeMap;
+
+use atomos_graph::{Graph, Relation};
 use atomos_yaml::Spanned;
 use serde::Deserialize;
 
@@ -88,6 +91,79 @@ impl User {
     pub fn home(&self) -> Option<String> {
         (!self.is_a_service()).then(|| home_of(&self.name.value))
     }
+}
+
+/// Accounts that each join the group of the next, and the last the first's:
+/// an account is made after the one whose group it joins, so none of them
+/// can be made first.
+#[derive(Debug, Clone, thiserror::Error)]
+#[error("{}", in_words(.circles))]
+pub struct Circles<'c> {
+    /// Each circle by its shortest way round from its first declared
+    /// account: each account on it, and the entry of its groups that names
+    /// the next.
+    pub circles: Vec<Vec<(&'c User, &'c Spanned<String>)>>,
+}
+
+/// Circles in words: each account joining the next one's group, the
+/// circles one after another.
+fn in_words(circles: &[Vec<(&User, &Spanned<String>)>]) -> String {
+    circles
+        .iter()
+        .map(|circle| {
+            circle
+                .iter()
+                .map(|(user, group)| format!("{} joins the group {}", user.name.value, group.value))
+                .collect::<Vec<_>>()
+                .join(", ")
+        })
+        .collect::<Vec<_>>()
+        .join("; ")
+}
+
+/// The accounts in an order they can be made in: one that joins the group
+/// of another declared account after that account, whose group it is --
+/// each as soon as it can be, and as declared among those that can be made
+/// at once. One graph of the one dependency model's ([`atomos_graph`],
+/// decision 0159): the check that refuses a circle and the build that makes
+/// the accounts read the same order.
+///
+/// # Errors
+///
+/// [`Circles`], every circle with every account on it, where accounts join
+/// each other's groups round.
+pub fn in_order(users: &[User]) -> Result<Vec<&User>, Circles<'_>> {
+    let mut places: BTreeMap<&str, usize> = BTreeMap::new();
+    for (place, user) in users.iter().enumerate() {
+        places.entry(user.name.value.as_str()).or_insert(place);
+    }
+    // An account comes after each other declared account whose group it
+    // joins, for that entry of its groups; its own group is its own.
+    let mut joins = Vec::new();
+    for (place, user) in users.iter().enumerate() {
+        for (entry, group) in user.groups.iter().enumerate() {
+            if let Some(&theirs) = places.get(group.value.as_str())
+                && theirs != place
+            {
+                joins.push((place, Relation::OrderedAfter, theirs, entry));
+            }
+        }
+    }
+    let graph = Graph::of_edges(0..users.len(), joins);
+    let order = graph.order(Relation::orders).map_err(|cyclic| Circles {
+        circles: cyclic
+            .cycles
+            .iter()
+            .map(|cycle| {
+                cycle
+                    .path
+                    .iter()
+                    .map(|join| (&users[*join.from], &users[*join.from].groups[*join.reason]))
+                    .collect()
+            })
+            .collect(),
+    })?;
+    Ok(order.iter().map(|node| &users[graph[node]]).collect())
 }
 
 /// Check every declared account.

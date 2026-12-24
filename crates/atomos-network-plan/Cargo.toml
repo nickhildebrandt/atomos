@@ -9,6 +9,9 @@ rust-version.workspace = true
 description = "The network plan (decision 0121): one definition of a machine's networks, links, addresses, routes, rules, sessions, wireless networks, VRRP groups and enforcement elements, the reader that holds a plan together and its writer"
 
 [dependencies]
+# How the links stand on each other: their cycles and the order they are
+# made in, on the one dependency model's engine (decision 0159).
+atomos-graph = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }

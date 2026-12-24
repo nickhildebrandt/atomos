@@ -19,6 +19,11 @@
 //!   [`Cyclic`]: each cycle as the edges that make it.
 //! - [`Graph::closure`] and [`Graph::chain`]: what a node reaches, and the
 //!   shortest why.
+//! - [`Graph::scheduler`] and [`Graph::schedule`]: list scheduling -- which
+//!   node to start next by a priority of the caller's, under the
+//!   resources each holds, and a plan's length beside its lower bounds;
+//!   [`Graph::bottom_levels`] and [`Graph::carried`] work out the
+//!   priorities, the critical path's among them (roadmap M3.109).
 //! - [`Graph::structure`]: the structure function -- what is down when
 //!   some things fail -- and the minimal cut sets of order one and two.
 //! - [`Graph::canonical`] and [`Graph::read`]: the graph in one stable
@@ -45,6 +50,7 @@ mod closure;
 mod graph;
 mod order;
 mod relation;
+mod schedule;
 mod structure;
 
 pub use canonical::{Canonical, Malformed, NoRelation};
@@ -52,4 +58,8 @@ pub use closure::Direction;
 pub use graph::{Builder, Error, Graph, Node, Step};
 pub use order::{Cycle, Cyclic, Order};
 pub use relation::{Relation, Strength};
+pub use schedule::{
+    Capacity, Exceeds, Machine, Resources, Running, Schedule, Scheduler, Span, TOKENS,
+    Unschedulable, Work,
+};
 pub use structure::{CutSet, Structure};

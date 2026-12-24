@@ -16,13 +16,15 @@ use atomos_network_manager::intended::{
 };
 use atomos_network_manager::kernel::MAIN;
 use atomos_network_plan::{
-    Addressing, Family, Link, LinkKind, Place, Plan, Prefix, Route, Rule, WayOut,
+    Addressing, Family, Link, LinkKind, OrderedPlan, Place, Plan, Prefix, Route, Rule, WayOut,
 };
 
 use common::{gateway, leased, name, prefix};
 
 #[test]
-fn every_link_comes_after_the_links_it_is_on_or_in() {
+fn every_link_of_a_plan_in_its_order_comes_after_the_links_it_is_on_or_in() {
+    // The program reads a plan in the order its links are made in, and
+    // intends them in that order.
     let wanted = intended(&gateway(), &Facts::default());
     let at = |link: &str| {
         wanted
@@ -76,9 +78,10 @@ fn a_link_carries_a_served_network_where_one_is_on_it_or_above_it() {
 }
 
 #[test]
-fn links_in_a_cycle_are_all_intended_all_the_same() {
-    // A plan the reader refuses: built by hand, its links still come out,
-    // each once.
+fn links_in_a_cycle_are_no_plan_to_intend() {
+    // A plan the reader refuses, built by hand: each link the other's
+    // member. No order makes it, and only a plan in order is intended --
+    // refused, each link named, nothing of it made.
     let plan = Plan {
         links: vec![
             Link {
@@ -94,14 +97,10 @@ fn links_in_a_cycle_are_all_intended_all_the_same() {
         ],
         ..Plan::default()
     };
-    let wanted = intended(&plan, &Facts::default());
     assert_eq!(
-        wanted
-            .links
-            .iter()
-            .map(|link| link.name.word())
-            .collect::<Vec<_>>(),
-        ["one", "two"]
+        plan.ordered().expect_err("a cycle").to_string(),
+        "the network plan's links go round: one is a member of two, two is a member of one. The \
+         kernel makes no such link"
     );
 }
 
@@ -126,7 +125,7 @@ fn a_learnt_network_s_lease_gives_its_address_and_its_way_out() {
 
 #[test]
 fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     let mut facts = leased();
     // A way out with no place: a table of the network's own, never `main`,
     // asked by a rule after `main`'s; of no metric -- an IPv6 router's of
@@ -143,6 +142,7 @@ fn a_lease_without_a_router_or_place_or_on_a_fixed_network_is_read_as_it_is() {
             routes: Vec::new(),
         },
     );
+    let plan = plan.ordered().expect("an order");
     let wanted = intended(&plan, &facts);
     assert!(wanted.routes.contains(&IntendedRoute {
         destination: Prefix::every(Family::Ipv6),
@@ -253,12 +253,13 @@ fn a_lease_s_classless_routes_stay_in_its_way_out_s_table() {
 
 #[test]
 fn a_learnt_network_that_is_no_way_out_gets_no_default_but_its_routes() {
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     plan.networks
         .iter_mut()
         .filter(|network| network.name == name("uplink"))
         .for_each(|network| network.way_out = None);
     let mut facts = leased();
+    let plan = plan.ordered().expect("an order");
     let wanted = intended(&plan, &facts);
     // A router and no route of the lease's: the address alone.
     assert!(
@@ -333,7 +334,7 @@ fn a_router_off_the_lease_s_network_is_reached_by_a_route_to_it_first() {
 
 #[test]
 fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     for network in &mut plan.networks {
         if network.name == name("lab") || network.name == name("uplink") {
             network.addressing = Addressing::Learnt;
@@ -370,6 +371,7 @@ fn each_learnt_network_without_a_place_has_a_table_and_a_rule_of_its_own() {
         .into_iter()
         .collect(),
     };
+    let plan = plan.ordered().expect("an order");
     let wanted = intended(&plan, &facts);
     // The uplink third among the plan's networks, the lab fourth: the
     // first and the second learnt network.
@@ -439,8 +441,8 @@ fn one_route_to_a_destination_stands_the_first() {
 /// its neighbours' rule at `asked`; and the lab a network that learns its
 /// address and is no way out, the second learnt network -- table 2,001,
 /// asked at 32,801.
-fn split_tunnel(asked: u32) -> Plan {
-    let mut plan = gateway();
+fn split_tunnel(asked: u32) -> OrderedPlan {
+    let mut plan = gateway().into_plan();
     for network in &mut plan.networks {
         if network.name == name("vpn") {
             network.way_out = Some(WayOut {
@@ -478,7 +480,7 @@ fn split_tunnel(asked: u32) -> Plan {
             suppress_prefix_length: None,
         },
     ]);
-    plan
+    plan.ordered().expect("an order")
 }
 
 /// What the lab's server names by option 121 (RFC 3442), each of its
@@ -565,7 +567,7 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
     );
     // And a table no rule asks takes nothing from anyone, nor is anything
     // of it taken: the uplink's place asked by no rule at all.
-    let mut plan = split_tunnel(33_002);
+    let mut plan = split_tunnel(33_002).into_plan();
     plan.rules.retain(|rule| rule.table != 1001);
     let mut facts = hostile_lease(&["10.20.30.0/24", "10.40.0.0/16"]);
     facts.leases.insert(
@@ -579,6 +581,7 @@ fn a_lease_s_route_asked_after_another_table_stands_beside_it() {
             }],
         },
     );
+    let plan = plan.ordered().expect("an order");
     let wanted = intended(&plan, &facts);
     assert_eq!(routed_by(&wanted, "lab"), [prefix("10.40.0.0/16")]);
     assert!(routed_by(&wanted, "uplink").contains(&prefix("10.20.0.0/16")));
@@ -589,7 +592,7 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
     // Two networks that are no way out, each server naming a route over the
     // other's: the uplink's table, asked first, gives way, whichever lease
     // came first -- one network's server never carves up another's.
-    let mut plan = gateway();
+    let mut plan = gateway().into_plan();
     for network in &mut plan.networks {
         if network.name == name("lab") || network.name == name("uplink") {
             network.addressing = Addressing::Learnt;
@@ -614,6 +617,7 @@ fn of_two_leases_routes_over_one_subnet_the_one_asked_first_yields() {
         .into_iter()
         .collect(),
     };
+    let plan = plan.ordered().expect("an order");
     let wanted = intended(&plan, &facts);
     assert_eq!(routed_by(&wanted, "uplink"), [] as [Prefix; 0]);
     assert_eq!(routed_by(&wanted, "lab"), [prefix("10.5.1.0/24")]);

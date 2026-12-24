@@ -42,14 +42,16 @@ pub enum Error {
         /// What it has to be.
         wanted: &'static str,
     },
-    /// Links that are each other's lower links.
+    /// Links that are each other's lower links, or that each wait for
+    /// another to be made.
     #[error(
-        "the link {name} is, through its parents and masters, below itself: the kernel makes no \
-         such link"
+        "the network plan's links go round: {}. The kernel makes no such link",
+        .cycles.join("; ")
     )]
     Cycle {
-        /// A link on the cycle.
-        name: InterfaceName,
+        /// Each cycle by its shortest way round, every link on it named:
+        /// "lab has the member tagged, tagged is on lab".
+        cycles: Vec<String>,
     },
     /// A number out of its protocol's bounds, or addresses of two families
     /// where one is meant.
@@ -187,34 +189,9 @@ fn lowers(plan: &Plan, links: &BTreeMap<&InterfaceName, &Link>) -> Result<(), Er
             }
         }
     }
-    // The links each link is over: a VLAN device's or a macvlan link's
-    // parent, and a bond's or a bridge's members. A link found again
-    // beneath itself is a cycle -- among them a link in the bridge or bond
-    // it is on, which the kernel refuses (EBUSY).
-    let mut beneath: BTreeMap<&InterfaceName, Vec<&InterfaceName>> = BTreeMap::new();
-    for link in &plan.links {
-        if let LinkKind::Vlan { parent, .. } | LinkKind::Macvlan { parent, .. } = &link.kind {
-            beneath.entry(&link.name).or_default().push(parent);
-        }
-        if let Some(master) = &link.master {
-            beneath.entry(master).or_default().push(&link.name);
-        }
-    }
-    for link in &plan.links {
-        let mut seen = BTreeSet::new();
-        let mut next: Vec<&InterfaceName> = beneath.get(&link.name).cloned().unwrap_or_default();
-        while let Some(lower) = next.pop() {
-            if *lower == link.name {
-                return Err(Error::Cycle {
-                    name: link.name.clone(),
-                });
-            }
-            if seen.insert(lower) {
-                next.extend(beneath.get(lower).into_iter().flatten());
-            }
-        }
-    }
-    Ok(())
+    // A link found again beneath itself is a cycle -- among them a link
+    // in the bridge or bond it is on, which the kernel refuses (EBUSY).
+    crate::stack::no_link_below_itself(plan)
 }
 
 /// Each network once, on a link of the plan -- or, a session, on its own.

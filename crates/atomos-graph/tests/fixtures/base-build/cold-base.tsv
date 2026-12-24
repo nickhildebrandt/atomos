@@ -1,0 +1,176 @@
+# The base's cold build, its environment cached (basebuildplan, scenarios2.py,
+# measured-v3.tsv): written by make-fixtures.py, never by hand.
+# makespan	16	64	10454
+# makespan	32	128	5264
+# makespan	64	251	2853
+# kept	16	64	10450
+# kept	32	128	5408
+# kept	64	251	3023
+# recipe	processor seconds	serial seconds	jobs at most	peak MiB	depends on
+acl	150	40	16	307	attr,clang-official
+adwaita-icon-theme	10	10	1	102	hicolor-icon-theme
+alsa-lib	200	30	32	512	clang-official
+alsa-ucm-conf	10	10	1	102	
+amd64-microcode	10	10	1	102	cpio
+at-spi2-core	100	10	32	512	clang-official,dbus,glib,libxml2
+attr	150	40	16	307	clang-official
+autotools	10	10	1	102	
+bc	150	40	16	307	clang-official
+bindgen	600	60	32	2048	clang-official,rust-official
+brotli	150	20	32	512	clang-official,cmake
+btrfs-progs	150	40	16	307	clang-official
+busybox	150	20	32	307	clang-official
+cairo	105	4	64	1229	clang-official,fontconfig,freetype,glib,libpng,pixman
+cargo-c	684	60	32	3277	clang-official,rust-official
+cbindgen	400	60	32	1536	clang-official,rust-official
+chromium	110520	700	64	38298	alsa-lib,at-spi2-core,cairo,dbus,expat,fontconfig,freetype,glib,libdrm,libxkbcommon,mesa,nspr,nss,pango,pipewire,pulseaudio,systemd
+clang-official	60	60	1	512	
+cmake	2019	40	64	13414	clang-official
+cpio	150	40	16	307	clang-official
+curl	300	45	32	512	brotli,clang-official,libpsl,nghttp2,openssl
+dav1d	98	3	64	768	clang-official,meson,nasm,ninja
+dbus	100	10	32	512	clang-official,expat
+dconf	100	10	32	512	clang-official,dbus,glib
+dns-root-data	10	10	1	102	
+e2fsprogs	300	40	32	512	clang-official,util-linux-libs
+elfutils	400	40	32	1024	clang-official
+exfatprogs	150	40	16	307	clang-official
+expat	150	20	32	512	clang-official
+ffmpeg	1001	8	64	3277	clang-official,nasm
+firmware-sof	10	10	1	102	
+flac	150	20	32	512	clang-official,cmake,libogg
+fontconfig	100	10	32	512	clang-official,expat,freetype,gperf
+fonts-cantarell	10	10	1	102	
+fonts-dejavu	10	10	1	102	
+freetype	100	10	32	512	clang-official,libpng
+fribidi	100	10	32	512	clang-official
+gdk-pixbuf	100	10	32	512	clang-official,glib,libjpeg-turbo,libpng,shared-mime-info
+gettext	1200	150	16	1024	clang-official
+glib	288	15	64	1536	clang-official,gettext,libffi,pcre2,util-linux-libs
+glslang	250	20	64	2048	clang-official,cmake,ninja,spirv-tools
+gperf	150	40	16	307	clang-official
+graphene	100	10	32	512	clang-official,glib
+gsettings-desktop-schemas	10	10	1	102	gettext,glib
+gst-libav	100	10	32	512	clang-official,ffmpeg,gst-plugins-base,meson,ninja
+gst-plugins-bad	900	20	64	2048	clang-official,gst-plugins-base,libass,libdrm,libva,meson,ninja,svt-av1,x265
+gst-plugins-base	400	20	64	1536	clang-official,gstreamer,libdrm,libogg,libvorbis,mesa,meson,ninja,opus,orc,pango,wayland
+gst-plugins-good	500	20	64	1536	clang-official,flac,gst-plugins-base,lame,libjpeg-turbo,libpng,libvpx,meson,mpg123,ninja,pulseaudio
+gst-plugins-rs	2400	300	32	6144	cargo-c,clang-official,dav1d,gst-plugins-base,gtk4,meson,ninja,rust-official
+gst-plugins-ugly	100	10	32	512	clang-official,gst-plugins-base,meson,ninja,x264
+gstreamer	200	15	64	1024	clang-official,glib,meson,ninja
+gtk4	1296	20	64	4096	cairo,clang-official,fribidi,gdk-pixbuf,gettext,glib,graphene,gst-plugins-bad,gst-plugins-base,gstreamer,harfbuzz,libdrm,libepoxy,libjpeg-turbo,libpng,libxkbcommon,pango,shaderc,tiff,vulkan-loader,wayland,wayland-protocols
+gtksourceview	300	10	64	1024	clang-official,fontconfig,fribidi,glib,gtk4,libxml2,pango,pcre2
+harfbuzz	721	17	64	16691	clang-official,freetype,glib
+hicolor-icon-theme	10	10	1	102	
+highway	300	20	64	1024	clang-official,cmake,ninja
+intel-gmmlib	150	20	32	512	clang-official
+intel-media-driver	2400	30	64	4096	clang-official,intel-gmmlib,libva
+intel-microcode	10	10	1	102	cpio
+jemalloc	150	40	16	307	autotools,clang-official
+kbd	150	40	16	307	clang-official
+kmod	100	10	32	512	clang-official,meson,ninja,openssl
+lame	150	40	16	307	clang-official
+lcms2	100	10	32	512	clang-official,meson,ninja
+libadwaita	216	10	64	1024	clang-official,fribidi,glib,gtk4
+libass	100	10	32	512	clang-official,fontconfig,freetype,fribidi,harfbuzz,libunibreak,meson,nasm,ninja
+libbz2-rs	150	50	8	1024	cargo-c,clang-official,rust-official
+libcap	150	40	16	307	clang-official,gperf
+libcap-ng	150	40	16	307	autotools,clang-official
+libcdio	150	40	16	307	clang-official
+libdatrie	150	40	16	307	clang-official
+libdrm	100	10	32	512	clang-official
+libepoxy	100	10	32	512	clang-official,libglvnd,mesa
+libevdev	100	10	32	512	clang-official
+libevent	150	20	32	512	clang-official
+libffi	150	40	16	307	clang-official
+libfyaml	150	20	32	512	clang-official
+libgcrypt	150	40	16	307	clang-official,libgpg-error
+libglvnd	100	10	32	512	clang-official
+libgpg-error	150	40	16	307	clang-official
+libgudev	100	10	32	512	clang-official,glib,systemd
+libinput	100	10	32	512	clang-official,libevdev,libwacom,systemd
+libjpeg-turbo	150	15	32	512	clang-official,cmake,nasm
+libjxl	1200	30	64	3072	brotli,clang-official,cmake,highway,lcms2
+libmnl	150	40	16	307	clang-official
+libnftnl	150	40	16	307	clang-official,libmnl
+libnl	150	40	16	307	clang-official
+libogg	150	20	32	512	clang-official,cmake
+libpcap	150	20	32	512	clang-official
+libpng	150	20	32	512	clang-official,cmake
+libpsl	100	10	32	512	clang-official,meson,ninja
+libseccomp	150	40	16	307	clang-official,gperf
+libsndfile	150	20	32	512	clang-official,cmake
+libthai	150	40	16	307	clang-official,libdatrie
+libtheora	150	40	16	307	clang-official
+libtirpc	150	40	16	307	clang-official
+libunibreak	150	40	16	307	clang-official
+libva	100	10	32	512	clang-official,libdrm
+libvorbis	150	20	32	512	clang-official,cmake,libogg
+libvpx	400	30	64	1024	clang-official,nasm
+libwacom	100	10	32	512	clang-official,glib,libevdev,libgudev
+libwebp	150	15	32	512	clang-official,cmake
+libxcrypt	150	40	16	307	clang-official
+libxkbcommon	100	10	32	512	clang-official
+libxml2	100	10	32	512	clang-official
+linux	9000	150	64	5120	bc,clang-official,cpio,elfutils,kmod,openssl
+linux-firmware	10	10	1	102	
+linux-pam	100	10	32	512	clang-official,libxcrypt,meson,ninja
+llvm-lib	4196	15	64	13005	clang-official
+lua	150	40	16	307	clang-official
+mesa	1476	40	64	7680	bindgen,cbindgen,clang-official,elfutils,expat,glslang,libdrm,libglvnd,libva,llvm-lib,mesa-clc,py-mako,py-pyyaml,rust-official,spirv-llvm-translator,spirv-tools,systemd,vulkan-headers,wayland,wayland-protocols
+mesa-clc	600	30	64	3072	clang-official,meson,ninja,py-mako,py-pyyaml,spirv-llvm-translator,spirv-tools
+meson	10	10	1	102	
+mpg123	150	40	16	307	clang-official
+nasm	120	20	16	307	clang-official
+ncurses	200	60	16	512	clang-official
+nftables	150	40	16	307	clang-official,libmnl,libnftnl
+nghttp2	150	20	32	512	clang-official
+ninja	60	15	16	307	clang-official
+nspr	150	40	16	307	clang-official
+nss	900	120	32	1536	clang-official,nspr,sqlite
+openssh	300	45	32	512	clang-official,libxcrypt,linux-pam,openssl
+openssl	429	10	32	2970	clang-official
+openzfs-module	1500	40	64	2048	autotools,clang-official,linux
+openzfs-userland	1500	60	32	2048	autotools,clang-official,libtirpc,openssl,systemd,util-linux-libs
+opus	150	10	32	307	clang-official,meson,ninja
+orc	100	10	32	512	clang-official,meson,ninja
+pango	150	10	64	1024	cairo,clang-official,fontconfig,freetype,fribidi,glib,harfbuzz,libthai
+pcre2	150	20	32	512	clang-official,cmake
+pipewire	400	15	64	1536	alsa-lib,clang-official,dbus,glib,gst-plugins-base,gstreamer,meson,ninja,systemd
+pixman	100	10	32	512	clang-official
+procps-ng	150	40	16	307	clang-official,ncurses
+pulseaudio	300	15	64	1024	clang-official,libsndfile,meson,ninja
+py-jinja2	10	10	1	102	
+py-mako	10	10	1	102	
+py-pyelftools	10	10	1	102	
+py-pyyaml	10	10	1	102	
+rust-official	40	40	1	512	
+shaderc	200	20	64	1024	clang-official,cmake,glslang,ninja,spirv-tools
+shadow	150	40	16	307	clang-official,libxcrypt,linux-pam,systemd
+shared-mime-info	100	10	32	512	clang-official,glib,libxml2
+smartmontools	200	30	16	512	clang-official,systemd
+snowball	150	40	16	307	clang-official
+spirv-headers	10	10	1	102	cmake,ninja
+spirv-llvm-translator	250	20	64	2048	clang-official,cmake,ninja,spirv-headers
+spirv-tools	700	20	64	3072	clang-official,cmake,ninja,spirv-headers
+sqlite	150	60	2	512	clang-official
+svt-av1	313	4	64	2765	clang-official,cmake,nasm
+systemd	648	15	64	1331	acl,clang-official,gperf,kmod,libseccomp,libxcrypt,libxkbcommon,linux-pam,openssl,pcre2,py-jinja2,py-pyelftools,tpm2-tss,util-linux-libs
+tiff	150	15	32	512	clang-official,cmake,libjpeg-turbo
+tpm2-tss	150	40	16	307	clang-official,openssl
+tzdata	10	10	1	102	
+unbound	150	40	16	307	clang-official,expat,libevent,openssl,systemd
+util-linux	600	60	32	1024	clang-official,libcap-ng,libxcrypt,linux-pam,ncurses,systemd,util-linux-libs
+util-linux-libs	200	60	32	512	clang-official
+vulkan-headers	10	10	1	102	cmake
+vulkan-loader	150	20	32	512	clang-official,vulkan-headers
+wavpack	150	40	16	307	clang-official
+wayland	100	10	32	512	clang-official,expat,libffi
+wayland-protocols	10	10	1	102	meson,ninja,wayland
+wireless-regdb	10	10	1	102	
+wireplumber	100	10	32	512	clang-official,glib,lua,meson,ninja,pipewire,systemd
+wpa_supplicant	150	40	16	307	clang-official,dbus,libnl,openssl
+x264	200	20	32	512	clang-official,nasm
+x265	127	1	64	1638	clang-official,cmake,nasm
+xkeyboard-config	10	10	1	102	gettext
+zram-generator	300	60	16	1024	clang-official,rust-official,systemd
