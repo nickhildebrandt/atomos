@@ -944,6 +944,7 @@ mod programs {
         opens: &[],
         reach: atomos_programs::Reach::Carried,
         plane: true,
+        preview: None,
         profile: "release",
         undumpable: false,
     };
