@@ -1007,8 +1007,12 @@ fn asker(claim: &Claim) -> Option<Asker<'_>> {
 /// of every round). Beside the names, the client that holds a lease is
 /// made known on every network a flood is sent on ([`flooded_on`]), which
 /// the floods, one after another, then wait for no more (at c4329a0a: five
-/// of them, twelve seconds each). Each asked `afresh` where so asked, as
-/// [`Prober::answered`] asks it.
+/// of them, twelve seconds each). The names after the scans, never beside
+/// them: a name refused is proven by a time -- not given within the fifteen
+/// seconds the service that names the leases takes -- and a scan beside it
+/// loads the machine that service runs on, so that a name given late would
+/// read as refused (measurement 0342). Each asked `afresh` where so asked,
+/// as [`Prober::answered`] asks it.
 fn answered_beside_each_other(
     prober: &Prober,
     claims: &[&Claim],

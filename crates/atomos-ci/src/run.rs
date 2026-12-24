@@ -37,7 +37,9 @@
 //! ([`kept_cases`]), and each place under the crates that could not be read
 //! for them, which fails the run but takes no job's outcome with it --, the
 //! plan as `--plan` says it, and each job's log, whole -- and the QEMU
-//! tests' records, which the test harness writes there; the last
+//! tests' records, which the test harness writes there, the effect
+//! stage's log ending with the timelines of every program its tests ran,
+//! read from their records and summed by phase ([`crate::timelines`]); the last
 //! [`KEPT_RUNS`] runs' directories are kept, the older removed as a run
 //! starts, and the records of a week ago with them ([`pruned`]). A job that
 //! failed is started again alone by `cargo xtask ci <stage>`.
@@ -72,7 +74,9 @@ pub const ENDING: Duration = Duration::from_secs(1);
 /// (2026-12-21), so that fifty -- a few days' runs on one worktree -- are
 /// 3 MiB at most beside the gigabytes of the target directory they sit in;
 /// and a run that boots QEMU tests their records besides, kept for
-/// [`RECORDS_KEPT_FOR`] at most.
+/// [`RECORDS_KEPT_FOR`] at most: 17.7 MiB for the 145 tests of an effect
+/// run (atomos-qa-7, 2026-12-24) to 29 MiB (atomos-qa-9), so that fifty
+/// runs a week hold under 1.5 GiB of them.
 pub const KEPT_RUNS: usize = 50;
 
 /// What a run's directory keeps the records of its QEMU tests in: each
@@ -285,6 +289,10 @@ struct Slot {
     /// which the job's start draws; and where it writes its judgement.
     judging: Option<Program>,
     verdict: PathBuf,
+    /// For the effect stage's job, the run's records ([`RECORDS`]), whose
+    /// programs' timelines its log ends with, summed by phase
+    /// ([`crate::timelines`]); none for any other job.
+    records: Option<PathBuf>,
 }
 
 /// Every job of `plan` run as `setting` says: what each did, in the order
@@ -450,7 +458,8 @@ fn kept_named(
 }
 
 /// The slots of `plan`'s jobs, each with its log, its skips and, for a
-/// test job, the judging of its tests.
+/// test job, the judging of its tests; for the effect stage's, the run's
+/// records.
 fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
     plan.jobs
         .iter()
@@ -464,6 +473,7 @@ fn slots(plan: &Plan, setting: &Setting<'_>) -> Vec<Slot> {
                 relayed: 0,
                 judging: judging(job, setting),
                 verdict: named(setting.directory, &id, crate::verdict::program::VERDICT),
+                records: (job.stage == Stage::Effect).then(|| setting.directory.join(RECORDS)),
             }
         })
         .collect()
@@ -566,7 +576,8 @@ fn start(job: &Job, slot: &Slot, setting: &Setting<'_>) -> Result<Started, std::
 /// last look: a test job's once the judging of its tests ended too, which
 /// starts as its program ends -- unless the run is `ending` -- and runs in
 /// what is left of its deadline, holding its token and its share of the
-/// machine.
+/// machine; the effect stage's, its log ended with its tests' programs
+/// summed by phase ([`crate::timelines`]).
 fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std::io::Error> {
     let finished = match &mut slot.running {
         None => false,
@@ -639,6 +650,10 @@ fn ended(work: &Work, slot: &mut Slot, ending: bool) -> Result<Option<Done>, std
         outcome
     };
     drop(tokens);
+    // The effect stage's log ends with what its tests' programs took.
+    if let Some(records) = &slot.records {
+        crate::timelines::summed_into(records, &slot.log);
+    }
     Ok(Some(Done {
         outcome,
         ran: Some((at, ran)),
@@ -1131,6 +1146,7 @@ mod tests {
             relayed: 0,
             judging: None,
             verdict: PathBuf::from("/run/lint-legacy.verdict.json"),
+            records: None,
         };
         // Its program's end, on its pidfd -- unreaped until the job's end
         // is looked at, which reaps it.
@@ -1237,6 +1253,7 @@ mod tests {
             relayed: 0,
             judging: None,
             verdict: log.with_extension("verdict.json"),
+            records: None,
         }
     }
 

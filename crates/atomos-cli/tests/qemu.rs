@@ -1523,8 +1523,9 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
     assert!(without.is_empty(), "claims without a breaker: {without:?}");
     the_prober_held_its_own_claims(&said);
     // Left unbroken: the scans of every port of each network alone, which
-    // the gateway fixture's test breaks (measurement 0073) -- every one of
-    // them, and nothing else, so that the list cannot grow unseen.
+    // the threat feed's router test breaks on its gateway (measurements 0073
+    // and 0342) -- every one of them, and nothing else, so that the list
+    // cannot grow unseen.
     let unbroken = left_unbroken(&said);
     let scans: std::collections::BTreeSet<&str> = said
         .lines()

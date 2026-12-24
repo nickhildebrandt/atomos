@@ -130,8 +130,10 @@ pub const KEPT_FOR: Duration = Duration::from_hours(7 * 24);
 /// (atomos-ci holds its own name of it equal to this one).
 pub const TIMELINE: &str = "timeline.json";
 
-/// The programs' timelines, in its record.
-const PROGRAMS: &str = "programs";
+/// The programs' timelines, in its record: `programs/<n>.json`, which the
+/// CI's effect stage sums by phase (atomos-ci's `timelines`, holding its own
+/// name of it equal to this one).
+pub const PROGRAMS: &str = "programs";
 
 /// The consoles, in its record; and the directory of the workspace the
 /// programs keep their machines' consoles in, `<n>` for the `n`th.

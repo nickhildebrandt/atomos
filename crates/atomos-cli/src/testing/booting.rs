@@ -451,22 +451,9 @@ impl Boot<'_> {
         // the prober asking it (docs/boot/testd.md, "Asked on its line"). And
         // on one that disturbs it, the image is told on its line to answer
         // again, or to reboot.
-        // The claims left out, as a system credential of the image's, which
-        // its daemon reads before it asks anything.
-        let credentials = self
-            .keys
-            .left_out
-            .map(|left| {
-                let file = at.join("left-out.credential");
-                std::fs::write(
-                    &file,
-                    format!("io.systemd.credential:atomos.left-out={left}"),
-                )
-                .with_context(|| format!("writing {}", file.display()))
-                .map(|()| vec![file])
-            })
-            .transpose()?
-            .unwrap_or_default();
+        // The claims left out and those left unbroken, as system credentials
+        // of the image's, which its daemon reads before it asks anything.
+        let credentials = credentials(at, (self.keys.left_out, self.keys.unbroken))?;
         let (mut image, prober) = machines(
             carried,
             (at, self.enrolled.firmware()),
@@ -516,6 +503,28 @@ impl Boot<'_> {
         }
         waited
     }
+}
+
+/// The system credentials the image is handed, each a file in `at` QEMU
+/// gives it as SMBIOS's: the ids of the claims `left_out` leaves out,
+/// `atomos.left-out`, and of those `unbroken` leaves unbroken,
+/// `atomos.unbroken` (measurement 0073), a line each -- where either names
+/// any -- which its daemon reads from `/run/credentials/@system` before it
+/// asks or breaks anything.
+fn credentials(
+    at: &Path,
+    (left_out, unbroken): (Option<&str>, Option<&str>),
+) -> Result<Vec<PathBuf>, Error> {
+    [("left-out", left_out), ("unbroken", unbroken)]
+        .into_iter()
+        .filter_map(|(name, ids)| ids.map(|ids| (name, ids)))
+        .map(|(name, ids)| {
+            let file = at.join(format!("{name}.credential"));
+            std::fs::write(&file, format!("io.systemd.credential:atomos.{name}={ids}"))
+                .with_context(|| format!("writing {}", file.display()))
+                .map(|()| file)
+        })
+        .collect()
 }
 
 /// The directory in the run's `at` the project's other machines keep their
@@ -1137,6 +1146,48 @@ mod tests {
         assert!(machine.vault.is_none());
         assert!(machine.handed.is_empty() && machine.credentials.is_empty());
         assert!(!machine.lines.asked && machine.lines.timekeeping.is_none());
+    }
+
+    #[test]
+    fn the_image_is_handed_the_claims_left_out_and_those_left_unbroken_as_credentials() {
+        // Technique: equivalence partition -- neither named, both, and a
+        // place that cannot be written. Oracle: docs/boot/testd.md and
+        // docs/cli.md, the system credentials `atomos.left-out` and
+        // `atomos.unbroken` the daemon reads (atomos-testd's `UNBROKEN`),
+        // an id a line, as SMBIOS's `io.systemd.credential:<name>=<value>`.
+        let temporary = tempfile::tempdir().expect("a directory of the test's own");
+        let at = temporary.path();
+        assert_eq!(
+            super::credentials(at, (None, None)).expect("none"),
+            Vec::<PathBuf>::new()
+        );
+        let handed = super::credentials(at, (Some("a:one\n"), Some("b:two\nb:three\n")))
+            .expect("both written");
+        assert_eq!(
+            handed,
+            [
+                at.join("left-out.credential"),
+                at.join("unbroken.credential")
+            ]
+        );
+        let read = |file: &Path| std::fs::read_to_string(file).expect("written");
+        assert_eq!(
+            read(&handed[0]),
+            "io.systemd.credential:atomos.left-out=a:one\n"
+        );
+        assert_eq!(
+            read(&handed[1]),
+            "io.systemd.credential:atomos.unbroken=b:two\nb:three\n"
+        );
+        let nowhere = at.join("nowhere");
+        let why = super::credentials(&nowhere, (None, Some("b:two\n"))).expect_err("unwritten");
+        assert_eq!(
+            format!("{why:#}"),
+            format!(
+                "writing {}: No such file or directory (os error 2)",
+                nowhere.join("unbroken.credential").display()
+            )
+        );
     }
 
     #[test]

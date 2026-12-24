@@ -856,7 +856,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&apart, "networks:isolation/lan"),
         Check::CommandOutputExcludes {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: argv(&["nft", "-t", "list", "ruleset"]),
             needle: rule.clone(),
         }
     );
@@ -888,7 +888,7 @@ fn each_network_this_machine_runs_claims_whether_its_clients_reach_each_other() 
     assert_eq!(
         check_of(&together, "networks:isolation/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: argv(&["nft", "-t", "list", "ruleset"]),
             needle: rule,
         }
     );
@@ -918,7 +918,7 @@ fn a_wired_network_kept_apart_counts_its_clients_and_is_never_answered_for_by_pr
     assert_eq!(
         check_of(&claims, "networks:peers_counted/lan"),
         Check::CommandOutputContains {
-            argv: argv(&["nft", "list", "ruleset"]),
+            argv: argv(&["nft", "-t", "list", "ruleset"]),
             needle: "update @network.lan.peer_attempts { ip saddr counter".to_owned(),
         }
     );

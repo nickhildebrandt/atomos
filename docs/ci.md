@@ -325,6 +325,24 @@ the run's mask -- and reads the test's own result line; 300 passes in a
 row mend a test in quarantine, and the summary says that the stage's load
 is no part of what it reproduces.
 
+**The effect stage's timelines.** Every program a QEMU test runs to its
+end writes its [timeline](cli.md#its-timeline) into the test's record in
+the run's records (`target/ci/<run>/qemu/<program>/<test>/programs/<n>.json`,
+atomos-testkit's evidence): every `atomos` the acceptance tests start --
+an image built, a machine tested -- step by step. Once the effect stage's
+job ends, its log ends with their phases summed over them all and for each
+test, the longest first, and `effect-legacy.phases.tsv` beside it holds a
+row for each test and phase: said, never judged, as [the
+bench](#the-performance-gate-bench) says its phases -- a build that found
+its steps kept and one that ran them take two times by construction. A
+timeline that cannot be read is named with why, and the job's outcome
+stays its own. What no QEMU test runs keeps no record and is in no sum:
+the recipes job's builds of the example projects, and the engine's tests
+that build an image in their own process. Nor is a program a test starts on
+a thread other than its own, which its record does not follow: the
+prober's and the router's builds beside the client's in the routed test,
+and the variants the release tier boots at once.
+
 ## The stages
 
 `cargo xtask ci --list` says every stage, in the order a run starts them,

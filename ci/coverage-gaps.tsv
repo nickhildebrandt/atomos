@@ -9,13 +9,13 @@
 # at the row's end (C-LISTS-2).
 # kind: exceptions
 # columns:	path	#lines	[varies:]	[open:]
-crates/atomos-cli/src/build.rs	51	open: M0.383, until 2027-01-31: a build that runs through to its image and summary, which the QEMU acceptance tests run; the watchdog ending an overrunning stage; a record whose commit the build states; a configuration's own sockets refused past the schema
+crates/atomos-cli/src/build.rs	50	open: M0.383, until 2027-01-31: a build that runs through to its image and summary, which the QEMU acceptance tests run; the watchdog ending an overrunning stage; a record whose commit the build states; a configuration's own sockets refused past the schema
 crates/atomos-cli/src/device.rs	54	open: M0.383, until 2027-01-31: writing whole disks as root (admission, shared and measured devices), a sector size only a block device answers, a boot-disk-sized device and a person typing the confirmation, which the QEMU installer test reaches
 crates/atomos-cli/src/install/mod.rs	18	open: M0.383, until 2027-01-31: a finished build installed by root onto device targets and confirmed by a person, which the QEMU installer test reaches
 crates/atomos-cli/src/material.rs	2	open: M0.383, until 2027-01-31: a lock the kernel refuses and the metadata of a file just opened
 crates/atomos-cli/src/placing.rs	1	open: M0.383, until 2027-01-31: a write cut short by a full disk
 crates/atomos-cli/src/program.rs	46	open: M0.383, until 2027-01-31: a build of a machine run through to its end and `atomos test <machine>`, which the QEMU tests reach
-crates/atomos-cli/src/testing/booting.rs	354
+crates/atomos-cli/src/testing/booting.rs	342
 crates/atomos-cli/src/testing/breaking.rs	167
 crates/atomos-cli/src/testing/building.rs	44
 crates/atomos-cli/src/testing/disturbing.rs	191
