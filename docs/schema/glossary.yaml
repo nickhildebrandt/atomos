@@ -1339,6 +1339,20 @@ keys:
     source: english
     not: [location, coordinates, geo]
 
+  - word: power_feeds
+    sense: How many independent power feeds supply the machines of a place -- a room, or a site's machines that name no room -- as a data centre's A and B feeds, each machine drawing from as many of them as it has `power_supplies`.
+    form: plural
+    shape: value
+    source: english
+    not: [power, feeds]
+
+  - word: power_supplies
+    sense: How many power supplies of its own a machine draws through, each on another of its place's feeds, as a server with one supply on each of a room's A and B feeds; one supply, or two on one feed, is a single power feed.
+    form: plural
+    shape: value
+    source: english
+    not: [psus, supplies, power]
+
   - word: pppoe
     sense: A PPPoE session a machine's network is reached through, with the account it logs in with, in place of a fixed or DHCP address.
     form: singular
@@ -1832,6 +1846,14 @@ keys:
     shape: value
     source: english
     not: [mirrored, redundancy, parity, raidz]
+
+  - word: switches
+    sense: How many independent switches a bond's sockets reach, switches as IEEE 802.1Q names its bridges, the devices a socket is plugged into.
+    form: plural
+    shape: value
+    source: standard
+    reference: IEEE 802.1Q
+    not: [uplinks, bridges]
 
   - word: sysctl
     sense: In a test, a kernel parameter asked to hold `value`, by its sysctl name (`net.ipv4.ip_forward`).

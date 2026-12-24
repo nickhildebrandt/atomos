@@ -806,6 +806,11 @@ pub struct Site {
     /// own position of each where one is written.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
+    /// How many independent power feeds supply its machines that name no
+    /// room: a fact of the building atomos cannot know
+    /// ([`crate::schema::location::POWER_FEEDS`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
     /// How many people work from it: its headcount, a fact only the project
     /// knows, required (the owner's decision of 2026-12-20, amending
     /// decision 0084) -- the input of the continuity model's derivations.
@@ -827,29 +832,31 @@ pub struct Site {
 
 impl Described for Site {
     const BLOCK: &'static Block = {
-        let (name, timezone, country, position, rooms, people, hours, cluster) = match None::<&Self>
-        {
-            Some(Self {
-                name,
-                timezone,
-                country,
-                position,
-                rooms,
-                people,
-                hours,
-                cluster,
-            }) => (
-                Some(name),
-                Some(timezone),
-                Some(country),
-                Some(position),
-                Some(rooms),
-                Some(people),
-                Some(hours),
-                Some(cluster),
-            ),
-            None => (None, None, None, None, None, None, None, None),
-        };
+        let (name, timezone, country, position, rooms, power_feeds, people, hours, cluster) =
+            match None::<&Self> {
+                Some(Self {
+                    name,
+                    timezone,
+                    country,
+                    position,
+                    rooms,
+                    power_feeds,
+                    people,
+                    hours,
+                    cluster,
+                }) => (
+                    Some(name),
+                    Some(timezone),
+                    Some(country),
+                    Some(position),
+                    Some(rooms),
+                    Some(power_feeds),
+                    Some(people),
+                    Some(hours),
+                    Some(cluster),
+                ),
+                None => (None, None, None, None, None, None, None, None, None),
+            };
         &Block {
             name: "Site",
             help: "A place machines are at.",
@@ -906,6 +913,19 @@ impl Described for Site {
                     "Its parts -- server rooms, floors, buildings -- each a machine's entry may \
                         name (decision 0201): failure domains, with the project's own position of \
                         each where one is written.",
+                ),
+                Field::of(
+                    power_feeds,
+                    "power_feeds",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "one (D5): how many independent power feeds supply the site's machines \
+                            that name no room is a fact of the building atomos cannot know, and \
+                            where machines others depend on draw from one the risk analysis raises \
+                            `single-power-feed` in proportion (Q-613); refused at none",
+                    ),
+                    "How many independent power feeds supply its machines that name no room: a \
+                        fact of the building atomos cannot know (Q-613).",
                 ),
                 Field::of(
                     people,
@@ -1319,6 +1339,14 @@ pub struct Entry {
     /// 0201).
     #[serde(default)]
     pub room: Option<Spanned<String>>,
+    /// How many power supplies of its own this machine draws through -- a
+    /// fact of the machine atomos cannot know
+    /// ([`crate::schema::location::POWER_SUPPLIES`]): its own, another
+    /// fact than its place's `power_feeds` (decision 0282, one home per
+    /// key), and the two read together, as a server with two supplies on a
+    /// room's A and B feeds ([`crate::single_points`]).
+    #[serde(default)]
+    pub power_supplies: Option<Spanned<u8>>,
     /// One, many or a pair -- no default (round 15, 1.5).
     pub instances: Spanned<Instances>,
     /// The pair it is a member of, where it is one: never written, made as
@@ -1330,12 +1358,13 @@ pub struct Entry {
 
 impl Described for Entry {
     const BLOCK: &'static Block = {
-        let (name, file, site, room, instances) = match None::<&Self> {
+        let (name, file, site, room, power_supplies, instances) = match None::<&Self> {
             Some(Self {
                 name,
                 file,
                 site,
                 room,
+                power_supplies,
                 instances,
                 pair: _,
             }) => (
@@ -1343,9 +1372,10 @@ impl Described for Entry {
                 Some(file),
                 Some(site),
                 Some(room),
+                Some(power_supplies),
                 Some(instances),
             ),
-            None => (None, None, None, None, None),
+            None => (None, None, None, None, None, None),
         };
         &Block {
             name: "Entry",
@@ -1383,6 +1413,23 @@ impl Described for Entry {
                             (decision 0201)",
                     ),
                     "The room of its site it is in, where the site has rooms (decision 0201).",
+                ),
+                Field::of(
+                    power_supplies,
+                    "power_supplies",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "one (D5): how many power supplies of its own the machine draws \
+                            through, each on another of its place's feeds, is a fact of the \
+                            machine atomos cannot know; read together with its place's \
+                            `power_feeds`, one supply or two on one feed is one feed, and where \
+                            others depend on the machine the risk analysis raises \
+                            `single-power-feed` in proportion (Q-613, decision 0282); refused at \
+                            none",
+                    ),
+                    "How many power supplies of its own this machine draws through, each on \
+                        another of its place's feeds: a fact of the machine atomos cannot know \
+                        (Q-613), read together with its place's `power_feeds`.",
                 ),
                 Field::of(
                     instances,

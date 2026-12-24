@@ -210,6 +210,15 @@
           },
           "x-atomos-kind": "fact",
           "x-atomos-absent": "Refused: which sockets the bond bundles; atomos cannot know the machine's wiring"
+        },
+        "switches": {
+          "description": "How many independent switches its sockets reach: a fact of the wiring atomos cannot know (Q-613); one at least, and no more than its sockets.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "one (D5): how many independent switches the bond's sockets reach is a fact of the wiring atomos cannot know, and where machines others depend on reach a network through one switch the risk analysis raises `single-switch` in proportion (Q-613); refused at none, or at more than the bond has sockets"
         }
       },
       "required": [

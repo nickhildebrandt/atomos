@@ -106,7 +106,11 @@ holds `full`, a hint, `every-administrator-an-owner`), the Management
 Plane off the perimeter where a machine of the project stands off it
 (`plane-on-the-perimeter`), a test of its behaviour for each application
 of the project's own where the machine's risk is elevated (`medium`) or
-above (`application-without-tests`; decision 0277 §9). The hardware is
+above (`application-without-tests`; decision 0277 §9), a second power
+feed and a second switch where machines others depend on share one and
+the project's scale makes it severe (`single-power-feed`,
+`single-switch`; Q-613 -- one finding for the place they share, naming
+each machine). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -130,7 +134,10 @@ blocks) and `data-without-backup` (no copy of its data elsewhere) by two
 missing copies, each with its own remedy; `data-without-backup` (a machine's
 pools with no hub that pulls them) and `not-backed-up` (an entry of the
 project its own line writes out of the backup) by a missing hub and a line
-that declines it.
+that declines it; and `clients-isolated-on-a-wire` (clients kept apart only
+as far as the switch keeps its ports apart) and `single-switch` (machines
+others depend on lost with one switch) by two things a switch does, its
+separation and its staying up.
 
 ## The categories
 
@@ -185,6 +192,9 @@ that every machine says it with one severity: its owners' impact against
 the project's tier, which no machine's exposure raises
 ([`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md),
 [`too-many-owners`](too-many-owners.md)).
+A finding of a place's single point of failure is weighed by the most
+exposed of the machines it names, so that each says it with one severity
+too ([`single-power-feed`](single-power-feed.md)).
 What an operation met -- an archive, a key's days, a test -- carries none;
 a vulnerability's own rating is mapped onto the same four words by one
 table ([the scan](../build/scan.md)), and weighed by the software-advisory
@@ -237,6 +247,8 @@ Each held entry's own impact:
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | low |
 | [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | high |
 | [`application-without-tests`](application-without-tests.md) | medium |
+| [`single-power-feed`](single-power-feed.md) | medium |
+| [`single-switch`](single-switch.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
 | [`contact-named-like-a-person`](contact-named-like-a-person.md) | low |
 | [`dataset-uncompressed`](dataset-uncompressed.md) | low |
@@ -507,6 +519,8 @@ space of the identifiers here.
 | [`metrics-series-limit-raised`](metrics-series-limit-raised.md) | reliability | A workload may keep more series than the standard | held until acknowledged | workload |
 | [`unlock-key-without-escrow`](unlock-key-without-escrow.md) | reliability | The machine's unlock key is escrowed nowhere: its TPM alone holds it | held until acknowledged | -- |
 | [`application-without-tests`](application-without-tests.md) | reliability | An application of the project's own has no test of its behaviour | held until acknowledged | service |
+| [`single-power-feed`](single-power-feed.md) | reliability | Machines others depend on draw from one power feed | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
+| [`single-switch`](single-switch.md) | reliability | Machines others depend on reach their networks through one switch | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |
 | [`schema-mismatch`](schema-mismatch.md) | configuration sense | A file does not fit the configuration's schema | refused | -- |
 | [`value-refused`](value-refused.md) | configuration sense | A value is refused on its own terms | refused | -- |

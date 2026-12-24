@@ -229,6 +229,8 @@ fn assemble_one(
         emergency_contacts: project.emergency_contacts.clone(),
         administration: super::administration::of(project),
         scale: scale(project),
+        // Derived once every machine is assembled (`single_points::derived`).
+        single_points: Vec::new(),
         pair,
         ssh_hosts,
         management,
@@ -1354,6 +1356,8 @@ pub(super) fn assemble_without<'p>(
         // (CD-F6 (a)): only where every machine is read or set apart.
         controls::one_holder_each(project_path, &assembled)?;
     }
+    // Last, as what a machine is depended on for is all of the above.
+    crate::single_points::derived(project, project_path, &mut assembled, apart.is_empty());
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
         crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;

@@ -67,11 +67,26 @@ allowances:
 # file acknowledges. The gateways the TPM opens would have their unlock key
 # escrowed to the project's recovery key, which `atomos init` makes with the
 # first administrator -- an example has none, and a project made from it
-# makes its own.
+# makes its own. Each site's gateway, which every machine there depends on,
+# draws from the site's one power feed as far as the example knows: how
+# many feeds a building has and how many supplies a machine draws through
+# are facts of the real one (`power_feeds`, `power_supplies`).
 acknowledge:
   - warning: unlock-key-without-escrow
     digest: 858706fb4cf253f1e50e10af3e0baac002eb63bef8273648f57b7a3124053c54
     because: "remove when copying: `atomos init` makes your project's recovery key"
+  - warning: single-power-feed
+    subject: site berlin
+    digest: 9d52213b145b0aa1b121101a7360f60f8ffa0b231c4a3aec4e6a8115f479d155
+    because: "remove when copying: state the site's `power_feeds` and each machine's `power_supplies`"
+  - warning: single-power-feed
+    subject: site vienna
+    digest: c8ed59115a1ec286c075d804a9317deb3180052b3c61d67ad0da23b1836a6b66
+    because: "remove when copying: state the site's `power_feeds` and each machine's `power_supplies`"
+  - warning: single-power-feed
+    subject: site zurich
+    digest: 195403acbe5902be81a781a12febd6edf944a2baef89eeb32c9d755e2a8629ee
+    because: "remove when copying: state the site's `power_feeds` and each machine's `power_supplies`"
 
 proprietary: true  # microcode, non-free firmware, patent-pool codecs; false: proprietary-left-out
 retention:

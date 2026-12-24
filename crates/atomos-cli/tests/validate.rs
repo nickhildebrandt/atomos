@@ -41,6 +41,10 @@ mod storage;
 // its own.
 #[path = "validate/told.rs"]
 mod told;
+// One machine's answer to a finding of its place, which every machine of
+// the place raises alike, a seam of its own.
+#[path = "validate/answers.rs"]
+mod answers;
 // A home's project with and without a reason for its plane, held to their
 // golden copies.
 #[path = "validate/plane.rs"]
@@ -2461,8 +2465,8 @@ fn a_finding_of_the_project_s_lines_is_said_once_however_many_machines_raise_it(
         "{said}"
     );
     // Its receiver acknowledged (the digest of its facts, its one
-    // `administrators: pushed versions`), the project's finding is all
-    // that holds it, and said once still.
+    // `administrators: pushed versions`), the project's findings are what
+    // hold it, and its owner is said once still.
     let files = std::fs::read_to_string(at.join("files.atomos.yaml")).expect("written");
     std::fs::write(
         at.join("files.atomos.yaml"),
@@ -2938,6 +2942,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "every_machine_of_a_project_held_by_its_findings_is_said_in_one_run",
         body: every_machine_of_a_project_held_by_its_findings_is_said_in_one_run,
+    },
+    Test {
+        name: "one_machine_s_answer_to_a_place_s_finding_is_no_other_s",
+        body: answers::one_machine_s_answer_to_a_place_s_finding_is_no_other_s,
     },
     Test {
         name: "a_machine_held_is_said_although_a_later_one_is_refused_otherwise",

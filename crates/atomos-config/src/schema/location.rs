@@ -13,6 +13,7 @@
 //!     position: { latitude: 52.5200, longitude: 13.4050, radius: 100m }
 //!     rooms:
 //!       - name: ground-floor
+//!         power_feeds: 2
 //! ```
 //!
 //! **`location.lookup`** is a choice, written where a machine of the
@@ -47,6 +48,13 @@
 //! of its own where one is written, the project's data as its site's is. A
 //! device's own position never leaves it: no machine reports one, and
 //! nothing central collects one (the owner, 2026-12-20).
+//!
+//! **A place's `power_feeds`** -- a room's, or a site's for its machines
+//! that name no room -- is a fact of the building ([`POWER_FEEDS`]), and a
+//! machine's `power_supplies`, on its entry, a fact of the machine
+//! ([`POWER_SUPPLIES`]): the two the risk analysis weighs a single feed by,
+//! a single point of failure of every machine on it
+//! ([`crate::single_points`], Q-613).
 
 use std::fmt;
 
@@ -279,13 +287,99 @@ pub struct Room {
     /// Where it is, where the project writes it.
     #[serde(default)]
     pub position: Option<Spanned<Position>>,
+    /// How many independent power feeds supply its machines: a fact of the
+    /// building atomos cannot know ([`POWER_FEEDS`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
+}
+
+/// What a place's `power_feeds` states (Q-613, roadmap M4.95): how many
+/// independent power feeds supply the machines there -- a room's, or a
+/// site's for its machines that name no room -- as a data centre's A and B
+/// feeds do; a machine draws from as many of them as it has supplies
+/// ([`POWER_SUPPLIES`]). A fact of the building, which atomos cannot know
+/// (rules.md, the classes): absent, one is assumed, the assumption that
+/// makes the risk analysis stricter (D5), and a single feed that machines
+/// others depend on share is a finding of the analysis
+/// ([`crate::warnings::SINGLE_POWER_FEED`]).
+pub const POWER_FEEDS: &str = "how many independent power feeds supply the machines there";
+
+/// What a machine's `power_supplies` states, on its entry in the project's
+/// file (Q-613; decision 0282, one home per key): how many power supplies
+/// of its own the machine draws through, each on another of its place's
+/// feeds -- a fact of the machine, which atomos cannot know. Absent, one is
+/// assumed (D5): a machine of one supply, or of two on one feed, draws from
+/// one feed ([`crate::warnings::SINGLE_POWER_FEED`]).
+pub const POWER_SUPPLIES: &str = "how many power supplies of its own the machine draws through";
+
+/// Check a place's `power_feeds`, written in `field`: one feed at least,
+/// as a place no power reaches runs nothing.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a count of none.
+pub fn validate_power_feeds(path: &str, field: &str, feeds: &Spanned<u8>) -> Result<(), Error> {
+    at_least_one(
+        path,
+        field,
+        feeds,
+        ("no power feed at all", POWER_FEEDS),
+        "count the feeds that reach the place -- a data centre's A and B feeds are two -- or \
+         take `power_feeds` out: one is then assumed",
+    )
+}
+
+/// Check a machine's `power_supplies`: one supply at least, as a machine
+/// with none runs nothing.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at a count of none.
+pub fn validate_power_supplies(path: &str, supplies: &Spanned<u8>) -> Result<(), Error> {
+    at_least_one(
+        path,
+        "machines.power_supplies",
+        supplies,
+        ("no power supply at all", POWER_SUPPLIES),
+        "count the machine's power supplies -- a server with a supply on each of a room's A and \
+         B feeds has two -- or take `power_supplies` out: one is then assumed",
+    )
+}
+
+/// Check a count of what power reaches by, written in `field`: one at
+/// least -- a place's feeds and a machine's supplies alike, as nothing runs
+/// on none.
+fn at_least_one(
+    path: &str,
+    field: &str,
+    count: &Spanned<u8>,
+    (problem, states): (&str, &str),
+    remedy: &str,
+) -> Result<(), Error> {
+    if count.value > 0 {
+        return Ok(());
+    }
+    Err(crate::error::Invalid {
+        path: path.to_owned(),
+        location: at(count),
+        field: field.to_owned(),
+        problem: problem.to_owned(),
+        expected: format!("{states}: one at least, two where each machine draws from two feeds"),
+        found: "0".to_owned(),
+        remedy: remedy.to_owned(),
+    }
+    .at())
 }
 
 impl Described for Room {
     const BLOCK: &'static Block = {
-        let (name, position) = match None::<&Self> {
-            Some(Self { name, position }) => (Some(name), Some(position)),
-            None => (None, None),
+        let (name, position, power_feeds) = match None::<&Self> {
+            Some(Self {
+                name,
+                position,
+                power_feeds,
+            }) => (Some(name), Some(position), Some(power_feeds)),
+            None => (None, None, None),
         };
         &Block {
             name: "Room",
@@ -309,6 +403,19 @@ impl Described for Room {
                             2026-12-22)",
                     ),
                     "Where it is, where the project writes it.",
+                ),
+                Field::of(
+                    power_feeds,
+                    "power_feeds",
+                    Kind::Fact,
+                    Absence::Assumed(
+                        "one (D5): how many independent power feeds supply the room's machines \
+                            is a fact of the building atomos cannot know, and where machines \
+                            others depend on draw from one the risk analysis raises \
+                            `single-power-feed` in proportion (Q-613); refused at none",
+                    ),
+                    "How many independent power feeds supply its machines: a fact of the \
+                        building atomos cannot know (Q-613).",
                 ),
             ],
         }
@@ -451,6 +558,9 @@ pub fn validate_rooms(path: &str, rooms: &[Room]) -> Result<(), Error> {
         )?;
         if let Some(position) = &room.position {
             validate_position(path, "sites.rooms.position", position)?;
+        }
+        if let Some(feeds) = &room.power_feeds {
+            validate_power_feeds(path, "sites.rooms.power_feeds", feeds)?;
         }
     }
     Ok(())

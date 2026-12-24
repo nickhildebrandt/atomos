@@ -359,10 +359,14 @@ sites:
     rooms:
       - name: server-room
         position: { latitude: 52.5201, longitude: 13.4049, radius: 10m }
+        power_feeds: 2  # the room's A and B feeds
       - name: office
 location:
   lookup: beacondb  # free, no key; google with the project's key
 machines:
+  - name: files
+    room: server-room
+    power_supplies: 2  # one supply on each of the room's feeds
   - name: desk
     room: office
 ```
@@ -371,9 +375,25 @@ A site's `position` and its rooms' are the project's own data: where the
 project meant its machines to stand, for managing them -- the fleet, the
 risk analysis, physical security. `radius` is how far the true place may be
 from the point, a distance: `10m` for a room, a few hundred metres for a
-campus. A room is a part of a site and a failure domain, and a machine names the room it
-stands in. None of it reaches a machine: it says where a machine should be,
+campus. None of it reaches a machine: it says where a machine should be,
 not where it is.
+
+A room is a part of a site and a failure domain, and a machine names the
+room it stands in: what its machines share is said of it. Its `power_feeds`
+-- a site's, for its machines that name no room -- is how many independent
+power feeds supply them; a machine's entry says its own `power_supplies`,
+how many supplies of its own it draws through, each on another feed -- one
+key in one home each (decision 0282) -- and a bond's `switches` how many
+independent switches its sockets reach: facts of the building, the machine
+and the wiring, one assumed where none is written (D5), and a network on a
+socket that is no bond reaches one switch. A machine of one supply, or of
+two on a place of one feed, draws from one feed. A network whose socket is
+bound at installation reaches switches nobody can know before, and is
+judged by no build. Where machines others depend on share one feed, or
+reach their networks through one switch, the risk analysis raises one
+finding for the place, naming each of them -- `single-power-feed`,
+`single-switch` -- where the project's scale makes it severe (Q-613, Q-617;
+[the findings](../warnings/README.md)).
 
 A desktop's applications ask where the machine is -- a map, the weather, a
 clock's sunrise -- through the portal, as a person grants each of them, and

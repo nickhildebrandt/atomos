@@ -444,3 +444,75 @@ fn a_room_in_a_project_of_no_site_is_refused() {
     assert_eq!(invalid.field, "machines.room");
     assert_eq!(invalid.found, "\"attic\"; its site has no rooms");
 }
+
+/// Verifies: REQ-RISK-5. Technique: boundary. Oracle: specification.
+/// A place's `power_feeds` at none and one, for a site and for a room, and a machine's
+/// `power_supplies` at none and two: the classes' fact rule (rules.md: a fact states the
+/// world, and a place no feed reaches or a machine of no supply runs nothing) and Q-613.
+#[test]
+fn a_place_of_no_power_feed_is_refused_and_one_is_taken() {
+    for (more, field, line) in [
+        ("    power_feeds: 0\n", "sites.power_feeds", 5),
+        (
+            "    rooms:\n      - name: rack\n        power_feeds: 0\n",
+            "sites.rooms.power_feeds",
+            7,
+        ),
+    ] {
+        let (found, at, problem) = refusal_of_gw(&site(more), "");
+        assert_eq!((found.as_str(), at), (field, line), "{more}");
+        assert_eq!(problem, "no power feed at all");
+    }
+    // The project of the machine `gw`, at a site of `more`, its entry
+    // after its `instances` writing `entry`.
+    let read = |more: &str, entry: &str| {
+        project::read(
+            project::FILE,
+            &format!(
+                "{}name: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nmachines:\n  \
+                 - name: gw\n    instances: one\n{entry}organisation: Example Studio\ntitle: The \
+                 studio's machines\nlanguage: en\n",
+                site(more)
+            ),
+        )
+    };
+    // A machine's own supplies, on its entry: refused at none as a place's
+    // feeds are.
+    match read("", "    power_supplies: 0\n") {
+        Err(Error::Invalid(invalid)) => assert_eq!(
+            (
+                invalid.field.as_str(),
+                invalid.location.line,
+                invalid.problem.as_str()
+            ),
+            ("machines.power_supplies", 12, "no power supply at all")
+        ),
+        Err(other) => panic!("refused otherwise: {}", atomos_error::said(&other)),
+        Ok(_) => panic!("a machine of no supply taken"),
+    }
+    let two = read("", "    power_supplies: 2\n").unwrap_or_else(|error| {
+        panic!("a machine of two supplies: {}", atomos_error::said(&error))
+    });
+    assert_eq!(
+        two.machines[0]
+            .power_supplies
+            .as_ref()
+            .map(|supplies| supplies.value),
+        Some(2)
+    );
+    let fed = read(
+        "    power_feeds: 1\n    rooms:\n      - name: rack\n        power_feeds: 2\n",
+        "",
+    )
+    .unwrap_or_else(|error| panic!("a feed and two: {}", atomos_error::said(&error)));
+    assert_eq!(
+        (
+            fed.sites[0].power_feeds.as_ref().map(|feeds| feeds.value),
+            fed.sites[0].rooms[0]
+                .power_feeds
+                .as_ref()
+                .map(|feeds| feeds.value)
+        ),
+        (Some(1), Some(2))
+    );
+}

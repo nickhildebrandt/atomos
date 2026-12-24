@@ -688,6 +688,15 @@
           "x-atomos-kind": "fact",
           "x-atomos-absent": "none: the machine is in no particular room of its site, its failure domain the site's; refused where its site has no room of the name (decision 0201)"
         },
+        "power_supplies": {
+          "description": "How many power supplies of its own this machine draws through, each on another of its place's feeds: a fact of the machine atomos cannot know (Q-613), read together with its place's `power_feeds`.",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "one (D5): how many power supplies of its own the machine draws through, each on another of its place's feeds, is a fact of the machine atomos cannot know; read together with its place's `power_feeds`, one supply or two on one feed is one feed, and where others depend on the machine the risk analysis raises `single-power-feed` in proportion (Q-613, decision 0282); refused at none"
+        },
         "instances": {
           "description": "One, many or a pair -- no default (round 15, 1.5).",
           "type": "string",
@@ -1849,6 +1858,15 @@
           ],
           "x-atomos-kind": "feature",
           "x-atomos-absent": "none: the project keeps no position of the room; an application's position never comes from it either way (decision 0201, amended 2026-12-22)"
+        },
+        "power_feeds": {
+          "description": "How many independent power feeds supply its machines: a fact of the building atomos cannot know (Q-613).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "one (D5): how many independent power feeds supply the room's machines is a fact of the building atomos cannot know, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion (Q-613); refused at none"
         }
       },
       "required": [
@@ -1993,6 +2011,15 @@
           },
           "x-atomos-kind": "list",
           "x-atomos-absent": "none: no part of the site is told apart, and its machines' entries name no room"
+        },
+        "power_feeds": {
+          "description": "How many independent power feeds supply its machines that name no room: a fact of the building atomos cannot know (Q-613).",
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "x-atomos-value": "count",
+          "x-atomos-kind": "fact",
+          "x-atomos-absent": "one (D5): how many independent power feeds supply the site's machines that name no room is a fact of the building atomos cannot know, and where machines others depend on draw from one the risk analysis raises `single-power-feed` in proportion (Q-613); refused at none"
         },
         "people": {
           "description": "How many people work from it: its headcount, a fact only the project knows, required (the owner's decision of 2026-12-20, amending decision 0084) -- the input of the continuity model's derivations. Read through `crate::choices`, which refuses a site without it.",

@@ -525,6 +525,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `country` | site | The regulatory domain its radios obey: a fact of the place | |
 | `position` | site | Where the place is | |
 | `rooms` | site | Its failure domains | |
+| `power_feeds` | site | How many independent power feeds reach its machines that name no room: a fact of the place (Q-613) | |
 | `people` | site | Its headcount | |
 | `hours` | site | When its people work, a weekly time: the hours a workload's recovery time is judged in (roadmap M5.23) | |
 | `cluster` | site | One cluster per site at most (Q-361) | |
@@ -532,6 +533,7 @@ M3.54's to make required, as the image file's is; M3.177 renames
 | `file` | entry | Its image file, where it is not named after it | |
 | `site` | entry | Where it stands | |
 | `room` | entry | The room of its site it stands in | |
+| `power_supplies` | entry | How many power supplies of its own the machine draws through: a fact of the machine, read with its place's `power_feeds` (Q-613) | |
 | `instances` | entry | One, many or a pair | |
 | `description` | image | Of the file it is in: the machine's name for a person | of its file |
 | `variables` | image | Of the file it is in: known in it alone (T4) | of its file |
