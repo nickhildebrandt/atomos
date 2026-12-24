@@ -7,21 +7,23 @@
 //! artefact of its list of sums as a subject.
 //!
 //! A builder's statement is not one of its artefacts: when it ran, on which
-//! machine and in which surroundings differ between the two builders by
-//! design, so it is no line of the list compared. The signer checks it
-//! instead (decision 0115, §2): each statement names the commit to be
-//! released, both name the same version and lock list, they name two
-//! builders and not one twice, one is the release VM's package of the
-//! programs a stage-3 run tested and names that run, the other a rebuild
-//! that names none, and each names as its subjects exactly the artefacts
-//! the agreed list names, with their sums.
+//! machine and in which surroundings are no line of its list. The signer
+//! checks it instead (decision 0115, §2, as amended on 2026-12-24): a
+//! release is built once, and its one statement names the commit to be
+//! released, is the release VM's package of the programs a stage-3 run
+//! tested and names that run, and names as its subjects exactly the
+//! artefacts of its list, with their sums ([`released`]). Two builds of one
+//! commit compared, as `release compare` does, each attest the list both
+//! wrote and name the same version and lock list ([`attested`]).
+
+use std::fmt;
 
 use serde::{Deserialize, Serialize};
 
 use crate::machine;
 use crate::release::build::Environment;
-use crate::release::compare::{Agreed, Side};
-use crate::release::sums::{Digest, Entry, valid_name};
+use crate::release::compare::Agreed;
+use crate::release::sums::{Digest, Entry, Sums, valid_name};
 
 /// The statement's type: in-toto's statement, v1.
 pub const STATEMENT: &str = "https://in-toto.io/Statement/v1";
@@ -38,6 +40,28 @@ pub const BUILDER: &str = "urn:atomos:builder:";
 
 /// The name of the lock list among the resolved dependencies.
 pub const LOCK: &str = "Cargo.lock";
+
+/// Whose list or statement a refusal is about: the release's one build,
+/// which the signer takes, or one of two builds compared.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Side {
+    /// The one build a release is signed as.
+    Release,
+    /// The build named first of two compared.
+    First,
+    /// The build named second of two compared.
+    Second,
+}
+
+impl fmt::Display for Side {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(match self {
+            Self::Release => "the release build",
+            Self::First => "the first build",
+            Self::Second => "the second build",
+        })
+    }
+}
 
 /// An in-toto statement of SLSA provenance, as a builder writes it.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -296,6 +320,12 @@ impl Statement {
         &self.predicate.build_definition.external_parameters.commit
     }
 
+    /// The release's version it names.
+    #[must_use]
+    pub fn version(&self) -> &str {
+        &self.predicate.build_definition.external_parameters.version
+    }
+
     /// The lock list's SHA-256 it names.
     #[must_use]
     pub fn lock(&self) -> Option<&str> {
@@ -340,7 +370,7 @@ impl Statement {
     }
 }
 
-/// Why a builder's statement does not attest the agreed list.
+/// Why a build's statement does not attest its list.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Unattested {
     /// It is not a statement of this form.
@@ -361,10 +391,8 @@ pub enum Unattested {
         /// The commit to be released.
         commit: String,
     },
-    /// Its subjects are not the agreed list's artefacts.
-    #[error(
-        "{side}'s statement is not about exactly the artefacts of the list compared, with their sums"
-    )]
+    /// Its subjects are not its list's artefacts.
+    #[error("{side}'s statement is not about exactly the artefacts of its list, with their sums")]
     Subjects {
         /// Whose.
         side: Side,
@@ -381,69 +409,144 @@ pub enum Unattested {
         /// Which.
         what: &'static str,
     },
-    /// The two name one builder: no independent rebuild.
+    /// The release's statement is not of the reference surroundings.
     #[error(
-        "both statements name the builder {builder:?}: a build compared with itself is no independent rebuild"
+        "{side}'s statement says it was built in the {said:?} surroundings: a release is the package of the programs stage 3 tested, in the reference surroundings (decision 0115)"
     )]
-    OneBuilder {
-        /// The builder.
-        builder: String,
+    Surroundings {
+        /// Whose.
+        side: Side,
+        /// What it says.
+        said: String,
     },
-    /// The two are not one package of tested programs and one rebuild.
-    #[error(
-        "the statements say they were built in the {first:?} and the {second:?} surroundings: a release is one package of the programs stage 3 tested, in the reference surroundings, and one rebuild in the changed surroundings that names no stage-3 run (decision 0115, Q-328)"
-    )]
-    Roles {
-        /// What the first says.
-        first: String,
-        /// What the second says.
-        second: String,
-    },
-    /// The release VM's statement names no stage-3 run as a run is named.
+    /// The release's statement names no stage-3 run as a run is named.
     #[error("{side}'s statement names no stage-3 run that tested what it packaged")]
     Untested {
         /// Whose.
         side: Side,
     },
+    /// It names another version or lock list than its commit makes.
+    #[error("{side}'s statement names {what} {said:?}, where the commit makes {made:?}")]
+    Source {
+        /// Whose.
+        side: Side,
+        /// Which: the version, or the lock list's SHA-256.
+        what: &'static str,
+        /// What it names.
+        said: String,
+        /// What the commit makes.
+        made: String,
+    },
 }
 
-/// The release VM's statement and the rebuild's, in that order, where the
-/// two are one of each: built in the reference surroundings and naming the
-/// stage-3 run that tested it, and rebuilt in the changed surroundings,
-/// naming none.
+/// What a commit makes a release's version and lock list, as read from the
+/// repository: the workspace's version at the commit, a nightly of the
+/// commit's day (UTC), and the SHA-256 of its `Cargo.lock`
+/// ([`crate::release::build::source_of`]). The build states them, and the
+/// signing lane holds the release's statement to them
+/// ([`Release::sourced`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Source {
+    /// The release's version.
+    pub version: String,
+    /// The lock list's SHA-256.
+    pub lock: Digest,
+}
+
+/// One build's list and its statement, checked against each other and
+/// against the commit to be released: the one thing the release key signs.
+/// Its one constructor is [`released`], so that a list that was not so
+/// checked cannot be handed to the key.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// The list, as the build wrote it.
+    sums: Sums,
+    /// What the build says it built.
+    statement: Statement,
+}
+
+impl Release {
+    /// The bytes of the build's list.
+    #[must_use]
+    pub fn bytes(&self) -> Vec<u8> {
+        self.sums.bytes()
+    }
+
+    /// The artefacts the list names, each with its SHA-256.
+    #[must_use]
+    pub fn entries(&self) -> &[Entry] {
+        self.sums.entries()
+    }
+
+    /// The build's statement.
+    #[must_use]
+    pub fn statement(&self) -> &Statement {
+        &self.statement
+    }
+
+    /// The release held to what its commit makes: the version and the lock
+    /// list its statement names are the ones `source` read from the
+    /// repository. The signer, which reads no repository, holds the build
+    /// to the commit the lane names; the lane, which reads it, holds the
+    /// build to that commit's version and lock list as well.
+    ///
+    /// # Errors
+    ///
+    /// The first of the two that is not the commit's.
+    pub fn sourced(&self, source: &Source) -> Result<(), Unattested> {
+        let lock = source.lock.as_str();
+        for (what, said, made) in [
+            (
+                "the version",
+                self.statement.version(),
+                source.version.as_str(),
+            ),
+            (
+                "the lock list's SHA-256",
+                self.statement.lock().unwrap_or_default(),
+                lock,
+            ),
+        ] {
+            if said != made {
+                return Err(Unattested::Source {
+                    side: Side::Release,
+                    what,
+                    said: said.to_owned(),
+                    made: made.to_owned(),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The release build's list `sums` and its `statement` checked against the
+/// commit to be released (decision 0115, §2, as amended on 2026-12-24): a
+/// statement of this form, of that commit, of the reference surroundings,
+/// naming the stage-3 run that tested what it packaged, and about exactly
+/// the artefacts of the list.
 ///
 /// # Errors
 ///
-/// Where they are not.
-pub fn roles<'a>(
-    first: &'a Statement,
-    second: &'a Statement,
-) -> Result<(&'a Statement, &'a Statement), Unattested> {
-    let (reference, changed) = (Environment::Reference.word(), Environment::Changed.word());
-    let (tested, rebuilt, side) = match (first.environment(), second.environment()) {
-        (one, other) if one == reference && other == changed => (first, second, Side::First),
-        (one, other) if one == changed && other == reference => (second, first, Side::Second),
-        (one, other) => {
-            return Err(Unattested::Roles {
-                first: one.to_owned(),
-                second: other.to_owned(),
-            });
-        }
-    };
-    if !tested.tested_by().is_some_and(valid_name) {
-        return Err(Unattested::Untested { side });
-    }
-    if rebuilt.tested_by().is_some() {
-        return Err(Unattested::Roles {
-            first: first.environment().to_owned(),
-            second: second.environment().to_owned(),
+/// The first thing that does not hold.
+pub fn released(sums: Sums, statement: Statement, commit: &str) -> Result<Release, Unattested> {
+    let side = Side::Release;
+    held(side, &statement, commit, sums.entries())?;
+    if statement.environment() != Environment::Reference.word() {
+        return Err(Unattested::Surroundings {
+            side,
+            said: statement.environment().to_owned(),
         });
     }
-    Ok((tested, rebuilt))
+    if !statement.tested_by().is_some_and(valid_name) {
+        return Err(Unattested::Untested { side });
+    }
+    Ok(Release { sums, statement })
 }
 
-/// The two builders' statements checked against the commit to be released
-/// and the list both wrote (decision 0115, §2).
+/// Two builds' statements checked against the commit they built and the
+/// list both wrote, as `release compare` checks them: each attests the
+/// list, and both name the same version and lock list.
 ///
 /// # Errors
 ///
@@ -455,7 +558,7 @@ pub fn attested(
     agreed: &Agreed,
 ) -> Result<(), Unattested> {
     for (side, statement) in [(Side::First, first), (Side::Second, second)] {
-        held(side, statement, commit, agreed)?;
+        held(side, statement, commit, agreed.entries())?;
     }
     if first.predicate.build_definition.external_parameters.version
         != second
@@ -473,20 +576,15 @@ pub fn attested(
             what: "the lock list",
         });
     }
-    if first.builder() == second.builder() {
-        return Err(Unattested::OneBuilder {
-            builder: first.builder().to_owned(),
-        });
-    }
-    roles(first, second).map(|_| ())
+    Ok(())
 }
 
-/// One statement checked.
+/// One statement checked against `commit` and the artefacts `listed`.
 fn held(
     side: Side,
     statement: &Statement,
     commit: &str,
-    agreed: &Agreed,
+    listed: &[Entry],
 ) -> Result<(), Unattested> {
     let definition = &statement.predicate.build_definition;
     if statement.kind != STATEMENT
@@ -514,8 +612,7 @@ fn held(
         .iter()
         .map(|subject| (subject.name.as_str(), subject.digest.sha256.as_str()))
         .collect();
-    let listed: Vec<(&str, &str)> = agreed
-        .entries()
+    let listed: Vec<(&str, &str)> = listed
         .iter()
         .map(|entry| (entry.name.as_str(), entry.digest.as_str()))
         .collect();
@@ -562,13 +659,14 @@ mod tests {
     use proptest::prelude::prop_assert_eq;
     use proptest::proptest;
 
-    use super::{BUILDER, Made, Statement, Unattested, attested, rfc3339};
-    use crate::release::compare::{Side, compare};
-    use crate::release::sums::{Digest, Entry};
+    use super::{BUILDER, Made, Side, Source, Statement, Unattested, attested, released, rfc3339};
+    use crate::release::compare::compare;
+    use crate::release::sums::{Digest, Entry, Sums};
 
     const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
     const A: &str = "1111111111111111111111111111111111111111111111111111111111111111";
     const L: &str = "3333333333333333333333333333333333333333333333333333333333333333";
+    const RUN: &str = "stage3-run-1";
 
     fn entries() -> Vec<Entry> {
         vec![Entry {
@@ -577,32 +675,41 @@ mod tests {
         }]
     }
 
+    /// A build on `host`: the release VM's package of tested programs in
+    /// the reference surroundings, naming its run; any other a rebuild in
+    /// the changed ones, naming none, as `release build` makes them.
     fn made(host: &str) -> Made {
+        let release = host == "atomos-build4";
         Made {
             commit: COMMIT.to_owned(),
             version: "0.1.0-nightly.20261222".to_owned(),
             epoch: 1_766_400_000,
             lock: Digest::of_text(L).expect("a digest"),
             toolchain: vec!["rustc 1.99.0".to_owned()],
-            // The release VM builds in the reference surroundings, the
-            // rebuild in the changed ones, as the scheduled jobs do.
-            environment: if host == "atomos-build4" {
-                "reference"
-            } else {
-                "changed"
-            }
-            .to_owned(),
+            environment: if release { "reference" } else { "changed" }.to_owned(),
             surroundings: vec!["CARGO_BUILD_JOBS=4".to_owned()],
-            tested_by: (host == "atomos-build4").then(|| "stage3-run-1".to_owned()),
+            tested_by: release.then(|| RUN.to_owned()),
             host: host.to_owned(),
             invocation: "build".to_owned(),
             times: (0, 86_399),
         }
     }
 
+    fn listed() -> Vec<u8> {
+        format!("{A}  {}\n", entries()[0].name).into_bytes()
+    }
+
     fn agreed() -> crate::release::compare::Agreed {
-        let bytes = format!("{A}  {}\n", entries()[0].name).into_bytes();
-        compare(&bytes, &bytes).expect("agreed")
+        compare(&listed(), &listed()).expect("agreed")
+    }
+
+    fn sums() -> Sums {
+        Sums::read(&listed()).expect("a list")
+    }
+
+    /// What a builder chose, of `statement`, to change.
+    fn internal(statement: &mut Statement) -> &mut super::Internal {
+        &mut statement.predicate.build_definition.internal_parameters
     }
 
     #[test]
@@ -625,12 +732,129 @@ mod tests {
     }
 
     #[test]
-    fn two_statements_of_two_builders_of_the_commit_attest_the_agreed_list() {
-        let (first, second) = (
+    fn the_release_is_its_one_build_s_list_and_statement_checked() {
+        // Specification (decision 0115 as amended 2026-12-24): one build,
+        // the release VM's package of the programs a stage-3 run tested,
+        // is what is signed; the release holds its list and statement.
+        let statement = Statement::of(&made("atomos-build4"), &entries());
+        let release = released(sums(), statement.clone(), COMMIT).expect("released");
+        assert_eq!(release.bytes(), listed());
+        assert_eq!(release.entries(), entries().as_slice());
+        assert_eq!(release.statement(), &statement);
+    }
+
+    #[test]
+    fn a_release_is_held_to_the_version_and_lock_list_its_commit_makes() {
+        // Partition: both as the commit makes them; the version another
+        // (the next day's nightly); the lock list another. Oracle: the
+        // commit's own, `made`'s; each refusal names what it found and
+        // what the commit makes.
+        let release = released(
+            sums(),
             Statement::of(&made("atomos-build4"), &entries()),
-            Statement::of(&made("router"), &entries()),
+            COMMIT,
+        )
+        .expect("released");
+        let source = |version: &str, lock: &str| Source {
+            version: version.to_owned(),
+            lock: Digest::of_text(lock).expect("a digest"),
+        };
+        assert_eq!(
+            release.sourced(&source("0.1.0-nightly.20261222", L)),
+            Ok(())
         );
-        assert_eq!(attested(&first, &second, COMMIT, &agreed()), Ok(()));
+        let next = release.sourced(&source("0.1.0-nightly.20261223", L));
+        assert_eq!(
+            next,
+            Err(Unattested::Source {
+                side: Side::Release,
+                what: "the version",
+                said: "0.1.0-nightly.20261222".to_owned(),
+                made: "0.1.0-nightly.20261223".to_owned(),
+            })
+        );
+        assert_eq!(
+            atomos_error::said(&next.expect_err("refused")),
+            "the release build's statement names the version \"0.1.0-nightly.20261222\", where the commit makes \"0.1.0-nightly.20261223\""
+        );
+        assert_eq!(
+            release.sourced(&source("0.1.0-nightly.20261222", A)),
+            Err(Unattested::Source {
+                side: Side::Release,
+                what: "the lock list's SHA-256",
+                said: L.to_owned(),
+                made: A.to_owned(),
+            })
+        );
+    }
+
+    #[test]
+    fn a_release_build_that_is_not_the_tested_package_of_the_commit_is_refused() {
+        // Partition of what the one build's statement must say, one broken
+        // at a time: the surroundings, the run, the commit, the subjects.
+        let tested = || Statement::of(&made("atomos-build4"), &entries());
+        let check = |statement: Statement| released(sums(), statement, COMMIT);
+        let side = Side::Release;
+        let mut changed = tested();
+        internal(&mut changed).environment = "changed".to_owned();
+        assert_eq!(
+            check(changed),
+            Err(Unattested::Surroundings {
+                side,
+                said: "changed".to_owned()
+            })
+        );
+        let mut untested = tested();
+        internal(&mut untested).tested_by = None;
+        assert_eq!(check(untested.clone()), Err(Unattested::Untested { side }));
+        internal(&mut untested).tested_by = Some("a run".to_owned());
+        assert_eq!(check(untested), Err(Unattested::Untested { side }));
+        let other = "fedcba9876543210fedcba9876543210fedcba98";
+        assert_eq!(
+            released(sums(), tested(), other),
+            Err(Unattested::Commit {
+                side,
+                said: COMMIT.to_owned(),
+                commit: other.to_owned()
+            })
+        );
+        let mut subjects = tested();
+        subjects.subject[0].digest.sha256 = L.to_owned();
+        assert_eq!(check(subjects), Err(Unattested::Subjects { side }));
+        // A rebuild is no release: its surroundings are the changed ones.
+        assert_eq!(
+            check(Statement::of(&made("router"), &entries())),
+            Err(Unattested::Surroundings {
+                side,
+                said: "changed".to_owned()
+            })
+        );
+        assert_eq!(
+            atomos_error::said(&Unattested::Surroundings {
+                side,
+                said: "changed".to_owned()
+            }),
+            "the release build's statement says it was built in the \"changed\" surroundings: a release is the package of the programs stage 3 tested, in the reference surroundings (decision 0115)"
+        );
+        assert_eq!(
+            atomos_error::said(&Unattested::Untested { side }),
+            "the release build's statement names no stage-3 run that tested what it packaged"
+        );
+    }
+
+    #[test]
+    fn two_builds_of_the_commit_attest_the_list_both_wrote_wherever_they_ran() {
+        // Equivalence classes of two builds compared: a package and a
+        // rebuild on two machines, and a rebuild on the release's own
+        // machine -- the test of repeatability that stays (D-20261224-0010)
+        // -- in either order.
+        let tested = Statement::of(&made("atomos-build4"), &entries());
+        let rebuilt = Statement::of(&made("router"), &entries());
+        let mut here = Statement::of(&made("router"), &entries());
+        here.predicate.run_details.builder.id = format!("{BUILDER}atomos-build4");
+        for (first, second) in [(&tested, &rebuilt), (&rebuilt, &tested), (&tested, &here)] {
+            assert_eq!(attested(first, second, COMMIT, &agreed()), Ok(()));
+        }
     }
 
     #[test]
@@ -663,7 +887,7 @@ mod tests {
 
     #[test]
     fn what_a_statement_must_say_is_refused_each_where_it_does_not() {
-        // Partition of the checks of decision 0115's §2, one broken at a time.
+        // Partition of the checks of a statement, one broken at a time.
         let good = || Statement::of(&made("router"), &entries());
         let first = Statement::of(&made("atomos-build4"), &entries());
         let check = |second: &Statement| attested(&first, second, COMMIT, &agreed());
@@ -734,70 +958,9 @@ mod tests {
                 what: "the lock list"
             })
         );
-
-        let itself = Statement::of(&made("atomos-build4"), &entries());
-        assert_eq!(
-            check(&itself),
-            Err(Unattested::OneBuilder {
-                builder: "urn:atomos:builder:atomos-build4".to_owned()
-            })
-        );
         assert_eq!(
             attested(&kind, &first, COMMIT, &agreed()),
             Err(Unattested::Form { side: Side::First })
-        );
-        assert_eq!(
-            atomos_error::said(&Unattested::OneBuilder {
-                builder: "b".to_owned()
-            }),
-            "both statements name the builder \"b\": a build compared with itself is no independent rebuild"
-        );
-    }
-
-    /// What a builder chose, of `statement`, to change.
-    fn internal(statement: &mut Statement) -> &mut super::Internal {
-        &mut statement.predicate.build_definition.internal_parameters
-    }
-
-    #[test]
-    fn statements_that_are_not_one_tested_package_and_one_rebuild_are_refused() {
-        // Decision 0115 §1 and Q-328, a partition of the roles: two in one
-        // surroundings, a package that names no stage-3 run or one that is
-        // no name, a rebuild that names one; either order of the two
-        // accepted. And a statement's own words are written escaped.
-        let rebuilt = || Statement::of(&made("router"), &entries());
-        let tested = || Statement::of(&made("atomos-build4"), &entries());
-        let check =
-            |first: &Statement, second: &Statement| attested(first, second, COMMIT, &agreed());
-        assert_eq!(check(&rebuilt(), &tested()), Ok(()));
-        let mut unchanged = rebuilt();
-        internal(&mut unchanged).environment = "reference".to_owned();
-        assert_eq!(
-            check(&tested(), &unchanged),
-            Err(Unattested::Roles {
-                first: "reference".to_owned(),
-                second: "reference".to_owned()
-            })
-        );
-        let mut untested = tested();
-        internal(&mut untested).tested_by = None;
-        assert_eq!(
-            check(&rebuilt(), &untested),
-            Err(Unattested::Untested { side: Side::Second })
-        );
-        internal(&mut untested).tested_by = Some("a run".to_owned());
-        assert_eq!(
-            check(&untested, &rebuilt()),
-            Err(Unattested::Untested { side: Side::First })
-        );
-        let mut claimed = rebuilt();
-        internal(&mut claimed).tested_by = Some("stage3-run-1".to_owned());
-        assert_eq!(
-            check(&tested(), &claimed),
-            Err(Unattested::Roles {
-                first: "reference".to_owned(),
-                second: "changed".to_owned()
-            })
         );
         assert_eq!(
             atomos_error::said(&Unattested::Commit {
@@ -806,8 +969,12 @@ mod tests {
                 commit: COMMIT.to_owned()
             }),
             format!(
-                "the first builder's statement says it built \"a\\nb\", not the commit to be released, {COMMIT}"
+                "the first build's statement says it built \"a\\nb\", not the commit to be released, {COMMIT}"
             )
+        );
+        assert_eq!(
+            atomos_error::said(&Unattested::Subjects { side: Side::Second }),
+            "the second build's statement is not about exactly the artefacts of its list, with their sums"
         );
     }
 

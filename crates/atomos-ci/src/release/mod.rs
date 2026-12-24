@@ -1,27 +1,27 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `cargo xtask release`: a release is signed only where an independent
-//! rebuild agrees ([decision 0115](../../../../docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md),
-//! roadmap M2.14, M2.8, M2.10).
+//! `cargo xtask release`: a release is built once and signed as that one
+//! build ([decision 0115](../../../../docs/decisions/0115-a-release-is-signed-only-where-an-independent-rebuild-agrees.md)
+//! as amended on 2026-12-24, D-20261224-0010; roadmap M2.14, M2.8, M2.10).
 //!
 //! - `release build [--environment reference|changed] <revision> <builds>`
-//!   -- a builder's half, its artefacts listed and attested ([`build`]):
-//!   the release VM packages the programs stage 3 tested, in stage 3's own
-//!   checkout, compiling nothing; the router's VM rebuilds the revision
-//!   from its commit alone, compiling everything anew, in surroundings
-//!   changed on purpose;
+//!   -- a build, its artefacts listed and attested ([`build`]): the release
+//!   VM packages the programs stage 3 tested, in stage 3's own checkout,
+//!   compiling nothing; a rebuild compiles the revision anew from its
+//!   commit alone, in surroundings changed on purpose, to show that builds
+//!   are repeatable;
 //! - `release compare [--evidence <directory>] <first> <second>` -- two
-//!   builders' directories compared byte for byte, the first artefact that
+//!   builds' directories compared byte for byte, the first artefact that
 //!   differs named and `diffoscope`'s report on it kept ([`compare`],
-//!   [`evidence`]);
-//! - `release request [--keys <directory>] <revision> <first> <second>
-//!   <exchange>` -- the lane on the signing machine: compared, checked,
-//!   held to the publication's precondition ([`held`]), handed to the
-//!   signer, its answer verified ([`sign::request`]);
+//!   [`evidence`]): a test of repeatability, scheduled by no job;
+//! - `release request [--keys <directory>] <revision> <build> <exchange>`
+//!   -- the lane on the signing machine: the release build checked, held to
+//!   the publication's precondition ([`held`]), handed to the signer, its
+//!   answer verified ([`sign::request`]);
 //! - `release sign <exchange>` -- the signer, the one program the release
 //!   key is opened for ([`sign::sign`]).
 //!
-//! Exit: 0 built, agreed or signed; 1 refused or failed; 2 agreed and held
+//! Exit: 0 built, agreed or signed; 1 refused or failed; 2 attested and held
 //! (not signed, and why); 3 a usage error; 128 and the signal where a build
 //! was asked to end. No release is published here:
 //! the publication waits for the release set to be a root of the epoch
@@ -44,7 +44,7 @@ use atomos_output::Output;
 use crate::release::build::{Built, Environment};
 use crate::release::sign::{Answer, Asked, Outcome};
 
-/// The status of a release agreed and held.
+/// The status of a release build attested and held.
 pub const HELD: u8 = 2;
 
 /// A command line of `release`, read.
@@ -65,9 +65,9 @@ pub enum Command {
     Compare {
         /// Where `diffoscope`'s report is kept.
         evidence: Option<PathBuf>,
-        /// The first builder's directory.
+        /// The first build's directory.
         first: PathBuf,
-        /// The second builder's directory.
+        /// The second build's directory.
         second: PathBuf,
     },
     /// `request`.
@@ -77,10 +77,8 @@ pub enum Command {
         keys: Option<PathBuf>,
         /// The revision.
         revision: String,
-        /// The first builder's directory.
-        first: PathBuf,
-        /// The second builder's directory.
-        second: PathBuf,
+        /// The release build's directory.
+        build: PathBuf,
         /// The exchange directory.
         exchange: PathBuf,
     },
@@ -117,7 +115,7 @@ pub enum Misused {
 const BUILD: &str =
     "build [--environment reference|changed] [--tested-by <run>] <revision> <builds>";
 const COMPARE: &str = "compare [--evidence <directory>] <first> <second>";
-const REQUEST: &str = "request [--keys <directory>] <revision> <first> <second> <exchange>";
+const REQUEST: &str = "request [--keys <directory>] <revision> <build> <exchange>";
 const SIGN: &str = "sign <exchange>";
 
 /// `release`'s command line read.
@@ -154,11 +152,10 @@ pub fn read_command(words: &[String]) -> Result<Command, Misused> {
             _ => Err(Misused::Words(COMPARE)),
         },
         "request" => match positional(REQUEST)? {
-            [revision, first, second, exchange] => Ok(Command::Request {
+            [revision, build, exchange] => Ok(Command::Request {
                 keys: option.map(PathBuf::from),
                 revision: revision.clone(),
-                first: PathBuf::from(first),
-                second: PathBuf::from(second),
+                build: PathBuf::from(build),
                 exchange: PathBuf::from(exchange),
             }),
             _ => Err(Misused::Words(REQUEST)),
@@ -247,7 +244,7 @@ pub fn main(words: &[String]) -> ExitCode {
         } => match sign::compared(&first, &second, evidence.as_deref()) {
             Ok((agreed, commit)) => {
                 output.note(&format!(
-                    "the two builders agree on {} artefact(s) of {commit}",
+                    "the two builds agree on {} artefact(s) of {commit}",
                     agreed.entries().len()
                 ));
                 ExitCode::SUCCESS
@@ -264,18 +261,10 @@ pub fn main(words: &[String]) -> ExitCode {
         Command::Request {
             keys,
             revision,
-            first,
-            second,
+            build,
             exchange,
         } => match root() {
-            Ok(root) => requested(
-                &output,
-                &root,
-                keys,
-                &revision,
-                (&first, &second),
-                &exchange,
-            ),
+            Ok(root) => requested(&output, &root, keys, &revision, &build, &exchange),
             Err(why) => failed(&output, &why),
         },
         Command::Sign { exchange } => {
@@ -346,7 +335,7 @@ fn requested(
     root: &Path,
     keys: Option<PathBuf>,
     revision: &str,
-    (first, second): (&Path, &Path),
+    build: &Path,
     exchange: &Path,
 ) -> ExitCode {
     let keys = keys.unwrap_or_else(|| root.join("docs"));
@@ -354,22 +343,18 @@ fn requested(
         root,
         keys: &keys,
         revision,
-        first,
-        second,
+        build,
         exchange,
         within: sign::ANSWER_WITHIN,
     };
     match sign::request(&asked) {
         Ok(Outcome::Signed(answer)) => {
-            output.note(&format!(
-                "signed where both builders agree: {}",
-                answer.display()
-            ));
+            output.note(&format!("signed: {}", answer.display()));
             ExitCode::SUCCESS
         }
         Ok(Outcome::Held(held)) => {
             output.error(&format!(
-                "the builders agree, and nothing is signed: {}",
+                "the build is attested, and nothing is signed: {}",
                 atomos_error::said(&held)
             ));
             ExitCode::from(HELD)
@@ -450,12 +435,11 @@ mod tests {
             })
         );
         assert_eq!(
-            read(&["request", "--keys", "/k", "main", "/1", "/2", "/x"]),
+            read(&["request", "--keys", "/k", "main", "/1", "/x"]),
             Ok(Command::Request {
                 keys: Some(PathBuf::from("/k")),
                 revision: "main".to_owned(),
-                first: PathBuf::from("/1"),
-                second: PathBuf::from("/2"),
+                build: PathBuf::from("/1"),
                 exchange: PathBuf::from("/x"),
             })
         );
@@ -483,8 +467,9 @@ mod tests {
         let usage = |command: &str| Err(format!("usage: cargo xtask release {command}"));
         assert_eq!(said(&["build", "main"]), usage(super::BUILD));
         assert_eq!(said(&["compare", "/1"]), usage(super::COMPARE));
+        assert_eq!(said(&["request", "main", "/1"]), usage(super::REQUEST));
         assert_eq!(
-            said(&["request", "main", "/1", "/2"]),
+            said(&["request", "main", "/1", "/2", "/x"]),
             usage(super::REQUEST)
         );
         assert_eq!(said(&["sign"]), usage(super::SIGN));
@@ -499,7 +484,7 @@ mod tests {
         );
         assert_eq!(said(&["sign", "--evidence"]), usage(super::SIGN));
         assert_eq!(
-            said(&["request", "--keys", "/k", "--keys", "/k", "a", "b", "c"]),
+            said(&["request", "--keys", "/k", "--keys", "/k", "a", "b"]),
             usage(super::REQUEST)
         );
         assert_eq!(

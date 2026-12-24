@@ -1,49 +1,34 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Two builders' lists of sums compared byte for byte (decision 0115, §2):
-//! a release is signed only where two independent builders made the same
-//! bytes.
+//! Two builds' lists of sums compared byte for byte: `cargo xtask release
+//! compare`, the tool that shows whether two builds of one commit made the
+//! same bytes -- a rebuild in surroundings changed on purpose (Q-328), or
+//! another build of the commit beside the release's. A release is built
+//! once and signed as that one build (decision 0115 as amended on
+//! 2026-12-24, D-20261224-0010); this comparison is a test of
+//! repeatability, never a condition of the signature. No job runs it yet:
+//! it compares two directories of a list and a statement each, and no CI
+//! build writes those (decision 0115, §6) -- until one does, the
+//! repeatability test that runs is `ci/package-check.sh`'s second package
+//! of the same commit on the same machine.
 //!
 //! The comparison is the one way to an [`Agreed`] list: its constructor is
-//! private to this module, and the signer takes nothing else
-//! ([`crate::release::sign`]). So a list that was not compared, or compared
-//! and found to differ, cannot be handed to the key: what is signed is, by
-//! construction, the bytes both builders wrote. Where they differ, the
-//! refusal names the first artefact, in the order of the names, that is
-//! not the same on both sides -- the one `diffoscope` is asked about
+//! private to this module. Where they differ, the refusal names the first
+//! artefact, in the order of the names, that is not the same on both
+//! sides -- the one `diffoscope` is asked about
 //! ([`crate::release::evidence`]) -- or the list that could not be read.
 
-use std::fmt;
-
+use crate::release::provenance::Side;
 use crate::release::sums::{Digest, Entry, Malformed, Sums};
 
-/// Which of the two builders.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Side {
-    /// The builder named first: the release VM's build.
-    First,
-    /// The builder named second: the independent rebuild.
-    Second,
-}
-
-impl fmt::Display for Side {
-    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str(match self {
-            Self::First => "the first builder",
-            Self::Second => "the second builder",
-        })
-    }
-}
-
-/// The list both builders wrote, the same bytes on both sides: the one
-/// thing the release key signs.
+/// The list two builds both wrote, the same bytes on both sides.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Agreed {
     sums: Sums,
 }
 
 impl Agreed {
-    /// The bytes both builders wrote.
+    /// The bytes both builds wrote.
     #[must_use]
     pub fn bytes(&self) -> Vec<u8> {
         self.sums.bytes()
@@ -56,7 +41,7 @@ impl Agreed {
     }
 }
 
-/// Why two lists do not agree: a release that is not signed.
+/// Why two lists do not agree: an artefact that is not reproduced.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Disagreement {
     /// One side's list is not a list of sums.
@@ -70,18 +55,18 @@ pub enum Disagreement {
     },
     /// An artefact both name, made to other bytes.
     #[error(
-        "{name} differs: the first builder made SHA-256 {first}, the second {second}; it is not reproduced, and nothing is signed"
+        "{name} differs: the first build made SHA-256 {first}, the second {second}; it is not reproduced"
     )]
     Differs {
         /// The artefact.
         name: String,
-        /// Its SHA-256 by the first builder.
+        /// Its SHA-256 by the first build.
         first: Digest,
-        /// Its SHA-256 by the second builder.
+        /// Its SHA-256 by the second build.
         second: Digest,
     },
     /// An artefact one side made and the other did not.
-    #[error("{name} was made by {side} alone: it is not reproduced, and nothing is signed")]
+    #[error("{name} was made by {side} alone: it is not reproduced")]
     Alone {
         /// The artefact.
         name: String,
@@ -101,7 +86,7 @@ impl Disagreement {
     }
 }
 
-/// The first builder's list `first` and the second's `second` compared: the
+/// The first build's list `first` and the second's `second` compared: the
 /// list they agree on, or the first difference.
 ///
 /// # Errors
@@ -161,7 +146,8 @@ mod tests {
     use proptest::prelude::{Strategy, prop, prop_assert, prop_assert_eq};
     use proptest::proptest;
 
-    use super::{Disagreement, Side, compare};
+    use super::{Disagreement, compare};
+    use crate::release::provenance::Side;
     use crate::release::sums::{Digest, Entry, Malformed, Sums};
 
     /// An artefact's name: of the characters a name may hold.
@@ -265,17 +251,17 @@ mod tests {
         assert_eq!(
             atomos_error::said(&refused(&[("a", A)], &[("a", B)])),
             format!(
-                "a differs: the first builder made SHA-256 {A}, the second {B}; it is not reproduced, and nothing is signed"
+                "a differs: the first build made SHA-256 {A}, the second {B}; it is not reproduced"
             )
         );
         assert_eq!(
             atomos_error::said(&refused(&[("a", A)], &[("b", A)])),
-            "a was made by the first builder alone: it is not reproduced, and nothing is signed"
+            "a was made by the first build alone: it is not reproduced"
         );
     }
 
     #[test]
-    fn a_list_that_is_not_one_is_refused_naming_its_builder() {
+    fn a_list_that_is_not_one_is_refused_naming_its_build() {
         let good = list(&[("a", A)]);
         let refused = compare(&good, b"").expect_err("refused");
         assert_eq!(
@@ -288,7 +274,7 @@ mod tests {
         assert_eq!(refused.artefact(), None);
         assert_eq!(
             atomos_error::said(&compare(b"x\n", &good).expect_err("refused")),
-            "the first builder's SHA256SUMS is not a list of sums: line 1 is not a SHA-256 in \
+            "the first build's SHA256SUMS is not a list of sums: line 1 is not a SHA-256 in \
              lower-case hexadecimal, two spaces and an artefact's file name"
         );
     }
@@ -300,7 +286,7 @@ mod tests {
             first in lists(),
             second in lists(),
         ) {
-            // Invariant of decision 0115: agreement is byte equality, and
+            // Invariant: agreement is byte equality, and
             // what is agreed is the compared bytes.
             let (first, second) = (first.bytes(), second.bytes());
             match compare(&first, &second) {
