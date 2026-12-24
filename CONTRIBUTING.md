@@ -3396,12 +3396,24 @@ again to write it (`atomos_syscall_process::file::openat2`,
     line above saying why. A float is drawn from a range by
     `atomos_testkit::floats::within`, an integer scaled onto the range,
     never by the range itself: proptest 1.12.0's sampler of a range of
-    floats fails its own debug assertion now and then, before the test's
-    body runs (the Image Viewer's model, 2026-12-23).
+    floats fails its own debug assertion at random, before the test's body
+    runs (the Image Viewer's model, 2026-12-23). The assertion compares a
+    draw's overshoot below the lower bound with a step that is negative
+    wherever the lower bound is the lesser in magnitude
+    ([measurement 0361](docs/measurements/0361-proptest-s-sampler-of-a-float-range.md):
+    which ranges meet it, how often, and a seed that reproduces it). The
+    defect is reported upstream (proptest issue 683), and its fix is in no
+    release; a proptest release that holds it ends this rule's reason, and
+    the rule and `floats` go with the upgrade. The signal is a test:
+    `atomos-testkit`'s target `proptest_float_sampler` draws from
+    proptest's own sampler until the defect shows, and fails, saying what
+    to remove, the day the lock takes a release that holds the fix; its
+    file is the rule's one exemption.
 
     **Enforcement:** the lint stage's repository rule (`atomos-conformance`,
     decision 0200), C-TESTCODE-6 (§5d rule 34). It reads every Rust file of the crates and
-    the fuzz targets but the tests' fixtures and goldens, and fails a range
+    the fuzz targets but the tests' fixtures and goldens and that one test's
+    file, and fails a range
     with a float bound -- a float literal, a path through `f32` or `f64`, a
     cast to either, a float constant of the file -- where proptest takes it
     for a strategy: a binding of `proptest!` or `prop_compose!`, an argument

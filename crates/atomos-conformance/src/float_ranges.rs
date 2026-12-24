@@ -5,11 +5,18 @@
 //!
 //! proptest 1.12.0's strategy for a range of floats fails now and then
 //! before the test's body runs: its sampler's debug assertion, `self.low -
-//! result < initial.step` (`src/num/float_samplers.rs`, line 139), does not
-//! always hold, and a test of the Image Viewer's model failed so on
-//! 2026-12-23. `atomos_testkit::floats::within` draws an integer and scales
-//! it onto the range, reaching no float sampler of proptest's: that is the
-//! construction, and this rule holds every property test to it.
+//! result < initial.step` (`src/num/float_samplers.rs`, line 139), compares
+//! a draw's overshoot below the lower bound, positive, with a step that is
+//! negative wherever the lower bound is the lesser in magnitude, and fails
+//! at every such draw (measurement 0361; proptest issue 683, its fix in no
+//! release). A test of the Image Viewer's model failed so on 2026-12-23.
+//! `atomos_testkit::floats::within` draws an integer and scales it onto the
+//! range, reaching no float sampler of proptest's: that is the
+//! construction, and this rule holds every property test to it. The rule
+//! refuses every range it reads as one of floats, not only those whose
+//! bounds can meet the defect: which they are depends on the bounds'
+//! values, which a variable or a constant of another crate hides from the
+//! rule, and one way is simpler to hold than two.
 //!
 //! [`RULE`]: in every Rust file of the crates and the fuzz targets -- but a
 //! crate's `tests/fixtures/` and `tests/golden/`, which are data -- a range
@@ -32,6 +39,11 @@
 //! file itself declares of either type. A range anywhere else -- a `for`
 //! loop's, `contains`'s, a slice's -- is no strategy, and the rule passes
 //! it.
+//!
+//! One file is exempted, by its path: [`CHARACTERISATION`], the test that
+//! draws from proptest's own sampler until its defect shows, and fails the
+//! day a release of proptest holds the fix -- the signal that ends this
+//! rule (the coordinator's grant, 2026-12-24).
 //!
 //! A file the rule cannot read is a finding (fail closed); so is a
 //! binding's strategy that is no expression, and a body that is no block.
@@ -60,6 +72,10 @@ const PLACES: &[&str] = &["crates/", "fuzz/targets/"];
 /// The places within a crate that hold data, not code it compiles (§5d
 /// rule 32).
 const DATA: &[&str] = &["tests/fixtures/", "tests/golden/"];
+
+/// The rule's one exemption: the test that characterises proptest's defect
+/// by drawing from its own sampler, which must reach it (measurement 0361).
+const CHARACTERISATION: &str = "crates/atomos-testkit/tests/proptest_float_sampler.rs";
 
 /// proptest's functions that make a strategy of strategies, which a glob
 /// import names bare: its collections' and its option's and result's.
@@ -99,8 +115,8 @@ const STRATEGIES: &[&str] = &["BoxedStrategy", "SBoxedStrategy", "Strategy"];
 
 /// What a finding says.
 const FOUND: &str = "a range of floats as a property test's strategy, which proptest 1.12.0 \
-                     draws by a sampler whose assertion fails now and then; draw it by \
-                     atomos_testkit::floats::within(range)";
+                     draws by a sampler whose debug assertion fails at random (measurement \
+                     0361); draw it by atomos_testkit::floats::within(range)";
 
 /// A place in a file, and what is wrong there.
 type Place = (usize, usize, String);
@@ -473,7 +489,10 @@ fn check(tree: &Tree) -> Vec<Finding> {
     let mut findings = Vec::new();
     for (path, bytes) in tree.under(PLACES) {
         let within = within_crate(path);
-        if !is_rust(path) || DATA.iter().any(|data| within.starts_with(data)) {
+        if !is_rust(path)
+            || path == CHARACTERISATION
+            || DATA.iter().any(|data| within.starts_with(data))
+        {
             continue;
         }
         // Every place the rule reads is named by `prop` or `Strategy`: a
@@ -672,6 +691,11 @@ pub(crate) const RULE: Rule = Rule {
                 "fn f() { proptest::collection::vec(0.0..1.0, 1) }",
             ),
             ("crates/atomos-alpha/src/plain.rs", "fn f( {"),
+            (
+                CHARACTERISATION,
+                "use proptest::strategy::Strategy;\n#[test]\n\
+                 fn sampled() { let _ = (1.0_f32..=2.0).new_tree(&mut runner); }",
+            ),
         ],
         links: &[],
     }],
@@ -679,7 +703,7 @@ pub(crate) const RULE: Rule = Rule {
 
 #[cfg(test)]
 mod tests {
-    use super::{RULE, parts};
+    use super::{CHARACTERISATION, RULE, parts};
     use crate::Tree;
 
     #[test]
@@ -689,8 +713,9 @@ mod tests {
             found.iter().map(ToString::to_string).collect::<Vec<_>>(),
             [
                 "crates/atomos-alpha/tests/properties.rs:3:64: a range of floats as a property \
-                 test's strategy, which proptest 1.12.0 draws by a sampler whose assertion fails \
-                 now and then; draw it by atomos_testkit::floats::within(range) (C-TESTCODE-6, \u{a7}5d rule 34)"
+                 test's strategy, which proptest 1.12.0 draws by a sampler whose debug assertion \
+                 fails at random (measurement 0361); draw it by \
+                 atomos_testkit::floats::within(range) (C-TESTCODE-6, \u{a7}5d rule 34)"
             ]
         );
     }
@@ -737,6 +762,22 @@ mod tests {
              proptest::strategy::Just(0.5..1.0), atomos_testkit::floats::within(1.0..2.0)); }",
         );
         assert_eq!((RULE.check)(&tree), []);
+    }
+
+    #[test]
+    fn the_characterisation_of_the_defect_is_the_one_file_that_may_draw_from_a_range() {
+        // The same range in the exempted file and beside it: found beside.
+        let source = "use proptest::strategy::Strategy;\n#[test]\n\
+                      fn sampled() { let _ = (1.0_f32..=2.0).new_tree(&mut runner); }";
+        let beside = "crates/atomos-testkit/tests/sampler.rs";
+        let mut tree = Tree::new();
+        tree.insert(CHARACTERISATION, source);
+        tree.insert(beside, source);
+        let found: Vec<(String, usize)> = (RULE.check)(&tree)
+            .into_iter()
+            .map(|finding| (finding.path, finding.line))
+            .collect();
+        assert_eq!(found, [(beside.to_owned(), 3)]);
     }
 
     #[test]
