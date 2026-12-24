@@ -535,19 +535,27 @@ const ROWS: &[Row] = &[
         ]),
         // A machine with a pool and its hub, each booted beside the other:
         // pulled raw from bookmarks by the hub's own units on its own ZFS,
-        // fetched back and read whole; a restore order carried out across
-        // its starts is the model's alone yet (M10.31).
+        // fetched back and read whole; and a restore order its next image
+        // carries, published to it, carried out across its starts and
+        // confirmed, and one laid on a disk made anew, restored by the
+        // machine's signature (M10.43).
         scenario: Tests(&[
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
+            "a_published_restore_order_puts_the_backup_in_place_across_two_starts_and_its_confirmation_destroys_what_was_kept_aside",
+            "a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
         ]),
         // A stream tampered with, a plain send, a list that is none of the
         // backup's, a snapshot received as another, every request and scope
         // the endpoint does not have, a send cut short, a dataset in the
         // clear or with a property of its own, and what was checked received
         // onto afterwards, an older snapshot handed back under a newer name
-        // or GUID, and a link where a moment marker's directory belongs.
+        // or GUID, a link where a moment marker's directory belongs, and on
+        // a machine booted with its hub an order of a moment the hub never
+        // held and one of an older backup under a newer moment's name, each
+        // of which restarts nothing.
         faults: Tests(&[
             "a_hub_pulls_its_machine_raw_and_the_machine_restores_from_it_read_whole",
+            "a_pool_made_anew_is_restored_by_its_signature_and_an_order_the_hub_cannot_carry_restarts_nothing",
             "an_older_backup_handed_back_under_a_newer_name_or_guid_is_refused_by_its_moment_marker",
             "the_marker_s_directory_is_made_its_own_anew_and_a_link_in_its_place_never_followed",
             "a_list_that_is_none_a_snapshot_that_is_another_and_a_clone_fail_the_pull",
