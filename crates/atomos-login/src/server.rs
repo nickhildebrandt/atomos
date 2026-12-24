@@ -132,14 +132,13 @@ impl Hush {
 }
 
 /// Who `stream`'s process is, as the kernel and logind say, judged under
-/// `roots` -- the machine's, [`Roots::machine`], but in a test: the user it
-/// ran as -- [`Caller::Root`] where that is `root`, [`caller::ROOT`] but in
-/// a test -- and otherwise the session of one of [`caller::SESSIONS`] it
-/// is in (`atomos_peer::Caller::judged_session`), as `caller::of` reads
-/// them. A process that cannot be judged -- in no session answered, ended
-/// while it was judged, outside the daemon's PID namespace -- is nobody it
-/// answers, and why is said, as `hush` lets it: once a minute, with how
-/// many more were refused.
+/// `roots` -- the machine's, [`Roots::machine`], but in a test -- by
+/// [`caller::rules`] of `root` -- [`caller::ROOT`] but in a test --, as
+/// `caller::of` reads the verdict (`atomos_peer::Caller::admitted`). A
+/// process that cannot be judged -- in no session answered, not its
+/// leader, ended while it was judged, outside the daemon's PID namespace --
+/// is nobody it answers, and why is said, as `hush` lets it: once a
+/// minute, with how many more were refused.
 #[must_use]
 pub fn identified(
     stream: &UnixStream,
@@ -148,15 +147,10 @@ pub fn identified(
     (roots, root): (&Roots, u32),
     hush: &Hush,
 ) -> Caller {
-    let judged = atomos_peer::Caller::of(stream).and_then(|named| {
-        if named.user().uid() == root {
-            return Ok(None);
-        }
-        named.judged_session(roots, &caller::SESSIONS).map(Some)
-    });
+    let judged = atomos_peer::Caller::of(stream)
+        .and_then(|named| named.admitted(roots, &caller::rules(root)));
     match judged {
-        Ok(None) => Caller::Root,
-        Ok(Some(judged)) => caller::of(judged.verdict(), judged.user().uid(), greeter, people),
+        Ok(judged) => caller::of(judged.rule(), judged.user().uid(), greeter, people),
         Err(refusal) => {
             if let Some(more) = hush.heard(Instant::now()) {
                 say!(

@@ -556,8 +556,7 @@ impl Serving<'_> {
             // Named once, as it is accepted (decision 0216): its user is
             // refused or admitted, its process then placed.
             let caller = atomos_peer::Caller::of(&stream);
-            let user = caller.as_ref().map(|caller| caller.user().uid());
-            if let Some(why) = refusal(user, self.uid, self.peers.len()) {
+            if let Some(why) = refusal(caller.as_ref(), self.uid, self.peers.len()) {
                 say(
                     journal,
                     Priority::Warning,
@@ -634,18 +633,38 @@ impl Serving<'_> {
     }
 }
 
-/// Why a connection to the socket is refused, if it is: its peer is not
-/// the person `own` as the kernel says (`user`), or `open` connections are
-/// as many as there may be.
+/// Who may connect to the provider's own socket (decision 0242): the
+/// person `own` alone, as the kernel names the user that connected -- a
+/// rule of atomos-peer's ([`atomos_peer::Rule::User`], decision 0216 as
+/// amended on 2026-12-23), which reads nothing of the process.
 #[must_use]
-pub fn refusal(user: Result<u32, &atomos_peer::Refusal>, own: u32, open: usize) -> Option<String> {
-    match user {
-        Ok(uid) if uid != own => Some(format!("user {uid} is not the person")),
-        Err(error) => Some(said(&error)),
-        Ok(_) if open >= MOST_CONNECTIONS => Some(format!(
+pub fn admitted(own: u32) -> [atomos_peer::Rule<'static>; 1] {
+    [atomos_peer::Rule::User(own)]
+}
+
+/// Why a connection to the socket is refused, if it is: the kernel could
+/// not say who `caller` is, [`admitted`] does not admit it, or `open`
+/// connections are as many as there may be.
+#[must_use]
+pub fn refusal(
+    caller: Result<&atomos_peer::Caller, &atomos_peer::Refusal>,
+    own: u32,
+    open: usize,
+) -> Option<String> {
+    // A rule of the user alone reads no file: the machine's places are
+    // never opened.
+    let judged = caller.map_err(|error| said(error)).and_then(|caller| {
+        caller
+            .admitted(&atomos_peer::Roots::machine(), &admitted(own))
+            .map(drop)
+            .map_err(|refusal| said(&refusal))
+    });
+    match judged {
+        Err(why) => Some(why),
+        Ok(()) if open >= MOST_CONNECTIONS => Some(format!(
             "{MOST_CONNECTIONS} are open, the most there may be"
         )),
-        Ok(_) => None,
+        Ok(()) => None,
     }
 }
 

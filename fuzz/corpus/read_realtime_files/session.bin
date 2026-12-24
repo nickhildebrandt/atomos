@@ -2,6 +2,7 @@
 USER=ada
 ACTIVE=1
 STATE=active
+REMOTE=0
 CLASS=user
 SCOPE=session-c1.scope
 SEAT=seat0

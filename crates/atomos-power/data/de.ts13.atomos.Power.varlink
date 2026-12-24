@@ -3,8 +3,9 @@
 # and the one a low battery places, whether an empty battery powers the
 # machine off, what holds performance back, what powers the machine, and
 # every setting of the profile in force that the hardware did not take as
-# written. Anyone may read; root and the user in front of the machine's
-# first seat may change the profile and hold one.
+# written. Anyone may read; root and a process of the person in front of
+# the machine -- its session in the foreground of a seat, opened at the
+# machine -- may change the profile and hold one.
 interface de.ts13.atomos.Power
 
 # A program's hold of a profile, as long as its call lasts; its holder's

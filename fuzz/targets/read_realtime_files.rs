@@ -10,11 +10,14 @@
 //!   and the grant's judgment of it holds exactly where its hard limit is
 //!   at most the bound;
 //! - `1`: the rest as logind's record of a session, through
-//!   `atomos_peer::session::read`: a session read in the foreground is on
-//!   a seat its `SEAT=` line names and says `ACTIVE=1`;
+//!   `atomos_peer::session::read`: a seat read is one of sd-login's names
+//!   that its first `SEAT=` line says, and a session read in front of the
+//!   person is on that seat, its first `STATE=` line `active` and its first
+//!   `REMOTE=` line `0`;
 //! - `2`: the rest as logind's record of a person, through
-//!   `atomos_peer::logind::active_seats`: every seat read is a word of its
-//!   `ACTIVE_SEATS=` line.
+//!   `atomos_peer::logind::display`: the display session read is what its
+//!   first `DISPLAY=` line says, and none where that line is empty or
+//!   there is none.
 //!
 //! The limits are the caller's own, which it sets as it likes; logind's
 //! records name what any process names in part -- a PAM service, a seat.
@@ -22,6 +25,13 @@
 use atomos_peer::{logind, session};
 use atomos_realtime::grant::{self, MOST_REALTIME_TIME};
 use atomos_realtime::limits;
+
+/// The value of the first line of `text` that starts `name=`, as logind's
+/// readers take it.
+fn first<'a>(text: &'a str, name: &str) -> Option<&'a str> {
+    text.lines()
+        .find_map(|line| line.strip_prefix(name)?.strip_prefix('='))
+}
 
 /// The rest as a process's limits.
 fn limits_of(text: &str) {
@@ -52,30 +62,43 @@ fn session_of(text: &str) {
         return;
     };
     if let Some(seat) = &record.seat {
-        assert!(
-            text.lines().any(|line| line == format!("SEAT={seat}")),
-            "a seat read that no line says"
+        assert_eq!(
+            first(text, "SEAT"),
+            Some(seat.as_str()),
+            "a seat read that its line does not say"
         );
-        assert!(seat.starts_with("seat"), "a seat of no seat's name");
-    }
-    if record.in_foreground() {
-        assert!(record.seat.is_some(), "in the foreground of no seat");
+        let rest = seat.strip_prefix("seat").unwrap_or_default();
         assert!(
-            text.lines().any(|line| line == "ACTIVE=1"),
-            "in the foreground, though no line says it is active"
+            !rest.is_empty()
+                && rest
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || c == '-' || c == '_'),
+            "a seat of no seat's name"
+        );
+    }
+    if record.in_front() {
+        assert!(record.seat.is_some(), "in front on no seat");
+        assert_eq!(
+            first(text, "STATE"),
+            Some("active"),
+            "in front, though its state is not active"
+        );
+        assert_eq!(
+            first(text, "REMOTE"),
+            Some("0"),
+            "in front, though not said to be opened at the machine"
         );
     }
 }
 
 /// The rest as logind's record of a person.
 fn person_of(text: &str) {
-    let seats = logind::active_seats(text);
-    if let Some(line) = text.lines().find_map(|line| line.strip_prefix("ACTIVE_SEATS=")) {
-        let words: Vec<&str> = line.split_ascii_whitespace().collect();
-        assert_eq!(seats, words, "seats read that the line does not say");
-    } else {
-        assert!(seats.is_empty(), "seats read where no line says any");
-    }
+    let display = logind::display(text);
+    assert_eq!(
+        display,
+        first(text, "DISPLAY").filter(|id| !id.is_empty()),
+        "a display session read that its line does not say"
+    );
 }
 
 /// One run.

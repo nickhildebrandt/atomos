@@ -249,7 +249,7 @@ impl Broker {
     /// its to set from now on.
     fn took(
         &mut self,
-        judged: &atomos_peer::Judged<usize>,
+        judged: &atomos_peer::Admitted,
         stream: UnixStream,
         journal: &mut dyn atomos_journal::Journal,
     ) {
@@ -269,10 +269,10 @@ impl Broker {
     /// The caller of a connection just accepted, judged, where the bounds
     /// admit another of its user's and the process that connected may ask
     /// -- as the one unit allowed, which tells nothing more.
-    fn admitted(&mut self, stream: &UnixStream) -> Result<atomos_peer::Judged<usize>, Refused> {
+    fn admitted(&mut self, stream: &UnixStream) -> Result<atomos_peer::Admitted, Refused> {
         let caller = atomos_peer::Caller::of(stream)?;
         self.table.may_connect(caller.user().uid(), boot_time())?;
-        Ok(caller.judged(&self.roots, &[peer::UNIT])?)
+        Ok(caller.admitted(&self.roots, &peer::RULES)?)
     }
 
     /// A record that came on a connection, answered; or the connection's
