@@ -8,7 +8,9 @@ which add the lines they counted (`cargo xtask conservation`,
 atomos_ci::conservation): each
 crate's own source
 file -- crates/<crate>/src/... -- its lines inside an item marked
-#[cfg(test)] aside, which are what measures the code rather than the code.
+#[cfg(test)] aside, which are what measures the code rather than the code,
+and so a module's unit tests in a file of their own, a `tests.rs` its
+parent module declares `#[cfg(test)] mod tests;` (roadmap M3.83).
 Held against three lists:
 
 - the exceptions, `<path>\t<what, why, how instead>`: code only a running
@@ -45,12 +47,15 @@ pass, on exports made up for it. A test item that ends at no brace, `;` or
 `,` fails, as it would mark the code after it. A core path is on no list, and a file on one list alone.
 Each line it says is `FAIL\t...` or `NOTE\t...`. `write` as its seventh
 argument writes the gaps as measured, keeping what varies and what is open -- from
-the host's tests alone, which the list is held to.
+the host's tests alone, which the list is held to; `say` says each file's lines
+reached and measured, `reached <path>: <reached> of <measured>`, which the move's
+rehearsal compares before and after the move (roadmap M3.82, V9).
 """
 
 import contextlib
 import io
 import os
+import re
 import sys
 import tempfile
 
@@ -186,6 +191,44 @@ def test_items(text):
     return ranges
 
 
+# A module's unit tests in a file of their own (rule 29 as M3.79 replaces
+# it, roadmap M3.83): the parent's declaration, outside comments and strings.
+DECLARED = re.compile(r"#\[cfg\(test\)\]\s*mod\s+tests\s*;")
+
+
+def test_module(root, path):
+    """Whether `path`, under the root, holds a module's unit tests whole: a
+    `tests.rs` whose parent module -- `mod.rs`, `lib.rs` or `main.rs` beside
+    it, or the leaf named as its folder -- declares `#[cfg(test)] mod
+    tests;`. A `tests.rs` no parent so declares is measured as code."""
+    folder, name = os.path.split(path)
+    if name != "tests.rs":
+        return False
+    for parent in [f"{folder}/{each}" for each in ("mod.rs", "lib.rs", "main.rs")] + [folder + ".rs"]:
+        try:
+            text = open(root + parent, encoding="utf-8").read()
+        except (OSError, UnicodeDecodeError):
+            continue
+        if DECLARED.search(blanked(text)):
+            return True
+    return False
+
+
+# What test_module is held to: each file, under a root made for it, and
+# whether it holds a module's unit tests whole.
+MODULES = {
+    "crates/a/src/lib.rs": "// #[cfg(test)] mod tests;\nfn a() {}\n",
+    "crates/a/src/tests.rs": "fn b() {}\n",
+    "crates/a/src/b/mod.rs": "fn c() {}\n\n#[cfg(test)]\nmod tests;\n",
+    "crates/a/src/b/tests.rs": "fn d() {}\n",
+    "crates/a/src/c.rs": "#[cfg(test)]\nmod tests;\n",
+    "crates/a/src/c/tests.rs": "fn e() {}\n",
+    "crates/a/src/d/mod.rs": "mod tests;\n",
+    "crates/a/src/d/tests.rs": "fn f() {}\n",
+}
+WHOLE = {"crates/a/src/b/tests.rs", "crates/a/src/c/tests.rs"}
+
+
 def in_tests(path):
     """The lines of `path` that items marked #[cfg(test)] hold, and those
     of its ranges that end at nothing -- which would mark code that is no
@@ -240,6 +283,9 @@ LISTED = f"{X}\ta/qemu::t\t1\twhy\n"
 JUDGED = [
     # What ran is one of two.
     ([HOST], "", "", "", "neither", "", [("FAIL", "what ran is `host` or `machines`")]),
+    # Said, each file's lines reached and measured.
+    ([HOST], f"{X}\t1\n", "", "", "host", "say",
+     [("NOTE", "reached crates/a/src/x.rs: 2 of 3"), ("NOTE", "reached crates/a/src/y.rs: 1 of 1")]),
     # The gaps are never written from the machines' run.
     ([HOST, REACHED], "", "", LISTED, "machines", "write", [("FAIL", "the gaps are written from the host's")]),
     # The machines' lines join the host's: x.rs whole.
@@ -334,6 +380,13 @@ def checked():
             reports.append(f"{root}{number}.info")
             with open(reports[-1], "w", encoding="utf-8") as out:
                 out.write(export.format(root=root))
+        for name, text in MODULES.items():
+            os.makedirs(os.path.dirname(root + name), exist_ok=True)
+            with open(root + name, "w", encoding="utf-8") as out:
+                out.write(text)
+        whole = {name for name in MODULES if test_module(root, name)}
+        if whole != WHOLE:
+            wrong.append(f"FAIL\tthe unit tests' own files are found wrong: {sorted(whole)} where {sorted(WHOLE)}")
         got = joined(":".join(reports), root)
         if got != {X: {1: True, 2: True, 3: True}, "crates/a/src/y.rs": {1: True}}:
             wrong.append(f"FAIL\tthe machines' export is joined wrong: {got}")
@@ -447,7 +500,7 @@ def lines_of(lcov_path, root, marking):
             parts = relative.split("/")
             current = relative if (
                 len(parts) > 3 and parts[0] == "crates" and parts[2] == "src"
-                and not relative.startswith(GENERATED)
+                and not relative.startswith(GENERATED) and not test_module(root, relative)
             ) else None
             marked, unended = in_tests(root + current) if current else (set(), [])
             if current:
@@ -502,6 +555,12 @@ def judged(lcov_paths, root, gaps_path, exceptions_path, machines_path, ran, wri
     gaps = listed(gaps_path, says)
     exceptions = listed(exceptions_path, says)
     machines = listed(machines_path, says)
+
+    if write == "say":
+        # Each file's lines reached and measured, for the move's rehearsal
+        # to hold before and after the move (roadmap M3.82, its check V9).
+        for name, lines in sorted(joined(lcov_paths, root).items()):
+            says(f"NOTE\treached {name}: {sum(lines.values())} of {len(lines)}")
 
     if write == "write":
         with open(gaps_path, "w", encoding="utf-8") as out:

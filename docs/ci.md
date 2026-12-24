@@ -41,6 +41,9 @@ cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evalua
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
+cargo xtask restructure plan                  # the move into the domain folders: its map and checks
+cargo xtask restructure apply --into <dir>    # ... written into a new tree, the checkout left as it is
+cargo xtask restructure compare <before> <after>  # two checkouts' metadata, tests and programs compared
 ```
 
 `--strict` makes a skipped stage a failure. The exit code says the outcome:
@@ -1207,6 +1210,79 @@ signer compares what they made before it signs.
 `release compare` and `release request` end with 0 where the builders
 agree (and the request was signed), 1 where they do not or a step failed,
 2 where they agree and the signature is held, and 3 on a usage error.
+
+## The repository's move
+
+The move of every crate into its domain's folder (roadmap M3.82,
+`crates/<place>/<package>`) and of every inline test module into a
+`tests.rs` of its own (M3.83) is made by a program, `cargo xtask
+restructure`, and never by hand: two transforms of the whole tree, each a
+pure function with its inverse (decemberplan §3.4.2).
+
+- **T, the test modules.** A module's `#[cfg(test)] mod tests { ... }` is
+  written into `tests.rs` in the module's folder, its body dedented, with
+  the licence line and a sentence naming the module; a leaf module
+  `foo.rs` becomes `foo/mod.rs`, and its proptest regressions move along. A
+  module whose move would change what the compiler reads -- reached by
+  `#[path]` or `include!`, a target's root, a program beside its crate's
+  library -- is left where it is and said.
+- **S, the structure.** Every member moves to the place its
+  `[package.metadata.atomos]` declares, renamed where the declaration
+  says; the fuzz targets' folder becomes cargo-fuzz's `fuzz/fuzz_targets`; the root
+  lists its members by globs; both locks have the renamed names; the
+  declarations of the place go -- `domain` and `renamed`, the program's
+  facts beside them staying -- since the path then says the place. Every path a text
+  names is rewritten: a relative one so that it reaches what it reached
+  before, a root-relative one and a renamed crate's name whole. A record
+  -- a decision, a measurement, a plan, a question -- keeps its words; only
+  its links are rewritten, since they must resolve.
+- **The last step** is rustfmt over the tree written, since a dedented
+  body and a longer path are laid out anew.
+
+Nothing is written unless the checks of the trees hold: every path where
+the maps put it (V1), the files moved, changed and made counted (V2), the
+inverse transforms giving the tree back but for what they name (V3), the
+locks the same but for the renamed names (V4), and no path left in a flat
+crate's folder (V13). `restructure compare` holds what the trees build:
+`cargo metadata` the same through the map (V5); the same sorted list of
+tests, and the same targets failing to list where one cannot run on the
+machine (V6), a target whose tests do not compile failing it, since it
+lists nothing on either side; and the release programs (V11), built
+before the move and after T alone in turn, in one directory with one build
+directory, and after the move, each build's paths remapped to the ones
+before the move. A program built from nothing T changed keeps its bytes,
+or the check fails; what a program is built from is what Cargo lists
+beside it (`<program>.d`: every source of every crate it links, and what
+its build scripts say they read), and T changed a file where it changed
+what a build compiles of it -- not a test module moved out, nor a
+comment's link. A program built from what T changed is said with those
+files: T must rewrite paths in code (an `include_bytes!` one level deeper,
+which rustfmt may then break over two lines, moving the panic locations
+after it), in rule tables, and in what a build script hashes. The
+rehearsal keeps that group each night; it may only shrink or stay, unless
+a cause is written beside a program that joins it (the coordinator's
+ruling of 2026-12-24). S makes and loses no program, and each program whose
+bytes S changed is said. After S their bytes cannot be the same: Cargo makes a moved crate's
+identity (`-C metadata`, of which type identifiers and symbols' hashes are
+made) of its path from the workspace's root. What the programs do after S
+is held by the tests instead: V6 here, and the feature tier on the moved
+tree in the nightly rehearsal. The two builds in turn share their
+directory because a program's bytes can depend on where it was built: the
+same tree built at two absolute paths, each remapped, gave one program of
+44 other bytes (`atomos-manual-build`, measured 2026-12-24). `restructure paths <file>...`
+rewrites files outside the repository -- the coordination's briefs and
+runners -- by the same maps, and only where the move's checks hold. The
+program's own files (`atomos-ci`'s `restructure` module) are never
+rewritten: their paths are its test data, the same before the move and
+after it.
+
+The program is temporary code: `ci/temporary-code.tsv` names its folder
+with its last day, 2027-01-16, fourteen days after the move, by when no
+branch begun before it is left to carry, and row M3.251, whose work removes
+it. The lists' rule C-LISTS-1 fails every gate from the day after, or once
+M3.251 is built while the row stands, as it does every list's debt. The lint stage's rule
+C-TEMPORARY-1 refuses a row whose path the tree no longer holds: its
+row goes with the code.
 
 ## Scheduled jobs
 

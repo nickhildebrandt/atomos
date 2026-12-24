@@ -30,13 +30,13 @@
 //! and deletes them in the same commit, since from then on the path is the
 //! domain: one source, before the move and after it. The rules that hold the
 //! structure (M3.79) read the place through [`Place`], which this module
-//! makes from the declaration today; the move makes it from the path, and
-//! replaces this module's rule with the one that holds every member's
-//! directory to `crates/<place>/<name>`.
+//! makes from a flat member's declaration and from a moved member's folder,
+//! `crates/<place>/<name>`, so that one rule holds both trees.
 //!
 //! The rule of this module, the deps stage's C-CRATES-3, holds that
-//! every member declares a place of the table, and that the names the
-//! members have after the move are one each.
+//! every member's place is one of the table's, said once -- by its folder,
+//! or until the move by its declaration -- and that the names the members
+//! have after the move are one each.
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -518,6 +518,14 @@ pub enum Error {
         "declares its place in dotted keys of [package]: write it as the section [package.metadata.atomos], its one form (§5d rule 2)"
     )]
     Dotted,
+    /// A member in its place's folder that declares the place as well.
+    #[error(
+        "its folder says its place: remove domain and renamed from [package.metadata.atomos], which say it a second time"
+    )]
+    Twice,
+    /// A member in a place's folder named other than its package.
+    #[error("its folder {0:?} is not named as its package")]
+    Folder(String),
     /// A new name that is no crate's.
     #[error("renamed = {0:?} is no crate's name: atomos- and lowercase words joined by hyphens")]
     Renamed(String),
@@ -606,6 +614,34 @@ impl Declared {
     }
 }
 
+/// The place a member's folder says, where it is in one --
+/// `crates/<place>/<package>`, as the move (roadmap M3.82) leaves every
+/// member -- or none for a flat member, `crates/<package>`, whose manifest
+/// says it until the move: a member's place is said once, by its folder or
+/// by its declaration, never by both. The declaration's reading goes with
+/// the move's program, by the day its line of `ci/temporary-code.tsv` says.
+fn placed(directory: &str, package: &str) -> Option<Result<Place, Error>> {
+    let (place, folder) = directory.strip_prefix("crates/")?.rsplit_once('/')?;
+    Some(if folder == package {
+        place.parse()
+    } else {
+        Err(Error::Folder(folder.to_owned()))
+    })
+}
+
+/// Whether `manifest` says a place in `[package.metadata.atomos]`: a
+/// `domain` or a `renamed`, the keys [`Declaration::read`] reads -- the
+/// section's other keys are the facts of the crate's program, which stay
+/// after the move.
+fn declares_a_place(manifest: &toml::Table) -> bool {
+    manifest
+        .get("package")
+        .and_then(|package| package.get("metadata"))
+        .and_then(|metadata| metadata.get("atomos"))
+        .and_then(toml::Value::as_table)
+        .is_some_and(|section| section.contains_key("domain") || section.contains_key("renamed"))
+}
+
 /// The id of the declaration's rule (decision 0279), of §5d rule 2.
 const ID: &str = "C-CRATES-3";
 
@@ -633,9 +669,22 @@ pub fn declared(tree: &Tree) -> (Vec<Declared>, Vec<Finding>) {
             .into_iter()
             .find(|(header, _)| header == "package.metadata.atomos")
             .map(|(_, line)| line);
-        // The one form: the section, never dotted keys of [package].
-        let read = Declaration::read(&read)
-            .and_then(|declaration| section.map(|_| declaration).ok_or(Error::Dotted));
+        let read = match placed(&directory, &package) {
+            // After the move the folder says the place: once.
+            Some(place) => place.and_then(|place| {
+                if declares_a_place(&read) {
+                    Err(Error::Twice)
+                } else {
+                    Ok(Declaration {
+                        place,
+                        renamed: None,
+                    })
+                }
+            }),
+            // The one form: the section, never dotted keys of [package].
+            None => Declaration::read(&read)
+                .and_then(|declaration| section.map(|_| declaration).ok_or(Error::Dotted)),
+        };
         match read {
             Ok(declaration) => declared.push(Declared {
                 package,
@@ -689,11 +738,18 @@ const FLAT: (&str, &str) = (
     "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\ndomain = \"foundation\"\n",
 );
 
+/// The cases' workspace after the move: its members found by the move's
+/// globs.
+const PLACED_WORKSPACE: (&str, &str) = (
+    ROOT,
+    "[workspace]\nmembers = [\"crates/*/atomos-*\", \"crates/*/*/atomos-*\", \"crates/*/*/*/atomos-*\"]\n",
+);
+
 /// The declaration's rule.
 pub(crate) const DECLARED: Rule = Rule {
     id: ID,
-    paragraph: "§5d.2",
-    holds: "every member declares its place in the domain table, and the members' names after the move are one each",
+    paragraph: "§5d.2 domain",
+    holds: "every member's place is one of the domain table's, said once: by its folder, crates/<place>/<package>, or until the move by its declaration; and the members' names after the move are one each",
     // A table -- the domains -- matched to the tree (measurement 0182).
     class: Class::Positive,
     set: Set::Deps,
@@ -893,23 +949,79 @@ pub(crate) const DECLARED: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a member in its place's folder that declares it too",
+            files: &[
+                PLACED_WORKSPACE,
+                (
+                    "crates/foundation/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\ndomain = \"foundation\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member in a folder that is no place",
+            files: &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"crates/system/atomos-alpha\"]\n",
+                ),
+                (
+                    "crates/system/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a member in a place's folder named other than its package",
+            files: &[
+                (
+                    "Cargo.toml",
+                    "[workspace]\nmembers = [\"crates/foundation/alpha\"]\n",
+                ),
+                (
+                    "crates/foundation/alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "no root manifest",
             files: &[FLAT],
             links: &[],
         },
     ],
-    passers: &[Case {
-        name: "a flat domain, and a component renamed",
-        files: &[
-            WORKSPACE,
-            FLAT,
-            (
-                "crates/atomos-beta/Cargo.toml",
-                "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/calculator\"\nrenamed = \"atomos-calculator-beta\"\n\n[[bin]]\nname = \"beta\"\n",
-            ),
-        ],
-        links: &[],
-    }],
+    passers: &[
+        Case {
+            name: "a member in its place's folder found by the globs",
+            files: &[
+                PLACED_WORKSPACE,
+                (
+                    "crates/foundation/atomos-alpha/Cargo.toml",
+                    "[package]\nname = \"atomos-alpha\"\n\n[package.metadata.atomos]\nrole = \"service\"\n",
+                ),
+                (
+                    "crates/desktop/apps/calculator/atomos-calculator-beta/Cargo.toml",
+                    "[package]\nname = \"atomos-calculator-beta\"\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a flat domain, and a component renamed",
+            files: &[
+                WORKSPACE,
+                FLAT,
+                (
+                    "crates/atomos-beta/Cargo.toml",
+                    "[package]\nname = \"atomos-beta\"\nmetadata.cargo-machete.ignored = []\n\n[package.metadata.atomos]\ndomain = \"desktop/apps/calculator\"\nrenamed = \"atomos-calculator-beta\"\n\n[[bin]]\nname = \"beta\"\n",
+                ),
+            ],
+            links: &[],
+        },
+    ],
 };
 
 #[cfg(test)]

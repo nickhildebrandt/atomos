@@ -733,6 +733,10 @@ mod tests {
                 "# kind: exceptions\n# columns:\tpath\twhy\n".to_owned(),
             ),
             (
+                "ci/temporary-code.tsv",
+                "# kind: exceptions\n# columns:\tpath\twhy\n".to_owned(),
+            ),
+            (
                 "ci/own-binaries.tsv",
                 "# kind: data\n# columns:\tpath\twhy\n".to_owned(),
             ),

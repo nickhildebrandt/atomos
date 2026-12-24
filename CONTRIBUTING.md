@@ -3069,10 +3069,14 @@ rule.
    place that says each domain's sentence, its role (product, harness or
    tool, Q-597), the domains it reaches and the edges named past them
    (repo-structure §3.1 as refined by the coordinator's 12.7 of
-   2026-12-22). The move into the domain folders (roadmap M3.82) reads its
-   map from these declarations and deletes them, since from then on the
-   path is the domain; a crate made before it declares its place as any
-   other does.
+   2026-12-22). The move into the domain folders (roadmap M3.82),
+   `cargo xtask restructure` ([the CI](docs/ci.md#the-repositorys-move)),
+   reads its map from these declarations and deletes them -- `domain` and
+   `renamed`, the program's facts staying -- since from then on the path is
+   the domain: a member in `crates/<place>/<package>`, its place a row of
+   the table, declares no place, and one that declares a place there too is
+   a finding. A crate made before the move declares its
+   place as any other does.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built
@@ -3101,8 +3105,10 @@ manifest check fails a table of dependencies out of the order of their
 names.
 These are the deps stage's rules C-DEPS-2 and C-MANIFEST-1 (`atomos-conformance`,
 over the files the index holds); its rule C-CRATES-3 fails a member that
-declares no place of the domain table, or one that is not the table's, and
-two members the move would give one name. The `lint` stage's rule `C-FORM-1`
+declares no place of the domain table, or one that is not the table's,
+two members the move would give one name, a member in a folder that is no
+place or named other than its package, and one that both lies in its
+place's folder and declares it. The `lint` stage's rule `C-FORM-1`
 (decision 0286) reads every member manifest as Cargo does, each key with
 its place, and fails a table whose keys stand out of rule 2's order, naming
 the order it computes. Beside them, the deps stage's job
@@ -5308,7 +5314,10 @@ Two rules govern them, and the second is the one that gets forgotten:
   Q-<n>`, a settled question; the lists' rule C-LISTS-1 (§10, "Lists of data
   and lists of exceptions") fails every gate once the day has passed or the
   row is built (90 % or more) while the entry stands (roadmap M0.124,
-  M0.161);
+  M0.161) -- and holds code that stands for a time only alike:
+  `ci/temporary-code.tsv`, a row a path with its `until:` and `row:`
+  columns (the move's program, roadmap M3.251), whose path the lint stage's
+  rule C-TEMPORARY-1 holds to code the tree still has;
   `ci/coverage-machines.tsv`, code only a running machine reaches whose
   machines are measured (roadmap M0.101), each with the QEMU tests that
   reach it -- excepted below the release tier, and in it short by no more
