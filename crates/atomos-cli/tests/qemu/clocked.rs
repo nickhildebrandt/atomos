@@ -337,7 +337,12 @@ fn retained_by_its_unit(port: u16, root: &Path, days: Option<u64>) -> (String, S
 /// its unit -- the build's, its days changed by a drop-in -- removing the
 /// file within its sandbox, saying that the running boot's clock was
 /// stepped by `step` nanoseconds, and ending well; and every file of the
-/// journal whole by `journalctl --verify`.
+/// journal whole by `journalctl --verify`, put away first: a file journald
+/// still writes -- the very session that verifies it adds lines -- can be
+/// read between a data object and the entry it names, which the verifier
+/// takes for corruption (seen once on 2026-12-24, "Data object references
+/// invalid entry" in the active file, at 167 s, as the verifying session
+/// opened).
 ///
 /// Oracles: the kernel's first line (`Linux version`), the first the boot
 /// has -- journald stamps the kernel's lines as it reads them, seconds in,
@@ -437,16 +442,32 @@ fn kept_across_the_step(step: i128, port: u16, root: &Path) {
     let (result, said) = retained_by_its_unit(port, root, None);
     assert_eq!(result, "success", "the retention's unit:\n{said}");
     as_root(port, root, &format!("systemctl start {RETENTION}.timer"));
-    // Every file of the journal whole.
+    // Every file of the journal whole, the active ones put away first so
+    // that none is verified while journald writes it.
     let verified = as_root(
         port,
         root,
-        "journalctl --verify --quiet 2>&1; echo \"verified $?\"",
+        "journalctl --rotate && journalctl --verify --quiet \
+         --file='/var/log/journal/*/*@*.journal' 2>&1; echo \"verified $?\"",
     );
     eprintln!("the journal verified:\n{verified}");
     assert!(
         verified.contains("verified 0"),
         "the journal is not whole across the step:\n{verified}"
+    );
+    // And what was verified holds the step: the steerer's line of it, and
+    // so every entry written across it, lies in a file put away.
+    let kept = as_root(
+        port,
+        root,
+        &format!(
+            "journalctl --no-pager --output=cat --file='/var/log/journal/*/*@*.journal' \
+             --unit=atomos-time-steer.service | grep -F '{STEPPED}{step} nanoseconds'"
+        ),
+    );
+    assert!(
+        kept.contains(&format!("{STEPPED}{step} nanoseconds")),
+        "no file verified holds the step of {step} ns:\n{kept}"
     );
 }
 
