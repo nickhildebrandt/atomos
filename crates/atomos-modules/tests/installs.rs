@@ -17,7 +17,7 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use atomos_modulekit::material::Generated;
-use atomos_modulekit::packages::{Chosen, Packages, Root};
+use atomos_modulekit::packages::{Chosen, Packages, Root, Variant};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::sandbox::{Refusal, Sandbox};
 use atomos_modulekit::sources::Sources;
@@ -28,8 +28,8 @@ use atomos_modulekit::sources::Sources;
 struct Installs(Mutex<Vec<Vec<String>>>);
 
 impl Packages for Installs {
-    fn root(&self) -> Result<Root, Refusal> {
-        common::sandboxes::Chooses.root()
+    fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+        common::sandboxes::Chooses.root(variant)
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {

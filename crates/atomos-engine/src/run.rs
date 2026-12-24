@@ -20,7 +20,7 @@ use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Download as Downloading, Downloads};
 use atomos_modulekit::effects::Places;
 use atomos_modulekit::facility::{Facility, Made, Package, Pinned};
-use atomos_modulekit::packages::{Built, Chosen, Packages, Root};
+use atomos_modulekit::packages::{Built, Chosen, Packages, Root, Variant};
 use atomos_modulekit::registry::Registry;
 use atomos_modulekit::rootfs::{Looked, Rootfs};
 use atomos_modulekit::sandbox::{Refusal, Sandbox, Wanted};
@@ -288,7 +288,7 @@ pub const SOURCE_DATE_EPOCH: &str = "SOURCE_DATE_EPOCH";
 
 /// `environment` with [`SOURCE_DATE_EPOCH`] at `epoch`, where there is one
 /// and the step gave none of its own.
-fn stamped(
+pub(crate) fn stamped(
     environment: &BTreeMap<String, String>,
     epoch: Option<u64>,
 ) -> std::borrow::Cow<'_, BTreeMap<String, String>> {
@@ -419,8 +419,8 @@ impl Sandbox for Unadmitted<'_> {
 }
 
 impl Packages for Unadmitted<'_> {
-    fn root(&self) -> Result<Root, Refusal> {
-        self.supplied().root()
+    fn root(&self, variant: Variant) -> Result<Root, Refusal> {
+        self.supplied().root(variant)
     }
 
     fn resolve(&self, held: &Rootfs, names: &[String]) -> Result<Vec<Vec<Chosen>>, Refusal> {
@@ -451,8 +451,32 @@ impl Facility for Watched<'_> {
         crate::facility::packages(supplies.catalogue, supplies.universe, names)
     }
 
-    fn holds_only(&self, environment: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
-        crate::facility::holds_only(environment, named)
+    fn kept_environment(
+        &self,
+        (named, laying): (&[String], &[(&str, u64)]),
+        lay: &atomos_modulekit::facility::Lay<'_>,
+    ) -> Result<(Rootfs, Made), atomos_modulekit::module::Error> {
+        let doing = "the environment a recipe builds in";
+        let refused = |refusal| atomos_modulekit::module::Error::sandboxed("build", doing, refusal);
+        let (_, recipes) = self.recipes().map_err(refused)?;
+        let supplies = self.supplied.supplied().map_err(refused)?;
+        let state = crate::environment::State {
+            catalogue: supplies.catalogue,
+            universe: supplies.universe,
+            epoch: supplies.epoch,
+        };
+        let variant = atomos_modulekit::facility::VARIANT;
+        crate::environment::kept_or_laid(
+            (recipes.cache, state),
+            (variant, named),
+            (laying, lay),
+            self.environment(),
+        )
+        .map(|laid| (laid.root, laid.made))
+        .map_err(|error| match error {
+            crate::environment::Error::Unlaid(error) => error,
+            other => refused(Refusal(atomos_error::said(&other))),
+        })
     }
 
     fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
@@ -730,11 +754,11 @@ impl Supplied<'_> {
 }
 
 impl Packages for Supplied<'_> {
-    fn root(&self) -> Result<Root, Refusal> {
+    fn root(&self, variant: Variant) -> Result<Root, Refusal> {
         // A span the timeline times (roadmap M15.49): the resolver's share of
         // the step, apart from fetching and installing.
         let _resolving = tracing::info_span!("resolve").entered();
-        crate::resolve::root(self.supplied()?.universe)
+        crate::resolve::root(self.supplied()?.universe, variant)
             .map_err(|error| Refusal(atomos_error::said(&error)))
     }
 
@@ -1838,7 +1862,7 @@ mod tests {
 
     #[test]
     fn the_extractor_lays_only_the_file_the_index_names_where_it_was_handed_over() {
-        use atomos_modulekit::packages::{Chosen, Packages};
+        use atomos_modulekit::packages::{Chosen, Packages, Variant};
 
         let temporary = directory("laid");
         let at = temporary.path();
@@ -1911,10 +1935,13 @@ mod tests {
         };
         assert!(Sandbox::packages(&environment).is_some());
         assert_eq!(
-            Packages::root(&environment)
+            Packages::root(&environment, Variant::Required)
                 .expect_err("no essential package")
                 .to_string(),
-            laying.root().expect_err("no essential package").to_string()
+            laying
+                .root(Variant::Required)
+                .expect_err("no essential package")
+                .to_string()
         );
         let chosen = Packages::resolve(&environment, &Rootfs::new(), &["libc6".to_owned()])
             .expect("resolved");
@@ -1938,7 +1965,7 @@ mod tests {
 
     #[test]
     fn an_extractor_with_nothing_to_choose_from_or_nowhere_to_look_says_so() {
-        use atomos_modulekit::packages::{Chosen, Packages};
+        use atomos_modulekit::packages::{Chosen, Packages, Variant};
 
         let temporary = directory("nothing");
         let at = temporary.path();
@@ -1981,7 +2008,7 @@ mod tests {
         let nothing = "this build verified no index to choose packages from";
         assert!(
             unsupplied
-                .root()
+                .root(Variant::Required)
                 .expect_err("refused")
                 .to_string()
                 .contains(nothing)
