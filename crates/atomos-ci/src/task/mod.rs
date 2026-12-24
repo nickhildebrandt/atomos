@@ -50,9 +50,10 @@
 //!   ([`crate::tools`]);
 //! - `cargo xtask fold rows|locks|numbers <path>...` and `fold check
 //!   --onto <stack> <commit>` -- a batch folded ([`crate::fold`]);
-//! - `cargo xtask restructure plan|apply|compare|paths ...` -- the
-//!   repository's move into its domain folders ([`crate::restructure`]),
-//!   until the day its program is removed;
+//! - `cargo xtask restructure plan|apply|compare|paths|carry ...` -- the
+//!   repository's move into its domain folders, and a branch begun before
+//!   it carried over it ([`crate::restructure`]), until the day its program
+//!   is removed;
 //! - `cargo xtask bless <package> <test> [<filter>...]` and `bless --verify
 //!   <list>` -- golden files written by a test's own run, and listed
 //!   ([`crate::bless`]);
@@ -253,9 +254,9 @@ fn usage() -> String {
          \x20 fold rows|locks|numbers <path>..., fold check --onto <stack> <commit>\n\
          \x20                    a batch folded: a conflicted index, lock or file of counts merged\n\
          \x20                    three ways, and the stack checked after a block's commit is picked\n\
-         \x20 restructure plan|apply|compare|paths ...\n\
-         \x20                    the repository's move into its domain folders, an exact transform\n\
-         \x20                    of the tree checked against its inverse (until 2027-01-16)\n\
+         \x20 restructure plan|apply|compare|paths|carry ...\n\
+         \x20                    the repository's move into its domain folders, checked against its\n\
+         \x20                    inverse, and a branch begun before it carried over it (until 2027-01-16)\n\
          \x20 bless [--ignored] <package> <test> [<filter>...], bless --verify <list>\n\
          \x20                    golden files written by a test's own run, each listed with its\n\
          \x20                    object; and a list's files checked against it where they arrived\n\

@@ -2,10 +2,11 @@
 
 //! Cargo's files as the workspace reads them, and the hash read with them:
 //! a manifest ([`manifest`]), the lock ([`lock`]), both on a small reading
-//! of TOML that refuses what it cannot place; the features cargo resolves
-//! in each build root, as the CI's driver writes them down and the cache
-//! epochs read them ([`resolved`]), and what `cargo tree` answers they are
-//! read from ([`tree`]); and FNV-1a ([`fnv`]).
+//! of TOML that refuses what it cannot place; the workspace's members found
+//! from its manifest as Cargo finds them ([`members`]); the features cargo
+//! resolves in each build root, as the CI's driver writes them down and the
+//! cache epochs read them ([`resolved`]), and what `cargo tree` answers they
+//! are read from ([`tree`]); and FNV-1a ([`fnv`]).
 //!
 //! A leaf, depending on nothing of this project (the architecture review's
 //! R9-4): the cache epochs' crate, `atomos-epoch`, reads the workspace with
@@ -20,6 +21,7 @@
 pub mod fnv;
 pub mod lock;
 pub mod manifest;
+pub mod members;
 pub mod resolved;
 mod toml;
 pub mod tree;

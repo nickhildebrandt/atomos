@@ -3268,7 +3268,9 @@ rule.
    the domain: a member in `crates/<place>/<package>`, its place a row of
    the table, declares no place, and one that declares a place there too is
    a finding. A crate made before the move declares its
-   place as any other does.
+   place as any other does: a branch begun before the move is carried over
+   it by `restructure carry`, which places the crates the branch makes by
+   their declarations and refuses a branch with a crate that declares none.
 3. **A crate is product or harness.** `atomos-testkit` is the harness and is
    only ever a development dependency; what the product needs from it is the
    product's. `atomos-desktop-testkit` is the atomos Desktop's harness, built

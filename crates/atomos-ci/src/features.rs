@@ -182,20 +182,8 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
         }
         Ok(String::from_utf8_lossy(&said.output).into_owned())
     };
-    let metadata: Metadata =
-        serde_json::from_str(&ask(&["metadata", "--format-version", "1", "--no-deps"])?)
-            .map_err(|source| Error::Metadata(crate::json::Unparsed::of(&source)))?;
-    let mut members = Vec::new();
-    for package in &metadata.packages {
-        let manifest = package
-            .manifest_path
-            .strip_prefix(&metadata.workspace_root)
-            .map_err(|_| Error::Outside {
-                manifest: package.manifest_path.clone(),
-                root: metadata.workspace_root.clone(),
-            })?;
-        members.push(manifest.parent().unwrap_or(manifest).to_path_buf());
-    }
+    let metadata = metadata(&ask(&["metadata", "--format-version", "1", "--no-deps"])?)?;
+    let members = members(&metadata)?;
 
     let tree = |arguments: &[&str]| -> Result<BTreeSet<(String, String)>, Error> {
         let mut asked = vec!["tree", "--prefix", "none", "--format", "{p}\t{f}"];
@@ -251,6 +239,28 @@ pub fn generated(root: &Path, cargo: &Program) -> Result<String, Error> {
             .collect(),
     }
     .written())
+}
+
+/// `cargo metadata --no-deps`'s answer `said`, read.
+fn metadata(said: &str) -> Result<Metadata, Error> {
+    serde_json::from_str(said).map_err(|source| Error::Metadata(crate::json::Unparsed::of(&source)))
+}
+
+/// The directories of the members `metadata` says, each from the
+/// workspace's directory, in cargo's order.
+fn members(metadata: &Metadata) -> Result<Vec<PathBuf>, Error> {
+    let mut members = Vec::new();
+    for package in &metadata.packages {
+        let manifest = package
+            .manifest_path
+            .strip_prefix(&metadata.workspace_root)
+            .map_err(|_| Error::Outside {
+                manifest: package.manifest_path.clone(),
+                root: metadata.workspace_root.clone(),
+            })?;
+        members.push(manifest.parent().unwrap_or(manifest).to_path_buf());
+    }
+    Ok(members)
 }
 
 /// The lines of `one` that `other` does not hold, the first few: what a
@@ -376,7 +386,193 @@ mod tests {
 
     use proptest::prelude::{prop, prop_assert_eq, proptest};
 
-    use super::{Error, NONE, apart, rows};
+    use super::{Error, NONE, apart, members, metadata, rows};
+    use crate::process::Program;
+
+    /// A workspace in a directory of its own, as Cargo is to read it: its
+    /// manifest `manifest`, each of `crates` a package of its directory's
+    /// last name, each of `bare` a directory holding no manifest, and each
+    /// of `files` a file.
+    fn workspace(
+        manifest: &str,
+        crates: &[&str],
+        bare: &[&str],
+        files: &[&str],
+    ) -> tempfile::TempDir {
+        let root = tempfile::tempdir().expect("a directory");
+        std::fs::write(root.path().join("Cargo.toml"), manifest).expect("written");
+        for place in crates {
+            let directory = root.path().join(place);
+            std::fs::create_dir_all(directory.join("src")).expect("made");
+            let name = place
+                .rsplit('/')
+                .next()
+                .unwrap_or(place)
+                .trim_start_matches('.');
+            std::fs::write(
+                directory.join("Cargo.toml"),
+                format!("[package]\nname = \"{name}\"\nversion = \"0.1.0\"\nedition = \"2024\"\n"),
+            )
+            .expect("written");
+            std::fs::write(directory.join("src/lib.rs"), "").expect("written");
+        }
+        for place in bare {
+            std::fs::create_dir_all(root.path().join(place)).expect("made");
+        }
+        for file in files {
+            std::fs::write(root.path().join(file), "").expect("written");
+        }
+        root
+    }
+
+    /// A workspace of the oracle: its `members` and `exclude` as written,
+    /// its packages, its directories without a manifest, its files.
+    type Written = (
+        &'static str,
+        &'static str,
+        &'static [&'static str],
+        &'static [&'static str],
+        &'static [&'static str],
+    );
+
+    const WORKSPACES: [Written; 15] = [
+        (
+            "\"crates/z\", \"crates/*\"",
+            "",
+            &[
+                "crates/b",
+                "crates/a",
+                "crates/.hidden",
+                "crates/B",
+                "crates/z",
+            ],
+            &[],
+            &["crates/file.txt"],
+        ),
+        (
+            "\"./crates/a/\", \"crates/x/../b\"",
+            "",
+            &["crates/a", "crates/b"],
+            &[],
+            &[],
+        ),
+        (
+            "\"crates/*/atomos-*\", \"crates/*/*/atomos-*\", \"crates/*/*/*/atomos-*\"",
+            "",
+            &[
+                "crates/tools/atomos-a",
+                "crates/desktop/apps/atomos-b",
+                "crates/desktop/apps/clocks/atomos-c",
+                "crates/desktop/apps/atomos-a-x",
+            ],
+            &["crates/tools/data"],
+            &[],
+        ),
+        (
+            "\"c/**/atomos-*\"",
+            "",
+            &["c/atomos-p", "c/d/atomos-q", "c/d/f/atomos-r"],
+            &[],
+            &[],
+        ),
+        (
+            "\"crates/*\"",
+            "\"crates/x\", \"crates/empty/\", \"./crates/g\"",
+            &["crates/a", "crates/ab", "crates/x", "crates/g/ga"],
+            &["crates/empty"],
+            &[],
+        ),
+        (
+            "\"crates/x\", \"crates/a*\"",
+            "\"crates/x\", \"crates/a\"",
+            &["crates/a", "crates/ab", "crates/x"],
+            &[],
+            &[],
+        ),
+        ("\"crates/a\"", "\"crates/*\"", &["crates/a"], &[], &[]),
+        ("\"crates/*\"", "", &["crates/a"], &["crates/empty"], &[]),
+        ("\"nothing/*\"", "", &["crates/a"], &[], &[]),
+        (
+            "\"c/[ab]?\", \"c/[!a]z\"",
+            "",
+            &["c/a1", "c/b2", "c/bz", "c/az"],
+            &[],
+            &[],
+        ),
+        ("\"c/[a-c]*\"", "", &["c/a", "c/b", "c/d", "c/cc"], &[], &[]),
+        (
+            "\"c/**\"",
+            "\"c/a/src\", \"c/b/src\"",
+            &["c/a", "c/b"],
+            &[],
+            &[],
+        ),
+        (
+            "\"crates/*\"",
+            "\"crates/x/../a\"",
+            &["crates/a", "crates/b", "crates/x"],
+            &[],
+            &[],
+        ),
+        (
+            "\"crates/x/../a\", \"crates/*\"",
+            "\"crates/a\"",
+            &["crates/a", "crates/b", "crates/x"],
+            &[],
+            &[],
+        ),
+        (
+            "\"crates/x/../*\"",
+            "\"crates/x\"",
+            &["crates/a", "crates/x"],
+            &[],
+            &[],
+        ),
+    ];
+
+    /// Requirement: the members the cache epochs read without running
+    /// cargo are cargo's own -- or the resolved features' inputs this
+    /// generator records from cargo's list differ from those a build script
+    /// works out from the manifest, and every build takes the file for
+    /// stale (the coordinator's ruling of 2026-12-24 on the move's member
+    /// globs). Technique: equivalence classes of cargo's expansion -- a
+    /// glob in its order, a hidden name, a file, a path and a glob naming
+    /// one member, a path made plain, the move's three globs, a range, `**`
+    /// between names and last, a `..` in a glob, `exclude` of a directory,
+    /// of one without a manifest, of a name only begun alike, of a pattern,
+    /// of a path through `..`, an excluded directory named by its path, by
+    /// a path through `..`, and a glob finding a directory without a
+    /// manifest or nothing. Oracle: `cargo
+    /// metadata` of the toolchain the driver runs under.
+    #[test]
+    fn the_members_atomos_cargo_finds_are_cargo_s_own() {
+        let header = "[workspace]\nresolver = \"3\"\n";
+        for (written, exclude, crates, bare, files) in WORKSPACES {
+            let manifest = format!("{header}members = [{written}]\nexclude = [{exclude}]\n");
+            let root = workspace(&manifest, crates, bare, files);
+            let said = Program::cargo()
+                .args([
+                    "metadata",
+                    "--format-version",
+                    "1",
+                    "--no-deps",
+                    "--offline",
+                ])
+                .current_dir(root.path())
+                .output(super::WITHIN)
+                .expect("cargo asked");
+            let read = atomos_cargo::manifest::read(&manifest).expect("read");
+            let found = atomos_cargo::members::found(root.path(), &read);
+            if said.exit.success() {
+                let cargo_s =
+                    members(&metadata(&String::from_utf8_lossy(&said.output)).expect("read"))
+                        .expect("within");
+                assert_eq!(found.ok(), Some(cargo_s), "{manifest}");
+            } else {
+                assert!(found.is_err(), "{manifest}: cargo refused, {found:?}");
+            }
+        }
+    }
 
     #[test]
     fn a_tree_is_read_as_each_crate_and_its_features_once() {
