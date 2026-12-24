@@ -948,6 +948,8 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
     let held = std::fs::File::open(directory.path()).expect("the directory");
     let address = format!("/proc/self/fd/{}/bus", held.as_raw_fd());
     let listener = UnixListener::bind(&address).expect("listening");
+    // Not blocking, as the launcher or systemd hands a listener to the bus.
+    listener.set_nonblocking(true).expect("not blocking");
     let options = Options {
         guid: Guid::new([0x5a; 16]),
         machine_id: None,
@@ -959,8 +961,7 @@ fn a_bus_that_refuses_the_name_is_said_as_it_refused_it() {
     };
     let (stop, stopped) = UnixStream::pair().expect("a pair");
     let serving = std::thread::spawn(move || {
-        let mut bus =
-            atomos_bus::event_loop::EventLoop::new(listener.into(), Broker::new(options))?;
+        let mut bus = atomos_bus::event_loop::EventLoop::new(listener.into(), Broker::new(options));
         bus.run(&mut atomos_bus::event_loop::Local::new(
             stopped.as_fd(),
             &mut |_, _| {},
