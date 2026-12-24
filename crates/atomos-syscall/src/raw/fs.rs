@@ -287,10 +287,7 @@ pub(crate) enum IntRequest {
     BlockSize,
     /// `VT_OPENQRY`: the first virtual console no process has open.
     FreeConsole,
-    /// `FIONREAD`: the bytes waiting to be read. The tests' request, on a
-    /// pipe any process may make, where only a block device answers the
-    /// other: the answer is read the same way for both.
-    #[cfg(test)]
+    /// `FIONREAD`: the bytes waiting to be read.
     Waiting,
 }
 
@@ -303,7 +300,6 @@ pub(crate) fn ioctl_int(file: BorrowedFd<'_>, request: IntRequest) -> Result<u32
     let request = match request {
         IntRequest::BlockSize => libc::BLKSSZGET,
         IntRequest::FreeConsole => VT_OPENQRY,
-        #[cfg(test)]
         IntRequest::Waiting => libc::FIONREAD,
     };
     let mut answer: libc::c_int = 0;

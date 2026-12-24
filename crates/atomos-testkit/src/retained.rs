@@ -1,0 +1,1619 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! What a program keeps of work it repeats: the memory, descriptors and
+//! threads a unit of work leaves behind each time it is done -- a client
+//! that connects and goes, a window opened and closed, a request answered
+//! -- found by the slope over repetitions, each place that keeps named by
+//! the calls that allocated it.
+//!
+//! **The instrument is Valgrind's memcheck** (`valgrind --tool=memcheck`,
+//! a host tool of the build machines' since decision 0113), the program
+//! started under it as it ships -- its own binary, its own process, the
+//! heap of everything it links: Rust's allocations, GLib's and GTK's,
+//! Mesa's. While it runs, memcheck is asked through its gdbserver
+//! (`vgdb`) for a leak search of the whole heap, `leak_check full
+//! reachable changed`: every block still allocated, reachable or not,
+//! grouped by the stack that allocated it -- a *loss record* -- each with
+//! how much it changed since the search before. One instrument is enough,
+//! because the heap is one: a GObject a widget never unreferences is a
+//! block GLib allocated, a Wayland object a client never destroyed is a
+//! block of the server's, a Rust collection that only grows is a block its
+//! `Vec` reallocated, and memcheck sees each where it was allocated,
+//! whichever language did. An allocator that counts would need the
+//! program built with it -- a second build, and `unsafe` outside §3's
+//! modules -- and would see none of the C libraries' allocations; massif's
+//! snapshots fold every place below a share of the whole heap into one,
+//! where a leak of a few hundred bytes a repetition hides; dhat and
+//! heaptrack say what each place allocated over the program's life, at its
+//! end, when a Rust program has dropped what it kept; GTK's own object
+//! counts see `GObject`s alone. Memcheck's search names every place, however
+//! small, and what it holds now, while the program runs. A program's
+//! descriptors and threads are not heap: they are counted from the
+//! kernel's lists of the process (`/proc/<pid>/fd`, `/proc/<pid>/task`).
+//!
+//! **What is judged is a slope, never a figure.** A program's first
+//! repetitions fill what it fills once -- a cache, a pool, a font's glyphs
+//! -- so the work is done `warm_up` times, [`LEAST_WARM_UP`] at the least,
+//! before anything is counted. Then the heap is searched, and the work
+//! repeated in rounds that each double what was done before -- `warm_up`,
+//! twice and four times as many repetitions ([`ROUNDS`] rounds) -- with a
+//! search after each. A place that keeps memory for every repetition grows
+//! in every round; and so does a collection that only grows from empty,
+//! whose allocation doubles now and then rather than each time: its length
+//! doubles from one search to the next, and once it is past its first
+//! capacity -- four elements of a `Vec`, eight of one-byte ones --, which
+//! the warm-up's eight repetitions take it past, its capacity passes a
+//! power of two, and is reallocated, in every round. A place that filled
+//! once does not grow again, and what a repetition left in flight at a
+//! search is there at the next one as well: it cannot grow in three rounds
+//! running. So a loss record **kept** is one whose bytes grew in every
+//! round, by its stack -- the slope judged, the owner's choice of
+//! 2026-12-24 (roadmap M0.308): the whole heap's slope would judge every
+//! bounded cache that fills as a leak. Descriptors and threads are kept
+//! where their count grew in every round. The heap in use as a whole, and
+//! its slope in bytes per repetition, are said beside the verdict; and
+//! where the heap grew with the work -- in every round, each round's gain
+//! one to four times the one before, as a leak's grows with rounds that
+//! double -- with no place kept, a leak spread over many stacks, each too
+//! small to grow in every round, the verdict names that, with the ten
+//! places that grew most ([`Retention::spread`]), as a finding to look
+//! at.
+//!
+//! **What it does not cover.** A collection that held entries before the
+//! warm-up, more than the rounds add, keeps its elements inline in a block
+//! reallocated only when it fills -- in one round of three, not in every
+//! round --, and a search counts blocks by their size: until it fills, its
+//! growth is seen nowhere, neither by its stack nor in the heap's slope. A
+//! test of such work repeats enough to fill it more than once a round, or
+//! a unit test counts the collection itself. A cache bounded at more
+//! entries than the eight times `warm_up` repetitions reach grows in every
+//! round as a leak does: the test chooses a `warm_up` past every bound it
+//! knows. Memory a
+//! program keeps outside its heap -- a mapping of its own, a GPU's
+//! buffers, the kernel's -- is no block memcheck sees; neither is memory
+//! its allocator holds after a free, which a long soak sees as the
+//! process's size. And memcheck runs a program some twenty to fifty times
+//! slower: a test of it repeats work of milliseconds, not of minutes.
+//!
+//! **How memcheck is reached.** The program is started under
+//! [`Memcheck::command`] -- or by the words [`Memcheck::words`], where a
+//! test starts it with descriptors of its own -- in a directory of the
+//! instrument's own: memcheck's log there, and its gdbserver's pipes, so
+//! that a search reaches this program and no other run's. A program that
+//! waits in a system call does not look at its pipes; `vgdb` then makes it
+//! by `ptrace(2)`, which the kernel allows a process of the same user
+//! where Yama's `ptrace_scope` is 0, as Debian's kernels have it: on a
+//! machine that forbids it, the search is said to have failed with what
+//! `vgdb` said.
+
+use std::collections::BTreeMap;
+use std::ffi::{OsStr, OsString};
+use std::fmt;
+use std::path::PathBuf;
+use std::process::Command;
+
+use crate::run::{self, Run};
+use crate::timeout::Timeout;
+
+/// Valgrind, where Debian's package installs it.
+pub const VALGRIND: &str = "/usr/bin/valgrind";
+
+/// Valgrind's gdbserver's client, which asks a running program's memcheck
+/// for a leak search, where Debian's package installs it.
+pub const VGDB: &str = "/usr/bin/vgdb";
+
+/// The variable that names the servers Valgrind would fetch a library's
+/// symbols from (debuginfod): removed from the environment of every
+/// program started under memcheck, so that no test reaches the network.
+pub const SYMBOL_SERVERS: &str = "DEBUGINFOD_URLS";
+
+/// The fewest repetitions of the warm-up, and so of the first round:
+/// eight, past the first capacity of every `Vec` -- four elements, eight of
+/// one byte each --, so that a collection that grows from empty is
+/// reallocated in every round (the module's words).
+pub const LEAST_WARM_UP: u32 = 8;
+
+/// The rounds of repetitions after the warm-up, each with a search after
+/// it, each twice as long as the one before: three, so that a place grows
+/// in each of them only for what every repetition keeps.
+pub const ROUNDS: u32 = 3;
+
+/// The stack frames memcheck keeps of an allocation: enough to reach,
+/// through the allocator's and the collections' own frames, the code that
+/// asked for it.
+pub const FRAMES: u32 = 40;
+
+/// The frames of a kept place a verdict says: its allocation, and the
+/// calls that led to it as far as a person reads.
+const SAID_FRAMES: usize = 16;
+
+/// What [`Memcheck::retention`] measures a program with: memcheck's
+/// options, and the directory its log and its gdbserver's pipes are in.
+#[derive(Debug)]
+pub struct Memcheck {
+    /// The instrument's own directory.
+    directory: tempfile::TempDir,
+}
+
+/// Why a program's retention could not be measured.
+#[derive(Debug, thiserror::Error)]
+pub enum Error {
+    /// The instrument's directory could not be made.
+    #[error("memcheck's directory could not be made")]
+    Directory(#[source] std::io::Error),
+    /// `vgdb` could not be run to its end.
+    #[error("vgdb could not ask process {pid} for a leak search")]
+    Asked {
+        /// The program's process.
+        pid: u32,
+        /// Why.
+        #[source]
+        source: run::Error,
+    },
+    /// `vgdb` ended without the search.
+    #[error(
+        "vgdb asked process {pid} for a leak search and ended {status}: {said}; memcheck's log: {log}"
+    )]
+    Refused {
+        /// The program's process.
+        pid: u32,
+        /// How `vgdb` ended.
+        status: std::process::ExitStatus,
+        /// What it said.
+        said: String,
+        /// What memcheck wrote to its log until then.
+        log: String,
+    },
+    /// What memcheck answered is no leak search.
+    #[error("process {pid}'s leak search could not be read")]
+    Unread {
+        /// The program's process.
+        pid: u32,
+        /// Why.
+        #[source]
+        source: Unread,
+    },
+    /// The kernel's list of the program's descriptors or threads could not
+    /// be read.
+    #[error("process {pid}'s {list} could not be counted")]
+    Counted {
+        /// The program's process.
+        pid: u32,
+        /// The list: its descriptors or its threads.
+        list: &'static str,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+}
+
+/// Why a leak search's text is none memcheck wrote.
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
+pub enum Unread {
+    /// A line that begins a loss record says it otherwise than memcheck.
+    #[error("line {line}: {text:?} is no loss record of a search that counts changes")]
+    Record {
+        /// The line's number, from 1.
+        line: usize,
+        /// The line.
+        text: String,
+    },
+    /// A line of the summary says its figures otherwise than memcheck.
+    #[error("line {line}: {text:?} is no line of a leak summary that counts changes")]
+    Summary {
+        /// The line's number, from 1.
+        line: usize,
+        /// The line.
+        text: String,
+    },
+    /// The text has no leak summary, which every search ends with.
+    #[error("the text has no leak summary: memcheck ends every leak search with one")]
+    Unsummed,
+}
+
+/// A figure of a leak search: what it is now, and how much it changed
+/// since the search before.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Figure {
+    /// What it is now.
+    pub now: u64,
+    /// What it changed by.
+    pub change: i64,
+}
+
+/// How a block is reached, as memcheck sorts the blocks a search finds.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kind {
+    /// No pointer to it is left.
+    DefinitelyLost,
+    /// Only blocks definitely lost point to it.
+    IndirectlyLost,
+    /// Only a pointer into its inside is left.
+    PossiblyLost,
+    /// A pointer to its start is left.
+    StillReachable,
+}
+
+impl Kind {
+    /// The words memcheck says the kind in.
+    const fn words(self) -> &'static str {
+        match self {
+            Self::DefinitelyLost => "definitely lost",
+            Self::IndirectlyLost => "indirectly lost",
+            Self::PossiblyLost => "possibly lost",
+            Self::StillReachable => "still reachable",
+        }
+    }
+
+    /// Every kind.
+    const ALL: [Self; 4] = [
+        Self::DefinitelyLost,
+        Self::IndirectlyLost,
+        Self::PossiblyLost,
+        Self::StillReachable,
+    ];
+}
+
+/// A loss record: the blocks one stack allocated that a search found of
+/// one kind, and how they changed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Record {
+    /// Their bytes, those of the blocks they alone reach included.
+    pub bytes: Figure,
+    /// How many blocks.
+    pub blocks: Figure,
+    /// How they are reached.
+    pub kind: Kind,
+    /// The stack that allocated them, innermost first: each frame's
+    /// function and where it is, without its address.
+    pub frames: Vec<String>,
+}
+
+/// What a leak search found: the records that changed since the search
+/// before, and the heap in use as a whole.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Census {
+    /// The loss records that changed.
+    pub records: Vec<Record>,
+    /// The heap's bytes in use, every kind and the suppressed together.
+    pub bytes: Figure,
+    /// The heap's blocks in use, alike.
+    pub blocks: Figure,
+}
+
+/// Reads `text`, a leak search memcheck wrote through `vgdb` that counts
+/// changes (`leak_check ... changed`, or `summary`): each line begins with
+/// memcheck's mark, `==<pid>== `, and the lines of no other kind -- what
+/// `vgdb` says of itself -- are passed over. A loss record is its first
+/// line, `<bytes> (<change>) bytes in <blocks> (<change>) blocks are <kind>
+/// in ... loss record <n> of <m>` -- its bytes alone, or with the direct
+/// and indirect ones in brackets -- and the frames of its stack under it,
+/// `at` and then `by`, to an empty line; the summary is the lines of each
+/// kind and of the suppressed, `<kind>: <bytes> (<change>) bytes in
+/// <blocks> (<change>) blocks`, whose figures are added up.
+///
+/// # Errors
+///
+/// [`Unread`]: a record's or a summary's line said otherwise, or no
+/// summary.
+pub fn read(text: &str) -> Result<Census, Unread> {
+    let mut census = Census::default();
+    let mut summed = false;
+    let mut record: Option<Record> = None;
+    for (index, line) in text.lines().enumerate() {
+        let Some(said) = of_memcheck(line) else {
+            continue;
+        };
+        let number = index + 1;
+        if let Some(open) = record.as_mut() {
+            match frame(said) {
+                Some(frame) => {
+                    open.frames.push(frame);
+                    continue;
+                }
+                None if said.trim().is_empty() => {
+                    census.records.extend(record.take());
+                    continue;
+                }
+                None => census.records.extend(record.take()),
+            }
+        }
+        if said.contains(" loss record ") {
+            record = Some(record_line(said).ok_or_else(|| Unread::Record {
+                line: number,
+                text: line.to_owned(),
+            })?);
+        } else if let Some(rest) = summary_line(said) {
+            let (bytes, blocks) = figures(rest).ok_or_else(|| Unread::Summary {
+                line: number,
+                text: line.to_owned(),
+            })?;
+            census.bytes = added(census.bytes, bytes);
+            census.blocks = added(census.blocks, blocks);
+            summed = true;
+        }
+    }
+    census.records.extend(record);
+    if summed {
+        Ok(census)
+    } else {
+        Err(Unread::Unsummed)
+    }
+}
+
+/// What a line of memcheck's says after its mark, `==<pid>== `, without
+/// what ends it -- a carriage return the text's last line keeps, where
+/// every other line's goes with its line feed; `None` for a line of no
+/// mark.
+fn of_memcheck(line: &str) -> Option<&str> {
+    let rest = line.strip_prefix("==")?;
+    let (pid, said) = rest.split_once("==")?;
+    if pid.is_empty() || !pid.bytes().all(|byte| byte.is_ascii_digit()) {
+        return None;
+    }
+    Some(said.strip_prefix(' ').unwrap_or(said).trim_end())
+}
+
+/// A frame of a record's stack, `at 0x...: <function> (<where>)` or `by
+/// ...`, without its address; `None` for a line that is none.
+fn frame(said: &str) -> Option<String> {
+    let trimmed = said.trim_start();
+    let rest = trimmed
+        .strip_prefix("at ")
+        .or_else(|| trimmed.strip_prefix("by "))?;
+    let (address, function) = rest.split_once(": ")?;
+    let digits = address.strip_prefix("0x")?;
+    (!digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_hexdigit()))
+        .then(|| function.to_owned())
+}
+
+/// The record a loss record's first line begins; `None` where it says it
+/// otherwise.
+fn record_line(said: &str) -> Option<Record> {
+    let (bytes, rest) = said.trim().split_once(" bytes in ")?;
+    let (blocks, rest) = rest.split_once(" blocks are ")?;
+    let (kind, rest) = rest.split_once(" in ")?;
+    let kind = Kind::ALL.into_iter().find(|known| known.words() == kind)?;
+    let (_, place) = rest.split_once("loss record ")?;
+    let (record, of) = place.split_once(" of ")?;
+    counted(record)?;
+    counted(of)?;
+    // The bytes' figure first; the direct and indirect ones in brackets
+    // after it add up to it, and are passed over.
+    let (bytes, rest) = figure(bytes)?;
+    let indirect_said = rest.starts_with(" (") && rest.ends_with(" indirect)");
+    if !(rest.is_empty() || indirect_said) {
+        return None;
+    }
+    let (blocks, rest) = figure(blocks)?;
+    rest.is_empty().then_some(Record {
+        bytes,
+        blocks,
+        kind,
+        frames: Vec::new(),
+    })
+}
+
+/// What follows a summary's line's name -- a kind's, or the suppressed's
+/// -- after its colon; `None` for another line.
+fn summary_line(said: &str) -> Option<&str> {
+    let (name, rest) = said.trim_start().split_once(": ")?;
+    let named = Kind::ALL.into_iter().any(|kind| kind.words() == name) || name == "suppressed";
+    named.then_some(rest)
+}
+
+/// A summary's two figures, `<bytes> (<change>) bytes in <blocks>
+/// (<change>) blocks`.
+fn figures(rest: &str) -> Option<(Figure, Figure)> {
+    let (bytes, blocks) = rest.trim_end().split_once(" bytes in ")?;
+    let (bytes, after) = figure(bytes)?;
+    let blocks = blocks.strip_suffix(" blocks")?;
+    let (blocks, left) = figure(blocks)?;
+    (after.is_empty() && left.is_empty()).then_some((bytes, blocks))
+}
+
+/// A figure at the start of `text`, `<number> (<sign><number>)`, and what
+/// follows it; numbers as memcheck writes them, thousands apart by commas.
+fn figure(text: &str) -> Option<(Figure, &str)> {
+    let (now, rest) = text.split_once(" (")?;
+    let (change, rest) = rest.split_once(')')?;
+    let (negative, magnitude) = match change.as_bytes().first()? {
+        b'+' => (false, change.get(1..)?),
+        b'-' => (true, change.get(1..)?),
+        _ => return None,
+    };
+    let magnitude = i64::try_from(counted(magnitude)?).ok()?;
+    let change = if negative { -magnitude } else { magnitude };
+    Some((
+        Figure {
+            now: counted(now)?,
+            change,
+        },
+        rest,
+    ))
+}
+
+/// A number as memcheck writes one: digits, every three from the right
+/// apart by a comma.
+fn counted(text: &str) -> Option<u64> {
+    let mut groups = text.split(',');
+    let first = groups.next()?;
+    if first.len() > 3 || !numeral(first) {
+        return None;
+    }
+    let mut digits = first.to_owned();
+    for group in groups {
+        if group.len() != 3 || !numeral(group) {
+            return None;
+        }
+        digits.push_str(group);
+    }
+    digits.parse().ok()
+}
+
+/// Whether `text` is digits alone, one at least.
+fn numeral(text: &str) -> bool {
+    !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit())
+}
+
+/// Two figures added: the summary's kinds into one.
+fn added(one: Figure, other: Figure) -> Figure {
+    Figure {
+        now: one.now.saturating_add(other.now),
+        change: one.change.saturating_add(other.change),
+    }
+}
+
+/// The program as it was after so many repetitions: its heap in use, its
+/// descriptors and its threads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Checkpoint {
+    /// The repetitions done, the warm-up's among them.
+    pub repetitions: u32,
+    /// The heap's bytes in use.
+    pub bytes: u64,
+    /// The heap's blocks in use.
+    pub blocks: u64,
+    /// Its open descriptors.
+    pub descriptors: usize,
+    /// Its threads.
+    pub threads: usize,
+}
+
+/// A place in the program that kept memory in every round: the stack that
+/// allocated it, and what it kept in each round.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Site {
+    /// The stack, innermost first.
+    pub frames: Vec<String>,
+    /// The bytes it gained in each round.
+    pub bytes: Vec<i64>,
+    /// The blocks it gained in each round.
+    pub blocks: Vec<i64>,
+}
+
+/// What a program kept of work it repeated.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Kept {
+    /// Memory, at a place of its heap.
+    Memory(Site),
+    /// Descriptors: how many it had at each checkpoint.
+    Descriptors(Vec<usize>),
+    /// Threads: how many it had at each checkpoint.
+    Threads(Vec<usize>),
+}
+
+/// The verdict on a program's repetitions of a unit of work: how it was at
+/// each checkpoint, and what it kept.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Retention {
+    /// Its state after the warm-up and after each round.
+    pub checkpoints: Vec<Checkpoint>,
+    /// What grew in every round.
+    pub kept: Vec<Kept>,
+    /// Where the heap grew with the work in every round and no place of it
+    /// is kept: the ten places that grew most over the rounds, the most
+    /// first -- a finding to look at, not a verdict; otherwise none.
+    pub spread: Vec<Site>,
+}
+
+impl Retention {
+    /// The heap's slope: the bytes in use gained per repetition, by least
+    /// squares over the checkpoints -- said, and not judged (the module's
+    /// words); none for fewer than two checkpoints.
+    #[must_use]
+    pub fn slope(&self) -> Option<f64> {
+        let points: Vec<(f64, f64)> = self
+            .checkpoints
+            .iter()
+            .map(|checkpoint| (f64::from(checkpoint.repetitions), real(checkpoint.bytes)))
+            .collect();
+        least_squares(&points)
+    }
+}
+
+/// `bytes` as a real number: exact, as a heap's bytes are far below 2^53.
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "a heap's bytes are far below 2^53, below which f64 is exact"
+)]
+const fn real(bytes: u64) -> f64 {
+    bytes as f64
+}
+
+/// The slope of the line that fits `points` best, by least squares; none
+/// where fewer than two points differ in their first coordinate.
+fn least_squares(points: &[(f64, f64)]) -> Option<f64> {
+    let count = f64::from(u32::try_from(points.len()).ok()?);
+    let mean_x = points.iter().map(|(x, _)| x).sum::<f64>() / count;
+    let mean_y = points.iter().map(|(_, y)| y).sum::<f64>() / count;
+    let spread: f64 = points.iter().map(|(x, _)| (x - mean_x).powi(2)).sum();
+    let joint: f64 = points
+        .iter()
+        .map(|(x, y)| (x - mean_x) * (y - mean_y))
+        .sum();
+    (spread > 0.0).then_some(joint / spread)
+}
+
+impl fmt::Display for Retention {
+    /// The checkpoints as a table, the heap's slope, and each place kept
+    /// with its stack.
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        writeln!(
+            formatter,
+            "repetitions  heap bytes  heap blocks  descriptors  threads"
+        )?;
+        for checkpoint in &self.checkpoints {
+            writeln!(
+                formatter,
+                "{:>11}  {:>10}  {:>11}  {:>11}  {:>7}",
+                checkpoint.repetitions,
+                checkpoint.bytes,
+                checkpoint.blocks,
+                checkpoint.descriptors,
+                checkpoint.threads
+            )?;
+        }
+        match self.slope() {
+            Some(slope) => writeln!(formatter, "the heap's slope: {slope:.1} bytes a repetition")?,
+            None => writeln!(formatter, "the heap's slope: none, of one checkpoint")?,
+        }
+        if !self.spread.is_empty() {
+            writeln!(
+                formatter,
+                "the heap grew with the work and no place of it did: to be looked at, \
+                 the places that grew most"
+            )?;
+            for site in &self.spread {
+                said_site(formatter, "grew", site)?;
+            }
+        }
+        if self.kept.is_empty() {
+            return writeln!(formatter, "kept in every round: nothing");
+        }
+        for kept in &self.kept {
+            match kept {
+                Kept::Memory(site) => said_site(formatter, "kept in every round", site)?,
+                Kept::Descriptors(counts) => {
+                    writeln!(formatter, "kept in every round: descriptors, {counts:?}")?;
+                }
+                Kept::Threads(counts) => {
+                    writeln!(formatter, "kept in every round: threads, {counts:?}")?;
+                }
+            }
+        }
+        Ok(())
+    }
+}
+
+/// `site`, `what` it did: its gains round by round, and its stack as far as
+/// a person reads it.
+fn said_site(
+    formatter: &mut fmt::Formatter<'_>,
+    what: &str,
+    site: &Site,
+) -> Result<(), fmt::Error> {
+    writeln!(
+        formatter,
+        "{what}: {:?} bytes in {:?} blocks, allocated",
+        site.bytes, site.blocks
+    )?;
+    for frame in site.frames.iter().take(SAID_FRAMES) {
+        writeln!(formatter, "    {frame}")?;
+    }
+    Ok(())
+}
+
+/// Whether the heap, its bytes at each checkpoint, grew with the work: in
+/// every round, and each round by one to four times what the round before
+/// gained. A leak's gain grows as the rounds do, each twice as long as the
+/// one before; a cache a library fills once -- GTK's glyph cache of some
+/// 400 KB, filled in any round of the panel's (measured 2026-12-24) --
+/// grows one round, and what a program has in flight moves by a few
+/// kilobytes either way, not with the work.
+fn grew_with_the_work(heap: &[u64]) -> bool {
+    let gains: Vec<i128> = heap
+        .windows(2)
+        .map(|pair| i128::from(pair[1]) - i128::from(pair[0]))
+        .collect();
+    !gains.is_empty()
+        && gains.iter().all(|gain| *gain > 0)
+        && gains
+            .windows(2)
+            .all(|pair| pair[0] <= pair[1] && pair[1] <= pair[0] * 4)
+}
+
+/// The places [`Retention::spread`] names at most.
+pub const SPREAD: usize = 10;
+
+/// The verdict on `checkpoints` -- after the warm-up, then after each
+/// round -- and the searches after each round, `rounds`: each stack whose
+/// bytes grew in every round, the largest gain first; and the descriptors
+/// and the threads where their count grew from each checkpoint to the
+/// next; and, where the heap grew with the work -- in every round, each
+/// round's gain one to four times the one before -- and no stack is kept,
+/// the [`SPREAD`] stacks that gained most.
+#[must_use]
+pub fn judged(checkpoints: Vec<Checkpoint>, rounds: &[Census]) -> Retention {
+    // A stack's gains, round by round; its kinds' records together, since
+    // a block that is reached otherwise at the next search is still kept.
+    let mut gains: BTreeMap<&[String], (Vec<i64>, Vec<i64>)> = BTreeMap::new();
+    for (round, census) in rounds.iter().enumerate() {
+        for record in &census.records {
+            let (bytes, blocks) = gains
+                .entry(record.frames.as_slice())
+                .or_insert_with(|| (vec![0; rounds.len()], vec![0; rounds.len()]));
+            bytes[round] = bytes[round].saturating_add(record.bytes.change);
+            blocks[round] = blocks[round].saturating_add(record.blocks.change);
+        }
+    }
+    let mut sites: Vec<Site> = gains
+        .into_iter()
+        .map(|(frames, (bytes, blocks))| Site {
+            frames: frames.to_vec(),
+            bytes,
+            blocks,
+        })
+        .collect();
+    sites.sort_by_key(|site| std::cmp::Reverse(site.bytes.iter().sum::<i64>()));
+    let (every_round, other): (Vec<Site>, Vec<Site>) = sites
+        .into_iter()
+        .partition(|site| !site.bytes.is_empty() && site.bytes.iter().all(|gain| *gain > 0));
+    let heap: Vec<u64> = checkpoints.iter().map(|point| point.bytes).collect();
+    let spread = if every_round.is_empty() && grew_with_the_work(&heap) {
+        other
+            .into_iter()
+            .filter(|site| site.bytes.iter().sum::<i64>() > 0)
+            .take(SPREAD)
+            .collect()
+    } else {
+        Vec::new()
+    };
+    let mut kept: Vec<Kept> = every_round.into_iter().map(Kept::Memory).collect();
+    let grew =
+        |counts: &[usize]| counts.len() > 1 && counts.windows(2).all(|pair| pair[1] > pair[0]);
+    let descriptors: Vec<usize> = checkpoints.iter().map(|point| point.descriptors).collect();
+    if grew(&descriptors) {
+        kept.push(Kept::Descriptors(descriptors));
+    }
+    let threads: Vec<usize> = checkpoints.iter().map(|point| point.threads).collect();
+    if grew(&threads) {
+        kept.push(Kept::Threads(threads));
+    }
+    Retention {
+        checkpoints,
+        kept,
+        spread,
+    }
+}
+
+impl Memcheck {
+    /// The instrument, its directory a shallow one in the system's
+    /// temporary directory (`crate::shallow`), as §5d rule 31 has it where
+    /// programs meet at paths: Valgrind and `vgdb` find each other by the
+    /// pipes' names below the directory, and the log is read by its path.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Directory`] where the directory cannot be made.
+    pub fn new() -> Result<Self, Error> {
+        crate::shallow::directory("memcheck")
+            .map(|directory| Self { directory })
+            .map_err(Error::Directory)
+    }
+
+    /// What [`VALGRIND`] is told to run `program` under memcheck, observed:
+    /// its options, then `program`, after which the program's own
+    /// arguments follow. Memcheck reads no option but these -- no
+    /// `.valgrindrc`, no `VALGRIND_OPTS` -- searches no leak at the end, and
+    /// counts no use of an undefined value, which a search needs nothing
+    /// of; it keeps [`FRAMES`] frames of every allocation's stack, says
+    /// what it says to its log in the instrument's directory, and keeps
+    /// its gdbserver's pipes there.
+    #[must_use]
+    pub fn words(&self, program: impl AsRef<OsStr>) -> Vec<OsString> {
+        let mut words: Vec<OsString> = [
+            "--tool=memcheck",
+            "--command-line-only=yes",
+            "--leak-check=no",
+            "--undef-value-errors=no",
+            "--keep-stacktraces=alloc",
+            "--vgdb=yes",
+        ]
+        .into_iter()
+        .map(OsString::from)
+        .collect();
+        words.push(format!("--num-callers={FRAMES}").into());
+        words.push(prefixed("--log-file=", &self.log()));
+        words.push(prefixed("--vgdb-prefix=", &self.pipes()));
+        words.push(program.as_ref().to_owned());
+        words
+    }
+
+    /// The command of `program` under memcheck, as the testkit starts every
+    /// program ([`run::command`]), observed: [`Memcheck::words`], and
+    /// without [`SYMBOL_SERVERS`]. The program's arguments are the
+    /// caller's to add.
+    #[must_use]
+    pub fn command(&self, program: impl AsRef<OsStr>) -> Command {
+        let mut command = run::command(VALGRIND);
+        command.args(self.words(program)).env_remove(SYMBOL_SERVERS);
+        command
+    }
+
+    /// What memcheck has written to its log so far: what it said of the
+    /// program, for a failure to say.
+    #[must_use]
+    pub fn said(&self) -> String {
+        std::fs::read_to_string(self.log()).unwrap_or_default()
+    }
+
+    /// The verdict on what the program of process `pid` -- started under
+    /// [`Memcheck::command`] or [`Memcheck::words`] -- keeps of `work`: done
+    /// `warm_up` times, [`LEAST_WARM_UP`] at the least, then in [`ROUNDS`] rounds, each
+    /// twice the one before, the heap searched and the descriptors and
+    /// threads counted after the warm-up and after each round (the
+    /// module's words). `work` is one unit of the program's work, done and
+    /// ended: a client connected and gone, a window opened and closed.
+    ///
+    /// # Errors
+    ///
+    /// [`Error`]: a search that could not be asked or read -- the program
+    /// ended, or `vgdb` could not reach it -- or a list of the kernel's
+    /// that could not be read.
+    pub fn retention(
+        &self,
+        pid: u32,
+        warm_up: u32,
+        mut work: impl FnMut(),
+    ) -> Result<Retention, Error> {
+        let warm_up = warm_up.max(LEAST_WARM_UP);
+        for _ in 0..warm_up {
+            work();
+        }
+        // The first search counts from nothing; its summary alone is
+        // asked, and every later search counts its changes from it.
+        let mut checkpoints = vec![self.checkpoint(pid, warm_up, "summary")?.0];
+        let mut done = warm_up;
+        let mut rounds = Vec::new();
+        for round in 0..ROUNDS {
+            let repetitions = warm_up << round;
+            for _ in 0..repetitions {
+                work();
+            }
+            done += repetitions;
+            let (checkpoint, census) = self.checkpoint(pid, done, "full")?;
+            checkpoints.push(checkpoint);
+            rounds.push(census);
+        }
+        Ok(judged(checkpoints, &rounds))
+    }
+
+    /// The program of `pid` after `repetitions`: its descriptors and threads
+    /// counted, then its heap searched, `full` or `summary`.
+    fn checkpoint(
+        &self,
+        pid: u32,
+        repetitions: u32,
+        detail: &str,
+    ) -> Result<(Checkpoint, Census), Error> {
+        let descriptors = listed(pid, "fd", "descriptors")?;
+        let threads = listed(pid, "task", "threads")?;
+        let census = self.searched(pid, detail)?;
+        Ok((
+            Checkpoint {
+                repetitions,
+                bytes: census.bytes.now,
+                blocks: census.blocks.now,
+                descriptors,
+                threads,
+            },
+            census,
+        ))
+    }
+
+    /// The leak search of the program of `pid`, `full` or `summary`, every
+    /// kind of block, its changes counted from the search before.
+    fn searched(&self, pid: u32, detail: &str) -> Result<Census, Error> {
+        self.searched_by(VGDB, pid, detail)
+    }
+
+    /// [`Memcheck::searched`], asked by the `vgdb` at `vgdb`.
+    fn searched_by(&self, vgdb: &str, pid: u32, detail: &str) -> Result<Census, Error> {
+        let output = Run::new(vgdb)
+            .args([
+                prefixed("--vgdb-prefix=", &self.pipes()),
+                format!("--pid={pid}").into(),
+            ])
+            .args(["leak_check", detail, "reachable", "changed"])
+            .timeout(Timeout::Start)
+            .output()
+            .map_err(|source| Error::Asked { pid, source })?;
+        census_of(pid, &output, &self.said())
+    }
+
+    /// Memcheck's log.
+    fn log(&self) -> PathBuf {
+        self.directory.path().join("memcheck.log")
+    }
+
+    /// The prefix of its gdbserver's pipes.
+    fn pipes(&self) -> PathBuf {
+        self.directory.path().join("vgdb")
+    }
+}
+
+/// The search `vgdb` answered for the program of `pid` with `output`, what
+/// memcheck had written to its `log` beside it for a refusal to say.
+fn census_of(pid: u32, output: &std::process::Output, log: &str) -> Result<Census, Error> {
+    let said = String::from_utf8_lossy(&output.stdout);
+    if !output.status.success() {
+        return Err(Error::Refused {
+            pid,
+            status: output.status,
+            said: format!("{said}{}", String::from_utf8_lossy(&output.stderr)),
+            log: log.to_owned(),
+        });
+    }
+    read(&said).map_err(|source| Error::Unread { pid, source })
+}
+
+/// An option of Valgrind's, `name` and then `path`.
+fn prefixed(name: &str, path: &std::path::Path) -> OsString {
+    let mut option = OsString::from(name);
+    option.push(path);
+    option
+}
+
+/// How many entries the kernel lists for process `pid` under `list`:
+/// `fd`, its descriptors, or `task`, its threads.
+fn listed(pid: u32, list: &str, named: &'static str) -> Result<usize, Error> {
+    std::fs::read_dir(format!("/proc/{pid}/{list}"))
+        .and_then(|entries| {
+            entries
+                .map(|entry| entry.map(|_| ()))
+                .collect::<Result<Vec<()>, _>>()
+        })
+        .map(|entries| entries.len())
+        .map_err(|source| Error::Counted {
+            pid,
+            list: named,
+            source,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use std::os::unix::process::ExitStatusExt as _;
+    use std::process::{ExitStatus, Output};
+
+    use super::{
+        Census, Checkpoint, Error, Figure, Kept, Kind, Memcheck, Record, Retention, Site, Unread,
+        census_of, judged, least_squares, read, run,
+    };
+
+    /// A search's summary, its figures and their changes as memcheck
+    /// writes them, the suppressed among them.
+    const SUMMARY: &str = "\
+==1578675== LEAK SUMMARY:
+==1578675==    definitely lost: 2,352 (+48) bytes in 49 (+1) blocks
+==1578675==    indirectly lost: 0 (+0) bytes in 0 (+0) blocks
+==1578675==      possibly lost: 36,603,082 (-16) bytes in 62,365 (+0) blocks
+==1578675==    still reachable: 13,838,236 (+1,000) bytes in 25,378 (+3) blocks
+==1578675==                       of which reachable via heuristic:
+==1578675==                         stdstring          : 8 (+0) bytes in 1 (+0) blocks
+==1578675==         suppressed: 80 (+0) bytes in 2 (+0) blocks
+==1578675==
+";
+
+    /// Two records, one of its bytes alone and one of direct and indirect
+    /// ones, between what vgdb says of itself and the summary.
+    fn searched() -> String {
+        format!(
+            "sending command leak_check full reachable changed to pid 7\n\
+==7== 8 (+8) bytes in 1 (+1) blocks are still reachable in new loss record 1 of 15\n\
+==7==    at 0x4844818: malloc (vg_replace_malloc.c:446)\n\
+==7==    by 0x48A891B: new_composite_name (setlocale.c:165)\n\
+==7==    by 0x10A7B2: ??? (in /usr/bin/sleep)\n\
+==7== \n\
+==7== 1,048 (+1,024) (24 (+0) direct, 1,024 (+1,024) indirect) bytes in 1 (+0) blocks are definitely lost in increased loss record 2 of 53,326\n\
+==7==    at 0x4844818: malloc (vg_replace_malloc.c:446)\n\
+==7==    by 0x1234AB: atomos_compositor::session::Session::kept (session.rs:10)\n\
+==7== \n{}",
+            SUMMARY.replace("1578675", "7")
+        )
+    }
+
+    #[test]
+    fn a_search_reads_as_its_records_and_its_summed_summary() {
+        let census = read(&searched()).expect("a search");
+        assert_eq!(
+            census.records,
+            [
+                Record {
+                    bytes: Figure { now: 8, change: 8 },
+                    blocks: Figure { now: 1, change: 1 },
+                    kind: Kind::StillReachable,
+                    frames: vec![
+                        "malloc (vg_replace_malloc.c:446)".to_owned(),
+                        "new_composite_name (setlocale.c:165)".to_owned(),
+                        "??? (in /usr/bin/sleep)".to_owned(),
+                    ],
+                },
+                Record {
+                    bytes: Figure {
+                        now: 1048,
+                        change: 1024
+                    },
+                    blocks: Figure { now: 1, change: 0 },
+                    kind: Kind::DefinitelyLost,
+                    frames: vec![
+                        "malloc (vg_replace_malloc.c:446)".to_owned(),
+                        "atomos_compositor::session::Session::kept (session.rs:10)".to_owned(),
+                    ],
+                },
+            ]
+        );
+        // Every kind and the suppressed, added up; the heuristic's line
+        // is part of the still reachable's, not counted again.
+        assert_eq!(
+            census.bytes,
+            Figure {
+                now: 2_352 + 36_603_082 + 13_838_236 + 80,
+                change: 48 - 16 + 1_000
+            }
+        );
+        assert_eq!(
+            census.blocks,
+            Figure {
+                now: 49 + 62_365 + 25_378 + 2,
+                change: 4
+            }
+        );
+    }
+
+    #[test]
+    fn a_summary_alone_is_a_search_of_no_record() {
+        let census = read(SUMMARY).expect("a summary");
+        assert_eq!(census.records, []);
+        assert_eq!(census.blocks.now, 87_794);
+    }
+
+    #[test]
+    fn a_record_the_summary_follows_at_once_is_ended_by_it() {
+        // No empty line between: the summary's first line ends the stack.
+        let text = "==7== 8 (+8) bytes in 1 (+1) blocks are possibly lost in loss record 1 of 1\n\
+==7==    at 0x1: malloc (vg_replace_malloc.c:446)\n\
+==7==    possibly lost: 8 (+8) bytes in 1 (+1) blocks\n";
+        let census = read(text).expect("a search");
+        assert_eq!(census.records.len(), 1);
+        assert_eq!(census.records[0].frames.len(), 1);
+        assert_eq!(census.bytes, Figure { now: 8, change: 8 });
+        // And one the text ends in is kept.
+        let ended = format!(
+            "{SUMMARY}==7== 8 (+8) bytes in 1 (+1) blocks are possibly lost in loss record 1 of 1\n\
+==7==    at 0x1: malloc (vg_replace_malloc.c:446)"
+        );
+        assert_eq!(read(&ended).expect("a search").records.len(), 1);
+        // A text that ends in a carriage return reads as the same text
+        // followed by more, whatever its last line says: a frame, or a
+        // summary's line.
+        let returned = format!("{ended}\r");
+        let followed = format!("{returned}\nvgdb: done\n");
+        assert_eq!(
+            read(&returned).expect("a search").records[0].frames,
+            ["malloc (vg_replace_malloc.c:446)"]
+        );
+        assert_eq!(read(&returned), read(&followed));
+        let summary = format!("{}\r", SUMMARY.trim_end());
+        assert_eq!(read(&summary), read(SUMMARY));
+        assert!(read(&summary).is_ok());
+    }
+
+    #[test]
+    fn a_line_said_otherwise_is_refused_with_its_place() {
+        // A record without its changes: a search that counts none.
+        let unchanged = "==7== 8 bytes in 1 blocks are still reachable in loss record 1 of 1\n";
+        assert_eq!(
+            read(unchanged),
+            Err(Unread::Record {
+                line: 1,
+                text: unchanged.trim_end().to_owned()
+            })
+        );
+        for broken in [
+            "==7== 8 (+8) bytes in 1 (+1) blocks are kept in loss record 1 of 1",
+            "==7== 8 (+8) bytes in 1 (+1) blocks are still reachable in loss record one of 1",
+            "==7== 8 (+8) bytes in 1 (+1) blocks are still reachable in loss record 1",
+            "==7== 8 (+8) bytes in 1 (+1) blocks are still reachable in loss record 1 of 1,00",
+            "==7== 8 (+8) (9 direct) bytes in 1 (+1) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 (+8) bytes in 1 (+1) (2) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 (*8) bytes in 1 (+1) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 (+) bytes in 1 (+1) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 (+8 bytes in 1 (+1) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 bytes in 1 (+1) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 (+8) bytes in 1 (+1) blocks are still reachable at loss record 1 of 1",
+            "==7== 8 (+8) bytes and 1 (+1) blocks are still reachable in loss record 1 of 1",
+            "==7== 8 (+8) bytes in 1 (+1) blocks were still reachable in loss record 1 of 1",
+            "==7== 8 (+8) bytes in 1 (+1) blocks are still reachable in record 1 of 1 loss record one",
+        ] {
+            assert!(
+                matches!(read(broken), Err(Unread::Record { line: 1, .. })),
+                "{broken}"
+            );
+        }
+        for broken in [
+            "==7==    definitely lost: 8 bytes in 1 blocks",
+            "==7==    definitely lost: 8 (+8) bytes in 1 (+1)",
+            "==7==    definitely lost: 8 (+8) bytes in 1 (+1) blocks of 2",
+            "==7==    definitely lost: 8 (+8) (1) bytes in 1 (+1) blocks",
+            "==7==    definitely lost: 8 (+8) of 1 (+1) blocks",
+            "==7==         suppressed: 1,0000 (+0) bytes in 0 (+0) blocks",
+            "==7==         suppressed: 10000 (+0) bytes in 0 (+0) blocks",
+            "==7==         suppressed: ,000 (+0) bytes in 0 (+0) blocks",
+            "==7==         suppressed: 1,00a (+0) bytes in 0 (+0) blocks",
+            "==7==         suppressed: 1 (+99999999999999999999) bytes in 0 (+0) blocks",
+        ] {
+            assert!(
+                matches!(read(broken), Err(Unread::Summary { line: 1, .. })),
+                "{broken}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_text_of_no_summary_or_of_another_s_lines_is_no_search() {
+        assert_eq!(read(""), Err(Unread::Unsummed));
+        // vgdb's own lines, a mark of no process and a mark not closed, are
+        // none of memcheck's.
+        let others = "sending command leak_check summary to pid 7\n\
+==x== definitely lost: 8 (+8) bytes in 1 (+1) blocks\n\
+==== definitely lost: 8 (+8) bytes in 1 (+1) blocks\n\
+==7 definitely lost: 8 (+8) bytes in 1 (+1) blocks\n";
+        assert_eq!(read(others), Err(Unread::Unsummed));
+        // A frame without its address, or of one that is none, is no
+        // frame: the record ends before it, and the line is passed over.
+        let framed = "==7==    definitely lost: 8 (+8) bytes in 1 (+1) blocks\n\
+==7== 8 (+8) bytes in 1 (+1) blocks are definitely lost in loss record 1 of 1\n\
+==7==    at malloc (vg_replace_malloc.c:446)\n\
+==7==    by 0xZZ: main (main.rs:1)\n\
+==7==    by 0x: main (main.rs:1)\n\
+==7==    by 1x10: main (main.rs:1)\n";
+        let census = read(framed).expect("a search");
+        assert_eq!(census.records.len(), 1);
+        assert_eq!(census.records[0].frames, Vec::<String>::new());
+    }
+
+    /// A record of `bytes` gained at the stack of `frame` alone.
+    fn gained(frame: &str, bytes: i64, blocks: i64) -> Record {
+        Record {
+            bytes: Figure {
+                now: 0,
+                change: bytes,
+            },
+            blocks: Figure {
+                now: 0,
+                change: blocks,
+            },
+            kind: Kind::StillReachable,
+            frames: vec![frame.to_owned()],
+        }
+    }
+
+    /// A checkpoint after `repetitions`, of `descriptors` and `threads`.
+    fn at(repetitions: u32, bytes: u64, descriptors: usize, threads: usize) -> Checkpoint {
+        Checkpoint {
+            repetitions,
+            bytes,
+            blocks: 0,
+            descriptors,
+            threads,
+        }
+    }
+
+    #[test]
+    fn a_place_that_gains_in_every_round_is_kept_and_one_that_filled_once_is_not() {
+        // Error guessing over the shapes a heap's places take, round by
+        // round: a block every repetition (4, 8 and 16 of them); a vector
+        // that doubles once a round, its blocks the same; a cache that
+        // filled in the first round; what was in flight at one search and
+        // not the next; and a place that gave back what it had.
+        let rounds = [
+            Census {
+                records: vec![
+                    gained("each", 64, 4),
+                    gained("doubling", 512, 0),
+                    gained("cache", 4096, 16),
+                    gained("flight", 100, 1),
+                ],
+                ..Census::default()
+            },
+            Census {
+                records: vec![
+                    gained("each", 128, 8),
+                    gained("doubling", 1024, 0),
+                    gained("flight", -100, -1),
+                    // The same stack reached otherwise: its kinds count as one.
+                    gained("each", -8, 0),
+                    gained("given back", -64, -1),
+                ],
+                ..Census::default()
+            },
+            Census {
+                records: vec![
+                    gained("each", 256, 16),
+                    gained("doubling", 2048, 0),
+                    gained("flight", 100, 1),
+                    gained("given back", 64, 1),
+                ],
+                ..Census::default()
+            },
+        ];
+        let checkpoints = vec![
+            at(4, 10, 20, 7),
+            at(8, 20, 20, 7),
+            at(16, 40, 20, 7),
+            at(32, 80, 20, 7),
+        ];
+        let retention = judged(checkpoints, &rounds);
+        assert_eq!(
+            retention.kept,
+            [
+                Kept::Memory(Site {
+                    frames: vec!["doubling".to_owned()],
+                    bytes: vec![512, 1024, 2048],
+                    blocks: vec![0, 0, 0],
+                }),
+                Kept::Memory(Site {
+                    frames: vec!["each".to_owned()],
+                    bytes: vec![64, 120, 256],
+                    blocks: vec![4, 8, 16],
+                }),
+            ]
+        );
+        // The heap grew in every round, and places of it did: nothing spread.
+        assert_eq!(retention.spread, []);
+    }
+
+    #[test]
+    fn a_heap_that_grew_in_every_round_with_no_place_kept_names_the_places_that_grew_most() {
+        // A leak spread over twelve stacks, each gaining in one round of
+        // three: no place is kept, the heap grows in every round.
+        let rounds: Vec<Census> = (0..3)
+            .map(|round| Census {
+                records: (0..12)
+                    .filter(|place| place % 3 == round)
+                    .map(|place| gained(&format!("place {place}"), 10 + place, 1))
+                    .chain([gained("given back", -500, -1)])
+                    .collect(),
+                ..Census::default()
+            })
+            .collect();
+        let growing = vec![
+            at(8, 100, 20, 7),
+            at(16, 120, 20, 7),
+            at(32, 140, 20, 7),
+            at(64, 160, 20, 7),
+        ];
+        let retention = judged(growing.clone(), &rounds);
+        assert_eq!(retention.kept, []);
+        // The ten that gained most, the most first; none that gave back.
+        let named: Vec<&str> = retention
+            .spread
+            .iter()
+            .map(|site| site.frames[0].as_str())
+            .collect();
+        assert_eq!(
+            named,
+            [
+                "place 11", "place 10", "place 9", "place 8", "place 7", "place 6", "place 5",
+                "place 4", "place 3", "place 2"
+            ]
+        );
+        assert_eq!(retention.spread[0].bytes, [0, 0, 21]);
+        // A heap that grew in two rounds of three only: nothing named.
+        let mut level = growing.clone();
+        level[2].bytes = 120;
+        assert_eq!(judged(level, &rounds).spread, []);
+        // A heap that grew in every round, but not with the work: a cache
+        // filled in the first round, then a few bytes; a few bytes, then a
+        // cache filled in the last; and gains that shrank.
+        for bytes in [
+            [100, 400_100, 400_108, 400_356],
+            [100, 108, 124, 400_124],
+            [100, 140, 160, 170],
+        ] {
+            let mut checkpoints = growing.clone();
+            for (checkpoint, bytes) in checkpoints.iter_mut().zip(bytes) {
+                checkpoint.bytes = bytes;
+            }
+            assert_eq!(judged(checkpoints, &rounds).spread, [], "{bytes:?}");
+        }
+        // Gains that double as the rounds do, as a leak's: named.
+        let mut doubling = growing.clone();
+        for (checkpoint, bytes) in doubling.iter_mut().zip([100, 180, 340, 660]) {
+            checkpoint.bytes = bytes;
+        }
+        assert_eq!(judged(doubling, &rounds).spread.len(), 10);
+        // A heap that grew in every round with a place kept: the place is
+        // the verdict, nothing spread.
+        let mut kept = rounds.clone();
+        for census in &mut kept {
+            census.records.push(gained("each", 64, 1));
+        }
+        let retention = judged(growing, &kept);
+        assert_eq!(retention.kept.len(), 1);
+        assert_eq!(retention.spread, []);
+    }
+
+    #[test]
+    fn descriptors_and_threads_are_kept_where_they_grew_at_every_checkpoint() {
+        let grew = judged(
+            vec![
+                at(2, 0, 10, 3),
+                at(4, 0, 11, 4),
+                at(8, 0, 13, 5),
+                at(16, 0, 17, 6),
+            ],
+            &[],
+        );
+        assert_eq!(
+            grew.kept,
+            [
+                Kept::Descriptors(vec![10, 11, 13, 17]),
+                Kept::Threads(vec![3, 4, 5, 6])
+            ]
+        );
+        // Once level: a descriptor that came and went, a thread pool that
+        // filled in the first round.
+        let level = judged(
+            vec![
+                at(2, 0, 10, 3),
+                at(4, 0, 11, 9),
+                at(8, 0, 11, 9),
+                at(16, 0, 12, 9),
+            ],
+            &[],
+        );
+        assert_eq!(level.kept, []);
+        // One checkpoint is no slope.
+        assert_eq!(judged(vec![at(2, 0, 10, 3)], &[]).kept, []);
+    }
+
+    #[test]
+    fn the_heap_s_slope_is_the_least_squares_line_through_the_checkpoints() {
+        let retention = Retention {
+            checkpoints: vec![
+                at(4, 1000, 0, 0),
+                at(8, 1400, 0, 0),
+                at(16, 2200, 0, 0),
+                at(32, 3800, 0, 0),
+            ],
+            kept: Vec::new(),
+            spread: Vec::new(),
+        };
+        assert_eq!(retention.slope(), Some(100.0));
+        // A line of one point, or of points at one place, has no slope.
+        assert_eq!(least_squares(&[(1.0, 1.0)]), None);
+        assert_eq!(least_squares(&[(2.0, 1.0), (2.0, 5.0)]), None);
+        assert_eq!(least_squares(&[]), None);
+    }
+
+    #[test]
+    fn a_verdict_says_its_table_its_slope_and_each_place_with_its_stack() {
+        let frames: Vec<String> = (0..20).map(|frame| format!("frame {frame}")).collect();
+        let retention = Retention {
+            checkpoints: vec![at(1, 100, 5, 2), at(2, 164, 6, 3)],
+            kept: vec![
+                Kept::Memory(Site {
+                    frames,
+                    bytes: vec![64],
+                    blocks: vec![1],
+                }),
+                Kept::Descriptors(vec![5, 6]),
+                Kept::Threads(vec![2, 3]),
+            ],
+            spread: Vec::new(),
+        };
+        let said = retention.to_string();
+        let head = [
+            "repetitions  heap bytes  heap blocks  descriptors  threads",
+            "          1         100            0            5        2",
+            "          2         164            0            6        3",
+            "the heap's slope: 64.0 bytes a repetition",
+            "kept in every round: [64] bytes in [1] blocks, allocated",
+            "    frame 0",
+        ]
+        .join("\n");
+        assert!(said.starts_with(&head), "{said}");
+        // The stack as far as a person reads it.
+        assert!(said.contains("    frame 15\n"), "{said}");
+        assert!(!said.contains("frame 16"), "{said}");
+        assert!(
+            said.ends_with(
+                "kept in every round: descriptors, [5, 6]\nkept in every round: threads, [2, 3]\n"
+            ),
+            "{said}"
+        );
+        let nothing = Retention {
+            checkpoints: vec![at(1, 100, 5, 2)],
+            kept: Vec::new(),
+            spread: Vec::new(),
+        };
+        assert!(nothing.to_string().ends_with(
+            "the heap's slope: none, of one checkpoint\nkept in every round: nothing\n"
+        ));
+        // A heap that grew with no place kept: the places that grew most,
+        // named to be looked at.
+        let spread = Retention {
+            checkpoints: vec![at(1, 100, 5, 2), at(2, 108, 5, 2)],
+            kept: Vec::new(),
+            spread: vec![Site {
+                frames: vec!["spread".to_owned()],
+                bytes: vec![0, 8, 0],
+                blocks: vec![0, 1, 0],
+            }],
+        };
+        assert!(
+            spread.to_string().ends_with(
+                "the heap's slope: 8.0 bytes a repetition\n\
+                 the heap grew with the work and no place of it did: to be looked at, the \
+                 places that grew most\n\
+                 grew: [0, 8, 0] bytes in [0, 1, 0] blocks, allocated\n    spread\n\
+                 kept in every round: nothing\n"
+            ),
+            "{spread}"
+        );
+    }
+
+    /// A writer that takes `left` bytes, and refuses what would pass them.
+    struct GivingOut {
+        left: usize,
+        written: String,
+    }
+
+    impl std::fmt::Write for GivingOut {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.left = self.left.checked_sub(text.len()).ok_or(std::fmt::Error)?;
+            self.written.push_str(text);
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_verdict_a_writer_gives_out_on_is_cut_off_where_it_gave_out() {
+        use std::fmt::Write as _;
+        let retention = Retention {
+            checkpoints: vec![at(1, 100, 5, 2), at(2, 164, 6, 3)],
+            kept: vec![
+                Kept::Memory(Site {
+                    frames: vec!["frame".to_owned()],
+                    bytes: vec![64],
+                    blocks: vec![1],
+                }),
+                Kept::Descriptors(vec![5, 6]),
+                Kept::Threads(vec![2, 3]),
+            ],
+            spread: vec![Site {
+                frames: vec!["spread".to_owned()],
+                bytes: vec![0, 8, 0],
+                blocks: vec![0, 1, 0],
+            }],
+        };
+        let whole = retention.to_string();
+        // Every length short of the whole: the refusal is said, and what was
+        // written is the verdict's beginning.
+        for left in 0..whole.len() {
+            let mut writer = GivingOut {
+                left,
+                written: String::new(),
+            };
+            assert_eq!(
+                write!(writer, "{retention}"),
+                Err(std::fmt::Error),
+                "{left}"
+            );
+            assert!(whole.starts_with(&writer.written), "{left}");
+        }
+        let mut writer = GivingOut {
+            left: whole.len(),
+            written: String::new(),
+        };
+        assert_eq!(write!(writer, "{retention}"), Ok(()));
+        assert_eq!(writer.written, whole);
+    }
+
+    #[test]
+    fn a_vgdb_that_cannot_be_run_is_said_with_the_process_it_was_to_ask() {
+        let memcheck = Memcheck::new().expect("its directory");
+        let asked = memcheck.searched_by("/nonexistent/vgdb", 7, "summary");
+        assert!(
+            matches!(asked, Err(Error::Asked { pid: 7, .. })),
+            "{asked:?}"
+        );
+    }
+
+    #[test]
+    fn memcheck_is_told_its_options_its_log_and_its_pipes_then_the_program() {
+        let memcheck = Memcheck::new().expect("its directory");
+        let words: Vec<String> = memcheck
+            .words("/usr/bin/true")
+            .iter()
+            .map(|word| word.to_string_lossy().into_owned())
+            .collect();
+        let directory = memcheck.directory.path().display().to_string();
+        assert_eq!(
+            words,
+            [
+                "--tool=memcheck".to_owned(),
+                "--command-line-only=yes".to_owned(),
+                "--leak-check=no".to_owned(),
+                "--undef-value-errors=no".to_owned(),
+                "--keep-stacktraces=alloc".to_owned(),
+                "--vgdb=yes".to_owned(),
+                "--num-callers=40".to_owned(),
+                format!("--log-file={directory}/memcheck.log"),
+                format!("--vgdb-prefix={directory}/vgdb"),
+                "/usr/bin/true".to_owned(),
+            ]
+        );
+        // Nothing said yet: no log.
+        assert_eq!(memcheck.said(), "");
+    }
+
+    /// What `vgdb` answered: its exit `code`, and what it said on each
+    /// stream.
+    fn answered(code: i32, stdout: &str, stderr: &str) -> Output {
+        Output {
+            status: ExitStatus::from_raw(code << 8),
+            stdout: stdout.as_bytes().to_vec(),
+            stderr: stderr.as_bytes().to_vec(),
+        }
+    }
+
+    #[test]
+    fn vgdb_s_answer_is_the_search_it_said_a_refusal_with_memcheck_s_log_or_none() {
+        let census = census_of(7, &answered(0, SUMMARY, "sending command"), "").expect("a search");
+        assert_eq!(census.blocks.change, 4);
+        // vgdb that found no program under memcheck: what it said on both
+        // streams, and what memcheck logged.
+        let refused = census_of(
+            7,
+            &answered(1, "", "vgdb error: no FIFO found matching pid 7\n"),
+            "==7== Memcheck, a memory error detector\n",
+        );
+        let Err(Error::Refused {
+            pid,
+            status,
+            said,
+            log,
+        }) = refused
+        else {
+            panic!("{refused:?}");
+        };
+        assert_eq!(pid, 7);
+        assert_eq!(status.code(), Some(1));
+        assert_eq!(said, "vgdb error: no FIFO found matching pid 7\n");
+        assert_eq!(log, "==7== Memcheck, a memory error detector\n");
+        // A tool that knows no leak search answers, but with none.
+        let unread = census_of(
+            7,
+            &answered(0, "command 'leak_check' not recognised\n", ""),
+            "",
+        );
+        assert!(
+            matches!(
+                unread,
+                Err(Error::Unread {
+                    pid: 7,
+                    source: Unread::Unsummed
+                })
+            ),
+            "{unread:?}"
+        );
+    }
+
+    #[test]
+    fn a_process_the_kernel_lists_nothing_of_is_said_uncounted() {
+        // Process 0 is none: the kernel lists no descriptors of it.
+        let memcheck = Memcheck::new().expect("its directory");
+        let uncounted = memcheck.retention(0, 1, || {});
+        assert!(
+            matches!(
+                uncounted,
+                Err(Error::Counted {
+                    pid: 0,
+                    list: "descriptors",
+                    ..
+                })
+            ),
+            "{uncounted:?}"
+        );
+    }
+
+    #[test]
+    fn every_failure_says_what_failed_and_of_which_process() {
+        let gone = || std::io::Error::from(std::io::ErrorKind::NotFound);
+        let said: Vec<String> = [
+            Error::Directory(gone()),
+            Error::Asked {
+                pid: 7,
+                source: run::Error::NotStarted {
+                    ran: "vgdb".to_owned(),
+                    source: gone(),
+                },
+            },
+            Error::Refused {
+                pid: 7,
+                status: ExitStatus::from_raw(1 << 8),
+                said: "no FIFO".to_owned(),
+                log: "==7== Memcheck".to_owned(),
+            },
+            Error::Unread {
+                pid: 7,
+                source: Unread::Unsummed,
+            },
+            Error::Counted {
+                pid: 7,
+                list: "threads",
+                source: gone(),
+            },
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            said,
+            [
+                "memcheck's directory could not be made",
+                "vgdb could not ask process 7 for a leak search",
+                "vgdb asked process 7 for a leak search and ended exit status: 1: no FIFO; \
+                 memcheck's log: ==7== Memcheck",
+                "process 7's leak search could not be read",
+                "process 7's threads could not be counted",
+            ]
+        );
+        let unread: Vec<String> = [
+            Unread::Record {
+                line: 2,
+                text: "8 bytes".to_owned(),
+            },
+            Unread::Summary {
+                line: 3,
+                text: "lost".to_owned(),
+            },
+            Unread::Unsummed,
+        ]
+        .iter()
+        .map(ToString::to_string)
+        .collect();
+        assert_eq!(
+            unread,
+            [
+                "line 2: \"8 bytes\" is no loss record of a search that counts changes",
+                "line 3: \"lost\" is no line of a leak summary that counts changes",
+                "the text has no leak summary: memcheck ends every leak search with one",
+            ]
+        );
+    }
+}
