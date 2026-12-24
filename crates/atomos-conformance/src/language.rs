@@ -23,7 +23,7 @@
 
 use regex::Regex;
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LANGUAGE-1";
@@ -227,6 +227,10 @@ pub(crate) const RULE: Rule = Rule {
     // 0182: a text that reads one way and compiles another).
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &[],
+        context: &[],
+    },
     places: &[""],
     check,
     breakers: &[

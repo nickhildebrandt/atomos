@@ -19,7 +19,13 @@ bound is set at their level and three spreads, **230 s**
 (`ci/stage-one.tsv`, below, "On the rules of cirust5a to 5c"), and stepped
 down to 60 s as each check comes to read what the commit changed (roadmap
 M0.213, the owner's grant of 2026-12-23) -- `lint/rules`' parse of the
-whole index first, now half of the whole. On line J (dc72c38ca), before
+whole index first, now half of the whole. Since that step (block
+oneparse, 2026-12-24), in which the rules that judge file by file read
+what a change touched, stage 1 spends 81.4 to 110.8 s as the build VM is
+and 121.1 to 126.3 s with every processor busy, and the bound was **155 s**
+("One reading, and what a change touched"); on line H with the blocks laid
+on it, 90.6 to 116.1 s, and the bound is **140 s** ("On line H, with the
+blocks laid on it"). On line J (dc72c38ca), before
 those rules joined, stage 1 spent 55.6 to 86.9 s and the bound was 115 s
 ("On the driver's own jobs"). Before the stages became the driver's
 own, stage 1 spent about 204 s on develop 0442d3ba5, three and a half
@@ -233,6 +239,169 @@ busy ones apart. **The bound is the level and three spreads, 225.7 s,
 written as 230 s**, the next 5 s up: above the most any run spent, idle or
 loaded. Step 4 of M0.213, `lint/rules` reading the files the commit
 touched, is now the larger part of the way to 60 s.
+
+## One reading, and what a change touched
+
+The block oneparse (roadmap M0.213, step 4; 2026-12-24) made stage 1's
+rules read what a change touched: each rule declares whether its findings
+in a file rest on that file and the lists it judges by, or on the tree as
+a whole, and in the commit tier the 29 of the first kind (28 of the lint
+set, the gtk-rs macros' rule of the unsafe set) read only the files the
+change touched against its base, the 33 others every file (36 on develop
+247899385a, whose three new rules read the tree whole); each Rust file
+is lexed once a run and its syntax tree built from those tokens; and syn
+and proc-macro2, the parser the rules read Rust with, are optimised fully
+in the `tooling` profile, the rules' own crate not (below).
+
+**Before**, on the base d338ac313 (line K with stage1cpugate), on
+atomos-build10 at a load of 3.4 a processor, the rules timed one by one
+in one process (a scratch program over the files `git ls-files` names,
+the driver's own sets): the lint set spent 70.8 s of the processor over
+25,366 files, 4,412 of them Rust (68.6 MB) -- 14.0 s of it parsing every
+Rust file, 3.2 s lexing it, once each for every rule already (cirust5c's
+memo, 40a239265), the rest the 59 rules' own walks over the whole tree,
+0.3 to 4 s each; the unsafe set 6.4 s. Both sets in one process spent
+79.8 s, no less than the two apart (77.2 s), and peaked at 3.24 GiB, so
+the two jobs stay apart and run side by side. Every rule reading for itself,
+as before cirust5c, the lint set spent 266.6 s.
+
+**The optimisation, measured** (atomos-build11, 2026-12-24 00:00 UTC,
+three rounds of opt-level 1 and 3 in turn, the load 14 to 180 on 64
+processors; each the median of three runs, processor seconds):
+
+| Run of the rules | opt-level 1 | syn, proc-macro2, the rules at 3 |
+|---|---:|---:|
+| lint, the whole tree | 48.6 | 46.7 |
+| lint, a change of 1 file | 18.4 | 16.4 |
+| lint, 45 files (23 Rust) | 20.6 | 17.1 |
+| lint, 377 files (306 Rust) | 31.1 | 22.2 |
+| unsafe, the whole tree | 6.7 | 3.9 |
+| unsafe, 45 files | 4.7 | 3.0 |
+
+A cold build of the rules' crate and what it links took 42.0 s against
+24.2 s, once a build directory.
+
+**The optimisation, warm** (the review of oneparse, finding 1, and the
+coordinator's ruling: keep it only if a lane that edits a rule is not
+worse beyond the noise and a lane that edits none gains). On
+atomos-build3, 2026-12-24 01:05 to 01:50 UTC, the load 3 to 310 on 64
+processors, nine rounds, each running the three settings in turn in build
+directories of their own, warm: one line of a rule changed (the format of
+the derive rule's finding, in its `check`), the driver built in `tooling`
+(`cargo build -p atomos-xtask`), then stage 1's two rules jobs run as the
+run starts them (`atomos-xtask job lint/rules`, `job unsafe/rules`, the
+commit tier), against the lane's own base -- this block's 83 paths -- and
+against develop's merge base, as the gates read. Processor seconds, the
+medians of nine, and the sums' differences to opt-level 1 paired by
+round:
+
+| Run | opt-level 1 | syn, proc-macro2 at 3 | the rules' crate too |
+|---|---:|---:|---:|
+| the driver's build after a rule's line changed | 33.9 | 38.0 | 51.7 |
+| the driver's build, nothing changed | 0.1 | 0.1 | 0.1 |
+| lint/rules, the lane's base | 19.8 | 17.9 | 16.8 |
+| lint/rules, develop's merge base | 35.3 | 31.5 | 29.9 |
+| unsafe/rules, the lane's base | 4.7 | 3.8 | 3.8 |
+| unsafe/rules, develop's merge base | 5.7 | 4.7 | 4.6 |
+| a lane that edits a rule, the sum against 1 | -- | +0.9 (spread 2.9) | +15.4 (0.5) |
+| the same, develop's merge base | -- | -0.3 (10.2) | +12.9 (0.5) |
+| a lane that edits no rule, the sum against 1 | -- | -2.8 (1.3) | -3.5 (0.7) |
+| the same, develop's merge base | -- | -4.1 (7.7) | -6.7 (0.8) |
+
+The rules' crate at opt-level 3 costs a lane that edits a rule 13 to 15 s
+of the processor at every gate, more than any lane gains, so it stays at
+the profile's 1. syn and proc-macro2, which a lane rebuilds only when
+they change, at 3: a lane that edits a rule is no worse beyond the noise,
+one that edits none gains 2.8 s (4.1 s against develop's merge base),
+lower in eight of the nine rounds. Chosen, and decision 0200 amended with
+it. The warm build's clock: 8.7 s at 1, 12.5 s with the parser at 3,
+22.4 s with the rules' crate too.
+
+**Peak memory** (the same run, after the nine rounds; the largest
+resident set of the job's process, three runs each; before, the base
+d338ac313 built from its own tree):
+
+| Run of the rules | Before | After |
+|---|---:|---:|
+| lint, the whole tree (the feature tier) | 3.25 GiB | 3.07 GiB |
+| lint, the lane's 83 paths (the commit tier) | -- | 2.85 to 2.86 GiB |
+| unsafe, the whole tree | 1.15 GiB | 1.19 to 1.20 GiB |
+| unsafe, the lane's 83 paths | -- | 1.19 to 1.20 GiB |
+
+The memo keeps every file's bytes beside its reading, 68.6 MB of Rust,
+where it kept a digest, and a part of the tree a rule of a file's reach
+reads copies its files. The unsafe set peaks 0.05 GiB higher; the lint set
+0.18 GiB lower, which this measurement did not take apart (the syntax trees
+are now built from the run's tokens, the one other change to what the
+reading holds); over a change the commit tier peaks below the whole read.
+
+**Stage 1**, the block's final tree (`vm-gate.sh <block> -- --tier
+commit`) six times on atomos-build10 on 2026-12-24 between 02:07 and 02:22
+UTC, after the review's fix round (the parser at opt-level 3, the rules'
+crate at 1): three times as the VM was, busy with other lanes' work, and
+three times with every logical processor busy besides, a loop of `bash` on
+each of its 64 at nice 19 started by `vm-run.sh`. The gates hand stage 1
+no base, so the driver's is the merge base with develop, 7f8c2a9a2 (line
+J): the change it read was line K and the block, 17,828 paths, 1,709 of
+them Rust.
+
+| Run | Load | Clock | Processor | lint/rules | unsafe/rules | format/rustfmt |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | as it was | 46.9 s | 110.8 s | 45.2 s | 6.3 s | 16.6 s |
+| 2 | as it was | 30.0 s | 81.4 s | 30.0 s | 4.8 s | 10.5 s |
+| 3 | as it was | 35.8 s | 106.7 s | 35.1 s | 7.2 s | 17.0 s |
+| 4 | every processor busy | 95.2 s | 126.3 s | 52.9 s | 7.0 s | 19.5 s |
+| 5 | every processor busy | 66.8 s | 123.9 s | 49.2 s | 7.4 s | 19.2 s |
+| 6 | every processor busy | 61.1 s | 121.1 s | 48.3 s | 7.1 s | 18.9 s |
+
+`lint/rules` 30 to 53 s against 46 to 82 s before the block,
+`unsafe/rules` 4.8 to 7.4 s against 5.7 to 9.2 s. Their level, the median
+of the six, 115.95 s; one robust spread (1.4826 times the median distance
+from it) 12.75 s. **The bound is the level and three spreads, 154.2 s,
+written as 155 s**, the next 5 s up: above the most any run spent, idle or
+loaded. The block's first six runs, the rules' crate then at opt-level 3
+and the VM quieter, spent 80.5 to 82.7 s as it was and 114.9 to 121.8 s
+busy, level 98.8 s and spread 26.0 s, 176.9 s; the bound is set on the
+tree that lands.
+
+What is left is the rules of the tree's reach and the reading they need:
+over a change of one file the lint set still spends 16 to 18 s, the
+whole tree's parse and lex among it, which the rules that read the tree
+as a whole need -- the stale rows of the foreign words (3.1 s whole), the
+owner table (2.6 s), the four rules that know test code by the crates'
+module graph (`panics`, and the errors' names, impls and strings; 3.9 s
+together), the test kinds' table (2.2 s), the secret causes (1.5 s), a
+test's one module (1.4 s), a module's docs where another file includes it
+(1.3 s), and `unsafe` (3.7 s, the unsafe set). And a lane's change, read
+against develop's merge base, holds every commit of its line not yet on
+develop: once line K is on develop, a change is the lane's own.
+
+## On line H, with the blocks laid on it
+
+The bound measured again on the top of the line laid on line H
+(f7db3ad593) by the lane foldy on 2026-12-24 -- the rules of H's own
+that read the tree whole among them (the cryptography's fences, the
+specification's levels, pages and sources), and the eight blocks laid on
+it, oneparse the seventh. Stage 1 (`vm-gate.sh <block> -- --tier
+commit`, the change read against f7db3ad593: 366 paths, the 28 rules of
+a file's reach reading them, 3 every file) six times on atomos-build10
+between 12:04 and 12:10 UTC: three times as the VM was, and three
+times with every logical processor busy besides, a loop of `bash` on each
+of its 64 at nice 19 started by `vm-run.sh`, the load 120 on 64 when
+it started.
+
+| Run | Load | Clock | Processor | lint/rules | unsafe/rules | format/rustfmt |
+|---|---|---:|---:|---:|---:|---:|
+| 1 | as it was | 37.3 s | 101.9 s | 35.3 s | 5.7 s | 17.1 s |
+| 2 | as it was | 39.3 s | 104.5 s | 36.7 s | 5.7 s | 18.2 s |
+| 3 | as it was | 29.8 s | 90.6 s | 28.8 s | 5.4 s | 16.5 s |
+| 4 | every processor busy | 53.7 s | 116.1 s | 40.3 s | 6.5 s | 21.2 s |
+| 5 | every processor busy | 50.3 s | 113.2 s | 40.4 s | 6.5 s | 21.0 s |
+| 6 | every processor busy | 55.6 s | 113.7 s | 40.8 s | 6.4 s | 20.7 s |
+
+Their level, the median of the six, 108.85 s; one robust spread 8.75 s.
+**The bound is the level and three spreads, 135.1 s, written as 140 s**,
+the next 5 s up: above the most any run spent, idle or loaded.
 
 ## Limitations
 

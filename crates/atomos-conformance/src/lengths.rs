@@ -17,7 +17,7 @@
 
 use crate::listed::Listed;
 use crate::syntax::is_rust;
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The rule's id (decision 0279).
 const ID: &str = "C-LENGTH-1";
@@ -65,6 +65,10 @@ pub(crate) const RULE: Rule = Rule {
     // it, both ways.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::File {
+        kinds: &["rs"],
+        context: &[LIST],
+    },
     places: PLACES,
     check,
     breakers: &[
@@ -164,7 +168,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
             ),
         });
     }
-    findings.extend(list.unused(&kept, ID, |key| {
+    findings.extend(list.unused(tree, &kept, ID, |key| {
         format!("lists {}, which is no file over {LIMIT} lines now", key[0])
     }));
     findings
