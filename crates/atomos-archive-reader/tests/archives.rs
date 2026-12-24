@@ -95,6 +95,35 @@ fn every_type_with_folders_round_trips_its_tree() {
     }
 }
 
+/// A file of three times the reader's progress interval -- a mebibyte of
+/// the archive read (`channel::PROGRESS_EVERY`) -- extracted whole: the
+/// reader says its progress between the file's pieces, which
+/// `serving::an_entry_past_the_progress_interval_says_its_progress_between_its_data`
+/// counts on the channel, and the engine takes it there and reads the file
+/// on.
+#[test]
+fn a_file_past_the_reader_s_progress_interval_is_extracted_whole() {
+    let root = scratch();
+    let file = root.path().join("large.bin");
+    let content: Vec<u8> = (0..3_u32 << 20).map(|value| (value % 251) as u8).collect();
+    fs::write(&file, &content).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let path = root.path().join("large.tar");
+    let plain = Format {
+        container: Container::Tar,
+        compression: Compression::None,
+    };
+    created(&path, plain, std::slice::from_ref(&file));
+    let out = extracted_all(&path, root.path());
+    let extracted =
+        fs::read(out.join("large.bin")).unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert!(
+        extracted == content,
+        "the file extracted holds {} bytes, not the {} written, or others",
+        extracted.len(),
+        content.len()
+    );
+}
+
 #[test]
 fn a_single_file_is_compressed_and_extracted_by_its_name() {
     for kind in TYPES

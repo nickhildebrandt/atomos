@@ -74,7 +74,7 @@ const BUDGET_NANOSECONDS: u128 = 3_000_000;
 type Check = fn() -> Result<(), Failed>;
 
 /// The trials, each named for the function it runs.
-const CHECKS: [(&str, Check); 22] = [
+const CHECKS: [(&str, Check); 21] = [
     (
         "a_confined_helper_does_its_work_with_the_calls_its_list_allows",
         a_confined_helper_does_its_work_with_the_calls_its_list_allows,
@@ -153,10 +153,6 @@ const CHECKS: [(&str, Check); 22] = [
         "the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits",
         the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits,
     ),
-    (
-        "the_layers_take_within_the_start_budget_of_processor_time",
-        the_layers_take_within_the_start_budget_of_processor_time,
-    ),
 ];
 
 fn main() {
@@ -171,6 +167,13 @@ fn main() {
         .into_iter()
         .map(|(name, check)| Trial::test(name, check))
         .collect();
+    // A performance budget, judged in every build but the one measured for
+    // coverage, whose counters are processor time of their own (§5d rule
+    // 45).
+    tests.push(atomos_testkit::budget::trial(
+        "the_layers_take_within_the_start_budget_of_processor_time",
+        the_layers_take_within_the_start_budget_of_processor_time,
+    ));
     tests.push(
         // A measurement, run by hand: "a measurement: run it with
         // --ignored when the layers or the kernel change" (measurement 0128).

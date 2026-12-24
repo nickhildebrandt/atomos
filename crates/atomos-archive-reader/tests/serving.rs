@@ -197,6 +197,66 @@ fn a_reader_whose_engine_left_as_it_sent_data_ends_its_work() {
 }
 
 #[test]
+fn an_entry_past_the_progress_interval_says_its_progress_between_its_data() {
+    // A plain tar of one entry of 3 MiB: the archive's bytes read as the
+    // entry is sent pass `PROGRESS_EVERY` twice at least, and each time an
+    // answer of progress falls between two pieces of the entry's data --
+    // where the engine takes it and reads the entry on, which
+    // `archives::a_file_past_the_reader_s_progress_interval_is_extracted_whole`
+    // proves.
+    let content: Vec<u8> = (0..3_u32 << 20)
+        .map(|value| u8::try_from(value % 251).unwrap_or_default())
+        .collect();
+    let (engine, _ended) = served(&tar_bytes(&[("large", &content)]));
+    sent(&engine, &list());
+    let format = listed(&answers_until_listed(&engine).answers());
+    sent(&engine, &Request::Choose { positions: vec![0] });
+    sent(&engine, &read(Mode::Decoded, format));
+    let taken = until(&engine, is_ending);
+    let answers = taken.answers();
+    let first = answers
+        .iter()
+        .position(|answer| matches!(answer, Answer::Data(_)))
+        .unwrap_or_else(|| panic!("no data: {:?}", answers.last()));
+    let last = answers
+        .iter()
+        .rposition(|answer| matches!(answer, Answer::Data(_)))
+        .unwrap_or_else(|| panic!("no data"));
+    let between = answers[first..last]
+        .iter()
+        .filter(|answer| matches!(answer, Answer::Progress { .. }))
+        .count();
+    let data: Vec<u8> = answers
+        .iter()
+        .filter_map(|answer| match answer {
+            Answer::Data(piece) => Some(*piece),
+            _ => None,
+        })
+        .flatten()
+        .copied()
+        .collect();
+    assert!(
+        between >= 2,
+        "{between} answers of progress between the data of an entry of {} bytes",
+        content.len()
+    );
+    assert!(
+        data == content,
+        "the entry's data is {} bytes, not the {} written, or others",
+        data.len(),
+        content.len()
+    );
+    let after: Vec<&Answer> = answers[last + 1..]
+        .iter()
+        .filter(|answer| !matches!(answer, Answer::Progress { .. }))
+        .collect();
+    assert!(
+        matches!(after[..], [Answer::End { position: 0 }, Answer::Done]),
+        "after the last data: {after:?}"
+    );
+}
+
+#[test]
 fn a_reader_handed_no_descriptors_does_nothing() {
     // Nothing to answer on: the reader's work returns at once.
     work(&Err(std::io::Error::other(
