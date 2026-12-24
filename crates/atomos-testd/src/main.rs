@@ -64,6 +64,7 @@ mod hardware;
 mod horizon;
 mod ingress;
 mod journal;
+mod manager;
 mod memory;
 mod nts;
 mod page;
@@ -312,6 +313,11 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
             "service-manager",
             service_manager::asked(atomos_dbus::address::SYSTEM_BUS, rest),
         ),
+        // Whether every unit of root's that may open a local socket is kept
+        // from systemd's manager, asked from inside each (decision 0327);
+        // and what it reaches, asked there.
+        Some(manager::OUT_OF_REACH) => exited(manager::OUT_OF_REACH, manager::out_of_reach(rest)),
+        Some(manager::REACHED) => exited(manager::REACHED, manager::reached(rest)),
         // The world's time servers' requests, handed on to them once the
         // world's clock was set (decision 0132).
         Some("serve-time") => probe::clock::serve_time(rest),
@@ -944,6 +950,7 @@ mod tests {
             "audit-tls",
             "air",
             "time-connections",
+            "manager-reached",
             "send-syn",
             "watch-segments",
             "flood-syns",
@@ -961,6 +968,12 @@ mod tests {
                 "{command}"
             );
         }
+        // The manager asked with what it takes none of: said how it is
+        // called, and ended as a failure.
+        assert_eq!(
+            super::subcommand(&arguments(&["atomos-testd", "manager-out-of-reach", "x"])).map(exit),
+            Some(exit(std::process::ExitCode::FAILURE))
+        );
         // A DHCP server on a device there is none of: refused, and ended as
         // a failure.
         assert_eq!(

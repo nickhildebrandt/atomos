@@ -78,7 +78,15 @@ pub enum GroupAccess {
 }
 
 /// A path of the machine's `/run` a program with a `/run` of its own is
-/// shown, read-only ([`crate::ProgramManifest::own_run`]).
+/// shown ([`crate::ProgramManifest::own_run`]): bound where it is,
+/// read-only or to write.
+///
+/// Never `/run/systemd` or anything in it but the password agents'
+/// directory ([`PASSWORD_QUESTIONS`]), and never the bus's directory: what
+/// of them a program reaches is the unit module's to show, by the program's
+/// kind and case (the unit module refuses any other). The manager's own
+/// sockets -- `/run/systemd/private`, its Varlink services -- take a process
+/// of root's for an administrator.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Shown {
     /// The path, under `/run`.
@@ -87,7 +95,47 @@ pub struct Shown {
     /// makes, which may not be there yet, is left out where it is not
     /// (systemd's `-`).
     pub needed: bool,
+    /// Whether it writes there (`BindPaths=`) rather than reads
+    /// (`BindReadOnlyPaths=`): a directory it leaves what another reads in.
+    /// A socket is reached either way.
+    pub writable: bool,
 }
+
+impl Shown {
+    /// `path`, read-only, left out where it is not there.
+    #[must_use]
+    pub fn read(path: &str) -> Self {
+        Self {
+            path: path.to_owned(),
+            needed: false,
+            writable: false,
+        }
+    }
+
+    /// `path`, to write, left out where it is not there.
+    #[must_use]
+    pub fn written(path: &str) -> Self {
+        Self {
+            writable: true,
+            ..Self::read(path)
+        }
+    }
+}
+
+/// Where systemd's password agents read a question for a passphrase, and
+/// what asks one writes it (`systemd-ask-password(1)`): the one path of
+/// `/run/systemd` a caller may show a program with a `/run` of its own.
+pub const PASSWORD_QUESTIONS: &str = "/run/systemd/ask-password";
+
+/// The manager's notify socket (`sd_notify(3)`), which the unit module
+/// shows a [`crate::Kind::Notify`] program with a `/run` of its own: what
+/// arrives there is said of the sender's own unit alone.
+pub const NOTIFY_SOCKET: &str = "/run/systemd/notify";
+
+/// The system bus's directory, which the unit module shows a case of
+/// root's that reaches the manager over it (`Root::acts_on_the_manager`):
+/// the directory rather than its socket, which a restarted bus makes anew.
+pub const BUS_DIRECTORY: &str = "/run/dbus";
 
 /// How a program sees `/dev` ([`crate::ProgramManifest::dev`]).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

@@ -403,21 +403,22 @@ fn a_service_account_that_reads_its_callers_sees_the_machine_s_processes_and_say
 
 /// Requirement: section 12 -- a unit sees of `/run` only what it is shown,
 /// each path required or not, and `/dev` read-only where it asks for it.
-/// Technique: equivalence partitioning -- shown paths of both kinds, none
-/// at all, and `/run` left as the baseline leaves it. Oracle:
-/// systemd.exec(5) -- `TemporaryFileSystem=` mounts an empty tmpfs,
-/// `BindReadOnlyPaths=` binds a path read-only into it, and a source
-/// prefixed `-` is ignored where it does not exist.
+/// Technique: equivalence partitioning -- shown paths of each kind (needed,
+/// left out where absent, to write), none at all, and `/run` left as the
+/// baseline leaves it. Oracle: systemd.exec(5) -- `TemporaryFileSystem=`
+/// mounts an empty tmpfs, `BindReadOnlyPaths=` binds a path read-only into
+/// it and `BindPaths=` to write, and a source prefixed `-` is ignored where
+/// it does not exist.
 #[test]
 fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
-    let shown = |path: &str, needed: bool| Shown {
-        path: path.to_owned(),
-        needed,
-    };
     let service = Service::declared(ProgramManifest {
         own_run: Some(vec![
-            shown("/run/systemd/journal/socket", true),
-            shown("/run/dbus/system_bus_socket", false),
+            Shown {
+                needed: true,
+                ..Shown::read("/run/atomos-update/sockets")
+            },
+            Shown::read("/run/atomos-update-floor"),
+            Shown::written(atomos_program_manifest::PASSWORD_QUESTIONS),
         ]),
         dev: DevSeen::ReadOnly,
         ..plain()
@@ -425,8 +426,9 @@ fn a_unit_sees_of_run_what_it_is_shown_and_of_dev_nothing_it_may_write() {
     let unit = unit_of(&service);
     assert!(
         unit.contains(
-            "TemporaryFileSystem=/run\nBindReadOnlyPaths=/run/systemd/journal/socket\n\
-             BindReadOnlyPaths=-/run/dbus/system_bus_socket\nBindReadOnlyPaths=/dev\n"
+            "TemporaryFileSystem=/run\nBindReadOnlyPaths=/run/atomos-update/sockets\n\
+             BindReadOnlyPaths=-/run/atomos-update-floor\nBindPaths=-/run/systemd/ask-password\n\
+             BindReadOnlyPaths=/dev\n"
         ),
         "{unit}"
     );
@@ -464,11 +466,15 @@ fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
         "/run/a\nb",
         "/run/a%b",
         "/run/a\\b",
+        "/run/",
+        "/run//x",
+        "/run/./systemd/private",
+        "/run/x/../systemd/private",
     ] {
         let said = refused(&Service::declared(ProgramManifest {
             own_run: Some(vec![Shown {
-                path: path.to_owned(),
                 needed: true,
+                ..Shown::read(path)
             }]),
             ..plain()
         }));
@@ -477,6 +483,271 @@ fn a_path_of_run_a_unit_cannot_show_as_it_is_is_refused() {
             "{said}"
         );
     }
+}
+
+/// A service of root's `case`, of `kind`, that its caller shows nothing of
+/// `/run`.
+fn of_root(case: Root, kind: Kind) -> ProgramManifest {
+    ProgramManifest {
+        user: User::Root(case),
+        kind,
+        restart: Restart::Never,
+        network: if matches!(case, Root::Vault | Root::EarlyKey | Root::PasswordAgent) {
+            Network::Unix
+        } else {
+            Network::None
+        },
+        ..plain()
+    }
+}
+
+/// Requirement: decision 0327 and section 12b -- a case of root's that may
+/// open a local socket sees a `/run` of its own whatever its caller says,
+/// in which the manager's sockets are not: the notify socket shown where
+/// systemd waits for it to say it is ready, the bus's directory where its
+/// case acts on the manager over the bus, and said why in its unit; and it
+/// runs in a user namespace of its own, but where it reads ZFS's datasets.
+/// Technique: equivalence partitioning over the cases (local socket and
+/// the bus, local socket alone, none) and the kinds (notify, simple), with
+/// a caller's own path beside. Oracle: systemd.exec(5) -- a tmpfs over
+/// `/run` leaves nothing of the machine's there but what is bound into it
+/// -- and systemd 257's namespace.c, which binds the notify socket alone
+/// where the unit has a root directory of its own; the measurement of
+/// 2026-12-23 on 257.13 (a user namespace of its own: the vault written,
+/// the bus, the notify socket and the asker's cgroup reached; `zfs get`
+/// answered "dataset does not exist").
+#[test]
+fn a_case_of_root_s_with_a_local_socket_sees_a_run_of_its_own_whatever_its_caller_says() {
+    let keyring = unit_of(&Service::declared(of_root(Root::Vault, Kind::Notify)));
+    assert_eq!(
+        values_of(&keyring, "TemporaryFileSystem"),
+        ["/run", "/dev/shm:mode=1777"],
+        "{keyring}"
+    );
+    assert_eq!(
+        values_of(&keyring, "BindReadOnlyPaths"),
+        ["/run/systemd/notify", "-/run/dbus"],
+        "{keyring}"
+    );
+    assert_eq!(
+        values_of(&keyring, "X-AtomosManagerByBus"),
+        [concat!(
+            "it restarts a unit whose credential it renewed (TryRestartUnit), and answers ",
+            "NetworkManager, over the system bus"
+        )],
+        "{keyring}"
+    );
+    let agent = unit_of(&Service::declared(ProgramManifest {
+        own_run: Some(vec![Shown::read(
+            atomos_program_manifest::PASSWORD_QUESTIONS,
+        )]),
+        ..of_root(Root::PasswordAgent, Kind::Simple)
+    }));
+    assert_eq!(
+        values_of(&agent, "BindReadOnlyPaths"),
+        ["-/run/systemd/ask-password"],
+        "{agent}"
+    );
+    assert!(
+        values_of(&agent, "X-AtomosManagerByBus").is_empty(),
+        "{agent}"
+    );
+    let early = unit_of(&Service::declared(of_root(Root::EarlyKey, Kind::Notify)));
+    assert_eq!(
+        values_of(&early, "BindReadOnlyPaths"),
+        ["/run/systemd/notify"],
+        "{early}"
+    );
+    assert!(values_of(&early, "BindPaths").is_empty(), "{early}");
+    // A user namespace of its own, in which no other process's root opens
+    // to it, but where it reads a pool's datasets.
+    assert_eq!(values_of(&keyring, "PrivateUsers"), ["yes"], "{keyring}");
+    assert_eq!(values_of(&agent, "PrivateUsers"), ["yes"], "{agent}");
+    assert!(values_of(&early, "PrivateUsers").is_empty(), "{early}");
+    assert!(
+        early.contains("\n# PrivateUsers= left out: zfs get reads the sealed early key"),
+        "{early}"
+    );
+    // A case of root's that opens no socket sees the machine's /run where
+    // its caller shows nothing: it cannot connect to anything there.
+    let storage = unit_of(&Service::declared(of_root(Root::Storage, Kind::Oneshot)));
+    assert_eq!(
+        values_of(&storage, "TemporaryFileSystem"),
+        ["/dev/shm:mode=1777"],
+        "{storage}"
+    );
+    assert_eq!(values_of(&storage, "RestrictAddressFamilies"), ["none"]);
+    assert!(values_of(&storage, "PrivateUsers").is_empty(), "{storage}");
+}
+
+/// Requirement: decision 0327 -- of systemd's directory a caller shows the
+/// password agents' alone, and nothing of the bus's or the users': the
+/// notify socket and the bus are the unit module's to show, by kind and
+/// case, and the manager's own sockets, and each user manager's, nobody's.
+/// Technique: equivalence partitioning --
+/// the directories themselves, a socket in each, a name that only begins
+/// like one, and the one path a caller may show. Oracle: the decision's
+/// table, and systemd 257's sockets under /run/systemd.
+#[test]
+fn of_systemd_s_directory_and_the_bus_s_a_caller_shows_the_password_agents_alone() {
+    for path in [
+        "/run/systemd",
+        "/run/systemd/private",
+        "/run/systemd/io.systemd.ManagedOOM",
+        "/run/systemd/userdb/io.systemd.DynamicUser",
+        "/run/systemd/notify",
+        "/run/systemd/ask-password/sck.x",
+        "/run/dbus",
+        "/run/dbus/system_bus_socket",
+        "/run/user",
+        "/run/user/0/systemd/private",
+    ] {
+        let said = refused(&Service::declared(ProgramManifest {
+            own_run: Some(vec![Shown::read(path)]),
+            ..plain()
+        }));
+        assert!(
+            said.contains(&format!(
+                "{path:?} is the manager's, a user manager's or the bus's"
+            )),
+            "{said}"
+        );
+    }
+    for path in [
+        atomos_program_manifest::PASSWORD_QUESTIONS,
+        "/run/systemdx",
+        "/run/dbusy/socket",
+        "/run/users",
+    ] {
+        let unit = unit_of(&Service::declared(ProgramManifest {
+            own_run: Some(vec![Shown::read(path)]),
+            ..plain()
+        }));
+        assert_eq!(
+            values_of(&unit, "BindReadOnlyPaths"),
+            [format!("-{path}")],
+            "{unit}"
+        );
+    }
+}
+
+/// A name of one component of a path under `/run`: never `.` or `..`, which
+/// name another place.
+fn component() -> impl proptest::strategy::Strategy<Value = String> {
+    use proptest::strategy::Strategy as _;
+    "[a-z0-9._-]{1,8}".prop_filter("a name", |name| name != "." && name != "..")
+}
+
+proptest::proptest! {
+    /// Requirement: decision 0327, point 2 -- of `/run` a caller shows
+    /// anything but systemd's directory, the bus's and the users', each
+    /// component its own name, of which the password agents' directory
+    /// alone; and nothing with an empty component, which a doubled or a
+    /// trailing slash makes. Technique: property-based testing over
+    /// generated paths -- a first component one of the three guarded names
+    /// or any other, then up to four more, an empty one put in at any place
+    /// or none. Oracle: the decision's rule, said of the path's components:
+    /// guarded where its first is `systemd`, `dbus` or `user` and it is not
+    /// the password agents' directory; bound as given otherwise.
+    #[test]
+    fn a_caller_shows_of_run_anything_but_the_manager_s_the_bus_s_and_the_users(
+        first in proptest::prop_oneof![
+            proptest::sample::select(vec![
+                "systemd".to_owned(),
+                "dbus".to_owned(),
+                "user".to_owned(),
+            ]),
+            component(),
+        ],
+        rest in proptest::prop_oneof![
+            proptest::collection::vec(component(), 0..4),
+            proptest::strategy::Just(vec!["ask-password".to_owned()]),
+        ],
+        empty in proptest::option::of(0usize..6),
+    ) {
+        let mut components = vec![first.clone()];
+        components.extend(rest);
+        if let Some(at) = empty {
+            components.insert(at.min(components.len()), String::new());
+        }
+        let path = format!("/run/{}", components.join("/"));
+        let service = Service::declared(ProgramManifest {
+            own_run: Some(vec![Shown::read(&path)]),
+            ..plain()
+        });
+        if empty.is_some() {
+            let said = refused(&service);
+            proptest::prop_assert!(
+                said.contains(&format!("{path:?} is not a path of /run a unit can show as it is")),
+                "{}", said
+            );
+        } else if ["systemd", "dbus", "user"].contains(&first.as_str())
+            && path != atomos_program_manifest::PASSWORD_QUESTIONS
+        {
+            let said = refused(&service);
+            proptest::prop_assert!(
+                said.contains(&format!(
+                    "{path:?} is the manager's, a user manager's or the bus's"
+                )),
+                "{}", said
+            );
+        } else {
+            let unit = unit_of(&service);
+            proptest::prop_assert_eq!(
+                values_of(&unit, "BindReadOnlyPaths"),
+                [format!("-{path}")]
+            );
+        }
+    }
+}
+
+/// Requirement: decision 0327 -- a service with a `/run` of its own reads
+/// and writes in the machine's by what it is shown, which binds it there; a
+/// path of `/run` listed to write, to read or to hide would name a path of
+/// its own tmpfs. Technique: partition -- a `/run` of its own given, or its
+/// case's, or none; each of the three lists. Oracle: systemd.exec(5) --
+/// `ReadWritePaths=`, `ReadOnlyPaths=` and `InaccessiblePaths=` change how
+/// a path that is there is mounted, and bind nothing.
+#[test]
+fn a_service_with_a_run_of_its_own_is_shown_what_it_writes_there() {
+    for service in [
+        Service::declared(ProgramManifest {
+            own_run: Some(Vec::new()),
+            writable: vec!["/run/atomos-vault".to_owned()],
+            ..plain()
+        }),
+        Service::declared(ProgramManifest {
+            writable: vec!["-/run/atomos-vault".to_owned()],
+            ..of_root(Root::Vault, Kind::Notify)
+        }),
+        Service::declared(ProgramManifest {
+            readable: vec!["/run/atomos-ingress/bpf".to_owned()],
+            ..of_root(Root::Vault, Kind::Notify)
+        }),
+        Service::declared(ProgramManifest {
+            hidden: vec!["-/run/kea".to_owned()],
+            ..of_root(Root::PasswordAgent, Kind::Simple)
+        }),
+    ] {
+        let said = refused(&service);
+        assert!(
+            said.contains(
+                "is a path of the machine's /run, and it sees one of its own: shown to read or \
+                 to write, never listed"
+            ),
+            "{said}"
+        );
+    }
+    let machine_s = unit_of(&Service::declared(ProgramManifest {
+        writable: vec!["/run/atomos-vault".to_owned(), "/efi".to_owned()],
+        leaves_nothing: Some("it writes what another unit made".to_owned()),
+        ..plain()
+    }));
+    assert_eq!(
+        values_of(&machine_s, "ReadWritePaths"),
+        ["/run/atomos-vault /efi"],
+        "{machine_s}"
+    );
 }
 
 /// Requirement: section 12 -- a runtime directory of a service's own alone,
@@ -946,13 +1217,10 @@ fn verified_shapes() -> [Service; 4] {
             network: Network::None,
             own_run: Some(vec![
                 Shown {
-                    path: "/run/systemd/journal".to_owned(),
                     needed: true,
+                    ..Shown::read("/run/atomos-update-floor")
                 },
-                Shown {
-                    path: "/run/atomos-nothing-here".to_owned(),
-                    needed: false,
-                },
+                Shown::read("/run/atomos-nothing-here"),
             ]),
             dev: DevSeen::ReadOnly,
             imported_credentials: vec!["atomos.key".to_owned()],

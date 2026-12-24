@@ -187,6 +187,11 @@ the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84)
 > (`src/shared/bootspec.c`) compares the tries only where neither entry
 > counts its boots and sorts unstably, so it is no oracle of the loader's
 > order.
+> **Amended 2026-12-23** ([decision 0327](0327-who-acts-on-the-service-manager.md)):
+> the rule below for the updater's `/run` -- "an empty `/run` of its own
+> rather than a list of sockets taken away" -- is every case of root's that
+> may open a local socket, written by the unit module whatever its caller
+> says.
 
 ## Context
 

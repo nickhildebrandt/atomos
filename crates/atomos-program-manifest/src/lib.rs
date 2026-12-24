@@ -55,7 +55,9 @@ pub use identity::{Pids, Root, Slice, User};
 pub use lifecycle::{
     Backoff, Command, Failing, Kind, Output, Patience, Recovery, Restart, Stopped, Succeeding,
 };
-pub use paths::{DevSeen, Directories, GroupAccess, Shown};
+pub use paths::{
+    BUS_DIRECTORY, DevSeen, Directories, GroupAccess, NOTIFY_SOCKET, PASSWORD_QUESTIONS, Shown,
+};
 pub use resources::Limits;
 pub use session::{
     MESA_ENVIRONMENT, PersonBus, PersonsOwn, RENDER_NODES, SESSION_UNSET, SOFTWARE_RASTERISER,
@@ -263,9 +265,14 @@ pub struct ProgramManifest {
     /// configuration and runtime, which it has no business with.
     pub hidden: Vec<String>,
     /// Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and
-    /// in it these alone, read-only ([`Shown`]): no socket of systemd's or
-    /// of another daemon's is there for it to reach, and none a later
-    /// systemd adds. `None` leaves it the machine's.
+    /// in it these alone ([`Shown`]): no socket of systemd's or of another
+    /// daemon's is there for it to reach, and none a later systemd adds.
+    /// `None` leaves it the machine's -- but to a case of root's that may
+    /// open a local socket, which is given one of its own whatever this
+    /// says (`Root::local_sockets`), and to which the unit module adds
+    /// what its case and its kind need: the manager's notify socket for a
+    /// [`Kind::Notify`] program, the system bus where the case reaches the
+    /// manager over it (`Root::acts_on_the_manager`).
     pub own_run: Option<Vec<Shown>>,
     /// What of a person's own a program of the person's session sees
     /// ([`PersonsOwn`]): `None` for every other program.

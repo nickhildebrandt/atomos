@@ -150,7 +150,7 @@ other units move to theirs by domain (roadmap M4.143).
 | `run_if` | `ExecCondition=` lines, `Command`s as above, in order: one that ends 1 to 254 skips the start, no failure; 255 fails it |
 | `imported_credentials` | `ImportCredential=` each: a credential systemd imports from what the machine was handed at boot -- a hypervisor's SMBIOS among it -- in memory, the service's alone. A name that is empty or holds a slash or a control character refused |
 | `boot_in` | The environment variable its processes find the boot's identifier in, `Environment=<name>=%b`, as systemd says it: `/proc/sys`, where the kernel says it, is hidden from a unit by `ProcSubset=pid`. A name systemd does not set refused |
-| `own_run` | Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and in it the paths given alone, read-only (`BindReadOnlyPaths=`, a `Shown` each: `needed`, or prefixed `-` for a path another service makes, which may not be there yet): no socket of systemd's or of another daemon's is there to reach. A path outside `/run`, or one a unit would read otherwise, refused |
+| `own_run` | Of `/run`, an empty one of its own (`TemporaryFileSystem=/run`), and in it the paths given alone (a `Shown` each: read-only, `BindReadOnlyPaths=`, or `writable`, `BindPaths=`; `needed`, or prefixed `-` for a path another service makes, which may not be there yet): no socket of systemd's or of another daemon's is there to reach. A case of root's that may open a local socket is given one whatever this says, and the module adds the manager's notify socket for a `Notify` service and the bus's directory where the case acts on the manager over it ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)). A path outside `/run`, one a unit would read otherwise, one with an empty, `.` or `..` component, and of systemd's directory, the bus's or the users' (`/run/user`, each user manager's sockets) anything but the password agents' directory (`PASSWORD_QUESTIONS`) refused; so is a path of `/run` listed to write, to read or to hide beside a `/run` of its own, which would name a path of its own tmpfs |
 | `read_only_dev` | `BindReadOnlyPaths=/dev`: no link udev made replaced, and a device node opened as the device policy allows -- not `ReadOnlyPaths=/dev`, which the API file systems' own mounts leave writable (measured on systemd 257, 2026-12-14) |
 | `pids` | `Machine` (the default) or `Own`: `PrivatePIDs=yes` for a service account whose instances must not signal one another -- one taken over cannot signal another's away -- or whose program a person stands in front of and could lead astray, a kiosk's, which then sees no process but its own and has no number to signal another by. Refused but for a named account: root's is its case's, and a user of the moment shares its uid with nobody |
 | `slice` | `Layer` (the default: its layer's slice, decision 0152), `Account(uid)` or `Session(uid)`. `Account(uid)`: `Slice=user-<uid>.slice`, the slice of the account it runs as under `user.slice`, for a program a seat session runs as its account -- a kiosk's -- counted and bounded with the logins (Q-229, measurement 0193; D-20261223-0720-3), and killed whole where that bound kills a process of it, `OOMPolicy=kill` (the unit's `memory.oom.group`): a program of many processes otherwise allocates on with its remains while the killed one's memory is given back, and the bound every login shares kills again among the other accounts' -- a service manager first, by its `OOMScoreAdjust=100` (measurement 0193 as amended 2026-12-24). `Session(uid)`: `Slice=user-<uid>-session.slice`, the account's session slice (`atomos_peer::unit::session_slice`), for a program of a person's session the system's manager starts as the person -- the shell's parts -- held as the person's work with the rest of it (D-20261223-0720-3, D-20261223-0822), and not killed whole: its unit starts each part again by itself. Either refused beside a session, whose leader logind moves into a scope of its own, and for a service of no fixed account |
@@ -363,7 +363,21 @@ What is **deliberately absent** ([§12](../../CONTRIBUTING.md#two-directives-dec
   the keyring takes a process of root's in a unit for systemd setting that
   unit's credentials up -- so a case that may open a local socket is one
   whose program is this project's own and is argued here, and the updater's
-  writer and reporter see an empty `/run` of their own besides. And **root
+  writer and reporter see an empty `/run` of their own besides. **Such a
+  case never reaches the manager but where its case says why**
+  ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)):
+  it sees a `/run` of its own whatever its caller says, in which the
+  manager's private socket and Varlink services are not -- nor any a later
+  systemd adds -- and the bus's directory only where its case acts on the
+  manager over it (`Root::acts_on_the_manager`, said as
+  `X-AtomosManagerByBus=`: the keyring, which restarts a unit whose
+  credential it renewed); and it runs in a user namespace of its own
+  (`PrivateUsers=yes`), in which no other process's root, working
+  directory or descriptors open to it through `/proc/<pid>` -- but the
+  early key, whose start reads a pool's property, which ZFS answers in the
+  machine's user namespace alone (`Root::initial_user_namespace`, said in
+  its unit). The claim `hardening:manager_out_of_reach` asks it from inside
+  each such unit running on the machine when it is asked. And **root
   signals nobody**: each process a root
   unit runs is the first of a PID namespace of its own (`PrivatePIDs=yes`,
   systemd 257), written by the module for every case and no field. `kill(2)`

@@ -56,7 +56,7 @@ mod user_daemon;
 
 use std::fmt::Write as _;
 
-use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS};
+use atomos_config::accounts::{LEAVES_NOTHING, MACHINE_PIDS, MANAGER_BY_BUS};
 use atomos_config::expectations::GENERATORS;
 use atomos_config::layers::Layer;
 use atomos_config::schema::Config;
@@ -70,9 +70,9 @@ use atomos_modulekit::step::Step;
 // its walls: one manifest per program's (decision 0323). Callers name
 // them by the crate that owns them (§5d rule 11).
 use atomos_program_manifest::{
-    AddressFamily, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits, Output,
-    Patience, Pids, ProgramManifest, Restart, SESSION_UNSET, Screen, Session, Slice, Stopped,
-    Succeeding, User, facts,
+    AddressFamily, BUS_DIRECTORY, Command, DevSeen, Exception, Failing, GroupAccess, Kind, Limits,
+    NOTIFY_SOCKET, Output, Patience, Pids, ProgramManifest, Restart, Root, SESSION_UNSET, Screen,
+    Session, Shown, Slice, Stopped, Succeeding, User, facts,
 };
 
 use crate::systemfile::{self, SystemFile};
@@ -684,6 +684,23 @@ fn who(out: &mut String, service: &Service) {
             let _ = writeln!(out, "# As root (§12b): this unit {}.", case.because());
             let _ = writeln!(out, "User=root");
             let _ = writeln!(out, "Group=root");
+            // Why it reaches the manager over the bus, where the claim
+            // `hardening:manager_out_of_reach` reads it.
+            if let Some(why) = case.acts_on_the_manager() {
+                let _ = writeln!(out, "{MANAGER_BY_BUS}={why}");
+            }
+            // A user namespace of its own for a case that may open a local
+            // socket: no other process's root opens to it (decision 0327).
+            if case.local_sockets() {
+                match case.initial_user_namespace() {
+                    None => {
+                        let _ = writeln!(out, "PrivateUsers=yes");
+                    }
+                    Some(why) => {
+                        let _ = writeln!(out, "# PrivateUsers= left out: {why}.");
+                    }
+                }
+            }
             match case.shares_processes() {
                 // Among the machine's processes, and why, where the build's
                 // audit reads it.
@@ -704,12 +721,17 @@ fn who(out: &mut String, service: &Service) {
 /// What of the machine's `/run` and `/dev` `service` sees, where it sees
 /// less than the baseline leaves it.
 fn what_it_sees(out: &mut String, service: &Service) {
-    if let Some(shown) = &service.program.own_run {
+    if let Some(shown) = run_shown(service) {
         let _ = writeln!(out, "TemporaryFileSystem=/run");
         for path in shown {
             let _ = writeln!(
                 out,
-                "BindReadOnlyPaths={}{}",
+                "{}={}{}",
+                if path.writable {
+                    "BindPaths"
+                } else {
+                    "BindReadOnlyPaths"
+                },
                 if path.needed { "" } else { "-" },
                 path.path
             );
@@ -1090,6 +1112,42 @@ pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Resu
         )?;
     }
     Ok(())
+}
+
+/// What of the machine's `/run` `service` is shown where it sees one of its
+/// own ([`atomos_program_manifest::ProgramManifest::own_run`]), in the order
+/// its unit binds it; `None` where it sees the machine's.
+///
+/// A case of root's that may open a local socket sees one of its own
+/// whatever its caller says: the one way it cannot reach the manager's
+/// private socket and its Varlink services, and none a later systemd adds
+/// (`Root::local_sockets`). The manager's notify socket where systemd
+/// waits for the service to say it is ready ([`Kind::Notify`]); the bus's
+/// directory where its case acts on the manager over the bus
+/// (`Root::acts_on_the_manager`); and what its caller shows.
+pub(crate) fn run_shown(service: &Service) -> Option<Vec<Shown>> {
+    let program = &service.program;
+    let case = match program.user {
+        User::Root(case) if case.local_sockets() => Some(case),
+        User::Root(_) | User::Dynamic | User::Fixed(_) => None,
+    };
+    if program.own_run.is_none() && case.is_none() {
+        return None;
+    }
+    let notify = (program.kind == Kind::Notify).then(|| Shown {
+        needed: true,
+        ..Shown::read(NOTIFY_SOCKET)
+    });
+    let bus = case
+        .and_then(Root::acts_on_the_manager)
+        .map(|_| Shown::read(BUS_DIRECTORY));
+    Some(
+        notify
+            .into_iter()
+            .chain(bus)
+            .chain(program.own_run.iter().flatten().cloned())
+            .collect(),
+    )
 }
 
 /// The target a service's socket is enabled for: `sockets.target`, or

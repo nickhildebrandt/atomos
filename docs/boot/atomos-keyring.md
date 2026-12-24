@@ -239,7 +239,9 @@ credentials systemd keeps — with nothing a root process could otherwise do.
 | --- | --- |
 | `CapabilityBoundingSet=`, `NoNewPrivileges=yes` | Root without capabilities: it reads and writes files root owns, and nothing else root could |
 | `RestrictAddressFamilies=AF_UNIX`, `PrivateNetwork=yes`, `IPAddressDeny=any` | The system bus and its own sockets are all it talks over: NetworkManager, and systemd where the watch restarts a unit |
-| `ProtectSystem=strict`, `ReadWritePaths=` the password agents' directory or the runtime vault alone | It writes where its way of opening and keeping needs, and nowhere else |
+| `ProtectSystem=strict`, `ReadWritePaths=` the runtime vault alone | It writes where its way of keeping needs, and nowhere else |
+| `TemporaryFileSystem=/run`, `BindReadOnlyPaths=` the notify socket and `-/run/dbus` -- and for a passphrase `-/run/atomos-early`, for the TPM `-/run/atomos-init/vault-staged` -- `BindPaths=` the password agents' directory or what the TPM opened, `X-AtomosManagerByBus=` | Of `/run`, what it needs alone: systemd's private socket and its Varlink services, which take root for an administrator, are not there ([decision 0327](../decisions/0327-who-acts-on-the-service-manager.md)); the bus is, said why |
+| `PrivateUsers=yes` | Root to all it reaches, but no other process's root, working directory or descriptors open to it through `/proc/<pid>` |
 | `ProcSubset=pid` | Of `/proc`, the processes alone: it reads a caller's cgroup there to know which unit asks |
 | `SystemCallFilter=@system-service`, without `@privileged` and `@resources` | |
 | `MemoryDenyWriteExecute=yes`, `LockPersonality=yes`, `RestrictNamespaces=yes`, `RestrictRealtime=yes`, `RestrictSUIDSGID=yes`, the kernel and the clock protected, private devices and `/tmp` | The rest of the baseline every unit of atomos's carries |

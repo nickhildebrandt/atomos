@@ -59,8 +59,8 @@ use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 use atomos_program_manifest::{
-    Device, Failing, Kind, Network, Output, Patience, ProgramManifest, Restart, Root, SystemCalls,
-    User,
+    Device, Failing, Kind, Network, Output, PASSWORD_QUESTIONS, Patience, ProgramManifest, Restart,
+    Root, Shown, SystemCalls, User,
 };
 
 use crate::apt::{self, Request};
@@ -225,11 +225,6 @@ const EARLY_POOL: &str = "early key of";
 /// keyring alone.
 const IMPORTED: &str = "atomos.vault";
 
-/// Where systemd's password agents read a question for a passphrase, and
-/// the keyring writes one: the one directory it may write to, beside the
-/// runtime vault, where a person types the passphrase.
-const QUESTIONS: &str = "/run/systemd/ask-password";
-
 /// The serial line's password agent, systemd's own, beside the console's.
 const SERIAL_AGENT: &str = "atomos-ask-password-serial";
 
@@ -267,7 +262,12 @@ fn services(
 /// imported from the hypervisor or asked of a
 /// person, local sockets alone and no capability, none of the calls that
 /// need one or change what the kernel grants it, a runtime directory its
-/// own, and nothing of its memory swapped or dumped.
+/// own, and nothing of its memory swapped or dumped. Of `/run` one of its
+/// own, as every case of root's that may open a local socket sees
+/// ([`Root::local_sockets`]): the password agents' directory shown to
+/// write where a person is asked, and what the TPM opened where the TPM
+/// opens the vault -- to write for the keyring, which takes it away once it
+/// read it, to read for the early key.
 fn holding_a_key(
     mut program: ProgramManifest,
     case: Root,
@@ -294,11 +294,20 @@ fn holding_a_key(
         }
         Unlock::Tpm => {
             program.start_patience = Some(Patience::ItsReadiness);
+            let opened = if case == Root::Vault {
+                Shown::written(OPENED_DIRECTORY)
+            } else {
+                Shown::read(OPENED_DIRECTORY)
+            };
+            program.own_run = Some(vec![opened]);
         }
         Unlock::Passphrase => {
             // A person at the console may be a while.
             program.start_patience = Some(Patience::APerson);
-            program.writable.push(QUESTIONS.to_owned());
+            program.own_run = Some(vec![Shown {
+                needed: true,
+                ..Shown::written(PASSWORD_QUESTIONS)
+            }]);
         }
     }
     program
@@ -372,10 +381,23 @@ fn manifest(way: Unlock, runtime: bool, failed: systemd::Failed) -> ProgramManif
     program.directories.runtime = vec![name.to_owned()];
     program.private_devices = true;
     if way == Unlock::Tpm {
-        // What the TPM opened, which it takes away once it read it; and the
-        // passphrase left to be sealed again in full, in its own runtime
+        // Beside what the TPM opened: whether the seal it was opened from is
+        // the one atomos Setup staged, which `atomos-init` says; the
+        // passphrase left to be sealed again in full is in its own runtime
         // directory (decision 0258).
-        program.writable.push(format!("-{OPENED_DIRECTORY}"));
+        program
+            .own_run
+            .get_or_insert_with(Vec::new)
+            .push(Shown::read(STAGED));
+    }
+    if way == Unlock::Passphrase {
+        // What the person typed for the early key, where there is one, given
+        // on the early unit's socket in its runtime directory (Q-399): a
+        // machine without one asks the person.
+        program
+            .own_run
+            .get_or_insert_with(Vec::new)
+            .push(Shown::read(atomos_config::schema::vault::EARLY_DIRECTORY));
     }
     if runtime {
         // Made by another unit, which may not have mounted it.
@@ -440,7 +462,9 @@ fn early_key(way: Unlock, pool: &str) -> Service {
 /// and the kernel's console is not it -- a virtual machine's, a test's,
 /// where the console's agent already asks there, and two on one line would
 /// ask twice. Root's ([`Root::PasswordAgent`]), with the line its one
-/// device and local sockets alone.
+/// device and local sockets alone; of `/run` one of its own, in which it
+/// sees the password agents' directory alone: the questions there, and the
+/// sockets the keyring and the early key are answered on beside them.
 fn serial_agent() -> Service {
     let mut program = ProgramManifest::new(
         SERIAL_AGENT,
@@ -455,6 +479,10 @@ fn serial_agent() -> Service {
     program.restart = Restart::Never;
     program.network = Network::Unix;
     program.devices = vec![Device::SerialLine];
+    program.own_run = Some(vec![Shown {
+        needed: true,
+        ..Shown::read(PASSWORD_QUESTIONS)
+    }]);
     let mut service = Service::declared(program)
         .in_layer(Layer::Trust)
         .wanted_by(KEYRING_UNIT);
@@ -829,7 +857,13 @@ mod tests {
     use atomos_modulekit::step::Step;
     use atomos_modulekit::written::Written;
 
-    use super::{EARLY_POOL, KEPT, Keyring, NOT_KEPT, RUNTIME, UNLOCK, services};
+    use super::{
+        EARLY_POOL, KEPT, Keyring, NOT_KEPT, RUNTIME, UNLOCK, early_key, holding_a_key, keyring,
+        services,
+    };
+    use atomos_program_manifest::{Failing, ProgramManifest, Root, Shown};
+
+    use crate::systemd::Failed;
 
     /// Where the unit module writes a unit.
     const UNITS: &str = "/etc/systemd/system";
@@ -846,6 +880,50 @@ mod tests {
     /// The ways a vault opens at boot, which the keyring's units are written
     /// for: every way (decision 0258).
     const AT_BOOT: [Unlock; 3] = [Unlock::Hypervisor, Unlock::Passphrase, Unlock::Tpm];
+
+    /// Requirement: decision 0327 -- what a holder of a key is shown of
+    /// `/run` is its case's, chosen once: the keyring and the early key
+    /// keep every path their holding shows, and add to it alone. Technique:
+    /// equivalence partitioning over the ways a vault opens, the runtime
+    /// vault kept or not, and the two holders. Oracle: `holding_a_key`'s
+    /// own list, as each case's unit must see it.
+    #[test]
+    fn each_holder_of_a_key_keeps_what_its_holding_shows_of_run() {
+        let shown = |program: &ProgramManifest| program.own_run.clone().unwrap_or_default();
+        let held = |case, way| {
+            shown(&holding_a_key(
+                ProgramManifest::new("x", "x"),
+                case,
+                way,
+                Failing::Halts,
+            ))
+        };
+        for way in AT_BOOT {
+            for (holder, case) in [
+                (keyring(way, false, Failed::Said), Root::Vault),
+                (keyring(way, true, Failed::Said), Root::Vault),
+                (early_key(way, "data"), Root::EarlyKey),
+            ] {
+                let own = shown(&holder.program);
+                assert!(
+                    own.starts_with(&held(case, way)),
+                    "{}, {way:?}: {own:?} drops or changes {:?}",
+                    holder.program.name,
+                    held(case, way)
+                );
+            }
+        }
+        // What the TPM opened: the keyring takes it away once it read it,
+        // the early key reads it.
+        assert_eq!(
+            held(Root::Vault, Unlock::Tpm),
+            [Shown::written("/run/atomos-vault")]
+        );
+        assert_eq!(
+            held(Root::EarlyKey, Unlock::Tpm),
+            [Shown::read("/run/atomos-vault")]
+        );
+    }
 
     /// The units `services(way, runtime, early, failed)` names, installed
     /// into an empty image: a vault that does not open said, as on a machine
@@ -1027,7 +1105,7 @@ mod tests {
                 "{unit}"
             );
             assert_eq!(
-                holds(&unit, "ReadWritePaths=/run/systemd/ask-password"),
+                holds(&unit, "BindPaths=/run/systemd/ask-password"),
                 way == Unlock::Passphrase,
                 "{unit}"
             );
@@ -1044,7 +1122,7 @@ mod tests {
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
             assert_eq!(
-                holds(&unit, "ReadWritePaths=-/run/atomos-vault"),
+                holds(&unit, "BindPaths=-/run/atomos-vault"),
                 way == Unlock::Tpm,
                 "{unit}"
             );
@@ -1127,17 +1205,28 @@ mod tests {
                 }
             };
             assert_eq!(set(&unit, "After"), [after], "{unit}");
-            // The one place it writes beside its own directory -- and, for a
-            // passphrase, the question's, for the TPM what it opened: one
-            // directive, both paths.
-            let writable = match way {
-                Unlock::Passphrase => {
-                    "ReadWritePaths=/run/systemd/ask-password -/var/lib/atomos-keyring/vault"
-                }
-                Unlock::Tpm => "ReadWritePaths=-/run/atomos-vault -/var/lib/atomos-keyring/vault",
-                Unlock::Hypervisor => "ReadWritePaths=-/var/lib/atomos-keyring/vault",
+            // The one place it writes beside its own directory, whichever
+            // way; what it writes of `/run` -- for a passphrase the
+            // question's, for the TPM what it opened -- is in its own `/run`,
+            // shown to write (decision 0327).
+            assert_eq!(
+                set(&unit, "ReadWritePaths"),
+                ["ReadWritePaths=-/var/lib/atomos-keyring/vault"],
+                "{unit}"
+            );
+            let shown = match way {
+                Unlock::Passphrase => vec!["BindPaths=/run/systemd/ask-password"],
+                Unlock::Tpm => vec!["BindPaths=-/run/atomos-vault"],
+                Unlock::Hypervisor => vec![],
             };
-            assert_eq!(set(&unit, "ReadWritePaths"), [writable], "{unit}");
+            assert_eq!(set(&unit, "BindPaths"), shown, "{unit}");
+            // What the person typed for the early key, given where there is
+            // one, for a passphrase alone (Q-399).
+            assert_eq!(
+                holds(&unit, "BindReadOnlyPaths=-/run/atomos-early"),
+                way == Unlock::Passphrase,
+                "{unit}"
+            );
         }
     }
 
@@ -1219,7 +1308,7 @@ mod tests {
                 "{unit}"
             );
             assert_eq!(
-                holds(&unit, "ReadWritePaths=/run/systemd/ask-password"),
+                holds(&unit, "BindPaths=/run/systemd/ask-password"),
                 way == Unlock::Passphrase,
                 "{unit}"
             );
@@ -1273,6 +1362,21 @@ mod tests {
         assert_eq!(
             set(&unit, "DeviceAllow"),
             ["DeviceAllow=/dev/ttyS0 rw"],
+            "{unit}"
+        );
+        // Of `/run` the password agents' directory alone: the questions, and
+        // the sockets they are answered on beside them (decision 0327).
+        assert_eq!(
+            set(&unit, "TemporaryFileSystem"),
+            [
+                "TemporaryFileSystem=/run",
+                "TemporaryFileSystem=/dev/shm:mode=1777"
+            ],
+            "{unit}"
+        );
+        assert_eq!(
+            set(&unit, "BindReadOnlyPaths"),
+            ["BindReadOnlyPaths=/run/systemd/ask-password"],
             "{unit}"
         );
         assert_eq!(set(&unit, MACHINE_PIDS).len(), 1, "{unit}");

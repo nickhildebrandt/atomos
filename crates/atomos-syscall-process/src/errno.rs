@@ -120,6 +120,9 @@ impl Errno {
     pub const PROTO: Self = Self(libc::EPROTO);
     /// `EPROTONOSUPPORT`: the protocol is not supported.
     pub const PROTONOSUPPORT: Self = Self(libc::EPROTONOSUPPORT);
+    /// `EPROTOTYPE`: a socket of another type than the one asked for --
+    /// found, and allowed to the caller, before the type was compared.
+    pub const PROTOTYPE: Self = Self(libc::EPROTOTYPE);
     /// `ERANGE`: a buffer too small for the answer.
     pub const RANGE: Self = Self(libc::ERANGE);
     /// `ESHUTDOWN`: the endpoint is shut down -- a USB host controller
@@ -442,6 +445,7 @@ mod tests {
             (Errno::OVERFLOW, kernel::EOVERFLOW),
             (Errno::PERM, kernel::EPERM),
             (Errno::PROTO, kernel::EPROTO),
+            (Errno::PROTOTYPE, kernel::EPROTOTYPE),
             (Errno::PIPE, kernel::EPIPE),
             (Errno::RANGE, kernel::ERANGE),
             (Errno::SHUTDOWN, kernel::ESHUTDOWN),

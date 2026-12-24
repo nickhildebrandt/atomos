@@ -34,6 +34,21 @@ not only one that serves networks)
 > would stop the console's, where it asks a person there, and before
 > nothing else.
 
+> **Amended 2026-12-23** ([decision 0327](0327-who-acts-on-the-service-manager.md),
+> roadmap M4.132): **the keyring, its early half and the serial agent see
+> a `/run` of their own.** In it what each needs alone -- the notify
+> socket, the password agents' directory, what the TPM opened, the early
+> key's runtime directory for the keyring that asks it for what the person
+> typed, and for the keyring the bus, on which it restarts a unit whose
+> credential it renewed -- and never systemd's private socket or a Varlink
+> service of the manager's, which take root for an administrator. The
+> answer to a question now comes to a socket beside the question, in the
+> password agents' directory, as systemd's own askers put it, root's alone
+> (mode 0600) before the question names it: the agent sees that directory
+> and nothing else of `/run`. The keyring and the agent run in a user
+> namespace of their own; the early key, whose start reads a pool's
+> property, does not.
+
 ## Context
 
 The owner decided how a machine opens its vault (Q-115): an early unit of
@@ -62,8 +77,9 @@ unit names and tells systemd it is ready only then:
 - `passphrase`: it asks systemd's password agents itself — a question file in
   `/run/systemd/ask-password` and a datagram socket for the answer — because
   §3 forbids our code to call `systemd-ask-password`. The answer comes to a
-  socket in the keyring's runtime directory, which only root may enter, so
-  nothing else can hand it a passphrase to try. The console's agent asks where
+  socket only root may write to (since 0327: beside the question, mode
+  0600; before, in the keyring's runtime directory), so nothing else can
+  hand it a passphrase to try. The console's agent asks where
   the kernel's console is; an image whose console is not the serial line runs
   systemd's own agent on `ttyS0` as well (Q-115 names both). A wrong
   passphrase is asked again: the derivation is the delay.

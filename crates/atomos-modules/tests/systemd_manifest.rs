@@ -274,6 +274,10 @@ struct Exposure {
     /// Every other directive of the baseline's, as said: what closes
     /// something.
     closed: BTreeSet<String>,
+    /// Whether it sees a `/run` of its own (`TemporaryFileSystem=/run`):
+    /// a wall for a unit that may open a local socket alone, which nothing
+    /// else reaches the manager's sockets by (decision 0327).
+    own_run: bool,
 }
 
 /// `value`, a size systemd reads (`64M`, `1G`), in bytes.
@@ -307,6 +311,7 @@ impl Exposure {
             memory: None,
             tasks: None,
             closed: BTreeSet::new(),
+            own_run: false,
         };
         let mut filters = 0;
         for line in unit.lines().filter(|line| !line.starts_with('#')) {
@@ -355,6 +360,7 @@ impl Exposure {
                 "ReadWritePaths" => exposure.writable.extend(words()),
                 "MemoryMax" => exposure.memory = Some(bytes(value)),
                 "TasksMax" => exposure.tasks = Some(value.parse().expect("a number")),
+                "TemporaryFileSystem" if value == "/run" => exposure.own_run = true,
                 _ if BASELINE.iter().any(|(said, _)| *said == directive) => {
                     exposure.closed.insert(line.to_owned());
                 }
@@ -383,6 +389,15 @@ impl Exposure {
             && ceiling_within(self.memory, other.memory)
             && ceiling_within(self.tasks, other.tasks)
             && self.closed.is_superset(&other.closed)
+            && (self.own_run || !other.own_run || !self.local_sockets())
+    }
+
+    /// Whether it may open a local socket: `AF_UNIX` among its families, or
+    /// no line that says.
+    fn local_sockets(&self) -> bool {
+        self.families
+            .as_ref()
+            .is_none_or(|families| families.contains("AF_UNIX"))
     }
 }
 
