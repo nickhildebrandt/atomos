@@ -27,6 +27,10 @@ atomos-testkit = { workspace = true }
 # 0053).
 hex = { workspace = true }
 proptest = { workspace = true }
+# Unicode's own tables of the general categories and of
+# Default_Ignorable_Code_Point, the oracle the writer's class of characters
+# written only escaped is held to, character by character (tests/write.rs).
+regex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # Any YAML read into one type, the differential's common ground with the
 # readings recorded of the former parser (tests/corpus.rs).

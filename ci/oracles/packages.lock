@@ -3,19 +3,19 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive f8f98ca6f30c54cb0b67416696dd4e2c0c670149728f56c8d80ca52ad1c6bbe7
+archive 1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798035062
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798186268
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798045463
-index main/binary-amd64/Packages f38618451b33f2e51cae52412a7bfda2766f15fbedff79ff635813ca84c7075e 2265152
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798126972
+index main/binary-amd64/Packages d168f7dcf89faa9f4fda48f9ae34d40229b14521ba409444e7d7a83e3c41d8a9 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693
@@ -55,6 +55,8 @@ package fontconfig-config 2.15.0-2.3 amd64 0475c00d02660c07a15085051818625331bb5
 package fonts-dejavu-core 2.37-8 all 86635b3d25b3655fc11cb3ecc3af59f0bf19643b02b94f2de48bd10253cdba12 840460 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-core_2.37-8_all.deb oracles
 package fonts-dejavu-mono 2.37-8 all 3003e98a5debfdeadc7040a7f715fe9fe6fb67f68deacf6049b54e30f07fc014 488808 http://deb.debian.org/debian/pool/main/f/fonts-dejavu/fonts-dejavu-mono_2.37-8_all.deb oracles
 package gcc-14-base 14.2.0-19 amd64 5b6825de4263824b78c4c51f6476414f3b4e89c2ab63e81dc8b9b5501e867cf6 49432 http://deb.debian.org/debian/pool/main/g/gcc-14/gcc-14-base_14.2.0-19_amd64.deb oracles
+package git 1:2.47.3-0+deb13u1 amd64 3e35662fd5c46add561703e54031a1d8ad9df45811927689f0a51122b13be722 8861572 http://deb.debian.org/debian/pool/main/g/git/git_2.47.3-0+deb13u1_amd64.deb oracles
+package git-man 1:2.47.3-0+deb13u1 all b58306b60e1dff920e1e18bc7e1e499f2ef75184190ab3d98657b165969bf7c9 2204692 http://deb.debian.org/debian/pool/main/g/git/git-man_2.47.3-0+deb13u1_all.deb oracles
 package grep 3.11-4 amd64 2d78ed07d86a530ebf538f05cb2415f37c8daf908596bc32fc2563cc7e88c55a 431488 http://deb.debian.org/debian/pool/main/g/grep/grep_3.11-4_amd64.deb oracles
 package gzip 1.13-1+deb13u1 amd64 74cf12212beee4ab8d473bdc0107abf9e8cef737492198e2f4944a19f142b0ac 138608 http://deb.debian.org/debian/pool/main/g/gzip/gzip_1.13-1+deb13u1_amd64.deb oracles
 package hostname 3.25 amd64 9c2a27e5d4d87137211fe46631b05b2ee8892ec76aae926304e4485ba02e1015 11024 http://deb.debian.org/debian/pool/main/h/hostname/hostname_3.25_amd64.deb oracles
@@ -97,6 +99,7 @@ package libdeflate0 1.23-2 amd64 5fe37fb79d53f5c91da6ba3ac4c1a8453e1f2b1ff0e0ea4
 package libedit2 3.1-20250104-1 amd64 b002ea172b9c1e34a67bc497c523c67bb74c3f0a4e98113cb083990a1f1d3bfe 93832 http://deb.debian.org/debian/pool/main/libe/libedit/libedit2_3.1-20250104-1_amd64.deb oracles
 package libelf1t64 0.192-4 amd64 94497b7e17b6f574a0605b380d454e20d3f01a9c63b70c2a2263f679d30053e1 189408 http://deb.debian.org/debian/pool/main/e/elfutils/libelf1t64_0.192-4_amd64.deb oracles
 package libenchant-2-2 2.8.2+dfsg1-3 amd64 83f208d89db1c48e6ede8a23e8ffa2bcddd4f99427bfd1279201247bbf27ca58 56756 http://deb.debian.org/debian/pool/main/e/enchant-2/libenchant-2-2_2.8.2+dfsg1-3_amd64.deb oracles
+package liberror-perl 0.17030-1 all 06110a972bdc52f6c6d6615dddbe97f836c61d0e36c685ef4107c2eaa81f871f 26872 http://deb.debian.org/debian/pool/main/libe/liberror-perl/liberror-perl_0.17030-1_all.deb oracles
 package libevent-2.1-7t64 2.1.13-stable-1~deb13u1 amd64 9a2a9a6c4ceaafe280f8f39ffa217bb50719c5e79feb75f412755c4036a76ca0 182984 http://deb.debian.org/debian/pool/main/libe/libevent/libevent-2.1-7t64_2.1.13-stable-1~deb13u1_amd64.deb oracles
 package libexpat1 2.9.0-1~deb13u1 amd64 feff874772cae904ae4d24e917b35664952bec4b4ae9100a4edda5a7fa746832 125744 http://deb.debian.org/debian/pool/main/e/expat/libexpat1_2.9.0-1~deb13u1_amd64.deb oracles
 package libfcitx5config6 5.1.12-2 amd64 e40ac6e60e2679a43c04954b0cfb1faeae1478036a2e33b89e9c61621581fa1c 58540 http://deb.debian.org/debian/pool/main/f/fcitx5/libfcitx5config6_5.1.12-2_amd64.deb oracles

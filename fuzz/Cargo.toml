@@ -32,6 +32,10 @@ atomos-pki = { path = "../crates/atomos-pki" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
+# A repository's `.git/config`, read by the one reader of Git's
+# configuration before atomos tells the repository to sign
+# (`read_git_configuration`).
+atomos-git-configuration = { path = "../crates/atomos-git-configuration" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -833,6 +837,10 @@ path = "targets/read_cargo_config.rs"
 [[bin]]
 name = "read_toolchain_file"
 path = "targets/read_toolchain_file.rs"
+
+[[bin]]
+name = "read_git_configuration"
+path = "targets/read_git_configuration.rs"
 
 [[bin]]
 name = "hold_zfs_answers"
