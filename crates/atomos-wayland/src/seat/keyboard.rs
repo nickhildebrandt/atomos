@@ -204,12 +204,39 @@ impl SeatState {
         }
     }
 
+    /// Moves the keyboard's focus to `surface` as
+    /// [`SeatState::set_keyboard_focus`] does, except that the keys held
+    /// now are held for nobody: the client entered is told none of them,
+    /// and no client hears them go up. What a trusted surface takes is typed
+    /// after it took the keyboard, never a key pressed before (roadmap
+    /// M22.227: input from before the protected dialog's first frame is thrown
+    /// away). Where the focus is there already, nothing changes.
+    pub fn set_keyboard_focus_afresh(&self, surface: Option<&WlSurface>) {
+        {
+            let mut inner = locked(&self.inner);
+            if inner.keyboard.surface.as_ref() == surface {
+                return;
+            }
+            let held = std::mem::take(&mut inner.keyboard.pressed);
+            inner.keyboard.withheld.extend(held);
+        }
+        self.set_keyboard_focus(surface);
+    }
+
     /// The key `key` -- the kernel's code, as evdev numbers it -- pressed or
     /// released at `time`, in milliseconds, told to the client with the
-    /// focus. Returns its serial, where a client was told.
+    /// focus. Returns its serial, where a client was told. A key withheld
+    /// when the focus was given afresh is told to nobody until it is
+    /// released, its release neither.
     #[must_use = "the serial is what a popup's grab is asked for with"]
     pub fn key(&self, time: u32, key: u32, pressed: bool) -> Option<Serial> {
         let mut inner = locked(&self.inner);
+        if inner.keyboard.withheld.contains(&key) {
+            if !pressed {
+                inner.keyboard.withheld.retain(|other| *other != key);
+            }
+            return None;
+        }
         let held = &mut inner.keyboard.pressed;
         if pressed {
             if !held.contains(&key) {
@@ -263,7 +290,9 @@ impl SeatState {
     /// Forgets the keys held: what the seat does once the keyboard's devices
     /// are taken from the session, whose releases it never hears.
     pub fn forget_keys(&self) {
-        locked(&self.inner).keyboard.pressed.clear();
+        let mut inner = locked(&self.inner);
+        inner.keyboard.pressed.clear();
+        inner.keyboard.withheld.clear();
     }
 }
 

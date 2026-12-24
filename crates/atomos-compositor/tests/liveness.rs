@@ -16,6 +16,7 @@ use std::process::Stdio;
 use std::sync::Arc;
 
 use atomos_compositor::desktop::ANSWER_BOUND_US;
+use atomos_compositor::shell::HandedRole;
 use atomos_journal::Priority;
 use atomos_syscall::process::PidfdFlags;
 use atomos_syscall_process::process::Pid;
@@ -444,7 +445,11 @@ fn silent_component(world: &mut World, role: ShellRole, process: Option<Arc<Owne
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
         .session
-        .insert_shell_client(far, role, process)
+        .insert_shell_client(
+            far,
+            HandedRole::of(role).expect("a role the compositor grants"),
+            process,
+        )
         .expect("the component served");
     let mut component = world.guest_on(near);
     world.as_guest(&mut component, |world| {
@@ -583,7 +588,11 @@ fn hidden_component(world: &mut World, role: ShellRole, process: Option<Arc<Owne
     let (near, far) = UnixStream::pair().expect("a socket pair");
     world
         .session
-        .insert_shell_client(far, role, process)
+        .insert_shell_client(
+            far,
+            HandedRole::of(role).expect("a role the compositor grants"),
+            process,
+        )
         .expect("the component served");
     let mut component = world.guest_on(near);
     world.as_guest(&mut component, |world| {

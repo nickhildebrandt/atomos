@@ -44,11 +44,19 @@ pub enum ShellRole {
     /// The input method (decision 0222): it is told what the focused field
     /// holds, writes into it and types keys for it (desktop-quality SE-17).
     InputMethod,
+    /// The protected dialog of every secret and approval (roadmap M22.227):
+    /// its two windows, the question and the badge in the top bar's
+    /// region. Never a program the compositor starts: its connection is
+    /// one end of a socket pair the login daemon makes for one live
+    /// question and hands the compositor with the question's cookie, and
+    /// it is served only while that cookie is live. Placed above
+    /// everything, the lock screen included, with the input to it alone.
+    Prompt,
 }
 
 impl ShellRole {
     /// Every role, in the order of the enumeration.
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Panel,
         Self::Overview,
         Self::Switcher,
@@ -58,6 +66,7 @@ impl ShellRole {
         Self::Greeter,
         Self::Launcher,
         Self::InputMethod,
+        Self::Prompt,
     ];
 
     /// The role's word: the argument a program is told its role by, and
@@ -74,6 +83,7 @@ impl ShellRole {
             Self::Greeter => "greeter",
             Self::Launcher => "launcher",
             Self::InputMethod => "input-method",
+            Self::Prompt => "prompt",
         }
     }
 
