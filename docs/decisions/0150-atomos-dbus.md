@@ -205,7 +205,7 @@ and the follower judges only what came after. Each message is believed
 exactly when its sender owned the name as it came, and none ever where its
 sender did not, which a property test over the interleavings of changes,
 signals and forgeries, and of what a connection lets go before the answer,
-holds it to (the specification's `REQ-DBUS-1` to `REQ-DBUS-3`), and the
+holds it to (the specification's `REQ-BUS-1` to `REQ-BUS-3`), and the
 fuzz target `drive_name_follower` through a connection to a bus of its
 own. The compositor asked `GetNameOwner` before it asked for the changes,
 a gap now closed, and the settings daemon did not ask again where messages

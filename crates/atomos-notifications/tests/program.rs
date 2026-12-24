@@ -409,7 +409,7 @@ fn the_shell_s_name_owner_alone_is_answered_and_signalled() {
     assert_eq!(daemon.end(bus), BUS_GONE);
 }
 
-/// Verifies: REQ-DBUS-1, REQ-DBUS-2. Technique: scenario. Oracle: specification.
+/// Verifies: REQ-BUS-1, REQ-BUS-2. Technique: scenario. Oracle: specification.
 ///
 /// A stranger saying, as the bus would, that it owns the shell's name --
 /// broadcast, and to the daemon alone -- makes nobody the shell: the shell's

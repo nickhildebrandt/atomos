@@ -74,7 +74,7 @@ source that owes them named in the inventory.
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
 | DOCS | Documentation, the manual, the website | `REQ-DOCS-<n>` | -- | `atomos-manual-build` |
 | SCAN | The vulnerability scan and its feeds | `REQ-SCAN-<n>` | -- | `atomos-scan`, `atomos-feeds` |
-| BUS | D-Bus and Varlink | `REQ-BUS-<n>` | -- | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
+| BUS | D-Bus and Varlink | `REQ-BUS-<n>` | [dbus.md](dbus.md) | `atomos-bus`, `atomos-dbus`, `atomos-varlink` |
 | NAMESPACE | The one namespace every name atomos coins is built from, and the names a program asks a bus for | `REQ-NAMESPACE-<n>` | [namespace.md](namespace.md) | `atomos-namespace` |
 | FORMAT | The shared readers and writers of formats | `REQ-FORMAT-<n>` | -- | `atomos-archive`, `atomos-png`, `atomos-xml`, `atomos-crc`, `atomos-gettext`, `atomos-textdomain`, `atomos-cyclonedx`, `atomos-openraster`, `atomos-pulseaudio`, `atomos-mounts`, `atomos-picture`, `atomos-picture-loader` |
 | NUM | The numbers the Calculator counts with: GMP, MPFR and MPC behind a safe interface, and the Calculator's numerical operations on them | `REQ-NUM-<n>` | [numbers.md](numbers.md) | `atomos-multiprecision`, `crates/atomos-calculator-model/src/number/`, `crates/atomos-calculator-model/src/budget.rs` |
@@ -839,6 +839,7 @@ at the rates that measurement assumes.
 | crates/atomos-dbus/src/matching.rs | critical | [0150](../decisions/0150-atomos-dbus.md); [0228](../decisions/0228-the-d-bus-broker-s-core.md) | match rules read and held to a message; a rule matching too much discloses messages to a connection |
 | crates/atomos-dbus/src/message.rs | critical | [0150](../decisions/0150-atomos-dbus.md); [0228](../decisions/0228-the-d-bus-broker-s-core.md) | a message's header, its sender and destination among it; a misread header misroutes or forges a sender |
 | crates/atomos-dbus/src/names.rs | critical | [0150](../decisions/0150-atomos-dbus.md); [0240](../decisions/0240-the-broker-s-name-ownership-and-each-connection-s-budget.md) | the grammars of bus names, interfaces and paths the broker's policy compares; a name admitted two ways evades the policy |
+| crates/atomos-dbus/src/owner.rs | critical | REQ-BUS-1; REQ-BUS-2; REQ-BUS-3 | who owns a well-known name, followed from the bus's own word alone; an error hands a program's next calls -- a Wi-Fi passphrase, a network's secrets -- to whom a stranger chose |
 | crates/atomos-dbus/src/peer_to_peer.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a connection without a bus between, each end authenticated by authentication.rs |
 | crates/atomos-dbus/src/signature.rs | major | [0150](../decisions/0150-atomos-dbus.md) | the type system's signatures; a fault refuses a message, visibly |
 | crates/atomos-dbus/src/value.rs | major | [0150](../decisions/0150-atomos-dbus.md) | a value of each type; data only |
@@ -1531,6 +1532,7 @@ at the rates that measurement assumes.
 | crates/atomos-peer/ | major | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | names and judges a caller by its pidfd; every module of it is critical and named below |
 | crates/atomos-peer/Cargo.toml | minor | REQ-PERM-81 | the crate's dependencies |
 | crates/atomos-peer/src/accounts.rs | critical | [0290](../decisions/0290-one-reader-of-the-account-databases.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | names a caller's account by its number, the one reader of the account databases, so an error answers a caller as another person |
+| crates/atomos-peer/src/admission.rs | critical | REQ-PERM-168; REQ-PERM-169; REQ-PERM-170; REQ-PERM-171; REQ-PERM-172 | the one typed rule a service states of who may call it, judged over the caller's pidfd; an error admits a caller the rule refuses |
 | crates/atomos-peer/src/fdinfo.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-37; REQ-PERM-76; REQ-PERM-77 | says which process a pidfd names, so an error judges another process than the caller |
 | crates/atomos-peer/src/lib.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-PERM-76; REQ-PERM-77; REQ-PERM-80 | the judgement whether a caller is a unit a service lets ask it, so an error admits any caller |
 | crates/atomos-peer/src/logind.rs | critical | [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md); REQ-LOGIN-36; REQ-LOGIN-37; REQ-PERM-68; REQ-PERM-76 | reads whether a person is logged in, so an error admits a caller with no session |
@@ -1620,7 +1622,6 @@ at the rates that measurement assumes.
 | crates/atomos-portal/src/settings.rs | major | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md) | the Settings portal's answers; an error shows a wrong look |
 | crates/atomos-portal/src/trash.rs | critical | [0227](../decisions/0227-the-portal-front-end-is-atomos-s-own.md); REQ-PERM-87 | moves only the very file handed over by its descriptor, through no link and replacing nothing, so an error removes or overwrites another of the person's files |
 | crates/atomos-power/ | major | [0202](../decisions/0202-atomos-s-own-power-service.md); Q-631 | the power profiles written to the hardware; an error leaves a wrong profile, visibly, and the person chooses again |
-| crates/atomos-power/src/seat.rs | major | REQ-PERM-149 | the user in front of the first seat |
 | crates/atomos-pppoe/ | major | [0145](../decisions/0145-the-pppoe-client.md); M21.9 | PPPoE's and PPP's codec and negotiation automaton, of frames from the provider's line outside the trust boundary; a misread frame is dropped |
 | crates/atomos-printd/ | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the print service; a fault leaves a document unprinted, visibly; its critical modules are named below |
 | crates/atomos-printd/src/directory.rs | major | [0249](../decisions/0249-ipp-one-codec-for-the-print-service-and-its-client-printers-by-a-confirmed-key.md) | the printers and the rights the device directory names; a fault leaves a printer unserved, visibly |
@@ -1844,6 +1845,7 @@ at the rates that measurement assumes.
 | crates/atomos-syscall/src/io.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | reads, duplicates and the descriptors systemd hands a service |
 | crates/atomos-syscall/src/landlock.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md), amended by [0247](../decisions/0247-the-decode-helper.md) | the Landlock domain a helper confines itself to, so an error leaves a confined helper the person's files |
 | crates/atomos-syscall/src/lib.rs | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | declares the modules |
+| crates/atomos-syscall/src/malformed.rs | critical | [0125](../decisions/0125-atomos-syscall.md); M4.77 | the one refusal of the kernel's records that are no records; an error reads bytes as a record the kernel never wrote |
 | crates/atomos-syscall/src/mount.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | mounts, binds and propagation for PID 1 and the build sandbox, so an error leaves a tree writable or reachable that should not be |
 | crates/atomos-syscall/src/net/ | major | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md) | sockets, addresses, netlink and descriptor passing |
 | crates/atomos-syscall/src/net/sockopt.rs | critical | [0125](../decisions/0125-atomos-syscall.md), amended by [0157](../decisions/0157-kernel-mode-setting-through-atomos-syscall.md); [0216](../decisions/0216-a-peer-s-identity-by-its-pidfd.md) | reads SO_PEERCRED and SO_PEERPIDFD every service judges a caller by, so an error admits a caller as another account |
@@ -1966,6 +1968,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/told.rs | minor | CONTRIBUTING §5d | what a program tells a test through a named pipe |
 | crates/atomos-testkit/src/tpm.rs | minor | CONTRIBUTING §7; M18.4 | a software TPM a test stands up |
 | crates/atomos-testkit/src/transcript.rs | critical | CONTRIBUTING §8; CONTRIBUTING §8a; CONTRIBUTING §7a | the one matcher every transcript of the documentation and the manual is held to, so an error lets a CI check pass on a page the program does not print |
+| crates/atomos-testkit/src/udev.rs | critical | REQ-SYSCALL-2; M21.3 | udev's events as a test sends them, the oracle of the reader of udev's group; an error lets a reader pass on messages udev never sends |
 | crates/atomos-testkit/src/variants.rs | minor | CONTRIBUTING §7a | the configuration's pairwise variants |
 | crates/atomos-testkit/src/watched.rs | minor | CONTRIBUTING §5d | a state of the file system a test waits for |
 | crates/atomos-testkit/src/wire.rs | minor | CONTRIBUTING §7 | the Wayland wire spoken by hand |

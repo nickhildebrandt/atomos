@@ -667,7 +667,7 @@ fn a_kiosk_starts_from_its_disk_into_the_page_it_shows() {
     it_goes_only_where_it_may(&machine, &allowed, &refused, &said);
 }
 
-/// Verifies: REQ-PEER-4. Technique: differential. Oracle: reference.
+/// Verifies: REQ-PERM-171. Technique: differential. Oracle: reference.
 ///
 /// logind's state is read in atomos-peer alone, exactly as sd-login reads
 /// it, so that a caller's session, class, seat and the person in front are
