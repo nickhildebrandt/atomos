@@ -1,9 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! The application: what Files is, its command line, its actions beyond the
-//! kit's -- a new window, and a window searching the home folder, which the
-//! shell's search opens --, its search provider and its windows (GNOME
-//! Files 52.alpha's `src/nautilus-application.c`).
+//! kit's -- a new window; and the two the person's search service
+//! (`atomos-search serve`, roadmap M22.48) activates over the session bus
+//! with `org.freedesktop.Application.ActivateAction`, a window searching
+//! the home folder and a file opened -- and its windows (GNOME Files
+//! 52.alpha's `src/nautilus-application.c`). Files serves no search
+//! provider of its own: the shell's one provider of file names is the
+//! search service (searchserve, 2026-12-24).
 //!
 //! One process serves every window, as upstream's: a second start hands
 //! its folders to the first over the session bus. A folder named on the
@@ -31,8 +35,8 @@ use atomos_journal::Priority;
 
 use crate::history::History;
 use crate::keys;
+use crate::launcher;
 use crate::messages::{self, DOMAIN, translated};
-use crate::search_provider;
 use crate::settings::SCHEMA;
 use crate::window::Window;
 
@@ -44,6 +48,17 @@ type Started = (glib::WeakRef<Window>, Instant);
 /// launcher's that started it, and never goes to the window the start made
 /// -- one the person may have before them.
 pub const LAUNCHER_WAIT: Duration = Duration::from_secs(25);
+
+/// The application's action that opens a window of the home folder
+/// searching for its string, the terms of the shell's search the person's
+/// search service hands over (`LaunchSearch`).
+pub const SEARCH: &str = "search";
+
+/// The application's action that opens the file its string, a `file:`
+/// URI, names: the result of the shell's search the person's search
+/// service hands over (`ActivateResult`), opened by
+/// [`launcher::open_uri`].
+pub const OPEN_FILE: &str = "open-file";
 
 /// Where the thumbnailer is installed (decision 0139: a helper is a
 /// program of the image's own, started by its absolute path): its role's
@@ -190,7 +205,7 @@ pub fn application(machine: &Machine) -> adw::Application {
             }
         ))
         .build();
-    let search = gio::ActionEntry::builder(search_provider::SEARCH)
+    let search = gio::ActionEntry::builder(SEARCH)
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate(glib::clone!(
             #[strong]
@@ -219,19 +234,31 @@ pub fn application(machine: &Machine) -> adw::Application {
             }
         ))
         .build();
-    application.add_action_entries([new_window, search]);
-    // The shell's search, served from the start, so that a search asked
-    // of Files while it runs is answered (decision 0262); starting Files
-    // by the bus to ask waits for its bus file (M22.134).
-    application.connect_startup(|application| {
-        let _ = search_provider::registered(
-            application.dbus_connection().as_ref(),
-            application,
-            &glib::home_dir(),
-        );
-    });
+    application.add_action_entries([new_window, search, open_file()]);
     application.connect_shutdown(|_| gio::Settings::sync());
     application
+}
+
+/// The action [`OPEN_FILE`]: the file its URI names opened beneath the
+/// home folder ([`launcher::open_uri`]). The application holds itself
+/// while it opens, so that an instance the bus started for the action
+/// alone does not end in the middle.
+fn open_file() -> gio::ActionEntry<adw::Application> {
+    gio::ActionEntry::builder(OPEN_FILE)
+        .parameter_type(Some(glib::VariantTy::STRING))
+        .activate(|application: &adw::Application, _, parameter| {
+            let held = application.hold();
+            let application = application.clone();
+            let uri = parameter
+                .and_then(glib::Variant::str)
+                .unwrap_or_default()
+                .to_owned();
+            glib::spawn_future_local(async move {
+                launcher::open_uri(&application, &glib::home_dir(), &uri).await;
+                drop(held);
+            });
+        })
+        .build()
 }
 
 /// Serves Files's starts on `application`: an activation opens the home
@@ -306,4 +333,28 @@ fn local_options(options: &glib::VariantDict, launch: &mut Launch) -> ControlFlo
         }
     }
     ControlFlow::Continue(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{OPEN_FILE, SEARCH};
+    use crate::settings::SCHEMA;
+
+    /// Requirement: what the person's search service asks Files for --
+    /// Files by its identifier, a result opened and the search launched,
+    /// each an action of Files' -- is what Files answers to, so that a
+    /// name changed on one side alone fails here, not on a person's
+    /// screen (decision 0205 point 8; review of M22.48, finding 7).
+    /// Technique: equivalence of the two sides' names. Oracle: Files' own.
+    #[test]
+    fn the_names_the_search_asks_files_by_are_files_own() {
+        assert_eq!(atomos_search::interface::FILES, SCHEMA);
+        // GApplication's object, its identifier's dots made slashes.
+        assert_eq!(
+            atomos_search::interface::FILES_PATH,
+            format!("/{}", SCHEMA.replace('.', "/"))
+        );
+        assert_eq!(atomos_search::interface::OPEN_FILE, OPEN_FILE);
+        assert_eq!(atomos_search::interface::SEARCH, SEARCH);
+    }
 }

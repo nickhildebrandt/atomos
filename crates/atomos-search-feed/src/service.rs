@@ -51,15 +51,9 @@ use atomos_varlink::service::{Failure, Info};
 use serde_json::{Map, Value};
 
 use crate::grant::{self, Dataset, Refusal};
-use crate::{ASK, BATCH, DEFINITION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, REPORTS};
-
-/// The most reads of the group one answer holds: 16 MiB, more than the
-/// kernel's queue holds when full -- 16384 events of at most some 600 bytes
-/// each, the two handles and the name -- so that an answer takes a full
-/// queue whole, its overflow last, and still ends where a group never runs
-/// dry, a build writing beneath the home: what it holds beyond is passed
-/// on after the answer.
-const ANSWER: usize = 256;
+use crate::{
+    ASK, BATCH, DEFINITION, EVENTS, Error, GRANT, INTERFACE, LIMIT, PATIENCE, READS, REPORTS,
+};
 
 /// What a group marks of the home and of each dataset.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -341,14 +335,14 @@ pub fn relay(group: &impl AsFd, connection: &UnixStream, read: &[u8]) -> Result<
     }
 }
 
-/// A `?` answered: every event that waits, [`ANSWER`] reads at most, then
+/// A `?` answered: every event that waits, [`READS`] reads at most, then
 /// an empty frame.
 fn answered(
     group: BorrowedFd<'_>,
     buffer: &mut [u8],
     connection: &UnixStream,
 ) -> Result<(), Error> {
-    for _ in 0..ANSWER {
+    for _ in 0..READS {
         if !passed_on(group, buffer, connection)? {
             break;
         }

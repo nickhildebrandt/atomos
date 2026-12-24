@@ -16,9 +16,23 @@
 //! where it went. A dataset's root is opened once, beneath the home, and
 //! its mount kept only where it is a mount's root: a name the feed's service
 //! gave that is no mount's root now is passed over.
+//!
+//! **A home that is no home dataset** is granted no feed (decision 0205,
+//! point 6): the person's own service follows it with a group of its own,
+//! made without privilege, which marks each directory as it is opened to
+//! be listed ([`Home::with_own_marks`]) -- before a name of it is read, so
+//! that nothing made in it after its listing goes untold -- each mark
+//! checked by the kernel against the person's own permissions. The marks
+//! the kernel refuses (its limit of marks a user holds) are counted and
+//! said ([`Home::unmarked`]): such a directory is walked at the next
+//! session's start, never silently taken for followed.
 
 use std::os::fd::OwnedFd;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 
+use atomos_search_feed::EVENTS;
+use atomos_syscall::fs::fanotify::{self, MarkFlags};
 use atomos_syscall::fs::{
     AtFlags, FileHandle, Mode, OFlags, ResolveFlags, StatxAttributes, StatxFlags,
 };
@@ -30,10 +44,20 @@ use crate::names::Identity;
 #[derive(Debug)]
 pub struct Home {
     /// The home's own directory.
-    home: OwnedFd,
+    root: OwnedFd,
     /// The mounts a directory of the home may lie on: the home's own, then
     /// each dataset's.
     mounts: Vec<u64>,
+    /// The person's own group, which each directory opened is marked
+    /// with, where the home is followed by it.
+    marks: Option<Marks>,
+}
+
+/// A group of the person's own and the marks the kernel refused it.
+#[derive(Debug)]
+struct Marks {
+    group: Arc<OwnedFd>,
+    refused: AtomicUsize,
 }
 
 impl Home {
@@ -41,6 +65,49 @@ impl Home {
     #[must_use]
     pub fn new(home: OwnedFd) -> Self {
         Self::with_datasets(home, &[])
+    }
+
+    /// The home `home` alone, each directory of it marked with `group` as
+    /// it is opened: a notification group of the person's own, made
+    /// without privilege, whose events tell the names made, removed and
+    /// renamed in each.
+    #[must_use]
+    pub fn with_own_marks(home: OwnedFd, group: Arc<OwnedFd>) -> Self {
+        Self {
+            marks: Some(Marks {
+                group,
+                refused: AtomicUsize::new(0),
+            }),
+            ..Self::new(home)
+        }
+    }
+
+    /// How many directories the kernel refused to mark with the person's
+    /// own group: their changes are not told.
+    #[must_use]
+    pub fn unmarked(&self) -> usize {
+        self.marks
+            .as_ref()
+            .map_or(0, |marks| marks.refused.load(Ordering::Relaxed))
+    }
+
+    /// The directories the kernel refused to mark forgotten: a walk of
+    /// the whole home begins, which marks each again.
+    pub fn unmarked_forgotten(&self) {
+        if let Some(marks) = &self.marks {
+            marks.refused.store(0, Ordering::Relaxed);
+        }
+    }
+
+    /// `directory` marked with the person's own group, where the home is
+    /// followed by one; a refusal counted.
+    fn marked(&self, directory: OwnedFd) -> OwnedFd {
+        if let Some(marks) = &self.marks
+            && fanotify::mark(&*marks.group, MarkFlags::ADD, EVENTS, &directory).is_err()
+        {
+            marks.refused.fetch_add(1, Ordering::Relaxed);
+        }
+        directory
     }
 
     /// The home `home` and the datasets beneath it at `datasets`, their
@@ -63,13 +130,17 @@ impl Home {
                 _ => None,
             }
         }));
-        Self { home, mounts }
+        Self {
+            root: home,
+            mounts,
+            marks: None,
+        }
     }
 
     /// The home's own directory.
     #[must_use]
     pub fn directory(&self) -> &OwnedFd {
-        &self.home
+        &self.root
     }
 
     /// How many datasets are kept.
@@ -79,7 +150,8 @@ impl Home {
     }
 
     /// The directory at `path` beneath the home opened: beneath it,
-    /// following no link, on the home's mount or a dataset's.
+    /// following no link, on the home's mount or a dataset's -- and marked
+    /// with the person's own group, where the home is followed by one.
     ///
     /// # Errors
     ///
@@ -88,14 +160,15 @@ impl Home {
     pub fn opened(&self, path: &[u8]) -> Result<OwnedFd, Errno> {
         if path.is_empty() {
             return atomos_syscall::fs::openat(
-                &self.home,
+                &self.root,
                 c".",
                 OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
                 Mode::empty(),
-            );
+            )
+            .map(|directory| self.marked(directory));
         }
         let directory = atomos_syscall::fs::openat2(
-            &self.home,
+            &self.root,
             path,
             OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::empty(),
@@ -105,7 +178,7 @@ impl Home {
         if !self.mounts.contains(&mount) {
             return Err(Errno::XDEV);
         }
-        Ok(directory)
+        Ok(self.marked(directory))
     }
 }
 
