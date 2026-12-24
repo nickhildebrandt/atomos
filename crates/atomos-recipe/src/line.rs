@@ -26,30 +26,62 @@ pub const BASE: Line = Line {
 };
 
 /// Every recipe's file, by its name.
-const RECIPES: [(&str, &str); 3] = [
+const RECIPES: [(&str, &str); 13] = [
+    ("brotli", include_str!("../data/recipes/brotli.yaml")),
+    ("expat", include_str!("../data/recipes/expat.yaml")),
+    ("libbz2-rs", include_str!("../data/recipes/libbz2-rs.yaml")),
+    ("libgcrypt", include_str!("../data/recipes/libgcrypt.yaml")),
+    ("libpsl", include_str!("../data/recipes/libpsl.yaml")),
+    (
+        "libseccomp",
+        include_str!("../data/recipes/libseccomp.yaml"),
+    ),
+    ("libtirpc", include_str!("../data/recipes/libtirpc.yaml")),
+    ("mpfr", include_str!("../data/recipes/mpfr.yaml")),
     ("openssl", include_str!("../data/recipes/openssl.yaml")),
+    ("pcre2", include_str!("../data/recipes/pcre2.yaml")),
     (
         "util-linux-libraries",
         include_str!("../data/recipes/util-linux-libraries.yaml"),
     ),
+    ("xz", include_str!("../data/recipes/xz.yaml")),
     ("zlib-rs", include_str!("../data/recipes/zlib-rs.yaml")),
 ];
 
 /// Every key the recipes name, by its file's name.
-const KEYS: [(&str, &[u8]); 3] = [
+const KEYS: [(&str, &[u8]); 10] = [
+    ("expat.asc", include_bytes!("../data/keys/expat.asc")),
+    (
+        "gnupg-dist-2020.asc",
+        include_bytes!("../data/keys/gnupg-dist-2020.asc"),
+    ),
+    ("libpsl.asc", include_bytes!("../data/keys/libpsl.asc")),
+    (
+        "libseccomp.asc",
+        include_bytes!("../data/keys/libseccomp.asc"),
+    ),
+    ("mpfr.asc", include_bytes!("../data/keys/mpfr.asc")),
     ("openssl.asc", include_bytes!("../data/keys/openssl.asc")),
+    ("pcre2.asc", include_bytes!("../data/keys/pcre2.asc")),
     (
         "util-linux.asc",
         include_bytes!("../data/keys/util-linux.asc"),
     ),
+    ("xz.asc", include_bytes!("../data/keys/xz.asc")),
     ("zlib-rs.asc", include_bytes!("../data/keys/zlib-rs.asc")),
 ];
 
 /// Every tag object the recipes name, by its file's name.
-const TAGS: [(&str, &[u8]); 1] = [(
-    "zlib-rs-v0.6.10.tag",
-    include_bytes!("../data/tags/zlib-rs-v0.6.10.tag"),
-)];
+const TAGS: [(&str, &[u8]); 2] = [
+    (
+        "libbz2-rs-v0.2.8.tag",
+        include_bytes!("../data/tags/libbz2-rs-v0.2.8.tag"),
+    ),
+    (
+        "zlib-rs-v0.6.10.tag",
+        include_bytes!("../data/tags/zlib-rs-v0.6.10.tag"),
+    ),
+];
 
 /// Every recipe of the line, in the order of their names.
 ///
@@ -119,7 +151,10 @@ mod tests {
     /// file's name. Oracle: the refusal names both.
     #[test]
     fn a_recipe_named_otherwise_than_its_file_is_refused() {
-        let (_, openssl) = RECIPES[0];
+        let (_, openssl) = RECIPES
+            .iter()
+            .find(|(name, _)| *name == "openssl")
+            .expect("the line's OpenSSL");
         let refused = named(&[("zlib", openssl)]).expect_err("misnamed");
         assert!(
             matches!(&refused, Refused::Misnamed { name, said } if name == "zlib" && said == "openssl"),

@@ -1,0 +1,161 @@
+# Libgcrypt 1.12.5 (the 1.12 series, gnupg.org's long-term mark), kept
+# for one consumer only: libsecret's encrypted transport and file backend
+# (debianexit-report section 1.3, hold 5; TSV needed_by: libsecret --
+# secret-tool, Chromium's password store; systemd v263 no longer needs
+# it, journal sealing is on OpenSSL since 262). It goes once those talk
+# to atomos's Secret Service through an atomos client.
+#
+# What libsecret 0.21.8.2 calls (its egg/ and libsecret/ sources read
+# for this recipe): AES-128-CBC (libsecret/secret-session.c:487,719;
+# egg/egg-keyring1-libgcrypt.c:27,136,170), SHA-256 as HMAC for HKDF and
+# as PBKDF2's hash (secret-session.c:177, egg/egg-hkdf-libgcrypt.c:45,71;
+# egg-keyring1-libgcrypt.c:25-26,50: GCRY_KDF_PBKDF2, GCRY_MAC_HMAC_SHA256),
+# Diffie-Hellman over the IETF IKE 1024-bit MODP group done with the MPI
+# functions alone (secret-session.c:93, egg/egg-dh-libgcrypt.c), and the
+# RNG (gcry_create_nonce, gcry_mpi_randomize). PROPOSED minimal set, NOT
+# applied: --enable-ciphers=aes --enable-digests=sha256
+# --enable-kdfs=pkdf2 --enable-pubkey-ciphers= (configure.ac:421-499);
+# SHA-1 is always built (configure.ac:4373-4376: random-csprng.c mixes
+# its pool with it). Not applied, because (a) an autotools switch with a
+# value is refused by the format (FORMAT GAP) and (b) the owner's rule
+# keeps upstream's default unless a narrowing is decided; whether the
+# release's make check passes on the narrowed set is untested here.
+#
+# The CPU-specific code is built as upstream does and chosen at run time
+# (hwf-x86); each "Try using" default (yes, and then whether the
+# assembler can) is a switch, so that the record proves it, x86 ones
+# only. Upstream lowers -O2 to -O1 for tiger.c and to -O0 for rndjent.c
+# itself (cipher/Makefile.am:205-219, random/Makefile.am:58-79, the
+# O-flag munging); that is its release configuration, kept.
+#
+# Outputs: dumpsexp, hmac256 and mpicalc are installed unconditionally
+# (src/Makefile.am:39, bin_PROGRAMS) with no switch to leave them out;
+# no consumer is named. They are listed, never deleted (CONTRIBUTING
+# section 12a/12c), under development, i.e. not shipped -- for the
+# coordinator to rule. Their licence: README:278-280 says the helper
+# programs are under the GPL, but each one's own header says
+# LGPL-2.1-or-later (src/dumpsexp.c:5-8, src/hmac256.c:6-9,
+# src/mpicalc.c:4-7, checked 2026-12-24), which the package's expression
+# covers; the files' own notices are taken, the contradiction reported.
+# libgcrypt-config is not installed: gpgrt-config was found
+# (src/Makefile.am:29-33, USE_GPGRT_CONFIG).
+#
+# Dependency: libgpg-error 1.62 (>= 1.56, configure.ac AM_PATH_GPG_ERROR),
+# held out of the line for now (its profile question, the corelibs
+# report): this recipe's plan cannot run until it is laid.
+# FORMAT GAP: the evidence build found it in its sysroot by GPGRT_CONFIG,
+# PKG_CONFIG_SYSROOT_DIR, CPPFLAGS and -L (gpgrt-config drops
+# -I/usr/include as a system directory); the format has no inputs yet.
+# The plan's --runstatedir is accepted (autoconf 2.72).
+#
+# Signed by two keys (Werner Koch's dist signing 2020 key and Niibe
+# Yutaka's release key, gnupg.org/signature_key.html); the format pins
+# one: Werner Koch's, valid to 2030-06-30; released is its signature's.
+# Licence: the library LGPL-2.1-or-later; the Intel SHA-2 assembly is
+# BSD-3-Clause (LICENSES:12-57); cipher/arcfour-amd64.S is public domain
+# (LICENSES:245-254, no SPDX identifier); cipher-ocb.c carries Rogaway's
+# OCB patent licence 1 (LICENSES:256-350), a patent grant, not a
+# copyright licence.
+name: libgcrypt
+version: 1.12.5
+tag: libgcrypt-1.12.5
+# released: 2026-12-07T14:10:45Z (the field baseindex adds)
+licence:
+  expression: LGPL-2.1-or-later AND BSD-3-Clause
+  verified_in: [README:270-282, "LICENSES:12-57", "src/gcrypt.h.in:9-11"]
+source:
+  url: https://gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.12.5.tar.bz2
+  sha256: e44f3071bd66b6b06b7982af42bef28001984f7ea240f9fa74b575202686cbdd
+  size: 4526999
+  signature:
+    url: https://gnupg.org/ftp/gcrypt/libgcrypt/libgcrypt-1.12.5.tar.bz2.sig
+    over: file
+    key:
+      file: gnupg-dist-2020.asc
+      sha256: d4766185d6c32e844b034add8b06f3a1a476d4f8ccc16947e52b7632f76b3e02
+watch:
+  listing: https://gnupg.org/ftp/gcrypt/libgcrypt/
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      - disable: doc
+        verified_in: [configure.ac:4568-4573]
+        reason: {decision: D-20261223-0309}
+        conditional: BUILD_DOC
+      - enable: aesni-support
+        verified_in: [configure.ac:622-628, configure.ac:3597-3600]
+        reason: {row: M24.18}
+        define: ENABLE_AESNI_SUPPORT
+      - enable: shaext-support
+        verified_in: [configure.ac:630-636, configure.ac:3601-3604]
+        reason: {row: M24.18}
+        define: ENABLE_SHAEXT_SUPPORT
+      - enable: pclmul-support
+        verified_in: [configure.ac:638-644, configure.ac:3605-3608]
+        reason: {row: M24.18}
+        define: ENABLE_PCLMUL_SUPPORT
+      - enable: sse41-support
+        verified_in: [configure.ac:646-652, configure.ac:3609-3612]
+        reason: {row: M24.18}
+        define: ENABLE_SSE41_SUPPORT
+      - enable: avx-support
+        verified_in: [configure.ac:662-668, configure.ac:3613-3616]
+        reason: {row: M24.18}
+        define: ENABLE_AVX_SUPPORT
+      - enable: avx2-support
+        verified_in: [configure.ac:670-676, configure.ac:3617-3620]
+        reason: {row: M24.18}
+        define: ENABLE_AVX2_SUPPORT
+      - enable: avx512-support
+        verified_in: [configure.ac:678-684, configure.ac:3621-3624]
+        reason: {row: M24.18}
+        define: ENABLE_AVX512_SUPPORT
+      - enable: gfni-support
+        verified_in: [configure.ac:686-692, configure.ac:3625-3628]
+        reason: {row: M24.18}
+        define: ENABLE_GFNI_SUPPORT
+      - enable: drng-support
+        verified_in: [configure.ac:654-660, configure.ac:3657-3660]
+        reason: {row: M24.18}
+        define: ENABLE_DRNG_SUPPORT
+      # VIA/Zhaoxin PadLock: the TSV proposed --disable-padlock-support;
+      # Zhaoxin's newer processors have both PadLock and AVX2, so it is
+      # not dead on x86-64-v3; kept as upstream builds it.
+      - enable: padlock-support
+        verified_in: [configure.ac:614-620, configure.ac:3653-3656]
+        reason: {row: M24.18}
+        define: ENABLE_PADLOCK_SUPPORT
+      - enable: jent-support
+        verified_in: [configure.ac:606-612, configure.ac:3649-3652]
+        reason: {row: M24.18}
+        define: ENABLE_JENT_SUPPORT
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/libgcrypt.so.20.9.0
+      mode: "0644"
+    - link: /usr/lib/libgcrypt.so.20
+      target: libgcrypt.so.20.9.0
+  development:
+    - file: /usr/include/gcrypt.h
+      mode: "0644"
+    - link: /usr/lib/libgcrypt.so
+      target: libgcrypt.so.20.9.0
+    - file: /usr/lib/pkgconfig/libgcrypt.pc
+      mode: "0644"
+    # libtool's archive: no switch leaves it out.
+    - file: /usr/lib/libgcrypt.la
+      mode: "0644"
+    - file: /usr/share/aclocal/libgcrypt.m4
+      mode: "0644"
+      licence: FSFULLR
+    # Installed unconditionally, no consumer named: for the coordinator
+    # to rule (header).
+    - file: /usr/bin/dumpsexp
+      mode: "0755"
+    - file: /usr/bin/hmac256
+      mode: "0755"
+    - file: /usr/bin/mpicalc
+      mode: "0755"

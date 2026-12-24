@@ -1,3 +1,326 @@
+== brotli 1.2.1 (v1.2.1, cmake build, check: none: the release's ctest suite (CMakeLists.txt:208-301) is defined only where BROTLI_BUILD_TOOLS builds the brotli program (CMakeLists.txt:210,231), which no consumer needs and this recipe leaves out; the evidence build ran it with the tools on: 14 of 14 tests with the release's files, 49 of 49 with its testdata.txz)
+switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:39@v1.2.1 CMakeLists.txt:110-117@v1.2.1 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
+switch -DBROTLI_BUILD_TOOLS=OFF -- CMakeLists.txt:40@v1.2.1 CMakeLists.txt:180-192@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_TOOLS OFF
+switch -DBROTLI_BUILD_FOR_PACKAGE=OFF -- CMakeLists.txt:41-45@v1.2.1 CMakeLists.txt:106-109@v1.2.1 CMakeLists.txt:136-140@v1.2.1 -- row M24.18 -- held: BROTLI_BUILD_FOR_PACKAGE OFF
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DBROTLI_BUILD_TOOLS=OFF -DBROTLI_BUILD_FOR_PACKAGE=OFF
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    BUILD_SHARED_LIBS ON
+    BROTLI_BUILD_TOOLS OFF
+    BROTLI_BUILD_FOR_PACKAGE OFF
+run in /source: cmake --build /build
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libbrotlicommon.so.1.2.1 0644
+output runtime link /usr/lib/libbrotlicommon.so.1 -> libbrotlicommon.so.1.2.1
+output runtime file /usr/lib/libbrotlidec.so.1.2.1 0644
+output runtime link /usr/lib/libbrotlidec.so.1 -> libbrotlidec.so.1.2.1
+output runtime file /usr/lib/libbrotlienc.so.1.2.1 0644
+output runtime link /usr/lib/libbrotlienc.so.1 -> libbrotlienc.so.1.2.1
+output development directory /usr/include/brotli
+output development link /usr/lib/libbrotlicommon.so -> libbrotlicommon.so.1
+output development link /usr/lib/libbrotlidec.so -> libbrotlidec.so.1
+output development link /usr/lib/libbrotlienc.so -> libbrotlienc.so.1
+output development file /usr/lib/pkgconfig/libbrotlicommon.pc 0644
+output development file /usr/lib/pkgconfig/libbrotlidec.pc 0644
+output development file /usr/lib/pkgconfig/libbrotlienc.pc 0644
+output development file /usr/share/man/man3/constants.h.3 0644
+output development file /usr/share/man/man3/decode.h.3 0644
+output development file /usr/share/man/man3/encode.h.3 0644
+output development file /usr/share/man/man3/types.h.3 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
+== expat 2.11.0 (R_2_11_0, autotools build, check: make check)
+switch --without-xmlwf -- configure.ac:211-215@R_2_11_0 -- row M24.18 -- held: conditional WITH_XMLWF false
+switch --without-examples -- configure.ac:217-221@R_2_11_0 -- row M24.18 -- held: conditional WITH_EXAMPLES false
+switch --with-tests -- configure.ac:223-230@R_2_11_0 Makefile.am:43-45@R_2_11_0 tests/Makefile.am:39-40@R_2_11_0 -- row M24.18 -- held: conditional WITH_TESTS true
+switch --without-docbook -- configure.ac:467-505@R_2_11_0 -- decision D-20261223-0309 -- held: conditional WITH_DISTRIBUTABLE_MANPAGE false
+switch --with-arc4random-buf -- configure.ac:257-288@R_2_11_0 lib/xmlparse.c:1149-1151@R_2_11_0 -- row M24.18 -- held: define HAVE_ARC4RANDOM_BUF 1
+switch --without-arc4random -- configure.ac:249-255@R_2_11_0 configure.ac:288-305@R_2_11_0 -- row M24.18 -- held: define HAVE_ARC4RANDOM not defined
+switch --without-getentropy -- configure.ac:312-348@R_2_11_0 -- row M24.18 -- held: define HAVE_GETENTROPY not defined
+switch --without-getrandom -- configure.ac:354-377@R_2_11_0 -- row M24.18 -- held: define HAVE_GETRANDOM not defined
+switch --without-sys-getrandom -- configure.ac:379-405@R_2_11_0 -- row M24.18 -- held: define HAVE_SYSCALL_GETRANDOM not defined
+switch --without-dev-urandom -- configure.ac:431-442@R_2_11_0 -- row M24.18 -- held: define XML_DEV_URANDOM not defined
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --without-xmlwf --without-examples --with-tests --without-docbook --with-arc4random-buf --without-arc4random --without-getentropy --without-getrandom --without-sys-getrandom --without-dev-urandom
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional WITH_XMLWF false
+    conditional WITH_EXAMPLES false
+    conditional WITH_TESTS true
+    conditional WITH_DISTRIBUTABLE_MANPAGE false
+    define HAVE_ARC4RANDOM_BUF 1
+    define HAVE_ARC4RANDOM not defined
+    define HAVE_GETENTROPY not defined
+    define HAVE_GETRANDOM not defined
+    define HAVE_SYSCALL_GETRANDOM not defined
+    define XML_DEV_URANDOM not defined
+run in /source: make
+run in /source: make check
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libexpat.so.1.14.0 0644
+output runtime link /usr/lib/libexpat.so.1 -> libexpat.so.1.14.0
+output development file /usr/include/expat.h 0644
+output development file /usr/include/expat_config.h 0644
+output development file /usr/include/expat_external.h 0644
+output development link /usr/lib/libexpat.so -> libexpat.so.1.14.0
+output development file /usr/lib/libexpat.a 0644
+output development file /usr/lib/libexpat.la 0644
+output development file /usr/lib/pkgconfig/expat.pc 0644
+output development directory /usr/lib/cmake/expat-2.11.0
+output development file /usr/share/doc/expat/AUTHORS 0644
+output development file /usr/share/doc/expat/changelog 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== libbz2-rs 0.2.8 (v0.2.8, cargo build, check: none: the release's suite, test-libbz2-rs-sys, compares against C bzip2 built through crates.io's bzip2-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
+environment CC=clang
+environment CXX=clang++
+environment CARGO_PROFILE_RELEASE_OPT_LEVEL=3
+environment CARGO_PROFILE_RELEASE_LTO=fat
+environment CARGO_PROFILE_RELEASE_CODEGEN_UNITS=1
+environment CARGO_PROFILE_RELEASE_PANIC=abort
+environment CARGO_PROFILE_RELEASE_STRIP=symbols
+environment CARGO_PROFILE_RELEASE_OVERFLOW_CHECKS=true
+environment RUSTFLAGS=-C target-cpu=x86-64-v3
+capture in /source/libbz2-rs-sys-cdylib: cargo tree --prefix none --format '{p}	{f}' --edges normal,build --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"' into /effective/cargo-tree
+hold /effective/cargo-tree, cargo tree's features, to the switches asked, and keep what it took as /effective/switches:
+run in /source/libbz2-rs-sys-cdylib: cargo rustc --release --lib --crate-type staticlib --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"'
+run in /source/libbz2-rs-sys-cdylib: clang -shared -Wl,--whole-archive target/release/libbz2_rs.a -Wl,--no-whole-archive -Wl,-soname,libbz2.so.1.0 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -lc -o target/release/libbz2.so.1.0
+install /source/libbz2-rs-sys-cdylib/target/release/libbz2.so.1.0 as /destination/usr/lib/libbz2.so.1.0 0644
+install /source/libbz2-rs-sys-cdylib/../bzlib.h as /destination/usr/include/bzlib.h 0644
+link /destination/usr/lib/libbz2.so -> libbz2.so.1.0
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libbz2.so.1.0 0644
+output development link /usr/lib/libbz2.so -> libbz2.so.1.0
+output development file /usr/include/bzlib.h 0644
+effective /effective/switches read from /effective/cargo-tree, cargo tree's features
+== libgcrypt 1.12.5 (libgcrypt-1.12.5, autotools build, check: make check)
+switch --disable-doc -- configure.ac:4568-4573@libgcrypt-1.12.5 -- decision D-20261223-0309 -- held: conditional BUILD_DOC false
+switch --enable-aesni-support -- configure.ac:622-628@libgcrypt-1.12.5 configure.ac:3597-3600@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AESNI_SUPPORT 1
+switch --enable-shaext-support -- configure.ac:630-636@libgcrypt-1.12.5 configure.ac:3601-3604@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_SHAEXT_SUPPORT 1
+switch --enable-pclmul-support -- configure.ac:638-644@libgcrypt-1.12.5 configure.ac:3605-3608@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_PCLMUL_SUPPORT 1
+switch --enable-sse41-support -- configure.ac:646-652@libgcrypt-1.12.5 configure.ac:3609-3612@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_SSE41_SUPPORT 1
+switch --enable-avx-support -- configure.ac:662-668@libgcrypt-1.12.5 configure.ac:3613-3616@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AVX_SUPPORT 1
+switch --enable-avx2-support -- configure.ac:670-676@libgcrypt-1.12.5 configure.ac:3617-3620@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AVX2_SUPPORT 1
+switch --enable-avx512-support -- configure.ac:678-684@libgcrypt-1.12.5 configure.ac:3621-3624@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_AVX512_SUPPORT 1
+switch --enable-gfni-support -- configure.ac:686-692@libgcrypt-1.12.5 configure.ac:3625-3628@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_GFNI_SUPPORT 1
+switch --enable-drng-support -- configure.ac:654-660@libgcrypt-1.12.5 configure.ac:3657-3660@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_DRNG_SUPPORT 1
+switch --enable-padlock-support -- configure.ac:614-620@libgcrypt-1.12.5 configure.ac:3653-3656@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_PADLOCK_SUPPORT 1
+switch --enable-jent-support -- configure.ac:606-612@libgcrypt-1.12.5 configure.ac:3649-3652@libgcrypt-1.12.5 -- row M24.18 -- held: define ENABLE_JENT_SUPPORT 1
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-doc --enable-aesni-support --enable-shaext-support --enable-pclmul-support --enable-sse41-support --enable-avx-support --enable-avx2-support --enable-avx512-support --enable-gfni-support --enable-drng-support --enable-padlock-support --enable-jent-support
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional BUILD_DOC false
+    define ENABLE_AESNI_SUPPORT 1
+    define ENABLE_SHAEXT_SUPPORT 1
+    define ENABLE_PCLMUL_SUPPORT 1
+    define ENABLE_SSE41_SUPPORT 1
+    define ENABLE_AVX_SUPPORT 1
+    define ENABLE_AVX2_SUPPORT 1
+    define ENABLE_AVX512_SUPPORT 1
+    define ENABLE_GFNI_SUPPORT 1
+    define ENABLE_DRNG_SUPPORT 1
+    define ENABLE_PADLOCK_SUPPORT 1
+    define ENABLE_JENT_SUPPORT 1
+run in /source: make
+run in /source: make check
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libgcrypt.so.20.9.0 0644
+output runtime link /usr/lib/libgcrypt.so.20 -> libgcrypt.so.20.9.0
+output development file /usr/include/gcrypt.h 0644
+output development link /usr/lib/libgcrypt.so -> libgcrypt.so.20.9.0
+output development file /usr/lib/pkgconfig/libgcrypt.pc 0644
+output development file /usr/lib/libgcrypt.la 0644
+output development file /usr/share/aclocal/libgcrypt.m4 0644 licence FSFULLR
+output development file /usr/bin/dumpsexp 0755
+output development file /usr/bin/hmac256 0755
+output development file /usr/bin/mpicalc 0755
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== libpsl 0.23.3 (0.23.3, meson build, check: meson test)
+switch -Druntime=no -- meson_options.txt:1-3@0.23.3 meson.build:53-65,99-105,111-113@0.23.3 -- row M24.18 -- held: runtime no
+switch -Dbuiltin=true -- meson_options.txt:5-7@0.23.3 meson.build:122@0.23.3 src/meson.build:1-5,51@0.23.3 -- row M24.18 -- held: builtin true
+switch -Ddocs=false -- meson_options.txt:18-19@0.23.3 docs/libpsl/meson.build:100-129@0.23.3 -- decision D-20261223-0309 -- held: docs false
+switch -Dtests=true -- meson_options.txt:21-22@0.23.3 meson.build:186-189@0.23.3 tests/meson.build:23-46@0.23.3 -- row M24.18 -- held: tests true
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: meson setup /build --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --buildtype=plain --wrap-mode=nodownload -Dauto_features=disabled -Druntime=no -Dbuiltin=true -Ddocs=false -Dtests=true
+hold /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json, to the switches asked, and /build/meson-logs/meson-log.txt, meson's meson-log.txt, to every run-check having run its program, and keep what it took as /effective/switches:
+    auto_features disabled
+    runtime no
+    builtin true
+    docs false
+    tests true
+run in /source: meson compile -C /build
+run in /build: meson test
+run in /source: meson install -C /build --no-rebuild --destdir /destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libpsl.so.5.3.8 0644 licence MIT AND BSD-3-Clause AND MPL-2.0
+output runtime link /usr/lib/libpsl.so.5 -> libpsl.so.5.3.8
+output development file /usr/include/libpsl.h 0644
+output development link /usr/lib/libpsl.so -> libpsl.so.5
+output development file /usr/lib/pkgconfig/libpsl.pc 0644
+output development file /usr/bin/psl 0755
+output development file /usr/bin/psl-make-dafsa 0755 licence BSD-3-Clause
+output development file /usr/share/man/man1/psl.1 0644
+output development file /usr/share/man/man1/psl-make-dafsa.1 0644
+effective /effective/switches read from /build/meson-info/intro-buildoptions.json, meson's intro-buildoptions.json
+== libseccomp 2.6.2 (v2.6.2, autotools build, check: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live)
+switch --disable-python -- configure.ac:111-124@v2.6.2 -- decision D-20261213-0000-4 -- held: conditional ENABLE_PYTHON false
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-python
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional ENABLE_PYTHON false
+run in /source: make
+run in /source: make check LIBSECCOMP_TSTCFG_TYPE=basic,bpf-sim,bpf-sim-fuzz,bpf-valgrind,live
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libseccomp.so.2.6.2 0644
+output runtime link /usr/lib/libseccomp.so.2 -> libseccomp.so.2.6.2
+output development file /usr/include/seccomp.h 0644
+output development file /usr/include/seccomp-syscalls.h 0644
+output development link /usr/lib/libseccomp.so -> libseccomp.so.2.6.2
+output development file /usr/lib/pkgconfig/libseccomp.pc 0644
+output development file /usr/lib/libseccomp.a 0644
+output development file /usr/lib/libseccomp.la 0644
+output development file /usr/bin/scmp_sys_resolver 0755
+output development file /usr/share/man/man1/scmp_sys_resolver.1 0644
+output development file /usr/share/man/man3/seccomp_api_get.3 0644
+output development file /usr/share/man/man3/seccomp_api_set.3 0644
+output development file /usr/share/man/man3/seccomp_arch_add.3 0644
+output development file /usr/share/man/man3/seccomp_arch_exist.3 0644
+output development file /usr/share/man/man3/seccomp_arch_native.3 0644
+output development file /usr/share/man/man3/seccomp_arch_remove.3 0644
+output development file /usr/share/man/man3/seccomp_arch_resolve_name.3 0644
+output development file /usr/share/man/man3/seccomp_attr_get.3 0644
+output development file /usr/share/man/man3/seccomp_attr_set.3 0644
+output development file /usr/share/man/man3/seccomp_export_bpf.3 0644
+output development file /usr/share/man/man3/seccomp_export_bpf_mem.3 0644
+output development file /usr/share/man/man3/seccomp_export_pfc.3 0644
+output development file /usr/share/man/man3/seccomp_init.3 0644
+output development file /usr/share/man/man3/seccomp_load.3 0644
+output development file /usr/share/man/man3/seccomp_merge.3 0644
+output development file /usr/share/man/man3/seccomp_notify_alloc.3 0644
+output development file /usr/share/man/man3/seccomp_notify_fd.3 0644
+output development file /usr/share/man/man3/seccomp_notify_free.3 0644
+output development file /usr/share/man/man3/seccomp_notify_id_valid.3 0644
+output development file /usr/share/man/man3/seccomp_notify_receive.3 0644
+output development file /usr/share/man/man3/seccomp_notify_respond.3 0644
+output development file /usr/share/man/man3/seccomp_precompute.3 0644
+output development file /usr/share/man/man3/seccomp_release.3 0644
+output development file /usr/share/man/man3/seccomp_reset.3 0644
+output development file /usr/share/man/man3/seccomp_rule_add.3 0644
+output development file /usr/share/man/man3/seccomp_rule_add_array.3 0644
+output development file /usr/share/man/man3/seccomp_rule_add_exact.3 0644
+output development file /usr/share/man/man3/seccomp_rule_add_exact_array.3 0644
+output development file /usr/share/man/man3/seccomp_syscall_priority.3 0644
+output development file /usr/share/man/man3/seccomp_syscall_resolve_name.3 0644
+output development file /usr/share/man/man3/seccomp_syscall_resolve_name_arch.3 0644
+output development file /usr/share/man/man3/seccomp_syscall_resolve_name_rewrite.3 0644
+output development file /usr/share/man/man3/seccomp_syscall_resolve_num_arch.3 0644
+output development file /usr/share/man/man3/seccomp_transaction_start.3 0644
+output development file /usr/share/man/man3/seccomp_version.3 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== libtirpc 1.3.8 (libtirpc-1-3-8, autotools build, check: none: the release has no test suite: no Makefile.am of 1.3.8 names TESTS or check_PROGRAMS, and make check runs nothing (the evidence build, 2026-12-24))
+switch --disable-gssapi -- configure.ac:35-62@libtirpc-1-3-8 -- decision D-20261220-0000-39 -- held: conditional GSS false
+switch --disable-authdes -- configure.ac:64-70@libtirpc-1-3-8 src/Makefile.am:41-43@libtirpc-1-3-8 -- row M24.18 -- held: conditional AUTHDES false
+switch --disable-rpcdb -- configure.ac:80-91@libtirpc-1-3-8 -- row M24.18 -- held: conditional RPCDB false
+switch --enable-ipv6 -- configure.ac:72-78@libtirpc-1-3-8 doc/Makefile.am:6-9@libtirpc-1-3-8 -- row M24.18 -- held: conditional INET6 true
+switch --enable-symvers -- configure.ac:93-111@libtirpc-1-3-8 src/Makefile.am:48-50@libtirpc-1-3-8 -- upstream configure.ac:29-30@libtirpc-1-3-8 -- held: conditional SYMVERS true
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-gssapi --disable-authdes --disable-rpcdb --enable-ipv6 --enable-symvers
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional GSS false
+    conditional AUTHDES false
+    conditional RPCDB false
+    conditional INET6 true
+    conditional SYMVERS true
+run in /source: make
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libtirpc.so.3.0.0 0644
+output runtime link /usr/lib/libtirpc.so.3 -> libtirpc.so.3.0.0
+output runtime file /etc/netconfig 0644
+output runtime file /etc/bindresvport.blacklist 0644
+output development directory /usr/include/tirpc
+output development link /usr/lib/libtirpc.so -> libtirpc.so.3.0.0
+output development file /usr/lib/pkgconfig/libtirpc.pc 0644
+output development file /usr/lib/libtirpc.a 0644
+output development file /usr/lib/libtirpc.la 0644
+output development file /usr/share/man/man3/bindresvport.3t 0644
+output development file /usr/share/man/man3/des_crypt.3t 0644
+output development file /usr/share/man/man3/getnetconfig.3t 0644
+output development file /usr/share/man/man3/getnetpath.3t 0644
+output development file /usr/share/man/man3/getrpcent.3t 0644
+output development file /usr/share/man/man3/getrpcport.3t 0644
+output development file /usr/share/man/man3/rpc.3t 0644
+output development file /usr/share/man/man3/rpc_clnt_auth.3t 0644
+output development file /usr/share/man/man3/rpc_clnt_calls.3t 0644
+output development file /usr/share/man/man3/rpc_clnt_create.3t 0644
+output development file /usr/share/man/man3/rpc_secure.3t 0644
+output development file /usr/share/man/man3/rpc_soc.3t 0644
+output development file /usr/share/man/man3/rpc_svc_calls.3t 0644
+output development file /usr/share/man/man3/rpc_svc_create.3t 0644
+output development file /usr/share/man/man3/rpc_svc_err.3t 0644
+output development file /usr/share/man/man3/rpc_svc_reg.3t 0644
+output development file /usr/share/man/man3/rpc_xdr.3t 0644
+output development file /usr/share/man/man3/rpcbind.3t 0644
+output development file /usr/share/man/man3/rtime.3t 0644
+output development file /usr/share/man/man5/netconfig.5 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
+== mpfr 4.2.2 (mpfr-4.2.2, autotools build, check: make check)
+switch --enable-thread-safe -- configure.ac:206-214@mpfr-4.2.2 acinclude.m4:583-640@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_USE_THREAD_SAFE 1
+switch --disable-shared-cache -- configure.ac:216-225@mpfr-4.2.2 -- decision 0131 -- held: define MPFR_WANT_SHARED_CACHE not defined
+switch --disable-decimal-float -- configure.ac:268-278@mpfr-4.2.2 acinclude.m4:642-731@mpfr-4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_DECIMAL_FLOATS not defined
+switch --disable-float128 -- configure.ac:280-288@mpfr-4.2.2 acinclude.m4:795-820@mpfr-4.2.2 -- decision D-20261223-0556-4 -- held: define MPFR_WANT_FLOAT128 not defined
+environment CC=gcc
+environment CXX=g++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --enable-thread-safe --disable-shared-cache --disable-decimal-float --disable-float128
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    define MPFR_USE_THREAD_SAFE 1
+    define MPFR_WANT_SHARED_CACHE not defined
+    define MPFR_WANT_DECIMAL_FLOATS not defined
+    define MPFR_WANT_FLOAT128 not defined
+run in /source: make
+run in /source: make check
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libmpfr.so.6.2.2 0644
+output runtime link /usr/lib/libmpfr.so.6 -> libmpfr.so.6.2.2
+output development file /usr/include/mpfr.h 0644
+output development file /usr/include/mpf2mpfr.h 0644
+output development link /usr/lib/libmpfr.so -> libmpfr.so.6.2.2
+output development file /usr/lib/pkgconfig/mpfr.pc 0644
+output development file /usr/lib/libmpfr.a 0644
+output development file /usr/lib/libmpfr.la 0644
+output development file /usr/share/info/mpfr.info 0644 licence GFDL-1.3-or-later
+output development directory /usr/share/doc/mpfr
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == openssl 3.5.10 (openssl-3.5.10, make build, check: make test)
 switch --openssldir=/etc/ssl -- INSTALL.md:357@openssl-3.5.10 -- row M18.12 -- not held: configdata.pm --options records features, not a value: where the value points is shown by what the build installs there
 switch enable-ktls -- Configure:495,612@openssl-3.5.10 -- decision D-20261210-0000-2 -- held: ktls enabled
@@ -94,6 +417,163 @@ output development file /usr/lib/pkgconfig/libcrypto.pc 0644
 output development file /usr/lib/pkgconfig/libssl.pc 0644
 output development file /usr/lib/pkgconfig/openssl.pc 0644
 effective /effective/switches read from /effective/configdata-options, OpenSSL's configdata.pm --options
+== pcre2 10.50 (pcre2-10.50, cmake build, check: ctest --output-on-failure)
+switch -DBUILD_SHARED_LIBS=ON -- CMakeLists.txt:348@pcre2-10.50 -- row M24.18 -- held: BUILD_SHARED_LIBS ON
+switch -DBUILD_STATIC_LIBS=OFF -- CMakeLists.txt:350@pcre2-10.50 -- row M24.18 -- held: BUILD_STATIC_LIBS OFF
+switch -DPCRE2_BUILD_PCRE2_8=ON -- CMakeLists.txt:352@pcre2-10.50 -- row M24.18 -- held: PCRE2_BUILD_PCRE2_8 ON
+switch -DPCRE2_BUILD_PCRE2_16=OFF -- CMakeLists.txt:354@pcre2-10.50 -- decision D-20261223-0556-4 -- held: PCRE2_BUILD_PCRE2_16 OFF
+switch -DPCRE2_BUILD_PCRE2_32=OFF -- CMakeLists.txt:356@pcre2-10.50 -- decision D-20261223-0556-4 -- held: PCRE2_BUILD_PCRE2_32 OFF
+switch -DPCRE2_SUPPORT_UNICODE=ON -- CMakeLists.txt:452@pcre2-10.50 -- row M24.18 -- held: PCRE2_SUPPORT_UNICODE ON
+switch -DPCRE2_SUPPORT_JIT=OFF -- CMakeLists.txt:437-438@pcre2-10.50 -- decision Q-340 -- held: PCRE2_SUPPORT_JIT OFF
+switch -DPCRE2_BUILD_PCRE2GREP=OFF -- CMakeLists.txt:468@pcre2-10.50 CMakeLists.txt:1412-1421@pcre2-10.50 -- decision D-20261223-0556-4 -- held: PCRE2_BUILD_PCRE2GREP OFF
+switch -DPCRE2_BUILD_TESTS=ON -- CMakeLists.txt:469@pcre2-10.50 CMakeLists.txt:1427-1434@pcre2-10.50 -- row M24.18 -- held: PCRE2_BUILD_TESTS ON
+switch -DPCRE2_SYMVERS=ON -- CMakeLists.txt:502-504@pcre2-10.50 -- row M24.18 -- held: PCRE2_SYMVERS ON
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+environment DESTDIR=/destination
+run in /source: cmake -S /source -B /build --warn-uninitialized -DCMAKE_INSTALL_PREFIX=/usr -DCMAKE_INSTALL_LIBDIR=/usr/lib -DCMAKE_INSTALL_SYSCONFDIR=/etc -DCMAKE_INSTALL_LOCALSTATEDIR=/var -DCMAKE_BUILD_TYPE=None -DBUILD_SHARED_LIBS=ON -DBUILD_STATIC_LIBS=OFF -DPCRE2_BUILD_PCRE2_8=ON -DPCRE2_BUILD_PCRE2_16=OFF -DPCRE2_BUILD_PCRE2_32=OFF -DPCRE2_SUPPORT_UNICODE=ON -DPCRE2_SUPPORT_JIT=OFF -DPCRE2_BUILD_PCRE2GREP=OFF -DPCRE2_BUILD_TESTS=ON -DPCRE2_SYMVERS=ON
+hold /build/CMakeCache.txt, CMake's CMakeCache.txt, to the switches asked, and keep what it took as /effective/switches:
+    BUILD_SHARED_LIBS ON
+    BUILD_STATIC_LIBS OFF
+    PCRE2_BUILD_PCRE2_8 ON
+    PCRE2_BUILD_PCRE2_16 OFF
+    PCRE2_BUILD_PCRE2_32 OFF
+    PCRE2_SUPPORT_UNICODE ON
+    PCRE2_SUPPORT_JIT OFF
+    PCRE2_BUILD_PCRE2GREP OFF
+    PCRE2_BUILD_TESTS ON
+    PCRE2_SYMVERS ON
+run in /source: cmake --build /build
+run in /build: ctest --output-on-failure
+run in /source: cmake --install /build
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/libpcre2-8.so.0.17.0 0644
+output runtime link /usr/lib/libpcre2-8.so.0 -> libpcre2-8.so.0.17.0
+output runtime file /usr/lib/libpcre2-posix.so.3.0.10 0644
+output runtime link /usr/lib/libpcre2-posix.so.3 -> libpcre2-posix.so.3.0.10
+output development file /usr/include/pcre2.h 0644
+output development file /usr/include/pcre2posix.h 0644
+output development link /usr/lib/libpcre2-8.so -> libpcre2-8.so.0
+output development link /usr/lib/libpcre2-posix.so -> libpcre2-posix.so.3
+output development file /usr/lib/pkgconfig/libpcre2-8.pc 0644
+output development file /usr/lib/pkgconfig/libpcre2-posix.pc 0644
+output development directory /usr/lib/cmake/pcre2
+output development file /usr/bin/pcre2-config 0755
+output development file /usr/bin/pcre2test 0755
+output development directory /usr/share/doc/pcre2
+output development file /usr/share/man/man1/pcre2-config.1 0644
+output development file /usr/share/man/man1/pcre2grep.1 0644
+output development file /usr/share/man/man1/pcre2test.1 0644
+output development file /usr/share/man/man3/pcre2.3 0644
+output development file /usr/share/man/man3/pcre2api.3 0644
+output development file /usr/share/man/man3/pcre2build.3 0644
+output development file /usr/share/man/man3/pcre2callout.3 0644
+output development file /usr/share/man/man3/pcre2_callout_enumerate.3 0644
+output development file /usr/share/man/man3/pcre2_code_copy.3 0644
+output development file /usr/share/man/man3/pcre2_code_copy_with_tables.3 0644
+output development file /usr/share/man/man3/pcre2_code_free.3 0644
+output development file /usr/share/man/man3/pcre2compat.3 0644
+output development file /usr/share/man/man3/pcre2_compile.3 0644
+output development file /usr/share/man/man3/pcre2_compile_context_copy.3 0644
+output development file /usr/share/man/man3/pcre2_compile_context_create.3 0644
+output development file /usr/share/man/man3/pcre2_compile_context_free.3 0644
+output development file /usr/share/man/man3/pcre2_config.3 0644
+output development file /usr/share/man/man3/pcre2convert.3 0644
+output development file /usr/share/man/man3/pcre2_convert_context_copy.3 0644
+output development file /usr/share/man/man3/pcre2_convert_context_create.3 0644
+output development file /usr/share/man/man3/pcre2_convert_context_free.3 0644
+output development file /usr/share/man/man3/pcre2_converted_pattern_free.3 0644
+output development file /usr/share/man/man3/pcre2demo.3 0644
+output development file /usr/share/man/man3/pcre2_dfa_match.3 0644
+output development file /usr/share/man/man3/pcre2_general_context_copy.3 0644
+output development file /usr/share/man/man3/pcre2_general_context_create.3 0644
+output development file /usr/share/man/man3/pcre2_general_context_free.3 0644
+output development file /usr/share/man/man3/pcre2_get_bsr.3 0644
+output development file /usr/share/man/man3/pcre2_get_depth_limit.3 0644
+output development file /usr/share/man/man3/pcre2_get_error_message.3 0644
+output development file /usr/share/man/man3/pcre2_get_heap_limit.3 0644
+output development file /usr/share/man/man3/pcre2_get_mark.3 0644
+output development file /usr/share/man/man3/pcre2_get_match_data_heapframes_size.3 0644
+output development file /usr/share/man/man3/pcre2_get_match_data_size.3 0644
+output development file /usr/share/man/man3/pcre2_get_match_limit.3 0644
+output development file /usr/share/man/man3/pcre2_get_max_pattern_length.3 0644
+output development file /usr/share/man/man3/pcre2_get_newline.3 0644
+output development file /usr/share/man/man3/pcre2_get_offset_limit.3 0644
+output development file /usr/share/man/man3/pcre2_get_ovector_count.3 0644
+output development file /usr/share/man/man3/pcre2_get_ovector_pointer.3 0644
+output development file /usr/share/man/man3/pcre2_get_parens_nest_limit.3 0644
+output development file /usr/share/man/man3/pcre2_get_startchar.3 0644
+output development file /usr/share/man/man3/pcre2_get_subject.3 0644
+output development file /usr/share/man/man3/pcre2jit.3 0644
+output development file /usr/share/man/man3/pcre2_jit_compile.3 0644
+output development file /usr/share/man/man3/pcre2_jit_free_unused_memory.3 0644
+output development file /usr/share/man/man3/pcre2_jit_match.3 0644
+output development file /usr/share/man/man3/pcre2_jit_stack_assign.3 0644
+output development file /usr/share/man/man3/pcre2_jit_stack_create.3 0644
+output development file /usr/share/man/man3/pcre2_jit_stack_free.3 0644
+output development file /usr/share/man/man3/pcre2limits.3 0644
+output development file /usr/share/man/man3/pcre2_maketables.3 0644
+output development file /usr/share/man/man3/pcre2_maketables_free.3 0644
+output development file /usr/share/man/man3/pcre2_match.3 0644
+output development file /usr/share/man/man3/pcre2_match_context_copy.3 0644
+output development file /usr/share/man/man3/pcre2_match_context_create.3 0644
+output development file /usr/share/man/man3/pcre2_match_context_free.3 0644
+output development file /usr/share/man/man3/pcre2_match_data_create.3 0644
+output development file /usr/share/man/man3/pcre2_match_data_create_from_pattern.3 0644
+output development file /usr/share/man/man3/pcre2_match_data_free.3 0644
+output development file /usr/share/man/man3/pcre2matching.3 0644
+output development file /usr/share/man/man3/pcre2_next_match.3 0644
+output development file /usr/share/man/man3/pcre2partial.3 0644
+output development file /usr/share/man/man3/pcre2pattern.3 0644
+output development file /usr/share/man/man3/pcre2_pattern_convert.3 0644
+output development file /usr/share/man/man3/pcre2_pattern_info.3 0644
+output development file /usr/share/man/man3/pcre2perform.3 0644
+output development file /usr/share/man/man3/pcre2posix.3 0644
+output development file /usr/share/man/man3/pcre2sample.3 0644
+output development file /usr/share/man/man3/pcre2serialize.3 0644
+output development file /usr/share/man/man3/pcre2_serialize_decode.3 0644
+output development file /usr/share/man/man3/pcre2_serialize_encode.3 0644
+output development file /usr/share/man/man3/pcre2_serialize_free.3 0644
+output development file /usr/share/man/man3/pcre2_serialize_get_number_of_codes.3 0644
+output development file /usr/share/man/man3/pcre2_set_bsr.3 0644
+output development file /usr/share/man/man3/pcre2_set_callout.3 0644
+output development file /usr/share/man/man3/pcre2_set_character_tables.3 0644
+output development file /usr/share/man/man3/pcre2_set_compile_extra_options.3 0644
+output development file /usr/share/man/man3/pcre2_set_compile_recursion_guard.3 0644
+output development file /usr/share/man/man3/pcre2_set_depth_limit.3 0644
+output development file /usr/share/man/man3/pcre2_set_glob_escape.3 0644
+output development file /usr/share/man/man3/pcre2_set_glob_separator.3 0644
+output development file /usr/share/man/man3/pcre2_set_heap_limit.3 0644
+output development file /usr/share/man/man3/pcre2_set_match_limit.3 0644
+output development file /usr/share/man/man3/pcre2_set_max_pattern_compiled_length.3 0644
+output development file /usr/share/man/man3/pcre2_set_max_pattern_length.3 0644
+output development file /usr/share/man/man3/pcre2_set_max_varlookbehind.3 0644
+output development file /usr/share/man/man3/pcre2_set_newline.3 0644
+output development file /usr/share/man/man3/pcre2_set_offset_limit.3 0644
+output development file /usr/share/man/man3/pcre2_set_optimize.3 0644
+output development file /usr/share/man/man3/pcre2_set_parens_nest_limit.3 0644
+output development file /usr/share/man/man3/pcre2_set_recursion_limit.3 0644
+output development file /usr/share/man/man3/pcre2_set_recursion_memory_management.3 0644
+output development file /usr/share/man/man3/pcre2_set_substitute_callout.3 0644
+output development file /usr/share/man/man3/pcre2_set_substitute_case_callout.3 0644
+output development file /usr/share/man/man3/pcre2_substitute.3 0644
+output development file /usr/share/man/man3/pcre2_substring_copy_byname.3 0644
+output development file /usr/share/man/man3/pcre2_substring_copy_bynumber.3 0644
+output development file /usr/share/man/man3/pcre2_substring_free.3 0644
+output development file /usr/share/man/man3/pcre2_substring_get_byname.3 0644
+output development file /usr/share/man/man3/pcre2_substring_get_bynumber.3 0644
+output development file /usr/share/man/man3/pcre2_substring_length_byname.3 0644
+output development file /usr/share/man/man3/pcre2_substring_length_bynumber.3 0644
+output development file /usr/share/man/man3/pcre2_substring_list_free.3 0644
+output development file /usr/share/man/man3/pcre2_substring_list_get.3 0644
+output development file /usr/share/man/man3/pcre2_substring_nametable_scan.3 0644
+output development file /usr/share/man/man3/pcre2_substring_number_from_name.3 0644
+output development file /usr/share/man/man3/pcre2syntax.3 0644
+output development file /usr/share/man/man3/pcre2unicode.3 0644
+effective /effective/switches read from /build/CMakeCache.txt, CMake's CMakeCache.txt
 == util-linux-libraries 2.42.4 (v2.42.4, autotools build, check: make check)
 switch --disable-all-programs -- configure.ac:896-897@v2.42.4 -- decision D-20261223-0251 -- held: conditional BUILD_MOUNT false
 switch --enable-libuuid -- configure.ac:1297-1301@v2.42.4 -- decision 0054 -- held: conditional BUILD_LIBUUID true
@@ -176,6 +656,79 @@ output development file /usr/lib/pkgconfig/mount.pc 0644
 output development file /usr/lib/pkgconfig/smartcols.pc 0644
 output development file /usr/lib/pkgconfig/uuid.pc 0644
 effective /effective/switches read from /source/config.log, autoconf's config.log
+== xz 5.8.5 (v5.8.5, autotools build, check: make check)
+switch --disable-xz -- configure.ac:496-499@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_XZ false
+switch --disable-xzdec -- configure.ac:501-505@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_XZDEC false
+switch --disable-lzmadec -- configure.ac:507-512@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_LZMADEC false
+switch --disable-lzmainfo -- configure.ac:514-519@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_LZMAINFO false
+switch --disable-lzma-links -- configure.ac:521-524@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_LZMALINKS false
+switch --disable-scripts -- configure.ac:526-530@v5.8.5 -- decision D-20261223-0251 -- held: conditional COND_SCRIPTS false
+switch --disable-doc -- configure.ac:532-538@v5.8.5 -- decision D-20261223-0309 -- held: conditional COND_DOC false
+switch --disable-microlzma -- configure.ac:301-315@v5.8.5 -- row M24.18 -- held: conditional COND_MICROLZMA false
+switch --enable-lzip-decoder -- configure.ac:323-336@v5.8.5 -- row M12.29 -- held: conditional COND_LZIP_DECODER true
+switch --enable-threads -- configure.ac:431-460@v5.8.5 configure.ac:670-685@v5.8.5 -- row M24.18 -- held: define MYTHREAD_POSIX 1
+switch --enable-symbol-versions -- configure.ac:727-731@v5.8.5 configure.ac:771-791@v5.8.5 configure.ac:858-859@v5.8.5 -- row M24.18 -- held: conditional COND_SYMVERS_LINUX true
+switch --enable-clmul-crc -- configure.ac:381-384@v5.8.5 configure.ac:1103-1136@v5.8.5 -- row M24.18 -- held: define HAVE_USABLE_CLMUL 1
+switch --enable-nls -- configure.ac:874-876@v5.8.5 m4/nls.m4:28-32@v5.8.5 -- decision D-20261220-2110 -- held: define ENABLE_NLS 1
+environment CC=clang
+environment CXX=clang++
+environment CFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment CXXFLAGS=-march=x86-64-v3 -O2 -g -D_FORTIFY_SOURCE=3 -D_GLIBCXX_ASSERTIONS -fstack-protector-strong -fstack-clash-protection -fcf-protection=full -ftrivial-auto-var-init=zero -fstrict-flex-arrays=3 -ffunction-sections -fdata-sections
+environment LDFLAGS=-Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections
+run in /source: ./configure --prefix=/usr --libdir=/usr/lib --sysconfdir=/etc --localstatedir=/var --runstatedir=/run --enable-option-checking=fatal --disable-xz --disable-xzdec --disable-lzmadec --disable-lzmainfo --disable-lzma-links --disable-scripts --disable-doc --disable-microlzma --enable-lzip-decoder --enable-threads --enable-symbol-versions --enable-clmul-crc --enable-nls
+hold /source/config.log, autoconf's config.log, to the switches asked, and /source/config.log, autoconf's config.log, to every run-check having run its program, and keep what it took as /effective/switches:
+    conditional COND_XZ false
+    conditional COND_XZDEC false
+    conditional COND_LZMADEC false
+    conditional COND_LZMAINFO false
+    conditional COND_LZMALINKS false
+    conditional COND_SCRIPTS false
+    conditional COND_DOC false
+    conditional COND_MICROLZMA false
+    conditional COND_LZIP_DECODER true
+    define MYTHREAD_POSIX 1
+    conditional COND_SYMVERS_LINUX true
+    define HAVE_USABLE_CLMUL 1
+    define ENABLE_NLS 1
+run in /source: make
+run in /source: make check
+run in /source: make install DESTDIR=/destination
+separate the debug information of every ELF file under /destination
+output runtime file /usr/lib/liblzma.so.5.8.5 0644
+output runtime link /usr/lib/liblzma.so.5 -> liblzma.so.5.8.5
+output runtime file /usr/share/locale/ca/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/cs/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/da/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/de/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/eo/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/es/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/fi/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/fr/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/hr/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/hu/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/it/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/ka/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/ko/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/lv/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/nl/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/pl/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/pt/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/pt_BR/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/ro/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/sr/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/sv/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/tr/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/uk/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/vi/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/zh_CN/LC_MESSAGES/xz.mo 0644
+output runtime file /usr/share/locale/zh_TW/LC_MESSAGES/xz.mo 0644
+output development file /usr/include/lzma.h 0644
+output development directory /usr/include/lzma
+output development link /usr/lib/liblzma.so -> liblzma.so.5.8.5
+output development file /usr/lib/pkgconfig/liblzma.pc 0644
+output development file /usr/lib/liblzma.a 0644
+output development file /usr/lib/liblzma.la 0644
+effective /effective/switches read from /source/config.log, autoconf's config.log
 == zlib-rs 0.6.10 (v0.6.10, cargo build, check: none: the release's suite, test-libz-rs-sys, compares against C zlib-ng built through crates.io's libz-sys; it runs once those crates are pinned sources of this recipe (corelibs, M24.18))
 switch gz -- libz-rs-sys-cdylib/Cargo.toml:41@v0.6.10 -- row M24.18 -- held: gz enabled
 environment CC=clang
@@ -190,7 +743,7 @@ environment RUSTFLAGS=-C target-cpu=x86-64-v3
 capture in /source/libz-rs-sys-cdylib: cargo tree --prefix none --format '{p}	{f}' --edges normal,build --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"' --features gz into /effective/cargo-tree
 hold /effective/cargo-tree, cargo tree's features, to the switches asked, and keep what it took as /effective/switches:
     gz enabled
-run in /source/libz-rs-sys-cdylib: cargo build --release --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"' --features gz
+run in /source/libz-rs-sys-cdylib: cargo rustc --release --lib --crate-type staticlib --offline --locked --config 'source.crates-io.replace-with="unpacked"' --config 'source.unpacked.directory="/crates"' --features gz
 run in /source/libz-rs-sys-cdylib: clang -shared -Wl,--whole-archive target/release/libz_rs.a -Wl,--no-whole-archive -Wl,--version-script=/source/libz-rs-sys-cdylib/include/zlib.map -Wl,--undefined-version -Wl,-soname,libz.so.1 -Wl,-z,relro,-z,now,-z,noexecstack -Wl,--as-needed -Wl,--gc-sections -lc -o target/release/libz.so.1
 install /source/libz-rs-sys-cdylib/target/release/libz.so.1 as /destination/usr/lib/libz.so.1 0644
 install /source/libz-rs-sys-cdylib/include/zlib.h as /destination/usr/include/zlib.h 0644

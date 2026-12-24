@@ -1,0 +1,359 @@
+# PCRE2 10.50, the regular expression library libpcre2-8.so.0 (roadmap
+# M24.18, the core libraries). Consumers (debianexit-recipes.tsv
+# needed_by, checked): GLib's GRegex (libpcre2-8), GtkSourceView 5
+# (libpcre2-8), nginx (libpcre2-8), and grep's -P (--enable-perl-regexp,
+# the 8-bit library) as long as grep is the interim build before atomos's
+# own commands replace it (D-20261223-0251); libselinux is gone. Every one
+# takes the 8-bit library, so the 16- and 32-bit ones are not built.
+#
+# Built with CMake, as the coordinator's brief and the TSV name it. The
+# release's README describes autotools as its build on Unix-like systems
+# and CMake and Meson as the alternatives (README.md:85-95, 112-116);
+# which to keep is the coordinator's (question). CMake keeps the static library out by a
+# switch its record holds, which autotools cannot (libtool, no symbol).
+#
+# The JIT stays off, upstream's own CMake default (CMakeLists.txt:437):
+# no decision names PCRE2's JIT, and the one that decides it is Q-340:
+# performance "always beneath excellent security". A JIT is speed bought
+# with memory both writable and executable -- the owner's reason against
+# PostgreSQL's JIT, that it "would weaken W^X" (Q-258, superseded with the
+# PostgreSQL module on 2026-12-16, docs/planning/decided.md:1739-1742) --
+# and every atomos service runs under MemoryDenyWriteExecute, where a JIT's
+# writable-then-executable pages are refused
+# (crates/atomos-modules/src/systemd/mod.rs:1341-1343); the JIT's
+# memfd double-mapping allocator (PCRE2_SUPPORT_JIT_SEALLOC, :441) would
+# get round that rule, not keep it. Matching is interpreted: grep -P,
+# GtkSourceView's highlighting and nginx's locations are slower. Whether
+# nginx (a service) or the desktop should have the JIT is the owner's
+# (question), with a measurement.
+#
+# pcre2test is installed: the check needs PCRE2_BUILD_TESTS, and the
+# release installs pcre2test whenever it builds it (CMakeLists.txt:1427-1434,
+# 1601-1603), with no switch to keep it out. libpcre2-posix is built and
+# installed with the 8-bit library, no switch either (:1036, 1095-1140); no
+# consumer links it. The documentation (man pages, text, HTML) is
+# installed unconditionally (:1656-1680).
+#
+# FORMAT GAP (reported, not in the switches): the release's CMake finds
+# BZip2, ZLIB, Readline and Editline on the build host before any option
+# (CMakeLists.txt:180-183) and turns on linking pcre2grep and pcre2test
+# against what it found (:507-531). On the build VM, with the recipe's
+# switches alone, pcre2test linked Debian's libreadline. The switch that
+# keeps a host package out, CMAKE_DISABLE_FIND_PACKAGE_<name>=ON, is
+# CMake's own variable, which the cache records UNINITIALIZED and the hold
+# skips; PCRE2_SUPPORT_LIBREADLINE and its siblings are options only where
+# the package was found (:507-531), so OFF holds on such a host and is
+# refused on a clean one. The evidence build passed the four
+# CMAKE_DISABLE_FIND_PACKAGE_ variables. In the facility's own build
+# environment, which holds only the recipe's inputs, nothing is found and
+# none is needed; on any other host they are. What it would take: a CMake
+# switch kind for CMake's own variables, held to what find_package logged
+# (CMakeFiles/CMakeConfigureLog.yaml) or to the absence of <name>_FOUND.
+# The check runs RunTest.py under the host's Python 3 where one is found,
+# else the release's RunTest shell script (:1493-1510).
+name: pcre2
+version: "10.50"
+tag: pcre2-10.50
+# released: 2026-12-15T09:53:37Z (the field baseindex adds)
+licence:
+  expression: BSD-3-Clause WITH PCRE2-exception
+  verified_in: [LICENCE.md:4, LICENCE.md:10-20]
+source:
+  url: https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2
+  sha256: 7fab184d17d8f24f52deb4eb3782af7484541913cbc75295c5d292b1cf9e1a1d
+  size: 2570952
+  signature:
+    url: https://github.com/PCRE2Project/pcre2/releases/download/pcre2-10.50/pcre2-10.50.tar.bz2.sig
+    over: file
+    key:
+      file: pcre2.asc
+      sha256: 5576223d2fc196bccdcca722b2e7a59a2336b6581b4a37149b7c72847c325c63
+watch:
+  github: PCRE2Project/pcre2
+  fixes_in: series
+build:
+  cmake:
+    switches:
+      - enable: BUILD_SHARED_LIBS
+        verified_in: [CMakeLists.txt:348]
+        reason: {row: M24.18}
+      - disable: BUILD_STATIC_LIBS
+        verified_in: [CMakeLists.txt:350]
+        reason: {row: M24.18}
+      - enable: PCRE2_BUILD_PCRE2_8
+        verified_in: [CMakeLists.txt:352]
+        reason: {row: M24.18}
+      - disable: PCRE2_BUILD_PCRE2_16
+        verified_in: [CMakeLists.txt:354]
+        reason: {decision: D-20261223-0556-4}
+      - disable: PCRE2_BUILD_PCRE2_32
+        verified_in: [CMakeLists.txt:356]
+        reason: {decision: D-20261223-0556-4}
+      - enable: PCRE2_SUPPORT_UNICODE
+        verified_in: [CMakeLists.txt:452]
+        reason: {row: M24.18}
+      - disable: PCRE2_SUPPORT_JIT
+        verified_in: [CMakeLists.txt:437-438]
+        reason: {decision: Q-340}
+      - disable: PCRE2_BUILD_PCRE2GREP
+        verified_in: [CMakeLists.txt:468, CMakeLists.txt:1412-1421]
+        reason: {decision: D-20261223-0556-4}
+      - enable: PCRE2_BUILD_TESTS
+        verified_in: [CMakeLists.txt:469, CMakeLists.txt:1427-1434]
+        reason: {row: M24.18}
+      - enable: PCRE2_SYMVERS
+        verified_in: [CMakeLists.txt:502-504]
+        reason: {row: M24.18}
+check:
+  command: [ctest, --output-on-failure]
+outputs:
+  runtime:
+    - file: /usr/lib/libpcre2-8.so.0.17.0
+      mode: "0644"
+    - link: /usr/lib/libpcre2-8.so.0
+      target: libpcre2-8.so.0.17.0
+    # Built and installed with the 8-bit library, no switch; no consumer.
+    - file: /usr/lib/libpcre2-posix.so.3.0.10
+      mode: "0644"
+    - link: /usr/lib/libpcre2-posix.so.3
+      target: libpcre2-posix.so.3.0.10
+  development:
+    - file: /usr/include/pcre2.h
+      mode: "0644"
+    - file: /usr/include/pcre2posix.h
+      mode: "0644"
+    - link: /usr/lib/libpcre2-8.so
+      target: libpcre2-8.so.0
+    - link: /usr/lib/libpcre2-posix.so
+      target: libpcre2-posix.so.3
+    - file: /usr/lib/pkgconfig/libpcre2-8.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libpcre2-posix.pc
+      mode: "0644"
+    - directory: /usr/lib/cmake/pcre2
+    - file: /usr/bin/pcre2-config
+      mode: "0755"
+    # The check's driver, installed whenever the tests are built.
+    - file: /usr/bin/pcre2test
+      mode: "0755"
+    # Documentation, installed unconditionally; never shipped
+    # (D-20261223-0309).
+    - directory: /usr/share/doc/pcre2
+    - file: /usr/share/man/man1/pcre2-config.1
+      mode: "0644"
+    - file: /usr/share/man/man1/pcre2grep.1
+      mode: "0644"
+    - file: /usr/share/man/man1/pcre2test.1
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2api.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2build.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2callout.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_callout_enumerate.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_code_copy.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_code_copy_with_tables.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_code_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2compat.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_compile.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_compile_context_copy.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_compile_context_create.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_compile_context_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_config.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2convert.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_convert_context_copy.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_convert_context_create.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_convert_context_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_converted_pattern_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2demo.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_dfa_match.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_general_context_copy.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_general_context_create.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_general_context_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_bsr.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_depth_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_error_message.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_heap_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_mark.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_match_data_heapframes_size.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_match_data_size.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_match_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_max_pattern_length.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_newline.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_offset_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_ovector_count.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_ovector_pointer.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_parens_nest_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_startchar.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_get_subject.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2jit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_jit_compile.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_jit_free_unused_memory.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_jit_match.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_jit_stack_assign.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_jit_stack_create.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_jit_stack_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2limits.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_maketables.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_maketables_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match_context_copy.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match_context_create.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match_context_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match_data_create.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match_data_create_from_pattern.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_match_data_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2matching.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_next_match.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2partial.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2pattern.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_pattern_convert.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_pattern_info.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2perform.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2posix.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2sample.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2serialize.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_serialize_decode.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_serialize_encode.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_serialize_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_serialize_get_number_of_codes.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_bsr.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_callout.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_character_tables.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_compile_extra_options.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_compile_recursion_guard.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_depth_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_glob_escape.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_glob_separator.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_heap_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_match_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_max_pattern_compiled_length.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_max_pattern_length.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_max_varlookbehind.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_newline.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_offset_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_optimize.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_parens_nest_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_recursion_limit.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_recursion_memory_management.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_substitute_callout.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_set_substitute_case_callout.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substitute.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_copy_byname.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_copy_bynumber.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_get_byname.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_get_bynumber.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_length_byname.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_length_bynumber.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_list_free.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_list_get.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_nametable_scan.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2_substring_number_from_name.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2syntax.3
+      mode: "0644"
+    - file: /usr/share/man/man3/pcre2unicode.3
+      mode: "0644"

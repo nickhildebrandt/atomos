@@ -564,7 +564,8 @@ fn cargo_environment(applied: &[(Phase, String)], line: &Line) -> Vec<(String, S
 
 /// Cargo's offline build from the unpacked crates, the check, and -- for a
 /// C library made of a static archive -- its link with the profile's link
-/// flags.
+/// flags, its soname and, where the project has one, its symbols' version
+/// script.
 fn cargo_steps(given: &Given<'_>, cargo: &super::system::Cargo) -> Vec<Step> {
     let directory = format!("{SOURCE}/{}", cargo.directory());
     // What both cargo commands are given: the crates offline from where they
@@ -603,7 +604,23 @@ fn cargo_steps(given: &Given<'_>, cargo: &super::system::Cargo) -> Vec<Step> {
         "--edges",
         "normal,build",
     ];
-    let build = ["cargo", "build", "--release"];
+    // A C library is linked from the static archive cargo makes of the
+    // package's library, whatever crate types its manifest names: cargo's
+    // own `rustc` command sets the type (`--crate-type`, cargo 1.64), so
+    // that a package that declares a `cdylib` alone -- libbz2-rs's -- is
+    // linked as zlib-rs's is, with its soname.
+    let build: &[&str] = if cargo.library().is_some() {
+        &[
+            "cargo",
+            "rustc",
+            "--release",
+            "--lib",
+            "--crate-type",
+            "staticlib",
+        ]
+    } else {
+        &["cargo", "build", "--release"]
+    };
     let mut steps = vec![
         Step::Capture {
             directory: directory.clone(),
@@ -626,34 +643,48 @@ fn cargo_steps(given: &Given<'_>, cargo: &super::system::Cargo) -> Vec<Step> {
     ];
     steps.extend(given.check(&directory));
     if let Some(library) = cargo.library() {
-        let mut command = vec![
-            given.recipe.compiler.c().to_owned(),
-            "-shared".to_owned(),
-            "-Wl,--whole-archive".to_owned(),
-            format!("target/release/{}", library.archive),
-            "-Wl,--no-whole-archive".to_owned(),
-            format!("-Wl,--version-script={SOURCE}/{}", library.version_script),
-            "-Wl,--undefined-version".to_owned(),
-            format!("-Wl,-soname,{}", library.soname),
-        ];
-        let flags = given
-            .line
-            .profile
-            .applied(Language::C, &super::profile::Changes::default());
-        command.extend(
-            flags
-                .into_iter()
-                .filter(|(phase, _)| *phase == Phase::Link)
-                .map(|(_, setting)| setting),
-        );
-        command.extend([
-            "-lc".to_owned(),
-            "-o".to_owned(),
-            format!("target/release/{}", library.soname),
-        ]);
-        steps.push(Step::Run { directory, command });
+        steps.push(linked(given, library, directory));
     }
     steps
+}
+
+/// The C library `library`, linked in `directory` from the static archive
+/// cargo made: with the profile's link flags, its soname and, where the
+/// project has one, its symbols' version script.
+fn linked(given: &Given<'_>, library: &super::system::Library, directory: String) -> Step {
+    let mut command = vec![
+        given.recipe.compiler.c().to_owned(),
+        "-shared".to_owned(),
+        "-Wl,--whole-archive".to_owned(),
+        format!("target/release/{}", library.archive),
+        "-Wl,--no-whole-archive".to_owned(),
+    ];
+    // The symbols' versions, where the project gives them a script: a
+    // name the script lists and the release does not build is no error
+    // (zlib-rs's gzprintf).
+    if let Some(script) = &library.version_script {
+        command.extend([
+            format!("-Wl,--version-script={SOURCE}/{script}"),
+            "-Wl,--undefined-version".to_owned(),
+        ]);
+    }
+    command.push(format!("-Wl,-soname,{}", library.soname));
+    let flags = given
+        .line
+        .profile
+        .applied(Language::C, &super::profile::Changes::default());
+    command.extend(
+        flags
+            .into_iter()
+            .filter(|(phase, _)| *phase == Phase::Link)
+            .map(|(_, setting)| setting),
+    );
+    command.extend([
+        "-lc".to_owned(),
+        "-o".to_owned(),
+        format!("target/release/{}", library.soname),
+    ]);
+    Step::Run { directory, command }
 }
 
 /// The kernel's configuration written from its switches, filled in by its

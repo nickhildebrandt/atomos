@@ -1,0 +1,92 @@
+# Brotli 1.2.1's C libraries: libbrotlicommon, libbrotlidec and
+# libbrotlienc (sonames .so.1). Consumers (debianexit-recipes.tsv's
+# needed_by, checked): curl (--with-brotli, the decoder), jpeg-xl (links
+# libbrotlienc and libbrotlidec, -DJPEGXL_FORCE_SYSTEM_BROTLI=ON). freetype
+# is built brotli=disabled (its TSV row), and atomos's Rust code uses the
+# Rust brotli crate (Cargo.toml:217), so neither links these. libbrotlienc
+# is installed: the TSV's "not installed unless jpeg-xl needs it" -- jpeg-xl
+# does, and CMakeLists.txt has no switch to leave it out (CMakeLists.txt:132-134).
+# No consumer needs the brotli program: BROTLI_BUILD_TOOLS is off. The
+# release's tests (ctest, CMakeLists.txt:208-301) are defined only where the
+# program is built (CMakeLists.txt:210,231), so this recipe's build has no
+# check; the evidence build ran them on a second configuration with the
+# tools on, whose libraries' code and data sections are identical to this
+# one's (brotli.evidence.md).
+# The TSV's BROTLI_DISABLE_TESTS=ON is not written: it is a plain variable,
+# no cache entry of the project (CMakeLists.txt:210), so given on the
+# command line it stays UNINITIALIZED, which the record refuses; with the
+# tools off no test is defined anyway.
+# The release installs four man pages of the C headers unconditionally
+# (CMakeLists.txt:390-391): no switch leaves them out; declared development
+# (D-20261223-0309 puts the documentation on the web).
+name: brotli
+version: 1.2.1
+tag: v1.2.1
+# Unsigned: CHANGELOG.md:10 dates 1.2.1 2026-10-21; the time is the GitHub
+# release's publication (https://github.com/google/brotli/releases/tag/v1.2.1,
+# published_at).
+# released: 2026-10-21T19:27:34Z (the field baseindex adds)
+licence:
+  expression: MIT
+  verified_in: ["LICENSE:1-19"]
+source:
+  url: https://github.com/google/brotli/archive/refs/tags/v1.2.1.tar.gz
+  sha256: 98d35d11a78dc453aebb7d10c3748f3f73ff78c8267c0dc697b8631f67bf7e8f
+  size: 646598
+  unsigned:
+    reason: "brotli publishes no signature: the GitHub release v1.2.1 carries Windows builds and testdata.txz only, no source tarball or signature; the tag v1.2.1 is lightweight, on commit db24a98aed38a16de78cc05ca15cdd8dc2a0d92d, which is unsigned (GitHub API: verification reason unsigned). The source is GitHub's archive of the tag."
+watch:
+  github: google/brotli
+  # 1.2.1, 1.1.1 and 1.0.10 were released the same day: fixes reach the
+  # older series as point releases.
+  fixes_in: point
+build:
+  cmake:
+    switches:
+      - enable: BUILD_SHARED_LIBS
+        verified_in: ["CMakeLists.txt:39", "CMakeLists.txt:110-117"]
+        reason: {row: M24.18}
+      - disable: BROTLI_BUILD_TOOLS
+        verified_in: ["CMakeLists.txt:40", "CMakeLists.txt:180-192"]
+        reason: {row: M24.18}
+      - disable: BROTLI_BUILD_FOR_PACKAGE
+        verified_in: ["CMakeLists.txt:41-45", "CMakeLists.txt:106-109", "CMakeLists.txt:136-140"]
+        reason: {row: M24.18}
+check:
+  none: "the release's ctest suite (CMakeLists.txt:208-301) is defined only where BROTLI_BUILD_TOOLS builds the brotli program (CMakeLists.txt:210,231), which no consumer needs and this recipe leaves out; the evidence build ran it with the tools on: 14 of 14 tests with the release's files, 49 of 49 with its testdata.txz"
+outputs:
+  runtime:
+    - file: /usr/lib/libbrotlicommon.so.1.2.1
+      mode: "0644"
+    - link: /usr/lib/libbrotlicommon.so.1
+      target: libbrotlicommon.so.1.2.1
+    - file: /usr/lib/libbrotlidec.so.1.2.1
+      mode: "0644"
+    - link: /usr/lib/libbrotlidec.so.1
+      target: libbrotlidec.so.1.2.1
+    - file: /usr/lib/libbrotlienc.so.1.2.1
+      mode: "0644"
+    - link: /usr/lib/libbrotlienc.so.1
+      target: libbrotlienc.so.1.2.1
+  development:
+    - directory: /usr/include/brotli
+    - link: /usr/lib/libbrotlicommon.so
+      target: libbrotlicommon.so.1
+    - link: /usr/lib/libbrotlidec.so
+      target: libbrotlidec.so.1
+    - link: /usr/lib/libbrotlienc.so
+      target: libbrotlienc.so.1
+    - file: /usr/lib/pkgconfig/libbrotlicommon.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libbrotlidec.pc
+      mode: "0644"
+    - file: /usr/lib/pkgconfig/libbrotlienc.pc
+      mode: "0644"
+    - file: /usr/share/man/man3/constants.h.3
+      mode: "0644"
+    - file: /usr/share/man/man3/decode.h.3
+      mode: "0644"
+    - file: /usr/share/man/man3/encode.h.3
+      mode: "0644"
+    - file: /usr/share/man/man3/types.h.3
+      mode: "0644"

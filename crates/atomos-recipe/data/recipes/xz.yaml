@@ -1,0 +1,192 @@
+# XZ Utils' liblzma (liblzma.so.5), the .xz/.lzma/.lz library of the base.
+# Consumers (debianexit-recipes.tsv's needed_by, checked): atomos's crates
+# through liblzma-sys 0.4.9 (Cargo.lock:4273-4274; liblzma = "0.4.8" in the
+# workspace's Cargo.toml:288: atomos-engine, atomos-modules, atomos-node,
+# the archive crates), which builds its bundled copy silently unless
+# pkg-config finds liblzma >= 5.8.0 -- this recipe's liblzma.pc says 5.8.5;
+# tiff, libxml2, ffmpeg where they take it. systemd 263 is built -Dxz
+# disabled (the TSV's systemd row), and kmod -Dxz=disabled.
+# No consumer needs the xz programs on an image: the one caller found is a
+# test oracle on the build host (atomos-archive-reader/tests/archives.rs:932,
+# /usr/bin/xz), and atomos's own commands replace xz (D-20261223-0251), so
+# xz, xzdec, lzmadec, lzmainfo, the lzma links and the scripts are switched
+# off; the sandbox option is then forced off by configure itself
+# (configure.ac:552-561) and needs no switch.
+# Departure from the TSV: the lzip decoder stays on -- roadmap M12.29 has
+# the archive formats read "lzip read and write", and liblzma's
+# lzma_lzip_decoder (XZ_5.4) is its decoder. MicroLZMA is off: only
+# EROFS's writer uses it (configure.ac:301-305), and atomos does not pursue
+# EROFS (decision 0061, measurement 0092).
+# Defaults written as switches, so that the record proves them: threads
+# (POSIX), the GNU/Linux symbol versions (XZ_5.0 .. XZ_5.8, which systemd
+# and Debian-built programs link against), the CLMUL CRC (runtime-detected),
+# and NLS. liblzma itself translates nothing
+# (src/liblzma/common/string_conversion.c:15); the catalogs the install
+# lays, xz.mo in 26 languages, are the xz program's, which is not built.
+# They are kept by D-20261220-2110 (every package's translations stay);
+# whether catalogs of a program no image carries are wanted is the owner's
+# question, raised in the evidence.
+# FORMAT GAP: --disable-static (libtool's LT_INIT, configure.ac:710) is
+# recorded by no automake conditional, config.h definition or summary line
+# of config.log (a configure with and without it differs in nothing but
+# "checking whether to build static libraries"), so an autotools switch
+# cannot name it. Until the format can hold it, the static archive and
+# libtool's .la are built and declared development outputs (never shipped).
+name: xz
+version: 5.8.5
+tag: v5.8.5
+# released: 2026-12-03T16:12:17Z (the field baseindex adds)
+licence:
+  # What this recipe installs is 0BSD: liblzma and the translated messages
+  # (COPYING:7,27-28). The scripts (GPL-2.0-or-later) and GNU getopt
+  # (LGPL-2.1-or-later) of the programs are not built.
+  expression: 0BSD
+  verified_in: [COPYING:7, "COPYING:27-28"]
+source:
+  url: https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz
+  sha256: 753b33d20371fc0765e202763ef7771000b255fcb0b73951cf8c2baa86be47d2
+  size: 1677716
+  signature:
+    url: https://github.com/tukaani-project/xz/releases/download/v5.8.5/xz-5.8.5.tar.xz.sig
+    over: file
+    key:
+      # Lasse Collin, 3690C240CE51B4670D30AD1C38EE757D69184620, from
+      # https://tukaani.org/misc/lasse_collin_pubkey.txt (the project's
+      # site); expires 2027-02-10.
+      file: xz.asc
+      sha256: 750bcd6445ea7bcf7858a22aefb4137dabfb32fa51e2b1150be7966611c2b2ed
+watch:
+  github: tukaani-project/xz
+  fixes_in: point
+build:
+  autotools:
+    switches:
+      - disable: xz
+        verified_in: ["configure.ac:496-499"]
+        reason: {decision: D-20261223-0251}
+        conditional: COND_XZ
+      - disable: xzdec
+        verified_in: ["configure.ac:501-505"]
+        reason: {decision: D-20261223-0251}
+        conditional: COND_XZDEC
+      - disable: lzmadec
+        verified_in: ["configure.ac:507-512"]
+        reason: {decision: D-20261223-0251}
+        conditional: COND_LZMADEC
+      - disable: lzmainfo
+        verified_in: ["configure.ac:514-519"]
+        reason: {decision: D-20261223-0251}
+        conditional: COND_LZMAINFO
+      - disable: lzma-links
+        verified_in: ["configure.ac:521-524"]
+        reason: {decision: D-20261223-0251}
+        conditional: COND_LZMALINKS
+      - disable: scripts
+        verified_in: ["configure.ac:526-530"]
+        reason: {decision: D-20261223-0251}
+        conditional: COND_SCRIPTS
+      - disable: doc
+        verified_in: ["configure.ac:532-538"]
+        reason: {decision: D-20261223-0309}
+        conditional: COND_DOC
+      - disable: microlzma
+        verified_in: ["configure.ac:301-315"]
+        reason: {row: M24.18}
+        conditional: COND_MICROLZMA
+      - enable: lzip-decoder
+        verified_in: ["configure.ac:323-336"]
+        reason: {row: M12.29}
+        conditional: COND_LZIP_DECODER
+      - enable: threads
+        verified_in: ["configure.ac:431-460", "configure.ac:670-685"]
+        reason: {row: M24.18}
+        define: MYTHREAD_POSIX
+      - enable: symbol-versions
+        verified_in: ["configure.ac:727-731", "configure.ac:771-791", "configure.ac:858-859"]
+        reason: {row: M24.18}
+        conditional: COND_SYMVERS_LINUX
+      - enable: clmul-crc
+        verified_in: ["configure.ac:381-384", "configure.ac:1103-1136"]
+        reason: {row: M24.18}
+        define: HAVE_USABLE_CLMUL
+      - enable: nls
+        verified_in: ["configure.ac:874-876", "m4/nls.m4:28-32"]
+        reason: {decision: D-20261220-2110}
+        define: ENABLE_NLS
+check:
+  command: [make, check]
+outputs:
+  runtime:
+    - file: /usr/lib/liblzma.so.5.8.5
+      mode: "0644"
+    - link: /usr/lib/liblzma.so.5
+      target: liblzma.so.5.8.5
+    # The xz program's message catalogs (po/, installed whenever NLS is on).
+    - file: /usr/share/locale/ca/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/cs/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/da/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/de/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/eo/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/es/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/fi/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/fr/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/hr/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/hu/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/it/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/ka/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/ko/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/lv/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/nl/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/pl/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/pt_BR/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/ro/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/sr/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/sv/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/tr/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/uk/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/vi/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_CN/LC_MESSAGES/xz.mo
+      mode: "0644"
+    - file: /usr/share/locale/zh_TW/LC_MESSAGES/xz.mo
+      mode: "0644"
+  development:
+    - file: /usr/include/lzma.h
+      mode: "0644"
+    - directory: /usr/include/lzma
+    - link: /usr/lib/liblzma.so
+      target: liblzma.so.5.8.5
+    - file: /usr/lib/pkgconfig/liblzma.pc
+      mode: "0644"
+    # The FORMAT GAP above: built because --disable-static cannot be held.
+    - file: /usr/lib/liblzma.a
+      mode: "0644"
+    # libtool's archive description; no switch of the release leaves it out.
+    - file: /usr/lib/liblzma.la
+      mode: "0644"
+    # The install also leaves an empty /usr/bin, which no output kind says
+    # (a directory output is one installed whole): reported, not declared.
