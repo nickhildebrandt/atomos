@@ -107,6 +107,10 @@ pub struct KernelLink {
     pub promote_secondaries: Option<bool>,
     /// Its flags as a bridge's port, where it is one.
     pub port: Option<BridgePort>,
+    /// The hardware address its maker gave it (`IFLA_PERM_ADDRESS`), where
+    /// the kernel says one of six bytes: a card's, which no rename or
+    /// address change moves.
+    pub permanent: Option<[u8; 6]>,
 }
 
 /// A bridge port's flags (`IFLA_BRPORT_*`), as the kernel says them of a
@@ -649,6 +653,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
     let mut promote_secondaries = None;
     let mut state = State::Unknown;
     let mut port = None;
+    let mut permanent = None;
     for attribute in &message.attributes {
         match attribute {
             LinkAttribute::IfName(found) => name = Some(found.clone()),
@@ -661,6 +666,9 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
             }
             LinkAttribute::AfSpecUnspec(families) => {
                 promote_secondaries = promotes(families).or(promote_secondaries);
+            }
+            LinkAttribute::PermAddress(bytes) => {
+                permanent = <[u8; 6]>::try_from(bytes.as_slice()).ok();
             }
             _ => {}
         }
@@ -681,6 +689,7 @@ pub fn link(message: &LinkMessage) -> Option<KernelLink> {
             && !message.header.flags.contains(LinkFlags::Loopback),
         promote_secondaries,
         port,
+        permanent,
     })
 }
 
@@ -1117,6 +1126,7 @@ mod tests {
             multicast: true,
             promote_secondaries: None,
             port: None,
+            permanent: None,
         }
     }
 
@@ -1294,6 +1304,33 @@ mod tests {
         let mut renamed = named("eth0", Vec::new());
         renamed.header.flags = LinkFlags::Loopback;
         assert_eq!(link(&renamed).expect("a link").kind, KernelKind::Loopback);
+    }
+
+    /// Verifies: REQ-NETLINK-6. Technique: partition by length (an
+    /// Ethernet address, none, another length). Oracle: specification --
+    /// `IFLA_PERM_ADDRESS` (`rtnl_fill_ifinfo`), the address a card's
+    /// maker gave it, six bytes for Ethernet and Wi-Fi.
+    #[test]
+    fn a_card_reads_with_the_address_its_maker_gave_it() {
+        let permanent = |bytes: Vec<u8>| {
+            link(&named("eth0", vec![LinkAttribute::PermAddress(bytes)]))
+                .expect("a link")
+                .permanent
+        };
+        assert_eq!(
+            permanent(vec![0x52, 0x54, 0, 0x12, 0x34, 0x56]),
+            Some([0x52, 0x54, 0, 0x12, 0x34, 0x56])
+        );
+        assert_eq!(
+            permanent(vec![0; 20]),
+            None,
+            "an InfiniBand address is no card's of the plan"
+        );
+        assert_eq!(
+            link(&named("eth0", Vec::new())).expect("a link").permanent,
+            None,
+            "a link the kernel says no address of"
+        );
     }
 
     /// Verifies: REQ-NETLINK-6. Technique: partition. Oracle: specification.
