@@ -169,9 +169,10 @@ pub fn stage(
     }
 
     // The directories a staged file goes in, whether they changed or not: on
-    // disk it has to be somewhere until it is moved.
+    // disk it has to be somewhere until it is moved. One at the top of the
+    // tree goes in `staged` itself, made first.
     for (path, _) in &leaves {
-        if let Some(parent) = Path::new(path.as_str()).parent() {
+        if let Some((parent, _)) = path.rsplit_once('/') {
             fs::create_dir_all(staged.join(parent)).map_err(at(path))?;
         }
     }

@@ -557,16 +557,10 @@ impl WireGuardPair {
             errno: error.why.to_string(),
         })?;
         clamped(secret.expose_secret_mut());
-        let public = x25519_public(secret.expose_secret()).map_err(|error| Error::Unusable {
-            what: "the public half of a WireGuard key",
-            errno: atomos_error::said(&error),
-        })?;
-        Ok(Self {
-            public: atomos_cryptography::base64::encode(&public),
-            private: SecretString::from(atomos_cryptography::base64::encode(
-                secret.expose_secret(),
-            )),
-        })
+        Self::of(
+            secret.expose_secret(),
+            SecretString::from(atomos_cryptography::base64::encode(secret.expose_secret())),
+        )
     }
 
     /// The pair of the test's own device on the network `network` (Q-251):
@@ -584,16 +578,10 @@ impl WireGuardPair {
             &[network.as_bytes()],
         )));
         clamped(secret.expose_secret_mut());
-        let public = x25519_public(secret.expose_secret()).map_err(|error| Error::Unusable {
-            what: "the public half of the test's own WireGuard key",
-            errno: atomos_error::said(&error),
-        })?;
-        Ok(Self {
-            public: atomos_cryptography::base64::encode(&public),
-            private: SecretString::from(atomos_cryptography::base64::encode(
-                secret.expose_secret(),
-            )),
-        })
+        Self::of(
+            secret.expose_secret(),
+            SecretString::from(atomos_cryptography::base64::encode(secret.expose_secret())),
+        )
     }
 
     /// The public half.
@@ -625,13 +613,24 @@ impl WireGuardPair {
             .map_err(|_| not_a_key("not base64, as `wg genkey` writes a key"))?;
         let secret = <&[u8; 32]>::try_from(decoded.expose_secret())
             .map_err(|_| not_a_key("not 32 bytes, as a WireGuard key is"))?;
+        Self::of(secret, SecretString::from(private.trim()))
+    }
+
+    /// The pair whose private half is `secret`, kept as `private` says it:
+    /// its public half derived by OpenSSL (decision 0040), the one way every
+    /// pair here has its public half.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Unusable`] where OpenSSL could not multiply the base point.
+    fn of(secret: &[u8; 32], private: SecretString) -> Result<Self, Error> {
         let public = x25519_public(secret).map_err(|error| Error::Unusable {
             what: "the public half of a WireGuard key",
             errno: atomos_error::said(&error),
         })?;
         Ok(Self {
             public: atomos_cryptography::base64::encode(&public),
-            private: SecretString::from(private.trim()),
+            private,
         })
     }
 }
