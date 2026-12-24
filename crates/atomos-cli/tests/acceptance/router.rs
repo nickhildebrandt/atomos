@@ -181,7 +181,7 @@ pub(crate) fn router_client_and_world_built(
         world.join().expect("the prober built");
         router.join().expect("the router built")
     });
-    (router, vault_secret(&project, "passphrase_router"))
+    (router, vault_secret(&project, "machines/router/passphrase"))
 }
 
 /// The router built in `router_at` and the prober in `world_at`, at once,
