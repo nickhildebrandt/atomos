@@ -44,6 +44,7 @@ atomos-files	atomos-files	desktop	release	schema	usr/bin
 atomos-files-thumbnailer	atomos-files-thumbnailer	desktop	release	-	usr/libexec/atomos
 atomos-greeter	atomos-greeter	desktop	release	-	usr/lib/atomos
 atomos-login	atomos-login	desktop	release	-	usr/lib/atomos
+atomos-operations	atomos-operations	desktop	release	-	usr/lib/atomos
 atomos-picture-loader	atomos-picture-loader	desktop	release	-	usr/libexec/atomos
 atomos-realtime	atomos-realtime	desktop	release	-	usr/lib/atomos
 atomos-search	atomos-search	desktop	release	-	usr/lib/atomos

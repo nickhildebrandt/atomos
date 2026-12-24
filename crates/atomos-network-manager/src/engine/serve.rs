@@ -217,6 +217,7 @@ fn confined(
     layers::confine(&Confinement {
         limits: LIMITS,
         system_calls: list,
+        beneath: &[],
     });
     say(journal, Priority::Info, serving);
     let mut engine = Engine {
