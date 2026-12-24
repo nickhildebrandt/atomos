@@ -1,0 +1,21 @@
+-----BEGIN PGP SIGNED MESSAGE-----
+Hash: SHA256
+
+Origin: atomos
+Label: a test
+- -- a line with dashes
+end
+-----BEGIN PGP SIGNATURE-----
+
+iQGzBAEBCAAdFiEE76y6l7Si7YRm5UFWudZYUV1N5n8FAmlVuQAACgkQudZYUV1N
+5n+U1Qv/XdmpUVaYjv5JcdTC5akrbsEqZNJhLOOYtGaI9h29rmmmVGqNYLlK0Ez0
+xoj4X5oGFYhp3eJr8IAaaqqiv61N59g3ffv4rNR6xWifLU121K9zUEmIqI5G1pkP
+u/pQfcAlMKDbzefxEmF8ightGzCtom3BC7P9YdAnWby00KxG1usipvoO+s0i7U3y
+A405qWzY2l6me6m2957UvmrKyjMcU33W1j825Rx+nPdmjQ0dUow+M/dxpa99EBVl
+K3awm4H9FTbHQ20W6BT04YiWgucMQwemYoDpQP6hlmZRdg46IF7EFiM6HxeB3jdE
+86txn16Nq/1uKtDM5J6vMDAQww+dAo8i8cj1/Hvyr9/hs8b9b/nu4zoo5kkUBvvn
+oy7XQ07Fz1ZC+OMPmZH+Oq0MQiw6FFjdmNDgxsAMqt1ADyRZyOS+IhfNs+eSccvg
+AO2n/TXHgNYGwzA5cu46bPuiMp7OcFl1gaXnVZWTFG0Qkt+B3dBA6fE/DLR+iGww
+iDpiTc1V
+=6ukG
+-----END PGP SIGNATURE-----

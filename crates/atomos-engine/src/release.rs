@@ -17,7 +17,9 @@
 //!   payload.
 //!
 //! A key is trusted at its pin alone, the SHA-256 of its key packet, and
-//! only from a file that holds that key and no other ([`Keyring::pinned`]).
+//! only from a file that holds that key and no other ([`Keyring::pinned`]);
+//! a signing subkey it bound validly signs as well -- OpenSSL, expat and
+//! pcre2 sign with one.
 //!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 

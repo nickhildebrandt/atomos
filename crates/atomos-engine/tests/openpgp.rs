@@ -457,6 +457,158 @@ fn a_pinned_primary_that_revoked_itself_signs_nothing() {
     );
 }
 
+// --- what a pinned primary binds (decision 0024, amended 2026-12-24) --------
+
+/// Requirement: a signing subkey of a pinned primary signs where it would
+/// under the primary unpinned -- its binding by the primary holding, backed
+/// by the subkey, neither of them revoked or expired -- and not otherwise.
+/// Technique: equivalence classes of a subkey's standing, each a key file of
+/// the crafted key's. Oracle: the unpinned rule's verdict on the same files.
+#[test]
+fn a_pinned_primary_s_subkey_signs_where_its_binding_holds_and_nowhere_else() {
+    let pin = crafted("test-signer.pgp").pins().remove(0);
+    let signed = common::fixture("openpgp", "test-signed.txt");
+    let unsigned = |file: &str, at: u64| {
+        let Err(Error::Unsigned(why)) = verify(&pinned_key(file, &pin), &signed, made(at)) else {
+            panic!("{file}: signed by its subkey at {at}");
+        };
+        assert!(
+            why.ends_with("not a key the image trusts to sign now"),
+            "{file}: {why}"
+        );
+    };
+    // An [SC] primary's subkey, and a [C] primary's: each signs.
+    for (file, at) in [
+        ("test-signer.pgp", HOUR / 4),
+        ("test-primary-certifies.pgp", 3 * HOUR / 4),
+    ] {
+        verify(&pinned_key(file, &pin), &signed, made(at))
+            .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
+    }
+    // Past the two days its binding gives it, revoked, without its
+    // back-signature, under a primary that revoked itself: none signs.
+    unsigned("test-signer.pgp", 3 * DAY);
+    unsigned("test-revoked.pgp", 2 * HOUR);
+    unsigned("test-no-backsig.pgp", HOUR / 4);
+    unsigned("test-primary-revoked.pgp", HOUR / 4);
+}
+
+/// The certifier's key file `file`, pinned by its primary's pin.
+fn certifier(file: &str) -> Keyring {
+    pinned_key(file, &crafted("test-certifier.pgp").pins().remove(0))
+}
+
+/// Requirement: of a pinned primary that only certifies, the subkeys it
+/// bound to sign over SHA-256 and that signed it back sign; one bound over
+/// SHA-1, one whose back-signature is another subkey's, and one that
+/// encrypts sign nothing. Technique: equivalence classes of a binding.
+/// Oracle: the unpinned rule, and `gpgv` and `sqv` -- which differ for the
+/// binding over SHA-1 alone, the cryptography standard of 2026-12-13
+/// refusing what both still accept.
+#[test]
+fn a_certifying_pinned_primary_s_subkeys_sign_by_a_binding_that_counts() {
+    let message = |file: &str| common::fixture("openpgp", file);
+    let at = made(HOUR);
+    for keyring in [
+        certifier("test-certifier.pgp"),
+        crafted("test-certifier.pgp"),
+    ] {
+        for file in ["test-by-bound-subkey.txt", "test-by-second-subkey.txt"] {
+            verify(&keyring, &message(file), at)
+                .unwrap_or_else(|error| panic!("{file}: {}", atomos_error::said(&error)));
+        }
+        assert!(
+            matches!(
+                verify(&keyring, &message("test-by-sha1-bound-subkey.txt"), at),
+                Err(Error::Unsigned(_))
+            ),
+            "bound over SHA-1"
+        );
+    }
+    let foreign = certifier("test-foreign-backsig.pgp");
+    assert!(
+        matches!(
+            verify(&foreign, &message("test-by-bound-subkey.txt"), at),
+            Err(Error::Unsigned(_))
+        ),
+        "backed by another key"
+    );
+    verify(&foreign, &message("test-by-second-subkey.txt"), at).expect("its own back-signature");
+    for (file, signed, ours) in [
+        ("test-certifier.pgp", "test-by-bound-subkey.txt", true),
+        ("test-certifier.pgp", "test-by-second-subkey.txt", true),
+        (
+            "test-foreign-backsig.pgp",
+            "test-by-bound-subkey.txt",
+            false,
+        ),
+        (
+            "test-foreign-backsig.pgp",
+            "test-by-second-subkey.txt",
+            true,
+        ),
+    ] {
+        let keyring = Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("tests/fixtures/openpgp")
+            .join(file);
+        assert_eq!(
+            (
+                holds_by("gpgv", &keyring, &message(signed)),
+                holds_by("sqv", &keyring, &message(signed))
+            ),
+            (ours, ours),
+            "{file}, {signed}"
+        );
+    }
+}
+
+/// Requirement: the release keys of OpenSSL, expat and pcre2 -- each a
+/// primary that only certifies, signing by a subkey -- pinned as their
+/// recipes pin them, sign their releases by the subkey each project
+/// publishes. Technique: the real keys and the real signatures of OpenSSL
+/// 3.5.10, expat 2.11.0 and pcre2 10.50, over bytes that are not the
+/// release: the signer found and trusted, the signature then held to the
+/// bytes (the releases themselves verified on a build VM with `gpgv` and
+/// `sqv`, 2026-12-24, as the corelibs block's evidence). Oracle: the
+/// fingerprint each project publishes for its signing subkey.
+#[test]
+fn openssl_s_expat_s_and_pcre2_s_pinned_keys_sign_by_their_published_subkeys() {
+    let openssl = std::fs::read(
+        Path::new(env!("CARGO_MANIFEST_DIR")).join("../atomos-recipe/data/keys/openssl.asc"),
+    )
+    .expect("OpenSSL's key, as its recipe carries it");
+    // A moment after the last of the three was signed, before expat's key
+    // ends (2026-12-28): 2026-12-24 00:00 UTC.
+    let now = common::moment(1_798_070_400);
+    for (key, pin, signature, subkey) in [
+        (
+            openssl,
+            "3de6a2b365b2f880cb26e7aed326eb5e4607e46a2738c3fb4aa49ecd73bc4b23",
+            "openssl-3.5.10.tar.gz.asc",
+            "C46ED3F2CBEFDA1FDAADA44264ED7B1DCCE71CB2",
+        ),
+        (
+            common::fixture("openpgp", "expat-release-key.asc"),
+            "0c7c540cd80c8d7e79beb6a9e6090f818aa1d3cacbc94ff2cbff0540efd94d7b",
+            "expat-2.11.0.tar.xz.asc",
+            "CB8DE70A90CFBF6C3BF5CC5696262ACFFBD3AEC6",
+        ),
+        (
+            common::fixture("openpgp", "pcre2-release-key.asc"),
+            "5576223d2fc196bccdcca722b2e7a59a2336b6581b4a37149b7c72847c325c63",
+            "pcre2-10.50.tar.bz2.sig",
+            "BACF71F10404D5761C09D392021DE40BFB63B406",
+        ),
+    ] {
+        let keyring = Keyring::pinned(&key, &[pin]).expect("the pinned key alone");
+        let signature = common::fixture("openpgp", signature);
+        match verify_detached(&keyring, b"not the release", &signature, now) {
+            Err(Error::Forged(by)) => assert_eq!(by, subkey),
+            other => panic!("{subkey}: {other:?}"),
+        }
+    }
+}
+
 #[test]
 fn a_signature_over_sha1_counts_for_nothing() {
     let Err(Error::Unsigned(why)) = verify(
@@ -675,6 +827,31 @@ fn gpgv(message: &[u8]) -> bool {
         .expect("gpgv runs");
     let _ = child.stdin.take().expect("stdin").write_all(message);
     child.wait().expect("gpgv ends").success()
+}
+
+/// Whether `program` -- `gpgv` or `sqv` -- says the clear-signed `message`
+/// holds under the key file `keyring`.
+fn holds_by(program: &str, keyring: &Path, message: &[u8]) -> bool {
+    let temporary = tempfile::Builder::new()
+        .prefix("atomos-oracle-")
+        .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
+        .expect("a directory of the test's own");
+    let (signed, out) = (
+        temporary.path().join("signed"),
+        temporary.path().join("out"),
+    );
+    std::fs::write(&signed, message).expect("written");
+    let mut command = atomos_testkit::run::command(program);
+    command.arg("--keyring").arg(keyring);
+    if program == "sqv" {
+        command.arg("--cleartext").arg("--output").arg(&out);
+    }
+    command
+        .arg(&signed)
+        .output()
+        .unwrap_or_else(|error| panic!("{program} runs: {}", atomos_error::said(&error)))
+        .status
+        .success()
 }
 
 /// Whether `sqv` and `gpgv` say `signature` holds over `data`, detached.

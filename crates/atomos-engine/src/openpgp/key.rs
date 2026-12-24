@@ -16,9 +16,13 @@
 //!   own -- and nothing has revoked or expired it;
 //! - a primary key atomos **pins** by the SHA-256 of its key packet
 //!   ([`Keyring::pinned`]) counts on that pin alone, its self-signatures
-//!   believed for nothing -- until it revokes itself -- and it is the only
-//!   key of its file: a pinned key file holds the pinned certificates and
-//!   nothing else.
+//!   believed for nothing -- until it revokes itself -- and its file holds
+//!   the pinned certificates and nothing else;
+//! - a **subkey of a pinned primary** counts as a subkey of an unpinned
+//!   one does, the primary judged as an unpinned one is: what the pinned key
+//!   itself bound, validly, is its word. A binding or a self-signature over
+//!   SHA-1 binds nothing, so a pinned key whose own signatures are that old
+//!   signs alone.
 //!
 //! A revocation by another key, which a certificate may name, is not read:
 //! that key is not in the file, and a revocation nobody can check is no
@@ -146,8 +150,8 @@ pub(super) struct Certificate {
 pub struct Keyring {
     certificates: Vec<Certificate>,
     /// A pinned key file's pins ([`Keyring::pinned`]): the primary keys
-    /// that alone sign, each on its pin alone (Q-283) -- whatever else is
-    /// read into it later.
+    /// that alone sign, each on its pin alone (Q-283), with the subkeys each
+    /// bound validly to sign -- whatever else is read into it later.
     pinned: Option<Vec<[u8; 32]>>,
 }
 
@@ -199,8 +203,12 @@ impl Keyring {
     /// changes it -- where the fingerprint, SHA-1, is a name and not a pin
     /// (the cryptography standard of 2026-12-13). A revocation the key made
     /// of itself still ends it, even over SHA-1, as old as the key's other
-    /// signatures: honouring one can only refuse. Its subkeys sign nothing:
-    /// no pin names them.
+    /// signatures: honouring one can only refuse. A subkey of it signs where
+    /// it would under an unpinned primary: the pin names the primary by its
+    /// whole key, and what that key bound -- over a digest that counts,
+    /// backed by the subkey, neither revoked nor expired, the primary's own
+    /// self-signature holding -- is its word (decision 0024, amended
+    /// 2026-12-24). Nothing else in the file signs.
     ///
     /// A keyring that merely held the pinned keys among others would let
     /// any of the others sign by its own self-signatures, the pins naming
@@ -251,6 +259,14 @@ impl Keyring {
             if let Some(pinned) = &self.pinned {
                 if pinned.contains(&certificate.primary.pin) && !certificate.revoked(now) {
                     out.push(&certificate.primary);
+                    // What the pinned primary itself bound, validly, is its
+                    // word: a signing subkey it binds signs where an
+                    // unpinned primary's would, the primary judged as an
+                    // unpinned one is -- a self-signature over a digest that
+                    // counts, neither revoked nor expired.
+                    if certificate.primary_holds(now).is_some() {
+                        out.extend(certificate.signing_subkeys(now));
+                    }
                 }
                 continue;
             }
@@ -260,15 +276,7 @@ impl Keyring {
             if signs {
                 out.push(&certificate.primary);
             }
-            out.extend(
-                certificate
-                    .subkeys
-                    .iter()
-                    .filter(|(subkey, signatures)| {
-                        certificate.subkey_signs(subkey, signatures, now)
-                    })
-                    .map(|(subkey, _)| subkey),
-            );
+            out.extend(certificate.signing_subkeys(now));
         }
         out
     }
@@ -454,7 +462,17 @@ impl Certificate {
         })
     }
 
-    /// Whether a subkey may sign at `now`.
+    /// Its subkeys that may sign at `now` ([`Self::subkey_signs`]).
+    fn signing_subkeys(&self, now: u32) -> impl Iterator<Item = &Key> {
+        self.subkeys
+            .iter()
+            .filter(move |(subkey, signatures)| self.subkey_signs(subkey, signatures, now))
+            .map(|(subkey, _)| subkey)
+    }
+
+    /// Whether a subkey may sign at `now`: its newest binding by the primary
+    /// holds over a digest that counts and says it signs, the subkey signed
+    /// it back, and nothing revoked or expired it.
     fn subkey_signs(&self, subkey: &Key, signatures: &[Signature], now: u32) -> bool {
         let primary = &self.primary;
         let data = [primary.hashed(), subkey.hashed()];
@@ -812,5 +830,47 @@ mod tests {
         let bound = signers(signer);
         assert_eq!(bound.len(), 2, "the primary and its subkey");
         assert_eq!(signers(&unbound), bound[..1], "the primary alone");
+    }
+
+    /// Requirement: a pinned primary signs, and with it the subkeys it bound
+    /// validly to sign -- not one that encrypts, not one bound over SHA-1,
+    /// and not a subkey of another primary set beneath it in its file.
+    /// Technique: equivalence classes of a subkey, in a key file made by
+    /// `GnuPG` and one changed after. Oracle: the order `GnuPG` made them in.
+    #[test]
+    fn a_pinned_primary_signs_with_the_subkeys_it_bound_to_sign_alone() {
+        let certifier = include_bytes!("../../tests/fixtures/openpgp/test-certifier.pgp");
+        let signer = include_bytes!("../../tests/fixtures/openpgp/test-signer.pgp");
+        let pin = |file: &[u8]| {
+            let mut keyring = Keyring::default();
+            keyring.read(file).expect("a key");
+            keyring.pins().remove(0)
+        };
+        let fingerprints =
+            |keys: Vec<&Key>| -> Vec<[u8; 20]> { keys.iter().map(|key| key.fingerprint).collect() };
+        // An hour after the keys were made.
+        let now = 1_767_225_600 + 3600;
+        let pinned = Keyring::pinned(certifier, &[&pin(certifier)]).expect("pinned");
+        let certificate = &pinned.certificates[0];
+        let subkeys: Vec<[u8; 20]> = certificate
+            .subkeys
+            .iter()
+            .map(|(subkey, _)| subkey.fingerprint)
+            .collect();
+        assert_eq!(subkeys.len(), 4, "signs, encrypts, bound over SHA-1, signs");
+        let signing = vec![certificate.primary.fingerprint, subkeys[0], subkeys[3]];
+        assert_eq!(fingerprints(pinned.signers(now)), signing);
+        // The signer's subkey and its binding, set beneath the certifier.
+        let mut transplanted = certifier.to_vec();
+        let mut beneath = false;
+        for read in packets(signer).expect("packets") {
+            beneath = read.tag == 14 || (beneath && read.tag == 2);
+            if beneath {
+                transplanted.extend(packet(read.tag, read.body));
+            }
+        }
+        let grown = Keyring::pinned(&transplanted, &[&pin(certifier)]).expect("pinned");
+        assert_eq!(grown.certificates[0].subkeys.len(), 5, "read beneath it");
+        assert_eq!(fingerprints(grown.signers(now)), signing);
     }
 }

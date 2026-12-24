@@ -5,8 +5,9 @@
 //! base image is something a build fetches: whatever is in that file, reading
 //! it and checking a message against it ends in a verdict, never in a panic.
 //! Read as a key file atomos carries and pins, it is refused unless it holds
-//! the pinned certificates alone, and a signer it verifies is always a
-//! pinned key.
+//! the pinned certificates alone, and a signer it verifies is a pinned key
+//! or a subkey the same file read unpinned trusts as well (decision 0024,
+//! amended 2026-12-24): a pin adds its primary and nothing else.
 
 use std::time::{Duration, SystemTime};
 
@@ -20,6 +21,14 @@ const SIGNED: &[u8] =
 const BY_PRIMARY: &[u8] =
     include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-by-primary.txt");
 
+/// One the certifier's subkey signed, its primary only certifying: what a
+/// pinned key signs with by the subkey it bound.
+const BY_BOUND_SUBKEY: &[u8] =
+    include_bytes!("../../crates/atomos-engine/tests/fixtures/openpgp/test-by-bound-subkey.txt");
+
+/// The messages a keyring is asked about.
+const MESSAGES: [&[u8]; 3] = [SIGNED, BY_PRIMARY, BY_BOUND_SUBKEY];
+
 /// One run: the key file, then the messages checked against it -- which is
 /// what makes every binding and self-signature in it be checked -- and again
 /// read as a pinned key file (Q-283), by each of its pins and by all of them,
@@ -30,9 +39,12 @@ fn exercise(data: &[u8]) {
         return;
     }
     let now = SystemTime::UNIX_EPOCH + Duration::from_secs(1_767_226_500);
-    for message in [SIGNED, BY_PRIMARY] {
-        let _ = verify(&keyring, message, now);
-    }
+    let unpinned: Vec<Vec<String>> = MESSAGES
+        .iter()
+        .map(|message| {
+            verify(&keyring, message, now).map_or_else(|_| Vec::new(), |verified| verified.signers)
+        })
+        .collect();
     let pins = keyring.pins();
     let all: Vec<&str> = pins.iter().map(String::as_str).collect();
     let mut each: Vec<Vec<&str>> = all.iter().map(|&pin| vec![pin]).collect();
@@ -54,14 +66,15 @@ fn exercise(data: &[u8]) {
             "a pinned key file with another certificate"
         );
         let fingerprints = pinned.fingerprints();
-        for message in [SIGNED, BY_PRIMARY] {
+        for (message, trusted) in MESSAGES.iter().zip(&unpinned) {
             if let Ok(verified) = verify(&pinned, message, now) {
                 assert!(
                     verified
                         .signers
                         .iter()
-                        .all(|signer| fingerprints.contains(signer)),
-                    "a signer {:?} that is not a pinned key {fingerprints:?}",
+                        .all(|signer| fingerprints.contains(signer) || trusted.contains(signer)),
+                    "a signer {:?} that is neither a pinned key {fingerprints:?} nor one the file \
+                     trusts unpinned {trusted:?}",
                     verified.signers
                 );
             }

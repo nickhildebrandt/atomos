@@ -165,3 +165,31 @@ reader of a carried key goes through it: a release (`release::keyring`),
 Rust's manifest (`programs::toolchain`), the Wayland tarball's keys
 (`atomos-manual-build`); Debian's keyring, many keys by design and none
 pinned, is read as before.
+
+**2026-12-24.** A **signing subkey of a pinned primary** signs, where it
+would under the primary unpinned (the coordinator's ruling of 2026-12-24).
+The pin of 2026-12-23 let the pinned primary alone sign -- its subkeys,
+which no pin names, signed nothing -- and so refused the releases of
+OpenSSL, expat and pcre2, whose primaries only certify and which sign with
+a subkey (OpenSSL 3.5.10 by C46ED3F2CBEFDA1FDAADA44264ED7B1DCCE71CB2, found by the corelibs block on the
+real releases). A pin names a primary by its whole key packet; what that
+key itself bound, validly, is that key's word, as RFC 9580 has it. So a
+subkey of a pinned primary signs when all of this holds:
+- its newest binding (0x18) is made by the pinned primary over a digest
+  that counts -- SHA-1 and MD5 never -- and holds;
+- that binding says it signs, and carries the subkey's back-signature
+  (0x19), made by the subkey over a digest that counts;
+- neither the primary nor the subkey is revoked or expired, at the times
+  the rule for unpinned keys judges them: the primary's own newest
+  self-signature holding over a digest that counts, as it would unpinned;
+- its algorithm and size pass the rule any signer's do.
+
+Everything else in a pinned file still signs nothing -- a subkey of another
+primary set beneath it, one that encrypts, one bound over SHA-1. Rust's key
+gains nothing: its own signatures are SHA-1, so its primary is not judged
+to hold, and it signs alone on its pin as before. The tests hold each case
+to the unpinned rule and to `gpgv` and `sqv` -- which accept a binding over
+SHA-1 where this standard does not -- and the three projects' real keys to
+their real signatures (`tests/openpgp.rs`); `read_keyring`'s fuzz target
+holds that a pin adds its primary and nothing the file read unpinned would
+not trust.

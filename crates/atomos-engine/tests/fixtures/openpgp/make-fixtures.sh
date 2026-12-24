@@ -146,3 +146,97 @@ printf '%s' "$message" | "${weak[@]}" --clearsign --local-user "$aged!" --digest
 sed 's/^:-----BEGIN/-----BEGIN/' "$old/openpgp-revocs.d/$aged.rev" > "$old/revocation.asc"
 "${weak[@]}" --import "$old/revocation.asc"
 "${weak[@]}" --export > "$here/test-sha1-key-revoked.pgp"
+
+# A third key, of its own home, for what a pinned primary binds (decision
+# 0024, amended 2026-12-24): an RSA-3072 primary that only certifies, as
+# OpenSSL's, expat's and pcre2's do, with four subkeys -- an Ed25519 one that
+# signs, bound over SHA-256 and backed; a Curve25519 one that encrypts; an
+# RSA-3072 one that signs, bound over SHA-1; and a second Ed25519 one that
+# signs. Each signing subkey signs the message over SHA-256. Then the second
+# Ed25519 subkey's back-signature, moved onto the first's binding: a binding
+# that holds, backed by another key (test-foreign-backsig.pgp).
+binder="$(mktemp -d)"
+trap 'rm -rf "$home" "$old" "$binder"' EXIT
+bound=(gpg --batch --quiet --pinentry-mode loopback --passphrase '' --faked-system-time "$at!"
+    --homedir "$binder")
+"${bound[@]}" --quick-generate-key 'atomos certifier <certifier@atomos.invalid>' rsa3072 cert never
+certifier="$("${bound[@]}" --with-colons --list-keys | awk -F: '/^fpr/ { print $10; exit }')"
+"${bound[@]}" --quick-add-key "$certifier" ed25519 sign never
+"${bound[@]}" --quick-add-key "$certifier" cv25519 encr never
+"${bound[@]}" --cert-digest-algo SHA1 --allow-weak-key-signatures --allow-weak-digest-algos \
+    --quick-add-key "$certifier" rsa3072 sign never
+"${bound[@]}" --quick-add-key "$certifier" ed25519 sign never
+nth() { "${bound[@]}" --with-colons --list-keys | awk -F: -v n="$1" '/^fpr/ { i++ } i == n { print $10; exit }'; }
+"${bound[@]}" --export > "$here/test-certifier.pgp"
+by() { printf '%s' "$message" | "${bound[@]}" --clearsign --local-user "$(nth "$1")!" --digest-algo SHA256; }
+by 2 > "$here/test-by-bound-subkey.txt"
+by 4 > "$here/test-by-sha1-bound-subkey.txt"
+by 5 > "$here/test-by-second-subkey.txt"
+python3 - "$here/test-certifier.pgp" "$here/test-foreign-backsig.pgp" <<'PY'
+import sys
+data = open(sys.argv[1], 'rb').read()
+packets, i = [], 0
+while i < len(data):
+    first = data[i]
+    assert first & 0x80, "a packet"
+    if first & 0x40:
+        tag, length = first & 0x3F, data[i + 1]
+        if length < 192:
+            head, size = 2, length
+        elif length < 224:
+            head, size = 3, ((length - 192) << 8) + data[i + 2] + 192
+        else:
+            assert length == 255
+            head, size = 6, int.from_bytes(data[i + 2:i + 6], 'big')
+    else:
+        tag, octets = (first >> 2) & 0x0F, [1, 2, 4][first & 0x03]
+        head, size = 1 + octets, int.from_bytes(data[i + 1:i + 1 + octets], 'big')
+    packets.append([tag, data[i + head:i + head + size]])
+    i += head + size
+
+def areas(body):
+    hashed = int.from_bytes(body[4:6], 'big')
+    at = 6 + hashed
+    unhashed = int.from_bytes(body[at:at + 2], 'big')
+    return at, unhashed
+
+def embedded(body):
+    at, unhashed = areas(body)
+    area, j = body[at + 2:at + 2 + unhashed], 0
+    while j < len(area):
+        n = area[j]
+        assert n < 192, "short subpacket lengths"
+        if area[j + 1] & 0x7F == 32:
+            return area[j:j + 1 + n]
+        j += 1 + n
+    raise SystemExit("no embedded signature")
+
+def with_embedded(body, subpacket):
+    at, unhashed = areas(body)
+    area, kept, j = body[at + 2:at + 2 + unhashed], bytearray(), 0
+    while j < len(area):
+        n = area[j]
+        if area[j + 1] & 0x7F != 32:
+            kept += area[j:j + 1 + n]
+        j += 1 + n
+    kept += subpacket
+    return body[:at] + len(kept).to_bytes(2, 'big') + bytes(kept) + body[at + 2 + unhashed:]
+
+# The bindings, in subkey order: the first Ed25519 subkey's, then the
+# encryption subkey's, the SHA-1-bound one's and the second Ed25519 one's.
+bindings = [p for p in packets if p[0] == 2 and p[1][1] == 0x18]
+assert len(bindings) == 4, len(bindings)
+bindings[0][1] = with_embedded(bindings[0][1], embedded(bindings[3][1]))
+out = bytearray()
+for tag, body in packets:
+    size, first = len(body), 0xC0 | tag
+    if size < 192:
+        out += bytes([first, size])
+    elif size < 8384:
+        size -= 192
+        out += bytes([first, (size >> 8) + 192, size & 0xFF])
+    else:
+        out += bytes([first, 255]) + size.to_bytes(4, 'big')
+    out += body
+open(sys.argv[2], 'wb').write(out)
+PY
