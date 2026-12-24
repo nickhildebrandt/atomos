@@ -1768,14 +1768,15 @@ pub(crate) fn the_session_s_apps_run(machine: &Machine, port: u16, key: &Path) -
     let units = app_units();
     // The session started every one: each is running, once it has come
     // up -- a unit still starting says `activating`, and ten apps starting
-    // beside the compositor on a busy machine take their time.
+    // beside the compositor on a busy machine take their time. Its answer
+    // is read, not its exit status: `is-active` fails while any one of them
+    // is not active yet, and that is what is waited out.
     let up_by = Instant::now() + Timeout::Start.duration();
     loop {
-        let running = as_ada(
+        let (_, running) = logged_in(
             port,
             key,
             &format!("systemctl --user is-active {}", quoted(&units)),
-            "the session's apps are not all running",
         );
         if running.lines().filter(|line| *line == "active").count() == units.len() {
             return units;
