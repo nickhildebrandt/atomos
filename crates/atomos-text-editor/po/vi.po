@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME <gnome-vi-list@gnome.org>"
 
+msgid "Print version information and exit"
+msgstr "In thông tin về phiên bản và thoát"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Xem Phím tắt Bàn phím"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Xem Trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Xem Tùy thích"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng tài liệu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -557,9 +592,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "In thông tin về phiên bản và thoát"
-
 msgid "Reset Zoom"
 msgstr "Đặt lại mức phóng to"
 
@@ -683,10 +715,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Đóng tài liệu"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Chép tất cả vào clipboard"
 
@@ -749,10 +777,6 @@ msgstr "Tìm tài liệu theo tên"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Tìm/Thay Thế"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Chung"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -831,10 +855,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Làm lại lệnh trước đó"
 
@@ -881,18 +901,6 @@ msgstr "Chọn dòng hiện tại"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Chọn"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Xem Trợ giúp"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Xem Phím tắt Bàn phím"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Xem Tùy thích"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

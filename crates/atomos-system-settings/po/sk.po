@@ -384,6 +384,41 @@ msgstr ""
 "Dušan Kazik <prescott66@gmail.com>\n"
 "Jose Riha <jose1711@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Vypíše číslo verzie"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobraziť pomoc"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hlavná ponuka"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobraziť predvoľby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvorenie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,9 +529,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "O aplikácii _Nastavenia"
 
-msgid "Display version number"
-msgstr "Vypíše číslo verzie"
-
 msgid "List possible panel names and exit"
 msgstr "Vypíše možné názvy panelov a ukončí sa"
 
@@ -514,10 +546,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Všeobecné"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panely"
 
@@ -526,28 +554,12 @@ msgid "Search"
 msgstr "Hľadať"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončiť"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Zobraziť pomoc"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Prejsť na predchádzajúci panel"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Zrušiť vyhľadávanie"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

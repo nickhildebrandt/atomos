@@ -13,21 +13,19 @@
 //! while it has gone nowhere: one window, at the folder, as upstream's
 //! service shows -- an Open within a launcher's wait of the start alone,
 //! so that a window the person has before them later is never taken. The
-//! settings are opened before anything else, so that a missing schema is
-//! said on the command line and the program ends, rather than GLib
-//! aborting it.
+//! kit opens the settings as Files is launched, so that a missing schema
+//! is said on the command line and the program ends, rather than GLib
+//! aborting it, and gives every main window the size the last one closed
+//! at (R23.13).
 
 use std::cell::RefCell;
-use std::ops::ControlFlow;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
-use atomos_desktop_kit::{journal, settings, translation};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_files_model::location::Location;
-use atomos_journal::Priority;
 
 use crate::history::History;
 use crate::keys;
@@ -103,58 +101,28 @@ pub static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &keys::TABLE,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
-
-/// What the launch knows: the settings opened before the application
-/// started.
-#[derive(Debug, Default)]
-struct Launch {
-    /// The settings, once opened.
-    settings: Option<gio::Settings>,
-}
 
 /// Runs Files with the process's arguments, and returns its exit code.
 #[must_use]
 pub fn run() -> glib::ExitCode {
-    translate_from(Path::new(program::LOCALE_DIRECTORY));
-    application(&Machine::installed()).run()
-}
-
-/// Binds Files's messages to the catalogues under `directory`. Where the
-/// binding is refused, the journal says so and the messages stay English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
+    PROGRAM.run(|| application(&Machine::installed()))
 }
 
 /// Files's application, its options and actions in place, reading the
-/// files of `machine`.
+/// files of `machine`. The kit says the version and opens the settings as
+/// it is launched.
 #[must_use]
 pub fn application(machine: &Machine) -> adw::Application {
     let application = program::application(&PROGRAM, gio::ApplicationFlags::HANDLES_OPEN);
-    let launch = Rc::new(RefCell::new(Launch::default()));
     let history = History::new();
     let machine = machine.clone();
-    options(&application);
-    application.connect_handle_local_options(glib::clone!(
-        #[strong]
-        launch,
-        move |_, options| local_options(options, &mut launch.borrow_mut())
-    ));
+    application.set_option_context_parameter_string(Some(&translated(messages::OPTION_URIS)));
     let opened = {
-        let launch = Rc::clone(&launch);
         let history = history.clone();
         let machine = machine.clone();
-        move |application: &adw::Application, places: Vec<Location>| {
-            let launch = launch.borrow();
-            let Some(settings) = launch.settings.as_ref() else {
-                return Vec::new();
-            };
+        move |application: &adw::Application, settings: &gio::Settings, places: Vec<Location>| {
             places
                 .into_iter()
                 .map(|place| {
@@ -169,14 +137,11 @@ pub fn application(machine: &Machine) -> adw::Application {
     let new_window = gio::ActionEntry::builder("new-window")
         .activate(glib::clone!(
             #[strong]
-            launch,
-            #[strong]
             history,
             #[strong]
             machine,
             move |application: &adw::Application, _, _| {
-                let launch = launch.borrow();
-                let Some(settings) = launch.settings.as_ref() else {
+                let Some(settings) = program::settings(application) else {
                     return;
                 };
                 let place = application
@@ -186,7 +151,7 @@ pub fn application(machine: &Machine) -> adw::Application {
                         || Location::Folder(glib::home_dir()),
                         |window| window.browser().place(),
                     );
-                Window::new(application, settings, &history, &machine, place).present();
+                Window::new(application, &settings, &history, &machine, place).present();
             }
         ))
         .build();
@@ -194,22 +159,19 @@ pub fn application(machine: &Machine) -> adw::Application {
         .parameter_type(Some(glib::VariantTy::STRING))
         .activate(glib::clone!(
             #[strong]
-            launch,
-            #[strong]
             history,
             #[strong]
             machine,
             move |application: &adw::Application, _, parameter| {
-                let launch = launch.borrow();
                 let (Some(settings), Some(text)) = (
-                    launch.settings.as_ref(),
+                    program::settings(application),
                     parameter.and_then(glib::Variant::str),
                 ) else {
                     return;
                 };
                 let window = Window::new(
                     application,
-                    settings,
+                    &settings,
                     &history,
                     &machine,
                     Location::Folder(glib::home_dir()),
@@ -230,7 +192,6 @@ pub fn application(machine: &Machine) -> adw::Application {
             &glib::home_dir(),
         );
     });
-    application.connect_shutdown(|_| gio::Settings::sync());
     application
 }
 
@@ -240,22 +201,29 @@ pub fn application(machine: &Machine) -> adw::Application {
 /// an Open asks within a launcher's wait while it has gone nowhere.
 fn starts(
     application: &adw::Application,
-    opened: impl Fn(&adw::Application, Vec<Location>) -> Vec<Window> + Clone + 'static,
+    opened: impl Fn(&adw::Application, &gio::Settings, Vec<Location>) -> Vec<Window> + Clone + 'static,
 ) {
     let started: Rc<RefCell<Option<Started>>> = Rc::default();
     let activated = opened.clone();
-    application.connect_activate(glib::clone!(
-        #[strong]
-        started,
-        move |application| {
-            let first = application.windows().is_empty();
-            let made = activated(application, vec![Location::Folder(glib::home_dir())]);
-            if let (true, Some(window)) = (first, made.first()) {
-                started.replace(Some((window.downgrade(), Instant::now())));
+    program::connect_activate(
+        application,
+        glib::clone!(
+            #[strong]
+            started,
+            move |application, settings| {
+                let first = application.windows().is_empty();
+                let made = activated(
+                    application,
+                    settings,
+                    vec![Location::Folder(glib::home_dir())],
+                );
+                if let (true, Some(window)) = (first, made.first()) {
+                    started.replace(Some((window.downgrade(), Instant::now())));
+                }
             }
-        }
-    ));
-    application.connect_open(move |application, files, _| {
+        ),
+    );
+    program::connect_open(application, move |application, settings, files, _| {
         let mut places: Vec<Location> = files
             .iter()
             .filter_map(gio::File::path)
@@ -271,39 +239,6 @@ fn starts(
             window.browser().go(places.remove(0));
             window.present();
         }
-        let _ = opened(application, places);
+        let _ = opened(application, settings, places);
     });
-}
-
-/// The command line's options, described in the user's language.
-fn options(application: &adw::Application) {
-    let option = |name: &str, message| {
-        application.add_main_option(
-            name,
-            glib::Char::from(0),
-            glib::OptionFlags::NONE,
-            glib::OptionArg::None,
-            &translated(message),
-            None,
-        );
-    };
-    option("version", messages::OPTION_VERSION);
-    application.set_option_context_parameter_string(Some(&translated(messages::OPTION_URIS)));
-}
-
-/// What the options ask before the application starts: the version, or
-/// the settings, opened now.
-fn local_options(options: &glib::VariantDict, launch: &mut Launch) -> ControlFlow<glib::ExitCode> {
-    if options.contains("version") {
-        glib::g_print!("atomos-files {}\n", atomos_version::STATED);
-        return ControlFlow::Break(glib::ExitCode::SUCCESS);
-    }
-    match settings::open(SCHEMA) {
-        Ok(opened) => launch.settings = Some(opened),
-        Err(error) => {
-            glib::g_printerr!("{}\n", atomos_error::said(&error));
-            return ControlFlow::Break(glib::ExitCode::FAILURE);
-        }
-    }
-    ControlFlow::Continue(())
 }

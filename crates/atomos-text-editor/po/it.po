@@ -347,6 +347,41 @@ msgstr ""
 "Davide Ferracin <davide.ferracin@protonmail.com>\n"
 "Leonardo Pantani <leonardo.pantani@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Stampa le informazioni sulla versione ed esce"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostra le scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude il documento"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -564,9 +599,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Stampa le informazioni sulla versione ed esce"
-
 msgid "Reset Zoom"
 msgstr "Reimposta ingrandimento"
 
@@ -690,10 +722,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Chiude il documento"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copia tutto negli appunti"
 
@@ -756,10 +784,6 @@ msgstr "Cerca documento per nome"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Trova e sostituisce"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generali"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -838,10 +862,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ripete il comando precedente"
 
@@ -888,18 +908,6 @@ msgstr "Seleziona la riga corrente"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selezione"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostra le scorciatoie da tastiera"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Mostra le preferenze"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

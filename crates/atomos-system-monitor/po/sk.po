@@ -400,6 +400,41 @@ msgstr ""
 "Pavol Klačanský\n"
 "Dušan Kazik"
 
+msgid "Print version information and exit"
+msgstr "Zobrazí informácie o verzii a skončí"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Všeobecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové skratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pomocník"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otvoriť ponuku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Nastavenia"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavrieť okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvorenie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončiť"
+
 msgid "_Preferences"
 msgstr "_Nastavenia"
 
@@ -509,9 +544,6 @@ msgstr "Zobrazuje aktuálne procesy a monitoruje stav systému"
 
 msgid "_About System Monitor"
 msgstr "_O aplikácii Monitor systému"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Zobrazí kartu „Procesy“"
@@ -696,34 +728,6 @@ msgstr "Prepnúť na procesy"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Prepnúť na súborové systémy"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplikácia"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Otvoriť ponuku"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Nastavenia"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové skratky"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Pomocník"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Zavrieť okno"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ukončiť"
 
 msgid "Today %l∶%M %p"
 msgstr "Dnes %k:%M"

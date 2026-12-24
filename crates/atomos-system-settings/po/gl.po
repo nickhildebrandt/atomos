@@ -388,6 +388,41 @@ msgstr "Atallos de teclado"
 msgid "translator-credits"
 msgstr "Fran Diéguez <frandieguez@gnome.org>, 2012-2026"
 
+msgid "Print version information and exit"
+msgstr "Mostrar o número de versión"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar as preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Saír"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,9 +529,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Sobre Preferencias"
 
-msgid "Display version number"
-msgstr "Mostrar o número de versión"
-
 msgid "List possible panel names and exit"
 msgstr "Listar posíbeis nomes de paneis e saír"
 
@@ -514,10 +546,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Xeral"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneis"
 
@@ -526,28 +554,12 @@ msgid "Search"
 msgstr "Buscar"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Saír"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Mostrar axuda"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Atallos de teclado"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Ir ao panel anterior"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancelar a busca"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

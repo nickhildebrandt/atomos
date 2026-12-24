@@ -381,6 +381,41 @@ msgstr "Клавиатура тугмалар бирикмаси:"
 msgid "translator-credits"
 msgstr "Нурали Абдураҳмонов <mavnur@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавиатура тугмалар бирикмаси:"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -487,9 +522,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr ""
 
-msgid "Display version number"
-msgstr ""
-
 msgid "List possible panel names and exit"
 msgstr ""
 
@@ -507,10 +539,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -519,27 +547,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

@@ -147,6 +147,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "translator-credits"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsioaren informazioa eta irten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Erakutsi lasterbideak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ireki hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi fitxa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
 msgid "_Preferences"
 msgstr "_Hobespenak"
 
@@ -309,37 +344,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Orokorra"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Erakutsi lasterbideak"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Menu nagusia"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Ireki hobespenak"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Itxi leihoa"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Irten"
 
 msgctxt "shortcut window"
 msgid "Camera"

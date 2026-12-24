@@ -16,7 +16,7 @@ use std::process::ExitCode;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarItem, SidebarMode, SidebarSection};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{drained, until_undrained};
@@ -51,6 +51,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 fn main() -> ExitCode {

@@ -348,6 +348,41 @@ msgstr ""
 "Hasan Merkit <hasanmerkit@outlook.com>\n"
 "Mehmet Kerem Gökcek <mehmetkeremgokcek654@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Sürüm bilgisini yazdır ve çık"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Genel"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavye kısayollarını göster"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yardımı göster"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ana Menü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tercihleri göster"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pencereyi Kapat"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Belgeyi kapat"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çık"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -560,9 +595,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Sürüm bilgisini yazdır ve çık"
-
 msgid "Reset Zoom"
 msgstr "Yakınlaştırmayı Sıfırla"
 
@@ -686,10 +718,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Belgeyi kapat"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Tümünü panoya kopyala"
 
@@ -752,10 +780,6 @@ msgstr "Adıyla dosya bul"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Bul/Değiştir"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Genel"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -834,10 +858,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Son komutu yinele"
 
@@ -884,18 +904,6 @@ msgstr "Geçerli satırı seç"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seçimler"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Yardımı göster"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Klavye kısayollarını göster"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Tercihleri göster"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

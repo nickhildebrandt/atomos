@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Юрій Чорноіван <yurchor@ukr.net>, 2021–2022"
 
+msgid "Print version information and exit"
+msgstr "Показати дані щодо версії і завершити роботу"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Показати клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показати налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити документ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -572,9 +607,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Показати дані щодо версії і завершити роботу"
-
 msgid "Reset Zoom"
 msgstr "Відновити початковий масштаб"
 
@@ -698,10 +730,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Закрити документ"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Копіювати усе до буфера"
 
@@ -764,10 +792,6 @@ msgstr "Знайти документ за назвою"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Знайти і замінити"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Загальне"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -846,10 +870,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Повторити попередню дію"
 
@@ -896,18 +916,6 @@ msgstr "Позначити поточний рядок"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Позначення"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Показати довідку"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Показати клавіатурні скорочення"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Показати налаштування"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

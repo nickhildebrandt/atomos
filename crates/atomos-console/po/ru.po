@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aleksandr Melman, 2022-2023"
 
+msgid "Print version information and exit"
+msgstr "Показать информацию о версии и выйти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr "Па_раметры"
 
@@ -309,9 +344,6 @@ msgstr "Шрифт не установлен"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Установить рабочую папку"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Новое окно"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Терминал"
 
@@ -394,10 +414,6 @@ msgstr "Вкладки"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Новая вкладка"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Закрыть вкладку"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

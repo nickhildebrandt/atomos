@@ -347,6 +347,41 @@ msgstr ""
 "Meskó Balázs <mesko dot balazs at fsf dot hu>, 2022, 2024.\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>, 2022, 2024, 2025."
 
+msgid "Print version information and exit"
+msgstr "Verzióinformációk kiírása és kilépés"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Dokumentum bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -564,9 +599,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Verzióinformációk kiírása és kilépés"
-
 msgid "Reset Zoom"
 msgstr "Nagyítás visszaállítása"
 
@@ -690,10 +722,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Dokumentum bezárása"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Összes másolása a vágólapra"
 
@@ -756,10 +784,6 @@ msgstr "Dokumentum keresése név szerint"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Keresés és csere"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Általános"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -838,10 +862,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Előző parancs ismétlése"
 
@@ -888,18 +908,6 @@ msgstr "Jelenlegi sor kijelölése"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Kijelölések"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Gyorsbillentyűk megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Beállítások megjelenítése"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

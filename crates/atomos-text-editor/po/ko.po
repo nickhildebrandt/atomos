@@ -347,6 +347,41 @@ msgstr ""
 "조성호 <shcho@gnome.org>, 2022, 2023, 2024\n"
 "성대현 <sungdh86+git@gmail.com>, 2023, 2024"
 
+msgid "Print version information and exit"
+msgstr "버전 정보를 출력하고 나갑니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기 표시"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "문서 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -559,9 +594,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "버전 정보를 출력하고 나갑니다"
-
 msgid "Reset Zoom"
 msgstr "크기 초기화"
 
@@ -685,10 +717,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "문서 닫기"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "모든 내용을 클립보드에 복사"
 
@@ -751,10 +779,6 @@ msgstr "이름으로 문서 찾기"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "찾기/바꾸기"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "일반"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -833,10 +857,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "이전 명령 다시 실행"
 
@@ -883,18 +903,6 @@ msgstr "현재 행 선택"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "선택"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "도움말 표시"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "키보드 바로 가기 표시"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "기본 설정 표시"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

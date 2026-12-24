@@ -385,6 +385,41 @@ msgstr ""
 "Vincent Chatelain\n"
 "Lucien Ouoba"
 
+msgid "Print version information and exit"
+msgstr "Afficher le numéro de version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer l’onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -491,9 +526,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "À _propos de Paramètres"
 
-msgid "Display version number"
-msgstr "Afficher le numéro de version"
-
 msgid "List possible panel names and exit"
 msgstr "Liste les noms possibles de volets et quitte"
 
@@ -511,10 +543,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Général"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panneaux"
 
@@ -523,28 +551,12 @@ msgid "Search"
 msgstr "Recherche"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitter"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Afficher l’aide"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Raccourcis clavier"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Retourner au panneau précédent"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Interrompre la recherche"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

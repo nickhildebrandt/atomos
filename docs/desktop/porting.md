@@ -131,21 +131,24 @@ worked example for every step.
      activates (`program::CLOSE_WINDOW`, or a tabbed app's own close-tab
      action), and its key table.
 
-   The kit gives the app `app.quit`, `app.about`, `app.shortcuts`,
-   `app.help`, `app.preferences` and their keys -- with Ctrl+W, the
-   common keys `Program::common_keys` lists, which the key table lists
-   too -- and adds the primary
-   menu's standard group to every window: the template holds only the
-   groups before it (R23.2).
+   The kit gives the app its start-up -- `Program::run`, its messages
+   bound, `--version`, its settings opened as it is launched and handed
+   to every start it serves (`program::connect_activate` and its
+   siblings) -- `app.quit`, `app.about`, `app.shortcuts`, `app.help`,
+   `app.preferences` and their keys -- with Ctrl+W, the common rows of
+   `shortcuts::common`, which the shortcuts dialog shows first, so that
+   the key table holds only the app's own -- and adds the primary menu's standard group to every
+   window: the template holds only the groups before it (R23.2).
 2. **Write one module per widget type** with its template (rules §3, §6).
    Write the window's actions on its class, and the app's keys as one table
    of the kit's `shortcuts::Shortcut`, which also builds the shortcuts
    dialog (rules §7). Lay the window out by §23: the header bar's
-   placements, a minimum of 360×294, breakpoints only at the kit's three
-   widths, and the main window's size remembered by
-   `window_state::remember`.
-3. **Wire in the settings** through `settings::open`, each written when it
-   changes (rules §8).
+   placements, a minimum of 360×294, and breakpoints only at the kit's
+   three widths; the kit remembers the main window's size itself
+   (`Program::window_state`, R23.13).
+3. **Wire in the settings** the kit opened, each written when it changes
+   (rules §8); a key a menu or a switch shows is the window's
+   `settings::action`.
 4. **Make the work asynchronous.** Long work runs on `gio::spawn_blocking`
    with the model's budget and is cancelled when it no longer matters
    (rules §12). Work that tells the main thread as it goes -- batches of

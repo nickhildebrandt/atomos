@@ -390,6 +390,41 @@ msgstr ""
 "Victoria Niedzielska <victorian@gnome.org>, 2026\n"
 "Marcel Mrówka <micro.mail88@gmail.com>, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla numer wersji"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu główne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -500,9 +535,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_O aplikacji"
 
-msgid "Display version number"
-msgstr "Wyświetla numer wersji"
-
 msgid "List possible panel names and exit"
 msgstr "Wyświetla listę dostępnych paneli i kończy działanie"
 
@@ -520,10 +552,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ogólne"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panele"
 
@@ -532,28 +560,12 @@ msgid "Search"
 msgstr "Wyszukiwanie"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Zakończenie działania"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Powrót do poprzedniego panelu"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Anulowanie wyszukiwania"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

@@ -385,6 +385,41 @@ msgstr ""
 "Christian Kirbach <Christian.Kirbach@gmail.com>\n"
 "Jürgen Benvenuti <gastornis@posteo.org>"
 
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -491,9 +526,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Info zu Einstellungen"
 
-msgid "Display version number"
-msgstr "Versionsnummer anzeigen"
-
 msgid "List possible panel names and exit"
 msgstr "Mögliche Namen der Seitenfenster anzeigen und beenden"
 
@@ -511,10 +543,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Allgemein"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Seitenfenster"
 
@@ -523,28 +551,12 @@ msgid "Search"
 msgstr "Suchen"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Beenden"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Tastenkürzel"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Zurück zur vorigen Ansicht"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Suche abbrechen"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

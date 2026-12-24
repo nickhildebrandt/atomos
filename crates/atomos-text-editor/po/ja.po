@@ -351,6 +351,41 @@ msgstr ""
 "Takayuki Kusano https://bsky.app/profile/tkusano.jp\n"
 "Japanese Translation Team https://l10n.gnome.org/teams/ja/"
 
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカットを表示"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "文書を閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -563,9 +598,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "バージョン情報を表示して終了"
-
 msgid "Reset Zoom"
 msgstr "拡大率を元に戻す"
 
@@ -689,10 +721,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "文書を閉じる"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "すべてクリップボードにコピー"
 
@@ -755,10 +783,6 @@ msgstr "文書名を検索"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "検索/置換"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -837,10 +861,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "操作をやり直す"
 
@@ -887,18 +907,6 @@ msgstr "現在行を選択"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "選択"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ヘルプを表示"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "キーボードショートカットを表示"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "設定を表示"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

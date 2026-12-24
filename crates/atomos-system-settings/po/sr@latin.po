@@ -391,6 +391,41 @@ msgstr ""
 "\n"
 "https://gnom.srb/ – prevod na srpski jezik"
 
+msgid "Print version information and exit"
+msgstr "Broj izdanja prikaza"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečice tastature"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Prikaži postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -505,9 +540,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_O Podešavanjima"
 
-msgid "Display version number"
-msgstr "Broj izdanja prikaza"
-
 msgid "List possible panel names and exit"
 msgstr "Ispisuje moguće nazive površi i izlazi"
 
@@ -525,10 +557,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -537,27 +565,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

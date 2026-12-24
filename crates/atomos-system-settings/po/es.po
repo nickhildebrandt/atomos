@@ -392,6 +392,41 @@ msgstr ""
 "Lucas Di Pentima <lucas@lunix.com.ar>, 2002\n"
 "Pablo Gonzalo del Campo <pablodc@bigfoot.com>, 2002, 2003"
 
+msgid "Print version information and exit"
+msgstr "Mostrar el número de versión"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atajo de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -498,9 +533,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Acerca de Configuración"
 
-msgid "Display version number"
-msgstr "Mostrar el número de versión"
-
 msgid "List possible panel names and exit"
 msgstr "Listar todos los nombres de paneles posibles y salir"
 
@@ -518,10 +550,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneles"
 
@@ -530,28 +558,12 @@ msgid "Search"
 msgstr "Buscar"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Salir"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Mostrar ayuda"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Atajo de teclado"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Volver al panel anterior"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancelar búsqueda"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

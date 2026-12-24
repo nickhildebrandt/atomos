@@ -348,6 +348,41 @@ msgstr ""
 "Taijuin Lee <taijuin@gmail.com>, 2025.\n"
 "Cheng-Chia Tseng <zerngjia@gmail.com>, 2025."
 
+msgid "Print version information and exit"
+msgstr "輸出版本資訊並離開"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "顯示鍵盤快捷鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "顯示求助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主選單"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "顯示偏好設定"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "關閉視窗"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "關閉文件"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -560,9 +595,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "輸出版本資訊並離開"
-
 msgid "Reset Zoom"
 msgstr "重設縮放"
 
@@ -686,10 +718,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "關閉文件"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "將全部文字複製至剪貼簿"
 
@@ -752,10 +780,6 @@ msgstr "檢視近期文件"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "尋找與取代"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "一般"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -834,10 +858,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "重做上個動作"
 
@@ -884,18 +904,6 @@ msgstr "選取目前的列"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "選取"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "顯示求助"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "顯示鍵盤快捷鍵"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "顯示偏好設定"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

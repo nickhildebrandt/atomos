@@ -44,8 +44,6 @@ atomos-programs = { workspace = true }
 # The folder an archive's member is opened from, removed with its window
 # (atomos_syscall_process::temporary::TemporaryDirectory).
 atomos-syscall-process = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

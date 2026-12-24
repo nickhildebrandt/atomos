@@ -384,6 +384,41 @@ msgstr ""
 "غەيرەت ت.كەنجى <gheyret@gmail.com>\n"
 "ئابدۇقادىر ئابلىز <sahranbay@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ئاساسىي تىزىملىك"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -486,9 +521,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "تەڭشەك ھەققىدە(_A)"
 
-msgid "Display version number"
-msgstr "نەشر ئۇچۇرىنى كۆرسەت"
-
 msgid "List possible panel names and exit"
 msgstr "تىزغىلى بولىدىغان كۆزنەكچە ئاتلىرىنى تىزىپ ئاخىرلاشتۇرىدۇ"
 
@@ -506,10 +538,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ئادەتتىكى"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "كۆزنەكچە"
 
@@ -518,28 +546,12 @@ msgid "Search"
 msgstr "ئىزدە"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "چېكىن"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسى"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "ئالدىنقى تاختىغا قايت"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "ئىزدەشتىن ۋاز كەچ"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

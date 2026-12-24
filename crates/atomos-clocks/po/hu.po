@@ -535,6 +535,41 @@ msgstr ""
 "Meskó Balázs <mesko dot balazs at fsf dot hu>\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>"
 
+msgid "Print version information and exit"
+msgstr "Verzióinformációk kiírása és kilépés"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menü megnyitása"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -643,9 +678,6 @@ msgstr "Órák a világidőhöz, valamint riasztások, stopper és időzítő"
 
 msgid "_About Clocks"
 msgstr "Az Órák _névjegye"
-
-msgid "Print version information and exit"
-msgstr "Verzióinformációk kiírása és kilépés"
 
 msgid "Edit Timer"
 msgstr ""
@@ -795,30 +827,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Általános"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Menü megnyitása"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Kilépés"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

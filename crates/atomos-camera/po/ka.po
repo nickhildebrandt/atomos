@@ -147,6 +147,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება და გასვლა"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "საერთო"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "მალსახმობების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მთავარი მენიუ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "მორგების ფანჯრის გახსნა"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr "_გამართვა"
 
@@ -309,37 +344,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "საერთო"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "მალსახმობების ჩვენება"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "მთავარი მენიუ"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "მორგების ფანჯრის გახსნა"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "ფანჯრის დახურვა"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "გასვლა"
 
 msgctxt "shortcut window"
 msgid "Camera"

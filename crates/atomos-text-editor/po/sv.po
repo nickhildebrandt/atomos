@@ -350,6 +350,41 @@ msgstr ""
 "Skicka synpunkter på översättningen till\n"
 "<tp-sv@listor.tp-sv.se>."
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versionsinformation och avsluta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Visa tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Skriv ut versionsinformation och avsluta"
-
 msgid "Reset Zoom"
 msgstr "Återställ zoomnivå"
 
@@ -693,10 +725,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Stäng dokument"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopiera allt till urklipp"
 
@@ -759,10 +787,6 @@ msgstr "Sök dokument efter namn"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Sök/ersätt"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allmänt"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -841,10 +865,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Gör om föregående kommando"
 
@@ -891,18 +911,6 @@ msgstr "Markera aktuell rad"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Markering"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Visa tangentbordsgenvägar"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Visa inställningar"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

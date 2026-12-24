@@ -344,6 +344,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Нанба Наала <naala-nanba@rambler.ru>, 2022"
 
+msgid "Print version information and exit"
+msgstr "Аверисиа иазкны аинформациа аарԥшны аҭыҵра"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Арыдқәа реилаҵа"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ихадоу амнниу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -561,9 +596,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -687,10 +719,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr ""
 
@@ -752,10 +780,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Find/Replace"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -835,10 +859,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr ""
 
@@ -884,18 +904,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Selections"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
 msgstr ""
 
 msgctxt "shortcut window"

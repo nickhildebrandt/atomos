@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Scrambled777"
 
+msgid "Print version information and exit"
+msgstr "संस्करण सूचना दिखाएं और निकास करें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "शॉर्टकट दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "प्राथमिकताएं खोलें"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
 msgid "_Preferences"
 msgstr "प्राथमिकताएं (_P)"
 
@@ -310,37 +345,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "सामान्य"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "शॉर्टकट दिखाएं"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "मुख्य मेनू"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "प्राथमिकताएं खोलें"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "छोड़ें"
 
 msgctxt "shortcut window"
 msgid "Camera"

@@ -386,6 +386,41 @@ msgstr ""
 "  Metin Amiroff https://launchpad.net/~metin-karegen\n"
 "  Nicat Məmmədov https://launchpad.net/~nicat"
 
+msgid "Print version information and exit"
+msgstr "Versiya nömrəsini göstər"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ümumi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura qısayolları"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "\"Yardım\"ı göstər"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Əsas menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tərcihləri göstər"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pəncərəni bağla"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Vərəqəni bağla"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıx"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -492,9 +527,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "\"Ayarlar\" _haqqında"
 
-msgid "Display version number"
-msgstr "Versiya nömrəsini göstər"
-
 msgid "List possible panel names and exit"
 msgstr "Mümkün panel adlarını siyahıla və çıx"
 
@@ -512,10 +544,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ümumi"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panellər"
 
@@ -524,28 +552,12 @@ msgid "Search"
 msgstr "Axtar"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Çıx"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "\"Yardım\"ı göstər"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klaviatura qısayolları"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Öncəki panelə qayıt"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Axtarışı ləğv et"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

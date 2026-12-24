@@ -56,9 +56,6 @@ atomos-system-settings-model = { workspace = true }
 # and the Network Manager's interfaces, spoken over GIO's sockets on the
 # main loop (the rulebook, R12.1).
 atomos-varlink = { workspace = true }
-# The version and commit `--version` prints and About shows (decision
-# 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 # The opened picture read as a stream on the main loop.
 gio-unix = { workspace = true }

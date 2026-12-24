@@ -147,6 +147,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baxrom Raxmatov"
 
+msgid "Print version information and exit"
+msgstr "Versiya ma’lumotlarini chop eting va chiqing"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Yorliqlarni ko’rsatish"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Parametrlarni oching"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr "_Afzalliklar"
 
@@ -309,37 +344,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umumiy"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Yorliqlarni ko’rsatish"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Asosiy menyu"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Parametrlarni oching"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Chiqish"
 
 msgctxt "shortcut window"
 msgid "Camera"

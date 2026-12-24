@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Sveinn í Felli, sv1@fellsnet.is"
 
+msgid "Print version information and exit"
+msgstr "Birta upplýsingar um útgáfu og hætta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Birta flýtivísanir á lyklaborði"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Aðalvalmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Loka skjali"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Birta upplýsingar um útgáfu og hætta"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Loka skjali"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Afrita valinn texta á klippispjald"
 
@@ -754,10 +782,6 @@ msgstr "Finna skjal eftir nafni"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Finna/Skipta út"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Almennt"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Endurtaka síðustu skipun"
 
@@ -886,18 +906,6 @@ msgstr "Velja núverandi línu"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Myndval"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Birta hjálp"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Birta flýtivísanir á lyklaborði"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Birta kjörstillingar"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

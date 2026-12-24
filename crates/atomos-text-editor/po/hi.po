@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Scrambled777 <weblate.scrambled777@simplelogin.com>"
 
+msgid "Print version information and exit"
+msgstr "संस्करण जानकारी प्रिंट करें और बाहर निकलें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "प्राथमिकताएं दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "दस्तावेज़ बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "संस्करण जानकारी प्रिंट करें और बाहर निकलें"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "दस्तावेज़ बंद करें"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "सभी को क्लिपबोर्ड पर कॉपी करें"
 
@@ -754,10 +782,6 @@ msgstr "नाम से दस्तावेज़ खोजें"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "खोजें/बदलें"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "सामान्य"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "पिछला कमांड पुनः करें"
 
@@ -886,18 +906,6 @@ msgstr "वर्तमान पंक्ति का चयन करें"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "चयन"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "सहायता दिखाएं"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "कीबोर्ड शॉर्टकट दिखाएं"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "प्राथमिकताएं दिखाएं"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

@@ -384,6 +384,41 @@ msgstr ""
 "Davide Ferracin <davide.ferracin@protonmail.com>\n"
 "Milo Casagrande <milo@milo.name>"
 
+msgid "Print version information and exit"
+msgstr "Visualizza numero di versione"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menù principale"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -490,9 +525,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Informazioni su Impostazioni"
 
-msgid "Display version number"
-msgstr "Visualizza numero di versione"
-
 msgid "List possible panel names and exit"
 msgstr "Elenca i nomi dei pannelli disponibili ed esce"
 
@@ -510,10 +542,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generali"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Pannelli"
 
@@ -522,28 +550,12 @@ msgid "Search"
 msgstr "Cerca"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Esce"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Scorciatoie da tastiera"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Torna al pannello precedente"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Annulla la ricerca"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

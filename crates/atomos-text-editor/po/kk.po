@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov <baurthefirst@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Нұсқа ақпаратын шығару және шығу"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтарын көрсету"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Құжатты жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -557,9 +592,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Нұсқа ақпаратын шығару және шығу"
-
 msgid "Reset Zoom"
 msgstr "Масштабты тастау"
 
@@ -683,10 +715,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Құжатты жабу"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Барлығын алмасу буферіне көшіру"
 
@@ -749,10 +777,6 @@ msgstr "Құжатты аты бойынша табу"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Табу/алмастыру"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Жалпы"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -831,10 +855,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Алдыңғы команданы қайталау"
 
@@ -881,18 +901,6 @@ msgstr "Ағымдағы жолды таңдау"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Таңдаулар"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Пернетақта жарлықтарын көрсету"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Баптауларды көрсету"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

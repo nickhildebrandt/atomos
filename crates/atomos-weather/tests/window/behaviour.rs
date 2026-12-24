@@ -14,12 +14,11 @@ use atomos_desktop_kit::{shortcuts, window_state};
 use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::typing;
 use atomos_places::Coordinates;
-use atomos_weather::application::Sources;
+use atomos_weather::application::{PROGRAM, Sources};
 use atomos_weather::clock::Clock;
 use atomos_weather::day_item::DayItem;
 use atomos_weather::forecasts::Service;
 use atomos_weather::hourly_graph::HourlyGraph;
-use atomos_weather::keys;
 use atomos_weather::messages::DOMAIN;
 use atomos_weather::place_row::PlaceRow;
 use atomos_weather::settings::keys as setting;
@@ -567,8 +566,9 @@ fn size_kept() {
     next.destroy();
 }
 
-/// The shortcuts dialog shows every key of the table, each action's keys
-/// the application's.
+/// The shortcuts dialog shows every key of the whole table -- the kit's
+/// common rows and the Weather's own -- each action's keys the
+/// application's.
 fn shortcuts_dialog() {
     let application = registered();
     let window = window("hourly");
@@ -581,7 +581,8 @@ fn shortcuts_dialog() {
     let tree = atomos_desktop_testkit::accessibility::tree(&dialog);
     atomos_desktop_testkit::accessibility::compare(&tree, &crate::golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in keys::TABLE {
+    let whole = shortcuts::table(&PROGRAM);
+    for row in &whole {
         if let Some(action) = row.action {
             assert_eq!(
                 application
@@ -597,7 +598,7 @@ fn shortcuts_dialog() {
             );
         }
     }
-    assert_eq!(shortcuts::sections(DOMAIN, &keys::TABLE).len(), 1);
+    assert_eq!(shortcuts::sections(DOMAIN, &whole).len(), 1);
     dialog.force_close();
     window.destroy();
 }

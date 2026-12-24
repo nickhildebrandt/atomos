@@ -392,6 +392,41 @@ msgstr ""
 "  tasutlelli17 https://launchpad.net/~tafziri13\n"
 "  ButterflyOfFire"
 
+msgid "Print version information and exit"
+msgstr "Sken amḍan n lqem"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Inegzumen n unasiw"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel iccer"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -498,9 +533,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Ɣef Iɣewwaṛen"
 
-msgid "Display version number"
-msgstr "Sken amḍan n lqem"
-
 msgid "List possible panel names and exit"
 msgstr "Tadart n yismawen n yigalisen i izemren ad ilin d tuffɣa"
 
@@ -518,10 +550,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Amatu"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Igalisen"
 
@@ -530,28 +558,12 @@ msgid "Search"
 msgstr "Anadi"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Ffeɣ"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Sken-d tallalt"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Inegzumen n unasiw"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Uɣal ɣer ugalis uzwir"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Semmet anadi"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

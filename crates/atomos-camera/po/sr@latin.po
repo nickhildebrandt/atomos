@@ -151,6 +151,41 @@ msgstr ""
 "\n"
 "https://gnom.srb — prevod Gnoma na srpski jezik"
 
+msgid "Print version information and exit"
+msgstr "Ispisuje podatke o izdanju i izlazi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Opšte"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prikaz prečica"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži pomoć"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Otvori postavke"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zatvori prozor"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori jezičak"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Izlaz"
+
 msgid "_Preferences"
 msgstr "_Postavke"
 
@@ -321,37 +356,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Opšte"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Prikaz prečica"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Glavni meni"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Otvori postavke"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Zatvori prozor"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Izlaz"
 
 msgctxt "shortcut window"
 msgid "Camera"

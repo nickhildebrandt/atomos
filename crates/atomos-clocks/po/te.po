@@ -534,6 +534,41 @@ msgstr ""
 "tuxnani, 2012\n"
 "Praveen Illa, 2012-13"
 
+msgid "Print version information and exit"
+msgstr "రూపాంతర సమాచారాన్ని ముద్రించి, నిష్క్రమించు"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "కీబోర్డు లఘువులు"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "నిష్క్రమించు"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -642,9 +677,6 @@ msgstr "ప్రపంచ సమయాలకు,అలారాలకు, స�
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "రూపాంతర సమాచారాన్ని ముద్రించి, నిష్క్రమించు"
 
 msgid "Edit Timer"
 msgstr ""
@@ -793,30 +825,6 @@ msgid "Export Laps"
 msgstr ""
 
 msgid "The laps could not be written"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

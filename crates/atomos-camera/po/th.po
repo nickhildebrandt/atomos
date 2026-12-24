@@ -147,6 +147,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aefgh Threenine"
 
+msgid "Print version information and exit"
+msgstr "แสดงข้อมูลรุ่นแล้วจบการทำงาน"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "แสดงแป้นลัด"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "เปิดหน้าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr "_ปรับแต่ง"
 
@@ -309,37 +344,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ทั่วไป"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "แสดงแป้นลัด"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "เมนูหลัก"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "เปิดหน้าปรับแต่ง"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "ออก"
 
 msgctxt "shortcut window"
 msgid "Camera"

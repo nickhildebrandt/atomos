@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Daniel Mustieles <Daniel.mustieles@gmail.com>, 2021 - 2022"
 
+msgid "Print version information and exit"
+msgstr "Mostrar información de la versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostrar los atajos del teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar las preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar documento"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Mostrar información de la versión y salir"
-
 msgid "Reset Zoom"
 msgstr "Restablecer ampliación"
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Cerrar documento"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copiar todo al portapapeles"
 
@@ -754,10 +782,6 @@ msgstr "Buscar documento por nombre"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Buscar y reemplazar"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Rehacer el último comando"
 
@@ -886,18 +906,6 @@ msgstr "Seleccionar la línea actual"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selecciones"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostrar la ayuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostrar los atajos del teclado"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Mostrar las preferencias"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

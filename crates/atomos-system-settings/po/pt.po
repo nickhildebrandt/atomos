@@ -391,6 +391,41 @@ msgstr ""
 "João Carvalhinho <joao.carvalhinho@gmail.com>\n"
 "Cátia Silva <catias89@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Mostrar número da versão"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Teclas de atalho"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostrar preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fechar janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar separador"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -497,9 +532,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Definições de cont_a"
 
-msgid "Display version number"
-msgstr "Mostrar número da versão"
-
 msgid "List possible panel names and exit"
 msgstr "Listar nomes possíveis de painel e sair"
 
@@ -517,10 +549,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Painéis"
 
@@ -529,28 +557,12 @@ msgid "Search"
 msgstr "Procurar"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sair"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Mostrar ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Teclas de atalho"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Voltar ao painel anterior"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancelar procura"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

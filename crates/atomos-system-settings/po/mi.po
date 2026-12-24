@@ -383,6 +383,41 @@ msgstr ""
 "Arlewatyerre Tuhoro-Bell <aidan@ursa.nz>\n"
 "Te Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi"
 
+msgid "Print version information and exit"
+msgstr "Whakaatu i te nama putanga"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā pokatata papapātuhi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Whakaatu āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -489,9 +524,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Mō Settings"
 
-msgid "Display version number"
-msgstr "Whakaatu i te nama putanga"
-
 msgid "List possible panel names and exit"
 msgstr "Whakarārangi i ngā ingoa paewhiri e taea ana, ka puta"
 
@@ -509,10 +541,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Ahuwhānui"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Ngā Paewhiri"
 
@@ -521,28 +549,12 @@ msgid "Search"
 msgstr "Rapu"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Whakamutu"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Whakaatu āwhina"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Ngā pokatata papapātuhi"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Hoki ki te paewhiri tōmua"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Whakakore i te rapu"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

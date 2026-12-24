@@ -535,6 +535,41 @@ msgstr ""
 "Joan Mas Lloret\n"
 "Victor Dargallo"
 
+msgid "Print version information and exit"
+msgstr "Mostra la informació de la versió i surt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Obre el menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca la pestanya"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -643,9 +678,6 @@ msgstr "Rellotges de tot el món, a més d'alarmes, de cronòmetres i de tempori
 
 msgid "_About Clocks"
 msgstr "_Quant al Rellotges del món"
-
-msgid "Print version information and exit"
-msgstr "Mostra la informació de la versió i surt"
 
 msgid "Edit Timer"
 msgstr ""
@@ -795,30 +827,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostra l'ajuda"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Obre el menú"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Dreceres de teclat"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Surt"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

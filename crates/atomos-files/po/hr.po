@@ -160,6 +160,41 @@ msgstr ""
 "  antisa https://launchpad.net/~antisa\n"
 "  gogo https://launchpad.net/~trebelnik-stefina"
 
+msgid "Print version information and exit"
+msgstr "Prikaži inačicu programa."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prečaci tipkovnice"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zatvori"
+
 msgid "_Preferences"
 msgstr "_Osobitosti"
 
@@ -269,9 +304,6 @@ msgstr "Pristupite datotekama i organizirajte ih"
 
 msgid "_About Files"
 msgstr "_O Datotekama"
-
-msgid "Show the version of the program."
-msgstr "Prikaži inačicu programa."
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -486,10 +518,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr ""
 
@@ -611,26 +639,6 @@ msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "New Window"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
 msgstr ""
 
 msgid "File names cannot contain “/”"

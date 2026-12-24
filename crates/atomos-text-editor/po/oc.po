@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Desplaçar amont la linha actuala o seleccionadaQuentin PAGÈS"
 
+msgid "Print version information and exit"
+msgstr "Imprimir las informacions de version e quitar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostrar los acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l’ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar lo document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Imprimir las informacions de version e quitar"
-
 msgid "Reset Zoom"
 msgstr "Reïnicializar lo zoom"
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Tampar lo document"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Tot copiar al quichapapièrs"
 
@@ -754,10 +782,6 @@ msgstr "Trapar lo document per nom"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Cercar/Remplaçar"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Restablir la comanda precedenta"
 
@@ -886,18 +906,6 @@ msgstr "Metre en susbrilhança la linha actuala"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seleccions"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Afichar l’ajuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostrar los acorchis clavièr"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Afichar las preferéncias"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

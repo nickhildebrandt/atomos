@@ -385,6 +385,41 @@ msgstr ""
 "Quentin PAGÈS\n"
 "Cédric Valmary"
 
+msgid "Print version information and exit"
+msgstr "Afichar lo numèro de la version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Acorchis clavièr"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afichar l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afichar las preferéncias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tampar la fenèstra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tampar onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -491,9 +526,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_A prepaus dels Paramètres"
 
-msgid "Display version number"
-msgstr "Afichar lo numèro de la version"
-
 msgid "List possible panel names and exit"
 msgstr "Fa la lista dels noms possibles de panèls e quita"
 
@@ -511,10 +543,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panèls"
 
@@ -523,28 +551,12 @@ msgid "Search"
 msgstr "Recercar"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitar"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Afichar l'ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Acorchis clavièr"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Tornar al panèl precedent"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Anullar la recèrca"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

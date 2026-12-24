@@ -6,19 +6,22 @@
 //! reads it -- with nothing said in the window.
 
 mod common;
+#[path = "common/shortcut_rows.rs"]
+mod shortcut_rows;
 
 use std::path::Path;
 use std::process::ExitCode;
 
 use adw::prelude::*;
 use atomos_desktop_kit::help;
-use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program};
+use atomos_desktop_kit::program::{self, Keyboard, Licence, Origin, Program, WindowState};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::picture;
 use atomos_desktop_testkit::wait::until_within;
 use atomos_testkit::timeout::Timeout;
 
 use common::fixture;
+use shortcut_rows::actions_with_keys;
 
 /// The program whose page is opened.
 static PROGRAM: Program = Program {
@@ -43,6 +46,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &[],
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 fn main() -> ExitCode {
@@ -63,8 +67,7 @@ fn opened() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert!(!application.has_action("preferences"));
     assert!(
-        PROGRAM
-            .common_keys()
+        actions_with_keys(&PROGRAM)
             .iter()
             .all(|(action, _)| *action != "app.preferences")
     );

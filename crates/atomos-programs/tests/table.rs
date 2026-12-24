@@ -11,10 +11,12 @@
 //! host (`command-line`, the `atomos` a release installs, or `tool`, the
 //! workspace's own tasks and the manual's builder, never installed), or
 //! `role`, a program of atomos's an image may carry, with its facts. A
-//! binary that declares neither, a fact of no known key or form, a need on
-//! no program, and an installed program that does not link
-//! `atomos-version` (decision 0068: every program names its commit) are
-//! refused, each said with its package.
+//! binary that declares neither, a fact of no known key or form and a need
+//! on no program are refused, each said with its package. Whether a
+//! program answers `--version` by `atomos-version` (decision 0068) has one
+//! judge, the repository's rule C-MANIFEST-1, which reads a desktop
+//! program's start to the kit's application as well; the table does not
+//! ask it again.
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
@@ -96,19 +98,8 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
             "{package} declares `{key}`, which is true or false"
         )),
     };
-    let linked = manifest
-        .linked
-        .iter()
-        .any(|linked| linked == "atomos-version");
     match (text("host")?.as_deref(), text("role")?) {
-        (Some("tool"), None) if facts.len() == 1 => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 && linked => return Ok(None),
-        (Some("command-line"), None) if facts.len() == 1 => {
-            return Err(format!(
-                "{package} builds {name}, installed, which does not link atomos-version \
-                 (decision 0068)"
-            ));
-        }
+        (Some("tool" | "command-line"), None) if facts.len() == 1 => return Ok(None),
         (Some(_), _) => {
             return Err(format!(
                 "{package} declares `host`, which is `command-line` or `tool` and alone"
@@ -118,12 +109,6 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
             return Err(format!(
                 "{package} builds {name} and declares neither `role` nor `host` in \
                  [package.metadata.atomos]"
-            ));
-        }
-        (None, Some(_)) if !linked => {
-            return Err(format!(
-                "{package} builds {name}, which an image may carry, and does not link \
-                 atomos-version (decision 0068)"
             ));
         }
         (None, Some(_)) => {}
@@ -509,7 +494,6 @@ fn the_facts_of_every_program_hold_together() {
 /// derivation's contract, as this file's documentation states it.
 #[test]
 fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
-    let version = "[dependencies]\natomos-version = { workspace = true }\n";
     for (declared, binary, refused) in [
         ("", true, "declares neither `role` nor `host`"),
         (
@@ -578,30 +562,20 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "declares a program and builds none",
         ),
     ] {
-        let workspace = tempfile_workspace(declared, version, binary);
+        let workspace = tempfile_workspace(declared, binary);
         let why = derived(workspace.path()).expect_err(declared);
         assert!(why.contains(refused), "{why}");
     }
-    let unversioned = tempfile_workspace("role = \"helper\"\n", "", true);
-    let why = derived(unversioned.path()).expect_err("unversioned");
-    assert!(
-        why.contains("does not link atomos-version (decision 0068)"),
-        "{why}"
-    );
-    let command = tempfile_workspace("host = \"command-line\"\n", "", true);
-    let why = derived(command.path()).expect_err("unversioned command line");
-    assert!(
-        why.contains("does not link atomos-version (decision 0068)"),
-        "{why}"
-    );
-    let tool = tempfile_workspace("host = \"tool\"\n", "", true);
-    assert_eq!(derived(tool.path()), Ok(BTreeMap::new()));
+    for host in ["tool", "command-line"] {
+        let build_host = tempfile_workspace(&format!("host = \"{host}\"\n"), true);
+        assert_eq!(derived(build_host.path()), Ok(BTreeMap::new()), "{host}");
+    }
 }
 
 /// A workspace of one member, `atomos-a`, declaring `declared` in
-/// `[package.metadata.atomos]` with `dependencies` after it, and building
-/// `src/main.rs` where `binary` says so.
-fn tempfile_workspace(declared: &str, dependencies: &str, binary: bool) -> Scratch {
+/// `[package.metadata.atomos]`, and building `src/main.rs` where `binary`
+/// says so.
+fn tempfile_workspace(declared: &str, binary: bool) -> Scratch {
     let scratch = Scratch::new();
     let member = scratch.path().join("crates/atomos-a");
     std::fs::create_dir_all(member.join("src"))
@@ -613,10 +587,7 @@ fn tempfile_workspace(declared: &str, dependencies: &str, binary: bool) -> Scrat
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     std::fs::write(
         member.join("Cargo.toml"),
-        format!(
-            "[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\n{declared}\n\
-             {dependencies}"
-        ),
+        format!("[package]\nname = \"atomos-a\"\n\n[package.metadata.atomos]\n{declared}\n"),
     )
     .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     if binary {

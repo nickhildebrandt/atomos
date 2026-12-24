@@ -391,6 +391,41 @@ msgstr ""
 "Tai-Juin Lee <taijuin@gmail.com>, 2024.\n"
 "Cheng-Chia Tseng <zerngjia@gmail.com>, 2025."
 
+msgid "Print version information and exit"
+msgstr "顯示版本號碼"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "一般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "鍵盤快捷鍵"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "顯示求助說明"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "主選單"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "顯示偏好設定"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "關閉視窗"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "關閉分頁"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "結束"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -493,9 +528,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "關於設定(_A)"
 
-msgid "Display version number"
-msgstr "顯示版本號碼"
-
 msgid "List possible panel names and exit"
 msgstr "列出可能的面板名稱並結束"
 
@@ -513,10 +545,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "一般"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "面板"
 
@@ -525,28 +553,12 @@ msgid "Search"
 msgstr "搜尋"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "結束"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "顯示求助說明"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "鍵盤快捷鍵"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "返回上一個面板"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "取消搜尋"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

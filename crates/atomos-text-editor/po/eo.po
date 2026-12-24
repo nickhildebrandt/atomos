@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Kristjan SCHMIDT"
 
+msgid "Print version information and exit"
+msgstr "Montri informon pri versio kaj eliri"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Montri klavkombinojn"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi dokumenton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Montri informon pri versio kaj eliri"
-
 msgid "Reset Zoom"
 msgstr "Restarigi zomon"
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Fermi dokumenton"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopii ĉion al tondujo"
 
@@ -754,10 +782,6 @@ msgstr "Trovi dokumenton laŭ nomo"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Serĉi/Anstataŭigi"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ĝenerala"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refari antaŭan komandon"
 
@@ -886,18 +906,6 @@ msgstr "Elekti aktualan linion"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Elektoj"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Montri helpon"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Montri klavkombinojn"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Montri agordojn"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

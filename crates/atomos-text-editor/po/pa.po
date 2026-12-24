@@ -347,6 +347,41 @@ msgstr ""
 "ਅ ਸ ਆਲਮ (A S Alam) ੨੦੨੨\n"
 "Punjabi OpenSource Team (POST) www.satluj.org"
 
+msgid "Print version information and exit"
+msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ਆਮ"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ਮਦਦ ਵੇਖੋ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ਮੁੱਖ ਮੇਨੂ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "ਪਸੰਦਾਂ ਨੂੰ ਵੇਖਾਓ"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ਦਸਤਾਵੇਜ਼ ਬੰਦ ਕਰੋ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ਬਾਹਰ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -564,9 +599,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "ਵਰਜ਼ਨ ਜਾਣਕਾਰੀ ਛਾਪੋ ਅਤੇ ਬੰਦ ਕਰੋ"
-
 msgid "Reset Zoom"
 msgstr "ਜ਼ੂਮ ਨੂੰ ਮੁੜ-ਸੈੱਟ ਕਰੋ"
 
@@ -690,10 +722,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "ਦਸਤਾਵੇਜ਼ ਬੰਦ ਕਰੋ"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "ਸਭ ਨੂੰ ਕਲਿੱਪਬੋਰਡ ਵਿੱਚ ਕਾਪੀ ਕਰੋ"
 
@@ -756,10 +784,6 @@ msgstr "ਦਸਤਾਵੇਜ਼ਾਂ ਨੂੰ ਨਾਂ ਮੁਤਾਬਕ ਲ�
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "ਲੱਭੋ/ਬਦਲੋ"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ਆਮ"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -838,10 +862,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ਪਿਛਲੀ ਕਮਾਂਡ ਨੂੰ ਪਰਤਾਓ"
 
@@ -888,18 +908,6 @@ msgstr "ਮੌਜੂਦਾ ਲਾਈਨ ਚੁਣੋ"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "ਚੋਣਾਂ"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "ਮਦਦ ਵੇਖੋ"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "ਕੀਬੋਰਡ ਸ਼ਾਰਟਕੱਟ ਵੇਖਾਓ"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "ਪਸੰਦਾਂ ਨੂੰ ਵੇਖਾਓ"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

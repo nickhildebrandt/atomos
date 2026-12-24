@@ -384,6 +384,41 @@ msgstr ""
 "Nurali Abdurahmonov <mavnur@gmail.com>\n"
 "Baxrom Raxmatov"
 
+msgid "Print version information and exit"
+msgstr "Versiya raqamini koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umumiy"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatura yorliqlari"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Yordam koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Asosiy menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afzalliklarni koʻrsatish"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tabni yopish"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Chiqish"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -490,9 +525,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Sozlamalar haqida"
 
-msgid "Display version number"
-msgstr "Versiya raqamini koʻrsatish"
-
 msgid "List possible panel names and exit"
 msgstr "Mumkin panel nomlarini sanab chiqing va chiqing"
 
@@ -510,10 +542,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Umumiy"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panellar"
 
@@ -522,28 +550,12 @@ msgid "Search"
 msgstr "Qidirish"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Chiqish"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Yordam koʻrsatish"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klaviatura yorliqlari"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Oldingi panelga qayting"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Qidiruvni bekor qilish"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

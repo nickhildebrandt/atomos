@@ -382,6 +382,41 @@ msgstr "കീബോര്‍ഡ് കുറക്കുവഴികള്‍"
 msgid "translator-credits"
 msgstr ""
 
+msgid "Print version information and exit"
+msgstr "പതിപ്പു് വിവരം പ്രിന്റ് ചെയ്തു് പുറത്തു് കടക്കുക"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "പൊതുവിവരം"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "കീബോർഡ് കുറുക്കുവഴികൾ"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "പുറത്തു കടക്കുക"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -488,10 +523,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr ""
 
-#, fuzzy
-msgid "Display version number"
-msgstr "ഡിസ്പ്ലേയുടെ തെളിച്ചം"
-
 msgid "List possible panel names and exit"
 msgstr "സാധ്യമായ പട്ടയുടെ നാമങ്ങള്‍ കാണിച്ച് പുറത്തിറങ്ങുക"
 
@@ -509,10 +540,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -521,27 +548,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

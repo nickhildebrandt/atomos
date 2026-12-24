@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aldis Tutins"
 
+msgid "Print version information and exit"
+msgstr "Parādīt informāciju par versiju un iziet"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rādīt īsinājumtaustiņus"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Atvērt iestatījumus"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt cilni"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr "_Iestatījumi"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Vispārīgi"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Rādīt īsinājumtaustiņus"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Galvenā izvēlne"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Atvērt iestatījumus"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Iziet"
 
 msgctxt "shortcut window"
 msgid "Camera"

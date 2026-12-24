@@ -381,6 +381,41 @@ msgstr "Gyorsbillentyűk"
 msgid "translator-credits"
 msgstr "Úr Balázs <ur dot balazs at fsf dot hu>, 2024."
 
+msgid "Print version information and exit"
+msgstr "Verziószám kiírása"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -487,9 +522,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "A Beállítások _névjegye"
 
-msgid "Display version number"
-msgstr "Verziószám kiírása"
-
 msgid "List possible panel names and exit"
 msgstr "Lehetséges panelnevek felsorolása és kilépés"
 
@@ -507,10 +539,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Általános"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panelek"
 
@@ -519,28 +547,12 @@ msgid "Search"
 msgstr "Keresés"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Kilépés"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Súgó megjelenítése"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Gyorsbillentyűk"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Vissza az előző panelhez"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Keresés megszakítása"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

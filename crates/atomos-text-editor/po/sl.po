@@ -347,6 +347,41 @@ msgstr ""
 "Matej Urbančič <mateju@src.gnome.org>\n"
 "Martin Srebotnjak <miles@filmsi.net>"
 
+msgid "Print version information and exit"
+msgstr "Izpiši podatke o različici in končaj"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pokaže tipkovne bližnjice‫"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže okno lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -574,9 +609,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Izpiši podatke o različici in končaj"
-
 msgid "Reset Zoom"
 msgstr "Ponastavi približanje"
 
@@ -700,10 +732,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zapre dokument"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopira celotno vsebino v odložišče"
 
@@ -766,10 +794,6 @@ msgstr "Poišče dokument po imenu"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Začne iskanje / zamenjavo"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Splošno"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +872,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ponovno uveljavi predhodni ukaz"
 
@@ -898,18 +918,6 @@ msgstr "Izbere trenutno vrstico"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Izbori"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Pokaže pomoč"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Pokaže tipkovne bližnjice‫"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Pokaže okno lastnosti"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

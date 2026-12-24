@@ -115,6 +115,41 @@ msgstr ""
 "\n"
 "Skicka synpunkter på översättningen till"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versionsinformation och avsluta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr "_Inställningar"
 
@@ -306,9 +341,6 @@ msgstr "Inget typsnitt inställt"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Ställ in arbetskatalogen"
 
@@ -345,18 +377,6 @@ msgid "New Window"
 msgstr "Nytt fönster"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminal"
 
@@ -391,10 +411,6 @@ msgstr "Flikar"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Ny flik"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Stäng flik"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

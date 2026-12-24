@@ -151,6 +151,41 @@ msgstr ""
 "Jürgen Benvenuti\n"
 "Christian Kirbach"
 
+msgid "Print version information and exit"
+msgstr "Versionsnummer anzeigen und beenden"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel anzeigen"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen öffnen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr "_Einstellungen"
 
@@ -313,37 +348,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allgemein"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Tastenkürzel anzeigen"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Hauptmenü"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Einstellungen öffnen"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Fenster schließen"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Beenden"
 
 msgctxt "shortcut window"
 msgid "Camera"

@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Юрась Шумовіч"
 
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Паказаць спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Адкрыць параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць укладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr "_Параметры"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Агульныя"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Паказаць спалучэнні клавіш"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Галоўнае меню"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Адкрыць параметры"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Закрыць акно"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Выйсці"
 
 msgctxt "shortcut window"
 msgid "Camera"

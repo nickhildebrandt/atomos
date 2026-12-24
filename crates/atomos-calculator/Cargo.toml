@@ -40,8 +40,6 @@ atomos-journal = { workspace = true }
 # An unreadable session set aside, never over a file of the name it takes
 # (atomos_syscall_process::replacement::moved).
 atomos-syscall-process = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

@@ -381,6 +381,41 @@ msgstr "Tastatūras īsinājumtaustiņi"
 msgid "translator-credits"
 msgstr "Rūdolfs Mazurs"
 
+msgid "Print version information and exit"
+msgstr "Rādīt versijas numuru"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Vispārīgi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatūras īsinājumtaustiņi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rādīt palīdzību"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Galvenā izvēlne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Aizvērt cilni"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Iziet"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -491,9 +526,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "P_ar Iestatījumiem"
 
-msgid "Display version number"
-msgstr "Rādīt versijas numuru"
-
 msgid "List possible panel names and exit"
 msgstr "Uzskaitīt iespējamo paneļu nosaukumus un iziet"
 
@@ -511,10 +543,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -523,27 +551,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

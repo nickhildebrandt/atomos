@@ -347,6 +347,41 @@ msgstr ""
 "יוסף אור בוצ׳קו <yoseforb@gmail.com>\n"
 "מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
 
+msgid "Print version information and exit"
+msgstr "הצגת נתוני הגרסה ולצאת"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "הצגת צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "הצגת העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת מסמך"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -574,9 +609,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "הצגת נתוני הגרסה ולצאת"
-
 msgid "Reset Zoom"
 msgstr "איפוס התקריב"
 
@@ -700,10 +732,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "סגירת מסמך"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "העתקת הכל ללוח הגזירים"
 
@@ -766,10 +794,6 @@ msgstr "חיפוש מסמך לפי שם"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "חיפוש והחלפה"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "כללי"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -848,10 +872,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "ביצוע חוזר של הפקודה האחרונה"
 
@@ -898,18 +918,6 @@ msgstr "בחירת השורה הנוכחית"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "בחירות"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "הצגת עזרה"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "הצגת צירופי מקשים"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "הצגת העדפות"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

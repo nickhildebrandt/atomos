@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Oversetting"
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versjonsinformasjon og avslutt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vis tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk dokument"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Skriv ut versjonsinformasjon og avslutt"
-
 msgid "Reset Zoom"
 msgstr "Tilbakestill forstørring"
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Lukk dokument"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopier alt til utklippstavla"
 
@@ -754,10 +782,6 @@ msgstr "Finn dokument etter namn"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Finn/Erstatt"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Gjer om førre handling"
 
@@ -886,18 +906,6 @@ msgstr "Vel gjeldande linje"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Utval"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Vis tastatursnarvegar"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Vis innstillingar"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

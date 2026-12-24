@@ -73,7 +73,9 @@ fn main() -> ExitCode {
     tests.extend(application_run::application_tests());
     // The app's own data first, where its icons are found.
     let code = Harness::new(tests)
-        .language(atomos_document_scanner::application::translate_from)
+        .language(|directory| {
+            atomos_document_scanner::application::PROGRAM.translate_from(directory);
+        })
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         .run()

@@ -348,6 +348,41 @@ msgstr ""
 "Rofiquzzaki <babisayabundar@gmail.com>, 2021.\n"
 "Kukuh Syafaat <kukuhsyafaat@gnome.org>, 2021-2024."
 
+msgid "Print version information and exit"
+msgstr "Cetak informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tampilkan pintasan papan tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu Utama"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup dokumen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -560,9 +595,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Cetak informasi versi dan keluar"
-
 msgid "Reset Zoom"
 msgstr "Reset Zum"
 
@@ -686,10 +718,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Tutup dokumen"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Salin semua ke papan klip"
 
@@ -752,10 +780,6 @@ msgstr "Temukan dokumen berdasarkan nama"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Cari/Ganti"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umum"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -834,10 +858,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Jadi Lagi jalankan perintah sebelumnya"
 
@@ -884,18 +904,6 @@ msgstr "Pilih baris ini"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Pilihan"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Tampilkan bantuan"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Tampilkan pintasan papan tik"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Tampilkan preferensi"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

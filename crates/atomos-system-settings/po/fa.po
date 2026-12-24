@@ -384,6 +384,41 @@ msgstr ""
 "سید حسین موسوی فرد <shmf.mousavi1385@gmail.com>\n"
 "سید اسحاق مقیم شهیدانی <eshagh094@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "نمایش شمارهٔ نگارش"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عمومی"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "میان‌برهای صفحه‌کلید"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "نمایش راهنما"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "فهرست اصلی"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "نمایش ترجیحات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "بستن پنجره"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بستن زبانه"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "خروج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -490,9 +525,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_دربارهٔ تنظیمات"
 
-msgid "Display version number"
-msgstr "نمایش شمارهٔ نگارش"
-
 msgid "List possible panel names and exit"
 msgstr "نام تابلوهای ممکن را فهرست کن و خارج شو"
 
@@ -510,10 +542,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "عمومی"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "تابلوها"
 
@@ -522,28 +550,12 @@ msgid "Search"
 msgstr "جست‌وجو"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "خروج"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "نمایش راهنما"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "میان‌برهای صفحه‌کلید"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "برگشت به تابلوی پیشین"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "لغو جست‌وجو"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

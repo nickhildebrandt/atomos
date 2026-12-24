@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Milo Ivir"
 
+msgid "Print version information and exit"
+msgstr "Ispiši podatke o inačici i izađi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Općenito"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Prikaži tipkovne prečace"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Prikaži priručnik"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni izbornik"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Otvori osobitosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zatvori karticu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Prekini"
+
 msgid "_Preferences"
 msgstr "_Osobitosti"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Općenito"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Prikaži tipkovne prečace"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Glavni izbornik"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Otvori osobitosti"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Prekini"
 
 msgctxt "shortcut window"
 msgid "Camera"

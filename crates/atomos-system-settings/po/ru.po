@@ -384,6 +384,41 @@ msgstr ""
 "Alexey Rubtsov <rushills@gmail.com>\n"
 "Aleksandr Melman <alexmelman88@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Показать номер версии"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,9 +529,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_О приложении"
 
-msgid "Display version number"
-msgstr "Показать номер версии"
-
 msgid "List possible panel names and exit"
 msgstr "Вывести список возможных имён панелей и выйти"
 
@@ -514,10 +546,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Общие"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Панели"
 
@@ -526,28 +554,12 @@ msgid "Search"
 msgstr "Поиск"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Закрыть"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Показать справку"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Комбинации клавиш"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Вернуться к предыдущей панели"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Отменить поиск"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

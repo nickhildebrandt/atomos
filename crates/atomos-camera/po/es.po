@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Daniel Mustieles, 2023-2025"
 
+msgid "Print version information and exit"
+msgstr "Mostrar información de la versión y salir"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostrar atajos"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostrar la ayuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Abrir Preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Cerrar la ventana"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Cerrar pestaña"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Salir"
+
 msgid "_Preferences"
 msgstr "_Preferencias"
 
@@ -310,37 +345,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Mostrar atajos"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Menú principal"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Abrir Preferencias"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Cerrar la ventana"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Salir"
 
 msgctxt "shortcut window"
 msgid "Camera"

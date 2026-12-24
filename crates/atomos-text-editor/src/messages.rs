@@ -37,8 +37,6 @@ pub const OPTION_NEW_WINDOW: Message = Message::new("Open provided files in a ne
 /// The option `--standalone`.
 pub const OPTION_STANDALONE: Message =
     Message::new("Run a new instance of Text Editor (implies --ignore-session)");
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Print version information and exit");
 /// What the command line takes beside its options.
 pub const OPTION_FILES: Message = Message::new("[FILES\u{2026}]");
 /// Standard input named twice on the command line.
@@ -240,8 +238,6 @@ pub mod shortcuts {
     pub const PRINT: Message = Message::in_context(CONTEXT, "Print");
     /// Finding and replacing.
     pub const FIND_REPLACE: Message = Message::in_context(CONTEXT, "Find/Replace");
-    /// Closing a document.
-    pub const CLOSE_DOCUMENT: Message = Message::in_context(CONTEXT, "Close document");
     /// The properties.
     pub const PROPERTIES: Message = Message::in_context(CONTEXT, "Open document properties");
     /// The section of the clipboard.
@@ -329,24 +325,10 @@ pub mod shortcuts {
         Message::in_context(CONTEXT, "Delete from cursor to paragraph end");
     /// Deleting a line.
     pub const DELETE_LINE: Message = Message::in_context(CONTEXT, "Delete the current line");
-    /// The section of everything else.
-    pub const GENERAL: Message = Message::in_context(CONTEXT, "General");
-    /// The preferences.
-    pub const PREFERENCES: Message = Message::in_context(CONTEXT, "Show preferences");
-    /// The manual (new in the port: upstream's Help had no key in its
-    /// dialog).
-    pub const HELP: Message = Message::in_context(CONTEXT, "Show help");
-    /// This dialog.
-    pub const SHORTCUTS: Message = Message::in_context(CONTEXT, "Show keyboard shortcuts");
     /// Wrapping text.
     pub const WRAP: Message = Message::in_context(CONTEXT, "Toggle text wrapping");
     /// Fullscreen, as the main menu names it.
     pub const FULLSCREEN: Message = Message::new("Fullscreen");
-    /// The main menu, as its button names it.
-    pub const MAIN_MENU: Message = Message::new("Main Menu");
-    /// Quitting (new in the port: upstream bound the key and did not list
-    /// it).
-    pub const QUIT: Message = Message::in_context(CONTEXT, "Quit");
 
     /// Every message of the dialog.
     #[must_use]
@@ -375,7 +357,6 @@ pub mod shortcuts {
             SAVE_AS,
             PRINT,
             FIND_REPLACE,
-            CLOSE_DOCUMENT,
             PROPERTIES,
             CLIPBOARD,
             COPY,
@@ -414,14 +395,8 @@ pub mod shortcuts {
             DELETE_PARAGRAPH_START,
             DELETE_PARAGRAPH_END,
             DELETE_LINE,
-            GENERAL,
-            PREFERENCES,
-            HELP,
-            SHORTCUTS,
             WRAP,
             FULLSCREEN,
-            MAIN_MENU,
-            QUIT,
         ]
     }
 }
@@ -436,7 +411,6 @@ pub fn all() -> Vec<Message> {
         OPTION_IGNORE_SESSION,
         OPTION_NEW_WINDOW,
         OPTION_STANDALONE,
-        OPTION_VERSION,
         OPTION_FILES,
         STANDARD_INPUT_TWICE,
         NEW_DOCUMENT,

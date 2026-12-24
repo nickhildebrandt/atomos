@@ -386,6 +386,41 @@ msgstr ""
 "Åka Sikrom <a4NOSPAMPLEASETHANKYOU@hush.com>\n"
 "Brage Fuglseth https://bragefuglseth.no"
 
+msgid "Print version information and exit"
+msgstr "Vis versjon"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarveier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis brukervalg"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindu"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -492,9 +527,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Om Innstillinger"
 
-msgid "Display version number"
-msgstr "Vis versjon"
-
 msgid "List possible panel names and exit"
 msgstr "List opp mulige sidenavn og avslutt"
 
@@ -512,10 +544,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Sider"
 
@@ -524,28 +552,12 @@ msgid "Search"
 msgstr "Søk"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avslutt"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Tastatursnarveier"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Gå til forrige side"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Avbryt søk"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

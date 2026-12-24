@@ -46,8 +46,6 @@ atomos-sound-recorder-model = { workspace = true }
 # (atomos_syscall_process::replacement::replace), and moved with its
 # recording.
 atomos-syscall-process = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # Capture, playback, the level meter and the decoder of the waveforms.

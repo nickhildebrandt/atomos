@@ -10,53 +10,45 @@ mod common;
 mod language;
 #[path = "common/pictures.rs"]
 mod pictures;
+#[path = "common/shortcut_rows.rs"]
+mod shortcut_rows;
 
+use std::cell::{Cell, RefCell};
+use std::ops::ControlFlow;
 use std::path::Path;
 use std::process::ExitCode;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
 
 use adw::prelude::*;
-use atomos_desktop_kit::program::{self, Keyboard, Library, Licence, Origin, Program, Source};
+use atomos_desktop_kit::program::{
+    self, Keyboard, Library, Licence, Origin, Program, Source, WindowState,
+};
 use atomos_desktop_kit::shortcuts::Shortcut;
-use atomos_desktop_kit::{about, help, layout, menu, settings, toast, translation, window_state};
+use atomos_desktop_kit::{
+    about, help, layout, menu, settings, shortcuts, toast, translation, window_state,
+};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::wait::{LIVENESS, until_undrained, waited};
+use atomos_desktop_testkit::window_state as reopening;
 use atomos_desktop_testkit::{accessibility, keys, picture, translations};
 use atomos_gettext::Message;
 
 use common::fixture;
 use pictures::golden;
+use shortcut_rows::actions_with_keys;
 
-/// The sections of the test app's shortcuts dialog.
-const GENERAL: Message = Message::new("General");
+/// The sections of the test app's shortcuts dialog: the kit's own, which
+/// its general keys join, and one of its own.
+const GENERAL: Message = translation::SECTION_GENERAL;
 const NOTHING: Message = Message::new("Nothing");
 
-/// The test app's keys: an action with keys, keys written out, an action
-/// without keys and keys nobody can read.
-static KEYS: [Shortcut; 4] = [
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-        section: GENERAL,
-        title: Message::new("Quit"),
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Control>z"],
-        section: GENERAL,
-        title: Message::new("Undo"),
-    },
-    Shortcut {
-        action: Some("app.nothing"),
-        keys: &[],
-        section: NOTHING,
-        title: Message::new("No keys"),
-    },
-    Shortcut {
-        action: None,
-        keys: &["<Bogus"],
-        section: NOTHING,
-        title: Message::new("Unreadable keys"),
-    },
+/// The test app's own keys, after the kit's common rows: keys written
+/// out, an action without keys and keys nobody can read.
+static KEYS: [Shortcut; 3] = [
+    Shortcut::focused(GENERAL, Message::new("Undo"), &["<Control>z"]),
+    Shortcut::action(NOTHING, Message::new("No keys"), "app.nothing", &[]),
+    Shortcut::focused(NOTHING, Message::new("Unreadable keys"), &["<Bogus"]),
 ];
 
 /// The program the tests make an app of.
@@ -89,6 +81,7 @@ static PROGRAM: Program = Program {
     close: program::CLOSE_WINDOW,
     keys: &KEYS,
     keyboard: Keyboard::Application,
+    window_state: WindowState::Settings,
 };
 
 /// The program without preferences.
@@ -113,13 +106,39 @@ static TERMINAL: Program = Program {
     ..PROGRAM
 };
 
+/// The app the tests launch as a person does, with options and a command
+/// line: its schema holds a window's state alone.
+static LAUNCHED: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Launched",
+    ..PROGRAM
+};
+
+/// An app whose windows keep their size in its session.
+static SESSIONED: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Sessioned",
+    window_state: WindowState::Session,
+    ..PROGRAM
+};
+
+/// An app that handles its command line in its primary process.
+static COMMANDED: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Commanded",
+    ..PROGRAM
+};
+
+/// An app whose schema is not installed.
+static UNINSTALLED: Program = Program {
+    identifier: "de.ts13.atomos.KitTest.Uninstalled",
+    ..PROGRAM
+};
+
 /// The test app's preferences: an empty dialog over the window.
 fn preferences(window: &gtk::Window) {
     adw::PreferencesDialog::new().present(Some(window));
 }
 
 fn main() -> ExitCode {
-    let tests = vec![
+    let mut tests = vec![
         Test::new(
             "the_application_has_the_common_actions_and_their_keys",
             common_actions,
@@ -201,12 +220,49 @@ fn main() -> ExitCode {
             compiled_schema,
         ),
     ];
+    tests.extend(launch_tests());
     Harness::new(tests)
         .language(|directory| language::bound(PROGRAM.domain, directory))
         .schemas(fixture("settings"))
         .data(fixture("help/broken"))
         .run()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+}
+
+/// The tests of an app launched as a person launches it: its options, its
+/// settings, its windows' size, its rows and its settings' actions.
+fn launch_tests() -> Vec<Test> {
+    vec![
+        Test::new(
+            "the_version_is_said_in_the_line_of_every_atomos_program",
+            launch_version,
+        ),
+        Test::new(
+            "a_launch_without_its_schema_says_so_and_ends_with_one",
+            launch_uninstalled,
+        ),
+        Test::new(
+            "a_launch_hands_every_start_the_settings_it_opened",
+            launch_settings,
+        ),
+        Test::new(
+            "the_kit_gives_a_main_window_the_size_its_last_one_closed_at",
+            launch_window_state,
+        ),
+        Test::new(
+            "an_app_of_sessions_keeps_its_windows_sizes_itself",
+            session_window_state,
+        ),
+        Test::new("every_app_s_table_begins_with_the_common_rows", common_rows),
+        Test::new(
+            "a_row_a_widget_binds_is_shown_as_written_and_set_by_no_accelerator",
+            widget_rows,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_while_its_window_lives",
+            setting_action,
+        ),
+    ]
 }
 
 thread_local! {
@@ -258,7 +314,7 @@ fn shown(
 fn tabbed() {
     // Ctrl+W is the tab's; the title bar's window.close keeps no key.
     let application = program::application(&TABBED, gio::ApplicationFlags::NON_UNIQUE);
-    assert_eq!(TABBED.common_keys()[1], ("win.close-tab", "<Control>w"));
+    assert!(actions_with_keys(&TABBED).contains(&("win.close-tab", &["<Control>w"][..])));
     assert_eq!(
         application.accels_for_action("win.close-tab"),
         ["<Control>w"]
@@ -271,24 +327,22 @@ fn tabbed() {
 
 fn terminal() {
     // Ctrl+Q, Ctrl+W and F1 are the programs'; Shift+Ctrl closes and
-    // quits, and Help keeps its menu item without a key.
+    // quits, and Ctrl+F1, which a terminal sends no program, opens the
+    // manual (the owner's decision of 2026-12-22).
     let application = program::application(&TERMINAL, gio::ApplicationFlags::NON_UNIQUE);
     assert_eq!(
-        TERMINAL.common_keys(),
+        actions_with_keys(&TERMINAL),
         [
-            ("app.quit", "<Shift><Control>q"),
-            ("win.close-tab", "<Shift><Control>w"),
-            ("app.shortcuts", "<Control>question"),
-            ("app.preferences", "<Control>comma"),
+            ("app.shortcuts", &["<Control>question"][..]),
+            ("app.help", &["<Control>F1"]),
+            ("app.preferences", &["<Control>comma"]),
+            ("win.close-tab", &["<Shift><Control>w"]),
+            ("app.quit", &["<Shift><Control>q"]),
         ]
     );
-    for (action, key) in TERMINAL.common_keys() {
-        assert_eq!(application.accels_for_action(action), [key], "{action}");
+    for (action, keys) in actions_with_keys(&TERMINAL) {
+        assert_eq!(application.accels_for_action(action), keys, "{action}");
     }
-    assert_eq!(
-        application.accels_for_action("app.help"),
-        Vec::<glib::GString>::new()
-    );
 }
 
 fn common_actions() {
@@ -297,29 +351,27 @@ fn common_actions() {
         assert!(application.has_action(action), "app.{action}");
     }
     assert_eq!(
-        PROGRAM.common_keys(),
+        actions_with_keys(&PROGRAM),
         [
-            ("app.quit", "<Control>q"),
-            ("window.close", "<Control>w"),
-            ("app.shortcuts", "<Control>question"),
-            ("app.help", "F1"),
-            ("app.preferences", "<Control>comma"),
+            ("app.shortcuts", &["<Control>question"][..]),
+            ("app.help", &["F1"]),
+            ("app.preferences", &["<Control>comma"]),
+            ("window.close", &["<Control>w"]),
+            ("app.quit", &["<Control>q"]),
         ]
     );
-    for (action, key) in PROGRAM.common_keys() {
-        assert_eq!(application.accels_for_action(action), [key], "{action}");
+    for (action, keys) in actions_with_keys(&PROGRAM) {
+        assert_eq!(application.accels_for_action(action), keys, "{action}");
     }
-    let table: Vec<keys::Row<'_>> = KEYS.iter().map(|row| (row.action, row.keys)).collect();
-    // The table names Quit alone of the common keys; the others are said.
+    let whole = shortcuts::table(&PROGRAM);
+    let table: Vec<keys::Row<'_>> = whole
+        .iter()
+        .map(|row| (row.accelerated(), row.keys))
+        .collect();
+    // The whole table keeps the rules but for the test's unreadable key.
     assert_eq!(
-        keys::violations(&application, &table, &PROGRAM.common_keys()),
-        [
-            "the table does not list window.close with its key <Control>w",
-            "the table does not list app.shortcuts with its key <Control>question",
-            "the table does not list app.help with its key F1",
-            "the table does not list app.preferences with its key <Control>comma",
-            "a key without an action: \"<Bogus\" is no key",
-        ]
+        keys::violations(&application, &table),
+        ["a key without an action: \"<Bogus\" is no key"]
     );
     application.activate_action("quit", None);
 }
@@ -525,8 +577,11 @@ fn shortcuts_dialog() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(tree.contains("\"Ctrl+Q\""), "{tree}");
-    assert!(tree.contains("\"Ctrl+Z\""), "{tree}");
+    for key in [
+        "Ctrl+?", "F1", "F10", "Ctrl+,", "Ctrl+W", "Ctrl+Q", "Ctrl+Z",
+    ] {
+        assert!(tree.contains(&format!("\"{key}\"")), "{key} in {tree}");
+    }
     assert!(
         !tree.contains("No keys") && !tree.contains("Unreadable keys"),
         "{tree}"
@@ -1152,4 +1207,597 @@ fn widths() {
         ["max-width: 400sp", "max-width: 600sp", "max-width: 720sp"]
     );
     assert_eq!((layout::MINIMUM_WIDTH, layout::MINIMUM_HEIGHT), (360, 294));
+}
+
+thread_local! {
+    /// The app the tests launch and register, one per process as
+    /// [`APPLICATION`], with what each of its starts was handed, in order.
+    static LAUNCHED_APPLICATION: (adw::Application, Rc<RefCell<Vec<String>>>) = launchable();
+}
+
+/// An app of [`LAUNCHED`] that records what each of its starts was handed,
+/// in order. `GApplication` reads a command line once in its life: a test
+/// that launches it again makes another, which ends before it registers.
+fn launchable() -> (adw::Application, Rc<RefCell<Vec<String>>>) {
+    let application = program::application(
+        &LAUNCHED,
+        gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_OPEN,
+    );
+    application.add_main_option(
+        "refused",
+        glib::Char::from(0),
+        glib::OptionFlags::NONE,
+        glib::OptionArg::None,
+        "Ends the launch with 3",
+        None,
+    );
+    let seen: Rc<RefCell<Vec<String>>> = Rc::default();
+    program::connect_local_options(&application, {
+        let seen = seen.clone();
+        move |_, options, settings| {
+            seen.borrow_mut()
+                .push(format!("options {}", schema_of(settings)));
+            if options.contains("refused") {
+                ControlFlow::Break(glib::ExitCode::from(3))
+            } else {
+                ControlFlow::Continue(())
+            }
+        }
+    });
+    program::connect_startup(&application, {
+        let seen = seen.clone();
+        move |_, settings| {
+            seen.borrow_mut()
+                .push(format!("startup {}", schema_of(settings)));
+        }
+    });
+    program::connect_activate(&application, {
+        let seen = seen.clone();
+        move |_, settings| {
+            seen.borrow_mut()
+                .push(format!("activate {}", schema_of(settings)));
+        }
+    });
+    program::connect_open(&application, {
+        let seen = seen.clone();
+        move |_, settings, files, _| {
+            let names: Vec<String> = files
+                .iter()
+                .filter_map(gio::File::basename)
+                .map(|name| name.display().to_string())
+                .collect();
+            seen.borrow_mut()
+                .push(format!("open {} {}", schema_of(settings), names.join(" ")));
+        }
+    });
+    (application, seen)
+}
+
+/// The identifier of `settings`' schema.
+fn schema_of(settings: &gio::Settings) -> String {
+    settings.schema_id().map_or_else(String::new, String::from)
+}
+
+/// What `run` printed on the standard output and the standard error,
+/// through GLib's print handlers, which the kit says a launch's words by.
+fn printed(run: impl FnOnce() -> glib::ExitCode) -> (glib::ExitCode, String, String) {
+    let output = Arc::new(Mutex::new(String::new()));
+    let error = Arc::new(Mutex::new(String::new()));
+    let written = |into: &Arc<Mutex<String>>| {
+        let into = into.clone();
+        move |text: &str| {
+            if let Ok(mut into) = into.lock() {
+                into.push_str(text);
+            }
+        }
+    };
+    glib::set_print_handler(written(&output));
+    glib::set_printerr_handler(written(&error));
+    let code = run();
+    glib::unset_print_handler();
+    glib::unset_printerr_handler();
+    let taken = |from: &Arc<Mutex<String>>| {
+        from.lock()
+            .map_or_else(|_| String::new(), |text| text.clone())
+    };
+    (code, taken(&output), taken(&error))
+}
+
+fn launch_version() {
+    let (application, seen) = launchable();
+    let (code, output, error) =
+        printed(|| application.run_with_args(&["atomos-kit-test", "--version"]));
+    assert_eq!(code, glib::ExitCode::SUCCESS);
+    // The one line of decision 0068, the program named by its domain.
+    assert_eq!(
+        output,
+        format!("{}\n", atomos_version::Identity::of("atomos-kit-test"))
+    );
+    assert!(
+        output.starts_with(&format!("atomos-kit-test {} (", atomos_version::VERSION)),
+        "{output}"
+    );
+    assert_eq!(error, "");
+    // The launch ended before the app's own options were read.
+    assert_eq!(*seen.borrow(), Vec::<String>::new());
+}
+
+fn launch_uninstalled() {
+    let application = program::application(&UNINSTALLED, gio::ApplicationFlags::NON_UNIQUE);
+    let reached = Rc::new(Cell::new(false));
+    program::connect_local_options(&application, {
+        let reached = reached.clone();
+        move |_, _, _| {
+            reached.set(true);
+            ControlFlow::Continue(())
+        }
+    });
+    let (code, output, error) = printed(|| application.run_with_args(&["atomos-kit-test"]));
+    assert_eq!(code, glib::ExitCode::FAILURE);
+    assert_eq!(output, "");
+    assert_eq!(
+        error,
+        "the settings schema de.ts13.atomos.KitTest.Uninstalled is not installed\n"
+    );
+    assert!(!reached.get(), "the app's own options were read");
+    assert!(!application.is_registered());
+    assert_eq!(program::settings(&application), None);
+}
+
+fn launch_settings() {
+    // A start-up, an activation or an open before any launch opened the
+    // settings serves nothing: an app of the kit's, registered, and never
+    // launched.
+    let unlaunched = program::application(
+        &UNINSTALLED,
+        gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_OPEN,
+    );
+    let served: Rc<RefCell<Vec<String>>> = Rc::default();
+    program::connect_activate(&unlaunched, {
+        let served = served.clone();
+        move |_, settings| served.borrow_mut().push(schema_of(settings))
+    });
+    program::connect_startup(&unlaunched, {
+        let served = served.clone();
+        move |_, settings| {
+            served
+                .borrow_mut()
+                .push(format!("startup {}", schema_of(settings)));
+        }
+    });
+    program::connect_open(&unlaunched, {
+        let served = served.clone();
+        move |_, settings, files, _| {
+            served
+                .borrow_mut()
+                .push(format!("open {} {}", schema_of(settings), files.len()));
+        }
+    });
+    unlaunched
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    unlaunched.activate();
+    unlaunched.open(&[gio::File::for_path("asked.txt")], "");
+    assert_eq!(*served.borrow(), Vec::<String>::new());
+    // An application not of the kit's holds no settings it is given.
+    let foreign = gtk::Application::new(
+        Some("de.ts13.atomos.KitTest.Foreign"),
+        gio::ApplicationFlags::NON_UNIQUE,
+    );
+    program::set_settings(&foreign, &launched_settings());
+    assert_eq!(
+        program::settings(&foreign).map(|settings| schema_of(&settings)),
+        None
+    );
+    // Given settings, as a test gives them in place of a launch, the next
+    // activation is handed them.
+    program::set_settings(&unlaunched, &launched_settings());
+    unlaunched.activate();
+    assert_eq!(*served.borrow(), ["de.ts13.atomos.KitTest.Launched"]);
+    // A launch the app's own options end, ends with their code, after the
+    // settings were opened and handed to them.
+    let launched = "de.ts13.atomos.KitTest.Launched";
+    let (refused, seen) = launchable();
+    assert_eq!(
+        refused.run_with_args(&["atomos-kit-test", "--refused"]),
+        glib::ExitCode::from(3)
+    );
+    assert_eq!(*seen.borrow(), [format!("options {launched}")]);
+    // A launch opens the settings and hands them to the app's own options,
+    // to its start-up, and then to the files it asks for.
+    let (application, seen) = LAUNCHED_APPLICATION.with(Clone::clone);
+    seen.borrow_mut().clear();
+    assert_eq!(
+        application.run_with_args(&["atomos-kit-test", "asked.txt"]),
+        glib::ExitCode::SUCCESS
+    );
+    assert_eq!(
+        *seen.borrow(),
+        [
+            format!("options {launched}"),
+            format!("startup {launched}"),
+            format!("open {launched} asked.txt"),
+        ]
+    );
+    assert_eq!(
+        program::settings(&application).map(|settings| schema_of(&settings)),
+        Some(launched.to_owned())
+    );
+    // A command line is handed to the primary process with the settings,
+    // and the launch ends with what it answers.
+    let commanded = program::application(
+        &COMMANDED,
+        gio::ApplicationFlags::NON_UNIQUE | gio::ApplicationFlags::HANDLES_COMMAND_LINE,
+    );
+    let handed: Rc<RefCell<Vec<String>>> = Rc::default();
+    program::connect_command_line(&commanded, {
+        let handed = handed.clone();
+        move |_, settings, line| {
+            handed.borrow_mut().push(format!(
+                "{} {:?}",
+                schema_of(settings),
+                line.arguments()
+                    .iter()
+                    .map(|argument| argument.to_string_lossy().into_owned())
+                    .collect::<Vec<_>>()
+            ));
+            glib::ExitCode::from(4)
+        }
+    });
+    assert_eq!(
+        commanded.run_with_args(&["atomos-kit-test", "word"]),
+        glib::ExitCode::from(4)
+    );
+    assert_eq!(
+        *handed.borrow(),
+        ["de.ts13.atomos.KitTest.Commanded [\"atomos-kit-test\", \"word\"]"]
+    );
+}
+
+/// The launched app's settings, on a memory backend of their own, so that
+/// what a test writes is its own.
+fn launched_settings() -> gio::Settings {
+    let source = gio::SettingsSchemaSource::default()
+        .unwrap_or_else(|| panic!("the fixture's schemas are not installed"));
+    let schema = source
+        .lookup(LAUNCHED.identifier, true)
+        .unwrap_or_else(|| panic!("no schema {}", LAUNCHED.identifier));
+    gio::Settings::new_full(&schema, Some(&gio::memory_settings_backend_new()), None)
+}
+
+fn launch_window_state() {
+    let (application, _) = LAUNCHED_APPLICATION.with(Clone::clone);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let settings = launched_settings();
+    let main = || {
+        // A template's size is the window's before it joins the
+        // application, as a template's is.
+        adw::ApplicationWindow::builder()
+            .default_width(400)
+            .default_height(300)
+            .application(&application)
+            .build()
+            .upcast::<gtk::Window>()
+    };
+    assert_eq!(
+        reopening::reopened(&application, &settings, main),
+        Vec::<String>::new()
+    );
+    // A window maximised when it closed opens maximised.
+    let first = main();
+    picture::presented(&first).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    first.maximize();
+    until_undrained("the window was maximised", || first.is_maximized());
+    first.close();
+    first.destroy();
+    assert!(settings.boolean(window_state::MAXIMIZED));
+    let second = main();
+    picture::presented(&second).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    until_undrained("a window closed maximised opens maximised", || {
+        second.is_maximized()
+    });
+    second.destroy();
+    // Settings without a window's keys -- the journal says so -- leave a
+    // main window the size it was made with.
+    program::set_settings(
+        &application,
+        &gio::Settings::with_path(
+            "de.ts13.atomos.KitTest.Relocatable",
+            "/de/ts13/atomos/KitTest/Relocatable/",
+        ),
+    );
+    let unkept = main();
+    assert_eq!(unkept.default_size(), (400, 300));
+    unkept.destroy();
+    program::set_settings(&application, &settings);
+    // A window that is no main window -- a plain GTK window of the app's --
+    // keeps the size it was made with.
+    let plain = gtk::Window::builder()
+        .application(&application)
+        .default_width(321)
+        .default_height(234)
+        .build();
+    assert_eq!(plain.default_size(), (321, 234));
+    plain.destroy();
+    // An app whose main window the kit does not see -- here a plain GTK
+    // window -- breaks R23.13, and the test kit says how.
+    settings.reset(window_state::WIDTH);
+    settings.reset(window_state::HEIGHT);
+    let unseen = || {
+        gtk::Window::builder()
+            .application(&application)
+            .default_width(400)
+            .default_height(300)
+            .build()
+    };
+    assert_eq!(
+        reopening::reopened(&application, &settings, unseen),
+        [
+            "the window closed at (731, 517) left (-1, -1) in the settings",
+            "the window opened after one closed at (731, 517) opens at (400, 300)",
+        ]
+    );
+}
+
+fn session_window_state() {
+    // The app of sessions' windows keep the size they are made with; and
+    // closing one writes nothing, the settings keep theirs.
+    let application = program::application(&SESSIONED, gio::ApplicationFlags::NON_UNIQUE);
+    application
+        .register(gio::Cancellable::NONE)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let settings = launched_settings();
+    settings
+        .set_int(window_state::WIDTH, 700)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    settings
+        .set_int(window_state::HEIGHT, 500)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    program::set_settings(&application, &settings);
+    let window = adw::ApplicationWindow::builder()
+        .application(&application)
+        .default_width(400)
+        .default_height(300)
+        .build();
+    assert_eq!(window.default_size(), (400, 300));
+    picture::presented(&window).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    window.set_default_size(410, 310);
+    window.close();
+    window.destroy();
+    assert_eq!(
+        (
+            settings.int(window_state::WIDTH),
+            settings.int(window_state::HEIGHT)
+        ),
+        (700, 500)
+    );
+}
+
+/// The titles and keys of `rows`, in English.
+fn rows_of(
+    rows: &[Shortcut],
+) -> Vec<(
+    &'static str,
+    &'static str,
+    Option<&'static str>,
+    Vec<&'static str>,
+)> {
+    rows.iter()
+        .map(|row| {
+            (
+                row.section.identifier,
+                row.title.identifier,
+                row.action,
+                row.keys.to_vec(),
+            )
+        })
+        .collect()
+}
+
+fn common_rows() {
+    // Each common action once, in the kit's words, in the General section
+    // the app's own general rows join; F10 written out.
+    assert_eq!(
+        rows_of(&shortcuts::common(&PROGRAM)),
+        [
+            (
+                "General",
+                "Keyboard Shortcuts",
+                Some("app.shortcuts"),
+                vec!["<Control>question"]
+            ),
+            ("General", "Show Help", Some("app.help"), vec!["F1"]),
+            ("General", "Main Menu", None, vec!["F10"]),
+            (
+                "General",
+                "Show Preferences",
+                Some("app.preferences"),
+                vec!["<Control>comma"]
+            ),
+            (
+                "General",
+                "Close Window",
+                Some("window.close"),
+                vec!["<Control>w"]
+            ),
+            ("General", "Quit", Some("app.quit"), vec!["<Control>q"]),
+        ]
+    );
+    // No preferences, no row; a tab's close says so; a terminal's keys.
+    assert_eq!(
+        rows_of(&shortcuts::common(&PLAIN))
+            .iter()
+            .map(|row| row.1)
+            .collect::<Vec<_>>(),
+        [
+            "Keyboard Shortcuts",
+            "Show Help",
+            "Main Menu",
+            "Close Window",
+            "Quit"
+        ]
+    );
+    assert_eq!(
+        rows_of(&shortcuts::common(&TERMINAL))[4..],
+        [
+            (
+                "General",
+                "Close Tab",
+                Some("win.close-tab"),
+                vec!["<Shift><Control>w"]
+            ),
+            (
+                "General",
+                "Quit",
+                Some("app.quit"),
+                vec!["<Shift><Control>q"]
+            ),
+        ]
+    );
+    assert_eq!(
+        rows_of(&shortcuts::common(&TERMINAL))[1],
+        (
+            "General",
+            "Show Help",
+            Some("app.help"),
+            vec!["<Control>F1"]
+        )
+    );
+    // The whole table: the common rows, then the app's own; the dialog's
+    // first section holds both the common rows and the app's general one.
+    let whole = shortcuts::table(&PROGRAM);
+    assert_eq!(rows_of(&whole[..6]), rows_of(&shortcuts::common(&PROGRAM)));
+    assert_eq!(rows_of(&whole[6..]), rows_of(&KEYS));
+    let sections = shortcuts::sections(PROGRAM.domain, &whole);
+    assert_eq!(
+        sections
+            .iter()
+            .map(|section| (section.title.as_str(), section.items.len()))
+            .collect::<Vec<_>>(),
+        [("General", 7), ("Nothing", 2)]
+    );
+    // Every common message is the kit's, which every app's template lists.
+    for row in shortcuts::common(&PROGRAM) {
+        assert!(
+            translation::MESSAGES.contains(&row.title),
+            "{:?}",
+            row.title
+        );
+        assert!(
+            translation::MESSAGES.contains(&row.section),
+            "{:?}",
+            row.section
+        );
+    }
+}
+
+fn widget_rows() {
+    // A row of a widget's class holds its parts, and says the application
+    // holds no accelerator for it; an application's row says its action.
+    let bound = Shortcut::bound(
+        NOTHING,
+        Message::new("Duplicate the line"),
+        "view",
+        "view.duplicate-line",
+        &["<Control>d"],
+    );
+    assert_eq!(bound.section, NOTHING);
+    assert_eq!(bound.title, Message::new("Duplicate the line"));
+    assert_eq!(bound.scope, shortcuts::Scope::Widget("view"));
+    assert_eq!(bound.action, Some("view.duplicate-line"));
+    assert_eq!(bound.keys, &["<Control>d"]);
+    assert_eq!(bound.accelerated(), None);
+    let undo = Shortcut::action(NOTHING, Message::new("Undo"), "win.undo", &["<Control>z"]);
+    assert_eq!(undo.scope, shortcuts::Scope::Application);
+    assert_eq!(undo.accelerated(), Some("win.undo"));
+    let escape = Shortcut::focused(NOTHING, Message::new("Leave"), &["Escape"]);
+    assert_eq!(escape.scope, shortcuts::Scope::Built);
+    assert_eq!(escape.accelerated(), None);
+    // The kit sets the application's row as accelerators, and the widget's
+    // row as none: the class binds it, where the focus is inside it.
+    let application = gtk::Application::new(
+        Some("de.ts13.atomos.KitTest.Scoped"),
+        gio::ApplicationFlags::NON_UNIQUE,
+    );
+    shortcuts::set(&application, &[undo, bound, escape]);
+    assert_eq!(application.accels_for_action("win.undo"), ["<Control>z"]);
+    assert_eq!(
+        application.accels_for_action("view.duplicate-line"),
+        Vec::<glib::GString>::new()
+    );
+    // The dialog shows the application's keys for its row, and the keys as
+    // written for the widget's and the built one.
+    let sections = shortcuts::sections(PROGRAM.domain, &[undo, bound, escape]);
+    assert_eq!(
+        sections[0]
+            .items
+            .iter()
+            .map(|item| item.keys.clone())
+            .collect::<Vec<_>>(),
+        [
+            shortcuts::Keys::Action("win.undo".to_owned()),
+            shortcuts::Keys::Written(vec!["<Control>d".to_owned()]),
+            shortcuts::Keys::Written(vec!["Escape".to_owned()]),
+        ]
+    );
+    assert_eq!(
+        shortcuts::labels(&sections[0].items[1], &application),
+        ["Ctrl+D"]
+    );
+}
+
+fn setting_action() {
+    let application = registered();
+    let opened = settings::open("de.ts13.atomos.KitTest")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for key in ["show-zeroes", "accuracy"] {
+        opened.reset(key);
+    }
+    let window = adw::ApplicationWindow::builder()
+        .application(&application)
+        .build();
+    let zeroes = settings::action(&window, &opened, "show-zeroes");
+    let accuracy = settings::action(&window, &opened, "accuracy");
+    // Each is the window's, under its key's name, its state the key's.
+    assert!(window.lookup_action("show-zeroes").is_some());
+    assert_eq!(zeroes.state(), Some(false.to_variant()));
+    assert_eq!(zeroes.parameter_type(), None);
+    assert_eq!(accuracy.state(), Some(9.to_variant()));
+    assert_eq!(
+        accuracy.parameter_type().as_deref(),
+        Some(glib::VariantTy::INT32)
+    );
+    // A boolean's activation turns it; another's sets the parameter; a
+    // change of state writes the key; a key written elsewhere is followed.
+    zeroes.activate(None);
+    assert!(opened.boolean("show-zeroes"));
+    assert_eq!(zeroes.state(), Some(true.to_variant()));
+    accuracy.activate(Some(&15.to_variant()));
+    assert_eq!(opened.int("accuracy"), 15);
+    assert_eq!(accuracy.state(), Some(15.to_variant()));
+    zeroes.change_state(&false.to_variant());
+    assert!(!opened.boolean("show-zeroes"));
+    opened
+        .set_int("accuracy", 20)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(accuracy.state(), Some(20.to_variant()));
+    // Enabled while the key can be written, as every key of a memory
+    // backend can.
+    assert!(opened.is_writable("accuracy"));
+    assert!(accuracy.is_enabled());
+    // The window gone -- destroyed and let go, so disposed -- the key
+    // changes on, and the action keeps the state it had when its window
+    // went (camerafeatures' M22.181 crash).
+    window.destroy();
+    drop(window);
+    opened
+        .set_int("accuracy", 30)
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(accuracy.state(), Some(20.to_variant()));
+    assert_eq!(opened.int("accuracy"), 30);
+    for key in ["show-zeroes", "accuracy"] {
+        opened.reset(key);
+    }
 }

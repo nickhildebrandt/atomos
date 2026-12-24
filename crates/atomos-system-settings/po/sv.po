@@ -386,6 +386,41 @@ msgstr ""
 "Skicka synpunkter på översättningen till\n"
 "<tp-sv@listor.tp-sv.se>."
 
+msgid "Print version information and exit"
+msgstr "Visa versionsnummer"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Huvudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -492,9 +527,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Om Inställningar"
 
-msgid "Display version number"
-msgstr "Visa versionsnummer"
-
 msgid "List possible panel names and exit"
 msgstr "Lista möjliga panelnamn och avsluta"
 
@@ -512,10 +544,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Allmänt"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Paneler"
 
@@ -524,28 +552,12 @@ msgid "Search"
 msgstr "Sök"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avsluta"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Gå tillbaka till föregående panel"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Avbryt sökning"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

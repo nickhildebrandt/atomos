@@ -150,6 +150,41 @@ msgstr ""
 "Bruce Cowan\n"
 "Andi Chandler"
 
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Show Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show Help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Open Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close Window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr "_Preferences"
 
@@ -312,37 +347,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Show Shortcuts"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Main Menu"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Open Preferences"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Close Window"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quit"
 
 msgctxt "shortcut window"
 msgid "Camera"

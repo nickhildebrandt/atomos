@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jor Teron <jor.teron@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard Shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Help Paklang"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Ason-amung paklang"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Window Kanghap"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kanghap"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr ""
 
@@ -754,10 +782,6 @@ msgstr ""
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr ""
 
@@ -886,18 +906,6 @@ msgstr ""
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Selections"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

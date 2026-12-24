@@ -350,6 +350,41 @@ msgstr ""
 "Leônidas Araújo <leorusvellt@hotmail.com>\n"
 "Jhonata Fernandes <fjhonata14@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Imprime informações da versão e sai"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostra atalhos do teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fecha o documento"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Imprime informações da versão e sai"
-
 msgid "Reset Zoom"
 msgstr "Redefine a ampliação"
 
@@ -693,10 +725,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Fecha o documento"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copia tudo para a área de transferência"
 
@@ -759,10 +787,6 @@ msgstr "Localiza um documento por nome"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Localiza/substitui"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -841,10 +865,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refaz o comando anterior"
 
@@ -891,18 +911,6 @@ msgstr "Seleciona a linha atual"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seleções"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostra ajuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostra atalhos do teclado"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Mostra preferências"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

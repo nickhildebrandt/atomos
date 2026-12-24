@@ -391,6 +391,41 @@ msgstr ""
 "Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
 "Antonio Marin <gnmer.6qxyg@slmail.me>"
 
+msgid "Print version information and exit"
+msgstr "Afișează numărul versiunii"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -501,9 +536,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Despre Preferințe"
 
-msgid "Display version number"
-msgstr "Afișează numărul versiunii"
-
 msgid "List possible panel names and exit"
 msgstr "Afișează nume posibile pentru panouri și apoi închide fereastra"
 
@@ -521,10 +553,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generale"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panouri"
 
@@ -533,28 +561,12 @@ msgid "Search"
 msgstr "Caută"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Închide"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Arată ajutorul"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Scurtături"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Înapoi la panoul precedent"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Anulează căutarea"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

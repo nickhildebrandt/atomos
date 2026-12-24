@@ -349,6 +349,41 @@ msgstr ""
 "  tasutlelli17 https://launchpad.net/~tafziri13\n"
 "  ButterflyOfFire"
 
+msgid "Print version information and exit"
+msgstr "Siggez lqem aneggaru syen ffeɣ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Amatu"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Sken-d Inegzumen n unasiw"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Sken-d tallalt"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Umuɣ agejdan"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Sken-d ismenyifen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Mdel isemli"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ffeɣ"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -566,9 +601,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Siggez lqem aneggaru syen ffeɣ"
-
 msgid "Reset Zoom"
 msgstr "Ales awennez n usimɣeṛ"
 
@@ -692,10 +724,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Mdel isemli"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Nɣel-ten akk ɣer tecfawt"
 
@@ -758,10 +786,6 @@ msgstr "Af-d isemliyen s yisem"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Af-d/Semselsi"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Amatu"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -840,10 +864,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr ""
 
@@ -890,18 +910,6 @@ msgstr "Fren izirig amiran"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Tifrayin"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Sken-d tallalt"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Sken-d Inegzumen n unasiw"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Sken-d ismenyifen"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

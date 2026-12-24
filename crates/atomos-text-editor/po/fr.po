@@ -349,6 +349,41 @@ msgstr ""
 "Irénée Thirion\n"
 "Lucien Ouoba <luiz01luciano04@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Afficher les informations de version et quitter"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Afficher les raccourcis clavier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Afficher l’aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Afficher les préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer un document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -566,9 +601,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Afficher les informations de version et quitter"
-
 msgid "Reset Zoom"
 msgstr "Réinitialiser le zoom"
 
@@ -692,10 +724,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Fermer un document"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Tout copier dans le presse-papiers"
 
@@ -758,10 +786,6 @@ msgstr "Chercher un document par nom"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Chercher/remplacer"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Général"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -840,10 +864,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Rétablir la dernière commande"
 
@@ -890,18 +910,6 @@ msgstr "Sélectionner la ligne actuelle"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Sélections"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Afficher l’aide"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Afficher les raccourcis clavier"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Afficher les préférences"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

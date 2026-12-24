@@ -58,8 +58,6 @@ atomos-shell-model = { workspace = true }
 # limit of open files, lowered for a moment so that the kernel refuses them.
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 # The timerfds of the clocks, watched on GLib's main loop.

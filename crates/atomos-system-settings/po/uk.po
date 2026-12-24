@@ -382,6 +382,41 @@ msgstr "Клавіатурні скорочення"
 msgid "translator-credits"
 msgstr "Юрій Чорноіван <yurchor@ukr.net>, 2020, 2024"
 
+msgid "Print version information and exit"
+msgstr "Показати номер версії"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Загальне"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавіатурні скорочення"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показати довідку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Головне меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показати налаштування"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрити вікно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрити вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Вийти"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -496,9 +531,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Про «Параметри»"
 
-msgid "Display version number"
-msgstr "Показати номер версії"
-
 msgid "List possible panel names and exit"
 msgstr "Подати можливі назви панелі й вийти"
 
@@ -516,10 +548,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Загальне"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Панелі"
 
@@ -528,28 +556,12 @@ msgid "Search"
 msgstr "Пошук"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Вийти"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Показати довідку"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Клавіатурні скорочення"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Повернутися на попередню панель"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Скасувати пошук"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

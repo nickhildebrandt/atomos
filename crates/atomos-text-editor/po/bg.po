@@ -351,6 +351,41 @@ msgstr ""
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Извеждане на версията и изход"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Показване на клавишните комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показване на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показване на настройките"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на документа"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -568,9 +603,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Извеждане на версията и изход"
-
 msgid "Reset Zoom"
 msgstr "Нормален мащаб"
 
@@ -694,10 +726,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Затваряне на документа"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Копиране на всичко в буфера за обмен"
 
@@ -760,10 +788,6 @@ msgstr "Търсене на документ по име"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Търсене и замяна"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Общи"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -842,10 +866,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Повтаряне на предишната команда"
 
@@ -892,18 +912,6 @@ msgstr "Избиране на текущия ред"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Избиране"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Показване на помощта"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Показване на клавишните комбинации"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Показване на настройките"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

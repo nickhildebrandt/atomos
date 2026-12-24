@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Юрась Шумовіч <shumovichy@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Вывесці звесткі пра версію і выйсці"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Агульныя"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Паказаць спалучэнні клавіш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Паказаць даведку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Галоўнае меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Паказаць налады"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыць акно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыць дакумент"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Выйсці"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Вывесці звесткі пра версію і выйсці"
-
 msgid "Reset Zoom"
 msgstr "Скінуць маштаб"
 
@@ -693,10 +725,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Закрыць дакумент"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Скапіяваць усё ў буфер абмену"
 
@@ -759,10 +787,6 @@ msgstr "Пошук дакумента па назве"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Пошук і замена"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Агульныя"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -841,10 +865,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Паўтарыць папярэднюю каманду"
 
@@ -891,18 +911,6 @@ msgstr "Вылучыць бягучы радок"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Вылучэнне"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Паказаць даведку"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Паказаць спалучэнні клавіш"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Паказаць налады"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

@@ -151,6 +151,41 @@ msgstr ""
 "Makoto Sakaguchi\n"
 "小山田 純"
 
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ショートカットを表示"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メインメニュー"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を開く"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr "設定(_P)"
 
@@ -309,37 +344,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "ショートカットを表示"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "メインメニュー"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "設定を開く"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "ウィンドウを閉じる"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "終了する"
 
 msgctxt "shortcut window"
 msgid "Camera"

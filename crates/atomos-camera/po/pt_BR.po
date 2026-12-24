@@ -152,6 +152,41 @@ msgstr ""
 "Juliano de Souza Camargo\n"
 "Álvaro Burns"
 
+msgid "Print version information and exit"
+msgstr "Exibe informações da versão e sai"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostra atalhos"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Abre as preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar aba"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr "_Preferências"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Mostra atalhos"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Menu principal"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Abre as preferências"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Fecha a janela"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Sai"
 
 msgctxt "shortcut window"
 msgid "Camera"

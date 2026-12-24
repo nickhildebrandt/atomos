@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jiri Grönroos"
 
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja lopeta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Näytä pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje asiakirja"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Tulosta versiotiedot ja lopeta"
-
 msgid "Reset Zoom"
 msgstr "Palauta mittakaava"
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Sulje asiakirja"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopioi kaikki leikepöydälle"
 
@@ -754,10 +782,6 @@ msgstr "Etsi asiakirja nimellä"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Etsi/korvaa"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Tee uudelleen edellinen komento"
 
@@ -886,18 +906,6 @@ msgstr "Valitse nykyinen rivi"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Valinnat"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Näytä ohje"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Näytä pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Näytä asetukset"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

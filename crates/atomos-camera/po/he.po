@@ -150,6 +150,41 @@ msgstr ""
 "יוסף אור בוצ׳קו\n"
 "מיזם תרגום GNOME לעברית https://l10n.gnome.org/teams/he/"
 
+msgid "Print version information and exit"
+msgstr "Print version information and exit"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "כללי"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "הצגת צירופי מקשים"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "הצגת עזרה"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "תפריט ראשי"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "פתיחת העדפות"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "סגירת חלון"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "סגירת לשונית"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "יציאה"
+
 msgid "_Preferences"
 msgstr "_העדפות"
 
@@ -320,37 +355,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "כללי"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "הצגת צירופי מקשים"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "תפריט ראשי"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "פתיחת העדפות"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "סגירת חלון"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "יציאה"
 
 msgctxt "shortcut window"
 msgid "Camera"

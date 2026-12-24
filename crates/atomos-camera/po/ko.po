@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "조성호, 2023-2025."
 
+msgid "Print version information and exit"
+msgstr "버전 정보를 출력하고 나갑니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "바로 가기 키 표시"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 열기"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
 msgid "_Preferences"
 msgstr "기본 설정(_P)"
 
@@ -306,37 +341,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "일반"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "바로 가기 키 표시"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "주 메뉴"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "기본 설정 열기"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "창 닫기"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "끝내기"
 
 msgctxt "shortcut window"
 msgid "Camera"

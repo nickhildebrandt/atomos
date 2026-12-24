@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "pawan chitrakar <chautari@gmail.com>,Jyotsna Shrestha <jyoshrestha@hotmail.com>,Ganesh Ghimire <gghimire@gmail.com>,Shiva  Pokharel <pokharelshiva@hotmail.com>,Jaydeep Bhusal <zaydeep@hotmail.com>,Mahesh Subedi <submanesh@hotmail.com>,Shyam Krishna Bal <shyamkrishna_bal@yahoo.com>.#"
 
+msgid "Print version information and exit"
+msgstr "मुद्रण संस्करण विवरण अनि बाहिरनुहोस्"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "मद्दत देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "प्राथमिकता देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "कागजात बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "अन्त्य गर्नुहोस्"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -562,9 +597,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "मुद्रण संस्करण विवरण अनि बाहिरनुहोस्"
-
 msgid "Reset Zoom"
 msgstr ""
 
@@ -688,10 +720,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "कागजात बन्द गर्नुहोस्"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "क्लिपबोर्डमा सबै प्रतिलिपि गर्नुहोस्"
 
@@ -754,10 +782,6 @@ msgstr "नामद्वारा कागजात खोजनुहोस�
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "फेला पार्नुहोस् र प्रतिस्थापन गर्नुहोस्"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "सामान्य"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -836,10 +860,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "अघिल्लो आदेश फेरी गर्नुहोस्"
 
@@ -886,18 +906,6 @@ msgstr "हालको पंक्ति चयन गर्नुहोस्
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "चयनहरू"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "मद्दत देखाउनुहोस्"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "कुञ्जीपाटी सर्टकट देखाउनुहोस्"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "प्राथमिकता देखाउनुहोस्"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

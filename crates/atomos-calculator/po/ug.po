@@ -1972,6 +1972,41 @@ msgstr ""
 "غەيرەت ت.كەنجى\n"
 "ئابدۇقادىر ئابلىز"
 
+msgid "Print version information and exit"
+msgstr "نەشرىنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "تىزىملىك ئاچ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "پىروگراممىدىن چېكىن"
+
 msgid "_Preferences"
 msgstr "مايىللىق(_P)"
 
@@ -2117,9 +2152,6 @@ msgstr "بېرىلگەن تەڭلىمىنى يېشىش"
 msgid "Start with given equation"
 msgstr "بېرىلگەن تەڭلىمە بىلەن باشلاش"
 
-msgid "Show release version"
-msgstr "نەشرىنى كۆرسەت"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "بۇلۇڭ بىرلىكى: %s"
@@ -2196,19 +2228,11 @@ msgid "Defined Variables"
 msgstr "ئېنىقلانغان ئۆزگەرگۈچى"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "ئادەتتىكى"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "يېڭى كۆزنەك ئاچ"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2222,26 +2246,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "پىروگراممىدىن چېكىن"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "تىزىملىك ئاچ"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "مايىللىقنى كۆرسەت"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسى"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

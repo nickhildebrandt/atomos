@@ -54,8 +54,6 @@ atomos-syscall-process = { workspace = true }
 # The model: the settings a document discovers, the session, drafts and
 # recent documents, without a screen.
 atomos-text-editor-model = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

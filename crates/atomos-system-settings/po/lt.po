@@ -383,6 +383,41 @@ msgstr "Klaviatūros trumpiniai"
 msgid "translator-credits"
 msgstr "Aurimas Černius <aurimas.cernius@mailo.com>"
 
+msgid "Print version information and exit"
+msgstr "Rodyti versijos numerį"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -493,9 +528,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Apie Nustatymus"
 
-msgid "Display version number"
-msgstr "Rodyti versijos numerį"
-
 msgid "List possible panel names and exit"
 msgstr "Išvardinti galimus skydelių pavadinimus ir išeiti"
 
@@ -513,10 +545,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Esmė"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Skydeliai"
 
@@ -525,28 +553,12 @@ msgid "Search"
 msgstr "Paieška"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Išeiti"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Klaviatūros trumpiniai"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Grįžti į ankstesnį skydelį"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Atsisakyti paieškos"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

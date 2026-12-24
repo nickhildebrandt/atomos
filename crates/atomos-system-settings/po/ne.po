@@ -383,6 +383,41 @@ msgstr "कुञ्जीपाटी सर्टकट"
 msgid "translator-credits"
 msgstr "Narayan Kumar Magar<narayan@mpp.org.np>"
 
+msgid "Print version information and exit"
+msgstr "संस्करण प्रदर्शन गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "साधारण"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कुञ्जीपाटी सर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "मद्दत देखाउनुहोस्"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनु"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ट्याब बन्द गर्नुहोस्"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "अन्त्य गर्नुहोस्"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -489,9 +524,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "सेटिङको बारेमा"
 
-msgid "Display version number"
-msgstr "संस्करण प्रदर्शन गर्नुहोस्"
-
 msgid "List possible panel names and exit"
 msgstr "सम्भावित प्यानल नामहरू सूचीबद्ध गर्नुहोस् र निस्कनुहोस्"
 
@@ -509,10 +541,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr ""
 
@@ -521,27 +549,11 @@ msgid "Search"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

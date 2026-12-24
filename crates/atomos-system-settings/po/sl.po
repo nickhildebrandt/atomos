@@ -384,6 +384,41 @@ msgstr ""
 "Martin Srebotnjak <miles@filmsi.net>\n"
 "Matej Urbančič <mateju@src.gnome.org>"
 
+msgid "Print version information and exit"
+msgstr "Pokaži različico"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Splošno"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tipkovne bližnjice‫"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Pokaže pomoč"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Glavni meni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Pokaže lastnosti"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zapri okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zapre zavihek"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Konča program"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -498,9 +533,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_O programu"
 
-msgid "Display version number"
-msgstr "Pokaži različico"
-
 msgid "List possible panel names and exit"
 msgstr "Izpiši možna imena pultov in končaj"
 
@@ -518,10 +550,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Splošno"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Pulti"
 
@@ -530,28 +558,12 @@ msgid "Search"
 msgstr "Začne iskanje"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Konča program"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Pokaže pomoč"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Tipkovne bližnjice‫"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Pokaže predhodni pult"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Prekliče iskanje"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

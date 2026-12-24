@@ -384,6 +384,41 @@ msgstr ""
 "Seong-ho Cho <darkcircle.0426@gmail.com>\n"
 "Changwoo Ryu <cwryu@debian.org>"
 
+msgid "Print version information and exit"
+msgstr "버전 번호를 표시합니다"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "일반"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "키보드 바로 가기"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "도움말 표시"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "주 메뉴"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "기본 설정 표시"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "창 닫기"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "탭 닫기"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "끝내기"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -486,9 +521,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "설정 정보(_A)"
 
-msgid "Display version number"
-msgstr "버전 번호를 표시합니다"
-
 msgid "List possible panel names and exit"
 msgstr "패널 이름 목록을 표시하고 끝냅니다"
 
@@ -506,10 +538,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "일반"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "패널"
 
@@ -518,28 +546,12 @@ msgid "Search"
 msgstr "검색"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "끝내기"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "도움말 표시"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "키보드 바로 가기"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "이전 창으로 돌아가기"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "검색 취소"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

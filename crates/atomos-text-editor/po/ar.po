@@ -347,6 +347,41 @@ msgstr ""
 "علي الجشي <ahj696@hotmail.com>\n"
 "أحمد النجماوي <iramosu@protonmail.com>"
 
+msgid "Print version information and exit"
+msgstr "اطبع معلومات الإصدار واخرج"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "عام"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "أظهر اختصارات لوحة المفاتيح"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "أظهر المساعدة"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "القائمة الرئيسية"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "أظهر التفضيلات"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "أغلٍق النافذة"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "أغلق مستندًا"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "اخرج"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -584,9 +619,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "اطبع معلومات الإصدار واخرج"
-
 msgid "Reset Zoom"
 msgstr "صفِّر التحجيم"
 
@@ -710,10 +742,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "أغلق مستندًا"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "انسخ الكل للحافظة"
 
@@ -776,10 +804,6 @@ msgstr "جِد مستندًا باسمه"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "ابحث\\استبدل"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "عام"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -858,10 +882,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "أعِد الأمر السابق"
 
@@ -908,18 +928,6 @@ msgstr "حدِّد السطر الحالي"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "التحديدات"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "أظهر المساعدة"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "أظهر اختصارات لوحة المفاتيح"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "أظهر التفضيلات"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

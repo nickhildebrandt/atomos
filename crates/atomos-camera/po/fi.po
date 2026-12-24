@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Jiri Grönroos"
 
+msgid "Print version information and exit"
+msgstr "Tulosta versiotiedot ja poistu"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Näytä pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Avaa asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr "_Asetukset"
 
@@ -310,37 +345,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Näytä pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Päävalikko"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Avaa asetukset"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Sulje ikkuna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgctxt "shortcut window"
 msgid "Camera"

@@ -112,6 +112,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aurimas Černius"
 
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr "_Nuostatos"
 
@@ -309,9 +344,6 @@ msgstr "Šriftas nenustatytas"
 msgid "%s%%"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
 msgid "Set the working directory"
 msgstr "Nustatyti darbinį katalogą"
 
@@ -348,18 +380,6 @@ msgid "New Window"
 msgstr "Naujas langas"
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Terminal"
 msgstr "Terminalas"
 
@@ -394,10 +414,6 @@ msgstr "Kortelės"
 msgctxt "shortcut window"
 msgid "New Tab"
 msgstr "Nauja kortelė"
-
-msgctxt "shortcut window"
-msgid "Close Tab"
-msgstr "Užverti kortelę"
 
 msgctxt "shortcut window"
 msgid "Show All Tabs"

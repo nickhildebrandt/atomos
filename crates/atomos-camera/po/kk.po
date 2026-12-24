@@ -147,6 +147,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+msgid "Print version information and exit"
+msgstr "Нұсқа ақпаратын шығару және шығу"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтарын көрсету"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды ашу"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr "Ба_птаулар"
 
@@ -309,37 +344,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Жалпы"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Пернетақта жарлықтарын көрсету"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Басты мәзір"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Баптауларды ашу"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Терезені жабу"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Шығу"
 
 msgctxt "shortcut window"
 msgid "Camera"

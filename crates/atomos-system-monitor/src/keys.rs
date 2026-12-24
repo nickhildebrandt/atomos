@@ -5,8 +5,10 @@
 //! dialog shows it under (upstream's accelerators in `src/application.cpp`
 //! and its `data/shortcuts-dialog.ui`). The kit sets the application's
 //! accelerators from it and builds the shortcuts dialog from it, so that
-//! neither can name a key the other does not (the rulebook, R7.3). One
-//! key is the process list's own, not the application's: Resume's Ctrl+C,
+//! neither can name a key the other does not (the rulebook, R7.3), after
+//! the kit's common rows -- the shortcuts, the manual, the main menu, the
+//! preferences, closing and quitting -- which it does not restate
+//! (`shortcuts::common`). One key is the process list's own, not the application's: Resume's Ctrl+C,
 //! which the search's copy keeps.
 //!
 //! Upstream's key of what the port does not have yet -- Set Affinity's
@@ -17,125 +19,89 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 
 use crate::messages;
 
-/// Every key of the System Monitor, in the order of the shortcuts dialog.
-pub static TABLE: [Shortcut; 19] = [
-    Shortcut {
-        action: Some("win.search"),
-        keys: &["<Control>f"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_SEARCH,
-    },
-    Shortcut {
-        action: Some("win.refresh"),
-        keys: &["<Control>r"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_REFRESH,
-    },
-    Shortcut {
-        action: Some("win.show-dependencies"),
-        keys: &["<Control>d"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_DEPENDENCIES,
-    },
-    Shortcut {
-        action: Some("win.process-properties"),
-        keys: &["<Alt>Return"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_PROPERTIES,
-    },
-    Shortcut {
-        action: Some("win.memory-maps"),
-        keys: &["<Control>m"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_MEMORY_MAPS,
-    },
-    Shortcut {
-        action: Some("win.open-files"),
-        keys: &["<Control>o"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_OPEN_FILES,
-    },
-    Shortcut {
-        action: Some("win.send-signal::pause"),
-        keys: &["<Control>s"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_STOP,
-    },
+/// The System Monitor's own keys, in the order of the shortcuts dialog,
+/// after the kit's common rows.
+pub static TABLE: [Shortcut; 13] = [
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_SEARCH,
+        "win.search",
+        &["<Control>f"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_REFRESH,
+        "win.refresh",
+        &["<Control>r"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_DEPENDENCIES,
+        "win.show-dependencies",
+        &["<Control>d"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_PROPERTIES,
+        "win.process-properties",
+        &["<Alt>Return"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_MEMORY_MAPS,
+        "win.memory-maps",
+        &["<Control>m"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_OPEN_FILES,
+        "win.open-files",
+        &["<Control>o"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_STOP,
+        "win.send-signal::pause",
+        &["<Control>s"],
+    ),
     // Upstream's key for Resume, which is copy everywhere text is
     // selected: it is no application accelerator -- GTK runs those in the
     // window's capture phase, before the focused entry's own Ctrl+C -- but
     // a shortcut of the process list's own (`data/ui/processes_page.ui`),
     // reached only while the list has the focus.
-    Shortcut {
-        action: None,
-        keys: &["<Control>c"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_CONTINUE,
-    },
-    Shortcut {
-        action: Some("win.send-signal::end"),
-        keys: &["<Control>t"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_TERMINATE,
-    },
-    Shortcut {
-        action: Some("win.send-signal::force-stop"),
-        keys: &["<Control>k"],
-        section: messages::SECTION_PROCESSES,
-        title: messages::SHORTCUT_KILL,
-    },
-    Shortcut {
-        action: Some("win.show-page::resources"),
-        keys: &["<Alt>1"],
-        section: messages::SECTION_VIEWS,
-        title: messages::SHORTCUT_RESOURCES,
-    },
-    Shortcut {
-        action: Some("win.show-page::processes"),
-        keys: &["<Alt>2"],
-        section: messages::SECTION_VIEWS,
-        title: messages::SHORTCUT_PROCESSES,
-    },
-    Shortcut {
-        action: Some("win.show-page::disks"),
-        keys: &["<Alt>3"],
-        section: messages::SECTION_VIEWS,
-        title: messages::SHORTCUT_FILE_SYSTEMS,
-    },
-    Shortcut {
-        action: None,
-        keys: &["F10"],
-        section: messages::SECTION_APP,
-        title: messages::SHORTCUT_MENU,
-    },
-    Shortcut {
-        action: Some("app.preferences"),
-        keys: &["<Control>comma"],
-        section: messages::SECTION_APP,
-        title: messages::SHORTCUT_PREFERENCES,
-    },
-    Shortcut {
-        action: Some("app.shortcuts"),
-        keys: &["<Control>question"],
-        section: messages::SECTION_APP,
-        title: messages::SHORTCUT_SHORTCUTS,
-    },
-    Shortcut {
-        action: Some("app.help"),
-        keys: &["F1"],
-        section: messages::SECTION_APP,
-        title: messages::SHORTCUT_HELP,
-    },
-    Shortcut {
-        action: Some("window.close"),
-        keys: &["<Control>w"],
-        section: messages::SECTION_APP,
-        title: messages::SHORTCUT_CLOSE_WINDOW,
-    },
-    Shortcut {
-        action: Some("app.quit"),
-        keys: &["<Control>q"],
-        section: messages::SECTION_APP,
-        title: messages::SHORTCUT_QUIT,
-    },
+    Shortcut::focused(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_CONTINUE,
+        &["<Control>c"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_TERMINATE,
+        "win.send-signal::end",
+        &["<Control>t"],
+    ),
+    Shortcut::action(
+        messages::SECTION_PROCESSES,
+        messages::SHORTCUT_KILL,
+        "win.send-signal::force-stop",
+        &["<Control>k"],
+    ),
+    Shortcut::action(
+        messages::SECTION_VIEWS,
+        messages::SHORTCUT_RESOURCES,
+        "win.show-page::resources",
+        &["<Alt>1"],
+    ),
+    Shortcut::action(
+        messages::SECTION_VIEWS,
+        messages::SHORTCUT_PROCESSES,
+        "win.show-page::processes",
+        &["<Alt>2"],
+    ),
+    Shortcut::action(
+        messages::SECTION_VIEWS,
+        messages::SHORTCUT_FILE_SYSTEMS,
+        "win.show-page::disks",
+        &["<Alt>3"],
+    ),
 ];

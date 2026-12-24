@@ -348,6 +348,41 @@ msgstr ""
 "Francesc Busquets <francesc@gmail.com>, 2025\n"
 "Victor Dargallo <victordargallo@disroot.org>"
 
+msgid "Print version information and exit"
+msgstr "Imprimeix la informació de la versió i surt"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Mostra les dreceres de teclat"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menú principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra les preferències"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tanca la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tanca el document"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Surt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -565,9 +600,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Imprimeix la informació de la versió i surt"
-
 msgid "Reset Zoom"
 msgstr "Reinicialitza el zoom"
 
@@ -691,10 +723,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Tanca el document"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Copia-ho tot al porta-retalls"
 
@@ -757,10 +785,6 @@ msgstr "Cerca el document pel nom"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Cerca i reemplaça"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -839,10 +863,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Refés l'ordre anterior"
 
@@ -889,18 +909,6 @@ msgstr "Selecciona la línia actual"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Seleccions"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Mostra l'ajuda"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Mostra les dreceres de teclat"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Mostra les preferències"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

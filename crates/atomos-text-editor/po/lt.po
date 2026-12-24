@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Aurimas Černius <aurimas.cernius@mailo.com>"
 
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Rodyti klaviatūros trumpinius"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Pagrindinis meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti dokumentą"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -567,9 +602,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Atspausdinti versijos informaciją ir išeiti"
-
 msgid "Reset Zoom"
 msgstr "Atstatyti mastelį"
 
@@ -693,10 +725,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Užverti dokumentą"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopijuoti viską į iškarpinę"
 
@@ -759,10 +787,6 @@ msgstr "Rasti dokumentą pagal pavadinimą"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Rasti ir pakeisti"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Esmė"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -841,10 +865,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Pakartoti ankstesnę komandą"
 
@@ -891,18 +911,6 @@ msgstr "Žymėti dabartinę eilutę"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Žymėjimai"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Rodyti žinyną"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Rodyti klaviatūros trumpinius"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Rodyti nuostatas"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

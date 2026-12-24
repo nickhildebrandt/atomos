@@ -48,8 +48,6 @@ atomos-peer = { workspace = true }
 # after it was checked (R22.35); and the tests' pseudo-terminals, opened as
 # the service opens them.
 atomos-syscall = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 glib = { workspace = true }
 gtk = { workspace = true }

@@ -399,6 +399,41 @@ msgstr ""
 "Ignacio Casal Quinteiro, 2005, 2006, 2007, 2008.\n"
 "Manuel A. Fernández Montecelo, 2001 2002."
 
+msgid "Print version information and exit"
+msgstr "Mostrar información da versión e saír"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Xeral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atallos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Axuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abrir menú"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferencias"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pechar xanela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Pechar lapela"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sair"
+
 msgid "_Preferences"
 msgstr "_Preferencias"
 
@@ -504,9 +539,6 @@ msgstr "Ver os procesos actuais e monitorizar o estado do sistema"
 
 msgid "_About System Monitor"
 msgstr "_Sobre Monitor do sistema"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Mostrar a lapela «Procesos»"
@@ -691,34 +723,6 @@ msgstr "Trocar a Procesos"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Trocar a Sistemas de ficheiros"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicación"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Abrir menú"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferencias"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Atallos de teclado"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Axuda"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Pechar xanela"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sair"
 
 msgid "Today %l∶%M %p"
 msgstr "Hoxe ás %l:%M %p"

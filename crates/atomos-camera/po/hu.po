@@ -150,6 +150,41 @@ msgstr ""
 "Meskó Balázs <mesko dot balazs at fsf dot hu>, 2023.\n"
 "Úr Balázs <ur dot balazs at fsf dot hu>, 2023, 2024, 2025."
 
+msgid "Print version information and exit"
+msgstr "Verzióinformációk kiírása és kilépés"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Általános"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Gyorsbillentyűk megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Súgó megjelenítése"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Főmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Beállítások megnyitása"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Ablak bezárása"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lap bezárása"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Kilépés"
+
 msgid "_Preferences"
 msgstr "_Beállítások"
 
@@ -312,37 +347,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Általános"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Gyorsbillentyűk megjelenítése"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Főmenü"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Beállítások megnyitása"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Ablak bezárása"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Kilépés"
 
 msgctxt "shortcut window"
 msgid "Camera"
