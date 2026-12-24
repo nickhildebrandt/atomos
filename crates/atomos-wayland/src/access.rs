@@ -4,8 +4,8 @@
 //!
 //! A Wayland global is either public -- surfaces, buffers, windows, the
 //! seat, every client needs them -- or privileged: a global that lets its
-//! client draw above every window, lock the session, or speak for other
-//! programs. The public socket advertises no privileged global (rules
+//! client lock the session, learn of other programs' windows, or speak for
+//! other programs. The public socket advertises no privileged global (rules
 //! R22.34, desktop-quality SE-16), and each privileged global is seen only
 //! by the roles this module's one table, [`ROLES`], gives it to (SE-17):
 //! the lock client gets the session lock and nothing else, the launcher
@@ -52,9 +52,6 @@ use crate::locking::locked;
 /// A privileged global: one a public client never sees.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum Privilege {
-    /// `zwlr_layer_shell_v1`: surfaces placed on the output's layers,
-    /// above or below every window, with exclusive zones.
-    LayerShell,
     /// `ext_session_lock_manager_v1`: locking the session.
     SessionLock,
     /// `wp_security_context_manager_v1`: making sockets whose clients are
@@ -75,13 +72,10 @@ pub enum Privilege {
 /// Each role and the privileges it has: the one table every privileged
 /// global is answered from. A role not named has none.
 pub const ROLES: &[(ShellRole, &[Privilege])] = &[
-    (ShellRole::Panel, &[Privilege::LayerShell, Privilege::Shell]),
-    (
-        ShellRole::Overview,
-        &[Privilege::LayerShell, Privilege::Shell],
-    ),
+    (ShellRole::Panel, &[Privilege::Shell]),
+    (ShellRole::Overview, &[Privilege::Shell]),
     (ShellRole::Switcher, &[Privilege::Shell]),
-    (ShellRole::Notifications, &[Privilege::LayerShell]),
+    (ShellRole::Notifications, &[]),
     (ShellRole::Lock, &[Privilege::SessionLock]),
     (ShellRole::Greeter, &[]),
     (ShellRole::Launcher, &[Privilege::SecurityContext]),

@@ -43,10 +43,12 @@
 //! by a click outside its client (`popup`). A window is resized from its
 //! edges when its client asks (`pointer`).
 //!
-//! The shell's privileged roles place layer surfaces on the output's four
-//! layers around the windows, their exclusive zones taken from the work
-//! area (`layers`); while the session is locked, nothing but its lock
-//! screen shows or takes input (`lock`). A token lets one client hand the
+//! The shell's own parts are stacked above the applications' windows by
+//! their role -- the overview's component, the top bar, a notification's
+//! banner, the switcher, in that order, the top bar beneath a window shown
+//! full screen -- and the top bar's height is taken from the work area
+//! (`window`); while the session is locked, nothing but its lock screen
+//! shows or takes input (`lock`). A token lets one client hand the
 //! focus to another (`activation`), and a sandbox's clients connect through
 //! a socket of their own (`sandbox`). Copy and paste is granted for a
 //! client's own input, and a drag follows the pointer to the surface under
@@ -58,7 +60,6 @@ mod expose;
 mod focus;
 pub mod handover;
 mod input_method;
-mod layers;
 mod lock;
 mod occlusion;
 mod outputs;
@@ -92,7 +93,6 @@ use atomos_wayland::data_device::DataDeviceState;
 use atomos_wayland::fractional_scale::{self, FractionalScaleState};
 use atomos_wayland::geometry::{Buffer, Logical, Point, Rectangle, Size};
 use atomos_wayland::input_method::InputMethodState;
-use atomos_wayland::layer_shell::{Layer, LayerShellState};
 use atomos_wayland::linux_dmabuf::{self, Dmabuf, DmabufHandler, DmabufState, FormatTable};
 use atomos_wayland::output::{Output, Scale};
 use atomos_wayland::presentation::PresentationState;
@@ -111,10 +111,10 @@ use atomos_wayland::xdg::{
 };
 use atomos_wayland::{
     delegate_activation, delegate_compositor, delegate_data_device, delegate_fractional_scale,
-    delegate_input_method, delegate_layer_shell, delegate_linux_dmabuf, delegate_output,
-    delegate_presentation, delegate_primary_selection, delegate_seat, delegate_security_context,
-    delegate_session_lock, delegate_shm, delegate_text_input, delegate_viewporter,
-    delegate_virtual_keyboard, delegate_xdg_shell,
+    delegate_input_method, delegate_linux_dmabuf, delegate_output, delegate_presentation,
+    delegate_primary_selection, delegate_seat, delegate_security_context, delegate_session_lock,
+    delegate_shm, delegate_text_input, delegate_viewporter, delegate_virtual_keyboard,
+    delegate_xdg_shell,
 };
 use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::presentation_time::server::wp_presentation_feedback::WpPresentationFeedback;
@@ -329,8 +329,6 @@ struct Press {
 #[derive(Debug)]
 pub struct Desktop {
     xdg: XdgShellState,
-    layer_shell: LayerShellState,
-    layers: layers::Layers,
     session_lock: SessionLockState,
     lock: lock::Lock,
     activation: ActivationState,
@@ -576,9 +574,6 @@ impl Desktop {
             serving: None,
             input_method_keys: Vec::new(),
             modifiers: Modifiers::default(),
-            layer_shell: LayerShellState::new::<Self>(display, Arc::clone(&serials)),
-            // The shell's parts are on the primary output.
-            layers: layers::Layers::over(primary),
             session_lock: SessionLockState::new::<Self>(display, Arc::clone(&serials)),
             lock: lock::Lock::default(),
             activation: ActivationState::new::<Self>(display),
@@ -1100,31 +1095,17 @@ impl Desktop {
     }
 
     /// Everything a frame shows, bottom to top: while the session is
-    /// locked, its lock screen alone; else the layer surfaces of the
-    /// background and bottom layers, the windows ([`Self::placed_windows`]),
-    /// and those of the top and overlay layers -- the top layer beneath a
-    /// window shown full screen, as wlr-layer-shell stacks one above it.
+    /// locked, its lock screen alone; else the windows and the shell's parts
+    /// above them ([`Self::placed_windows`]).
     pub(crate) fn placed(&self) -> Vec<Placed> {
         if self.lock.is_engaged() {
             return self.placed_lock();
         }
-        let mut placed = self.placed_layer(Layer::Background);
-        placed.extend(self.placed_layer(Layer::Bottom));
-        let covered = self.fullscreen_shown();
-        if covered {
-            placed.extend(self.placed_layer(Layer::Top));
-        }
-        placed.extend(self.placed_windows());
-        if !covered {
-            placed.extend(self.placed_layer(Layer::Top));
-        }
-        placed.extend(self.placed_layer(Layer::Overlay));
-        placed
+        self.placed_windows()
     }
 
     /// Whether the window with the focus is shown full screen, over the
-    /// desktop and not in the overview: the top bar and the top layer are
-    /// beneath it.
+    /// desktop and not in the overview: the top bar is beneath it.
     fn fullscreen_shown(&self) -> bool {
         self.overview_progress() == 0.0
             && self
@@ -1211,9 +1192,8 @@ impl Desktop {
         self.place_popups_of(root, opacity, placed);
     }
 
-    /// The popups shown over the window or layer surface `root`, oldest
-    /// first, each with its configured geometry, at `root`'s `opacity`,
-    /// added to `placed`.
+    /// The popups shown over the window `root`, oldest first, each with its
+    /// configured geometry, at `root`'s `opacity`, added to `placed`.
     fn place_popups_of(&self, root: &WlSurface, opacity: f64, placed: &mut Vec<Placed>) {
         placed.extend(self.popups.iter().filter_map(|popup| {
             let at = popup.location?;
@@ -1980,7 +1960,6 @@ impl CompositorHandler for Desktop {
         }
         match role(surface) {
             Some(Role::XdgPopup) => self.popup_committed(surface),
-            Some(Role::LayerSurface) => self.layer_committed(surface),
             Some(Role::LockSurface) => self.lock_committed(surface),
             Some(Role::Cursor) => {
                 let delta = with_state(surface, |state| state.buffer_delta.take()).flatten();
@@ -2252,7 +2231,6 @@ delegate_seat!(Desktop);
 delegate_text_input!(Desktop);
 delegate_input_method!(Desktop);
 delegate_virtual_keyboard!(Desktop);
-delegate_layer_shell!(Desktop);
 delegate_session_lock!(Desktop);
 delegate_activation!(Desktop);
 delegate_security_context!(Desktop);

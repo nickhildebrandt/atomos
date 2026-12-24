@@ -127,7 +127,6 @@ impl Desktop {
             self.pressed = None;
         }
         self.raise(index);
-        self.layer_focus_ended();
         self.recent.retain(|id| id != window);
         self.recent.insert(0, window.clone());
         if self.active.as_ref() != Some(window) {
@@ -285,9 +284,8 @@ impl Desktop {
 
     /// Moves the keyboard's focus to where it belongs now: nowhere while
     /// the compositor holds it, else the lock screen while the session is
-    /// locked, else the topmost popup holding a grab, else a layer surface
-    /// that takes the keyboard, else the overview's component while the
-    /// overview shows, else the active window.
+    /// locked, else the topmost popup holding a grab, else the overview's
+    /// component while the overview shows, else the active window.
     pub(super) fn focus_keyboard(&mut self) {
         let target = if self.holding || self.away {
             None
@@ -299,7 +297,6 @@ impl Desktop {
                 .rev()
                 .find(|popup| popup.grab.is_some() && popup.location.is_some())
                 .map(|popup| popup.popup.wl_surface().clone())
-                .or_else(|| self.layer_keyboard())
                 .or_else(|| {
                     if self.management.overview.shown {
                         return self.overview_surface();

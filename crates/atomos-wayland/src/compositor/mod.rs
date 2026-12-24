@@ -100,9 +100,6 @@ pub enum Role {
     /// the cursor of the field it writes into
     /// (`zwp_input_method_v2.get_input_popup_surface`).
     InputPopup,
-    /// A surface on one of the output's layers, above or below the windows
-    /// (`zwlr_layer_surface_v1`).
-    LayerSurface,
     /// The lock screen on one output (`ext_session_lock_surface_v1`).
     LockSurface,
     /// The image a drag shows under the pointer, a surface of the client
@@ -510,8 +507,6 @@ pub(crate) struct Inner {
     pub(crate) current_stack: Vec<Layer>,
     /// The xdg-shell role's state, where the surface has one.
     pub(crate) xdg: Option<Arc<RoleState>>,
-    /// The layer-shell role's state, where the surface has one.
-    pub(crate) layer: Option<Arc<crate::layer_shell::LayerRole>>,
     /// The session lock's role state, where the surface has one.
     pub(crate) lock: Option<Arc<crate::session_lock::LockRole>>,
     /// The surface's `wp_viewport`, while one lives.
@@ -542,7 +537,6 @@ impl Default for Inner {
             pending_stack: vec![Layer::Itself],
             current_stack: vec![Layer::Itself],
             xdg: None,
-            layer: None,
             lock: None,
             viewport: None,
             attached_size: None,
@@ -739,7 +733,6 @@ fn surface_tree_of(root: &WlSurface, place: Point<Logical>) -> Vec<(WlSurface, P
 /// client was told why.
 pub(crate) fn pre_commit(surface: &WlSurface) -> bool {
     crate::xdg::pre_commit(surface)
-        && crate::layer_shell::pre_commit(surface)
         && crate::session_lock::pre_commit(surface)
         && crate::viewporter::pre_commit(surface)
 }

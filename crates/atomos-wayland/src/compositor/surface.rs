@@ -219,9 +219,8 @@ where
                     );
                     return;
                 }
-                // A commit a role's protocol refuses -- xdg-shell's,
-                // layer-shell's, the lock's, a viewport's -- ends the client
-                // with its error.
+                // A commit a role's protocol refuses -- xdg-shell's, the
+                // lock's, a viewport's -- ends the client with its error.
                 if crate::compositor::pre_commit(surface) {
                     commit(surface, |applied| state.commit(applied));
                 }

@@ -14,7 +14,6 @@ use atomos_wayland::data_device::{DataDeviceHandler, DataDeviceState};
 use atomos_wayland::fractional_scale::FractionalScaleState;
 use atomos_wayland::geometry::{Buffer, Point, Size, Transform};
 use atomos_wayland::input_method::{InputMethodHandler, InputMethodState};
-use atomos_wayland::layer_shell::{LayerShellHandler, LayerShellState, LayerSurface};
 use atomos_wayland::linux_dmabuf::{Dmabuf, DmabufHandler, DmabufState, Format, FormatTable};
 use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::PresentationState;
@@ -201,14 +200,6 @@ pub(crate) struct Server {
     pub(crate) cursors: Vec<CursorImage>,
     /// Each grab a popup asked for, with its serial, in order: granted.
     pub(crate) grabs: Vec<(PopupSurface, Serial)>,
-    /// layer-shell's global and its surfaces.
-    pub(crate) layer_shell: LayerShellState,
-    /// Each layer surface made.
-    pub(crate) layer_surfaces: Vec<LayerSurface>,
-    /// Each layer surface whose role object was destroyed.
-    pub(crate) layer_surfaces_destroyed: Vec<LayerSurface>,
-    /// Each popup given a layer surface as its parent, with that parent.
-    pub(crate) layer_popups: Vec<(LayerSurface, PopupSurface)>,
     /// xdg-activation's global and the tokens held.
     pub(crate) activation: ActivationState,
     /// The compositor's monotonic clock, in microseconds, as a test sets it.
@@ -256,7 +247,6 @@ impl Served for Server {
         let serials = Arc::new(SerialCounter::new());
         let output = screen();
         let _ = output.create_global::<Self>(handle);
-        let layer_shell = LayerShellState::new::<Self>(handle, serials.clone());
         let serials_for_lock = serials.clone();
         // Protocols the compositor is told nothing by: their globals alone.
         let _ = PresentationState::new::<Self>(handle);
@@ -305,10 +295,6 @@ impl Served for Server {
             drags_refused: 0,
             cursors: Vec::new(),
             grabs: Vec::new(),
-            layer_shell,
-            layer_surfaces: Vec::new(),
-            layer_surfaces_destroyed: Vec::new(),
-            layer_popups: Vec::new(),
             activation: ActivationState::new::<Self>(handle),
             now_us: 1_000_000,
             grant_tokens: true,
@@ -470,7 +456,6 @@ pub(crate) struct Quiet {
     pub(crate) primary_selection: PrimarySelectionState,
     pub(crate) seat: SeatState,
     pub(crate) committed: usize,
-    pub(crate) layer_shell: LayerShellState,
     pub(crate) session_lock: SessionLockState,
 }
 
@@ -486,7 +471,6 @@ impl Served for Quiet {
             primary_selection: PrimarySelectionState::new::<Self>(handle),
             seat: seat::<Self>(handle, serials.clone()),
             committed: 0,
-            layer_shell: LayerShellState::new::<Self>(handle, serials.clone()),
             session_lock: SessionLockState::new::<Self>(handle, serials),
         }
     }
@@ -576,8 +560,6 @@ impl VirtualKeyboardHandler for Server {
 
     fn virtual_keyboard_destroyed(&mut self, _held: Vec<u32>) {}
 }
-atomos_wayland::delegate_layer_shell!(Server);
-atomos_wayland::delegate_layer_shell!(Quiet);
 atomos_wayland::delegate_shell!(Server);
 
 // The shell's global is only shown and bound here: nothing is asked of it.
@@ -609,31 +591,6 @@ impl ShellHandler for Server {
     fn click_switcher_window(&mut self, _window: u32) {}
 }
 
-impl LayerShellHandler for Server {
-    fn layer_shell_state(&mut self) -> &mut LayerShellState {
-        &mut self.layer_shell
-    }
-
-    fn new_layer_surface(&mut self, surface: LayerSurface) {
-        self.layer_surfaces.push(surface);
-    }
-
-    fn layer_surface_destroyed(&mut self, surface: LayerSurface) {
-        self.layer_surfaces_destroyed.push(surface);
-    }
-
-    fn layer_popup(&mut self, parent: LayerSurface, popup: PopupSurface) {
-        self.layer_popups.push((parent, popup));
-    }
-}
-
-impl LayerShellHandler for Quiet {
-    fn layer_shell_state(&mut self) -> &mut LayerShellState {
-        &mut self.layer_shell
-    }
-
-    fn new_layer_surface(&mut self, _surface: LayerSurface) {}
-}
 atomos_wayland::delegate_activation!(Server);
 
 impl ActivationHandler for Server {

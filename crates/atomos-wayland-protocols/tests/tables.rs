@@ -70,10 +70,6 @@ const COMPILED: &[(&str, &[&Interface])] = &[
         &protocols::security_context::interfaces::INTERFACES,
     ),
     (
-        "wlr_layer_shell",
-        &protocols::wlr_layer_shell::interfaces::INTERFACES,
-    ),
-    (
         "primary_selection",
         &protocols::primary_selection::interfaces::INTERFACES,
     ),
@@ -171,8 +167,10 @@ fn every_compiled_table_is_what_its_pinned_xml_says() {
     // protocols; 57 interfaces; 321 messages of the 327 the XML holds, the
     // six left out by text_input's cap at version 1. Line K's
     // primary_selection adds one protocol of 4 interfaces and 14 messages
-    // (`grep -c` of `<interface` and of `<request|<event` in its XML).
-    assert_eq!((sources.len(), interfaces, messages), (16, 61, 335));
+    // (`grep -c` of `<interface` and of `<request|<event` in its XML). The
+    // layer shell's removal (M22.295) takes one protocol of 2 interfaces and
+    // the 12 messages its tables held away.
+    assert_eq!((sources.len(), interfaces, messages), (15, 59, 323));
 }
 
 /// Verifies: M22.74 (the enumerations arguments are typed by are the
@@ -215,6 +213,8 @@ fn every_side_file_types_each_argument_by_the_enumeration_its_xml_names() {
     // Counted apart from the reader, by grep over the side files
     // (`src/generated/*/{server,client}/*.rs` but `mod.rs`): 94 files; 66
     // fields typed `WEnum<..>` and 40 parameters of an enumeration's type,
-    // each sent as `WEnum::Value(..)`.
-    assert_eq!((files, typed), (94, 106));
+    // each sent as `WEnum::Value(..)`. The layer shell's removal (M22.295)
+    // takes its 4 side files away, with 10 of those fields and 5 of those
+    // parameters.
+    assert_eq!((files, typed), (90, 91));
 }

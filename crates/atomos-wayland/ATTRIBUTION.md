@@ -82,7 +82,7 @@ typed state, its `tracing` went, and each limit below was added.
 
 The modules M22.5 added are written for atomos from the protocols'
 specifications, with no code of Smithay's, and carry no notice of it:
-`access` (the privileged-role gate), `layer_shell`, `session_lock`,
+`access` (the privileged-role gate), `session_lock`,
 `activation`, `presentation`, `viewporter`, `fractional_scale`,
 `security_context`, and the `harness` the fuzz targets drive them with. The protocols' code is generated from
 their pinned XML and checked in, in `atomos-wayland-protocols` (decision
