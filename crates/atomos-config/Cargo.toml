@@ -152,6 +152,10 @@ atomos-vault = { workspace = true }
 # The reader every configuration is read with, each value with where it
 # was written (decision 0126).
 atomos-yaml = { workspace = true }
+# The configuration editor (decision 0101), which every change to the
+# administrators' list and the recovery key is written by
+# (`schema::administrators::change`).
+atomos-yaml-edit = { workspace = true }
 # The digest of a held finding's facts, which its acknowledgement names,
 # written in hexadecimal (`warnings::Warning::digest`).
 hex = { workspace = true }

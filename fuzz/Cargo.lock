@@ -472,6 +472,7 @@ dependencies = [
  "atomos-tsv",
  "atomos-vault",
  "atomos-yaml",
+ "atomos-yaml-edit",
  "hex",
  "serde",
  "thiserror",
