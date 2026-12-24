@@ -1,0 +1,528 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The breakers and passers of the budgets' rules: trees and changes each
+//! rule must find, and those it must pass.
+
+use crate::{Case, Pair};
+
+/// The table's head.
+const HEAD: &str = concat!(
+    "# The budgets.\n# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+);
+
+/// A measurement record.
+const RECORD: (&str, &str) = ("docs/measurements/0204-a-warm-build.md", "# 0204\n");
+
+/// A crate with a function that measures and a test that breaks it.
+const CODE: (&str, &str) = (
+    "crates/a/src/lib.rs",
+    "pub fn measured() {}\n\n#[cfg(test)]\nmod tests {\n    #[test]\n    fn fails() {}\n}\n",
+);
+
+/// The bench's scenarios: one, the lobby's cold build.
+const BENCH: (&str, &str) = (
+    "crates/atomos-ci/src/bench/scenario.rs",
+    "const ALL: &[Scenario] = &[Scenario { name: \"lobby-cold\" }];\n",
+);
+
+/// A table of the three rows.
+const TABLE: &str = concat!(
+    "# The budgets.\n# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "warm-steps\tsteps a warm build runs\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\t",
+    "the warm build runs nothing\n",
+    "bench-lobby-cold\tprocessor time of the lobby's cold build\tprocessor-seconds\t",
+    "scenario:lobby-cold\tab-regression\t+3 %\tthe exact 99 % interval\tbench:lobby-cold\t0204\t",
+    "STD-BUILD-01\tcrates/a/src/lib.rs::fails\ta build of minutes\n",
+    "start-wait\twhat a person waits\twall-seconds\tapp:calculator\tmeasurement\t-\t",
+    "a quiet machine\tcrates/a/src/lib.rs::measured\t0204\tSTD-PERF-08\t-\trecorded\n",
+);
+
+/// The table's path.
+const LIST: &str = super::LIST;
+
+/// The trees C-BUDGETS-1 must find.
+pub(super) const ROWS_BREAKERS: &[Case] = &[
+    Case {
+        name: "a count gate that counts the wall clock",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "warm-time\ttime of a warm build\twall-seconds\tproject:office\tcount-gate\t",
+                    "<= 2\tnone\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\ta fast build\n",
+                ),
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a budget on a measurement record the tree does not hold",
+        files: &[CODE, BENCH, (LIST, TABLE)],
+        links: &[],
+    },
+    Case {
+        name: "an instrument that is no function of its file, and a breaker that is no test",
+        files: &[
+            RECORD,
+            BENCH,
+            ("crates/a/src/lib.rs", "pub fn fails() {}\n"),
+            (LIST, TABLE),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a breaker in a file the tree does not hold",
+        files: &[RECORD, BENCH, (LIST, TABLE)],
+        links: &[],
+    },
+    Case {
+        name: "one id on two rows",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "warm-steps\tsteps a warm build runs\tsteps\tproject:office\tcount-gate\t= 0\t",
+                    "exact\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tthe warm build runs nothing\n",
+                    "warm-steps\tsteps a warm build runs\tsteps\tproject:lobby\tcount-gate\t= 0\t",
+                    "exact\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tthe warm build runs nothing\n",
+                    "bench-lobby-cold\tprocessor time of the lobby's cold build\t",
+                    "processor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+                    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+                ),
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a scenario of the bench without the row of its shift",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "warm-steps\tsteps a warm build runs\tsteps\tproject:office\tcount-gate\t= 0\t",
+                    "exact\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tthe warm build runs nothing\n",
+                ),
+            ),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a shift of a scenario the bench does not have",
+        files: &[
+            RECORD,
+            CODE,
+            (
+                "crates/atomos-ci/src/bench/scenario.rs",
+                "const ALL: &[Scenario] = &[Scenario { name: \"lobby-warm\" }];\n",
+            ),
+            (LIST, TABLE),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a shift of the bench in a tree without the bench",
+        files: &[RECORD, CODE, (LIST, TABLE)],
+        links: &[],
+    },
+    Case {
+        name: "a table that does not declare the budgets' columns",
+        files: &[
+            RECORD,
+            CODE,
+            BENCH,
+            (
+                LIST,
+                "# kind: data\n# columns:\tid\twhy\nwarm-steps\tnothing\n",
+            ),
+        ],
+        links: &[],
+    },
+];
+
+/// The trees C-BUDGETS-1 must pass.
+pub(super) const ROWS_PASSERS: &[Case] = &[
+    Case {
+        name: "no table: no budget, and the CI says a rule that read no file",
+        files: &[RECORD, CODE],
+        links: &[],
+    },
+    Case {
+        name: "a count, a shift for the bench's one scenario and a measurement, each on the tree",
+        files: &[RECORD, CODE, BENCH, (LIST, TABLE)],
+        links: &[],
+    },
+    Case {
+        name: "the head alone, in a tree without the bench",
+        files: &[RECORD, CODE, (LIST, HEAD)],
+        links: &[],
+    },
+];
+
+/// The owner's questions on a base: Q-900 grants a slower lobby in the
+/// table, its row bench-lobby-cold; Q-901 is open.
+const QUESTIONS: (&str, &str) = (
+    "docs/QUESTIONS.md",
+    concat!(
+        "| Q-900 | Granted (2026-12-24): ci/budgets.tsv's bench-lobby-cold may take 10 % more ",
+        "for one release |\n",
+        "| Q-901 | **Open** ci/budgets.tsv |\n",
+    ),
+);
+
+/// [`BEFORE`] with the lobby's slower build accepted for one release by
+/// the owner's grant Q-900.
+const ACCEPTED: &str = concat!(
+    "# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\t",
+    "accepted: +10 % for 0123456789abcdef0123456789abcdef01234567\tgranted: Q-900\t",
+    "the lobby grows a page\n",
+    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\tcpu-gate\t<= 230\t",
+    "three spreads\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-09\t",
+    "crates/a/src/lib.rs::fails\tmeasured\n",
+    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tnothing runs\n",
+    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tsaid\n",
+);
+
+/// A table of one measurement, recorded.
+const MEASURED: &str = concat!(
+    "# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "first-claim\tthe wait for the first claim\twall-seconds\tscenario:lobby-cold\tmeasurement\t-\t",
+    "a quiet machine\tcrates/a/src/lib.rs::measured\t0204\tSTD-PERF-01\t-\tsaid\n",
+);
+
+/// A table whose lobby's shift is `+3 %`, and stage 1's bound at 230 s.
+const BEFORE: &str = concat!(
+    "# kind: data\n",
+    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\tmeasurement\trule\t",
+    "breaker\t[accepted:]\t[follows:]\twhy\n",
+    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tminutes\n",
+    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\tcpu-gate\t<= 230\t",
+    "three spreads\tcrates/a/src/lib.rs::measured\t0204\tSTD-BUILD-09\t",
+    "crates/a/src/lib.rs::fails\tmeasured\n",
+    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tnothing runs\n",
+    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\tthe interval\t",
+    "bench:lobby-cold\t0204\tSTD-BUILD-01\tcrates/a/src/lib.rs::fails\tsaid\n",
+);
+
+/// The changes C-BUDGETS-2 must find.
+pub(super) const BASE_BREAKERS: &[Pair] = &[
+    Pair {
+        name: "an invariant count loosened with a reason, no grant",
+        says: "a count that does not follow from the configuration",
+        base: &[(LIST, BEFORE)],
+        tree: &[
+            RECORD,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+3 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\t",
+                    "cpu-gate\t<= 230\tthree spreads\tcrates/a/src/lib.rs::measured\t0204\t",
+                    "STD-BUILD-09\tcrates/a/src/lib.rs::fails\tmeasured\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t<= 2\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+                    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "stage 1's processor time loosened without the owner's grant",
+        says: "processor time loosens only by the owner's grant",
+        base: &[(LIST, BEFORE), QUESTIONS],
+        tree: &[
+            RECORD,
+            QUESTIONS,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+3 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\t",
+                    "cpu-gate\t<= 240\tthree spreads\tcrates/a/src/lib.rs::measured\t0204\t",
+                    "STD-BUILD-09\tcrates/a/src/lib.rs::fails\tgranted: Q-901\tmeasured again\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+                    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a shift accepted by a grant the change settles itself",
+        says: "accepts +10 % for the release 0123456789abcdef0123456789abcdef01234567: processor \
+               time loosens only by the owner's grant",
+        base: &[(LIST, BEFORE)],
+        tree: &[RECORD, QUESTIONS, (LIST, ACCEPTED)],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a shift judged on the clock in place of the processor",
+        says: "bench-lobby-cold: ab-regression +3 % processor-seconds by bench:lobby-cold at the \
+               base, ab-regression +3 % wall-seconds by bench:lobby-cold now: processor time \
+               loosens only by the owner's grant",
+        base: &[(LIST, BEFORE), QUESTIONS],
+        tree: &[
+            RECORD,
+            QUESTIONS,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\twall-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+3 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\t",
+                    "cpu-gate\t<= 230\tthree spreads\tcrates/a/src/lib.rs::measured\t0204\t",
+                    "STD-BUILD-09\tcrates/a/src/lib.rs::fails\tmeasured\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+                    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "wall time loosened on the base's own measurement",
+        says: "wall time loosens with a measurement record the change brings",
+        base: &[(LIST, BEFORE), RECORD],
+        tree: &[
+            RECORD,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+3 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\t",
+                    "cpu-gate\t<= 230\tthree spreads\tcrates/a/src/lib.rs::measured\t0204\t",
+                    "STD-BUILD-09\tcrates/a/src/lib.rs::fails\tmeasured\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+5 %\t",
+                    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a gate's row dropped while it is still a gate",
+        says: "drops the cpu-gate stage-one: a gate is retired by making it a measurement first",
+        base: &[(LIST, BEFORE)],
+        tree: &[
+            RECORD,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+3 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+                    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+];
+
+/// The changes C-BUDGETS-2 must pass.
+pub(super) const BASE_PASSERS: &[Pair] = &[
+    Pair {
+        name: "every bound kept",
+        says: "",
+        base: &[(LIST, BEFORE)],
+        tree: &[RECORD, (LIST, BEFORE)],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "bounds tightened",
+        says: "",
+        base: &[(LIST, BEFORE)],
+        tree: &[
+            RECORD,
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+2 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\t",
+                    "cpu-gate\t<= 200\tthree spreads\tcrates/a/src/lib.rs::measured\t0204\t",
+                    "STD-BUILD-09\tcrates/a/src/lib.rs::fails\tmeasured\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+3 %\t",
+                    "the interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a shift accepted for one release by the owner's grant settled on the base",
+        says: "",
+        base: &[(LIST, BEFORE), QUESTIONS],
+        tree: &[RECORD, QUESTIONS, (LIST, ACCEPTED)],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "an accepted shift taken back, the row's own standing",
+        says: "",
+        base: &[(LIST, ACCEPTED), QUESTIONS],
+        tree: &[RECORD, QUESTIONS, (LIST, BEFORE)],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "wall time loosened by a measurement the change brings",
+        says: "",
+        base: &[(LIST, BEFORE), RECORD],
+        tree: &[
+            RECORD,
+            ("docs/measurements/0300-the-lobby-again.md", "# 0300\n"),
+            (
+                LIST,
+                concat!(
+                    "# kind: data\n",
+                    "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                    "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                    "bench-lobby-cold\tprocessor time\tprocessor-seconds\tscenario:lobby-cold\t",
+                    "ab-regression\t+3 %\tthe interval\tbench:lobby-cold\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tminutes\n",
+                    "stage-one\tprocessor time of stage 1\tprocessor-seconds\tstage:commit\t",
+                    "cpu-gate\t<= 230\tthree spreads\tcrates/a/src/lib.rs::measured\t0204\t",
+                    "STD-BUILD-09\tcrates/a/src/lib.rs::fails\tmeasured\n",
+                    "warm-steps\tsteps\tsteps\tproject:office\tcount-gate\t= 0\texact\t",
+                    "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tnothing runs\n",
+                    "warm-wait\twall\twall-seconds\tscenario:lobby-cold\tab-regression\t+5 %\t",
+                    "the interval\tbench:lobby-cold\t0300\tSTD-BUILD-01\t",
+                    "crates/a/src/lib.rs::fails\tsaid\n",
+                ),
+            ),
+        ],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a count that follows from the configuration loosened with its reason",
+        says: "",
+        base: &[(
+            LIST,
+            concat!(
+                "# kind: data\n",
+                "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                "office-packages\tpackages\tpackages\timage:gw\tcount-gate\t<= 400\texact\t",
+                "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                "crates/a/src/lib.rs::fails\tfollows: configuration\tthe gateway's\n",
+            ),
+        )],
+        tree: &[(
+            LIST,
+            concat!(
+                "# kind: data\n",
+                "# columns:\tid\tquantity\tunit\tscope\tclass\tbound\tnoise\tinstrument\t",
+                "measurement\trule\tbreaker\t[accepted:]\t[follows:]\twhy\n",
+                "office-packages\tpackages\tpackages\timage:gw\tcount-gate\t<= 420\texact\t",
+                "crates/a/src/lib.rs::measured\t0204\tSTD-BUILD-01\t",
+                "crates/a/src/lib.rs::fails\tfollows: configuration\t",
+                "the gateway's, and tcpdump it gains\n",
+            ),
+        )],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a measurement's row dropped",
+        says: "",
+        base: &[(LIST, MEASURED)],
+        tree: &[RECORD, (LIST, HEAD)],
+        today: "2026-12-24",
+    },
+    Pair {
+        name: "a base with stage 1's bound in its former table, and without this one",
+        says: "",
+        base: &[(
+            super::FORMER[1],
+            "# kind: data\n# columns:\tbound\tstep\twhy\n230\tM0.213\tmeasured\n",
+        )],
+        tree: &[RECORD, (LIST, TABLE)],
+        today: "2026-12-24",
+    },
+];

@@ -10,8 +10,8 @@
 //! crate that reads the roadmap reads it here, by [`rows`], and asks of each
 //! row what it needs: the lists' debts (C-LISTS-1) the Done of the
 //! milestone row that ends them, the records' rule (C-RECORDS-1) each
-//! milestone row's id and line, the bench's accepted slowdowns (C-BENCH-1)
-//! and the specification's references the ids of the milestones' rows.
+//! milestone row's id and line, and the specification's references the ids
+//! of the milestones' rows.
 //!
 //! A row the plan closed without building it keeps its line, with the
 //! reason, opened by its mark ([`Closed`]): `**Dropped 2026-12-20**`, or
@@ -417,7 +417,7 @@ mod tests {
         );
     }
 
-    /// Verifies: C-LISTS-1, C-RECORDS-1, C-BENCH-1, C-TEST-44, C-CODE-44.
+    /// Verifies: C-LISTS-1, C-RECORDS-1, C-TEST-44, C-CODE-44.
     /// Technique: partition, boundary. Oracle: specification -- the id's
     /// form, `M<milestone>.<item>`, CONTRIBUTING §8.
     ///
