@@ -16,13 +16,12 @@
 //! row, and the registry of generated files, held to the files it names
 //! (C-GENERATED-1), the owner table and the two files it generates (§7a
 //! rule 17), the test kinds' table, a module's page, read as CommonMark by
-//! the docs rules, the bench's scenarios and its list of accepted
-//! slowdowns, as §10's rule reads them, the documentation's two entries and
+//! the docs rules, the bench's scenarios and the table of budgets, as
+//! C-BUDGETS-1 reads them, the documentation's two entries and
 //! a page, whose links are walked (C-DOCS-1), the register of technology
 //! choices, read as its rule reads it (C-TECHNOLOGY-1) and as its scheduled
 //! job does, each look's day counted, and the roadmap, whose rows its one
-//! reader reads for the records' rule (C-RECORDS-1) and, where the input
-//! is Rust as well, for the bench's list (C-BENCH-1). The lists' rules
+//! reader reads for the records' rule (C-RECORDS-1). The lists' rules
 //! (C-LISTS-1, C-LISTS-2), which read a debt's row the same way, are rules
 //! over a change, which `check_ci_lists` fuzzes. The same bytes stand as a
 //! member's manifest, its crate root and its `raw` module, so that the
@@ -58,7 +57,7 @@ const PATHS: [&str; 44] = [
     "crates/atomos-fuzzed/src/lib.rs",
     "crates/atomos-fuzzed/src/raw.rs",
     "crates/atomos-ci/src/bench/scenario.rs",
-    "ci/bench-accepted.tsv",
+    "ci/budgets.tsv",
     "ci/gtk-macros.tsv",
     "ci/hand-written-errors.tsv",
     "ci/string-errors.tsv",

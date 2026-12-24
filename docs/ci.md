@@ -544,11 +544,13 @@ build's several-fold swing widens no floor of a stage whose time is its own.
 **Stage 1 is bounded**: a whole run of the commit tier whose jobs spent more
 of the processor together than its bound fails, whatever the clock says, and
 is kept as `slow`; the clock's time is shown beside it (the owner's "one
-minute", decision 12.2 of 2026-12-22). The bound is written in
-`ci/stage-one.tsv`, a list of `ci/`'s data whose one row is the bound in
-whole seconds, the roadmap's row that steps it down and why, and only ever
-lowers: the lint stage's rules fail a bound above the one at the change's
-base, the base the rules over a change read. Its goal is 60 s. It was set
+minute", decision 12.2 of 2026-12-22). The bound is the row `stage-one`
+of the one table of budgets, [`ci/budgets.tsv`](#the-table-of-budgets): a
+cpu gate of processor seconds, `<= <seconds>`, and rises only by the
+owner's grant: the lint stage's rule C-BUDGETS-2 fails a bound above the
+one at the change's base, the base the rules over a change read, without
+it. Its
+goal is 60 s. It was set
 at the level stage 1 was measured at on the build VMs, idle and with every
 sibling thread busy, above the most that load alone made it spend
 ([measurement 0220](measurements/0220-the-processor-time-of-stage-1.md)): a
@@ -676,6 +678,8 @@ own base by running the bench itself:
 cargo xtask bench --before ../atomos-base --candidate . --into /srv/work/bench/myblock
 cargo xtask bench --list                     # the scenarios
 cargo xtask bench ... --scenario office-cold # one alone
+cargo xtask bench --synthetic 4 --into /srv/work/synthetic4  # the synthetic project
+cargo xtask bench --measure-synthetic target/release/atomos --into /srv/work/synthetic  # its growth
 ```
 
 Each version is a checkout whose `target/release` holds the programs a
@@ -834,18 +838,93 @@ out above), whatever its noise, and slower twice at most once in some
 53 000; measurement 0191 gives the rate for a whole release run from the
 noise it measured.
 
+**Each scenario's shift is a row of the candidate's
+[`ci/budgets.tsv`](#the-table-of-budgets)**: an A/B regression whose
+instrument is `bench:<scenario>`, its bound the least change its verdict
+counts (`+3 %` for a run of minutes, `+10 %` for one of seconds), its unit
+the time it judges -- processor seconds for every scenario today. The
+bench reads the table of the version it measures, so that a change and its
+bounds are judged together, and refuses a scenario without its row.
+
 **A slowdown on purpose** -- an example grown, a feature that costs time --
-is accepted by a line of `ci/bench-accepted.tsv`: the scenario, the factor of
-processor time accepted, the commit of `main` the line is written against,
-why, and the roadmap row that makes it slower -- a row of its milestones,
-not one only the table of what was dropped or changed names. Where the interval does not
-lie wholly above that factor beyond the least change, the scenario is
-accepted and said, and fails nothing. A line holds for its release before
-alone: once `main` moves, the bench refuses to run until it is taken out --
-nothing is accepted for good, and no base but `main` is compared with. The
-repository's rules hold each line's form (C-BENCH-1, §10, `atomos-conformance`'s
-`accepted`, in the lint stage's `lint/rules`), with the reading the bench
-shares.
+is accepted for one release beside its row's own shift, which stands:
+`accepted: +<n> % for <the commit of main in full>`, processor time, so
+only by the owner's grant, `granted: Q-<n>`, a question settled on the
+change's base that names the table and the row (C-BUDGETS-2). Where the
+bench's `--base` is that commit and the interval does not lie wholly above
+the accepted shift, the scenario is held and said as accepted, and fails
+nothing; without `--base` it is judged by the row's own shift. An
+acceptance holds for its release before alone: once `main` moves, the
+bench refuses to run until it is taken out -- nothing is accepted for
+good, and no base but `main` is compared with.
+
+### The table of budgets
+
+`ci/budgets.tsv` is the table of atomos's budgets (decision 0279 section
+4; CONTRIBUTING §5d rule 45, C-BUDGETS-1 and C-BUDGETS-2): a row a
+measured quantity held to a bound -- its quantity, unit, scope, class,
+bound, noise, instrument, measurement record, rule, breaker, and why. It
+holds today the commit tier's processor time, the bench's scenarios, the
+reference projects' warm rebuilds -- the steps that run again, the files
+each machine fetches, the entries of its steps the cache keeps that no
+record reaches (BT-6) -- and the synthetic heavy user project's growth.
+The budgets still written elsewhere -- the apps' start bounds of the
+desktop's R22.9, the picture loader's first frame (measurement 0173), the
+confinement's start (measurement 0170), the fuzz seed's budget and the
+tests' durations (`ci/test-durations.tsv`) -- move into it by roadmap
+M0.391; a new budget is a row of it. Its classes are rule 45's: a
+**count gate** (steps, bytes, packages, frames, system calls, files,
+entries, an exponent; `= n`, `<= n` or `level`), a **cpu gate**
+(processor seconds; `<= n` or `level`, the judge's moving level), an **A/B
+regression** (the bench's version before against the candidate; `+n %`)
+and a **measurement** (a person's wait on the wall clock, recorded on a
+quiet machine, or a quantity no instrument judges yet, as the synthetic
+project's exponents; never a gate; `-`). A cpu gate holds an exponent of
+processor time as well. A gate never counts the wall clock.
+
+The lint stage holds it: every row in its form, on a measurement record of
+`docs/measurements/`, its instrument -- `bench:<scenario>` or
+`crates/<crate>/<file>.rs::<function>` -- and its breaker, a `#[test]`
+that proves the gate fails beyond its bound, held by the tree, and every
+scenario of the bench with one row (C-BUDGETS-1); and, against the
+change's base, a looser bound, another unit or instrument, a gate made a
+measurement or a shift accepted for a release only with its justification
+-- the reason a count's change cites in its why where the count follows
+from the configuration, the owner's grant for any other count and for
+processor time, a measurement the change brings for wall time -- and a
+gate's row goes only once it is a measurement (C-BUDGETS-2). A count
+follows from the configuration where its row says so, `follows:
+configuration`: a count gate of what a project, an image, an app or a
+program is configured to hold, which a configuration asking for more makes
+larger; never an exponent or a count held to nought, which are atomos's
+own. The rule refuses the mark on any other row, and a mark the base had
+not is a loosening that takes the owner's grant. A new row's `accepted:`
+takes the grant as an old row's does.
+
+Its programs read it through `atomos_conformance::budgets`, the one
+reader: the bench each scenario's shift, the driver stage 1's bound.
+
+**The synthetic heavy user project** is how a budget is held as a project
+grows (STD-PERF-03): `cargo xtask bench --synthetic <scale> --into <dir>`
+writes it, a pure function of its scale (the leaf `atomos-synthetic`, its
+tree's fingerprint a golden test) -- sixteen machines a scale in four kinds,
+files, desks, services and runners, 2,000 files to ship, 300 services and
+ten opaque commands, the variables whose output atomos cannot know before
+it runs them; no finding to acknowledge, whose digest only `atomos
+validate` gives. The exponent of each quantity's growth is a row of the
+table ([measurement
+0346](measurements/0346-the-synthetic-heavy-user-project.md)): its plan's
+steps a count gate, `<= 1`, held by atomos-cli's test of `validate`, which
+writes the project at scales 1 and 2, validates each whole and fits the
+steps its plans hold; and the processor time `atomos validate --plan`
+spends on it, a measurement, taken by `cargo xtask bench
+--measure-synthetic <atomos> --into <dir> [--rounds <n>]`, which writes
+scales 1, 2, 4 and 8 and plans every scale in each round, in turn and in
+the reverse order the next, so that a machine's changing load falls on
+every scale alike, and says the medians and both exponents. Container
+images, source recipes, base components fetched finished from the central
+store and every module enabled once are not in it yet (roadmap M0.323).
+
 
 **The exit status** is the CI's: 0 every scenario compared and none slower;
 1 a scenario slower twice, or the candidate failed -- its example missing,

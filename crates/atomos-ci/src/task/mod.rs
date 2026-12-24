@@ -476,8 +476,13 @@ pub enum Error {
     /// Stage 1's bound could not be read from the index.
     #[error("stage 1's bound could not be read")]
     Unbounded(#[from] times::Unbounded),
-    /// Stage 1's bound is not in the index.
-    #[error("stage 1's bound, {}, is not in the index", times::STAGE_ONE)]
+    /// The table of budgets, which holds stage 1's bound, is not in the
+    /// index.
+    #[error(
+        "stage 1's bound, the row {} of {}, is not in the index",
+        times::STAGE_ONE,
+        atomos_conformance::budgets::LIST
+    )]
     Unwritten,
     /// The driver was asked to end before its jobs started: while it waited
     /// for the run lock, or in the statement of the revision.
@@ -1698,10 +1703,10 @@ fn found(found: Result<PathBuf, std::io::Error>) -> Result<PathBuf, Error> {
 ///
 /// The index could not be read, holds no bound, or one out of its form.
 pub fn stage_one(root: &Path) -> Result<times::Bound, Error> {
-    let tree = crate::repository::index(root, &[times::STAGE_ONE])?;
-    let (_, bytes) = tree
-        .under(&[times::STAGE_ONE])
-        .next()
+    const PLACES: &[&str] = &[atomos_conformance::budgets::LIST];
+    let tree = crate::repository::index(root, PLACES)?;
+    let bytes = tree
+        .file(atomos_conformance::budgets::LIST)
         .ok_or(Error::Unwritten)?;
     Ok(times::Bound::read(&String::from_utf8_lossy(bytes))?)
 }

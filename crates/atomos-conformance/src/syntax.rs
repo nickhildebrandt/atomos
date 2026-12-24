@@ -400,6 +400,14 @@ pub(crate) fn is_test(attributes: &[syn::Attribute]) -> bool {
         .any(|attribute| is_test_meta(&attribute.meta))
 }
 
+/// Whether `attributes` make the function they are on a test: `#[test]`,
+/// as [`is_test`] without the `cfg` a test module carries.
+pub(crate) fn is_test_function(attributes: &[syn::Attribute]) -> bool {
+    attributes
+        .iter()
+        .any(|attribute| is_test_function_meta(&attribute.meta))
+}
+
 /// Whether an attribute's `path` names a test: one whose last segment is
 /// `test` -- `test`, `tokio::test`, `::core::prelude::v1::test`.
 fn names_a_test(path: &syn::Path) -> bool {
