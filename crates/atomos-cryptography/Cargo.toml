@@ -39,7 +39,9 @@ tss-esapi = { optional = true, workspace = true }
 # How long a test waits, and the TLS fixtures several crates' tests share:
 # a root, a server certificate, `openssl s_server` (§5d rule 30).
 atomos-testkit = { workspace = true }
-# Property tests (§7): over the digests, the signatures and NTS's sealing.
+# Property tests (§7): over the object seal's frame and layout, a parser
+# boundary whose afl target is fuzz/targets/read_sealed_object.rs, and
+# over the digests, the signatures and NTS's sealing.
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
