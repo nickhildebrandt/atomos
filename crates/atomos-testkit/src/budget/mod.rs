@@ -31,7 +31,9 @@
 //! alone: the `budgets` stage of stage 3, which owns its machine and says
 //! so to the tests it runs by [`RESERVED_MACHINE`]. Every absolute
 //! budget is judged this way, through [`Absolute`], and is a row of
-//! `ci/absolute-budgets.tsv`, which that stage runs.
+//! `ci/budgets.tsv` whose instrument is [`Absolute::judged_where`] and
+//! whose scope is its test, `test:<crate>/<target>/<test>`, which that
+//! stage runs.
 
 pub mod held;
 
@@ -119,8 +121,8 @@ impl fmt::Display for Statistic {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Absolute {
     /// The test that judges it, as its program lists it -- the name each
-    /// run apart is run again by ([`held::runs`]), and its row's in
-    /// `ci/absolute-budgets.tsv`.
+    /// run apart is run again by ([`held::runs`]), and the last part of
+    /// its row's scope in `ci/budgets.tsv`.
     pub test: &'static str,
     /// What is measured, as its failure names it: `the first frame`.
     pub what: &'static str,
