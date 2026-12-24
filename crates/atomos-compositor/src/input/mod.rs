@@ -439,7 +439,7 @@ impl Input {
         };
         if let_go && std::mem::take(&mut self.switching) {
             // The modifier let go: the choice is made.
-            Self::commit(desktop);
+            desktop.commit_switcher();
         }
         request
     }
@@ -487,7 +487,7 @@ impl Input {
                 true
             }
             Some(SwitcherKey::Commit) => {
-                Self::commit(desktop);
+                desktop.commit_switcher();
                 return true;
             }
             Some(SwitcherKey::Cancel) => {
@@ -501,17 +501,6 @@ impl Input {
             desktop.show_switcher_now();
         }
         false
-    }
-
-    /// The choice made: its window activated and the overview left; a
-    /// switch that ended on its own, with the last of its windows gone,
-    /// has nothing to activate.
-    fn commit(desktop: &mut Desktop) {
-        if let Some(window) = desktop.end_switcher() {
-            desktop.activate(&window);
-            desktop.set_overview(false);
-        }
-        desktop.hold_keyboard(false);
     }
 
     /// Does what the binding `action` says.

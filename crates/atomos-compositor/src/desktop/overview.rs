@@ -28,17 +28,42 @@
 //! has the keyboard, the one the arrow keys and Tab went to -- is
 //! highlighted as `windowPreview.js` highlights it: lifted by 5 pixels each
 //! side (`WINDOW_ACTIVE_SIZE_INC`) as the desktop moves a thing, raised
-//! above its neighbours, with its close button on its corner and an
-//! outline fading in alongside as the desktop fades a thing in
-//! ([`super::chrome`]) -- both over the one duration, where gnome-shell's
-//! `WINDOW_SCALE_TIME` and `WINDOW_OVERLAY_FADE_TIME` are 200 ms on
-//! `EASE_OUT_QUAD`. The pointer leaving every window takes its highlight
-//! along; the keyboard's stays, as a preview with the key focus keeps its
-//! overlay. A click on the button asks the window's client to close it;
+//! above its neighbours, with its close button on its top right corner
+//! fading in alongside as the desktop fades a thing in ([`super::chrome`])
+//! -- both over the one duration, where gnome-shell's `WINDOW_SCALE_TIME`
+//! and `WINDOW_OVERLAY_FADE_TIME` are 200 ms on `EASE_OUT_QUAD`. No
+//! outline is drawn round it: the window grows, and that is enough (the
+//! owner, 2026-12-23 07:42), the keyboard's choice shown by the same lift.
+//! The pointer leaving every window takes its highlight along; the
+//! keyboard's stays, as a preview with the key focus keeps its overlay.
 //! Return chooses the window highlighted. A window is highlighted only once
 //! the overview is wholly open, as gnome-shell holds back a preview's
 //! overlay while its workspace moves; leaving, the one highlighted settles
 //! as the windows go back.
+//!
+//! A window asked to close from the overview -- its close button, or a
+//! component's request -- leaves the layout at once and fades out where it
+//! is drawn, and the others move from where they are drawn to their new
+//! slots, each over the one duration, as the desktop fades and moves a
+//! thing (the owner, 2026-12-23 07:42: "closing is animated and the rest
+//! moves up at once"), without waiting for its client: gnome-shell keeps
+//! the preview until the window is gone, and moves the others only then,
+//! after `WINDOW_REPOSITIONING_DELAY`. Every other change of the slots
+//! while the overview is open moves the windows the same way. What that
+//! delay guards stays guarded: after a departure, until the pointer moves,
+//! the window moved under it is not highlighted, and a press on a window or
+//! beside every window does nothing, so that a second click closes,
+//! chooses and leaves nothing it was not aimed at. A client that answers
+//! the close with a dialog -- it asks about unsaved work before it goes --
+//! has the overview left and its dialog focused, as gnome-shell's
+//! `Workspace` selects a closing window's new transient. A client that has
+//! not taken its window away by the end of its fade -- it asks inside the
+//! window, as libadwaita draws a dialog that fits, or it refuses -- has
+//! the window back: it comes back into the layout, fading in, from where
+//! it was drawn to its slot, the others moving to theirs, so that what it
+//! asks is seen (the coordinator's reading of the owner's "unsaved work is
+//! asked about", 2026-12-24). The overview left, a departed window still
+//! there comes back to its place with the passage.
 
 use atomos_graphics::Colour;
 use atomos_motion::Curve;
@@ -62,8 +87,8 @@ pub const ANIMATION_US: i64 = atomos_motion::MICROSECONDS;
 pub const BACKDROP: Colour = Colour::opaque(atomos_palette::BACKDROP);
 
 /// GNOME's default accent colour, `#3584e4` ([`atomos_palette::ACCENT`]):
-/// the outline of a highlighted window, the border of the workspace shown
-/// in the strip, and of a window dragged to an edge's place.
+/// the border of the workspace shown in the strip, and of a window dragged
+/// to an edge's place.
 pub const ACCENT: Colour = Colour::opaque(atomos_palette::ACCENT);
 
 /// The width of the border round the workspace shown in the strip
@@ -77,12 +102,14 @@ pub(super) const THUMBNAIL_SPACING: i32 = 6;
 /// longer of its sides (`WINDOW_ACTIVE_SIZE_INC`).
 pub(super) const LIFT: i32 = 5;
 
-/// How long a window takes to lift or settle, its close button and outline
-/// fading with it, in microseconds: the desktop's one duration.
+/// How long a window takes to lift or settle, its close button fading
+/// with it, in microseconds: the desktop's one duration.
 pub(super) const LIFT_US: i64 = atomos_motion::MICROSECONDS;
 
-/// The width of a highlighted window's outline.
-pub(super) const OUTLINE_WIDTH: i32 = INDICATOR_WIDTH;
+/// How long the windows take to move to slots laid out anew, and a window
+/// asked to close to fade out, in microseconds: the desktop's one
+/// duration.
+pub(super) const REARRANGE_US: i64 = atomos_motion::MICROSECONDS;
 
 /// A way the keyboard moves the highlight among the overview's windows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -116,10 +143,9 @@ pub(super) struct Overview {
     pub(super) slots: Vec<(ObjectId, Rectangle<Logical>)>,
     /// The window highlighted, by its surface.
     pub(super) highlighted: Option<ObjectId>,
-    /// Whether the keyboard moved the highlight there last: it stays when
-    /// the pointer leaves every window, as a preview with the key focus
-    /// keeps its overlay in gnome-shell.
-    pub(super) by_keyboard: bool,
+    /// What moved the highlight there last, and whether the pointer may
+    /// move it now.
+    pub(super) highlighter: Highlighter,
     /// The window the pointer is on, by its surface: the highlight follows
     /// the pointer only as it enters another.
     pub(super) pointed: Option<ObjectId>,
@@ -127,18 +153,67 @@ pub(super) struct Overview {
     pub(super) on_close: bool,
     /// Each window's lift, by its surface, while it is or was highlighted.
     pub(super) lifts: Vec<(ObjectId, Lift)>,
+    /// Each window's way to a slot laid out anew while the overview showed,
+    /// by its surface: from where it was drawn then, while it moves.
+    pub(super) moves: Vec<(ObjectId, Move)>,
+    /// The windows asked to close from the overview, by their surfaces,
+    /// while they fade, or wait for their clients to go.
+    pub(super) departures: Vec<(ObjectId, Departure)>,
+}
+
+/// What moved the overview's highlight last, and whether the pointer may
+/// move it now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(super) enum Highlighter {
+    /// The pointer: the highlight follows it, and leaves with it.
+    Pointer,
+    /// The keyboard: the highlight stays when the pointer leaves every
+    /// window, as a preview with the key focus keeps its overlay in
+    /// gnome-shell.
+    Keyboard,
+    /// A window departed, and the others moved under a pointer that stood
+    /// still: the highlight waits for the pointer to move.
+    Held,
+}
+
+/// A window's way from where it was drawn to its slot, laid out anew: 0
+/// where it was, 1 its slot, on the move's curve.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Move {
+    /// Where it was drawn when its slot changed, unlifted.
+    from: Rectangle<Logical>,
+    /// How far it is on its way.
+    progress: Transition,
+}
+
+/// A window asked to close from the overview: out of the layout at once,
+/// fading out where it was drawn, until its client takes it away -- or
+/// back, where its client has not by the end of its fade.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Departure {
+    /// Where it was drawn when it was asked to close, lifted as it was.
+    drawn: Rectangle<Logical>,
+    /// How opaque it is drawn, on the fade's curve.
+    opacity: Transition,
+    /// When its fade ends, its client given until then to take it away,
+    /// in microseconds; `None` while the fade waits for its first frame.
+    answer_us: Option<i64>,
+    /// Whether it came back, its client not having taken it away by the
+    /// end of its fade, or the overview left: it is laid out, or goes back
+    /// to its place, again, and fades in.
+    returned: bool,
 }
 
 /// A highlighted window's lift, as gnome-shell's preview has two: its size,
 /// which grows as the desktop moves a thing (`WINDOW_SCALE_TIME`), and its
-/// close button and outline, which fade in as the desktop fades a thing
+/// close button, which fades in as the desktop fades a thing
 /// (`WINDOW_OVERLAY_FADE_TIME`) -- each 0 settled and 1 lifted, both from
 /// the same start over the same duration.
 #[derive(Debug, Clone, Copy, PartialEq)]
 pub(super) struct Lift {
     /// How far it is grown about its centre.
     size: Transition,
-    /// How far its close button and outline are shown.
+    /// How far its close button is shown.
     overlay: Transition,
 }
 
@@ -174,6 +249,16 @@ impl Lift {
     }
 }
 
+impl Overview {
+    /// The pointer moved: a highlight held since a departure follows it
+    /// again.
+    pub(super) fn release_highlight(&mut self) {
+        if self.highlighter == Highlighter::Held {
+            self.highlighter = Highlighter::Pointer;
+        }
+    }
+}
+
 impl Default for Overview {
     fn default() -> Self {
         Self {
@@ -183,10 +268,12 @@ impl Default for Overview {
             strip_area: Rectangle::default(),
             slots: Vec::new(),
             highlighted: None,
-            by_keyboard: false,
+            highlighter: Highlighter::Pointer,
             pointed: None,
             on_close: false,
             lifts: Vec::new(),
+            moves: Vec::new(),
+            departures: Vec::new(),
         }
     }
 }
@@ -496,10 +583,21 @@ impl Desktop {
         overview.pointed = None;
         overview.on_close = false;
         if shown {
+            // Opened, every window comes from its place: no way to a slot
+            // and no departure of the last time is left.
             overview.lifts.clear();
+            overview.moves.clear();
+            overview.departures.clear();
+            overview.highlighter = Highlighter::Pointer;
         }
         for (_, lift) in &mut overview.lifts {
             lift.go(0.0, shown_us, lift_us);
+        }
+        // Left, a window asked to close that is still there comes back with
+        // the passage, fading in where it is drawn, as it is still there.
+        for (_, departure) in &mut overview.departures {
+            departure.returned = true;
+            departure.opacity.go(1.0, shown_us, passage_us);
         }
         self.record(ShellChange::Overview(shown));
         if shown {
@@ -532,6 +630,10 @@ impl Desktop {
             .windows
             .iter()
             .filter(|window| window.part.is_none() && window.workspace == active)
+            .filter(|window| {
+                self.departure(&window.toplevel.wl_surface().id())
+                    .is_none_or(|departure| departure.returned)
+            })
             .filter_map(|window| {
                 let surface = window.toplevel.wl_surface();
                 Some((
@@ -548,6 +650,7 @@ impl Desktop {
         let laid = expose::slots(&rects, area, height);
         let slots: Vec<(ObjectId, Rectangle<Logical>)> =
             shown.into_iter().map(|(id, ..)| id).zip(laid).collect();
+        self.move_to_slots(&slots);
         let old = std::mem::replace(&mut self.management.overview.slots, slots);
         let mut changes = Vec::new();
         for (index, (id, rect)) in self.management.overview.slots.iter().enumerate() {
@@ -591,7 +694,179 @@ impl Desktop {
             overview.pointed = None;
         }
         overview.lifts.retain(|(id, _)| slotted(id));
+        overview.moves.retain(|(id, _)| slotted(id));
+        // A window gone, or no longer shown, departs no more.
+        let windows = &self.windows;
+        overview.departures.retain(|(id, _)| {
+            windows
+                .iter()
+                .any(|window| window.location.is_some() && window.toplevel.wl_surface().id() == *id)
+        });
         self.changed = Changed::Places;
+    }
+
+    /// Each window whose slot `slots` changes sets out from where it is
+    /// drawn now to its new one, over the one duration on the move's
+    /// curve; a window come back from its departure, from where it was
+    /// drawn as it departed. Any other window that had no slot before --
+    /// the overview just opened, or the window just shown -- takes its slot
+    /// at once.
+    fn move_to_slots(&mut self, slots: &[(ObjectId, Rectangle<Logical>)]) {
+        let (frame_us, duration_us) = (self.management.frame_us, self.animated(REARRANGE_US));
+        let mut moves = Vec::new();
+        for (id, slot) in slots {
+            let from = match self.overview_slot(id) {
+                Some(old) => (old != *slot).then(|| self.placed_slot(id)).flatten(),
+                None => self
+                    .departure(id)
+                    .filter(|departure| departure.returned)
+                    .map(|departure| departure.drawn),
+            };
+            if let Some(from) = from {
+                let mut progress = Transition::resting(0.0, Curve::Move);
+                progress.go(1.0, frame_us, duration_us);
+                moves.push((id.clone(), Move { from, progress }));
+            }
+        }
+        let overview = &mut self.management.overview;
+        overview
+            .moves
+            .retain(|(id, _)| !moves.iter().any(|(moved, _)| moved == id));
+        overview.moves.extend(moves);
+    }
+
+    /// Where the window of `id` is drawn in the overview wholly open,
+    /// unlifted: on its way to its slot, or in it.
+    fn placed_slot(&self, id: &ObjectId) -> Option<Rectangle<Logical>> {
+        let slot = self.overview_slot(id)?;
+        let at = self.management.frame_us;
+        Some(
+            self.management
+                .overview
+                .moves
+                .iter()
+                .find(|(held, _)| held == id)
+                .map_or(slot, |(_, way)| {
+                    between(way.from, slot, way.progress.value(at))
+                }),
+        )
+    }
+
+    /// Where `window`, placed at `at` on the desktop, is drawn in the
+    /// overview `progress` of the way open, at the frame being drawn: on its
+    /// way between its place and where it is drawn in the overview wholly
+    /// open, lifted as far as it is; a window minimised has no place of
+    /// its own to move from, and one departing is drawn where it was when
+    /// it was asked to close, and goes back to its place from there as the
+    /// overview is left.
+    pub(super) fn overview_place(
+        &self,
+        window: &super::Window,
+        at: Point<Logical>,
+        progress: f64,
+    ) -> Rectangle<Logical> {
+        let root = window.toplevel.wl_surface();
+        let id = root.id();
+        let real = Rectangle::new(at, self.geometry(root).size);
+        let placed = self
+            .placed_slot(&id)
+            .or_else(|| self.departure(&id).map(|departure| departure.drawn))
+            .unwrap_or(real);
+        // A window departing while the overview shows stays where it was
+        // drawn when it was asked to close, whatever of the passage is left.
+        let departing = self
+            .departure(&id)
+            .is_some_and(|departure| !departure.returned);
+        let still = window.minimised || (self.management.overview.shown && departing);
+        let from = if still { placed } else { real };
+        lifted(between(from, placed, progress), self.lift_of(&id).0)
+    }
+
+    /// Where the window of `id` is drawn in the overview at the frame being
+    /// drawn, and how opaque: none where it is not drawn there -- the
+    /// overview left, the window on another workspace, or faded out.
+    #[must_use]
+    pub fn overview_drawn(&self, id: &ObjectId) -> Option<(Rectangle<Logical>, f64)> {
+        let progress = self.overview_progress();
+        if progress <= 0.0 {
+            return None;
+        }
+        let window = &self.windows[self.index_of(id)?];
+        let at = window.location?;
+        let opacity = self.overview_opacity(id);
+        (window.part.is_none()
+            && window.workspace == self.management.workspaces.active()
+            && opacity > 0.0)
+            .then(|| (self.overview_place(window, at, progress), opacity))
+    }
+
+    /// The departure of the window of `id`, where it was asked to close
+    /// from the overview.
+    fn departure(&self, id: &ObjectId) -> Option<&Departure> {
+        self.management
+            .overview
+            .departures
+            .iter()
+            .find(|(held, _)| held == id)
+            .map(|(_, departure)| departure)
+    }
+
+    /// How opaque the window of `id` is drawn in the overview at the frame
+    /// being drawn: a departing one fades out, and in again as it comes
+    /// back.
+    pub(super) fn overview_opacity(&self, id: &ObjectId) -> f64 {
+        self.departure(id).map_or(1.0, |departure| {
+            departure.opacity.value(self.management.frame_us)
+        })
+    }
+
+    /// The window of `id` asked to close from the overview, where it has a
+    /// slot: it leaves the layout at once and fades out from where it is
+    /// drawn, and the others move to their new slots, without waiting for
+    /// its client. A client that has not taken it away by the end of its
+    /// fade has it back ([`Self::advance_overview`]).
+    pub(super) fn depart(&mut self, id: &ObjectId) {
+        let Some(drawn) = self.departure_place(id) else {
+            return;
+        };
+        let mut opacity = Transition::resting(1.0, Curve::Fade);
+        opacity.go(0.0, self.management.frame_us, self.animated(REARRANGE_US));
+        let overview = &mut self.management.overview;
+        overview.departures.retain(|(held, _)| held != id);
+        overview.departures.push((
+            id.clone(),
+            Departure {
+                drawn,
+                opacity,
+                answer_us: None,
+                returned: false,
+            },
+        ));
+        // The windows moving up under a pointer that stands still are not
+        // what it was aimed at.
+        overview.highlighter = Highlighter::Held;
+        self.lay_out_overview();
+    }
+
+    /// Where the window of `id` departs from, asked to close: where it is
+    /// drawn, while the overview shows it in a slot -- from its first
+    /// frame on, the passage at nought or more.
+    fn departure_place(&self, id: &ObjectId) -> Option<Rectangle<Logical>> {
+        self.management.overview.shown.then_some(())?;
+        self.overview_slot(id)?;
+        let window = &self.windows[self.index_of(id)?];
+        Some(self.overview_place(window, window.location?, self.overview_progress()))
+    }
+
+    /// A dialog of the window of `parent` shown: where that window is
+    /// asked to close from the overview, its client asks something before
+    /// it goes, and the overview is left so that the dialog, focused as
+    /// every new window is, can be answered -- as gnome-shell's `Workspace`
+    /// selects a closing window's new transient.
+    pub(super) fn dialog_shown(&mut self, parent: &ObjectId) {
+        if self.management.overview.shown && self.departure(parent).is_some() {
+            self.show_overview(false);
+        }
     }
 
     /// The slot of the window of `id`, where the overview has one.
@@ -643,7 +918,10 @@ impl Desktop {
 
     /// A press at `x`, `y` while the overview shows, reaching no shell
     /// surface: a window's slot activates it, a workspace in the strip is
-    /// shown, anywhere else leaves the overview.
+    /// shown, anywhere else leaves the overview. While the highlight is
+    /// held after a departure, the pointer not moved since, a press on a
+    /// slot or beside every window does nothing: a second click of the one
+    /// that closed a window is aimed at nothing the windows moved under it.
     pub(super) fn overview_press(&mut self, x: f64, y: f64) {
         if self.management.overview.on_close
             && let Some(window) = self.management.overview.highlighted.clone()
@@ -660,6 +938,9 @@ impl Desktop {
             .position(|thumbnail| thumbnail.contains(point))
         {
             self.show_workspace(index);
+            return;
+        }
+        if self.management.overview.highlighter == Highlighter::Held {
             return;
         }
         let hit = self
@@ -700,7 +981,7 @@ impl Desktop {
     }
 
     /// How far the window of `id` is lifted at the frame being drawn, and
-    /// how far its close button and outline are shown, each from 0 to 1.
+    /// how far its close button is shown, each from 0 to 1.
     #[must_use]
     pub(super) fn lift_of(&self, id: &ObjectId) -> (f64, f64) {
         let at = self.management.frame_us;
@@ -714,14 +995,21 @@ impl Desktop {
             })
     }
 
-    /// Whether any window is lifting or settling at the frame being drawn.
-    pub(super) fn lifts_moving(&self) -> bool {
+    /// Whether any window of the overview moves at the frame being drawn:
+    /// lifting or settling, on its way to a slot laid out anew, or fading
+    /// as it departs or comes back.
+    pub(super) fn overview_moving(&self) -> bool {
         let at = self.management.frame_us;
-        self.management
-            .overview
-            .lifts
-            .iter()
-            .any(|(_, lift)| lift.is_moving(at))
+        let overview = &self.management.overview;
+        overview.lifts.iter().any(|(_, lift)| lift.is_moving(at))
+            || overview
+                .moves
+                .iter()
+                .any(|(_, way)| way.progress.is_moving(at))
+            || overview
+                .departures
+                .iter()
+                .any(|(_, departure)| departure.opacity.is_moving(at))
     }
 
     /// Highlights the window of `window`, or none: the one highlighted
@@ -752,9 +1040,14 @@ impl Desktop {
         self.changed = Changed::Places;
     }
 
-    /// Starts the lifts asked for since the last frame at `frame`, and
-    /// forgets those settled.
-    pub(super) fn start_lifts(&mut self, frame: FrameTime) {
+    /// Starts the lifts, the ways to new slots and the fades asked for
+    /// since the last frame at `frame`, and forgets the lifts settled and
+    /// the ways arrived -- a departure faded out stays,
+    /// its window out of the layout until it is gone or comes back. A
+    /// departure's client is given until the end of its fade from here: the
+    /// one duration, with reduced motion too, which takes the fade itself
+    /// at once.
+    pub(super) fn start_overview_motion(&mut self, frame: FrameTime) {
         let overview = &mut self.management.overview;
         for (_, lift) in &mut overview.lifts {
             lift.start(frame);
@@ -762,12 +1055,70 @@ impl Desktop {
         overview
             .lifts
             .retain(|(_, lift)| lift.lifting() || lift.is_moving(frame.at_us));
+        for (_, way) in &mut overview.moves {
+            way.progress.start(frame);
+        }
+        overview
+            .moves
+            .retain(|(_, way)| way.progress.is_moving(frame.at_us));
+        for (_, departure) in &mut overview.departures {
+            departure.opacity.start(frame);
+            departure
+                .answer_us
+                .get_or_insert(frame.at_us.saturating_add(REARRANGE_US));
+        }
     }
 
-    /// Where the window of `id` is drawn in the overview wholly open:
-    /// its slot, lifted as far as it is.
+    /// The windows asked to close from the overview whose fades a frame
+    /// has shown to the end, and when each comes back, its client not
+    /// having taken it away by then, in microseconds: while the overview
+    /// shows. One still fading waits for its frames, which come of
+    /// themselves.
+    fn faded_out(&self) -> impl Iterator<Item = i64> + '_ {
+        let (overview, frame_us) = (&self.management.overview, self.management.frame_us);
+        overview
+            .departures
+            .iter()
+            .filter(move |_| overview.shown)
+            .filter(move |(_, departure)| {
+                !departure.returned && !departure.opacity.is_moving(frame_us)
+            })
+            .filter_map(|(_, departure)| departure.answer_us)
+    }
+
+    /// When a window asked to close from the overview comes back
+    /// ([`Self::advance_overview`]), in microseconds.
+    pub(super) fn overview_deadline(&self) -> Option<i64> {
+        self.faded_out().min()
+    }
+
+    /// Does what is due at `now_us`: each window asked to close from the
+    /// overview whose client has not taken it away by the end of its fade,
+    /// a frame having shown it faded out, comes back into the layout,
+    /// fading in, from where it was drawn to its slot, the others moving to
+    /// theirs -- so that a question its client draws in it, about unsaved
+    /// work, is seen.
+    pub(super) fn advance_overview(&mut self, now_us: i64) {
+        if !self.faded_out().any(|at| at <= now_us) {
+            return;
+        }
+        let (frame_us, fade_us) = (self.management.frame_us, self.animated(REARRANGE_US));
+        for (_, departure) in &mut self.management.overview.departures {
+            if !departure.returned
+                && !departure.opacity.is_moving(frame_us)
+                && departure.answer_us.is_some_and(|at| at <= now_us)
+            {
+                departure.returned = true;
+                departure.opacity.go(1.0, frame_us, fade_us);
+            }
+        }
+        self.lay_out_overview();
+    }
+
+    /// Where the window of `id` is drawn in the overview wholly open: on
+    /// its way to its slot, or in it, lifted as far as it is.
     pub(super) fn drawn_slot(&self, id: &ObjectId) -> Option<Rectangle<Logical>> {
-        Some(lifted(self.overview_slot(id)?, self.lift_of(id).0))
+        Some(lifted(self.placed_slot(id)?, self.lift_of(id).0))
     }
 
     /// Highlights the window the pointer at `x`, `y` enters -- `over_shell`
@@ -777,7 +1128,7 @@ impl Desktop {
     /// keyboard put it there (`leave-event`). The close button, which
     /// reaches beyond the window's corner, is part of it.
     pub(super) fn hover_overview(&mut self, over_shell: bool, x: f64, y: f64) {
-        if !self.overview_open() {
+        if !self.overview_open() || self.management.overview.highlighter == Highlighter::Held {
             return;
         }
         let overview = &self.management.overview;
@@ -799,11 +1150,11 @@ impl Desktop {
                 .map(|(id, _)| id.clone())
         };
         if under != overview.pointed {
-            let keep = under.is_none() && overview.by_keyboard;
+            let keep = under.is_none() && overview.highlighter == Highlighter::Keyboard;
             self.management.overview.pointed.clone_from(&under);
             if !keep {
                 self.set_highlight(under);
-                self.management.overview.by_keyboard = false;
+                self.management.overview.highlighter = Highlighter::Pointer;
             }
         }
         if self.management.overview.on_close != on_close {
@@ -858,7 +1209,7 @@ impl Desktop {
             }
         };
         self.set_highlight(Some(next));
-        self.management.overview.by_keyboard = true;
+        self.management.overview.highlighter = Highlighter::Keyboard;
     }
 
     /// Return in the overview: the window highlighted is activated and the
