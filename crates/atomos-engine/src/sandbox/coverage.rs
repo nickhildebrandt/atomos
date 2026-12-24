@@ -80,7 +80,7 @@ pub(super) fn copied(place: &Path, directory: &Path) {
 
     let Ok((place, entries)) = atomos_syscall::fs::open(
         place,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
         Mode::empty(),
     )
     .and_then(|place| atomos_syscall::fs::Dir::read_from(&place).map(|entries| (place, entries))) else {
@@ -94,7 +94,7 @@ pub(super) fn copied(place: &Path, directory: &Path) {
         let Ok(file) = atomos_syscall::fs::openat(
             &place,
             entry.file_name(),
-            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NOCTTY | OFlags::NONBLOCK | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NOCTTY | OFlags::NONBLOCK,
             Mode::empty(),
         ) else {
             continue;

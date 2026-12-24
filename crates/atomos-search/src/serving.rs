@@ -125,8 +125,7 @@ pub fn serve(
     stops: &[BorrowedFd<'_>],
 ) -> Result<(), Error> {
     let wake = File::from(
-        atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
-            .map_err(Error::Kernel)?,
+        atomos_syscall::event::eventfd(0, EventfdFlags::NONBLOCK).map_err(Error::Kernel)?,
     );
     let (jobs, waiting) = mpsc::channel::<Job>();
     let (answering, answers) = mpsc::channel::<Result<Message, Unmade>>();
@@ -389,7 +388,7 @@ fn returned(call: &Message, quiet: bool) -> Result<Option<Message>, Error> {
 ///
 /// What the kernel answered.
 pub fn stop() -> Result<OwnedFd, Errno> {
-    atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC)
+    atomos_syscall::event::eventfd(0, EventfdFlags::empty())
 }
 
 /// `stop` written, so that what waits on it ends.

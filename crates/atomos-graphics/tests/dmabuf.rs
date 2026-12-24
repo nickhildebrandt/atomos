@@ -37,8 +37,7 @@ struct Shared {
 fn shared(bytes: &[u8]) -> Shared {
     let pages = u64::try_from(bytes.len().div_ceil(4096).max(1) * 4096).expect("a size");
     let memory = File::from(
-        atomos_syscall::fs::memfd_create("client", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-            .expect("a memfd"),
+        atomos_syscall::fs::memfd_create("client", MemfdFlags::ALLOW_SEALING).expect("a memfd"),
     );
     memory.set_len(pages).expect("its pages");
     memory.write_all_at(bytes, 0).expect("written");
@@ -325,7 +324,7 @@ fn a_descriptor_that_is_no_dmabuf_or_too_short_is_refused_before_egl() {
         "plane 0's descriptor is no DMA-BUF"
     );
     // An eventfd is an anonymous inode, as a DMA-BUF is, of no length.
-    let event = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
+    let event = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::empty())
         .expect("an eventfd");
     assert!(matches!(
         import(&importer, &event, argb, TWO_BY_ONE, 8, false),

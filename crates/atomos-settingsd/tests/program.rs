@@ -286,7 +286,7 @@ fn the_program_with_a_socket_named_but_not_handed_says_so_and_ends() {
         said.starts_with(&entry(
             3,
             &SETTINGSD_NOT_STARTED,
-            "the daemon could not start: WAYLAND_SOCKET=wayland-0 names no socket"
+            "the daemon could not start: the compositor's connection (WAYLAND_SOCKET) could not be taken: WAYLAND_SOCKET=\"wayland-0\" names no descriptor a process is handed"
         )),
         "{said}"
     );

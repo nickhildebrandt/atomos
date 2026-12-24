@@ -17,8 +17,8 @@ use std::time::{Duration, Instant};
 
 use atomos_instance_channel::{Answer, Reason, Refusal};
 use atomos_instance_listener::program::{
-    Admission, Bounded, CONNECTIONS, Journal, Unattributed, answer, attributed, dispatched, handed,
-    run, taken,
+    Admission, Bounded, CONNECTIONS, Journal, Unattributed, answer, attributed, dispatched, run,
+    taken,
 };
 use atomos_syscall::net::{
     self, AddressFamily, RecvFlags, Shutdown, SocketAddrAny, SocketAddrUnix, SocketAddrVsock,
@@ -384,22 +384,6 @@ fn a_signal_or_a_connection_ended_early_is_passed_over_and_any_other_failure_end
         "{}",
         said.text()
     );
-}
-
-/// Verifies: REQ-IDENTITY-311. Technique: partition. Oracle: specification.
-/// The socket is the program's only where systemd named this process and
-/// handed one (`sd_listen_fds(3)`'s `LISTEN_PID` and `LISTEN_FDS`).
-#[test]
-fn a_socket_is_taken_only_where_systemd_named_this_process_and_handed_one() {
-    assert!(handed(None, Some("1"), 7).is_none(), "started by no socket");
-    assert!(
-        handed(Some("8"), Some("1"), 7).is_none(),
-        "another process's"
-    );
-    assert!(handed(Some("7"), None, 7).is_none(), "no count");
-    assert!(handed(Some("7"), Some("one"), 7).is_none(), "no number");
-    // Named, and none handed: nothing is taken.
-    assert!(handed(Some("7"), Some("0"), 7).is_none(), "none handed");
 }
 
 /// What the issuer a test stands in for is asked on `stream`: one call,
