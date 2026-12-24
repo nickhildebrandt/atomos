@@ -242,7 +242,9 @@ is slow for a reason nobody can see.
 absolute path; with neither, the build refuses and asks for `--cache`, rather
 than guessing a directory the machine may clear. In it, the places that hold
 entries: `steps` for what steps produced, `blobs` for every download of a known
-digest ([below](#a-download-is-held-on-every-read)),
+digest ([below](#a-download-is-held-on-every-read)) and every file of an
+artefact the base's store keeps, `manifests` and `outputs` for that store's
+manifests and output index ([below](#the-bases-one-store)),
 `recipes` for what the build facility built, `scan` for the feeds a scan
 fetched, `packages/pool` for Debian's packages, and `tests` for the images
 made from an image for a test -- and `sources`, the recipes' pinned
@@ -277,10 +279,12 @@ merge does not pass, not a slowness somebody notices weeks later.
 
 `steps/` holds what steps produced. `blobs/` holds what was downloaded --
 what the registry served, a package index, a pinned file -- under the digest
-that names it. They are separate directories because a
-step's key and a blob's digest are both sixty-four hexadecimal characters and
-mean entirely different things; one answering for the other would put a
-compressed tar where an image's changes should be.
+that names it, and every file of an artefact the base's store keeps, which a
+digest names in the same way ([the base's one store](#the-bases-one-store)).
+They are separate directories because a step's key and a blob's digest are
+both sixty-four hexadecimal characters and mean entirely different things;
+one answering for the other would put a compressed tar where an image's
+changes should be.
 
 A blob cannot go stale — it is addressed by the digest of its contents — so a
 build asks the cache before the registry. What it does **not** cache is the
@@ -345,6 +349,144 @@ kept, builds fresh fetching nothing, and builds again after a kept package,
 each kept index and the rescue shell's kept package were each damaged on the
 disk -- each detected, thrown away and fetched again, the image byte for byte
 the same.
+
+## The base's one store
+
+**Everything fetched and everything built for the base is to be kept in
+one central, optimised store** (the owner, 2026-12-24 01:38,
+D-20261224-0138-5; roadmap M15.123; basebuildplan §3.4). Built so far, it
+is three places of the cache, `atomos_cache::content` -- with two fetched
+kinds still in places of their own, and no build writing it yet (both
+below):
+
+- **`blobs`, every file by the SHA-256 of its bytes** -- the downloads, as
+  above, and every file of every artefact. A download and a built file
+  under one digest are the same bytes, so they are one entry: a header a
+  recipe installs unchanged from one version to the next, or a source
+  fetched twice, is kept once. A file is kept compressed by Zstandard at
+  level 9 where that makes it smaller, and as it is where it does not -- a
+  package, an archive -- and every reader is handed the bytes that were put
+  ([measurement 0356](../measurements/0356-the-base-store-s-compression-level.md):
+  3.12 times smaller at 90 MB/s, read at about 1.5 GB/s at any level).
+  The entry says it is compressed, never the bytes: a `.zst` download
+  stays a `.zst`. Every reader is handed the bytes, a download's reader
+  that knows no length too: a file a recipe installs as it was fetched is
+  one entry, never a miss that fetches it again. A compressed entry is
+  decompressed no further than one byte past the length its header says --
+  and its reader's, where it knows one -- and held to its digest; an entry
+  of another length than asked is whole and stays -- what asked is wrong
+  -- and only one cut short or damaged is taken away. A file is kept and
+  laid as it comes, compressed and decompressed as it is read and never
+  held whole, so that a debug part of gigabytes costs a buffer, not its
+  size, of a build's memory.
+- **`manifests`, each artefact's manifest**: a tree for each of its parts
+  -- `runtime`, what the image ships; `development`, what other recipes
+  build against; `debug`, the debug information split from its ELF files
+  -- written in one canonical form and named by the framed SHA-256 of it.
+- **`outputs`, the output index**: for every action's key, the digest of
+  what it made.
+
+**What is one store, and what is not yet.** `blobs` is shared: every
+download the engine fetches by digest and every file of every artefact.
+Two fetched kinds keep places of their own for now, each for a reason
+that is a decision's, not this store's:
+
+- **`sources/`, a recipe's pinned source**, is a *retained* place
+  ([decision 0091](../decisions/0091-the-cache-kept-by-reachability.md),
+  amended 2026-12-23): kept for good, outside every cap, because it is
+  what a release's corresponding source is published from and what a build
+  rebuilds from once the project has taken its release down. `blobs` is
+  collected by reachability alone; a source there would go with the last
+  root that reached it.
+- **`packages/pool`, the build environment's Debian packages**, is a place
+  of `<sha256>.deb` files: each is handed to apt as a clone of the whole
+  file under the name apt asks for, which an entry behind a store's header
+  cannot be.
+
+So a source tarball that is also a file of a tree is kept twice today.
+Folding both into `blobs` -- retention by root instead of a retained place,
+and entries a package can be cloned from -- is roadmap M15.124, which has
+to decide 0091's retained sources and Q-307's one download cache anew.
+
+**A tree is kept in its normal form**, so that two stores of one tree -- two
+machines, two accounts, two times -- are one manifest. Every entry's time is
+the recipe's `SOURCE_DATE_EPOCH`, except a source's, whose entries keep
+their archive's times exactly (automake's rules read them); the mode is
+kept, setuid and setgid included; there is no owner -- every entry is
+root's, and a recipe that installs a file of another account declares it; no
+extended attribute is read, and `security.capability` is carried only where
+the recipe declares it, on a file; a file under several names is kept once
+and linked. Holes are the content's, not the filesystem's: a file is kept as
+its length and its bytes, and laid again with a hole for every block of 4096
+bytes that holds nothing but zeros -- so that one tree is one manifest on
+any filesystem. A device, a FIFO or a socket is refused. Every entry is
+looked at and opened by its name in its directory, held open, never through
+a link, and a file is refused where it is not, when read, a regular file of
+the length it was opened as. A tree laid again -- a source, the headers a
+recipe builds against -- is laid where nothing is, never through a link, as
+the account that lays it, without setuid, setgid or capabilities: a power in
+a build's input would be a power in its sandbox. A laying that fails leaves
+nothing behind.
+
+**Each key is written once** (roadmap M15.45). The index records an
+action's output digest and how long it took, and the entry is put in
+place by a link that makes no name already taken; a broken entry under the
+key is replaced, a file that is no entry of the store is said and left.
+The same action made again under the same key and yielding other bytes is
+**irreproducible: a finding** that names both digests, and the index keeps
+the first. Written once holds while the entry is reached: an entry nothing
+reaches is collected like any other, and a later build writes its key
+anew.
+
+**Early cutoff.** What follows an action is keyed by the digests of its
+inputs' outputs, never by their keys: an input made again into the same
+bytes leaves every key after it as it was, and nothing after it runs.
+**Shallow lookups**: the index answers what a build would do without
+restoring anything -- each action's key from the recorded outputs of the
+actions before it, in the plan's order; where the image, the UKI and the
+tests are all recorded, nothing moves.
+
+**Namespaces, and whom a reader trusts.** Bytes are content-addressed and
+held to their digests on every read; the mapping from a key to an output
+is a builder's word, and is kept apart by whose it is:
+
+| Namespace | Written by | Read by |
+| --- | --- | --- |
+| `release` | the release job, on the release machine: the origin's write access protects it | everybody, each entry held to the landing's base line index, which the owner's release key signs for a release (roadmap M24.7); an entry it does not name is refused and the action runs |
+| `ci/<pull request>` | that pull request's builds on the gate VMs | its own later stages; never promoted |
+| `local` | a person's own builds | that person's builds; never uploaded |
+
+A build reads the release's first and then its own; never another pull
+request's or another person's. There is no key of the machine's own: the
+store is content-addressed and the base line index is what is signed. A
+pull request's namespace is kept apart by its name alone: whoever can
+write the store can write any `ci/<n>`, so the gate VMs' isolation from
+each other (03-baseci) is what keeps one pull request's word from
+another's.
+
+**Emptying.** The three places are bounded as every place is, by what the
+roots reach ([decision 0091](../decisions/0091-the-cache-kept-by-reachability.md)).
+A build that finds an artefact recorded and restores none of it still
+reaches its manifest and every file it names, marked used and noted,
+so that its root keeps the bytes the next build restores. The release
+machine's daily emptying, built with the release path, roots each
+supported release line's base line index, develop's landings of the last
+fourteen days and each open pull request's namespace, and takes the rest
+above the origin's cap, the longest unused first: the same collection,
+with those records as its roots.
+
+**What it does not do yet** (roadmap M15.123): no build writes or reads
+this store yet -- the facility keeps a recipe's result as a layer in
+`recipes/` until the executor keeps it here, and 04-actiongraph wires the
+cutoff and the lookups onto its action kinds (M15.78); the index records
+how long each action took, and the executor is what decides to keep a
+result's bytes only where making it again costs more than restoring it
+(`t_compute > t_restore + epsilon`, primitivesplan §4.4); sources and Debian's
+packages keep their own places (M15.124, above); sources are not yet laid
+once as a build's read-only lower layer; the origin, its pull-through
+copies and the release job's emptying wait for the release path
+(basebuildplan §7.2, block 9); a warm build still asks the archive's
+release files until the signed base line index answers (M24.7).
 
 ## It does not grow without bound
 
@@ -501,17 +643,18 @@ build of a machine over the last. `atomos cache show` says what each root
 alone reaches -- what would go with it.
 
 **What is taken is only ever an entry**: in a store, a file named in
-hexadecimal in a folder of two hexadecimal characters, beginning with the
-store's own header; in `packages/pool` a `.deb` file and in `tests` a
-`.sealed` test image, neither starting with a dot -- one being written does. A collection
-follows no link: a place reached through one is another cache's, as the
-prober's cache links the downloads of the cache it is in, and is neither
-walked nor collected; a store opened on a folder that holds anything but a
-store -- a mistyped `--cache` -- takes nothing of it. Nor does a store
-read, write or take away anything through a link inside it -- its staging
-folder, a folder of entries, an entry: a store's folder may have come with
-somebody's repository, and a link there is a miss, a write refused, or left
-where it is.
+hexadecimal in a folder of two hexadecimal characters, beginning with one of
+the store's own headers -- an entry as it is, or compressed; in
+`packages/pool` a `.deb` file and in `tests` a `.sealed` test image, neither
+starting with a dot -- one being written does. A collection follows no link:
+a place reached through one is another cache's, as the prober's cache links
+the downloads of the cache it is in, and is neither walked nor collected; a
+store opened on a folder that holds anything but a store -- a mistyped
+`--cache` -- takes nothing of it. Nor does a store read, write or take away
+anything through a link inside it -- its staging folder, a folder of
+entries, an entry: a store's folder may have come with somebody's
+repository, and a link there is a miss, a write refused, or left where it
+is.
 
 **A collection killed at any moment leaves every entry whole or gone.** An
 entry is one file and taking it is one `unlink(2)`, which the system does

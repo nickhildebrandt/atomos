@@ -10662,6 +10662,21 @@ image after this step" free; since the tree is data
 ([decision 0010](docs/decisions/0010-the-tree-is-data.md)) an entry is a layer
 of a few kilobytes and there is nothing for a snapshot to be cheap about.
 
+**What the base builds is to be kept by its content** in the same cache
+([the base's one store](docs/build/cache.md#the-bases-one-store), roadmap
+M15.123, built as a library; the executor writes it with M15.78): every
+file under the SHA-256 of its bytes beside the downloads, each artefact's
+manifest of its trees in their normal form, and the output index, where
+each action's key will be written once -- a second, different output under
+one key an irreproducibility finding, never a value put in the first's
+place -- and what follows an action keyed by its inputs' output digests,
+so that an input made again into the same bytes moves nothing after it. A
+store or an index that would take another writer's word for a key is a
+second way of trusting a builder: the release's entries will be held to
+the signed base line index (M24.7), a pull request's read by its own
+stages alone, and nothing promoted. Until then the chained key above is
+what builds use.
+
 The store is bounded **by reachability** ([decision
 0091](docs/decisions/0091-the-cache-kept-by-reachability.md), Q-455): what a
 kept record or a running build uses stays, what nothing uses goes an hour
