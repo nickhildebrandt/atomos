@@ -368,3 +368,65 @@ fn a_program_in_front_of_a_person_sees_no_process_but_its_own() {
     });
     assert!(!shared.contains("PrivatePIDs"), "{shared}");
 }
+
+#[test]
+fn a_seat_session_s_program_runs_in_its_account_s_slice() {
+    // A kiosk's program (Q-229, measurement 0193, D-20261223-0720-3): its
+    // control group in the slice of the account it runs as, under
+    // `user.slice`, which the account's and every login's bounds hold --
+    // said once, and a service of its own slice says nothing of one.
+    let program = Service {
+        user: User::Fixed("kiosk".to_owned()),
+        slice: systemd::Slice::Account(36_398),
+        ..plain()
+    };
+    let unit = unit_of(&program);
+    assert_eq!(directives(&unit)["Slice"], "user-36398.slice");
+    // Killed whole where its account's bound kills a piece of it.
+    assert_eq!(directives(&unit)["OOMPolicy"], "kill");
+    assert_eq!(unit.matches("Slice=").count(), 1, "{unit}");
+    let services = unit_of(&Service {
+        slice: systemd::Slice::Services,
+        ..program
+    });
+    assert_eq!(services.matches("Slice=").count(), 0, "{services}");
+    assert_eq!(services.matches("OOMPolicy=").count(), 0, "{services}");
+}
+
+#[test]
+fn an_account_s_slice_is_refused_where_it_would_say_nothing_or_nobody_s() {
+    // Positive by construction: the slice is said only of a service of a
+    // fixed account with no session -- logind moves a session's leader into
+    // a scope of its own, and a user of the moment or root is no account's.
+    for (service, why) in [
+        (
+            Service {
+                slice: systemd::Slice::Account(36_398),
+                ..on_the_screen()
+            },
+            "user-36398.slice would say nothing of a service with a login session",
+        ),
+        (
+            Service {
+                slice: systemd::Slice::Account(36_398),
+                user: User::Dynamic,
+                ..plain()
+            },
+            "user-36398.slice is an account's, and the service runs as no fixed account",
+        ),
+        (
+            Service {
+                slice: systemd::Slice::Account(0),
+                user: User::Root(systemd::Root::Storage),
+                kind: systemd::Kind::Oneshot,
+                ..plain()
+            },
+            "user-0.slice is an account's, and the service runs as no fixed account",
+        ),
+    ] {
+        let said = systemd::install(&mut Rootfs::new(), &service)
+            .expect_err(why)
+            .to_string();
+        assert!(said.contains(why), "{said}");
+    }
+}
