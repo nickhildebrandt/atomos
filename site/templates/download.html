@@ -21,7 +21,7 @@
   <section aria-labelledby="release-title">
     <h2 id="release-title">{% if release %}atomos {{ release.version }}{% else %}What a release holds{% endif %}</h2>
     {%- if not release %}
-    <p class="notice" data-claim="releases">No release is published yet. What exists today is the release key below, whose two fingerprints you can check now. A release appears on this page once a run of every test passes and an independent rebuild of it agrees, byte for byte: its package, each file with its size and SHA-256 sum, and the steps to check and install it. Until then, atomos is built from <a href="{{ site.repository }}">its source</a>.</p>
+    <p class="notice" data-claim="releases">No release is published yet. What exists today is the release key below, whose two fingerprints you can check now. A release appears on this page once a run of every test passes on the one build that is released: its package, each file with its size and SHA-256 sum, and the steps to check and install it. Until then, atomos is built from <a href="{{ site.repository }}">its source</a>.</p>
     {%- endif %}
     {%- if release %}
     <p class="hero__actions">
@@ -29,7 +29,7 @@
       <a class="button" href="{{ release.href }}INSTALL.txt">Read its installation steps</a>
     </p>
     {%- endif %}
-    <p data-claim="reproducible">A release is signed only where two independent builders made the same bytes. These are its files.</p>
+    <p data-claim="reproducible">A release is built once, and signed as the build every test passed on; its builds are bit for bit repeatable. These are its files.</p>
     <div class="table">
       <table>
         <caption class="visually-hidden">The files of {% if release %}release {{ release.version }}, what each is, its size and its SHA-256 sum{% else %}a release and what each is{% endif %}</caption>
