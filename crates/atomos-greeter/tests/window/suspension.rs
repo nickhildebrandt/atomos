@@ -28,7 +28,7 @@ use atomos_compositor::kiosk::Kiosk;
 use atomos_compositor::session::{self, Session};
 use atomos_compositor::time::Monotonic;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::until_telling;
+use atomos_desktop_testkit::wait::until_telling;
 use atomos_event_loop::{Generic, PostAction, Received, Sender, Signals};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;

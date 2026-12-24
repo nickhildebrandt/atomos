@@ -242,8 +242,8 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_desktop_testkit::wait::until;
     use atomos_system_clock::Event;
-    use atomos_testkit::timeout::Timeout;
     use jiff::tz::TimeZone;
     use jiff::{SignedDuration, Timestamp};
 
@@ -339,17 +339,17 @@ mod tests {
         assert!(reading.moment.since_boot > Duration::ZERO);
         // The boot clock's deadline, a hundredth of a second from now.
         clocks.arm(None, Some(reading.moment.since_boot + 10 * MILLISECOND));
-        let context = glib::MainContext::default();
-        let started = std::time::Instant::now();
-        while told.borrow().is_empty() && started.elapsed() < Timeout::Answer.duration() {
-            context.iteration(true);
-        }
+        // Each timer's expiry is a dispatch of its watch on the main
+        // context, which tells it.
+        until("the boot clock's timer to fire", || {
+            !told.borrow().is_empty()
+        });
         assert_eq!(*told.borrow(), [Fired::Time]);
         // The wall clock's, at an instant already past: it fires at once.
         clocks.arm(Some(reading.moment.wall), None);
-        while told.borrow().len() < 2 && started.elapsed() < Timeout::Answer.duration() {
-            context.iteration(true);
-        }
+        until("the wall clock's timer to fire", || {
+            told.borrow().len() >= 2
+        });
         assert_eq!(*told.borrow(), [Fired::Time, Fired::Time]);
         // Passing and setting do nothing to the system's.
         clocks.pass(60 * SECOND);

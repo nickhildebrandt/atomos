@@ -18,7 +18,7 @@ use atomos_activation::{self as activation, Request};
 use atomos_desktop_kit::operations::Operations;
 use atomos_desktop_testkit::activation::{App, tokens};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::waited;
+use atomos_desktop_testkit::wait::waited;
 use atomos_files::browser::{State, starred_file};
 use atomos_files::history::History;
 use atomos_files::item::Item;
@@ -33,8 +33,8 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    AtHome, act, broken_trash, descendants, dialog, dismissed, enabled, history, image, loaded,
-    mended_trash, names, part, registered, said, scratch, select, settled, toasted, until, went,
+    AtHome, act, broken_trash, descendants, dialog, dismissed, drained, enabled, history, image,
+    loaded, mended_trash, names, part, registered, said, scratch, select, toasted, until, went,
     window_at, window_in,
 };
 
@@ -193,7 +193,7 @@ fn listing(window: &Window, name: &str, listed: bool) {
             window.browser().place()
         );
     }
-    settled();
+    drained();
 }
 
 /// Selects `chosen` once the window lists them all.
@@ -379,7 +379,7 @@ fn clipboard_contents() {
         let _ = clipboard.set_content(Some(&gtk::gdk::ContentProvider::for_value(
             &list.to_value(),
         )));
-        settled();
+        drained();
     };
     // Files without GNOME Files's mark: copied.
     offered(&[gio::File::for_path(folder.join("notes.txt"))]);
@@ -395,21 +395,21 @@ fn clipboard_contents() {
     while history.take_undo().is_some() {}
     offered(&[gio::File::for_uri("trash:///nothing")]);
     act(&window, "win.paste", None);
-    settled();
+    drained();
     assert!(!operations().holds());
     assert!(!history.can_undo());
     // Text: nothing.
     clipboard.set_text("notes.txt");
-    settled();
+    drained();
     act(&window, "win.paste", None);
-    settled();
+    drained();
     assert!(!operations().holds());
     assert!(!history.can_undo());
     // Nothing on the clipboard: nothing.
     let _ = clipboard.set_content(None::<&gtk::gdk::ContentProvider>);
-    settled();
+    drained();
     act(&window, "win.paste", None);
-    settled();
+    drained();
     assert!(!operations().holds());
     assert!(!history.can_undo());
     // A place that is no folder refuses, and says why.
@@ -435,7 +435,7 @@ fn toast_button(window: &Window, label: &str) {
         .find(|button| button.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no toast button {label}"));
     button.emit_clicked();
-    settled();
+    drained();
 }
 
 /// One file and two to the trash, each said; the one taken back by the
@@ -567,7 +567,7 @@ fn named() {
     let (shown, entry, _) = name_dialog(&window);
     assert_eq!(shown.title(), "New Folder");
     entry.set_text("  Reports ");
-    settled();
+    drained();
     assert_eq!(shown.name(), "Reports");
     entry.emit_by_name::<()>("entry-activated", &[]);
     until("the dialog closes", || window.visible_dialog().is_none());
@@ -595,7 +595,7 @@ fn named() {
     assert_eq!(shown.title(), "Rename File");
     assert_eq!(entry.text(), "notes.txt");
     entry.set_text("memo.txt");
-    settled();
+    drained();
     assert!(button.is_sensitive());
     // Pressed twice as it closes: renamed once.
     button.emit_clicked();
@@ -653,7 +653,7 @@ fn unlisted_folder() {
     act(&window, "win.new-folder", None);
     let (_, entry, _) = name_dialog(&window);
     entry.set_text("Drafts");
-    settled();
+    drained();
     entry.emit_by_name::<()>("entry-activated", &[]);
     until("the dialog closes", || window.visible_dialog().is_none());
     ended();
@@ -753,7 +753,7 @@ fn judged() {
         ("plain.txt", "", true, false),
     ] {
         entry.set_text(typed);
-        settled();
+        drained();
         assert_eq!(feedback.label(), said_text, "{typed}");
         assert_eq!(revealer.reveals_child(), !said_text.is_empty(), "{typed}");
         assert_eq!(button.is_sensitive(), acceptable, "{typed}");
@@ -761,9 +761,9 @@ fn judged() {
     }
     // Enter on a name refused leaves the dialog open.
     entry.set_text("a/b");
-    settled();
+    drained();
     entry.emit_by_name::<()>("entry-activated", &[]);
-    settled();
+    drained();
     assert!(window.visible_dialog().is_some());
     // Closed: nothing renamed.
     dismissed(&window);
@@ -870,7 +870,7 @@ fn renamed(window: &Window, name: &str) {
     act(window, "win.rename", None);
     let (_, entry, button) = name_dialog(window);
     entry.set_text(name);
-    settled();
+    drained();
     button.emit_clicked();
     ended();
 }
@@ -906,7 +906,7 @@ fn failures() {
     act(&window, "win.rename", None);
     let (_, entry, button) = name_dialog(&window);
     entry.set_text("later.txt");
-    settled();
+    drained();
     std::fs::write(folder.join("later.txt"), "").unwrap_or_else(|error| panic!("{}", said(&error)));
     button.emit_clicked();
     ended();
@@ -918,7 +918,7 @@ fn failures() {
     act(&window, "win.new-folder", None);
     let (_, entry, button) = name_dialog(&window);
     entry.set_text("Taken");
-    settled();
+    drained();
     std::fs::create_dir(folder.join("Taken")).unwrap_or_else(|error| panic!("{}", said(&error)));
     button.emit_clicked();
     ended();
@@ -930,10 +930,10 @@ fn failures() {
     act(&window, "win.new-folder", None);
     let (_, entry, button) = name_dialog(&window);
     entry.set_text("Nowhere");
-    settled();
+    drained();
     went(&window, Location::Starred);
     button.emit_clicked();
-    settled();
+    drained();
     assert!(!operations().holds());
     assert!(!folder.join("Nowhere").exists());
     // A file gone before it is put in the trash.
@@ -1015,7 +1015,7 @@ fn later_failures() {
     act(&window, "win.rename", None);
     let (_, entry, button) = name_dialog(&window);
     entry.set_text("gone.txt");
-    settled();
+    drained();
     button.emit_clicked();
     ended();
     std::fs::remove_file(folder.join("gone.txt"))
@@ -1188,7 +1188,7 @@ pub(crate) fn apps() {
         );
     }
     monitor.disconnect(told);
-    settled();
+    drained();
 }
 
 /// A folder opened goes there; a file without an app, or whose app is
@@ -1398,7 +1398,7 @@ fn no_thumbnails() {
         listing(&window, "picture.png", true);
         // An item is asked for as it is listed, and a thumbnailer started
         // then: none was.
-        settled();
+        drained();
         assert_eq!(helpers_running(), 0, "{key}");
         assert!(!all_thumbnailed(&window, "picture"), "{key}");
         window.destroy();
@@ -1498,7 +1498,7 @@ fn filled_with(folder: &Path, count: usize) {
 fn closed(window: Window) {
     window.destroy();
     drop(window);
-    settled();
+    drained();
 }
 
 /// Each operation runs to its end once its window has closed (decision
@@ -1550,7 +1550,7 @@ fn outliving() {
         act(&window, action, None);
         let (_, entry, button) = name_dialog(&window);
         entry.set_text(typed);
-        settled();
+        drained();
         if taken {
             // Taken after the dialog judged it free.
             std::fs::write(folder.join(typed), "")
@@ -1708,7 +1708,7 @@ fn reloaded_rename() {
     act(&window, "win.reload", None);
     loaded(&window);
     entry.set_text("memo.txt");
-    settled();
+    drained();
     button.emit_clicked();
     ended();
     assert!(folder.join("memo.txt").is_file());
@@ -1740,7 +1740,7 @@ fn disabled() {
     let grid: gtk::GridView = part(&window, "grid");
     let past = window.browser().items().n_items();
     grid.emit_by_name::<()>("activate", &[&past]);
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
     assert!(!operations().holds());
     assert!(folder.join("notes.txt").is_file());
@@ -1765,7 +1765,7 @@ fn let_go() {
     window.destroy();
     // Its last reference let go, the window is disposed.
     drop(window);
-    settled();
+    drained();
     assert_eq!(held(), (false, false));
 }
 
@@ -1801,11 +1801,11 @@ fn own_folder() {
     let (_, entry, button) = name_dialog(&window);
     // Another folder's name is free here.
     entry.set_text("memo.txt");
-    settled();
+    drained();
     assert!(button.is_sensitive());
     // A name of the same folder is taken.
     entry.set_text("Zebra.txt");
-    settled();
+    drained();
     assert!(!button.is_sensitive());
     dismissed(&window);
     window.destroy();

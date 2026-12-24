@@ -24,8 +24,8 @@ use atomos_varlink::message::Reply;
 
 use super::services::reply;
 use super::{
-    Buses, MOMENT, NOW, Place, Service, act, descendants, drawn_and_named, fresh_interface,
-    fresh_settings, nowhere, scratch, settled, texts, until, window_on,
+    Buses, MOMENT, NOW, Place, Service, act, descendants, drained, drawn_and_named,
+    fresh_interface, fresh_settings, nowhere, scratch, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -180,7 +180,7 @@ fn power() {
     let counted = told.clone();
     let handler = window.connect_power_profile_notify(move |_| counted.set(counted.get() + 1));
     window.set_power_profile("balanced");
-    settled();
+    drained();
     assert_eq!(told.get(), 0);
     window.disconnect(handler);
     window.destroy();
@@ -455,7 +455,7 @@ fn first_refused() {
     until("the Network Manager is asked again", || {
         network.asked().len() >= 2
     });
-    settled();
+    drained();
     assert_eq!(window.shown(), Some(Panel::Network));
     assert_eq!(last_panel(), "network");
     fresh_settings();
@@ -486,7 +486,7 @@ fn first_answered() {
         let shown = texts(&page);
         shown.iter().any(|text| text == "lab & test") && !shown.iter().any(|text| text == "wan")
     });
-    settled();
+    drained();
     assert_eq!(window.shown(), Some(Panel::Network));
     assert_eq!(last_panel(), "");
     window.destroy();
@@ -547,12 +547,12 @@ fn closed_clock() {
     let page = fed(&window, Panel::DateTime);
     window.destroy();
     drop(window);
-    settled();
+    drained();
     let interface = gio::Settings::new(atomos_system_settings::settings::DESKTOP_INTERFACE);
     interface
         .set_string("clock-format", "12h")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     let format = page
         .view()
         .row("time-format", "format")
@@ -564,7 +564,7 @@ fn closed_clock() {
     interface
         .set_string("clock-format", "24h")
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     fresh_interface();
 }
 
@@ -605,7 +605,7 @@ fn keyboard() {
     // localed ends when idle: the layouts shown stay.
     buses.localed_exits();
     until("localed is gone", || !Buses::localed_owned());
-    settled();
+    drained();
     assert!(
         texts(&page)
             .iter()
@@ -758,7 +758,7 @@ fn busless() {
     let localed = journal::awaited(Sought::Failure("localed could not be reached"));
     assert_eq!(localed.priority(), Priority::Notice);
     let page = fed(&window, Panel::DateTime);
-    settled();
+    drained();
     assert_eq!(
         page.view()
             .row("date-time", "zone")
@@ -864,7 +864,7 @@ fn same_shape() {
     let mut view = page.view();
     view.groups[0].rows[1].kind = Kind::Value(Some(Text::verbatim("9.9.9")));
     page.show(view);
-    settled();
+    drained();
     assert_eq!(rows(&page), before);
     assert!(texts(&page).iter().any(|text| text == "9.9.9"));
     page.show(View {
@@ -876,7 +876,7 @@ fn same_shape() {
         }],
         status: None,
     });
-    settled();
+    drained();
     assert_eq!(rows(&page).len(), 1);
     assert!(texts(&page).iter().any(|text| text == "One"));
     window.destroy();

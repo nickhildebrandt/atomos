@@ -27,7 +27,7 @@ use atomos_testkit::timeout::Timeout;
 use super::daemon::{Daemon, MICROPHONE, SPEAKERS};
 use super::pages::{SHORT, fed};
 use super::{
-    act, descendants, drawn_and_named, nowhere, scratch, settled, texts, until, window_on,
+    act, descendants, drained, drawn_and_named, nowhere, scratch, texts, until, window_on,
 };
 
 /// The tests of this module.
@@ -450,7 +450,7 @@ fn server_breaking() {
         let broken = journal::awaited(breach);
         assert_eq!(broken.priority(), Priority::Notice);
         window.destroy();
-        settled();
+        drained();
         drop(server);
     }
 }
@@ -503,7 +503,7 @@ fn server_denying() {
     ));
     assert_eq!(denied.priority(), Priority::Notice);
     window.destroy();
-    settled();
+    drained();
     drop(server);
 }
 
@@ -526,7 +526,7 @@ fn server_silent() {
     ));
     assert_eq!(silent.priority(), Priority::Notice);
     window.destroy();
-    settled();
+    drained();
     drop(server);
 }
 
@@ -548,7 +548,7 @@ fn server_falling_silent() {
     ));
     assert_eq!(silent.priority(), Priority::Notice);
     window.destroy();
-    settled();
+    drained();
     drop(server);
 }
 
@@ -670,7 +670,7 @@ fn pressed() {
         ),
     ] {
         page.show(shown_at(level, muted));
-        settled();
+        drained();
         let button: gtk::Button = descendants(page.upcast_ref())
             .into_iter()
             .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
@@ -705,7 +705,7 @@ fn volume_refused() {
     let window = gtk::Window::builder().child(&page).build();
     window.present();
     page.show(shown_at(40, false));
-    settled();
+    drained();
     let scale: gtk::Scale = descendants(page.upcast_ref())
         .into_iter()
         .find_map(|widget| widget.downcast::<gtk::Scale>().ok())

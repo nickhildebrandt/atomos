@@ -25,7 +25,7 @@ use crate::fakes::{
     self, ENDED, IN_A_MANAGER_S_SLICE, IN_MANAGER, IN_OTHER_SESSION, IN_SESSION, Identity, Monitor,
     OF_ANOTHER_PERSON, OF_THE_SYSTEM, Script, UNPLACED, uid,
 };
-use crate::{Rig, answer, answered, settled, until};
+use crate::{Rig, answer, answered, drained, until};
 
 /// The helper of the breakers.
 const RIGHT: Script = Script::Password {
@@ -66,7 +66,7 @@ fn refused(rig: &Rig, what: &str, answer: &fakes::Answer) {
         Err(interface::FAILED.to_owned()),
         "{what}"
     );
-    settled();
+    drained();
     assert!(rig.agent.shown().is_none(), "{what}: no dialog is shown");
     assert_eq!(rig.agent.waiting(), 0, "{what}: nothing waits");
 }
@@ -212,11 +212,11 @@ fn breaker_a_password_never_appears_on_the_bus_or_in_the_journal() {
     assert_eq!(heard[0].answers, [WRONG], "the helper heard the answers");
     assert_eq!(heard[1].answers, [RIGHT_ANSWER]);
     let agent = rig.agent.clone();
-    let _ = crate::waited(
+    let _ = crate::completed(
         "the agent unregisters",
         async move { agent.unregister().await },
     );
-    settled();
+    drained();
     let seen = monitor.seen();
     let contains = |haystack: &[u8], needle: &str| {
         haystack

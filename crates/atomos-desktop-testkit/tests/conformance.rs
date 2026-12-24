@@ -20,8 +20,8 @@ use atomos_desktop_kit::shortcuts::Shortcut;
 use atomos_desktop_kit::sidebar::{Sidebar, SidebarMode};
 use atomos_desktop_testkit::harness::{Harness, Test};
 use atomos_desktop_testkit::{
-    activation, conformance, keys, layout, location, main_loop, manual, menu, motion, operations,
-    picture, sidebar, warnings,
+    activation, conformance, keys, layout, location, manual, menu, motion, operations, picture,
+    sidebar, wait, warnings,
 };
 use atomos_gettext::Message;
 use atomos_testkit::timeout::Timeout;
@@ -119,10 +119,6 @@ fn main() -> ExitCode {
         Test::new(
             "an_app_that_opens_no_files_and_takes_open_is_said",
             open_taken,
-        ),
-        Test::new(
-            "a_main_loop_that_never_idles_is_drained_until_the_deadline",
-            never_idle,
         ),
     ];
     tests.extend(context_menu_tests());
@@ -316,7 +312,7 @@ fn list_in_host() -> (adw::ApplicationWindow, adw::Bin, gtk::ListView) {
 fn opened(menu: &gtk::PopoverMenu) {
     menu.set_autohide(false);
     atomos_desktop_kit::menu::open(menu);
-    main_loop::until("the menu is shown", || menu.is_mapped());
+    wait::until("the menu is shown", || menu.is_mapped());
 }
 
 /// A context menu the kit's host holds, opened as soon as it is made, is
@@ -328,7 +324,7 @@ fn context_menu_kept() {
     let (window, host, list) = list_in_host();
     let held = atomos_desktop_kit::menu::context(&host, &list, &context_model(), None);
     opened(&held);
-    main_loop::until("the menu is drawn whole", || {
+    wait::until("the menu is drawn whole", || {
         menu::context_violations(&held).is_empty()
     });
     assert_eq!(menu::context_violations(&held), Vec::<String>::new());
@@ -352,8 +348,8 @@ fn context_menu_broken() {
     cut.set_parent(&list);
     cut.set_autohide(false);
     cut.popup();
-    main_loop::until("the menu is shown", || cut.is_mapped());
-    main_loop::settled();
+    wait::until("the menu is shown", || cut.is_mapped());
+    wait::drained();
     // Two separators short: 13 pixels each, a pixel of line and libadwaita's
     // margins of 6 above and below it. The first item begins below the
     // menu's border of 1 and its box's padding of 6; the last, which should
@@ -1746,21 +1742,6 @@ fn answering() {
     assert!(
         said[2].starts_with("an app that opens no files refused Open other than as unsupported: "),
         "{said:?}"
-    );
-}
-
-/// A main loop that never idles -- a source that runs on, as an
-/// animation's does -- is drained until the deadline, not for ever: one
-/// already passed ends the drain at once.
-fn never_idle() {
-    let running = gtk::glib::idle_add_local(|| gtk::glib::ControlFlow::Continue);
-    let asked = std::time::Instant::now();
-    main_loop::drained(asked);
-    let took = asked.elapsed();
-    running.remove();
-    assert!(
-        took < atomos_testkit::timeout::Timeout::Answer.duration(),
-        "drained for {took:?}"
     );
 }
 

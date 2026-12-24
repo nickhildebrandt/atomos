@@ -88,7 +88,7 @@ fn waiting_start() {
 /// Suspends `window` as the compositor would, or brings it back.
 fn suspend(window: &Window, suspended: bool) {
     window.suspension_changed(suspended);
-    super::settled();
+    super::drained();
 }
 
 /// Suspended, the window stops the camera -- its source stopped, the
