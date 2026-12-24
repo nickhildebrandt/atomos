@@ -3652,8 +3652,12 @@ again to write it (`atomos_syscall_process::file::openat2`,
     same tests: a process found among every process of the machine by
     what it carries -- a word on its command line, a path -- is another
     run's as often as this one's. A test finds the processes it started
-    by descent (`atomos_testkit::processes::descendants`, the kernel's
-    list of each task's children), never by a listing of `/proc`; a
+    by descent (`atomos_testkit::processes::descendants`: each process's
+    parent as its `stat` names it, followed down from the test's own),
+    never by what a process carries. The kernel's list of each task's
+    children is not whole: it resumes by position, and passes a living
+    child by where a sibling before it is reaped while it is read
+    (2026-12-24); the listing of `/proc` resumes by process number. A
     program that leaves its parent behind (a daemon's double fork) is no
     descendant, and is told the port or the file it was handed instead. A
     port is the server's as the kernel says it is (rule 37), and traffic
