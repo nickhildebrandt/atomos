@@ -529,7 +529,7 @@ pub(crate) fn held_through_a_degraded_link(said: &str, ruled_out: &str) {
 /// the cells beside it. Each piece of a row -- after the frame, set apart
 /// from the next by two spaces or more -- joins the others that begin in
 /// the same place, in order; the columns follow each other.
-fn columns(said: &str) -> String {
+pub(crate) fn columns(said: &str) -> String {
     let mut columns = std::collections::BTreeMap::<usize, Vec<String>>::new();
     for row in said.lines().filter_map(|line| {
         line.trim_end()
