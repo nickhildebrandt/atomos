@@ -150,6 +150,27 @@ pub struct Built {
     pub source: String,
 }
 
+/// A directory made where no package laid one, as a package's archive is laid
+/// into the image: one a member's path passes through, below a symbolic link
+/// -- laid by that package or by one before it -- whose target names nothing
+/// there yet. Made as a write makes the directories on its way, with the mode
+/// of a directory nobody described, and noted through
+/// [`Rootfs::note_implied`](crate::rootfs::Rootfs::note_implied), beside the
+/// tree and never in it, for the build to say.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Implied {
+    /// The package whose member's path passes through it.
+    pub package: String,
+    /// That member's path, as the archive names it, without its `./`.
+    pub member: String,
+    /// Where the link that names nothing is, as the image keys it.
+    pub link: String,
+    /// What the link names, as it is written.
+    pub target: String,
+    /// Where the directory was made, as the image keys it.
+    pub directory: String,
+}
+
 #[cfg(test)]
 mod tests {
     use super::Variant;
