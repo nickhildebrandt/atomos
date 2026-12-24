@@ -31,6 +31,9 @@ thiserror = { workspace = true }
 # (`SO_BINDTODEVICE`), and a packet socket that hears what Kea answers
 # before the card has an address.
 atomos-syscall = { workspace = true }
+# The oracle's own network namespace for Kea, entered by the one
+# `unshare(2)` of the workspace.
+atomos-syscall-process = { workspace = true }
 # How long an oracle test waits for Kea's answer: the harness's categories
 # (§7), and Debian's pinned Kea laid over the machine's own (decision 0077).
 atomos-testkit = { workspace = true }

@@ -19,7 +19,7 @@ use std::collections::VecDeque;
 use std::io::{ErrorKind, Read as _};
 use std::net::{Ipv4Addr, SocketAddrV4, UdpSocket};
 use std::process::{Child, Stdio};
-use std::sync::{Arc, LazyLock};
+use std::sync::{Arc, LazyLock, mpsc};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -33,6 +33,7 @@ use atomos_dhcp::option;
 use atomos_dhcp::privacy::{Identity, Proof, Standing};
 use atomos_publicsuffix::SuffixList;
 use atomos_syscall::net::{self, AddressFamily, SocketType, eth, sockopt};
+use atomos_syscall_process::thread::UnshareFlags;
 use atomos_testkit::timeout::Timeout;
 
 /// Set where a test runs inside its namespace.
@@ -383,30 +384,55 @@ fn lease_of(output: Output) -> Lease {
 
 /// Kea started in a network namespace of its own on the card `server`, the
 /// other end of the card `client` in the test's, which carries the card's
-/// address the tests use. Kea and the namespace's holder, to be killed.
-fn kea() -> (Child, Child) {
-    let holder = atomos_testkit::run::command("unshare")
-        .args(["--net", "sleep", "600"])
-        .spawn()
-        .expect("a network namespace for Kea");
-    let pid = holder.id().to_string();
-    let ours = std::fs::read_link("/proc/self/ns/net").expect("the test's namespace");
-    let until = Instant::now() + Timeout::Answer.duration();
-    while std::fs::read_link(format!("/proc/{pid}/ns/net"))
-        .ok()
-        .as_ref()
-        == Some(&ours)
-    {
-        assert!(Instant::now() < until, "unshare made no namespace");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the network namespace unshare makes, looked for \
-                      in /proc every 10 ms; the event it should wait on instead: a line the \
-                      namespace's holder prints once inside it, read from its pipe"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+/// address the tests use. The namespace is a thread's own, which starts
+/// Kea in it: a program a thread starts is in the thread's network
+/// namespace, and holds it for as long as it runs.
+///
+/// Each end transmits before anything is sent out of it
+/// (`atomos_testkit::card::transmitting`): `client`, brought up first, is
+/// the end whose queue the kernel's link watch gives, a moment after it
+/// says `IFF_RUNNING`, and the client's first discovery goes out of it;
+/// `server`, brought up second, has its queue at once, and its state up is
+/// what Kea opens its sockets on -- a card not running at Kea's start is one
+/// Kea never serves.
+fn kea() -> Child {
     run("ip", &["link", "set", "lo", "up"]);
+    let (thread_said, its_thread) = mpsc::channel();
+    let (wired, wire_made) = mpsc::channel::<()>();
+    let serving = std::thread::spawn(move || {
+        atomos_syscall_process::thread::unshare(UnshareFlags::NEWNET)
+            .expect("Kea's network namespace");
+        let thread = atomos_syscall::thread::gettid().expect("the thread's ID");
+        thread_said
+            .send(thread.as_raw_nonzero())
+            .expect("the test waits");
+        wire_made
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("the wire made");
+        run("ip", &["link", "set", "lo", "up"]);
+        run("ip", &["address", "add", "192.0.2.1/24", "dev", "server"]);
+        run("ip", &["link", "set", "server", "up"]);
+        atomos_testkit::card::transmitting("server").unwrap_or_else(|error| {
+            panic!("Kea's card: {}", atomos_error::said(&error));
+        });
+        std::fs::write("/run/kea-dhcp4.conf", KEA).expect("Kea's configuration written");
+        atomos_testkit::run::command("kea-dhcp4")
+            .args(["-c", "/run/kea-dhcp4.conf"])
+            .env("KEA_LOCKFILE_DIR", "none")
+            .env("KEA_PIDFILE_DIR", "/run")
+            .stdout(Stdio::from(
+                std::fs::File::create("/run/kea.out").expect("Kea's output"),
+            ))
+            .stderr(Stdio::from(
+                std::fs::File::create("/run/kea.err").expect("Kea's errors"),
+            ))
+            .spawn()
+            .expect("Kea started")
+    });
+    let thread = its_thread
+        .recv_timeout(Timeout::Answer.duration())
+        .expect("Kea's namespace made")
+        .to_string();
     run(
         "ip",
         &[
@@ -421,53 +447,15 @@ fn kea() -> (Child, Child) {
             "name",
             "server",
             "netns",
-            &pid,
+            &thread,
         ],
     );
     run("ip", &["link", "set", "client", "up"]);
-    for command in [
-        "ip link set lo up",
-        "ip address add 192.0.2.1/24 dev server",
-        "ip link set server up",
-    ] {
-        let mut arguments = vec!["-t", pid.as_str(), "-n"];
-        arguments.extend(command.split(' '));
-        run("nsenter", &arguments);
-    }
-    // Kea opens no socket on a card not yet running, which the kernel says
-    // of a pair of virtual cards a moment after both are up.
-    let until = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let said = atomos_testkit::run::command("nsenter")
-            .args(["-t", &pid, "-n", "ip", "-o", "link", "show", "server"])
-            .output()
-            .expect("ip runs");
-        if String::from_utf8_lossy(&said.stdout).contains("state UP") {
-            break;
-        }
-        assert!(Instant::now() < until, "Kea's card never ran");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): Kea's card running, asked of ip every 10 ms; the \
-                      event it should wait on instead: the kernel's announcement of the link \
-                      running (rtnetlink RTM_NEWLINK with IFF_RUNNING), watched by one `ip monitor \
-                      link` in the namespace"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    std::fs::write("/run/kea-dhcp4.conf", KEA).expect("Kea's configuration written");
-    let server = atomos_testkit::run::command("nsenter")
-        .args(["-t", &pid, "-n", "kea-dhcp4", "-c", "/run/kea-dhcp4.conf"])
-        .env("KEA_LOCKFILE_DIR", "none")
-        .env("KEA_PIDFILE_DIR", "/run")
-        .stdout(Stdio::from(
-            std::fs::File::create("/run/kea.out").expect("Kea's output"),
-        ))
-        .stderr(Stdio::from(
-            std::fs::File::create("/run/kea.err").expect("Kea's errors"),
-        ))
-        .spawn()
-        .expect("Kea started");
+    wired.send(()).expect("Kea's thread waits");
+    atomos_testkit::card::transmitting("client").unwrap_or_else(|error| {
+        panic!("the client's card: {}", atomos_error::said(&error));
+    });
+    let server = serving.join().expect("Kea started in its namespace");
     // Listening once it says it started, its sockets open before.
     let until = Instant::now() + Timeout::Start.duration();
     while !kea_said().contains("DHCP4_STARTED ") {
@@ -480,7 +468,7 @@ fn kea() -> (Child, Child) {
         )]
         std::thread::sleep(Duration::from_millis(10));
     }
-    (server, holder)
+    server
 }
 
 /// What Kea logged, and wrote besides.
@@ -492,7 +480,7 @@ fn kea_said() -> String {
 }
 
 #[test]
-#[ignore = "an oracle: needs the pinned kea-dhcp4 and ip, and nsenter and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned kea-dhcp4 and ip, and unshare, and the mechanism stage runs it"]
 fn kea_leases_to_the_client_renews_confirms_refuses_and_takes_its_release() {
     namespaced(
         "kea_leases_to_the_client_renews_confirms_refuses_and_takes_its_release",
@@ -503,7 +491,7 @@ fn kea_leases_to_the_client_renews_confirms_refuses_and_takes_its_release() {
 /// [`kea_leases_to_the_client_renews_confirms_refuses_and_takes_its_release`]
 /// inside its namespace.
 fn kea_leases() {
-    let (mut server, mut holder) = kea();
+    let mut server = kea();
     let wire = Wire::new();
     let began = Instant::now();
     let pool = Ipv4Addr::new(192, 0, 2, 100)..=Ipv4Addr::new(192, 0, 2, 199);
@@ -598,10 +586,8 @@ fn kea_leases() {
     let ours = lease_of(own.until(Input::Started, |output| matches!(output, Output::Bound(_))));
     assert!(pool.contains(&ours.address));
     assert_eq!(own.heard, [Kind::Offer, Kind::Ack]);
-    server.kill().expect("Kea stopped");
-    holder.kill().expect("Kea's namespace given up");
+    server.kill().expect("Kea stopped, its namespace with it");
     let _ = server.wait();
-    let _ = holder.wait();
 }
 
 /// A client discovered and bound by Kea, as the policy takes Kea's
@@ -753,7 +739,7 @@ const ACQUISITIONS: usize = 40;
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn time_to_an_address() {
-    let (mut server, mut holder) = kea();
+    let mut server = kea();
     let wire = Wire::new();
     let began = Instant::now();
     let mut discovered = Vec::new();
@@ -814,8 +800,6 @@ fn time_to_an_address() {
             times.len()
         );
     }
-    server.kill().expect("Kea stopped");
-    holder.kill().expect("Kea's namespace given up");
+    server.kill().expect("Kea stopped, its namespace with it");
     let _ = server.wait();
-    let _ = holder.wait();
 }

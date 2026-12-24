@@ -55,6 +55,13 @@
 //! the network on the one thread there is, then hands libtest's arguments
 //! and the target's tests to the harness of decision 0104, `libtest-mimic`.
 //! Listing the tests (`--list`) enters nothing.
+//!
+//! **A network a test administers.** A target whose tests make cards and
+//! wait for them ([`crate::card`]) needs what a user namespace gives its
+//! creator over the network, `CAP_NET_ADMIN`, for as long as they run: its
+//! `main` is [`administered`], which enters a network of the same kind --
+//! the loopback up, nothing else -- and keeps it. It holds no resolver:
+//! such a target asks nothing beyond its cards.
 
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::net::{IpAddr, SocketAddr, TcpListener, TcpStream};
@@ -170,12 +177,23 @@ pub fn run(resolvers: &[Resolver], tests: &[Test]) -> ExitCode {
 /// own, as a machine on a network holds its card's, which a test takes as
 /// the machine's where no route out names one.
 pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> ExitCode {
+    harnessed(tests, || entered(resolvers, own))
+}
+
+/// The `main` of a `harness = false` target whose `tests` make the cards
+/// of a network of their own and administer them ([`crate::card`]): the
+/// network [`administered`] -- unless the tests are only listed -- and the
+/// tests run by the harness, each failing with the reason where the
+/// network could not be made, never run on the machine's.
+pub fn administered(tests: &[Test]) -> ExitCode {
+    harnessed(tests, administering)
+}
+
+/// libtest's arguments read, the network `entered` -- unless the tests are
+/// only listed -- and `tests` run by the harness of decision 0104.
+fn harnessed(tests: &[Test], entered: impl FnOnce() -> Result<(), Error>) -> ExitCode {
     let arguments = Arguments::from_args();
-    let entered = if arguments.list {
-        Ok(())
-    } else {
-        entered(resolvers, own)
-    };
+    let entered = if arguments.list { Ok(()) } else { entered() };
     let trials = tests
         .iter()
         .map(|test| {
@@ -202,38 +220,19 @@ pub fn run_holding(resolvers: &[Resolver], own: &[IpAddr], tests: &[Test]) -> Ex
 /// the loopback; an address on it -- one given twice among them -- port
 /// 53 at it, or the capabilities given up.
 pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
-    let (user, group) = (
-        atomos_syscall::process::geteuid().as_raw(),
-        atomos_syscall::process::getegid().as_raw(),
-    );
-    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET)
-        .map_err(failed("a user and a network namespace"))?;
-    for (file, written) in [
-        ("/proc/self/setgroups", "deny".to_owned()),
-        ("/proc/self/uid_map", format!("{user} {user} 1")),
-        ("/proc/self/gid_map", format!("{group} {group} 1")),
-    ] {
-        std::fs::write(file, written).map_err(failed(file))?;
-    }
-    let mut kernel = Rtnetlink::new()?;
-    let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
-        .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
-        .map_err(failed("the loopback's index"))?;
-    kernel.requested(
-        RouteNetlinkMessage::SetLink(up(loopback)),
-        0,
-        "the loopback up",
-    )?;
+    let (mut kernel, loopback) = loopback_up()?;
     for address in resolvers
         .iter()
         .map(|resolver| resolver.address())
         .chain(own.iter().copied())
     {
-        kernel.requested(
-            RouteNetlinkMessage::NewAddress(on_the_loopback(loopback, address)),
-            NLM_F_CREATE | NLM_F_EXCL,
-            &format!("{address} on the loopback"),
-        )?;
+        kernel
+            .asked(
+                RouteNetlinkMessage::NewAddress(on_the_loopback(loopback, address)),
+                NLM_F_CREATE | NLM_F_EXCL,
+                drop,
+            )
+            .map_err(failed(format!("{address} on the loopback")))?;
     }
     let mut listening = Vec::with_capacity(resolvers.len());
     for &resolver in resolvers {
@@ -256,8 +255,52 @@ pub fn entered(resolvers: &[Resolver], own: &[IpAddr]) -> Result<(), Error> {
     Ok(())
 }
 
-/// The loopback, `index`, brought up.
-fn up(index: u32) -> LinkMessage {
+/// The calling process, which has no other thread yet, given a user and a
+/// network namespace of its own with the loopback up, keeping what the
+/// user namespace gives its creator over them -- `CAP_NET_ADMIN` among it
+/// --, so that its tests make cards there ([`crate::card`]) and bring them
+/// up. Its user and group are mapped to themselves, as [`entered`] maps
+/// them: a program it starts holds none of it.
+///
+/// # Errors
+///
+/// [`Error`] at the step that failed: the namespaces, for a process with
+/// threads, before anything else is changed; the map of its user or group;
+/// the loopback.
+fn administering() -> Result<(), Error> {
+    loopback_up().map(drop)
+}
+
+/// The calling process given a user and a network namespace of its own,
+/// its user and group mapped to themselves, and the loopback brought up:
+/// the kernel of the namespace, asked over route netlink, and the
+/// loopback's index.
+fn loopback_up() -> Result<(Rtnetlink, u32), Error> {
+    let (user, group) = (
+        atomos_syscall::process::geteuid().as_raw(),
+        atomos_syscall::process::getegid().as_raw(),
+    );
+    atomos_syscall_process::thread::unshare(UnshareFlags::NEWUSER | UnshareFlags::NEWNET)
+        .map_err(failed("a user and a network namespace"))?;
+    for (file, written) in [
+        ("/proc/self/setgroups", "deny".to_owned()),
+        ("/proc/self/uid_map", format!("{user} {user} 1")),
+        ("/proc/self/gid_map", format!("{group} {group} 1")),
+    ] {
+        std::fs::write(file, written).map_err(failed(file))?;
+    }
+    let mut kernel = Rtnetlink::new().map_err(failed("a route netlink socket"))?;
+    let loopback = atomos_syscall::net::socket(SocketFamily::INET, SocketType::DGRAM, None)
+        .and_then(|asking| atomos_syscall_process::netdevice::name_to_index(asking, "lo"))
+        .map_err(failed("the loopback's index"))?;
+    kernel
+        .asked(RouteNetlinkMessage::SetLink(up(loopback)), 0, drop)
+        .map_err(failed("the loopback up"))?;
+    Ok((kernel, loopback))
+}
+
+/// The link `index` brought up: the loopback, or a card a test made.
+pub(crate) fn up(index: u32) -> LinkMessage {
     let mut message = LinkMessage::default();
     message.header.index = index;
     message.header.flags = LinkFlags::Up;
@@ -285,64 +328,69 @@ fn on_the_loopback(index: u32, address: IpAddr) -> AddressMessage {
     message
 }
 
-/// The kernel of the namespace, asked over route netlink (rtnetlink(7)),
-/// each request framed and its answer read by the one netlink layer
-/// (decision 0312).
-struct Rtnetlink {
+/// The kernel of the calling thread's network namespace, asked over route
+/// netlink (rtnetlink(7)), each request framed and its answer read by the
+/// one netlink layer (decision 0312): the requests of this module and of
+/// [`crate::card`].
+pub(crate) struct Rtnetlink {
     socket: std::os::fd::OwnedFd,
     requests: Requests,
 }
 
 impl Rtnetlink {
-    /// A route netlink socket of the process's network namespace.
-    fn new() -> Result<Self, Error> {
-        let socket = netlink::socket(netlink::ROUTE, Waiting::Blocks)
-            .map_err(failed("a route netlink socket"))?;
+    /// A route netlink socket of the calling thread's network namespace.
+    pub(crate) fn new() -> Result<Self, std::io::Error> {
+        let socket = netlink::socket(netlink::ROUTE, Waiting::Blocks)?;
         Ok(Self {
             socket,
             requests: Requests::default(),
         })
     }
 
-    /// `message` asked of the kernel with `flags`, its acknowledgement
-    /// waited for: `what` is the step said where it is refused.
-    fn requested(
+    /// `message` asked of the kernel with `flags` and `NLM_F_ACK`, each
+    /// message of its answer handed to `each`, and its acknowledgement
+    /// waited for. The kernel answers a request within the `sendto` that
+    /// sends it (`netlink_unicast` runs its handler in the sender's
+    /// context), so no receive waits for more than the kernel queued.
+    pub(crate) fn asked(
         &mut self,
         message: RouteNetlinkMessage,
         flags: u16,
-        what: &str,
-    ) -> Result<(), Error> {
+        mut each: impl FnMut(RouteNetlinkMessage),
+    ) -> Result<(), std::io::Error> {
         let request = self.requests.framed(message, NLM_F_ACK | flags);
-        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))
-            .map_err(failed(what))?;
+        atomos_syscall::net::sendto(&self.socket, request.bytes(), &SocketAddrNetlink::new(0, 0))?;
         // The acknowledgement, or the error that stands for it; anything
         // of no request of this socket's is passed over.
         let mut answer = request.answer();
-        let mut heard = vec![0; 4096];
+        let mut heard = vec![0; 16 * 1024];
         loop {
-            let (size, _) = atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())
-                .map_err(failed(what))?;
-            if acknowledged(&mut answer, &heard[..size]).map_err(failed(what))? {
+            let (size, _) =
+                atomos_syscall::net::recv(&self.socket, &mut heard, RecvFlags::empty())?;
+            if acknowledged(&mut answer, &heard[..size], &mut each)? {
                 return Ok(());
             }
         }
     }
 }
 
-/// Whether `heard` ends `answer` with the kernel's acknowledgement: `false`
-/// where it says nothing of it, which is waited on past.
+/// Whether `heard` ends `answer` with the kernel's acknowledgement, each
+/// message of the answer before it handed to `each`: `false` where it says
+/// nothing of its end, which is waited on past.
 ///
 /// # Errors
 ///
 /// The kernel's refusal, an answer that cannot be read, or the end of a
 /// dump, which no request of this socket's asks for.
-fn acknowledged(answer: &mut Answer, heard: &[u8]) -> Result<bool, std::io::Error> {
+fn acknowledged(
+    answer: &mut Answer,
+    heard: &[u8],
+    each: impl FnMut(RouteNetlinkMessage),
+) -> Result<bool, std::io::Error> {
     match answer
-        .read::<RouteNetlinkMessage>(heard, |_| {})
-        .map_err(|error| match error {
-            atomos_netlink::Error::Refused(refusal) => refusal,
-            undecodable @ atomos_netlink::Error::Undecodable => std::io::Error::other(undecodable),
-        })? {
+        .read::<RouteNetlinkMessage>(heard, each)
+        .map_err(std::io::Error::from)?
+    {
         Heard::Acknowledged => Ok(true),
         Heard::Continues => Ok(false),
         Heard::Dumped => Err(std::io::Error::other(
@@ -608,12 +656,17 @@ mod tests {
         let first = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
         let second = requests.framed(RouteNetlinkMessage::SetLink(up(1)), NLM_F_ACK);
         assert!(
-            acknowledged(&mut second.answer(), &answered(second.sequence(), error(0)))
-                .expect("read")
+            acknowledged(
+                &mut second.answer(),
+                &answered(second.sequence(), error(0)),
+                drop
+            )
+            .expect("read")
         );
         let refused = acknowledged(
             &mut second.answer(),
             &answered(second.sequence(), error(-17)),
+            drop,
         )
         .expect_err("refused");
         assert_eq!(
@@ -622,11 +675,16 @@ mod tests {
             "EEXIST, the address there"
         );
         assert!(
-            !acknowledged(&mut second.answer(), &answered(first.sequence(), error(0)))
-                .expect("passed over"),
+            !acknowledged(
+                &mut second.answer(),
+                &answered(first.sequence(), error(0)),
+                drop
+            )
+            .expect("passed over"),
             "another request's answer says nothing of this one's"
         );
-        let undecodable = acknowledged(&mut second.answer(), &[1, 2, 3]).expect_err("no message");
+        let undecodable =
+            acknowledged(&mut second.answer(), &[1, 2, 3], drop).expect_err("no message");
         assert_eq!(
             atomos_error::said(&undecodable),
             "the kernel's answer cannot be read as netlink messages of its family"
@@ -637,6 +695,7 @@ mod tests {
                 second.sequence(),
                 NetlinkPayload::Done(DoneMessage::default()),
             ),
+            drop,
         )
         .expect_err("a dump's end");
         assert_eq!(
@@ -658,11 +717,11 @@ mod tests {
             RouteNetlinkMessage::GetLink(asked)
         };
         kernel
-            .requested(loopback(), 0, "the loopback's link")
+            .asked(loopback(), 0, drop)
             .expect("acknowledged after the link");
         // Nothing of the first answer is left for the next request's.
         kernel
-            .requested(loopback(), 0, "the loopback's link")
+            .asked(loopback(), 0, drop)
             .expect("acknowledged again");
     }
 
