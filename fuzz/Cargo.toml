@@ -90,7 +90,9 @@ atomos-confinement = { path = "../crates/atomos-confinement" }
 # dependency rules read (`check_dependency_rules`), decision 0200, and over
 # the program behaviour catalogue (`check_behaviour_catalogue`, roadmap M3.165).
 # (`check_conformance`) and over the manifests, locks and records the
-# dependency rules read (`check_dependency_rules`), decision 0200.
+# dependency rules read (`check_dependency_rules`), decision 0200; and the
+# width table's reader of the Unicode Character Database
+# (`read_character_database`, archreview R26-9).
 # (`check_conformance`, decision 0200), and over a list of `ci/` against
 # its base (`check_ci_lists`, CONTRIBUTING §10).
 atomos-conformance = { path = "../crates/atomos-conformance" }
@@ -174,6 +176,9 @@ atomos-jinja = { path = "../crates/atomos-jinja" }
 # (`read_places_table`), and which matches any text (`match_text`,
 # decision 0205).
 atomos-matching = { path = "../crates/atomos-matching" }
+# Another's text as a terminal is shown it: its pieces, its escaped and
+# quoted forms and its width (`escape_terminal_text`, archreview R26-9).
+atomos-terminal-text = { path = "../crates/atomos-terminal-text" }
 # A journal file's header as the format reads it, which the shipper's reader
 # must refuse exactly where it does, and the shared reader's lookups by its
 # hash tables (`read_journal_entries`).
@@ -1808,6 +1813,14 @@ path = "targets/read_result_id.rs"
 [[bin]]
 name = "match_text"
 path = "targets/match_text.rs"
+
+[[bin]]
+name = "escape_terminal_text"
+path = "targets/escape_terminal_text.rs"
+
+[[bin]]
+name = "read_character_database"
+path = "targets/read_character_database.rs"
 
 [[bin]]
 name = "read_portal_input"
