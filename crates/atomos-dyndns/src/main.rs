@@ -907,18 +907,19 @@ mod tests {
             listener.set_nonblocking(true).expect("not blocking");
             for answer in answers {
                 // Within a bound: a keeper that asks less than it should
-                // fails the test rather than hangs it.
-                let deadline = Instant::now() + atomos_testkit::timeout::Timeout::Answer.duration();
-                let stream = loop {
-                    match listener.accept() {
-                        Ok((stream, _)) => break stream,
-                        Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
-                            assert!(Instant::now() < deadline, "the keeper asked no more");
-                            std::thread::sleep(Duration::from_millis(20));
-                        }
-                        Err(error) => panic!("accepting: {}", atomos_error::said(&error)),
-                    }
-                };
+                // fails the test rather than hangs it. Accepted once a
+                // connection waits on the listener: its readiness, an event
+                // of the kernel's.
+                assert!(
+                    atomos_testkit::peers::readable(
+                        &listener,
+                        atomos_testkit::timeout::Timeout::Answer
+                    ),
+                    "the keeper asked no more"
+                );
+                let (stream, _) = listener
+                    .accept()
+                    .unwrap_or_else(|error| panic!("accepting: {}", atomos_error::said(&error)));
                 stream.set_nonblocking(false).expect("blocking");
                 let mut stream = server
                     .accept(atomos_cryptography::tls::Uninterrupted::new(
