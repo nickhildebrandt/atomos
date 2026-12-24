@@ -930,19 +930,19 @@ mod tests {
             &told,
         )
         .expect("the test to kill started");
-        // Named by a rename, so that a name there is a whole path.
-        let until = std::time::Instant::now() + Timeout::Start.duration();
-        while !told.exists() {
-            assert!(
-                std::time::Instant::now() < until,
-                "the killed test named no socket"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll for the file the killed test names its daemon in; the event is the test's line on its standard output"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(10));
-        }
+        // Named by a rename, so that a name there is a whole path: the file
+        // given its name is the event waited for (the one watch's
+        // `Created`), or the killed test's end before it (its pidfd).
+        assert!(
+            crate::watched::until_written(
+                &told,
+                Some(killed.id()),
+                Timeout::Start.duration(),
+                || told.exists()
+            ),
+            "the killed test named no socket within {:?}, or ended first",
+            Timeout::Start
+        );
         let socket = std::path::PathBuf::from(std::fs::read_to_string(&told).expect("read"));
         assert!(UnixStream::connect(&socket).is_ok(), "the bus listened");
         killed.kill().expect("killed");
