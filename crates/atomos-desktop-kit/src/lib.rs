@@ -47,6 +47,8 @@
 //!   new data faded in, what goes faded out, a thing moved, a state
 //!   pulsed, a header flashed -- at one duration, on `atomos_motion`'s two
 //!   curves;
+//! - [`search`]: a search entry's search and its Enter, in one order:
+//!   Enter acts on what is typed, though GTK says the text changed later;
 //! - [`toast`]: a toast in the window's own overlay;
 //! - [`worker`]: work on a worker thread that tells the main thread as it
 //!   goes, which holds no GObject of the app's, strong or weak;
@@ -78,6 +80,7 @@ pub mod motion;
 pub mod numbers;
 pub mod operations;
 pub mod program;
+pub mod search;
 pub mod settings;
 pub mod shortcuts;
 pub mod sidebar;

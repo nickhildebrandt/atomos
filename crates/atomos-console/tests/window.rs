@@ -529,8 +529,8 @@ fn zoom() {
 }
 
 /// The search finds what was typed, literally; the buttons and the
-/// entry's keys move between matches; closing it gives the terminal the
-/// focus back.
+/// entry's keys move between matches, in what is typed even in the turn it
+/// is typed; closing it gives the terminal the focus back.
 fn search() {
     let (window, tab) = window();
     typed(&tab, "echo 'a.b (x)'; echo 'a.b (x)'\n");
@@ -550,6 +550,23 @@ fn search() {
     entry.emit_by_name::<()>("previous-match", &[]);
     settled();
     assert!(tab.terminal().has_selection());
+    entry.set_text("");
+    until("the search ends", || {
+        tab.terminal().search_get_regex().is_none()
+    });
+    // A match's key pressed in the turn the text is typed, before GTK says
+    // it changed, finds in what is typed.
+    entry.set_text("a.b");
+    entry.emit_next_match();
+    assert!(
+        tab.terminal().search_get_regex().is_some(),
+        "the key searched what is typed first"
+    );
+    settled();
+    assert_eq!(
+        tab.terminal().text_selected(vte4::Format::Text).as_deref(),
+        Some("a.b")
+    );
     entry.set_text("");
     until("the search ends", || {
         tab.terminal().search_get_regex().is_none()
