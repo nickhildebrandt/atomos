@@ -97,6 +97,11 @@ pub struct Statx {
     /// The identifier of the mount the file was reached through
     /// (`STATX_MNT_ID`).
     pub stx_mnt_id: u64,
+    /// The device of the file system that holds it, as `st_dev` says it:
+    /// `stx_dev_major` and `stx_dev_minor` made one, answered always.
+    pub stx_dev: u64,
+    /// Its inode number in that file system (`STATX_INO`).
+    pub stx_ino: u64,
 }
 
 /// A file system's status as statfs(2) says it: its type, by its magic
@@ -191,6 +196,8 @@ pub fn statx(
         stx_attributes: status.stx_attributes,
         stx_attributes_mask: status.stx_attributes_mask,
         stx_mnt_id: status.stx_mnt_id,
+        stx_dev: libc::makedev(status.stx_dev_major, status.stx_dev_minor),
+        stx_ino: status.stx_ino,
     })
 }
 
@@ -287,11 +294,15 @@ mod tests {
             &file,
             "",
             AtFlags::EMPTY_PATH | AtFlags::STATX_DONT_SYNC,
-            StatxFlags::TYPE,
+            StatxFlags::TYPE | StatxFlags::INO,
         )
         .expect("asked");
-        let mode = super::stat(&path).expect("asked").st_mode;
-        assert_eq!(u32::from(unsynced.stx_mode), mode);
+        let status = super::stat(&path).expect("asked");
+        assert_eq!(u32::from(unsynced.stx_mode), status.st_mode);
+        assert_eq!(
+            (unsynced.stx_dev, unsynced.stx_ino),
+            (status.st_dev, status.st_ino)
+        );
         // An anonymous inode -- an eventfd here, a DMA-BUF in a compositor --
         // is of no type at all: no file system's file is.
         let event = std::fs::File::from(
@@ -328,14 +339,14 @@ mod tests {
         assert_eq!(by_descriptor.stx_mode, by_name.stx_mode);
         // Where the kernel says an alignment, each is a power of two, or
         // zero for a file that takes no I/O past the cache.
-        if by_descriptor.stx_mask & StatxFlags::DIOALIGN.bits() != 0 {
-            for align in [
-                by_descriptor.stx_dio_mem_align,
-                by_descriptor.stx_dio_offset_align,
-            ] {
-                assert!(align == 0 || align.is_power_of_two(), "{by_descriptor:?}");
-            }
-        }
+        let said = by_descriptor.stx_mask & StatxFlags::DIOALIGN.bits() != 0;
+        let aligned = [
+            by_descriptor.stx_dio_mem_align,
+            by_descriptor.stx_dio_offset_align,
+        ]
+        .iter()
+        .all(|align| *align == 0 || align.is_power_of_two());
+        assert!(!said || aligned, "{by_descriptor:?}");
         assert_eq!(
             super::statx(&file, "", AtFlags::empty(), StatxFlags::TYPE),
             Err(Errno::NOENT)
