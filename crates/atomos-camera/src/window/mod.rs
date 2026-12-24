@@ -621,7 +621,11 @@ impl Window {
         // A frame is drawn once one has taken the way to the sink: an
         // invalidation of the paintable before -- one of its own -- is not
         // the first frame, and the window waits on.
-        let Some(path) = self.path() else {
+        let shown = self.pipeline().and_then(|pipeline| {
+            let path = pipeline.path(self.drawing())?;
+            Some((pipeline, path))
+        });
+        let Some((pipeline, path)) = shown else {
             return;
         };
         let imp = self.imp();
@@ -631,6 +635,9 @@ impl Window {
         journal::say(pipeline::priority(&path), &path.said());
         imp.failed.replace(None);
         let _ = self.settings().set_string(keys::LAST_CAMERA, key);
+        // From its first frame on, a camera that stops sending frames
+        // fails, and the window says so.
+        pipeline.detect_stalls();
         self.happen(Event::Streaming);
         self.read_codes();
     }

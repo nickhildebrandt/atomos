@@ -87,6 +87,10 @@ fn through_pipewire() {
     let camera = window
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
+    // The camera's stream stops before the Camera's stream leaves it: the
+    // test's camera is GStreamer's sink, which a stream leaving it under a
+    // frame crashes ([`Daemon::stop_streaming`]).
+    daemon.stop_streaming();
     closed(&window);
     // The camera stops on `GStreamer`'s thread (decision 0266), its source
     // still leaving the daemon after the window closed: the daemon goes
