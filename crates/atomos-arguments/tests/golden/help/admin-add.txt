@@ -1,0 +1,23 @@
+Usage: atomos admin add [OPTION]... NAME...
+Add an administrator
+
+      --right=RIGHT           a right the administrator is given; RIGHT is
+                              'build', 'publish', or 'approve'
+      --mail=MAIL             the administrator's mail address
+      --key=KEY               the administrator's public key
+  -v, --verbose               say everything, between the steps
+      --yes[=NAME]            nobody is there: every confirmation given; with
+                              NAME, writing over the device of that name
+      --json                  the answer as one JSON document
+      --help                  display this help and exit
+
+Operands:
+  NAME                        the administrators
+
+Exit status:
+ 0  if what was asked is done
+ 2  if the command line is wrong
+
+Examples:
+  $ atomos admin add ada --mail ada@example.org --right build
+      Add ada, who may build

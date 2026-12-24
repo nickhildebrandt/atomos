@@ -41,7 +41,7 @@ entered by the block that adds it.
 | [0020](../decisions/0020-jemalloc.md) | amended 2026-12-20 | in force | owed: BUILD, DEP |
 | [0021](../decisions/0021-a-value-is-one-value.md) | amended by [0126](../decisions/0126-atomos-yaml.md) | in force in part; superseded in part by [0126](../decisions/0126-atomos-yaml.md) | owed: CONFIG |
 | [0022](../decisions/0022-the-order-is-worked-out.md) | amended by [0229](../decisions/0229-ssh-keys-are-declared-and-outside-the-home.md) | in force | owed: BUILD, MODULE |
-| [0023](../decisions/0023-the-command-line-shows-and-says.md) | amended 2026-10-19 | in force in part; superseded in part by [0028](../decisions/0028-one-way-of-speaking.md), Q-205 | owed: CLI |
+| [0023](../decisions/0023-the-command-line-shows-and-says.md) | amended 2026-10-19 | in force in part; superseded in part by [0028](../decisions/0028-one-way-of-speaking.md), Q-205 | REQ-ARG-10, REQ-ARG-11; owed: CLI |
 | [0024](../decisions/0024-a-verifier-of-our-own.md) | amended 2026-12-13 | in force in part; superseded in part by [0040](../decisions/0040-openssl-everywhere.md) | REQ-SIGN-8, REQ-SIGN-9, REQ-SIGN-10, REQ-SIGN-11, REQ-SIGN-12, REQ-SIGN-13, REQ-SIGN-14, REQ-SIGN-15, REQ-SIGN-16, REQ-SIGN-17, REQ-SIGN-18, REQ-SIGN-19, REQ-SIGN-20, REQ-SIGN-21, REQ-SIGN-22, REQ-SIGN-23, REQ-SIGN-24, REQ-SIGN-25, REQ-SIGN-26 |
 | [0025](../decisions/0025-each-package-checksummed-and-an-sbom.md) | amended by [0046](../decisions/0046-cyclonedx-only.md) | in force in part; superseded in part by [0046](../decisions/0046-cyclonedx-only.md), [0039](../decisions/0039-linked-against-debian.md) | REQ-SIGN-27; owed: DEP |
 | [0026](../decisions/0026-the-accounts-debian-makes.md) | - | in force | REQ-PERM-2, REQ-PERM-3, REQ-PERM-4, REQ-PERM-5; owed: CONFIG |
@@ -89,7 +89,7 @@ entered by the block that adds it.
 | [0068](../decisions/0068-every-program-names-its-commit.md) | amended 2026-12-20 | in force | REQ-BOOT-146, REQ-BUILD-5, REQ-CI-23, REQ-PERIPHERAL-19, REQ-SIMULATION-2; owed: RELEASE, CLI, BUILD |
 | [0069](../decisions/0069-a-debian-package-for-debian-13.md) | - | in force | REQ-CI-591, REQ-SIGN-34, REQ-SIGN-131; owed: RELEASE, BUILD, DEP |
 | [0070](../decisions/0070-the-manual-built-by-mdbook-as-a-library.md) | amended 2026-12-21 | in force | REQ-CI-530; owed: DOCS |
-| [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | owed: DOCS, CLI |
+| [0071](../decisions/0071-the-command-reference-from-the-grammar.md) | - | in force | REQ-ARG-1, REQ-ARG-2, REQ-ARG-3, REQ-ARG-4, REQ-ARG-5, REQ-ARG-6, REQ-ARG-7, REQ-ARG-8, REQ-ARG-9, REQ-ARG-10, REQ-ARG-11; owed: DOCS, CLI |
 | [0072](../decisions/0072-snapbox-for-the-manuals-transcripts.md) | amended 2026-12-20 | in force | owed: DOCS, TEST |
 | [0073](../decisions/0073-vale-for-the-manuals-prose.md) | - | in force | REQ-CI-371, REQ-CI-379, REQ-CI-568, REQ-CI-569; owed: DOCS |
 | [0074](../decisions/0074-the-cryptography-crate.md) | amended 2026-12-23 | in force | REQ-LOGIN-51, REQ-SIGN-60, REQ-SIGN-84, REQ-SIGN-93, REQ-SIGN-94, REQ-TPM-11, REQ-VAULT-19, REQ-VAULT-42, REQ-VAULT-242, REQ-VAULT-247; owed: CRYPTO |

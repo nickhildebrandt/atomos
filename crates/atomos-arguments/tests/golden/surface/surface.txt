@@ -1,0 +1,39 @@
+atomos  exits 0 1 2
+    -v, --verbose  global
+    --yes[=NAME] (device)  global  whole
+    --json  global
+
+atomos install  exits 0 1 2
+    [CONFIG] (path)
+    MACHINE (machine)
+    -s, --settings=FILE (path)
+    --format=FORMAT (text|json,javascript)
+    --cache-size=SIZE (number)  variable ATOMOS_CACHE_SIZE  default 4096
+    --programs=DIRECTORY (path)  development
+    --beside
+    --disk=DISK (path)
+    -c[LEVEL] (number)
+    --beside conflicts with --disk
+
+atomos admin
+
+atomos admin add  exits 0 2
+    NAME...
+    --right=RIGHT (build|publish|approve)...
+    --mail=MAIL
+    --key=KEY (path)
+    one of --mail --key
+    --right requires --mail
+
+atomos admin list  exits 0 2
+
+atomos run  posix-order  exits 0 1 2
+    [WORD]...
+
+atomos __complete  hidden
+    [WORD]...
+
+exit statuses (usage 2)
+    0  if what was asked is done
+    1  if it could not be done
+    2  if the command line is wrong

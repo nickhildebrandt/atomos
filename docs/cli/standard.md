@@ -20,7 +20,13 @@ M3.40](../planning/roadmap.md); the record is [decision
 from this day on; what the grammar departs from today is the gaps list, a
 schedule the roadmap's blocks M3.41 to M3.45 work down. A rule whose check
 is not built yet binds review until it is, and its row names the block that
-builds it.
+builds it. Since 2026-12-24 the rules name the model of `atomos-arguments`,
+atomos's one reader of command lines, which reads every word as GNU's
+getopt_long does (the owner's decision of 2026-12-23, D-20261223-0659-4;
+[decision 0071](../decisions/0071-the-command-reference-from-the-grammar.md)
+as amended); `atomos` keeps its grammar declared to clap, and the tree test
+reads that grammar, until 25-climove (roadmap M3.220) moves it onto the
+model.
 
 ## How to read this standard
 
@@ -189,17 +195,17 @@ check` becomes `validate --settings`).
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
 | CLI-020 | MUST | A positional is the verb's object and nothing else, named for its kind from the objects above; scope, inputs, outputs and options are named flags. | Heroku, 12 Factor CLI | tree (P) |
-| CLI-021 | MUST | One positional, or two as an ordered pair of the table above (`rename <FROM> <TO>`); none hidden, and the usage clap writes is the one shown; an optional or repeated one last, which clap holds by refusing to build another order. | POSIX 12.2; clap | tree (P) |
+| CLI-021 | MUST | One positional, or two as an ordered pair of the table above (`rename <FROM> <TO>`); none hidden, and the usage the model writes is the one shown; an optional or repeated one last. | POSIX 12.2; GNU Coding Standards | tree (P); the last clause by clap, which refuses to build another order, until 25-climove (M3.220) moves `atomos` onto the model, and then by the standard's tree test read over the model -- the model itself takes GNU cp's `SOURCE... DEST`, so it cannot hold the clause for every program |
 | CLI-022 | MUST | The project is scope: `-p/--project <PATH>`, its file or directory; absent, the project found from the working directory upward to the repository's root, and said on the route's first line. | cargo, git | tree (P): no positional and no other flag's value is the project, `CONFIG`; the search upward with M3.41 |
 | CLI-023 | MUST | A machine is named by its name, never by a path: positional `[MACHINE]...` where machines are the object (none meaning all), `-m/--machine <NAME>` where one is scope. | API-132 | review, and the common table's `--machine` (CLI-035) |
 | CLI-024 | MUST | An artefact is a path flag named for its kind (`--image`, `--settings`, `--record`, `--journal`), never a positional told apart by its content. | builder; §6a | review, and the objects (CLI-020) |
 | CLI-025 | MUST | A path the command reads is `--<noun>` or `--<noun>-file`; one it writes is `-o/--output`, or `--<noun>-output` where it writes several; no flag reads in one command and writes in another. | builder | run (P): 15-clisecrets for the recovery key's file; review |
 | CLI-026 | MUST | `-` is standard input or output for a path flag, at most one `-` per run; nothing reads standard input otherwise. | POSIX 12.2 guideline 13 | run (P): 15-clisecrets |
-| CLI-027 | MUST | A structured value -- an enumeration, `KEY=VALUE`, a right -- is parsed by clap, so that a wrong one exits 2, `--help` lists the choices and completion offers them; a boolean is one switch, or one flag taking `true` or `false` where "unchanged" is a third state. | clap; Rulebook "Yes, no, or one of several" | review; run (P): 26-clicontract for `--right` and `--disk` |
+| CLI-027 | MUST | A structured value -- an enumeration, `KEY=VALUE`, a right -- is read by the model's typed reading, `FromArgument`, and a choice as gnulib's argmatch reads it, so that a wrong one exits 2, `--help` lists the choices and completion offers them; a boolean is one switch, or one flag taking `true` or `false` where "unchanged" is a third state. | gnulib argmatch; Rulebook "Yes, no, or one of several" | review; run (P): 26-clicontract for `--right` and `--disk` |
 | CLI-028 | MUST | A switch names its property positively: no long name begins with `no-`, `not-`, `disable-`, `enable-` or `is-`. | API-204 | review: a word entering the vocabulary (CLI-004) |
 | CLI-029 | MUST | A quantity is written as the configuration writes it (`--memory 4GiB`, `--valid-for 365d`); no long name ends in a unit. A count is a bare number. | Rulebook "Values"; API-209 | review: a word entering the vocabulary (CLI-004) |
 | CLI-030 | MUST NOT | A flag or a variable carries a secret's value: a flag naming a passphrase, password, secret or token names its file (`--passphrase-file`), and a secret comes from a terminal, a file or `-`. | clig; Rulebook "Secrets" | tree (S): a value on the command line is read by every user of the machine from `/proc/<pid>/cmdline` and kept in the shell's history; the variables and the protocol run (P): 15-clisecrets |
-| CLI-031 | MUST | An environment variable is a flag's counterpart, `ATOMOS_` and the flag's long name in upper snake case, declared to clap so that `--help` and `atomos(1)` name it; the flag wins over the variable, the variable over the default; no variable without a flag, and a test hook is a flag of the development heading. | 12 Factor CLI; clap | construction (C): M3.41 turns clap's `env` feature on and declares each; until then no variable can be declared |
+| CLI-031 | MUST | An environment variable is a flag's counterpart, `ATOMOS_` and the flag's long name in upper snake case, declared in the model as the flag's `variable` so that `--help` and `atomos(1)` name it; the flag wins over the variable, the variable over the default; no variable without a flag, and a test hook is a flag of the development heading. | 12 Factor CLI; GNU | construction (C): the model's `variable`, declared for each with 25-climove (M3.220); until then no variable can be declared |
 | CLI-033 | MUST | What can be made again goes under `$XDG_CACHE_HOME/atomos` (default `~/.cache/atomos`, relative values ignored); the administrator's key beside OpenSSH's, `~/.ssh/id_atomos`; everything else a command keeps is the project's. atomos has no configuration file of its own. | XDG 0.8; §11b | review |
 
 ## Common flags: one meaning, one spelling
@@ -215,7 +221,7 @@ check` becomes `validate --settings`).
 | `--output` | `-o` | `<PATH>` | no | Where the one artefact goes (CLI-025) |
 
 Beside the table, these keep one meaning wherever they are, from one
-definition (clap's `flatten`): `--report <FORMAT>=<FILE>` (a report for
+`static` item of the model (clap's `flatten` until 25-climove): `--report <FORMAT>=<FILE>` (a report for
 another tool), `--programs <DIRECTORY>` (where atomos's image programs are,
 under the development heading, CLI-075), `--cache <DIRECTORY>` and
 `--cache-size <SIZE>`, `--keys <DIRECTORY>`, `--settings <FILE>`,
@@ -224,7 +230,7 @@ reason, as the YAML's `because`).
 
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| CLI-035 | MUST | Two flags of one long name anywhere in the tree are identical -- short name, value, help and action -- from one definition; a flag of the table is spelled as its row. | GNU's table of long options; az's shared arguments | tree (P) |
+| CLI-035 | MUST | Two flags of one long name anywhere in the tree are identical -- short name, value, help and action -- as one `static` item of the model, so that identity holds by construction; a flag of the table is spelled as its row. | GNU's table of long options; az's shared arguments | tree (P); by construction once 25-climove moves `atomos` onto the model |
 | CLI-036 | MUST | The short names are the table's, and no others. | builder | tree (P) |
 | CLI-037 | MUST NOT | A flag is counted or a switch unsets: there is no `--force`, `--quiet`, level of verbosity, `--color` or `--no-input`; `--yes` is the one answer to "nobody is there", and a refusal a person may override is a named flag for that condition. | decision 0028; §11b | tree (P) |
 | CLI-038 | MUST | `-v/--verbose`, `-y/--yes[=<NAME>]` and `--json` are global, given once at the top for every command, before or after its words; nothing else is global, at the top or below it. `--yes` takes its name only with `=`, so that the word after it is never taken for one. | decision 0028, decision 0133; gh, kubectl | tree (P) |
@@ -269,12 +275,12 @@ reason, as the YAML's `because`).
 
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| CLI-070 | MUST | Every command says what it does in one line of at most 72 columns, beginning with a capital and with no full stop -- an imperative for a command, a noun phrase for a noun -- and every argument has help. No internal identifier (a question's, a decision's, a roadmap row's) stands in help. | cargo; gh; clap | tree (P); the identifiers by review until M14.15 rewrites the help |
+| CLI-070 | MUST | Every command says what it does in one line of at most 72 columns, beginning with a capital and with no full stop -- an imperative for a command, a noun phrase for a noun -- and every argument has help. No internal identifier (a question's, a decision's, a roadmap row's) stands in help. | cargo; gh; GNU | tree (P); the identifiers by review until M14.15 rewrites the help |
 | CLI-071 | MUST | A command's long help ends with `Examples:` and at least one `$ atomos ...` line, and every `$ atomos ...` line of the help, the README, `docs/` and the manual is one the grammar takes. | clig "Lead with examples"; gh | documented (P) for the lines; the examples' presence 01-standardsdocs (T) with M14.15 |
-| CLI-072 | MUST | A constant default is declared to clap, so that help, completion and the manual show it; a default worked out at run time is said in the help. | clap | review |
+| CLI-072 | MUST | A constant default is declared in the model, so that help, completion and the manual show it; a default worked out at run time is said in the help. | GNU Coding Standards | review |
 | CLI-073 | MUST | The manual pages and the manual's command reference are generated from the grammar (decision 0071); no table of options is written by hand anywhere. | decision 0071 | run (P): the manual's own tests; `docs/cli.md`'s hand-written tables go with M3.46 |
 | CLI-074 | MUST | British English, ASCII, the glossary's words, in help as in code. | §1; §5d | review; the contract stage's language check |
-| CLI-075 | MUST | Options for developing atomos -- `--programs`, and any test hook -- stand under the heading "Development options", hidden from `-h`, shown by `--help`, the manual pages and completion. | §5b | construction (C): 27-clilayers (`--programs`) |
+| CLI-075 | MUST | Options for developing atomos -- `--programs`, and any test hook -- stand under the heading "Development options", declared in the model, and are shown by `--help`, the manual pages and completion. The short help `-h`, which hides them today, leaves with 25-climove, since GNU's programs have `--help` alone. | §5b; GNU Coding Standards | construction (C): 27-clilayers (`--programs`) |
 | CLI-076 | MUST | The completion command is `completion <SHELL>`; where the object is a machine, an entry or an administrator, completion offers the project's names. | gh; kubectl | the top-level list (CLI-002) for the name; the names with M3.45 |
 
 ## Renames
@@ -283,7 +289,7 @@ reason, as the YAML's `because`).
 | --- | --- | --- | --- | --- |
 | CLI-080 | -- | Withdrawn 2026-12-16 (Q-452, decision 0082): no former spelling is kept or translated before 1.0; a rename is plain. | -- | -- |
 | CLI-081 | -- | Withdrawn with CLI-080. | -- | -- |
-| CLI-082 | MUST NOT | A command or a flag has an alias, or is taken by a prefix of its name: a name is whole, and two spellings of one command are the clutter this standard removes. | clig "future-proofing" | tree (P) |
+| CLI-082 | MUST | A command or a flag has one name and no alias. A command word is taken only whole. A long name is taken by any prefix that names one flag alone, as GNU's getopt_long takes it, except a flag that confirms an irreversible act or lifts a safeguard -- `--yes`, and every flag of an irreversible tier -- which is taken only whole, as GNU's rm takes `--no-preserve-root`; everything atomos writes names every flag whole. | GNU getopt_long; GNU rm; the owner, 2026-12-23 (D-20261223-0659-4) | tree (P): aliases, and command words taken by a prefix; the long names' prefixes, `whole` and the transcript check that everything atomos writes names each flag whole by `atomos-arguments`' reader once 25-climove (M3.220) moves `atomos` onto it |
 
 ## One language with the configuration and the API
 
@@ -297,7 +303,7 @@ reason, as the YAML's `because`).
 
 | Id | Level | Rule | Source | Check |
 | --- | --- | --- | --- | --- |
-| CLI-095 | MUST | The whole surface -- every command, positional and flag with its short name, value name, type, default, environment variable and tier, and the exit table -- is written by the program into [`surface.txt`](surface.txt) and checked in; a change to the surface is a change to that file, read in review as such. | builder; Q-501 | surface (P) for the commands, positionals and flags with their short names, value names, defaults and choices; the type with clap's value parsers (M3.41), the variables (M3.41), the tier (26-clicontract) and the exit table (M3.42) when each exists in the grammar |
+| CLI-095 | MUST | The whole surface -- every command, positional and flag with its short name, value name, type, default, environment variable and tier, and the exit table -- is written by the program from the model into [`surface.txt`](surface.txt) and checked in; a change to the surface is a change to that file, read in review as such. | builder; Q-501 | surface (P) for the commands, positionals and flags with their short names, value names, defaults and choices; the type from the model's kinds and `FromArgument`, and the variables, with 25-climove (M3.220), the tier (26-clicontract) and the exit table (M3.42) when each exists in the grammar |
 
 The identifier CLI-095 is new: the review of 2026-12-16 gave the surface
 the number CLI-090, which the standard of 2026-12-13 had given to the

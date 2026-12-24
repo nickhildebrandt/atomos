@@ -1,0 +1,19 @@
+Usage: atomos [OPTION]... COMMAND [ARGUMENT]...
+Build, test and install machines
+
+  -v, --verbose               say everything, between the steps
+      --yes[=NAME]            nobody is there: every confirmation given; with
+                              NAME, writing over the device of that name
+      --json                  the answer as one JSON document
+      --help                  display this help and exit
+      --version               output version information and exit
+
+Commands:
+  install                     Install a machine onto its disks
+  admin                       The project's administrators
+  run                         Run a command in the sandbox
+
+Exit status:
+ 0  if what was asked is done
+ 1  if it could not be done
+ 2  if the command line is wrong

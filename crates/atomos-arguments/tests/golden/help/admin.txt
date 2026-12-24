@@ -1,0 +1,12 @@
+Usage: atomos admin [OPTION]... COMMAND [ARGUMENT]...
+The project's administrators
+
+  -v, --verbose               say everything, between the steps
+      --yes[=NAME]            nobody is there: every confirmation given; with
+                              NAME, writing over the device of that name
+      --json                  the answer as one JSON document
+      --help                  display this help and exit
+
+Commands:
+  add                         Add an administrator
+  list                        List the administrators

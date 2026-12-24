@@ -1,0 +1,75 @@
+$ atomos __complete -- ""
+words
+install	Install a machine onto its disks
+admin	The project's administrators
+run	Run a command in the sandbox
+$ atomos __complete -- "-"
+words
+--verbose	say everything, between the steps
+--yes	nobody is there: every confirmation given; with NAME, writing over the device of that name
+--json	the answer as one JSON document
+--help	display this help and exit
+--version	output version information and exit
+$ atomos __complete -- "--"
+words
+--verbose	say everything, between the steps
+--yes	nobody is there: every confirmation given; with NAME, writing over the device of that name
+--json	the answer as one JSON document
+--help	display this help and exit
+--version	output version information and exit
+$ atomos __complete -- "--y"
+words
+--yes	nobody is there: every confirmation given; with NAME, writing over the device of that name
+$ atomos __complete -- "in"
+words
+install	Install a machine onto its disks
+$ atomos __complete -- "install" "-"
+words
+--settings=	the machine's settings file
+--format=	how the answer is written
+--cache-size=	how much the cache may hold, in mebibytes
+--programs=	where the image programs are
+--beside	install beside another system
+--disk=	the disk to write
+-c	compress, at LEVEL
+--verbose	say everything, between the steps
+--yes	nobody is there: every confirmation given; with NAME, writing over the device of that name
+--json	the answer as one JSON document
+--help	display this help and exit
+$ atomos __complete -- "install" "--format="
+words
+--format=text
+--format=json
+--format=javascript
+$ atomos __complete -- "install" "--format" "j"
+words
+json
+javascript
+$ atomos __complete -- "install" "--settings" ""
+paths
+$ atomos __complete -- "install" "-s" "r"
+paths
+$ atomos __complete -- "install" ""
+words
+$ atomos __complete -- "install" "c" ""
+words
+$ atomos __complete -- "admin" ""
+words
+add	Add an administrator
+list	List the administrators
+$ atomos __complete -- "--" "admin" ""
+words
+add	Add an administrator
+list	List the administrators
+$ atomos __complete -- "admin" "add" "--right="
+words
+--right=build
+--right=publish
+--right=approve
+$ atomos __complete -- "-v" "admin" "add" "--right" "p"
+words
+publish
+$ atomos __complete -- "run" "x" "-"
+words
+$ atomos __complete -- "--bogus" ""
+words

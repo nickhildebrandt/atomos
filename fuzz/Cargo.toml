@@ -29,6 +29,9 @@ atomos-cargo-configuration = { path = "../crates/atomos-cargo-configuration" }
 # The workspace's `rust-toolchain.toml`, read by the one reader of the pin
 # (`read_toolchain_file`).
 atomos-toolchain-file = { path = "../crates/atomos-toolchain-file" }
+# A command line, read as every atomos program reads its words, with the
+# completion's answer and the help of the same words (`read_command_line`).
+atomos-arguments = { path = "../crates/atomos-arguments" }
 # A kiosk's administrator's chord, as its configuration and its compositor
 # read it (`read_key_chord`).
 atomos-kiosk-options = { path = "../crates/atomos-kiosk-options" }
@@ -2125,3 +2128,7 @@ path = "targets/read_s3_encoded_words.rs"
 [[bin]]
 name = "read_s3_bodies"
 path = "targets/read_s3_bodies.rs"
+
+[[bin]]
+name = "read_command_line"
+path = "targets/read_command_line.rs"
