@@ -428,6 +428,55 @@ fn what_arrives_while_a_call_waits_is_kept_in_order_and_said_pending() {
 }
 
 #[test]
+fn what_was_kept_while_a_call_waited_is_taken_apart_from_what_came_after_its_answer() {
+    // Said before the answer, said after it: the first is older than the
+    // answer, the second newer, and a program that follows a state by
+    // signals and asks for it as well takes them on each side of it.
+    let bus = Bus::start("dbus");
+    let mut server = service(&bus);
+    let mut client = connected(&bus);
+    let acquired = client
+        .receive(PATIENCE)
+        .expect("received")
+        .expect("in time");
+    assert_eq!(acquired.member().map(AsRef::as_ref), Some("NameAcquired"));
+    let unique = client.unique_name().to_string();
+    let said = |member: &str, number: u32| {
+        Message::signal("/a", "org.atomos.Test", member)
+            .and_then(|signal| signal.with_destination(&unique))
+            .and_then(|signal| signal.with_body(vec![number.into()]))
+            .expect("a signal")
+    };
+    let before = [said("Before", 1), said("Before", 2)];
+    let after = said("After", 3);
+    let answering = std::thread::spawn(move || {
+        let asked = next_call(&mut server);
+        for signal in &before {
+            server.send(signal, PATIENCE).expect("sent");
+        }
+        let answer = Message::method_return(&asked).expect("an answer");
+        server.send(&answer, PATIENCE).expect("answered");
+        server.send(&after, PATIENCE).expect("sent");
+    });
+    client
+        .call(&call("Ping", Vec::new()), PATIENCE)
+        .expect("answered");
+    answering.join().expect("the server answered");
+    for number in [1_u32, 2] {
+        let kept = client.kept().expect("kept");
+        assert_eq!(kept.member().map(AsRef::as_ref), Some("Before"));
+        assert_eq!(kept.body().expect("its body"), [Value::Uint32(number)]);
+    }
+    assert!(client.kept().is_none(), "nothing after the answer is kept");
+    let later = client
+        .receive(PATIENCE)
+        .expect("received")
+        .expect("in time");
+    assert_eq!(later.member().map(AsRef::as_ref), Some("After"));
+    assert_eq!(later.body().expect("its body"), [Value::Uint32(3)]);
+}
+
+#[test]
 fn a_message_larger_than_the_socket_holds_crosses_whole() {
     let bus = Bus::start("dbus");
     let mut server = service(&bus);
