@@ -520,7 +520,9 @@ impl Dispatch<XdgActivationTokenV1, ()> for Heard {
         _queue: &QueueHandle<Self>,
     ) {
         let xdg_activation_token_v1::Event::Done { token: text } = event;
-        state.events.push(Event::ActivationToken(token.id(), text));
+        state
+            .events
+            .push(Event::ActivationToken(token.id(), String::from(text)));
     }
 }
 

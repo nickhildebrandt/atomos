@@ -30,6 +30,7 @@ pub mod wire;
 
 use std::sync::Arc;
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::wayland::server::wl_surface::WlSurface;
 use wayland_server::backend::ClientId;
 use wayland_server::{DisplayHandle, Resource};
@@ -151,10 +152,10 @@ impl Harness {
         let serials = Arc::new(SerialCounter::new());
         let output = Output::new(
             Identity {
-                name: "HARNESS-1".to_owned(),
-                description: "the harness's screen".to_owned(),
-                make: "atomos".to_owned(),
-                model: "harness".to_owned(),
+                name: const { WireString::literal("HARNESS-1") },
+                description: const { WireString::literal("the harness's screen") },
+                make: const { WireString::literal("atomos") },
+                model: const { WireString::literal("harness") },
                 size_millimetres: Size::new(300, 200),
             },
             State {
@@ -184,7 +185,7 @@ impl Harness {
             contexts: Vec::new(),
             seat: SeatState::new::<Self>(
                 handle,
-                "seat0",
+                const { WireString::literal("seat0") },
                 KeymapFile::new(KEYMAP)?,
                 Repeat {
                     rate: 33,

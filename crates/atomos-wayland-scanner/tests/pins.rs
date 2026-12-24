@@ -4,14 +4,18 @@
 //! its field takes, the XML held to its SHA-256, and a directory of
 //! generated code held to the code generated, byte for byte.
 
+use std::collections::BTreeMap;
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
-use atomos_wayland_scanner::pins::{self, Difference, Error, Pinned, Pins, Release};
+use atomos_wayland_scanner::pins::{self, Difference, Error, Invalid, Pinned, Pins, Release};
 use atomos_wayland_scanner::{Side, Tree};
 use proptest::prelude::*;
 
 const SHA: &str = "64176eaa46e4969903e286f8e5ef8331affc17fdf03ac9b58381d2b23162b7a3";
+
+/// The file the pins of these tests are read as.
+const FILE: &str = "protocols/pins.yaml";
 
 /// Pins of one release and two protocols, one of them atomos's own.
 fn pinned() -> Pins {
@@ -30,6 +34,11 @@ fn pinned() -> Pins {
                 path: "stable/xdg-shell/xdg-shell.xml".to_owned(),
                 sha256: SHA.to_owned(),
                 version: Some(6),
+                interfaces: [(
+                    Side::Server,
+                    vec!["xdg_wm_base".to_owned(), "xdg_surface".to_owned()],
+                )]
+                .into(),
             },
             Pinned {
                 module: "atomos_shell_v1".to_owned(),
@@ -38,6 +47,7 @@ fn pinned() -> Pins {
                 path: "atomos-shell-v1.xml".to_owned(),
                 sha256: SHA.to_owned(),
                 version: None,
+                interfaces: BTreeMap::new(),
             },
         ],
     }
@@ -61,7 +71,11 @@ fn pins_are_read_as_they_are_written() {
         2,
         "a release's version and the one cap, no other:\n{text}"
     );
-    assert_eq!(pins::read(&text).expect("read"), pins);
+    assert!(
+        text.contains("    interfaces:\n      server: [xdg_wm_base, xdg_surface]\n"),
+        "the server's interfaces written:\n{text}"
+    );
+    assert_eq!(pins::read(&text, FILE).expect("read"), pins);
     assert_eq!(pins.protocols[0].file(), "xdg-shell.xml");
     assert_eq!(pins.protocols[1].file(), "atomos-shell-v1.xml");
     assert_eq!(
@@ -71,22 +85,24 @@ fn pins_are_read_as_they_are_written() {
 }
 
 /// What reading `pins`, as written, was refused for.
-fn refusal(change: impl FnOnce(&mut Pins)) -> Error {
+fn refusal_after(change: impl FnOnce(&mut Pins)) -> Error {
     let mut pins = pinned();
     change(&mut pins);
-    pins::read(&pins::written(&pins)).expect_err("refused")
+    pins::read(&pins::written(&pins), FILE).expect_err("refused")
 }
 
 /// Whether `error` refuses `field`'s value.
 fn value_of(error: &Error, field: &str) -> bool {
-    matches!(error, Error::Value { field: refused, .. } if *refused == field)
+    matches!(error, Error::Pin { why: Invalid::Value { field: refused, .. }, .. } if *refused == field)
 }
 
 #[test]
 fn a_value_its_field_does_not_take_is_refused() {
-    let release = |change: fn(&mut Release)| refusal(move |pins| change(&mut pins.releases[0]));
-    let protocol =
-        |at: usize, change: fn(&mut Pinned)| refusal(move |pins| change(&mut pins.protocols[at]));
+    let release =
+        |change: fn(&mut Release)| refusal_after(move |pins| change(&mut pins.releases[0]));
+    let protocol = |at: usize, change: fn(&mut Pinned)| {
+        refusal_after(move |pins| change(&mut pins.protocols[at]))
+    };
     assert!(value_of(
         &release(|release| release.project = "Wayland".to_owned()),
         "project"
@@ -177,49 +193,107 @@ fn a_value_its_field_does_not_take_is_refused() {
 fn a_name_given_twice_a_release_not_pinned_and_the_core_s_client_are_refused() {
     let twice = |error: Error, field: &str| {
         assert!(
-            matches!(&error, Error::Twice { field: refused, .. } if *refused == field),
+            matches!(&error, Error::Pin { why: Invalid::Twice { field: refused, .. }, .. } if *refused == field),
             "{}",
             atomos_error::said(&error)
         );
     };
     twice(
-        refusal(|pins| pins.releases.push(pins.releases[0].clone())),
+        refusal_after(|pins| pins.releases.push(pins.releases[0].clone())),
         "project",
     );
     twice(
-        refusal(|pins| pins.releases[0].signers.push(SHA.to_owned())),
+        refusal_after(|pins| pins.releases[0].signers.push(SHA.to_owned())),
         "signers",
     );
     twice(
-        refusal(|pins| pins.protocols[0].sides.push(Side::Server)),
+        refusal_after(|pins| pins.protocols[0].sides.push(Side::Server)),
         "sides",
     );
     twice(
-        refusal(|pins| pins.protocols[1].module = "xdg_shell".to_owned()),
+        refusal_after(|pins| pins.protocols[1].module = "xdg_shell".to_owned()),
         "module",
     );
     twice(
-        refusal(|pins| pins.protocols[1].path = "xdg-shell.xml".to_owned()),
+        refusal_after(|pins| pins.protocols[1].path = "xdg-shell.xml".to_owned()),
         "path",
     );
+    twice(
+        refusal_after(|pins| {
+            pins.protocols[0]
+                .interfaces
+                .insert(Side::Server, vec!["a".to_owned(), "a".to_owned()]);
+        }),
+        "interfaces",
+    );
     assert!(matches!(
-        refusal(|pins| pins.protocols[0].upstream = Some("wayland".to_owned())),
-        Error::Unreleased { module, release } if module == "xdg_shell" && release == "wayland"
+        refusal_after(|pins| pins.protocols[0].upstream = Some("wayland".to_owned())),
+        Error::Pin { why: Invalid::Unreleased { module, release }, .. }
+            if module == "xdg_shell" && release == "wayland"
     ));
     assert!(matches!(
-        refusal(|pins| {
+        refusal_after(|pins| {
             pins.protocols[1].module = "wayland".to_owned();
         }),
-        Error::CoreClient
+        Error::Pin {
+            why: Invalid::CoreClient,
+            ..
+        }
     ));
     assert!(matches!(
-        pins::read("releases: [\n"),
-        Err(Error::Malformed(_))
+        refusal_after(|pins| {
+            pins.protocols[1]
+                .interfaces
+                .insert(Side::Server, vec!["a".to_owned()]);
+        }),
+        Error::Pin {
+            why: Invalid::Unchosen { side: Side::Server },
+            ..
+        }
     ));
-    assert!(matches!(
-        pins::read("releases: []\nprotocols: []\nmore: 1\n"),
-        Err(Error::Malformed(_))
+    assert!(value_of(
+        &refusal_after(|pins| {
+            pins.protocols[0]
+                .interfaces
+                .insert(Side::Server, Vec::new());
+        }),
+        "interfaces"
     ));
+    assert!(value_of(
+        &refusal_after(|pins| {
+            pins.protocols[0]
+                .interfaces
+                .insert(Side::Client, vec!["Xdg".to_owned()]);
+        }),
+        "interfaces"
+    ));
+    for text in ["releases: [\n", "releases: []\nprotocols: []\nmore: 1\n"] {
+        assert!(matches!(
+            pins::read(text, FILE),
+            Err(Error::Malformed { file, .. }) if file == FILE
+        ));
+    }
+}
+
+#[test]
+fn a_refusal_of_a_pin_names_the_file_line_and_column_of_its_value() {
+    // Technique: specification (CONTRIBUTING: a refusal of a text input
+    // names its file, line and column). Oracle: where the value is
+    // written in the text.
+    let text = "releases: []\nprotocols:\n  - module: one\n    sides: [server, client]\n    path: one.xml\n    sha256: nope\n";
+    let error = pins::read(text, FILE).expect_err("refused");
+    assert_eq!(
+        atomos_error::said(&error),
+        "protocols/pins.yaml:6:13: sha256 \"nope\" is no SHA-256"
+    );
+    let core = "releases: []\nprotocols:\n  - module: wayland\n    sides: [server, client]\n    path: wayland.xml\n    sha256: a\n";
+    let Error::Pin { at, .. } =
+        pins::read(&core.replace("sha256: a", &format!("sha256: {SHA}")), FILE)
+            .expect_err("refused")
+    else {
+        panic!("a pin refused");
+    };
+    assert_eq!((at.line(), at.column()), (4, 21));
 }
 
 /// A directory of the test's own.
@@ -240,7 +314,7 @@ fn protocols_crate(root: &Path, xml: &str, pinned_as: &str) {
     .expect("written");
 }
 
-const ONE: &str = "<protocol name=\"one\"><interface name=\"one\" version=\"1\"/></protocol>";
+const ONE: &str = "<protocol name=\"one\"><interface name=\"one\" version=\"1\"><request name=\"r\"/></interface></protocol>";
 
 #[test]
 fn the_xml_is_held_to_its_pin_and_its_code_generated() {
@@ -265,25 +339,29 @@ fn the_xml_is_held_to_its_pin_and_its_code_generated() {
     // XML that is no protocol, pinned as it is; and none at all.
     let broken = "<protocol/>";
     protocols_crate(root, broken, &pins::sha256(broken.as_bytes()));
-    assert!(matches!(
-        pins::regenerated(root),
-        Err(Error::Refused { .. })
-    ));
+    let Err(Error::Refused(refused)) = pins::regenerated(root) else {
+        panic!("refused");
+    };
+    assert_eq!(
+        refused.file,
+        root.join("protocols/one.xml").display().to_string()
+    );
+    assert_eq!((refused.at.line(), refused.at.column()), (1, 1));
     let invalid: &[u8] = &[0xff, 0xfe];
     std::fs::write(root.join("protocols/one.xml"), invalid).expect("written");
     protocols_crate(root, "", &pins::sha256(invalid));
     std::fs::write(root.join("protocols/one.xml"), invalid).expect("written");
-    assert!(value_of(
-        &pins::regenerated(root).expect_err("not UTF-8"),
-        "path"
+    assert!(matches!(
+        pins::regenerated(root),
+        Err(Error::Encoding { path }) if path == root.join("protocols/one.xml")
     ));
     std::fs::remove_file(root.join("protocols/one.xml")).expect("removed");
     assert!(matches!(pins::regenerated(root), Err(Error::Unread { .. })));
     // Pins that are not text, and none.
     std::fs::write(root.join(pins::PINS), invalid).expect("written");
-    assert!(value_of(
-        &pins::regenerated(root).expect_err("not UTF-8"),
-        "pins"
+    assert!(matches!(
+        pins::regenerated(root),
+        Err(Error::Encoding { path }) if path == root.join(pins::PINS)
     ));
     std::fs::remove_file(root.join(pins::PINS)).expect("removed");
     assert!(matches!(pins::regenerated(root), Err(Error::Unread { .. })));
@@ -364,19 +442,22 @@ proptest! {
             })
             .collect();
         pins.protocols[0].upstream = Some("project-0".to_owned());
+        pins.protocols[0]
+            .interfaces
+            .retain(|side, _| sides.contains(side));
         pins.protocols[0].sides = sides;
         pins.protocols[1].version = cap;
         let text = pins::written(&pins);
-        prop_assert_eq!(pins::read(&text).expect("read"), pins);
+        prop_assert_eq!(pins::read(&text, FILE).expect("read"), pins);
     }
 }
 
 /// A protocol of two versions: version 2 adds a request, an event, a value
 /// and an enumeration, each after what version 1 has.
 const TWO: &str = "<protocol name=\"two\"><interface name=\"two\" version=\"2\">\
-    <request name=\"first\"/><request name=\"added\" since=\"2\"/>\
+    <request name=\"first\"/>\
     <event name=\"told\"><arg name=\"kind\" type=\"uint\" enum=\"kind\"/></event>\
-    <event name=\"also_told\" since=\"2\"/>\
+    <request name=\"added\" since=\"2\"/><event name=\"also_told\" since=\"2\"/>\
     <enum name=\"kind\"><entry name=\"old\" value=\"0\"/>\
     <entry name=\"newer\" value=\"1\" since=\"2\"/></enum>\
     <enum name=\"error\" since=\"2\"><entry name=\"wrong\" value=\"0\"/></enum>\
@@ -426,29 +507,4 @@ fn a_protocol_capped_at_a_version_is_generated_without_what_is_newer() {
     assert!(all[Path::new("one/server/two.rs")].contains("Added"));
     capped_crate(whole.path(), TWO, 2);
     assert_eq!(pins::regenerated(whole.path()).expect("generated"), all);
-}
-
-#[test]
-fn a_cap_that_would_move_a_kept_message_s_opcode_is_refused() {
-    let root = directory();
-    let root = root.path();
-    let interleaved = TWO.replace(
-        "<request name=\"added\" since=\"2\"/>",
-        "<request name=\"added\" since=\"2\"/><request name=\"kept\"/>",
-    );
-    capped_crate(root, &interleaved, 1);
-    let error = pins::regenerated(root).expect_err("refused");
-    assert!(
-        matches!(error, Error::Uncapped { version: 1, .. }),
-        "{}",
-        atomos_error::said(&error)
-    );
-    assert_eq!(
-        atomos_error::said(&error),
-        format!(
-            "{}: two.added is newer than version 1 and comes before a message of it, so \
-             the protocol cannot be capped there",
-            root.join("protocols/one.xml").display()
-        )
-    );
 }

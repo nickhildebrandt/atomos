@@ -103,9 +103,9 @@ impl Launching {
     /// A context committed with every name set, as the server holds it.
     fn committed(&mut self, sockets: &Sockets) -> WpSecurityContextV1 {
         let context = self.context(sockets);
-        context.set_sandbox_engine("de.ts13.atomos.sandbox".to_owned());
-        context.set_app_id("de.ts13.atomos.TextEditor".to_owned());
-        context.set_instance_id("instance-1".to_owned());
+        context.set_sandbox_engine(common::wire("de.ts13.atomos.sandbox"));
+        context.set_app_id(common::wire("de.ts13.atomos.TextEditor"));
+        context.set_instance_id(common::wire("instance-1"));
         context.commit();
         self.world.assert_served();
         context
@@ -186,9 +186,9 @@ fn a_descriptor_that_is_no_listening_unix_stream_socket_is_refused() {
 #[test]
 fn each_name_is_set_once() {
     let setters: [fn(&WpSecurityContextV1); 3] = [
-        |context| context.set_sandbox_engine("de.ts13.atomos.sandbox".to_owned()),
-        |context| context.set_app_id("de.ts13.atomos.Calculator".to_owned()),
-        |context| context.set_instance_id("1".to_owned()),
+        |context| context.set_sandbox_engine(common::wire("de.ts13.atomos.sandbox")),
+        |context| context.set_app_id(common::wire("de.ts13.atomos.Calculator")),
+        |context| context.set_instance_id(common::wire("1")),
     ];
     for set in setters {
         let mut launching = Launching::new();
@@ -208,9 +208,9 @@ fn a_name_longer_than_the_bound_is_invalid_metadata() {
     let mut launching = Launching::new();
     let sockets = sockets();
     let context = launching.context(&sockets);
-    context.set_app_id("a".repeat(quota::SANDBOX_METADATA_BYTES));
+    context.set_app_id(common::wire(&"a".repeat(quota::SANDBOX_METADATA_BYTES)));
     launching.world.assert_served();
-    context.set_instance_id("i".repeat(quota::SANDBOX_METADATA_BYTES + 1));
+    context.set_instance_id(common::wire(&"i".repeat(quota::SANDBOX_METADATA_BYTES + 1)));
     let message = launching
         .world
         .assert_refused("wp_security_context_v1", INVALID_METADATA);
@@ -228,7 +228,7 @@ fn a_committed_context_takes_no_further_request_but_its_destructor() {
         if after == 0 {
             context.commit();
         } else {
-            context.set_app_id("late".to_owned());
+            context.set_app_id(common::wire("late"));
         }
         launching
             .world

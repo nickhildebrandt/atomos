@@ -118,7 +118,7 @@ impl Typing {
     fn enable(&mut self, hint: ContentHint, purpose: ContentPurpose) {
         self.input.enable();
         self.input.set_content_type(hint, purpose);
-        self.input.set_surrounding_text("Stra".to_owned(), 4, 4);
+        self.input.set_surrounding_text(common::wire("Stra"), 4, 4);
         self.input.commit();
         self.world.pump();
     }
@@ -200,7 +200,9 @@ fn keys_go_to_an_active_input_method_and_its_text_and_keys_come_back() {
     typing.until_told(|told| told.contains(&Told::Key(42, false)), "Shift let go");
     // The field says what it holds now: the input method is told, and not
     // activated anew.
-    typing.input.set_surrounding_text("Stras".to_owned(), 5, 5);
+    typing
+        .input
+        .set_surrounding_text(common::wire("Stras"), 5, 5);
     typing.input.commit();
     typing.until_told(
         |told| told.contains(&Told::Surrounding("Stras".to_owned())),

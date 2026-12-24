@@ -47,6 +47,9 @@ use crate::{Error, Side, Source, Tree};
 /// nothing generated together, or a received message makes an object of
 /// no named interface.
 pub fn generate(sources: &[Source]) -> Result<Tree, Error> {
+    for source in sources {
+        listed(source)?;
+    }
     let index = Index::of(sources)?;
     let mut tree = Tree::new();
     let documentation = inner("The Wayland protocols' code, generated from their XML.");
@@ -72,6 +75,27 @@ pub fn generate(sources: &[Source]) -> Result<Tree, Error> {
         protocol(&mut tree, &index, source)?;
     }
     Ok(tree)
+}
+
+/// Nothing, where every interface `source` lists for a side is one its
+/// protocol defines.
+fn listed(source: &Source) -> Result<(), Error> {
+    for (side, listed) in &source.interfaces {
+        if let Some(interface) = listed.iter().find(|name| {
+            !source
+                .protocol
+                .interfaces
+                .iter()
+                .any(|interface| &&interface.name == name)
+        }) {
+            return Err(Error::Unlisted {
+                module: source.module.clone(),
+                side: *side,
+                interface: interface.clone(),
+            });
+        }
+    }
+    Ok(())
 }
 
 fn protocol(tree: &mut Tree, index: &Index<'_>, source: &Source) -> Result<(), Error> {
@@ -147,7 +171,7 @@ fn side_tree(
         .protocol
         .interfaces
         .iter()
-        .filter(|interface| side == Side::Client || crate::server::has_code(interface))
+        .filter(|interface| source.generates(side, &interface.name))
         .collect();
     let documentation = inner(&format!(
         "`{}`'s {} side: a module for each interface.",
@@ -276,6 +300,20 @@ const TABLE_IMPORTS: &[&str] = &[
     "Interface",
     "MessageDesc",
 ];
+
+/// The name of the protocols' crate's own string type, which a module
+/// imports from its crate's root where a message carries a string.
+pub(crate) const STRING: &str = "WireString";
+
+/// The names an interface's module imports, on either side -- those of
+/// [`IMPORTS`] and the crate's own string type: no item of the module may
+/// take one.
+pub(crate) fn imported() -> impl Iterator<Item = &'static str> {
+    IMPORTS
+        .iter()
+        .map(|&(name, _, _)| name)
+        .chain(std::iter::once(STRING))
+}
 
 /// The imports a side's code may name, each by the one name the code uses:
 /// those of the standard library, then those of other crates.

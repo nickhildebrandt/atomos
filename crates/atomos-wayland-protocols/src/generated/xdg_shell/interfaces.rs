@@ -11,6 +11,15 @@ use wayland_backend::protocol::ArgumentType;
 use wayland_backend::protocol::Interface;
 use wayland_backend::protocol::MessageDesc;
 
+/// Every table of `xdg_shell`, in the order its XML defines the interfaces.
+pub static INTERFACES: [&Interface; 5] = [
+    &XDG_WM_BASE_INTERFACE,
+    &XDG_POSITIONER_INTERFACE,
+    &XDG_SURFACE_INTERFACE,
+    &XDG_TOPLEVEL_INTERFACE,
+    &XDG_POPUP_INTERFACE,
+];
+
 /// The table of `xdg_wm_base`, which the backend reads its messages by.
 pub static XDG_WM_BASE_INTERFACE: Interface = Interface {
     name: "xdg_wm_base",

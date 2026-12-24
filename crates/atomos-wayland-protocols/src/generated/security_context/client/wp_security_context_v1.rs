@@ -25,6 +25,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::smallvec::SmallVec;
 use wayland_client::{Connection, DispatchError, Proxy, Weak};
 
+use crate::WireString;
 use crate::security_context::interfaces::WP_SECURITY_CONTEXT_V1_INTERFACE;
 
 /// The values of `error`.
@@ -46,6 +47,28 @@ impl Error {
         Self::AlreadySet,
         Self::InvalidMetadata,
     ];
+
+    #[expect(
+        clippy::match_same_arms,
+        reason = "an arm a value, in the protocol's order; values of one version share their body"
+    )]
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::AlreadyUsed => 1,
+            Self::AlreadySet => 1,
+            Self::InvalidMetadata => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -117,7 +140,7 @@ pub enum Request {
     /// ```
     SetSandboxEngine {
         /// the sandbox engine name
-        name: String,
+        name: WireString,
     },
     /// set the application ID
     ///
@@ -138,7 +161,7 @@ pub enum Request {
     /// ```
     SetAppId {
         /// the application ID
-        app_id: String,
+        app_id: WireString,
     },
     /// set the instance ID
     ///
@@ -157,7 +180,7 @@ pub enum Request {
     /// ```
     SetInstanceId {
         /// the instance ID
-        instance_id: String,
+        instance_id: WireString,
     },
     /// register the security context
     ///
@@ -351,11 +374,7 @@ impl Proxy for WpSecurityContextV1 {
             Request::SetSandboxEngine { name } => {
                 (
                     1,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(name).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(name))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -364,11 +383,7 @@ impl Proxy for WpSecurityContextV1 {
             Request::SetAppId { app_id } => {
                 (
                     2,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(app_id).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(app_id))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -377,13 +392,7 @@ impl Proxy for WpSecurityContextV1 {
             Request::SetInstanceId { instance_id } => {
                 (
                     3,
-                    [
-                        Argument::Str(
-                            Some(
-                                Box::new(CString::new(instance_id).map_err(|_| InvalidId)?),
-                            ),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(instance_id))))]
                         .into_iter()
                         .collect(),
                     None,
@@ -428,7 +437,7 @@ impl WpSecurityContextV1 {
     /// It is a protocol error to call this request twice. The already_set
     /// error is sent in this case.
     /// ```
-    pub fn set_sandbox_engine(&self, name: String) {
+    pub fn set_sandbox_engine(&self, name: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };
@@ -453,7 +462,7 @@ impl WpSecurityContextV1 {
     /// It is a protocol error to call this request twice. The already_set
     /// error is sent in this case.
     /// ```
-    pub fn set_app_id(&self, app_id: String) {
+    pub fn set_app_id(&self, app_id: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };
@@ -476,7 +485,7 @@ impl WpSecurityContextV1 {
     /// It is a protocol error to call this request twice. The already_set
     /// error is sent in this case.
     /// ```
-    pub fn set_instance_id(&self, instance_id: String) {
+    pub fn set_instance_id(&self, instance_id: WireString) {
         let Some(backend) = self.backend.upgrade() else {
             return;
         };

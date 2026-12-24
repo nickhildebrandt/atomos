@@ -300,7 +300,7 @@ pub struct PopupData {
 fn described(method: &ZwpInputMethodV2, text: &TextState) {
     if let Some(surrounding) = &text.surrounding {
         method.surrounding_text(
-            surrounding.text().to_owned(),
+            surrounding.told().clone(),
             surrounding.cursor(),
             surrounding.anchor(),
         );
@@ -398,7 +398,7 @@ where
         match request {
             zwp_input_method_v2::Request::CommitString { text } if !data.inert => {
                 locked(&data.inner).pending.commit =
-                    Some(quota::cut(text, quota::INPUT_METHOD_TEXT_BYTES));
+                    Some(text.truncated(quota::INPUT_METHOD_TEXT_BYTES));
             }
             zwp_input_method_v2::Request::SetPreeditString {
                 text,

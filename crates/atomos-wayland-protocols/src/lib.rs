@@ -28,9 +28,11 @@
 //! `wayland-client` holds it itself, for the display and the registry its
 //! connection hands out (`wayland_client::protocol`).
 //!
-//! Beside the generated code, one module is written by hand: [`role`], the
-//! roles a program plays towards the compositor, which the compositor and
-//! the programs that play them both read.
+//! Beside the generated code, two modules are written by hand: [`role`],
+//! the roles a program plays towards the compositor, which the compositor
+//! and the programs that play them both read; and [`WireString`], the
+//! string every generated method sends -- one the wire can carry, refused
+//! where it is made if it holds a NUL.
 
 #![forbid(unsafe_code)]
 
@@ -40,5 +42,7 @@
 mod generated;
 
 pub mod role;
+mod wire;
 
 pub use generated::*;
+pub use wire::{InteriorNul, NotUtf8, WireString};

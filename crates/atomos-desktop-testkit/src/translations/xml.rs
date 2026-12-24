@@ -286,25 +286,36 @@ mod tests {
 
     #[test]
     fn a_document_atomos_xml_refuses_says_why() {
-        let refused = "the document is no well-formed XML at byte";
-        for (written, why) in [
-            (&b"<a><b></a>"[..], refused),
-            (b"<a><b></a>", "expected `</b>`"),
-            (b"<a>", "has no root element, or leaves one open"),
-            (b"<a>&nbsp;</a>", "refers to `&nbsp;`, an entity of its own"),
-            (b"<!DOCTYPE a><a/>", "declares a document type"),
-            (b"<a b></a>", refused),
-            (b"<a>\xff</a>", refused),
-            (b"<a><![CDATA[\xff]]></a>", refused),
-            (b"<a><!-- \xff --></a>", refused),
-            (b"<a b=\"\xff\"/>", refused),
-            (b"<a>&#xZZ;</a>", refused),
+        let refused = "the document is no well-formed XML: ";
+        let unicode = "the document holds a byte that is no UTF-8";
+        // Each refusal at its place, line and column, then why.
+        for (written, (line, column), why) in [
+            (&b"<a><b></a>"[..], (1, 7), "expected `</b>`"),
+            (b"<a>", (1, 4), "has no root element, or leaves one open"),
+            (
+                b"<a>&nbsp;</a>",
+                (1, 4),
+                "refers to `&nbsp;`, an entity of its own",
+            ),
+            (b"<!DOCTYPE a><a/>", (1, 1), "declares a document type"),
+            (b"<a b></a>", (1, 1), refused),
+            (b"<a>\xff</a>", (1, 4), unicode),
+            (b"<a><![CDATA[\xff]]></a>", (1, 13), unicode),
+            (b"<a><!-- \xff --></a>", (1, 9), unicode),
+            (b"<a b=\"\xff\"/>", (1, 7), unicode),
+            (b"<a>&#xZZ;</a>", (1, 4), refused),
         ] {
             let shown = String::from_utf8_lossy(written);
             match read(written) {
                 Ok(found) => panic!("{shown} was read as {found:?}"),
                 Err(error) => {
                     let said = atomos_error::said(&error);
+                    assert!(
+                        said.starts_with(&format!(
+                            "the XML document, at line {line}, column {column}: "
+                        )),
+                        "{shown}: {said}"
+                    );
                     assert!(said.contains(why), "{shown}: {said}");
                 }
             }

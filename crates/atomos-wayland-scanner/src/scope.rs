@@ -21,7 +21,8 @@ use proc_macro2::TokenStream;
 use quote::quote;
 
 use crate::naming::{camel, ident, upper};
-use crate::protocol::{Enumeration, Interface};
+use crate::protocol::{Argument, Enumeration, Interface};
+use crate::tree::STRING;
 use crate::{CORE, Error, Side, Source};
 
 /// Where each interface of the protocols generated together is defined.
@@ -108,7 +109,7 @@ impl<'a> Scope<'a> {
     /// says it by.
     fn module(&self, interface: &str, by: &str) -> Result<TokenStream, Error> {
         let (source, _) = self.index.find(interface, by)?;
-        if source.sides.contains(&self.side) {
+        if source.generates(self.side, interface) {
             self.import(&["crate", &source.module, self.side.word()], interface);
         } else if source.module == CORE && self.side == Side::Client {
             self.import(&["wayland_client", "protocol"], interface);
@@ -131,6 +132,23 @@ impl<'a> Scope<'a> {
         }
         let module = self.module(interface, by)?;
         Ok(quote!(#module::#name))
+    }
+
+    /// The type of the object an `object` argument of a named interface
+    /// is, or the one a `new_id` argument makes; a `new_id` of an interface
+    /// named only on the wire -- the registry's bind -- is generated on no
+    /// side.
+    pub(crate) fn typed(&self, argument: &Argument, by: &str) -> Result<TokenStream, Error> {
+        let interface = named(argument, by)?;
+        self.object(interface, by)
+    }
+
+    /// The type a string is held in, sent or received: `WireString`, UTF-8
+    /// with no NUL, imported from the protocols' crate.
+    pub(crate) fn wire_string(&self) -> TokenStream {
+        self.import(&["crate"], STRING);
+        let name = ident(STRING);
+        quote!(#name)
     }
 
     /// The table of `interface` (the `wayland_backend::protocol::Interface`
@@ -167,4 +185,13 @@ impl<'a> Scope<'a> {
         let module = self.module(owner, by)?;
         Ok(quote!(#module::#type_name))
     }
+}
+
+/// The interface `argument`, named by `by`, is of or makes; for a `new_id`
+/// of an interface named only on the wire, [`Error::Untyped`].
+pub(crate) fn named<'a>(argument: &'a Argument, by: &str) -> Result<&'a str, Error> {
+    argument
+        .interface
+        .as_deref()
+        .ok_or_else(|| Error::Untyped { by: by.to_owned() })
 }

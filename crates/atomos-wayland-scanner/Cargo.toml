@@ -11,6 +11,9 @@ description = "Rust code generated from the XML of Wayland protocols, read stric
 [dependencies]
 # The XML held to its pin, by SHA-256 (decision 0074's digest).
 atomos-cryptography = { workspace = true }
+# A protocol's XML, read by the one XML reader of atomos (the reader
+# module), every refusal at its line and column.
+atomos-xml = { workspace = true }
 # The pins, YAML as every file of the project is (decision 0070), read by
 # the project's reader (decision 0126).
 atomos-yaml = { workspace = true }
@@ -19,8 +22,6 @@ hex = { workspace = true }
 # library rustfmt's output is held to, so that no program is run (§3).
 prettyplease = { workspace = true }
 proc-macro2 = { workspace = true }
-# A protocol's XML, read event by event (the reader module).
-quick-xml = { workspace = true }
 quote = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 # The generated tokens read as a file, for prettyplease.

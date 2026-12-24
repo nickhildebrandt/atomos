@@ -231,27 +231,33 @@ fn a_title_past_its_bound_is_cut_at_a_character_boundary() {
     let mut world = World::new();
     let window = world.window();
     let toplevel = world.server.toplevels[0].clone();
-    window.toplevel.set_title("Calculator".to_owned());
+    window.toplevel.set_title(common::wire("Calculator"));
     world.pump();
-    assert_eq!(toplevel.title().as_deref(), Some("Calculator"));
+    assert_eq!(toplevel.title(), Some(common::wire("Calculator")));
     // As long as the bound, it is kept whole.
     let longest = "a".repeat(quota::TITLE_BYTES);
-    window.toplevel.set_title(longest.clone());
+    window.toplevel.set_title(common::wire(&longest));
     world.pump();
-    assert_eq!(toplevel.title(), Some(longest));
+    assert_eq!(toplevel.title(), Some(common::wire(&longest)));
     // One byte past it, in a character of two bytes that begins inside the
     // bound: the character goes whole, and what is before it stays.
     let past = format!("{}\u{e9}", "a".repeat(quota::TITLE_BYTES - 1));
     assert_eq!(past.len(), quota::TITLE_BYTES + 1);
-    window.toplevel.set_title(past);
+    window.toplevel.set_title(common::wire(&past));
     world.pump();
-    assert_eq!(toplevel.title(), Some("a".repeat(quota::TITLE_BYTES - 1)));
+    assert_eq!(
+        toplevel.title(),
+        Some(common::wire(&"a".repeat(quota::TITLE_BYTES - 1)))
+    );
     // Far past it, and still well under the wire's longest message.
     window
         .toplevel
-        .set_title("b".repeat(3 * quota::TITLE_BYTES));
+        .set_title(common::wire(&"b".repeat(3 * quota::TITLE_BYTES)));
     world.pump();
-    assert_eq!(toplevel.title(), Some("b".repeat(quota::TITLE_BYTES)));
+    assert_eq!(
+        toplevel.title(),
+        Some(common::wire(&"b".repeat(quota::TITLE_BYTES)))
+    );
     world.assert_served();
 }
 
@@ -300,12 +306,12 @@ fn an_application_id_past_its_bound_is_not_kept() {
     let window = world.window();
     let toplevel = world.server.toplevels[0].clone();
     let longest = "a".repeat(quota::APP_ID_BYTES);
-    window.toplevel.set_app_id(longest.clone());
+    window.toplevel.set_app_id(common::wire(&longest));
     world.pump();
-    assert_eq!(toplevel.app_id(), Some(longest));
+    assert_eq!(toplevel.app_id(), Some(common::wire(&longest)));
     window
         .toplevel
-        .set_app_id("a".repeat(quota::APP_ID_BYTES + 1));
+        .set_app_id(common::wire(&"a".repeat(quota::APP_ID_BYTES + 1)));
     world.pump();
     assert_eq!(toplevel.app_id(), None);
     world.assert_served();

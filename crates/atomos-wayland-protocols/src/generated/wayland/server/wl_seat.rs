@@ -25,6 +25,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, WEnum, same_interf
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::interfaces::WL_SEAT_INTERFACE;
 use crate::wayland::server::{wl_keyboard, wl_pointer, wl_touch};
 
@@ -57,6 +58,20 @@ impl Capability {
     #[must_use]
     pub const fn all() -> Self {
         Self(7)
+    }
+
+    /// The flags the interface defines at `version`: each that came
+    /// in at that version or before.
+    #[must_use]
+    pub const fn available(version: u32) -> Self {
+        Self(if version >= 1 { 7 } else { 0 })
+    }
+
+    /// Whether `value` is a set of flags the interface defines at
+    /// `version`: no bit of a flag that came in later, or of none.
+    #[must_use]
+    pub const fn is_valid(value: u32, version: u32) -> bool {
+        value & !Self::available(version).0 == 0
     }
 
     /// The flags' bits, as the wire carries them.
@@ -156,6 +171,22 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 1] = [Self::MissingCapability];
+
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::MissingCapability => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -345,7 +376,7 @@ pub enum Event {
     /// Since version 2 of the interface.
     Name {
         /// seat identifier
-        name: String,
+        name: WireString,
     },
 }
 
@@ -497,11 +528,7 @@ impl Resource for WlSeat {
             Event::Name { name } => {
                 (
                     1,
-                    [
-                        Argument::Str(
-                            Some(Box::new(CString::new(name).map_err(|_| InvalidId)?)),
-                        ),
-                    ]
+                    [Argument::Str(Some(Box::new(CString::from(name))))]
                         .into_iter()
                         .collect(),
                 )
@@ -615,7 +642,7 @@ impl WlSeat {
     /// Compositors may re-use the same seat name if the wl_seat global is
     /// destroyed and re-created later.
     /// ```
-    pub fn name(&self, name: String) {
+    pub fn name(&self, name: WireString) {
         let _ = self.send_event(Event::Name { name });
     }
 }

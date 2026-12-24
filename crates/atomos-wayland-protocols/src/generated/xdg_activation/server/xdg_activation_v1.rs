@@ -23,6 +23,7 @@ use wayland_backend::protocol::{Argument, Interface, Message, same_interface};
 use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_server::{DispatchError, DisplayHandle, New, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::wayland::server::wl_surface;
 use crate::xdg_activation::interfaces::XDG_ACTIVATION_V1_INTERFACE;
 use crate::xdg_activation::server::xdg_activation_token_v1;
@@ -86,7 +87,7 @@ pub enum Request {
     /// ```
     Activate {
         /// the activation token of the initiating client
-        token: String,
+        token: WireString,
         /// the `wl_surface` to activate
         surface: wl_surface::WlSurface,
     },
@@ -298,7 +299,7 @@ fn read_activate(
     ) else {
         return None;
     };
-    let token = String::from_utf8_lossy(token.as_bytes()).into_owned();
+    let token = WireString::try_from(*token).ok()?;
     let surface = wl_surface::WlSurface::from_id(display, surface).ok()?;
     Some(Request::Activate {
         token,

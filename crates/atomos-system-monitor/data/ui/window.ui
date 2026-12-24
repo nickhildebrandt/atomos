@@ -37,7 +37,7 @@
       </item>
     </section>
   </menu>
-  <!-- The Resources page's view options: how its graphs are drawn -- smooth curves, the
+  <!-- The Resources page's view options: how its graphs are drawn - smooth curves, the
        processors' shares stacked, the memory on a logarithmic scale. Upstream's
        preferences; view state here, kept where it is shown (R23.10), with upstream's
        titles and their translations. -->

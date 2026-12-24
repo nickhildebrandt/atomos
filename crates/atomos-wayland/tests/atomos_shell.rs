@@ -18,6 +18,7 @@ use atomos_wayland::shell::{
     APP_ID_BYTES, Area, PIECE_BYTES, SWITCHER_ENTRIES, ShellHandler, ShellState, Switching,
     TITLE_BYTES, TOLD_WINDOWS, TOLD_WINDOWS_PER_CLIENT, Untold, Window,
 };
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::atomos_shell::client::atomos_shell_v1::{self, AtomosShellV1};
 use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_registry::{self, WlRegistry};
@@ -324,8 +325,8 @@ fn read(peer: &mut Peer) {
 /// The longest identifier and the longest title told, of one character.
 fn longest() -> Window {
     Window {
-        app_id: "a".repeat(APP_ID_BYTES),
-        title: "t".repeat(TITLE_BYTES),
+        app_id: WireString::new(&"a".repeat(APP_ID_BYTES)).expect("no NUL"),
+        title: WireString::new(&"t".repeat(TITLE_BYTES)).expect("no NUL"),
         workspace: 0,
     }
 }
@@ -388,8 +389,8 @@ fn applied(lines: &[String]) -> (View, usize) {
 
 fn window(app_id: &str, title: &str, workspace: u32) -> Window {
     Window {
-        app_id: app_id.to_owned(),
-        title: title.to_owned(),
+        app_id: WireString::new(app_id).expect("no NUL"),
+        title: WireString::new(title).expect("no NUL"),
         workspace,
     }
 }
@@ -945,7 +946,7 @@ fn every_request_is_handed_on_with_its_values_checked() {
     let _ = world.heard(&mut component);
     shell.set_overview(1);
     shell.set_overview(0);
-    shell.activate_application("de.ts13.atomos.Calculator".to_owned());
+    shell.activate_application(WireString::new("de.ts13.atomos.Calculator").expect("no NUL"));
     shell.activate_window(4);
     shell.close_window(5);
     shell.switch_workspace(1);

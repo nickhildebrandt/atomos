@@ -143,7 +143,10 @@ fn what_is_no_status_is_refused_and_named() {
     ));
     assert!(matches!(
         refused("<a>"),
-        Malformed::Document(atomos_xml::Error::Unended)
+        Malformed::Document(atomos_xml::Error {
+            why: atomos_xml::Invalid::Unended,
+            ..
+        })
     ));
 }
 

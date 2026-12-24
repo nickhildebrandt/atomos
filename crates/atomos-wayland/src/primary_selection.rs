@@ -15,6 +15,7 @@
 use std::os::fd::AsFd as _;
 use std::sync::{Arc, Mutex, Weak};
 
+use atomos_wayland_protocols::WireString;
 use atomos_wayland_protocols::primary_selection::server::zwp_primary_selection_device_manager_v1::{
     self, ZwpPrimarySelectionDeviceManagerV1,
 };
@@ -78,7 +79,7 @@ impl PrimarySourceData {
     /// The mime types the source offers, in the order they were offered,
     /// each once.
     #[must_use]
-    pub fn mime_types(&self) -> Vec<String> {
+    pub fn mime_types(&self) -> Vec<WireString> {
         locked(&self.inner).mime_types.clone()
     }
 }
@@ -140,7 +141,7 @@ impl Protocol for Primary {
 
     fn send(
         source: &ZwpPrimarySelectionSourceV1,
-        mime_type: String,
+        mime_type: WireString,
         fd: std::os::fd::BorrowedFd<'_>,
     ) {
         source.send(mime_type, fd);

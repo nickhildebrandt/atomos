@@ -3,8 +3,11 @@
 <!--
   A protocol of the tests' own that says everything wayland.dtd lets a
   protocol say, so that the code generated of each construct is compiled
-  and linted with the crate (tests/every_construct.rs) -- whether or not a
-  protocol atomos speaks says it yet.
+  and linted with the crate (tests/every_construct.rs), whether or not a
+  protocol atomos speaks says it yet. Its messages and values are in the
+  order of their versions, as libwayland's scanner asks; no message makes
+  an object of an interface it names only on the wire, which the generator
+  refuses on every side.
 -->
 <protocol name="every_construct">
   <copyright>
@@ -46,11 +49,6 @@
       <arg name="file" type="fd"/>
     </request>
 
-    <request name="bind_any">
-      <arg name="name" type="uint"/>
-      <arg name="id" type="new_id"/>
-    </request>
-
     <request name="many">
       <arg name="first" type="int"/>
       <arg name="second" type="int"/>
@@ -61,8 +59,6 @@
       <arg name="seventh" type="int"/>
       <arg name="eighth" type="uint"/>
     </request>
-
-    <request name="old" since="2" deprecated-since="3"/>
 
     <request name="move">
       <arg name="type" type="uint" summary="a keyword as a name"/>
@@ -92,9 +88,7 @@
       <arg name="flags" type="uint" enum="flags"/>
     </event>
 
-    <event name="any_new">
-      <arg name="id" type="new_id"/>
-    </event>
+    <request name="old" since="2" deprecated-since="3"/>
 
     <event name="done" since="2"/>
 
@@ -121,16 +115,16 @@
     </enum>
   </interface>
 
-  <interface name="ec_thing" version="3" frozen="true">
+  <interface name="ec_thing" version="3">
     <request name="destroy" type="destructor"/>
-
-    <request name="set_size" since="2">
-      <arg name="size" type="int" enum="size"/>
-    </request>
 
     <request name="spawn">
       <arg name="child" type="new_id" interface="ec_empty"/>
       <arg name="near" type="object" interface="ec_thing" allow-null="true"/>
+    </request>
+
+    <request name="set_size" since="2">
+      <arg name="size" type="int" enum="size"/>
     </request>
 
     <enum name="size">
@@ -139,5 +133,43 @@
     </enum>
   </interface>
 
-  <interface name="ec_empty" version="1"/>
+  <interface name="ec_empty" version="1" frozen="true">
+    <request name="destroy" type="destructor"/>
+  </interface>
+
+  <interface name="ec_vault" version="1">
+    <description summary="secrets in messages">
+      Arguments named as secrets, which a message's Debug withholds
+      (CONTRIBUTING section 5d rule 48), beside arguments that are none.
+    </description>
+
+    <request name="forget" type="destructor"/>
+
+    <request name="unlock">
+      <arg name="password" type="string"/>
+      <arg name="attempts" type="uint"/>
+      <arg name="key" type="array" summary="key material"/>
+      <arg name="key_name" type="string" summary="a name, no secret"/>
+    </request>
+
+    <request name="hand_over">
+      <arg name="token" type="string"/>
+      <arg name="file" type="fd"/>
+    </request>
+
+    <event name="granted">
+      <arg name="token" type="string"/>
+      <arg name="handle_token" type="string" summary="names a request"/>
+      <arg name="tokens" type="array"/>
+      <arg name="public_key" type="array"/>
+      <arg name="keys" type="array" summary="key codes"/>
+    </event>
+
+    <event name="refused">
+      <arg name="attempts_left" type="uint"/>
+      <arg name="reason" type="string"/>
+    </event>
+
+    <event name="closed"/>
+  </interface>
 </protocol>

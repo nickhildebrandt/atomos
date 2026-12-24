@@ -25,6 +25,7 @@ use wayland_backend::server::{InvalidId, ObjectId, WeakHandle};
 use wayland_backend::smallvec::SmallVec;
 use wayland_server::{DispatchError, DisplayHandle, Resource, ResourceData, Weak};
 
+use crate::WireString;
 use crate::atomos_shell::interfaces::ATOMOS_SHELL_V1_INTERFACE;
 
 /// The values of `error`.
@@ -38,6 +39,22 @@ pub enum Error {
 impl Error {
     /// Every value, in the protocol's order.
     pub const ALL: [Self; 1] = [Self::InvalidValue];
+
+    /// The version of the interface the value came in.
+    #[must_use]
+    pub const fn since(self) -> u32 {
+        match self {
+            Self::InvalidValue => 1,
+        }
+    }
+
+    /// Whether `value` is a value the interface defines at
+    /// `version`: one of the enumeration's, which came in at that
+    /// version or before.
+    #[must_use]
+    pub fn is_valid(value: u32, version: u32) -> bool {
+        Self::try_from(value).is_ok_and(|known| known.since() <= version)
+    }
 }
 
 impl TryFrom<u32> for Error {
@@ -192,7 +209,7 @@ pub enum Request {
     /// ```
     ActivateApplication {
         /// the application's identifier
-        app_id: String,
+        app_id: WireString,
     },
     /// bring one window to the front
     ///
@@ -333,9 +350,9 @@ pub enum Event {
         /// the window's number
         window: u32,
         /// its application, or empty
-        app_id: String,
+        app_id: WireString,
         /// its title, or empty
-        title: String,
+        title: WireString,
         /// its workspace's index
         workspace: u32,
     },
@@ -579,12 +596,8 @@ impl Resource for AtomosShellV1 {
                     0,
                     [
                         Argument::Uint(window),
-                        Argument::Str(
-                            Some(Box::new(CString::new(app_id).map_err(|_| InvalidId)?)),
-                        ),
-                        Argument::Str(
-                            Some(Box::new(CString::new(title).map_err(|_| InvalidId)?)),
-                        ),
+                        Argument::Str(Some(Box::new(CString::from(app_id)))),
+                        Argument::Str(Some(Box::new(CString::from(title)))),
                         Argument::Uint(workspace),
                     ]
                         .into_iter()
@@ -662,7 +675,7 @@ fn read_activate_application(
     let Some(Argument::Str(Some(app_id))) = arguments.next() else {
         return None;
     };
-    let app_id = String::from_utf8_lossy(app_id.as_bytes()).into_owned();
+    let app_id = WireString::try_from(*app_id).ok()?;
     Some(Request::ActivateApplication {
         app_id,
     })
@@ -785,7 +798,13 @@ impl AtomosShellV1 {
     /// where one of them changed since it was told, as it is then: once,
     /// however often it changed meanwhile.
     /// ```
-    pub fn window(&self, window: u32, app_id: String, title: String, workspace: u32) {
+    pub fn window(
+        &self,
+        window: u32,
+        app_id: WireString,
+        title: WireString,
+        workspace: u32,
+    ) {
         let _ = self
             .send_event(Event::Window {
                 window,

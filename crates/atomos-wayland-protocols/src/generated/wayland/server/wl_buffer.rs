@@ -111,6 +111,8 @@ impl Event {
 /// ```
 ///
 /// An object of `wl_buffer`, as a server holds it.
+///
+/// Frozen: no version of the interface after this one is made.
 #[derive(Debug, Clone)]
 pub struct WlBuffer {
     id: ObjectId,

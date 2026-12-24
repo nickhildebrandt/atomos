@@ -1212,7 +1212,10 @@ mod tests {
         let deep = stack_of("<stack><stack><layer src=\"a\"/></stack></stack>");
         assert!(matches!(
             read(deep.as_bytes(), &limits),
-            Err(Error::Xml(atomos_xml::Error::Deep { limit: 4 }))
+            Err(Error::Xml(atomos_xml::Error {
+                why: atomos_xml::Invalid::Deep { limit: 4 },
+                ..
+            }))
         ));
         let larger = Limits {
             document_bytes: 10,
@@ -1220,7 +1223,10 @@ mod tests {
         };
         assert!(matches!(
             read(three.as_bytes(), &larger),
-            Err(Error::Xml(atomos_xml::Error::Large { limit: 10 }))
+            Err(Error::Xml(atomos_xml::Error {
+                why: atomos_xml::Invalid::Large { limit: 10 },
+                ..
+            }))
         ));
     }
 

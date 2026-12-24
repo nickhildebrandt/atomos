@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!-- Schemas for the Settings portal's tests, written for them: the ids and
      key names of GNOME's that the portal serves, a few keys of each type and
-     restriction -- an enumeration, an alias, a range, a translated default,
-     a default per desktop -- and one schema it does not serve. -->
+     restriction - an enumeration, an alias, a range, a translated default,
+     a default per desktop - and one schema it does not serve. -->
 <schemalist gettext-domain="atomos-portal-test">
   <schema id="org.gnome.desktop.interface" path="/org/gnome/desktop/interface/">
     <key name="color-scheme" enum="de.ts13.atomos.PortalTest.ColorScheme">
