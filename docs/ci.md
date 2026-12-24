@@ -36,6 +36,7 @@ cargo xtask release build main <builds>       # a release built anew, listed and
 cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
 cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
 cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
+cargo xtask shares <shares> <run>             # the machines' records read off their shares
 cargo xtask bench --before <checkout> --candidate <checkout> --into <dir>
                                  # builds and tests measured, two versions in turn
 ```

@@ -18,11 +18,19 @@
 //! function whose arms count exactly: rustc updates the counters
 //! atomically, which a later toolchain could stop doing, and the stage
 //! would lose counts with no other sign.
+//!
+//! A process ended while the profiling runtime writes its profile, before
+//! `main`, leaves it torn (measurement 0180, §7): the same program, built
+//! as the coverage stage builds it, is ended there by the kernel -- at the
+//! write that crosses a file size limit -- and its profiles are set apart
+//! and named by its whole one; one of a whole profile's length that LLVM
+//! refuses is damage, and fails the run.
 
 use std::path::{Path, PathBuf};
 
 use atomos_ci::conservation::{self, Tools};
-use atomos_ci::process::Program;
+use atomos_ci::process::{Exit, Program};
+use atomos_ci::shares;
 use atomos_testkit::timeout::Timeout;
 
 /// The planted program: `answer` runs the call through, `ended` ends inside
@@ -302,4 +310,195 @@ fn a_planted_fall_in_a_counter_is_set_apart_and_racing_threads_lose_no_count() {
         &merged,
     );
     assert_eq!(count_of(&kept, passed), 1, "{kept:?}");
+}
+
+/// The profiles in `run`, each with its length, in order of their names.
+fn profiles_in(run: &Path) -> Vec<(PathBuf, u64)> {
+    let mut profiles: Vec<(PathBuf, u64)> = std::fs::read_dir(run)
+        .expect("listed")
+        .map(|entry| entry.expect("listed").path())
+        .filter(|path| {
+            path.extension()
+                .is_some_and(|extension| extension == "profraw")
+        })
+        .map(|path| {
+            let size = std::fs::metadata(&path).expect("its length").len();
+            (path, size)
+        })
+        .collect();
+    profiles.sort();
+    profiles
+}
+
+/// The planted program in `directory`, built as the coverage stage builds
+/// it -- continuous mode, whose runtime writes the profile before `main` and
+/// then maps its counters (decision 0139) -- and a run beside it, laid out
+/// as the stage lays one out, its program linked under `debug/1/`.
+fn built_as_the_stage_builds(directory: &Path) -> (PathBuf, PathBuf) {
+    let source = directory.join("planted.rs");
+    std::fs::write(&source, PLANTED).expect("written");
+    let run = directory.join("measured");
+    std::fs::create_dir_all(run.join("debug/1")).expect("made");
+    let program = directory.join("planted");
+    printed(
+        &Program::new("rustc")
+            .args(["--edition", "2024", "-C", "instrument-coverage"])
+            .args(["-C", "llvm-args=-runtime-counter-relocation", "-o"])
+            .arg(&program)
+            .arg(&source),
+    );
+    std::os::unix::fs::symlink(&program, run.join("debug/1/planted")).expect("linked");
+    (program, run)
+}
+
+#[test]
+fn a_profile_its_process_s_end_tore_is_set_apart_and_named_and_a_damaged_one_fails_the_run() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let tools = Tools::in_directory(&tools_directory());
+    let (program, run) = built_as_the_stage_builds(directory.path());
+    let named = run.join("atomos-%p-%m%c.profraw");
+    printed(
+        &Program::new(&program)
+            .arg("answer")
+            .env("LLVM_PROFILE_FILE", &named),
+    );
+    // Ended before the runtime's first write, and within it: the kernel
+    // ends a process by SIGXFSZ at the write that crosses its file size
+    // limit, as SIGKILL ends one a test kills as it starts.
+    for limit in [0, 1024] {
+        let said = Program::new("prlimit")
+            .arg(format!("--fsize={limit}"))
+            .arg("--core=0")
+            .arg(&program)
+            .arg("answer")
+            .env("LLVM_PROFILE_FILE", &named)
+            .output(Timeout::Start.duration())
+            .expect("ran");
+        assert_eq!(said.exit, Exit::Signal(25), "SIGXFSZ at a limit of {limit}");
+    }
+    let mut profiles = profiles_in(&run);
+    profiles.sort_by_key(|(_, size)| *size);
+    let [(empty, 0), (cut, 1024), (whole, size)] = profiles.as_slice() else {
+        panic!("one whole profile and two torn: {profiles:?}");
+    };
+    // LLVM's tools refuse them as the red of 2026-12-23 said.
+    for (torn, refusal) in [
+        (empty, "empty raw profile file"),
+        (
+            cut,
+            "invalid instrumentation profile data (file header is corrupt)",
+        ),
+    ] {
+        let said = Program::new(&tools.profdata)
+            .args(["show", "--binary-ids"])
+            .arg(torn)
+            .output(Timeout::Start.duration())
+            .expect("ran");
+        assert_eq!(said.exit, Exit::Code(1));
+        assert!(
+            String::from_utf8_lossy(&said.errors).contains(refusal),
+            "{}",
+            String::from_utf8_lossy(&said.errors)
+        );
+    }
+
+    let out = directory.path().join("lcov.info.apart");
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let found = conservation::apart(&run, &out, &tools, &stop).expect("evaluated");
+    let torn = |path: &PathBuf, length| conservation::Torn {
+        profile: name_of(path),
+        size: length,
+        whole: Some(conservation::Whole {
+            program: "planted".to_owned(),
+            size: *size,
+        }),
+    };
+    let mut set_apart = found.torn.clone();
+    set_apart.sort_by_key(|torn| torn.size);
+    assert_eq!(set_apart, [torn(empty, 0), torn(cut, 1024)]);
+    assert_eq!(found.evaluated, 3);
+    assert!(found.by_program.is_empty());
+    assert_eq!(std::fs::read_to_string(&out).expect("written"), "");
+    assert_eq!(profiles_in(&run), [(whole.clone(), *size)]);
+
+    // A whole profile, its format version changed: refused for what no
+    // kill leaves, damage.
+    let mut damaged = std::fs::read(whole).expect("read");
+    damaged[8] ^= 0x40;
+    let at = run.join(name_of(whole).replacen("atomos-", "atomos-1", 1));
+    std::fs::write(&at, damaged).expect("written");
+    let failed = conservation::apart(&run, &out, &tools, &stop).expect_err("damaged");
+    assert!(
+        matches!(
+            &failed,
+            conservation::Error::Damaged {
+                why: conservation::Damage::Refusal,
+                said,
+                ..
+            } if said.contains("raw profile version mismatch")
+        ),
+        "{}",
+        atomos_error::said(&failed)
+    );
+}
+
+#[test]
+fn a_machine_s_record_of_no_bytes_is_read_off_its_share_and_set_apart_as_torn() {
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let tools = Tools::in_directory(&tools_directory());
+    let (program, run) = built_as_the_stage_builds(directory.path());
+    // A machine's share as `atomos_testkit::measured` makes one: its
+    // records named as the machine's runtime names them (`%p-%m%c`), one
+    // whole and one of no bytes, of a process ended before its runtime's
+    // first write, in an ext4 file system in a file.
+    let counted = directory.path().join("counted");
+    std::fs::create_dir(&counted).expect("made");
+    printed(
+        &Program::new(&program)
+            .arg("answer")
+            .env("LLVM_PROFILE_FILE", counted.join("%p-%m%c.profraw")),
+    );
+    let [(whole, size)] = profiles_in(&counted).try_into().expect("one record");
+    let record = name_of(&whole);
+    let signature = record.split_once('-').expect("a process ID").1;
+    std::fs::write(counted.join(format!("1-{signature}")), "").expect("written");
+    let shares = directory.path().join("shares");
+    std::fs::create_dir(&shares).expect("made");
+    printed(
+        &Program::new("/usr/sbin/mkfs.ext4")
+            .args(["-q", "-d"])
+            .arg(&counted)
+            .arg(shares.join("boot.ext4"))
+            .arg("4M"),
+    );
+
+    let read = shares::read(&shares, &run, Path::new(shares::DEBUGFS)).expect("read off");
+    assert_eq!(read, 2);
+    assert!(!shares.join("boot.ext4").exists());
+    let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let found = conservation::apart(&run, &directory.path().join("lcov"), &tools, &stop)
+        .expect("evaluated");
+    assert_eq!(
+        found.torn,
+        [conservation::Torn {
+            profile: format!("machine-boot-1-{signature}"),
+            size: 0,
+            whole: Some(conservation::Whole {
+                program: "planted".to_owned(),
+                size,
+            }),
+        }]
+    );
+    assert_eq!(
+        profiles_in(&run),
+        [(run.join(format!("machine-boot-{record}")), size)]
+    );
+}
+
+/// The file name of `path`.
+fn name_of(path: &Path) -> String {
+    path.file_name()
+        .expect("a name")
+        .to_string_lossy()
+        .into_owned()
 }
