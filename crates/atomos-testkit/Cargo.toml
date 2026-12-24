@@ -83,9 +83,6 @@ atomos-secret-patterns = { workspace = true }
 # its process group killed whole (the run module).
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
-# A USB interface's pipe, which the IPP-over-USB simulator's interfaces
-# are (ippusb.rs).
-atomos-usb = { workspace = true }
 # The commit a test was built from, as the build states it (decision 0068):
 # what a simulation's failing seed names beside the seed.
 atomos-version = { workspace = true }

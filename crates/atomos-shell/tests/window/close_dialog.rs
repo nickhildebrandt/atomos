@@ -102,6 +102,7 @@ fn started_hidden() {
         Role::CloseDialog,
         None,
         &crate::fixture("data"),
+        atomos_shell::handed::Handed::HERS,
     );
     let shown: Vec<CloseDialog> = application
         .windows()

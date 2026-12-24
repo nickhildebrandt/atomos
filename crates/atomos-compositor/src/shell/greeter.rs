@@ -50,7 +50,7 @@ use std::os::fd::{AsFd as _, BorrowedFd, OwnedFd, RawFd};
 use std::os::unix::ffi::OsStrExt as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
-use std::rc::Rc;
+use std::sync::Arc;
 
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::process::{ChildStatus, pidfd_send_signal, waitid_pidfd};
@@ -112,7 +112,7 @@ const SOCKET_VARIABLES: [&CStr; 2] = [c"ATOMOS_LOGIN_SOCKET=3", c"WAYLAND_SOCKET
 /// The greeter running: its pidfd, which becomes readable when it ends.
 #[derive(Debug)]
 pub struct Greeter {
-    process: Rc<OwnedFd>,
+    process: Arc<OwnedFd>,
 }
 
 /// How the greeter ended.
@@ -171,14 +171,14 @@ impl Greeter {
         // ones.
         drop((login, wayland));
         Ok(Self {
-            process: Rc::new(process),
+            process: Arc::new(process),
         })
     }
 
     /// Its pidfd, for the loop to watch: readable once it ended.
     #[must_use]
-    pub fn process(&self) -> Rc<OwnedFd> {
-        Rc::clone(&self.process)
+    pub fn process(&self) -> Arc<OwnedFd> {
+        Arc::clone(&self.process)
     }
 
     /// How it ended, where it has: waited for through its pidfd.

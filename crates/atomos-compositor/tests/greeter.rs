@@ -30,7 +30,7 @@ use wayland_client::protocol::wl_compositor::WlCompositor;
 
 use common::captures::taken_picture;
 use common::keyboard::us;
-use common::logind::{Bus, FakeLogind, Keeping, seat, system_bus};
+use common::logind::{Bus, Keeping, LogindStandIn, seat, system_bus};
 use common::returns::{
     dark_until_suspended_and_lit, darkening_session, lit, shown_full, told_suspended,
     withheld_until_it_draws,
@@ -247,9 +247,9 @@ fn a_greeter_is_told_the_runtime_directory_and_bus_its_compositor_was_told() {
 /// A greeter's session, headless, on a seat of a test logind that records
 /// the switches asked of it, and the greeter's client; that logind, and
 /// the bus it is on, which goes with its daemon once dropped.
-fn a_greeter_s_world() -> (World, FakeLogind, Bus) {
+fn a_greeter_s_world() -> (World, LogindStandIn, Bus) {
     let bus = system_bus();
-    let fake = FakeLogind::start(
+    let fake = LogindStandIn::start(
         &bus,
         Keeping {
             terminal: 1,
@@ -303,7 +303,7 @@ fn a_greeter_keeps_the_virtual_terminals_keys_alone_and_every_other_key_reaches_
         assert!(!world.session.desktop().is_overview_shown(), "{codes:?}");
     }
     assert_eq!(world.told.closed, 0);
-    let switches = |logind: &FakeLogind| {
+    let switches = |logind: &LogindStandIn| {
         logind
             .calls()
             .into_iter()

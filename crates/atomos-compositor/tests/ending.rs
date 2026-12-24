@@ -259,7 +259,7 @@ fn a_component_of_the_shell_is_not_waited_for_and_the_app_is() {
     let (_component, served) = UnixStream::pair().expect("a socket pair");
     serving
         .session
-        .insert_shell_client(served, ShellRole::Panel)
+        .insert_shell_client(served, ShellRole::Panel, None)
         .expect("the component served");
     let app = a_paired_client(&mut serving);
     assert_eq!(serving.session.app_count(), 1);

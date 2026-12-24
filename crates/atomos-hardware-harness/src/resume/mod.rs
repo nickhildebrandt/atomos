@@ -1183,6 +1183,7 @@ pub(crate) mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_phases_are_the_gaps_between_the_steps_and_sum_to_the_resume(
             gaps in proptest::array::uniform8(0_i64..2_000_000),

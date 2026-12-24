@@ -618,8 +618,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
 /// quick settings opened and closed; a setting she changes in this, her
 /// first session, followed by the bar, and not without her settings bound;
 /// a killed component started again at its wait and served, a crash loop's
-/// waits growing to 5 s and never given up, and a component that fails at
-/// every start paced and back once it runs. The restarts counted of the
+/// waits growing to 5 s and never given up, a component that fails at
+/// every start paced and back once it runs, and one whose loop hangs ended
+/// by the compositor and started again by its unit. The restarts counted of the
 /// killed component, which a new session counts afresh.
 fn the_shell_of_her_first_session(
     machine: &Machine,
@@ -627,7 +628,7 @@ fn the_shell_of_her_first_session(
     (key, root): (&Path, &Path),
 ) -> u32 {
     use acceptance::desktop_shell::{
-        a_killed_component_comes_back,
+        a_hung_part_is_ended_and_its_unit_starts_it_again, a_killed_component_comes_back,
         a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace,
         the_bar_follows_a_setting_she_changes_in_her_first_session,
         the_bar_is_drawn_and_its_quick_settings_open_and_close, the_parts_are_units_of_her_session,
@@ -644,6 +645,7 @@ fn the_shell_of_her_first_session(
     the_bar_follows_a_setting_she_changes_in_her_first_session(machine, port, (key, root));
     let counted = a_killed_component_comes_back(port, root);
     a_part_that_fails_at_every_start_comes_back_at_a_bounded_pace(port, root);
+    a_hung_part_is_ended_and_its_unit_starts_it_again(machine, port, root);
     counted
 }
 

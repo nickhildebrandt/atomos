@@ -1113,13 +1113,21 @@ impl Dispatch<xdg_wm_base::XdgWmBase, ()> for Told {
         wm_base: &xdg_wm_base::XdgWmBase,
         event: xdg_wm_base::Event,
         (): &(),
-        _connection: &Connection,
+        connection: &Connection,
         _handle: &QueueHandle<Self>,
     ) {
         let xdg_wm_base::Event::Ping { serial } = event;
         told.pings.push((wm_base.clone(), serial));
         if !told.silent {
             wm_base.pong(serial);
+            // Sent at once, as a client's loop sends what its handlers
+            // asked before it waits again: a guest the test does not turn
+            // again would otherwise hold its answer until the session's
+            // stepped clock reached the bound, and be taken for hung.
+            if connection.flush().is_err() {
+                // The compositor ended the client: the test asks why.
+                told.ended = true;
+            }
         }
     }
 }

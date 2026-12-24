@@ -313,7 +313,7 @@ fn its_session_s_display_server_begins_the_start_on_a_thread_of_its_own() {
 #[test]
 fn a_desktop_that_comes_back_locked_starts_the_session_s_target_and_stays_locked() {
     let system = system_bus();
-    let _logind = FakeLogind::start(&system, Keeping::default());
+    let _logind = LogindStandIn::start(&system, Keeping::default());
     let mut session = Session::new(headless(), us(), Some(seat(&system))).expect("a session");
     // Its record handed back by systemd says the session was locked.
     let record = tempfile::tempfile().expect("a file");

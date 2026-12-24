@@ -865,7 +865,7 @@ pub fn scan_service() -> Service {
 /// its socket.
 fn scans_laid(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(SCAN_SERVICE))?;
-    systemd::install(build.image, &scan_service())
+    systemd::install(build.image, ID, &scan_service())
 }
 
 /// The step that lays the drawing unit and makes its account, declared by
@@ -891,7 +891,7 @@ fn drawing_step(person: &str, declared: Location) -> Step {
 /// The drawing unit, and the account it runs as.
 fn drawing_laid(build: &mut Build<'_>) -> Result<(), Error> {
     account::install(build.image, &Account::service(DRAWING))?;
-    systemd::install(build.image, &drawing_unit())
+    systemd::install(build.image, ID, &drawing_unit())
 }
 
 /// What the desktop installs: the browser, the compositor's packages, and
@@ -1941,8 +1941,10 @@ mod tests {
             for line in [
                 "Requires=atomos-scand.socket\n".to_owned(),
                 "After=atomos-scand.socket\n".to_owned(),
-                "Type=notify\nStandardInput=socket\nStandardOutput=journal\n\
-                 StandardError=journal\n"
+                // A workload, as every service not declared in the base is
+                // (decision 0152).
+                "Type=notify\nSlice=workload.slice\nStandardInput=socket\n\
+                 StandardOutput=journal\nStandardError=journal\n"
                     .to_owned(),
                 "ExecStart=/usr/lib/atomos/atomos-scand\n".to_owned(),
                 "Restart=on-failure\n".to_owned(),

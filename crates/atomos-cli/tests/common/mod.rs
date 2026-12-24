@@ -153,12 +153,21 @@ pub(crate) fn opened(file: &Path) -> atomos_vault::administrator::PrivateKey {
 /// whether it succeeded, and what it said on standard output and error,
 /// done within [`Timeout::Start`] of its own time ([`atomos_testkit::run`]).
 /// Its administrator key is the one in `at`, [`administrator_key`].
-pub(crate) fn run(at: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
+pub(crate) fn run(
+    at: &Path,
+    arguments: &[impl AsRef<std::ffi::OsStr>],
+    typed: &[&str],
+) -> (bool, String) {
     run_as(at, &administrator_key(at), arguments, typed)
 }
 
 /// [`run`], with the administrator key at `key`.
-pub(crate) fn run_as(at: &Path, key: &Path, arguments: &[&str], typed: &[&str]) -> (bool, String) {
+pub(crate) fn run_as(
+    at: &Path,
+    key: &Path,
+    arguments: &[impl AsRef<std::ffi::OsStr>],
+    typed: &[&str],
+) -> (bool, String) {
     let (code, said) = exited_as(at, key, arguments, typed);
     (code == Some(0), said)
 }
@@ -187,7 +196,7 @@ pub(crate) fn asks(at: &Path, key: &Path, name: &str, phrase: &str) {
 pub(crate) fn exited_as(
     at: &Path,
     key: &Path,
-    arguments: &[&str],
+    arguments: &[impl AsRef<std::ffi::OsStr>],
     typed: &[&str],
 ) -> (Option<i32>, String) {
     exited_in(at, key, arguments, typed, &[])
@@ -199,7 +208,7 @@ pub(crate) fn exited_as(
 pub(crate) fn exited_in(
     at: &Path,
     key: &Path,
-    arguments: &[&str],
+    arguments: &[impl AsRef<std::ffi::OsStr>],
     typed: &[&str],
     environment: &[(&str, Option<&Path>)],
 ) -> (Option<i32>, String) {
@@ -261,41 +270,32 @@ pub(crate) fn a_static_program() -> Vec<u8> {
     header
 }
 
+/// The init handed where it is not there: a build stops at it, before it
+/// fetches anything.
+pub(crate) const NO_INIT: (&str, &str) = (atomos_programs::INIT.name, "not-there");
+
+/// `atomos --yes <command> [<file>]` in a test's workspace, handed every
+/// program the command takes as the test's stand-in `program` -- written
+/// there by [`a_static_program`] -- but those `own` at paths of their own
+/// ([`released::stood_in`]), and its cache in `cache`: what a test runs to
+/// see a command stop before it runs any of them.
+pub(crate) fn stood_in(command: &str, file: Option<&str>, own: &[(&str, &str)]) -> Vec<String> {
+    ["--yes", command]
+        .into_iter()
+        .chain(file)
+        .map(str::to_owned)
+        .chain(released::stood_in(command, "program", own))
+        .chain(["--cache".to_owned(), "cache".to_owned()])
+        .collect()
+}
+
 /// `atomos build` of the machine `machine` in `at`, the project's passphrase
 /// typed: a build that stops before anything is fetched -- at a network
 /// bound to no socket, or at its init, which is not there -- after what the
 /// vault lacks is made.
 pub(crate) fn built_until_it_stops(at: &Path, machine: &str) -> String {
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
-    let (ok, said) = run(
-        at,
-        &[
-            "--yes",
-            "build",
-            machine,
-            "--program",
-            "atomos-init=not-there",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-dyndns=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--cache",
-            "cache",
-        ],
-        &[PHRASE],
-    );
+    let (ok, said) = run(at, &stood_in("build", Some(machine), &[NO_INIT]), &[PHRASE]);
     assert!(!ok, "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
     said

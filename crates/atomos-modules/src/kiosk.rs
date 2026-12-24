@@ -690,14 +690,18 @@ fn compositor(shown: &Shown<'_>) -> Service {
     // Its group, the program's, enters the runtime directory to connect to
     // the socket, which the compositor makes the group's to write.
     service.directories.group_access = GroupAccess::Connect;
-    // How Mesa draws is the session's confinement's to say, as the
-    // desktop's is (`systemd::MESA_ENVIRONMENT`).
+    // Its shader cache is the session's confinement's to say, as the
+    // desktop's is (`systemd::MESA_ENVIRONMENT`); the software rasteriser
+    // is its own, as a kiosk has no drawing unit: Mesa reads it only where
+    // it draws in software, and a card's own driver never does
+    // (measurement 0237).
     service.environment = [
         // A session on the seat. logind starts the account's own service
         // manager beside one, as it does for every class that can hold the
         // screen, and nothing here runs in it.
         ("XDG_SESSION_CLASS", "user"),
         ("XDG_SESSION_TYPE", "wayland"),
+        SOFTWARE_RASTERISER,
     ]
     .into_iter()
     .map(|(name, value)| (name.to_owned(), value.to_owned()))

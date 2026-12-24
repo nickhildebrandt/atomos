@@ -183,11 +183,12 @@ impl World {
         }
     }
 
-    /// A client of the display, served as the switcher -- as the
-    /// compositor serves a connection whose process its unit judged the
-    /// switcher's: the socket's other end.
+    /// A client of the display, served in the world's role -- the
+    /// switcher's unless a test says another -- as the compositor serves a
+    /// connection whose process its unit judged that part's: the socket's
+    /// other end.
     fn socket(&mut self) -> UnixStream {
-        self.served_as(ClientAccess::shell(ShellRole::Switcher))
+        self.served_as(ClientAccess::shell(self.role))
     }
 
     /// A client of the display, served with `access`: the socket's other

@@ -36,6 +36,10 @@ use atomos_testkit::timeout::Timeout;
 use super::desktop::SCREEN;
 use super::pooled::as_root;
 
+/// The compositor's bound on a ping's answer: `atomos_compositor::desktop`'s
+/// `ANSWER_BOUND_US`, Mutter's `check-alive-timeout`.
+pub(crate) const ANSWER_BOUND: Duration = Duration::from_secs(5);
+
 /// What starts every line that names a part of the readout.
 pub(crate) const READ: &str = "READ shell";
 
@@ -1057,6 +1061,129 @@ pub(crate) fn a_killed_component_comes_back(port: u16, root: &Path) -> u32 {
         "the waits did not grow to 5 s by restart {counted}"
     );
     counted
+}
+
+/// The overview opened by Super, wholly open -- its own colour round its
+/// workspace, a fifth of the screen and more --, and closed again by
+/// Escape. Waited for, not waited to settle: its windows' pictures are
+/// live.
+fn the_overview_opened_and_closed(machine: &Machine, what: &str) {
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    super::desktop::first_screen_that(machine, what, |picture| {
+        picture.share_of(atomos_palette::BACKDROP, 2) > 0.15
+    });
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+}
+
+/// The machine's time now, as a `short-unix` stamp of the journal.
+fn machine_now(port: u16, root: &Path) -> f64 {
+    let now = as_root(port, root, "date +%s.%N");
+    now.trim()
+        .parse()
+        .unwrap_or_else(|_| panic!("the machine's time: {now}"))
+}
+
+/// A part of the shell whose main loop hangs is ended and its unit starts
+/// it again (`desktop::liveness`, the coordinator's ruling of 2026-12-25):
+/// the overview's process held by `SIGSTOP`, as a loop held for good is
+/// to the compositor, Super opens the overview -- its surface due to show,
+/// the moment the compositor asks the part whether it answers. Within the
+/// answer's bound and a start, the compositor says it sent `SIGKILL`
+/// through the part's pidfd, systemd says the main process was killed by
+/// it, and the compositor serves a new process of the part's unit. Its
+/// surface is back: the overview opened again asks the new process as its
+/// surface is due to show, and it answers within the bound -- no second
+/// "did not answer" is said.
+pub(crate) fn a_hung_part_is_ended_and_its_unit_starts_it_again(
+    machine: &Machine,
+    port: u16,
+    root: &Path,
+) {
+    let unanswered_words = format!(
+        "the shell's overview did not answer a ping within {} ms",
+        ANSWER_BOUND.as_millis()
+    );
+    let unit = unit("overview");
+    the_overview_opened_and_closed(machine, "the overview before its part hangs");
+    let held = property(port, root, &unit, "MainPID");
+    let since = machine_now(port, root);
+    as_root(
+        port,
+        root,
+        &format!("systemctl kill --signal=SIGSTOP --kill-whom=main {unit}"),
+    );
+    machine
+        .press(&["meta_l"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The answer's bound, then the end said; a loaded machine's margin on
+    // top.
+    let within = ANSWER_BOUND + Timeout::Answer.duration();
+    let ended = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{unanswered_words}: SIGKILL sent through the pidfd of its process"),
+        within,
+    );
+    let killed = said_in_the_journal(
+        port,
+        root,
+        since,
+        &format!("{unit}: Main process exited, code=killed, status=9/KILL"),
+        within,
+    );
+    // Served twice: a part connects for its private protocol and for GTK,
+    // each said as the grant judges it; the second is the one its surface
+    // comes on.
+    let served = said_in_the_journal(
+        port,
+        root,
+        killed,
+        "the shell's overview is served, process",
+        Timeout::Answer.duration(),
+    );
+    let served = said_in_the_journal(
+        port,
+        root,
+        served + 0.000_001,
+        "the shell's overview is served, process",
+        Timeout::Answer.duration(),
+    );
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let again = property(port, root, &unit, "MainPID");
+    println!(
+        "{READ} the overview held: ended {:.3} s after it was held, served again {:.3} s \
+         after its end, process {held} then {again}",
+        ended - since,
+        served - killed
+    );
+    assert_ne!(again, held, "the overview's unit kept its held process");
+    assert_ne!(again, "0", "the overview's unit is not running again");
+    let asked = machine_now(port, root);
+    the_overview_opened_and_closed(machine, "the overview after its part is back");
+    // The journal followed past the bound of the ping its showing sent the
+    // new process, with the same margin: the line is its silence, never
+    // said while it answers.
+    let unanswered = as_root(
+        port,
+        root,
+        &format!(
+            "timeout {} journalctl --no-pager --quiet -b -o cat --since=@{asked:.6} --follow \
+             2>/dev/null | grep -c -F {unanswered_words:?} || true",
+            within.as_secs()
+        ),
+    );
+    assert_eq!(
+        unanswered.trim(),
+        "0",
+        "the overview's new process did not answer the ping its showing sent"
+    );
 }
 
 /// A new session's components: each running again, started anew by the

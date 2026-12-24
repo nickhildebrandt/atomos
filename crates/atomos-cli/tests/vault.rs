@@ -441,31 +441,7 @@ fn an_image_whose_vault_opens_at_boot_is_not_built_without_the_vault() {
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let (ok, said) = run(
         &at,
-        &[
-            "--yes",
-            "build",
-            "vaulted.atomos.yaml",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--program",
-            "atomos-dyndns=program",
-            "--cache",
-            "cache",
-        ],
+        &common::stood_in("build", Some("vaulted.atomos.yaml"), &[]),
         &[],
     );
     assert!(!ok, "{said}");
@@ -506,31 +482,11 @@ fn an_image_that_keeps_its_domain_is_not_built_without_the_program_that_keeps_it
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
     let (ok, said) = run(
         &at,
-        &[
-            "--yes",
+        &common::stood_in(
             "build",
-            "gw.atomos.yaml",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--program",
-            "atomos-dyndns=not-there",
-            "--cache",
-            "cache",
-        ],
+            Some("gw.atomos.yaml"),
+            &[(atomos_programs::DYNDNS.name, "not-there")],
+        ),
         &[],
     );
     assert!(!ok, "{said}");
@@ -682,32 +638,7 @@ fn a_project_s_test_and_build_make_the_root_before_they_build_any_machine() {
     atomos_config::recommended::write(&at).expect("its choices written");
     as_its_bench(&at);
     std::fs::write(at.join("program"), a_static_program()).expect("a program");
-    let arguments = |command| {
-        [
-            "--yes",
-            command,
-            "--program",
-            "atomos-init=not-there",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-dyndns=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--cache",
-            "cache",
-        ]
-    };
+    let arguments = |command| common::stood_in(command, None, &[common::NO_INIT]);
     // A test of the project makes it before it builds the first machine.
     let (ok, said) = run(&at, &arguments("test"), &[PHRASE]);
     assert!(!ok, "{said}");
@@ -767,31 +698,7 @@ fn a_build_that_cannot_write_the_vault_names_what_it_was_to_keep() {
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o500)).expect("read-only");
     let (ok, said) = run(
         &at,
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--program",
-            "atomos-init=program",
-            "--program",
-            "atomos-time=program",
-            "--program",
-            "atomos-keyring=program",
-            "--program",
-            "atomos-dyndns=program",
-            "--program",
-            "atomos-node=program",
-            "--program",
-            "atomos-pools=program",
-            "--program",
-            "atomos-update=program",
-            "--program",
-            "atomos-feeds=program",
-            "--program",
-            "atomos-ingress=program",
-            "--cache",
-            "cache",
-        ],
+        &common::stood_in("build", Some("gw.atomos.yaml"), &[]),
         &[PHRASE],
     );
     std::fs::set_permissions(&*at, std::fs::Permissions::from_mode(0o700)).expect("writable again");

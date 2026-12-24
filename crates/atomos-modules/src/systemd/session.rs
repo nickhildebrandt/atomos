@@ -103,11 +103,12 @@ pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
 
 /// How Mesa draws in the confinement of a compositor that takes its devices
 /// from logind ([`Screen::NodesFromLogind`]) -- the desktop's and the
-/// kiosk's, and the greeter's once it exists -- each said in its unit's
-/// environment, after the unit's own (measurement 0237):
+/// kiosk's, and the greeter's once it exists -- said in its unit's
+/// environment, after the unit's own (measurement 0237). The software
+/// rasteriser is not among it: the desktop's drawing unit says it where
+/// the machine draws in software (`desktop::DRAWING_FILE`), and the
+/// kiosk's compositor says it itself ([`SOFTWARE_RASTERISER`]).
 ///
-/// - **The software rasteriser, where it draws in software**
-///   ([`SOFTWARE_RASTERISER`]).
 /// - **No shader cache on disk**, said rather than left to fail at each
 ///   start: `ProtectHome` hides the home Mesa would keep it in. A cache
 ///   kept elsewhere gains nothing measurable -- on the test laptop's GPU a
@@ -118,8 +119,7 @@ pub const SOFTWARE_RASTERISER: (&str, &str) = ("GALLIUM_DRIVER", "softpipe");
 ///   could write, and a shader binary planted there would be run by the
 ///   compositor's driver. (A kiosk's compositor has an account of its own,
 ///   so there the first two reasons alone stand.)
-pub const MESA_ENVIRONMENT: [(&str, &str); 2] =
-    [SOFTWARE_RASTERISER, ("MESA_SHADER_CACHE_DISABLE", "true")];
+pub const MESA_ENVIRONMENT: [(&str, &str); 1] = [("MESA_SHADER_CACHE_DISABLE", "true")];
 
 /// What a unit's confinement holds of a session and of the person's bus:
 /// the session's devices where it is one, the person's bus where it is

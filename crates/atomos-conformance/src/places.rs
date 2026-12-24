@@ -417,7 +417,7 @@ fn check(tree: &Tree) -> Vec<Finding> {
 
 #[cfg(test)]
 mod tests {
-    use super::{LIST, ID, RULE, check};
+    use super::{ID, LIST, RULE, check};
     use crate::{Finding, Tree};
 
     /// Verifies: REQ-CI-21. Technique: partition. Oracle: specification

@@ -267,6 +267,7 @@ msgstr "“%s” 실행에 실패했습니다"
 #. Translators: The battery's charge; %d is the percent, %% the percent sign. Write it as your language writes a percentage, for example "%d %%".
 msgid "%d%%"
 msgstr ""
+
 #. Translators: %s is an application name
 msgid "“%s” Is Not Responding"
 msgstr "“%s” 앱이 응답하지 않습니다"

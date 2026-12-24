@@ -151,7 +151,7 @@ fn a_compositor_drawing_as_its_units_were_started_for_says_nothing_of_it() {
         (&["--device", "/dev/null", "--kiosk"][..], false, false),
     ] {
         let bus = system_bus();
-        let _logind = FakeLogind::start(&bus, Keeping::default());
+        let _logind = LogindStandIn::start(&bus, Keeping::default());
         let run = Run::new(PROGRAM)
             .args(arguments)
             .env("RUNTIME_DIRECTORY", NO_RUNTIME)

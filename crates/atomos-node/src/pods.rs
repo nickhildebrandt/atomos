@@ -531,7 +531,7 @@ mod tests {
                 &watched.join("subnet.env"),
                 &directory.path().join("own.nft"),
             ),
-            Duration::from_secs(60),
+            atomos_testkit::timeout::Timeout::Answer.duration(),
         )
         .expect_err("refused");
         assert_eq!(
