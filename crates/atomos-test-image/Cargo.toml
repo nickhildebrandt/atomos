@@ -27,6 +27,9 @@ atomos-test-world = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The recommended configuration of a machine that declares nothing, whose
+# kernel command line a test image's line is held to.
+atomos-config = { features = ["recommended"], workspace = true }
 # A test image's digest, as the golden keeps it (decision 0074).
 atomos-cryptography = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).

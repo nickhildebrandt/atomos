@@ -3,9 +3,10 @@
 //! Expectations derived from the `users` block.
 //!
 //! The positive claims are that the account exists, that something can run as
-//! it, that what runs as it is in the groups it was given, and that it carries
-//! the keys it was given. The negative one matters more: that the account
-//! **cannot** be logged into with a password. Section 20 says key pairs only,
+//! it, that what runs as it is in the groups it was given, that it carries
+//! the keys it was given, and that a person has a range of subordinate ids.
+//! The negative one matters more: that the account **cannot** be logged
+//! into with a password. Section 20 says key pairs only,
 //! and a claim that is never checked from that side is how a forgotten
 //! password hash survives into production.
 //!
@@ -116,8 +117,45 @@ pub(super) fn derive(users: &[User]) -> Vec<Expectation> {
 
         out.extend(as_a_process(user, &origin));
     }
+    out.extend(subordinate_ranges(users));
 
     out
+}
+
+/// What a person's range of subordinate ids is, in both files (Q-575: a
+/// user namespace of the person's own maps it): the range the
+/// person's name leads to ([`crate::accounts::subordinates`]), broken by
+/// taking the person's line out of the user ids' file.
+fn subordinate_ranges(users: &[User]) -> Vec<Expectation> {
+    let ranges = crate::accounts::subordinates(users);
+    users
+        .iter()
+        .filter_map(|user| {
+            let name = &user.name.value;
+            let range = ranges.get(name)?;
+            let line = format!("{name}:{}:{}", range.start, range.len());
+            let (uids, gids) = (
+                crate::accounts::SUBORDINATE_UIDS,
+                crate::accounts::SUBORDINATE_GIDS,
+            );
+            Some(Expectation {
+                breaker: Breaker::Commands {
+                    breaks: format!(
+                        "cp -p {uids} /run/atomos-broken-subuid && sed -i '/^{name}:/d' {uids}"
+                    ),
+                    mends: format!("mv /run/atomos-broken-subuid {uids}"),
+                },
+                id: format!("users:subordinate/{name}"),
+                level: Level::Two,
+                origin: Origin::declared("users.name", user.name.defined.line()),
+                check: Check::CommandSucceeds {
+                    argv: shell(&format!(
+                        "grep -qx '{line}' {uids} && grep -qx '{line}' {gids}"
+                    )),
+                },
+            })
+        })
+        .collect()
 }
 
 /// What a process running as the account is: the kernel's answer (level

@@ -288,13 +288,28 @@ pub(crate) fn uki_of(
 }
 
 /// How a machine with no session on a screen is booted: a virtual machine
-/// where `virtual_machine`, its system by `verity`.
+/// where `virtual_machine`, its system by `verity`, its kernel hardened as
+/// an image without a desktop session's is.
 pub(crate) fn booted(virtual_machine: bool, verity: &str) -> deliver::Booted<'_> {
     deliver::Booted {
         virtual_machine,
         screen: false,
         verity,
+        hardening: &HARDENING,
     }
+}
+
+/// The words that harden the kernel of an image without a desktop session
+/// ([`hardening`]), made once for every machine a test boots.
+static HARDENING: std::sync::LazyLock<Vec<&'static str>> = std::sync::LazyLock::new(hardening);
+
+/// The words that harden the kernel which a build hands the command line of
+/// an image of `gw` declaring nothing (`deliver::bootable` takes them): no
+/// desktop session, so nobody forces a write through `/proc/<pid>/mem`.
+pub(crate) fn hardening() -> Vec<&'static str> {
+    atomos_config::expectations::kernel_command_line(
+        &atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("the fixture reads"),
+    )
 }
 
 /// Every entry of an uncompressed newc archive, read as the format's

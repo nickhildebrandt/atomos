@@ -906,6 +906,24 @@ GTK's `Center` covers every app.
   the local networks; reaching a local network is declared per app in its
   profile, as browsers' Private Network Access asks a page to. A missing
   declaration fails clearly, and a QEMU claim per app holds it.
+- **R18.9 Isolation never stands in the way of use** (the owner's
+  isolation rule, 2026-12-20; CONTRIBUTING §12, "Isolation never stands in
+  the way of use"). Every applicable systemd restriction, AppArmor where it
+  makes sense, least privilege -- never at the cost of use, and no prompt
+  for an ordinary action. A refusal a person meets explains itself and
+  names the way forward. The four process classes and their one owner of
+  confinement each are R18.5's: system services (S) and trusted session
+  services (T) by their units and AppArmor, apps and helpers (A) by the
+  atomos sandbox, and the person's own programs from the terminal (U) by
+  nobody. Every secret holder of class T makes itself undumpable, so that
+  under ptrace scope 1 nothing of the person's session reads its memory.
+  Every restriction is to name the case of the workflow suite (roadmap
+  M4.79) that proves it takes nothing a person uses; today the suite
+  proves the sum -- it runs the real programs as the person, from a
+  terminal of the session, on one boot, and counts the walls they hit,
+  expected zero, beside the breakers that prove the protection still
+  holds -- and the registry of each restriction's case, with its check, is
+  roadmap M4.173.
 
 ## 19. Upstream, afterwards
 
@@ -1905,7 +1923,7 @@ own test.
 | R15.1-R15.5 | §7, §5d rules 31-33 | upstream's tests as fixture rows; a fuzz target per parser and state machine; window tests in a `harness = false` target; `Test::ignored`; reference pictures looked at, then three unblessed runs; coverage by restructuring |
 | R16.1-R16.3 | §14 | start-up and memory budgets against upstream and absolute; what makes the first frame fast |
 | R17 | §5d rules 14, 15, 18 | the desktop's names: ids, domain, GType (the kit's `AtomosKit<Type>`), actions, style classes |
-| R18.1-R18.8 | §6, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared |
+| R18.1-R18.9 | §6, §12, §15 | no root, bounded input, no network unless the app's function is one; the terminal unconfined; which layer confines what; trusted prompts without a secure attention key; PipeWire the one sound stack; an app's network declared; isolation never in the way of use, proven by the workflow suite |
 | R19.1-R19.3 | §8 | the upstream version recorded; fixes and departures recorded; upstream's releases read |
 | R20.1-R20.5 | §7, §14 | GSK's GPU renderers, no renderer variables; frame-time budgets; zero dropped frames at 60/120/144 Hz; tick callbacks and libadwaita's animations |
 | R20.6-R20.12 | §6b, decision 0257 | the one motion: kinds of change and their motion, one duration and two curves, every stack's kind declared through the kit, input never waiting, reduced motion, frames recorded; the test kit's checks that hold them |
