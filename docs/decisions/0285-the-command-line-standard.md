@@ -38,6 +38,13 @@ decision 0071, decision 0082, decision 0133, decision 0259, decision 0279 (draft
 > Their checks move with `atomos` onto that model in roadmap M3.220
 > (25-climove); until then the tree test reads clap's grammar, as below.
 
+> **Amended 2026-12-24** (roadmap M3.46, the block clireference): `docs/cli.md`
+> is not rewritten as `docs/cli/README.md` -- it is gone. The command
+> reference is the grammar's alone, as CLI-073 now says: `--help`, the
+> manual pages, the manual's generated command pages and `surface.txt`;
+> its concepts are the manual's explanation pages, and its links point
+> there. The sentence on `docs/cli/README.md` below is the plan of its day.
+
 > **Amended 2026-12-26** (the keynoun block, roadmap M3.43; M3.113, the
 > owner's word of 2026-12-20 23:12): the verb table's `acknowledge` is
 > `confirm`. The owner renamed the word for a use of the recovery key

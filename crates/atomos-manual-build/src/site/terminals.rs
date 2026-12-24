@@ -1,8 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The start page's terminals: transcripts cut from the documentation,
-//! whose tests hold every one to what the program says, so that a terminal
-//! never shows what atomos does not. A transcript is shown as it is
+//! The start page's terminals: transcripts cut from the page `site.yaml`
+//! names for each -- `site/terminals.md`, whose `atomos validate`
+//! transcripts `atomos-cli`'s tests run and hold to what the program says;
+//! those that build, boot or reach a machine wait for stage 3's runs (the
+//! page says so). A transcript is shown as it is
 //! written, but for three things: what the tests leave open (`[..]`) is
 //! shown as left out; a step's time is left out, as a transcript's times
 //! are one run's on one machine, which no test holds -- the site's times

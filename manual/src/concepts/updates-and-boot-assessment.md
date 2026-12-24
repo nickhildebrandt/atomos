@@ -85,10 +85,10 @@ starts, and `atomos publish` run again sends the version whole.
 
 Software that keeps state, such as a database, moves from one Debian release
 to the next one release at a time. So a machine never skips a release: the
-first version you publish of each Debian release is that release's
-**barrier**, and every version of the next release requires it. A machine
-two releases behind is pushed the first barrier, then the next, then the
-version you asked for.
+first version you publish of each Debian release, as its build record names
+the release, is that release's **barrier**, and every version of the next
+release requires it. A machine two releases behind is pushed the first
+barrier, then the next, then the version you asked for.
 
 `atomos publish` waits between the hops. After each one it asks the
 machine for its report -- the version it runs, as its signed image says
@@ -96,13 +96,28 @@ it, and whether it is still on trial -- every 15 seconds, for an hour at
 most, and pushes the next hop only once the machine runs the last one,
 marked good. A machine that falls back to the version it
 ran before is said, and nothing after it is pushed. A run you interrupt is
-run again: it starts where the machine is.
+run again: it starts where the machine is, and pushes nothing to a machine
+that already runs the version you asked for.
 
 The machine is checked twice. `atomos publish` reads its report before it
 pushes anything, and stops if the machine says it is another machine or of
 another project. And the manifest names the machine, so the machine's
 writer refuses a version built for another one, whatever address it came
 to.
+
+### The versions kept
+
+Every version you publish is kept beside the machine's keys, in
+`published/<version>/`, for as long as it is its release's barrier or the
+newest version. Once the last hop has settled, `atomos publish` takes away
+what it no longer needs to keep. Where it cannot, it says so with the
+warning `not-pruned` and tries again at the next publication; the push has
+succeeded by then.
+
+One publication to a machine runs at a time. It holds the lock
+`published/lock` from the moment it first asks the machine until the
+pruning is done. Another publication to the same machine waits two minutes
+for the lock, then stops and names the lock.
 
 ## The machine's identity
 
@@ -147,7 +162,8 @@ The receiver answers only on the networks the machine's
 project runs that the machine is on, but a network the internet reaches
 into and a network for guests -- for now, one whose DHCP pool hands an
 address to any device: never a network somebody else runs, such as a
-provider's or a cafe's.
+provider's or a cafe's. A machine that this leaves on no network runs no
+receiver, and `atomos publish` refuses it before it asks anything.
 
 So a reboot never changes the identity, and no key is ever trusted because
 it came first. The key needs a vault that opens at boot: an installation's
@@ -222,8 +238,9 @@ one.
   from five minutes before the administrator's clock to ten minutes after
   it. A machine whose clock is more than five minutes behind, or more than
   ten minutes ahead, refuses it. With TLS 1.3 your side of the handshake
-  ends first, so `atomos publish` learns of the refusal on its first read,
-  and the machine's journal says why.
+  ends first, so `atomos publish` learns of the refusal on its first read.
+  It then names the most likely causes, a key the machine does not admit
+  or a clock out of range, and the machine's journal says which.
 - **Nothing is judged by a clock nobody set.** As each push arrives, the
   machine asks whether its clock is set from a server that proved who it
   is. If it is not, the push is refused: a version's thirty days and the
@@ -234,5 +251,7 @@ one.
 
 - [Update the machine](../get-started/update-the-machine.md)
 - [Image-based and stateless](image-based-and-stateless.md)
+- [How a machine is installed](how-a-machine-is-installed.md)
+- [The velocity brake](the-velocity-brake.md)
 - [Trust and keys](trust-and-keys.md)
 - [Troubleshoot a boot](../guides/installing/troubleshoot-a-boot.md)
