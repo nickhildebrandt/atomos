@@ -191,6 +191,42 @@ impl Supervisor for Watching {
     }
 }
 
+impl Socket {
+    /// The socket laid at `place` as this says: the power service played
+    /// on it, or the listener that holds it unanswered.
+    fn laid(&self, place: &std::path::Path) -> (Option<Power>, Option<UnixListener>) {
+        match self {
+            Self::Left => (None, None),
+            Self::Held => (
+                None,
+                Some(UnixListener::bind(place).expect("the power service's socket")),
+            ),
+            Self::Served => (Some(Power::start(place)), None),
+        }
+    }
+}
+
+/// logind's directory of the people under `directory`, holding the
+/// person's record, naming their display session as the played logind
+/// `said` says.
+fn people(directory: &std::path::Path, said: &Said) -> std::path::PathBuf {
+    let users = directory.join("users");
+    std::fs::create_dir_all(&users).expect("logind's directory of the people");
+    let display = said
+        .logind
+        .users
+        .iter()
+        .find(|user| user.uid == UID)
+        .and_then(|user| user.display.as_deref())
+        .map_or_default(|id| format!("DISPLAY={id}\n"));
+    std::fs::write(
+        users.join(UID.to_string()),
+        format!("NAME=ada\nSTATE=active\n{display}"),
+    )
+    .expect("logind's record of the person");
+    users
+}
+
 /// The daemon's thread's end, told to the journal's waits when dropped.
 struct Ending(Journal);
 
@@ -222,14 +258,7 @@ impl Machine {
         let systemd = logind::systemd(&system, &setup.said);
         let notifications = setup.notifications.then(|| notification_server(&session));
         let power_place = directory.path().join("power");
-        let (power, held) = match setup.power {
-            Socket::Left => (None, None),
-            Socket::Held => (
-                None,
-                Some(UnixListener::bind(&power_place).expect("the power service's socket")),
-            ),
-            Socket::Served => (Some(Power::start(&power_place)), None),
-        };
+        let (power, held) = setup.power.laid(&power_place);
         let sound_place = directory.path().join(SOUND);
         let (sound_named, sound) = match setup.sound {
             Sounding::Unnamed => (None, None),
@@ -266,6 +295,7 @@ impl Machine {
             }),
             sound: sound_named,
             uid: UID,
+            users: people(directory.path(), &setup.said),
         };
         let journal = Journal::default();
         let told = Arc::new(Mutex::new(Vec::new()));

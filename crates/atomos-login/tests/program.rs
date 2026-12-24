@@ -133,7 +133,8 @@ fn served(failures: Failures) {
         .expect("a line");
     assert!(
         why.starts_with("<6>atomos-login: a connection is not answered: process ")
-            && why.ends_with(" is in none of the sessions that may ask"),
+            && why.contains(" is admitted by none of the rules: not user ")
+            && why.ends_with(" by atomos-desktop"),
         "{why}"
     );
     let pid = Pid::from_child(child.id()).expect("its id");
