@@ -3,7 +3,7 @@
 //! atomos Setup, the second profile of every image's UKI (decision 0260),
 //! started on OVMF under Secure Boot with a software TPM beside the system
 //! the same UKI starts by default: the UKI laid out by the build's own
-//! `atomos_engine::deliver::signed_for`, so that what is started is the
+//! `atomos_engine::deliver::laid_out`, so that what is started is the
 //! layout that ships -- the policy's key in the base, its signature the
 //! system's own -- and what each start leaves in the TPM, in systemd's
 //! variables and in `/run/systemd/` read back by a probe the shipped init
@@ -165,7 +165,7 @@ fn setup_s_pcr_12() -> String {
 }
 
 /// The UKI of the shipped init's `archive`, its line `line`, laid out by
-/// the build's own `signed_for` -- the system's profile and atomos
+/// the build's own `deliver::laid_out` -- the system's profile and atomos
 /// Setup's, the policy's key in the base, `policy`'s signature the
 /// system's -- and signed for Secure Boot as a build signs it. Its
 /// `os-release` is the `identity` module's, which a build lays in byte for
@@ -182,7 +182,7 @@ pub(super) fn every_image_s_uki(
     archive.write(&mut initrd).expect("a writable archive");
     let release = atomos_modules::identity::statement(atomos_config::os_release::VERSION, "gw01");
     signed(
-        atomos_engine::deliver::signed_for(
+        atomos_engine::deliver::laid_out(
             &parts.stub,
             &[
                 Payload {
@@ -202,7 +202,7 @@ pub(super) fn every_image_s_uki(
                 (&parts.kernel, &initrd),
                 &atomos_engine::deliver::setup_line(line.as_bytes()),
             ),
-            policy,
+            Some(policy),
         )
         .expect("a UKI laid out as a build lays one out"),
     )

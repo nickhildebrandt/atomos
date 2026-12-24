@@ -439,7 +439,7 @@ for; a machine that says it is another, and one that refuses a version
 signed for another name; a run cut off and run again; a version that falls
 back. The stage-3 acceptance tests, on the laptop (`acceptance::slots`,
 `qemu/pushed.rs`), run `atomos publish` against a machine whose receiver
-QEMU forwards a port of the loopback to (`deliver::tested_pushed_to`):
+QEMU forwards a port of the loopback to (`atomos_test_image::fitting::Fitting::UpdatesSaid`):
 
 - **A version pushed into the other slot starts and is marked good**: the
   machine writes it into slot B and restarts; the newer version starts,

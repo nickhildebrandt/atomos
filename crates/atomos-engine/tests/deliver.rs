@@ -11,59 +11,40 @@
 
 mod common;
 
-// The command line an image boots with, as a test tells it apart and as
-// the kernel takes it: a seam of its own.
-#[path = "deliver/command_line.rs"]
-mod command_line;
-
-// The test's own device let in by a tunnel's profile in a test image
-// (Q-251): a seam of its own.
-#[path = "deliver/tunnels.rs"]
-mod tunnels;
-
 use atomos_engine::deliver;
 use atomos_image::uki::{Section, carried};
 use atomos_modulekit::rootfs::Rootfs;
 
 use common::bootable::{
-    CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, moded_entries_of, uki,
-    uki_of, with_modules,
+    CAPABLE, VERSION, bootable, booted, entries_of, held, initrd_of, kernel, uki, with_modules,
 };
 
 #[test]
 fn the_root_hash_on_the_command_line_is_the_system_image_s_own() {
     // Decision 0061: the signed command line names the system by the root
     // hash of its image, and the two partitions it is read from by the
-    // UUIDs that hash derives -- in the shipped image and the one a test
-    // boots alike. Another image would be another root.
+    // UUIDs that hash derives (the one a test boots alike:
+    // atomos-test-image's tests). Another image would be another root.
     let image = bootable(CAPABLE);
     let system = b"the system image";
     let shipped = uki(&image, system, false).expect("an image");
-    let tested = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
     let expected = held(system).verity;
-    for uki in [&shipped, &tested] {
-        let cmdline = String::from_utf8(
-            carried(uki, Section::Cmdline)
-                .expect("a command line")
-                .to_vec(),
-        )
-        .expect("text");
-        let root = cmdline
-            .split(' ')
-            .find_map(|word| word.strip_prefix("roothash="))
-            .expect("a root hash");
-        assert_eq!(root, expected.root_hash(), "{cmdline}");
-        assert!(cmdline.contains(&expected.cmdline()), "{cmdline}");
-        // A disk it may share with another system: none of that system's
-        // partitions mounted for this one's (decision 0061).
-        assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
-        assert_ne!(root, held(b"another system").verity.root_hash());
-    }
+    let cmdline = String::from_utf8(
+        carried(&shipped, Section::Cmdline)
+            .expect("a command line")
+            .to_vec(),
+    )
+    .expect("text");
+    let root = cmdline
+        .split(' ')
+        .find_map(|word| word.strip_prefix("roothash="))
+        .expect("a root hash");
+    assert_eq!(root, expected.root_hash(), "{cmdline}");
+    assert!(cmdline.contains(&expected.cmdline()), "{cmdline}");
+    // A disk it may share with another system: none of that system's
+    // partitions mounted for this one's (decision 0061).
+    assert!(cmdline.contains("systemd.gpt_auto=0"), "{cmdline}");
+    assert_ne!(root, held(b"another system").verity.root_hash());
 }
 
 #[test]
@@ -105,1278 +86,17 @@ fn an_image_with_everything_in_it_becomes_one_file() {
 }
 
 #[test]
-fn a_test_image_is_the_shipped_image_with_a_serial_line() {
-    let image = bootable(CAPABLE);
-    let shipped = uki(&image, b"x", false).expect("an image");
-    let tested = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
-    let cmdline = |uki: &[u8]| {
-        String::from_utf8(
-            carried(uki, Section::Cmdline)
-                .expect("a command line")
-                .to_vec(),
-        )
-        .expect("text")
-    };
-    let (shipped, tested) = (cmdline(&shipped), cmdline(&tested));
-    assert!(shipped.contains("atomos.upper_size=50%"));
-    assert!(!shipped.contains("console="), "not on a shipped image");
-    assert!(tested.contains(" console=ttyS0"));
-
-    // Both images refuse unsigned modules, which is what replaced locking
-    // module loading after boot (§12, Q-064), and carry every other word that
-    // hardens the kernel. A test image that did not would be a test of a
-    // different machine.
-    for image in [&shipped, &tested] {
-        let words: Vec<&str> = image.split(' ').collect();
-        assert!(words.contains(&"lockdown=integrity"), "{image}");
-        assert!(words.contains(&"module.sig_enforce=1"), "{image}");
-        for word in atomos_config::expectations::KERNEL_COMMAND_LINE {
-            assert!(words.contains(word), "{word} is missing: {image}");
-        }
-        // A kernel that panics writes its record to the firmware's store,
-        // the one backend pstore takes (decision 0250): the shipped image
-        // and the one tested alike.
-        assert!(
-            words.contains(&"pstore.backend=efi_pstore"),
-            "the crash store is missing: {image}"
-        );
-    }
-    assert!(
-        tested.contains("forward_to_console"),
-        "a service that failed says why in the journal, which a harness cannot log in to read"
-    );
-    // And a test boot that fails before the root is up opens the rescue shell
-    // (Q-094); a shipped one only when somebody signs that into it.
-    assert!(tested.contains(" atomos.rescue"), "{tested}");
-    assert!(!shipped.contains("atomos.rescue"), "{shipped}");
-
-    // A virtual machine's image has its console on the screen and the serial
-    // line; its test image has the one a test reads, as every test image has.
-    let virtual_machine = uki(&image, b"x", true).expect("an image");
-    assert!(cmdline(&virtual_machine).contains("console=tty0"));
-    assert_eq!(
-        cmdline(
-            &deliver::tested(
-                &virtual_machine,
-                &deliver::Daemon::alone(b"a daemon"),
-                deliver::TestParts::default()
-            )
-            .expect("a test image")
-        ),
-        tested
-    );
-}
-
-#[test]
-fn a_test_image_is_given_a_policy_of_a_key_of_the_run_s_own() {
-    // Decision 0065: a test image carries no policy of the machine's key, and
-    // one that boots the TPM path is given one of a key of the run's own --
-    // every section but the policy's the test image's, byte for byte, the
-    // key's public half in `.pcrpkey` and PCR 11 as the stub will measure the
-    // image, signed with it, in `.pcrsig`.
-    let image = bootable(CAPABLE);
-    let shipped = uki(&image, b"the root filesystem", true).expect("an image");
-    let tested = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
-    let run = atomos_engine::pcr_policy::PolicyKey::generate().expect("a key of the run's own");
-    let given = deliver::with_policy(&tested, &run).expect("given a policy");
-    for section in Section::ALL {
-        match section {
-            Section::PcrPublicKey => assert_eq!(
-                carried(&given, section).expect("carried"),
-                run.public_pem().expect("its public half").as_slice()
-            ),
-            Section::PcrSignature => assert_eq!(
-                carried(&given, section).expect("carried"),
-                run.signed(&given).expect("signed").as_slice(),
-                "the signature of the image as it is laid out with it"
-            ),
-            _ => assert_eq!(
-                carried(&given, section).expect("carried"),
-                carried(&tested, section).expect("carried"),
-                "{}",
-                section.word()
-            ),
-        }
-    }
-    // Not the machine's key: what the build signed opens nothing a test
-    // seals, and the other way round.
-    assert_ne!(
-        carried(&given, Section::PcrPublicKey).expect("carried"),
-        carried(&shipped, Section::PcrPublicKey).expect("carried")
-    );
-    // Given again, the same bytes (§13); and given to an image that has one
-    // already, the same image.
-    assert_eq!(deliver::with_policy(&tested, &run).expect("again"), given);
-    assert_eq!(deliver::with_policy(&given, &run).expect("again"), given);
-    // What is no UKI is refused; and so is one without a section every image
-    // of this atomos carries.
-    assert!(matches!(
-        deliver::with_policy(b"#!/bin/sh", &run),
-        Err(deliver::Error::Uki(_))
-    ));
-    // An image without its claims: a UKI, but none a test made.
-    let stub = atomos_image::uki::stub_of(&tested).expect("its stub");
-    let kept: Vec<atomos_image::uki::Payload<'_>> = [Section::OsRelease, Section::Linux]
-        .into_iter()
-        .map(|section| atomos_image::uki::Payload {
-            section,
-            data: carried(&tested, section).expect("carried"),
-        })
-        .collect();
-    let (mut partial, open) =
-        atomos_image::uki::open(&stub, &kept, Section::Initrd, &[]).expect("laid out");
-    partial.extend_from_slice(carried(&tested, Section::Initrd).expect("carried"));
-    let partial = open.close(partial).expect("closed");
-    assert!(matches!(
-        deliver::with_policy(&partial, &run),
-        Err(deliver::Error::Unbuilt(_))
-    ));
-}
-
-#[test]
-fn a_test_image_carries_what_the_shipped_one_does_and_its_root_unchanged() {
-    // What is tested is what ships (Q-184): every section of the image a test
-    // boots is the shipped image's, byte for byte, but the command line and
-    // the initrd -- and the initrd is the shipped one, with a test's parts
-    // after it in an archive of their own, which the kernel unpacks beside it.
-    let image = bootable(CAPABLE);
-    for virtual_machine in [false, true] {
-        let shipped = uki(&image, b"the root filesystem", virtual_machine).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        for section in Section::ALL {
-            if matches!(section, Section::Cmdline | Section::Initrd) {
-                continue;
-            }
-            // But for its signed PCR policy, which a test image never carries:
-            // what a test makes is signed with no key of the machine's
-            // (decision 0065), as it is signed with no db key of its.
-            if matches!(section, Section::PcrPublicKey | Section::PcrSignature) {
-                assert!(carried(&shipped, section).is_ok(), "{}", section.word());
-                assert!(
-                    matches!(
-                        carried(&tested, section),
-                        Err(atomos_image::uki::Error::Missing(_))
-                    ),
-                    "{}",
-                    section.word()
-                );
-                continue;
-            }
-            assert_eq!(
-                carried(&tested, section).expect("carried"),
-                carried(&shipped, section).expect("carried"),
-                "{}, a virtual machine: {virtual_machine}",
-                section.word()
-            );
-        }
-        let (alone, laid) = (
-            carried(&shipped, Section::Initrd).expect("an initrd"),
-            carried(&tested, Section::Initrd).expect("an initrd"),
-        );
-        assert!(laid.len() > alone.len());
-        assert_eq!(
-            laid[..alone.len()],
-            alone[..],
-            "the image's own archive, unchanged"
-        );
-        let after = String::from_utf8_lossy(&laid[alone.len()..]).into_owned();
-        assert!(
-            after.starts_with("070701"),
-            "an archive of its own: {after:.40}"
-        );
-        assert!(after.contains(&format!(
-            "{}/usr/lib/atomos/atomos-testd",
-            deliver::TEST_LAYER
-        )));
-        // With what the shipped image says of itself, for the daemon to ask.
-        assert!(after.contains("the claims\n"), "{after}");
-        assert!(after.contains("TRAILER!!!"));
-        // Made again, the same bytes (§13): a test image is kept in the cache
-        // by the digest of the one it was made from.
-        assert_eq!(
-            atomos_cryptography::digest::sha256(
-                &deliver::tested(
-                    &shipped,
-                    &deliver::Daemon::alone(b"a daemon"),
-                    deliver::TestParts::default()
-                )
-                .expect("again")
-            ),
-            atomos_cryptography::digest::sha256(&tested)
-        );
-    }
-    // What is no UKI is refused, not fitted.
-    assert!(
-        deliver::tested(
-            b"#!/bin/sh",
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default()
-        )
-        .is_err()
-    );
-}
-
-#[test]
-fn a_domain_kept_is_told_the_world_s_provider_in_a_test_alone() {
-    // Q-135, Q-169: the machine asks its domain's provider over TLS alone
-    // -- dyndns2's update and `address_from` over HTTPS, a DNS UPDATE over
-    // DNS over TLS (RFC 7858) -- so the program is told the authority that
-    // certifies the provider the world stands for, in the test's layer,
-    // whichever way it keeps the domain.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let told = [
-        "etc/systemd/system/atomos-dyndns.service.d/95-atomos-test-world.conf",
-        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
-        "usr/lib/atomos/test-world/authority.pem",
-    ];
-    for world in [
-        "dyndns\tdyndns2\thttps://dyndns.example.net/nic/update\toffice.example.com\toffice\t\
-         dyndns\t-\n",
-        "dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t\
-         https://checkip.example.net\n",
-        "dyndns\trfc2136\tns1.example.net\toffice.example.com\tkey\ttsig\t-\n",
-    ] {
-        let asking = layer(world);
-        for said in told {
-            assert!(asking.contains(said), "{said} for {world:?}");
-        }
-    }
-}
-
-#[test]
-fn a_page_the_project_asks_is_trusted_from_the_world_in_a_test_alone() {
-    // M1.7: where a claim asks a page the project's tests name, which the
-    // world serves in a test, the daemon is told the authority the world is
-    // certified by, beside the machine's own; with no page, nothing.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let asking = layer("page\tstatus.example.net\t443\t/health\t200\tall well\n");
-    for said in [
-        "etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf",
-        "the world that serves the pages the claims ask",
-        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
-        "usr/lib/atomos/test-world/authority.pem",
-    ] {
-        assert!(asking.contains(said), "{said}");
-    }
-    assert!(
-        !asking.contains("atomos-dyndns.service.d"),
-        "nothing of the domain's"
-    );
-    // A world that serves a clock alone: the time service is told the
-    // authority (decision 0207), the daemon nothing.
-    let unasked = layer("clock\tptbtime1.ptb.de\n");
-    assert!(!unasked.contains("atomos-testd.service.d"), "{unasked}");
-    let unclocked = layer("resolver\t192.0.2.53\t-\n");
-    assert!(
-        !unclocked.contains("test-world/authority.pem"),
-        "{unclocked}"
-    );
-}
-
-#[test]
-fn the_threat_feeds_are_trusted_from_the_world_in_a_test_alone() {
-    // Decision 0089: the world serves the DNS threat feeds in a test, and
-    // the fetcher is told the authority it is certified by; a machine that
-    // fetches none is told nothing.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let fetching = layer("feed\tfeodo\t-\t-\n");
-    for said in [
-        "etc/systemd/system/atomos-feeds.service.d/95-atomos-test-world.conf",
-        "the world that serves the DNS threat feeds",
-        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
-        "usr/lib/atomos/test-world/authority.pem",
-    ] {
-        assert!(fetching.contains(said), "{said}");
-    }
-    assert!(!fetching.contains("atomos-testd.service.d"), "no page");
-    let unfetched = layer("clock\tptbtime1.ptb.de\n");
-    assert!(!unfetched.contains("atomos-feeds.service.d"), "{unfetched}");
-}
-
-#[test]
-fn the_receiver_of_the_journal_is_trusted_from_the_world_in_a_test_alone() {
-    // Roadmap M7.5: a test stands the receiver the machine ships its journal
-    // to, certified by the world's authority, which the shipper is told, by
-    // the receiver's name on the host, which the shipper's unit alone
-    // resolves; a machine that ships nothing is told nothing.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let shipping = layer("telemetry\thttps://telemetry.office.example.com:4318/otlp\n");
-    for said in [
-        "etc/systemd/system/atomos-node-journal.service.d/95-atomos-test-world.conf",
-        "a receiver the shipper refuses",
-        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
-        "BindReadOnlyPaths=/usr/lib/atomos/test-world/hosts:/etc/hosts\n",
-        "usr/lib/atomos/test-world/authority.pem",
-        "usr/lib/atomos/test-world/hosts",
-        "127.0.0.1\tlocalhost\n10.0.2.2\ttelemetry.office.example.com\n",
-    ] {
-        assert!(shipping.contains(said), "{said}");
-    }
-    assert!(!shipping.contains("atomos-testd.service.d"), "no page");
-    let unshipped = layer("clock\tptbtime1.ptb.de\n");
-    assert!(
-        !unshipped.contains("atomos-node-journal.service.d")
-            && !unshipped.contains("test-world/hosts"),
-        "{unshipped}"
-    );
-}
-
-#[test]
-fn the_world_s_clock_is_trusted_by_the_time_service_in_a_test_alone() {
-    // Q-150, decision 0207: where the world serves a clock, the time
-    // service -- every machine's keeper of its clock, one that serves time
-    // as well -- is told its authority by a drop-in over its unit, beside
-    // the machine's own, the file the image ships the same, tested or not;
-    // a world with no clock tells the time service nothing.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let clocked = layer("clock\tptbtime1.ptb.de\n");
-    for said in [
-        "etc/systemd/system/atomos-time.service.d/95-atomos-test-world.conf",
-        "the authority the world's clock is certified by",
-        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
-        "usr/lib/atomos/test-world/authority.pem",
-    ] {
-        assert!(clocked.contains(said), "{said}");
-    }
-    let unclocked = layer("resolver\t192.0.2.53\t-\n");
-    assert!(!unclocked.contains("atomos-time.service.d"), "{unclocked}");
-    // The image that ships carries none of it.
-    let shipped = uki_of(&image, b"the root", true, "clock\tptbtime1.ptb.de\n").expect("an image");
-    let own = String::from_utf8_lossy(carried(&shipped, Section::Initrd).expect("an initrd"))
-        .into_owned();
-    assert!(
-        !own.contains("atomos-time.service.d/95-atomos-test-world"),
-        "shipped"
-    );
-}
-
-#[test]
-fn a_resolver_asked_over_tls_is_trusted_from_the_world_in_a_test_alone() {
-    // RFC 7858: where the machine asks the world's resolvers over TLS, its
-    // Unbound is told the authority they are certified by, beside the
-    // bundle the image names, and so is the daemon, whose claim asks one
-    // with dig; in the clear, the world's key alone.
-    let image = bootable(CAPABLE);
-    let layer = |world: &str| {
-        let shipped = uki_of(&image, b"the root", true, world).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        String::from_utf8_lossy(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned()
-    };
-    let over_tls = layer("resolver\t9.9.9.9\tdns.quad9.net\n");
-    for said in [
-        "etc/unbound/atomos.d/90-atomos-test-world.conf",
-        "trust-anchor: \". DS 24709 15 2 ",
-        "    tls-system-cert: yes\n",
-        "etc/systemd/system/unbound.service.d/95-atomos-test-world.conf",
-        "the authority each resolver of the world's it asks over TLS is certified by",
-        "etc/systemd/system/atomos-testd.service.d/95-atomos-test-world.conf",
-        "the authority each resolver of the world's a claim asks over TLS is certified by",
-        "Environment=SSL_CERT_DIR=/etc/ssl/certs:/usr/lib/atomos/test-world\n",
-        "usr/lib/atomos/test-world/authority.pem",
-    ] {
-        assert!(over_tls.contains(said), "{said}");
-    }
-    // The image that ships carries none of it, whatever its world.
-    let shipped = uki_of(
-        &image,
-        b"the root",
-        true,
-        "resolver\t9.9.9.9\tdns.quad9.net\n",
-    )
-    .expect("an image");
-    let own = String::from_utf8_lossy(carried(&shipped, Section::Initrd).expect("an initrd"))
-        .into_owned();
-    for unsaid in ["tls-system-cert", "unbound.service.d/95-atomos-test-world"] {
-        assert!(!own.contains(unsaid), "shipped: {unsaid}");
-    }
-    let clear = layer("resolver\t192.0.2.53\t-\n");
-    assert!(
-        clear.contains("trust-anchor: "),
-        "the world's key all the same"
-    );
-    for unsaid in [
-        "tls-system-cert",
-        "unbound.service.d",
-        "atomos-testd.service.d",
-        "test-world/authority.pem",
-    ] {
-        assert!(!clear.contains(unsaid), "{unsaid}");
-    }
-    // And the files themselves, a path and what it holds, as the layer
-    // lays them.
-    let files = deliver::trusting_the_world("resolver\t9.9.9.9\tdns.quad9.net\n")
-        .expect("the world's authority");
-    let resolver = files
-        .iter()
-        .find(|(path, _)| path == "/etc/unbound/atomos.d/90-atomos-test-world.conf")
-        .map(|(_, content)| content.as_str())
-        .expect("the resolver's fragment");
-    assert!(
-        resolver.starts_with("# Written by atomos for a test: the key of the world")
-            && resolver.contains("server:\n    trust-anchor: ")
-            && resolver.ends_with("    tls-system-cert: yes\n"),
-        "{resolver}"
-    );
-}
-
-/// Two WLANs a machine joins, as a test stands for their access points.
-const AIRED: [deliver::Aired<'static>; 2] = [
-    deliver::Aired {
-        network: "shop",
-        port: Some("3c:22:fb:5a:10:01"),
-        ssid: "Shop\tFloor",
-        passphrase: "the floor's own",
-        wire: "52:54:00:a2:00:00",
-    },
-    deliver::Aired {
-        network: "store",
-        port: None,
-        ssid: "Store",
-        passphrase: "twelve chars",
-        wire: "52:54:00:a2:00:01",
-    },
-];
-
-/// The test's archive of an image that joins the WLANs `aired` names.
-fn aired_layer(aired: &[deliver::Aired<'_>]) -> Vec<u8> {
-    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
-    let tested = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts {
-            shadow: None,
-            breaking: false,
-            short: false,
-            aired,
-            setup: false,
-        },
-    )
-    .expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-    carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
-}
-
-/// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
-#[test]
-fn of_the_units_a_test_s_layer_adds_only_setup_s_stand_in_has_a_mount_namespace() {
-    // A measured image's share is opened by the build, which never sees the
-    // units a test's layer adds after it: the daemon's and its access
-    // points' are in the machine's namespace, where the share is open to
-    // them, and atomos Setup's stand-in, in a PID namespace of its own,
-    // runs none of atomos's programs (crate::measured). Every unit of a
-    // layer with every part -- the stand-in, a WLAN's access points, the
-    // writers told to speak -- read as systemd reads it.
-    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
-    let tested = deliver::tested_pushed_to(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts {
-            shadow: None,
-            breaking: false,
-            short: false,
-            aired: &AIRED,
-            setup: true,
-        },
-    )
-    .expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-    let layer = entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
-    let mut units = Rootfs::new();
-    let mut laid = Vec::new();
-    for (path, content) in &layer {
-        if let Some(at) = path.strip_prefix(deliver::TEST_LAYER)
-            && at.contains("/systemd/")
-            && std::path::Path::new(at)
-                .extension()
-                .is_some_and(|extension| extension == "service" || extension == "conf")
-        {
-            units.write(at, content, 0o644).expect("a unit's path");
-            laid.push(at);
-        }
-    }
-    // The layer's every unit is read: the daemon's, the access points' and
-    // Setup's stand-in's.
-    for unit in [
-        "/etc/systemd/system/atomos-testd.service",
-        "/etc/systemd/system/atomos-test-radios.service",
-        "/etc/systemd/system/atomos-test-setup.service",
-    ] {
-        assert!(laid.contains(&unit), "{unit} in {laid:?}");
-    }
-    assert_eq!(
-        atomos_engine::measured::in_a_mount_namespace(&units),
-        std::collections::BTreeSet::from(["atomos-test-setup.service".to_owned()])
-    );
-}
-
-/// The file at `path` of the test's archive whose entries are `entries`.
-fn laid_at(entries: &[(String, Vec<u8>)], path: &str) -> String {
-    let name = format!("{}{path}", deliver::TEST_LAYER);
-    entries
-        .iter()
-        .find(|(entry, _)| *entry == name)
-        .map_or_else(
-            || panic!("no {path} in the test's layer"),
-            |(_, content)| String::from_utf8_lossy(content).into_owned(),
-        )
-}
-
-/// Verifies: REQ-TPM-14. Technique: partition. Oracle: specification.
-///
-/// No file, two files, a file twice, a file where another part lies, and
-/// places that are none: the test layer's parts, each once.
-#[test]
-fn a_test_lays_the_files_it_stands_in_with_each_once_and_nothing_where_it_names_none() {
-    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
-    let made = |laid: &[deliver::Laid]| {
-        deliver::tested_laying(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-            laid,
-        )
-    };
-    // None laid: the test image as it was, byte for byte.
-    assert_eq!(
-        made(&[]).expect("a test image"),
-        deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image")
-    );
-    let file = |path: &str, bytes: &[u8]| {
-        deliver::Laid::file(path, 0o644, bytes.to_vec()).expect("a place of the root's")
-    };
-    let two = [
-        file(
-            "/etc/systemd/system/atomos-test-caller.service",
-            b"[Unit]\n",
-        ),
-        deliver::Laid::link(
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-caller.service",
-            "/etc/systemd/system/atomos-test-caller.service",
-        )
-        .expect("a place of the root's"),
-    ];
-    let tested = made(&two).expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-    let entries = entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
-    assert_eq!(
-        laid_at(&entries, "/etc/systemd/system/atomos-test-caller.service"),
-        "[Unit]\n"
-    );
-    assert_eq!(
-        laid_at(
-            &entries,
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-caller.service"
-        ),
-        "/etc/systemd/system/atomos-test-caller.service"
-    );
-    for nowhere in ["etc/passwd", "/etc/../passwd"] {
-        assert!(
-            matches!(
-                deliver::Laid::file(nowhere, 0o644, Vec::new()),
-                Err(deliver::Error::Unplaced { .. })
-            ),
-            "{nowhere}"
-        );
-    }
-    // Each once: the same place twice, or one another part lays, refused.
-    for twice in [
-        vec![two[0].clone(), two[0].clone()],
-        vec![file(
-            "/etc/systemd/system/atomos-testd.service",
-            b"another\n",
-        )],
-    ] {
-        assert!(
-            matches!(
-                made(&twice),
-                Err(deliver::Error::Initramfs(
-                    atomos_image::initramfs::Error::Duplicate(_)
-                ))
-            ),
-            "{twice:?}"
-        );
-    }
-    // A place that is none of the root's.
-    for nowhere in [
-        "etc/passwd",
-        "/etc/../passwd",
-        "/etc//passwd",
-        "/./etc",
-        "/",
-    ] {
-        assert!(
-            matches!(
-                deliver::Laid::link(nowhere, "/elsewhere"),
-                Err(deliver::Error::Unplaced { .. })
-            ),
-            "{nowhere}"
-        );
-    }
-}
-
-#[test]
-fn a_machine_pushed_to_has_its_writers_say_what_they_do_on_the_console_in_a_test_alone() {
-    // Decision 0098: in a test, each slot's writer says what it does on the
-    // console too, which the harness reads -- and nothing else of the
-    // updater's is laid; nothing at all where the test says nothing of
-    // updates.
-    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
-    let layer = |update| {
-        let parts = deliver::TestParts::default();
-        let tested = if update {
-            deliver::tested_pushed_to(&shipped, &deliver::Daemon::alone(b"a daemon"), parts)
-        } else {
-            deliver::tested(&shipped, &deliver::Daemon::alone(b"a daemon"), parts)
-        }
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-    };
-    let pushed = layer(true);
-    for unit in [
-        "atomos-update-push-a@.service",
-        "atomos-update-push-b@.service",
-    ] {
-        assert!(
-            laid_at(
-                &pushed,
-                &format!("/etc/systemd/system/{unit}.d/95-atomos-test.conf")
-            )
-            .ends_with("[Service]\nStandardError=journal+console\n"),
-            "{unit}"
-        );
-    }
-    let named = |entries: &[(String, Vec<u8>)]| {
-        entries
-            .iter()
-            .filter(|(name, _)| {
-                let name = std::path::Path::new(name);
-                name.to_string_lossy().contains("atomos-update")
-                    && name.extension().is_some_and(|ending| ending == "conf")
-            })
-            .count()
-    };
-    assert_eq!(named(&pushed), 2);
-    assert_eq!(
-        named(&layer(false)),
-        0,
-        "nothing where the test takes no update"
-    );
-}
-
-#[test]
-fn a_wlan_gets_simulated_radios_in_a_test_alone_the_machine_s_bound_as_it_ships() {
-    // Two of the kernel's simulated radios a network, sharing one air: the
-    // machine's named for its network and given the address it is bound to,
-    // ahead of the image's own file for the card it stands for.
-    let entries = entries_of(&aired_layer(&AIRED));
-    assert!(
-        laid_at(&entries, "/etc/modules-load.d/atomos-test-radios.conf")
-            .ends_with("\nmac80211_hwsim\n")
-    );
-    assert!(
-        laid_at(&entries, "/etc/modprobe.d/atomos-test-radios.conf")
-            .ends_with("\noptions mac80211_hwsim radios=4\n")
-    );
-    let bound = laid_at(&entries, "/etc/systemd/network/05-atomos-test-radio-0.link");
-    for line in [
-        "[Match]\nMACAddress=02:00:00:00:00:00\n",
-        "[Link]\nName=shop\n",
-        "MACAddressPolicy=none\nMACAddress=3c:22:fb:5a:10:01\n",
-    ] {
-        assert!(bound.contains(line), "{line:?} in:\n{bound}");
-    }
-    let named = laid_at(&entries, "/etc/systemd/network/05-atomos-test-radio-1.link");
-    assert!(named.contains("MACAddress=02:00:00:00:01:00\n"), "{named}");
-    assert!(named.contains("Name=store\n"), "{named}");
-    assert_eq!(
-        named.matches("MACAddress=").count(),
-        1,
-        "only named: {named}"
-    );
-
-    // An image that joins no WLAN is given no radio.
-    let none = String::from_utf8_lossy(&aired_layer(&[])).into_owned();
-    assert!(!none.contains("radio"), "{none}");
-}
-
-#[test]
-fn the_access_points_are_listed_for_root_alone_and_stood_up_before_networkmanager() {
-    // The list the daemon stands the access points up from -- each bridged
-    // to the card of its wire -- escaped as the world is, and root's alone,
-    // because it holds the passphrases; and the unit that has it do so
-    // before NetworkManager looks for them.
-    let laid = aired_layer(&AIRED);
-    let entries = entries_of(&laid);
-    assert_eq!(
-        laid_at(&entries, "/usr/lib/atomos/test-radios"),
-        "shop\tShop\\tFloor\tthe floor's own\t52:54:00:a2:00:00\n\
-         store\tStore\ttwelve chars\t52:54:00:a2:00:01\n"
-    );
-    let path = format!("{}/usr/lib/atomos/test-radios\0", deliver::TEST_LAYER);
-    let at = laid
-        .windows(path.len())
-        .position(|window| window == path.as_bytes())
-        .expect("the list");
-    let mode = u32::from_str_radix(
-        std::str::from_utf8(&laid[at - 110 + 14..at - 110 + 22]).expect("hex"),
-        16,
-    )
-    .expect("a mode");
-    assert_eq!(mode, 0o100_600, "root's alone");
-    // And the passphrases in that file and nowhere else.
-    for (name, content) in &entries {
-        if name.ends_with("/usr/lib/atomos/test-radios") {
-            continue;
-        }
-        for secret in ["the floor's own", "twelve chars"] {
-            assert!(
-                !String::from_utf8_lossy(content).contains(secret),
-                "{secret:?} in {name}"
-            );
-        }
-    }
-    let unit = laid_at(&entries, "/etc/systemd/system/atomos-test-radios.service");
-    assert!(
-        unit.contains(" air /usr/lib/atomos/test-radios\n"),
-        "{unit}"
-    );
-    assert!(unit.contains("Before=NetworkManager.service"), "{unit}");
-    assert!(
-        entries.iter().any(|(name, _)| name
-            .ends_with("/etc/systemd/system/multi-user.target.wants/atomos-test-radios.service")),
-        "the unit is started"
-    );
-}
-
-#[test]
-fn every_service_of_root_s_the_test_lays_runs_in_a_pid_namespace_of_its_own_or_says_why_not() {
-    // The claim `hardening:root_in_its_own_pids` walks /etc/systemd/system
-    // on the running machine, where the test's layer is laid too: every
-    // unit there that runs as root is the first of a PID namespace of its
-    // own (§12b), or says why it needs the machine's -- as the claim reads
-    // it, here, before a machine is booted to find out.
-    let laid = aired_layer(&AIRED);
-    let units = format!("{}/etc/systemd/system/", deliver::TEST_LAYER);
-    let mut held = Vec::new();
-    for (name, content) in entries_of(&laid) {
-        let Some(unit) = name.strip_prefix(&units) else {
-            continue;
-        };
-        // A unit of its own, not a link that starts one or a drop-in.
-        if unit.contains('/') || !unit.ends_with(".service") {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&content).into_owned();
-        let said = |directive: &str| {
-            text.lines()
-                .filter_map(|line| line.strip_prefix(directive)?.strip_prefix('='))
-                .next_back()
-                .map(str::trim)
-        };
-        if said("DynamicUser") == Some("yes")
-            || !matches!(said("User"), None | Some("" | "root" | "0"))
-        {
-            continue;
-        }
-        assert!(
-            said("PrivatePIDs") == Some("yes")
-                || said(atomos_config::accounts::MACHINE_PIDS).is_some_and(|why| !why.is_empty()),
-            "{unit} runs as root in the machine's PID namespace and says not why:\n{text}"
-        );
-        held.push(unit.to_owned());
-    }
-    held.sort();
-    assert_eq!(held, ["atomos-test-radios.service", "atomos-testd.service"]);
-}
-
-#[test]
-fn every_service_the_test_lays_runs_in_the_test_s_own_slice() {
-    // The claims about the machine's own processes (`bpf-unheld`) pass over
-    // the test's by where they run, never by a unit's name: every service
-    // the test's layer brings is placed in the slice the daemon reads.
-    let laid = aired_layer(&AIRED);
-    let units = format!("{}/etc/systemd/system/", deliver::TEST_LAYER);
-    let mut placed = Vec::new();
-    for (name, content) in entries_of(&laid) {
-        let Some(unit) = name.strip_prefix(&units) else {
-            continue;
-        };
-        if unit.contains('/') || !unit.ends_with(".service") {
-            continue;
-        }
-        let text = String::from_utf8_lossy(&content).into_owned();
-        let slices: Vec<&str> = text
-            .lines()
-            .filter_map(|line| line.strip_prefix("Slice="))
-            .collect();
-        assert_eq!(slices, [atomos_test_world::TEST_SLICE], "{unit}:\n{text}");
-        placed.push(unit.to_owned());
-    }
-    placed.sort();
-    assert_eq!(
-        placed,
-        ["atomos-test-radios.service", "atomos-testd.service"]
-    );
-}
-
-#[test]
-fn the_test_s_radios_are_told_apart_as_the_kernel_numbers_them() {
-    assert_eq!(deliver::simulated_radio(0), "02:00:00:00:00:00");
-    assert_eq!(deliver::simulated_radio(1), "02:00:00:00:01:00");
-    assert_eq!(deliver::simulated_radio(300), "02:00:00:01:2c:00");
-}
-
-#[test]
-fn a_shadow_vault_is_laid_over_the_one_the_image_carries_and_is_root_s_alone() {
-    // Q-170: the test opens the operator's vault under a passphrase of its
-    // own, laid where the image carries the vault, as the image's is: 0600.
-    let image = bootable(CAPABLE);
-    let shipped = uki(&image, b"the root", true).expect("an image");
-    let path = format!(
-        "{}{}",
-        deliver::TEST_LAYER,
-        atomos_config::schema::vault::CARRIED
-    );
-    let after = |shadow: Option<&str>| {
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts {
-                shadow,
-                breaking: false,
-                short: false,
-                aired: &[],
-                setup: false,
-            },
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        carried(&tested, Section::Initrd).expect("an initrd")[alone..].to_vec()
-    };
-    let laid = after(Some("atomos vault\nthe shadow\n"));
-    let named = laid
-        .windows(path.len() + 1)
-        .position(|window| window == format!("{path}\0").as_bytes())
-        .expect("the shadow, where the image carries its vault");
-    let header = &laid[named - 110..named];
-    assert_eq!(&header[..6], b"070701");
-    let mode = u32::from_str_radix(std::str::from_utf8(&header[14..22]).expect("hex"), 16)
-        .expect("a mode");
-    assert_eq!(mode, 0o100_600, "root's alone");
-    assert!(
-        laid.windows(b"the shadow".len())
-            .any(|window| window == b"the shadow")
-    );
-    assert!(
-        !after(None)
-            .windows(path.len())
-            .any(|window| window == path.as_bytes()),
-        "no vault laid over where there is no shadow"
-    );
-}
-
-#[test]
-fn a_test_stands_in_for_setup_where_the_tpm_opens_the_vault_and_nowhere_else() {
-    // Decision 0258: the stand-in seals the credential the test hands it as
-    // atomos Setup stages it -- the image's signed policy for PCR 11, PCR 7
-    // by its value -- where Setup puts it, and hands it on as atomos-init
-    // hands a staged one on, before the unit that opens it, at the first
-    // start alone; wanted where sysinit.target is.
-    use atomos_config::schema::vault::{CREDENTIAL, HANDED, OPEN_UNIT, SEALED, SEALING, STAGED};
-    let shipped = uki(&bootable(CAPABLE), b"the root", true).expect("an image");
-    let layer = |setup| {
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts {
-                setup,
-                ..deliver::TestParts::default()
-            },
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..])
-    };
-    let standing = layer(true);
-    let unit = laid_at(&standing, "/etc/systemd/system/atomos-test-setup.service");
-    for line in [
-        "DefaultDependencies=no".to_owned(),
-        format!("Before={OPEN_UNIT} sysinit.target"),
-        format!("ConditionPathExists=!{SEALED}"),
-        // Started again once it staged the seal, as Setup's installation
-        // ends, so that atomos-init hands it on (decision 0258).
-        "SuccessAction=reboot".to_owned(),
-        // In the test's slice, which the claims pass over: a unit of the
-        // test's own, never the machine's.
-        format!("Slice={}", atomos_test_world::TEST_SLICE),
-        format!("ImportCredential={}", deliver::SETUP_CREDENTIAL),
-        format!(
-            "ExecStart=/usr/bin/systemd-creds encrypt --name={CREDENTIAL} \
-             --with-key=tpm2-with-public-key --tpm2-public-key=/run/systemd/tpm2-pcr-public-key.pem \
-             --tpm2-public-key-pcrs=11 --tpm2-pcrs=7 ${{CREDENTIALS_DIRECTORY}}/{} {SEALING}",
-            deliver::SETUP_CREDENTIAL
-        ),
-        // Written under a name of its own, synced, and renamed, as Setup
-        // writes it (decision 0258).
-        format!("ExecStart=/usr/bin/sync -f {SEALING}"),
-        format!("ExecStart=/usr/bin/mv -T {SEALING} {SEALED}"),
-        format!("ExecStart=/usr/bin/sync -f {SEALED}"),
-        format!("ExecStart=/bin/echo '{}'", deliver::SETUP_STAGED),
-        // Root's, in a PID namespace of its own (hardening:root_in_its_own_pids).
-        "PrivatePIDs=yes".to_owned(),
-        "WantedBy=sysinit.target".to_owned(),
-    ] {
-        assert!(unit.contains(&format!("{line}\n")), "{line}\n{unit}");
-    }
-    // It hands nothing on itself and says nothing staged: atomos-init does,
-    // as it does for what Setup staged; nor is it left active, which would
-    // keep its success from starting the machine again.
-    for unhanded in [HANDED, STAGED, "RemainAfterExit"] {
-        assert!(!unit.contains(unhanded), "{unhanded}\n{unit}");
-    }
-    assert_eq!(
-        laid_at(
-            &standing,
-            "/etc/systemd/system/sysinit.target.wants/atomos-test-setup.service"
-        ),
-        "/etc/systemd/system/atomos-test-setup.service"
-    );
-    assert!(
-        layer(false)
-            .iter()
-            .all(|(entry, _)| !entry.contains("atomos-test-setup")),
-        "no stand-in where the test says none"
-    );
-}
-
-#[test]
-fn the_stand_in_for_setup_leaves_a_test_s_files_root_s_alone_with_their_modes() {
-    // Decision 0258 beside roadmap M3.151's security fix -- requirement: a
-    // test image that stands in for atomos Setup still lays the files its
-    // tests place below the daemon's directory, root's alone (0700), each
-    // with the mode it declares, and lays nothing of its own there.
-    // Technique: equivalence partitions of the stand-in (with, without) on
-    // one daemon whose test places one file. Oracle: the test layer itself,
-    // read as `cpio(5)` with each entry's mode.
-    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
-    let daemon = deliver::Daemon {
-        program: b"a daemon",
-        fixtures: vec![deliver::Fixture {
-            to: "/srv/import/token",
-            mode: 0o600,
-            content: b"a secret",
-        }],
-    };
-    let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
-    for setup in [true, false] {
-        let tested = deliver::tested(
-            &shipped,
-            &daemon,
-            deliver::TestParts {
-                setup,
-                ..deliver::TestParts::default()
-            },
-        )
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        let laid =
-            moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
-        assert!(
-            laid.contains(&(directory.clone(), 0o040_700, Vec::new())),
-            "{setup}: {directory} is no directory of root's alone"
-        );
-        let below: Vec<(&str, u32)> = laid
-            .iter()
-            .filter(|(name, _, _)| name.starts_with(&format!("{directory}/")))
-            .map(|(name, mode, _)| (name.as_str(), *mode))
-            .collect();
-        let token = format!("{directory}/srv/import/token");
-        assert!(
-            below.contains(&(token.as_str(), 0o100_600)),
-            "{setup}: {below:?}"
-        );
-        // The file and the directories down to it, and nothing of the
-        // stand-in's.
-        assert!(
-            below
-                .iter()
-                .all(|(name, _)| token.starts_with(name) && !name.contains("setup")),
-            "{setup}: {below:?}"
-        );
-    }
-}
-
-#[test]
-fn a_test_image_that_breaks_what_it_asked_says_so_and_carries_how() {
-    // Q-230: `atomos.break` before the test fitting, which a test image's
-    // command line still ends with; and the breakers the image carries, where
-    // the daemon reads them.
-    let image = bootable(CAPABLE);
-    let shipped = uki(&image, b"x", false).expect("an image");
-    let breaking = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts {
-            shadow: None,
-            breaking: true,
-            short: false,
-            aired: &[],
-            setup: false,
-        },
-    )
-    .expect("a test image");
-    let cmdline =
-        std::str::from_utf8(carried(&breaking, Section::Cmdline).expect("a command line"))
-            .expect("text")
-            .to_owned();
-    assert!(cmdline.contains(" atomos.break console=ttyS0"), "{cmdline}");
-    assert!(deliver::fitted_for_a_test(&cmdline));
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-    let after =
-        String::from_utf8_lossy(&carried(&breaking, Section::Initrd).expect("an initrd")[alone..])
-            .into_owned();
-    assert!(
-        after.contains("atomos/test/usr/lib/atomos/breakers"),
-        "{after:.300}"
-    );
-    assert!(after.contains("the breakers\n"));
-    // Without it asked for: no breaking.
-    let asking = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
-    assert!(
-        !String::from_utf8_lossy(carried(&asking, Section::Cmdline).expect("a command line"))
-            .contains("atomos.break")
-    );
-    // The long run's short periods (Q-266): the word only where asked for.
-    let short = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts {
-            short: true,
-            ..deliver::TestParts::default()
-        },
-    )
-    .expect("a test image");
-    let said = |image: &[u8]| {
-        String::from_utf8_lossy(carried(image, Section::Cmdline).expect("a command line"))
-            .into_owned()
-    };
-    assert!(
-        said(&short).contains(deliver::SHORT_PERIODS),
-        "{}",
-        said(&short)
-    );
-    assert!(!said(&asking).contains("ATOMOS_PERIODS"));
-}
-
-/// An image as a build lays one out, of the sections `claims` and
-/// `breakers` -- none where it is `None` -- and the others' least.
-fn laid_out(claims: &[u8], breakers: Option<&[u8]>) -> Vec<u8> {
-    let mut payloads = vec![
-        atomos_image::uki::Payload {
-            section: Section::OsRelease,
-            data: b"ID=atomos\n",
-        },
-        atomos_image::uki::Payload {
-            section: Section::Cmdline,
-            data: b"atomos.upper_size=50%",
-        },
-        atomos_image::uki::Payload {
-            section: Section::Uname,
-            data: VERSION.as_bytes(),
-        },
-        atomos_image::uki::Payload {
-            section: Section::Claims,
-            data: claims,
-        },
-        atomos_image::uki::Payload {
-            section: Section::Networks,
-            data: b"",
-        },
-        atomos_image::uki::Payload {
-            section: Section::World,
-            data: b"",
-        },
-    ];
-    if let Some(breakers) = breakers {
-        payloads.push(atomos_image::uki::Payload {
-            section: Section::Breakers,
-            data: breakers,
-        });
-    }
-    payloads.push(atomos_image::uki::Payload {
-        section: Section::Linux,
-        data: b"a kernel",
-    });
-    let (mut image, open) =
-        atomos_image::uki::open(&common::stub(), &payloads, Section::Initrd, &[]).expect("opened");
-    image.extend_from_slice(b"an initrd");
-    open.close(image).expect("an image")
-}
-
-#[test]
-fn an_image_without_its_breakers_is_made_no_test_image() {
-    // Every image atomos builds carries `.breaks`; one without it is none
-    // this atomos built, and nothing before 1.0 is read (decision 0082).
-    let without = laid_out(b"the claims\n", None);
-    assert!(
-        carried(&without, Section::Breakers).is_err(),
-        "none, as it was made"
-    );
-    let refused = deliver::tested(
-        &without,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    );
-    let Err(refused) = refused else {
-        panic!("a test image made of an image without `.breaks`");
-    };
-    assert!(
-        matches!(refused, deliver::Error::Unbuilt(".breaks")),
-        "{refused:?}"
-    );
-    let said = atomos_error::said(&refused);
-    assert!(
-        said.contains("no image this atomos built")
-            && said.contains("decision 0082")
-            && said.contains("build it again"),
-        "{said}"
-    );
-}
-
-#[test]
-fn an_image_whose_sections_do_not_read_is_made_no_test_image_and_said_so() {
-    // Neither is an image of another form: a section that is not text, and
-    // an image cut short after its stub, are said for what they are.
-    let parts = deliver::TestParts::default;
-    let laid = laid_out(&[0xff, 0xfe], Some(b""));
-    let refused = deliver::tested(&laid, &deliver::Daemon::alone(b"a daemon"), parts());
-    assert!(
-        matches!(&refused, Err(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why)))
-            if why == "its .claims section is not text"),
-        "{refused:?}"
-    );
-    let whole = laid_out(b"the claims\n", Some(b""));
-    let stub = atomos_image::uki::stub_of(&whole).expect("its stub");
-    let cut = whole.get(..=stub.len()).expect("longer than its stub");
-    let refused = deliver::tested(cut, &deliver::Daemon::alone(b"a daemon"), parts());
-    assert!(
-        matches!(&refused, Err(deliver::Error::Uki(atomos_image::uki::Error::Unreadable(why)))
-            if why.contains("past the end of the file")),
-        "{refused:?}"
-    );
-}
-
-#[test]
 fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
     // Decision 0102: the line again, inside the initrd, where atomos-init
-    // reads it -- the bytes of `.cmdline`, of the shipped image and of the
-    // test image alike, whose archive lays the test's line over the image's.
+    // reads it -- the bytes of `.cmdline` (a test image's archive lays the
+    // test's line over the image's: atomos-test-image's tests).
     assert_eq!(
         format!("/{}", deliver::COMMAND_LINE),
-        atomos_init::boot::COMMAND_LINE
+        atomos_image_names::COMMAND_LINE
     );
     let image = bootable(CAPABLE);
     for virtual_machine in [false, true] {
         let shipped = uki(&image, b"the root", virtual_machine).expect("an image");
-        let tested = deliver::tested(
-            &shipped,
-            &deliver::Daemon::alone(b"a daemon"),
-            deliver::TestParts::default(),
-        )
-        .expect("a test image");
         let alone = carried(&shipped, Section::Initrd).expect("an initrd");
         let line = |entries: &[(String, Vec<u8>)]| {
             entries
@@ -1390,12 +110,6 @@ fn the_initrd_carries_the_command_line_where_no_boot_entry_replaces_it() {
         assert_eq!(
             line(&entries_of(alone)),
             carried(&shipped, Section::Cmdline).expect("a command line"),
-            "a virtual machine: {virtual_machine}"
-        );
-        let laid = carried(&tested, Section::Initrd).expect("an initrd");
-        assert_eq!(
-            line(&entries_of(&laid[alone.len()..])),
-            carried(&tested, Section::Cmdline).expect("a command line"),
             "a virtual machine: {virtual_machine}"
         );
     }
@@ -1587,126 +301,6 @@ fn a_kernel_configuration_that_is_not_there_is_named_rather_than_assumed() {
 }
 
 // --- the microcode --------------------------------------------------------
-
-#[test]
-fn a_test_s_file_is_laid_below_the_daemon_s_directory_with_its_mode() {
-    // Roadmap M3.151 by one example, beside the property below: a file one
-    // test places, in the test's layer at its place below the daemon's own
-    // directory -- root's alone -- with its mode and its bytes.
-    let shipped = uki(&bootable(CAPABLE), b"the root filesystem", true).expect("an image");
-    let daemon = deliver::Daemon {
-        program: b"a daemon",
-        fixtures: vec![deliver::Fixture {
-            to: "/srv/import/readings.csv",
-            mode: 0o640,
-            content: b"sensor,celsius\n",
-        }],
-    };
-    let tested =
-        deliver::tested(&shipped, &daemon, deliver::TestParts::default()).expect("a test image");
-    let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-    let laid = moded_entries_of(&carried(&tested, Section::Initrd).expect("an initrd")[alone..]);
-    let directory = format!("{}{}", deliver::TEST_LAYER, atomos_test_world::FIXTURES);
-    assert!(
-        laid.contains(&(directory.clone(), 0o040_700, Vec::new())),
-        "{directory} is no directory of root's alone"
-    );
-    assert!(laid.contains(&(
-        format!("{directory}/srv/import/readings.csv"),
-        0o100_640,
-        b"sensor,celsius\n".to_vec()
-    )));
-}
-
-proptest::proptest! {
-    // Fewer than the tier's count: each case builds a test image whole and
-    // reads both archives back, and the sets of files it draws differ in
-    // count, depth and mode within the first few dozen.
-    #![proptest_config(atomos_testkit::properties::with_cases(32))]
-
-    /// Roadmap M3.151, decision 0277 §4 and Q-146: the files an operator's
-    /// tests place are in the test's layer, each below the daemon's own
-    /// directory at the path it is placed at, with its mode and its bytes --
-    /// exactly those, no more -- and in no byte of the image that ships.
-    /// Technique: property-based, over generated sets of files; the oracle
-    /// is the two artefacts themselves, the test image's archive and the
-    /// shipped image, each read as `cpio(5)` and as bytes.
-    #[test]
-    fn a_test_s_files_are_in_its_layer_alone_each_with_its_mode(
-        files in proptest::collection::btree_map(
-            "/srv/[a-z]{1,8}(/[a-z]{1,8}){0,2}",
-            (proptest::collection::vec(proptest::prelude::any::<u8>(), 24..256), 0u32..0o10000),
-            0..5,
-        ),
-    ) {
-        let image = bootable(CAPABLE);
-        let shipped = uki(&image, b"the root filesystem", true).expect("an image");
-        // Contents no image could hold by chance: a marker, then the
-        // generated bytes.
-        let contents: Vec<(String, u32, Vec<u8>)> = files
-            .into_iter()
-            .map(|(to, (bytes, mode))| {
-                let mut content = b"atomos-m3.151-fixture:".to_vec();
-                content.extend(bytes);
-                (to, mode, content)
-            })
-            .collect();
-        let fixtures: Vec<deliver::Fixture<'_>> = contents
-            .iter()
-            .map(|(to, mode, content)| deliver::Fixture {
-                to,
-                mode: *mode,
-                content,
-            })
-            .collect();
-        // A path may be the directory of another: such a set is no test's.
-        let nested = contents.iter().any(|(to, _, _)| {
-            contents
-                .iter()
-                .any(|(other, _, _)| other.starts_with(&format!("{to}/")))
-        });
-        proptest::prop_assume!(!nested);
-        let daemon = deliver::Daemon {
-            program: b"a daemon",
-            fixtures,
-        };
-        let tested = deliver::tested(&shipped, &daemon, deliver::TestParts::default())
-        .expect("a test image");
-        let alone = carried(&shipped, Section::Initrd).expect("an initrd").len();
-        let laid = carried(&tested, Section::Initrd).expect("an initrd");
-        proptest::prop_assert_eq!(&laid[..alone], carried(&shipped, Section::Initrd).expect("an initrd"));
-        let below = format!(
-            "{}{}/",
-            deliver::TEST_LAYER,
-            atomos_test_world::FIXTURES
-        );
-        let entries = moded_entries_of(&laid[alone..]);
-        // Their directory root's alone: a directory, 0700.
-        let directory = &below[..below.len() - 1];
-        let shut = entries
-            .iter()
-            .any(|(name, mode, _)| name == directory && *mode == 0o040_700);
-        proptest::prop_assert!(shut, "{} is no directory of root's alone", directory);
-        let found: Vec<(String, u32, Vec<u8>)> = entries
-            .into_iter()
-            .filter(|(name, mode, _)| name.starts_with(&below) && mode & 0o170_000 == 0o100_000)
-            .map(|(name, mode, bytes)| {
-                (format!("/{}", &name[below.len()..]), mode & 0o7777, bytes)
-            })
-            .collect();
-        let mut expected = contents.clone();
-        expected.sort();
-        let mut found = found;
-        found.sort();
-        proptest::prop_assert_eq!(found, expected);
-        for (to, _, content) in &contents {
-            proptest::prop_assert!(
-                !shipped.windows(content.len()).any(|window| window == content.as_slice()),
-                "{} is in the image that ships", to
-            );
-        }
-    }
-}
 
 #[test]
 fn the_microcode_is_the_first_thing_in_the_initrd_under_the_names_the_kernel_wants() {
@@ -1904,16 +498,6 @@ fn a_dynamic_init_takes_its_loader_and_its_libraries_out_of_the_image() {
 }
 
 #[test]
-fn the_long_run_s_short_periods_are_the_keyring_s_word() {
-    // Q-266: the word the test fitting writes on the command line is the one
-    // the keyring reads its short periods by.
-    assert_eq!(
-        deliver::SHORT_PERIODS.trim_start(),
-        atomos_keyring::periods::SHORT_WORD
-    );
-}
-
-#[test]
 fn an_image_carries_its_pcr_policy_signed_for_what_the_stub_will_measure_of_it() {
     // Decision 0065: `.pcrpkey` is the machine's key's public half, and
     // `.pcrsig` signs PCR 11 as the stub measures this very image -- with
@@ -2010,34 +594,22 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
         atomos_image::pcr::policy_of(&shipped).expect("measured"),
         atomos_image::pcr::policy(&atomos_image::pcr::measured(&shipped, setup).expect("measured"))
     );
-    // A test image's Setup has the test's line, and keeps it once the
-    // run's own policy is signed into it.
-    let tested = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
-    let tested_line =
-        String::from_utf8(carried(&tested, Section::Cmdline).expect("a line").to_vec())
-            .expect("text");
-    assert_ne!(tested_line, line);
+    // Laid out without a policy, as a test image is (decision 0065): the
+    // same profiles, Setup's line the same, and no signature until a
+    // policy is given, which signs the system's profile alone.
+    let unsigned = unsigned(&shipped);
+    assert!(matches!(
+        carried(&unsigned, Section::PcrPublicKey),
+        Err(atomos_image::uki::Error::Missing(".pcrpkey"))
+    ));
+    assert_eq!(atomos_image::uki::profiles(&unsigned).expect("read"), 2);
+    assert_eq!(setup_line(&unsigned), setup_line(&shipped));
+    let signed = deliver::with_policy(&unsigned, common::policy_key()).expect("signed");
     assert_eq!(
-        setup_line(&tested),
-        format!(
-            "{tested_line} systemd.unit={}",
-            atomos_config::schema::SETUP_TARGET
-        )
+        signed, shipped,
+        "the same image and key, the same bytes (§13)"
     );
-    let signed = deliver::with_policy(&tested, common::policy_key()).expect("signed");
-    assert_eq!(setup_line(&signed), setup_line(&tested));
-    assert!(atomos_image::uki::carried_in(&signed, Section::PcrSignature, 0).is_ok());
-    assert!(atomos_image::uki::carried_in(&signed, Section::PcrSignature, setup).is_err());
-    for image in [&tested, &signed] {
-        assert!(!sort_keyed(
-            atomos_image::uki::carried_in(image, Section::OsRelease, setup).expect("Setup's")
-        ));
-    }
+    assert!(atomos_image::uki::carried_in(&unsigned, Section::PcrSignature, 0).is_err());
     // An image a test laid out without profiles gains every image's two:
     // Setup's line made from its own, as the build makes it.
     let unprofiled = unprofiled(&shipped);
@@ -2061,6 +633,37 @@ fn every_image_carries_atomos_setup_as_a_profile_of_its_own_line_and_no_signatur
     assert!(atomos_image::uki::carried_in(&profiled, Section::PcrSignature, 0).is_ok());
     assert!(!sort_keyed(
         atomos_image::uki::carried_in(&profiled, Section::OsRelease, setup).expect("Setup's")
+    ));
+}
+
+#[test]
+fn a_policy_is_given_only_to_an_image_this_atomos_built() {
+    // What is no UKI is refused a policy; and so is a UKI without a section
+    // every image of this atomos carries, which no build made.
+    assert!(matches!(
+        deliver::with_policy(b"#!/bin/sh", common::policy_key()),
+        Err(deliver::Error::Uki(_))
+    ));
+    let shipped = uki(&bootable(CAPABLE), b"the root", false).expect("an image");
+    let kept: Vec<atomos_image::uki::Payload<'_>> = [Section::OsRelease, Section::Linux]
+        .into_iter()
+        .map(|section| atomos_image::uki::Payload {
+            section,
+            data: carried(&shipped, section).expect("carried"),
+        })
+        .collect();
+    let (mut partial, open) = atomos_image::uki::open(
+        &atomos_image::uki::stub_of(&shipped).expect("its stub"),
+        &kept,
+        Section::Initrd,
+        &[],
+    )
+    .expect("laid out");
+    partial.extend_from_slice(carried(&shipped, Section::Initrd).expect("carried"));
+    let partial = open.close(partial).expect("closed");
+    assert!(matches!(
+        deliver::with_policy(&partial, common::policy_key()),
+        Err(deliver::Error::Unbuilt(_))
     ));
 }
 
@@ -2098,6 +701,31 @@ fn unprofiled(image: &[u8]) -> Vec<u8> {
     open.close(laid).expect("closed")
 }
 
+/// `image` laid out again by the one layout of every UKI with no policy:
+/// what a test image is laid out as (decision 0065).
+fn unsigned(image: &[u8]) -> Vec<u8> {
+    let measured: Vec<atomos_image::uki::Payload<'_>> = deliver::SECTIONS
+        .into_iter()
+        .map(|section| atomos_image::uki::Payload {
+            section,
+            data: carried(image, section).expect("carried"),
+        })
+        .collect();
+    deliver::laid_out(
+        &atomos_image::uki::stub_of(image).expect("its stub"),
+        &measured,
+        (
+            (
+                carried(image, Section::Linux).expect("carried"),
+                carried(image, Section::Initrd).expect("carried"),
+            ),
+            &deliver::setup_line(carried(image, Section::Cmdline).expect("carried")),
+        ),
+        None,
+    )
+    .expect("laid out")
+}
+
 #[test]
 fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
     // An image whose `.pcrpkey` is another key's, or that carries none --
@@ -2109,14 +737,8 @@ fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
         another.signed(&shipped),
         Err(atomos_engine::pcr_policy::Error::Mismatched)
     ));
-    let tested = deliver::tested(
-        &shipped,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
     assert!(matches!(
-        common::policy_key().signed(&tested),
+        common::policy_key().signed(&unsigned(&shipped)),
         Err(atomos_engine::pcr_policy::Error::Mismatched)
     ));
     // And what is no image is said as one.
@@ -2776,7 +1398,8 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         .contains("\nBindPaths=-/run/atomos-measurement\n")
     );
     // The command line starts the first program, on the image's line and on
-    // the one its initramfs carries; and a test image made of it keeps it.
+    // the one its initramfs carries (a test image keeps the image's line
+    // before its fitting's words: atomos-test-image's tests).
     let line = std::str::from_utf8(carried(&made, Section::Cmdline).expect("a line"))
         .expect("text")
         .to_owned();
@@ -2785,20 +1408,6 @@ fn an_init_built_for_measuring_makes_an_image_that_keeps_its_programs_counters()
         "{line}"
     );
     assert_eq!(file("atomos/cmdline"), line);
-    let tested = deliver::tested(
-        &made,
-        &deliver::Daemon::alone(b"a daemon"),
-        deliver::TestParts::default(),
-    )
-    .expect("a test image");
-    let tested_line = std::str::from_utf8(carried(&tested, Section::Cmdline).expect("a line"))
-        .expect("text")
-        .to_owned();
-    assert!(
-        tested_line.contains(" rdinit=/atomos/measurement/init "),
-        "{tested_line}"
-    );
-    assert!(deliver::fitted_for_a_test(&tested_line), "{tested_line}");
 }
 
 /// Verifies: REQ-CI-621. Technique: boundary. Oracle: specification.
