@@ -958,6 +958,50 @@ mod tests {
         }
     }
 
+    /// An RFC 2136 keeper is made of a server with a port, a key in base64
+    /// and a key's name alone: a port that is no number is said as no
+    /// server, a key tsig-keygen did not print as not base64, and the root
+    /// as no key's name, each before anything is asked (equivalence classes
+    /// of the settings and the secret that do not read; the oracle is the
+    /// messages).
+    #[test]
+    fn an_rfc2136_keeper_is_refused_a_server_with_no_port_a_key_not_base64_and_no_key_name() {
+        let settings = |server: &str, key_name: &str| atomos_dyndns::settings::Settings {
+            domain: "office.example.com".to_owned(),
+            keeping: atomos_dyndns::settings::Keeping::Rfc2136 {
+                server: server.to_owned(),
+                key_name: key_name.to_owned(),
+            },
+            source: source(),
+        };
+        let named = "office-update.example.net";
+        let key = super::base64::encode(&(0u8..32).collect::<Vec<u8>>()).into();
+        let Err(portless) = Keeper::new(&settings("ns1.example.net:dns", named), &key) else {
+            panic!("a server whose port is no number");
+        };
+        assert!(
+            matches!(&portless, Error::Serverless { server } if server == "ns1.example.net:dns")
+        );
+        assert_eq!(portless.to_string(), "\"ns1.example.net:dns\" is no server");
+        let Err(unread) = Keeper::new(&settings("ns1.example.net", named), &"not base64!".into())
+        else {
+            panic!("a key that is not base64");
+        };
+        assert!(matches!(unread, Error::NotBase64));
+        assert_eq!(
+            unread.to_string(),
+            "the key in the vault is not base64, as tsig-keygen prints a key's secret"
+        );
+        let Err(rootless) = Keeper::new(&settings("ns1.example.net", "."), &key) else {
+            panic!("a key named by the root");
+        };
+        assert!(matches!(
+            rootless,
+            Error::Unkeyed(atomos_dyndns::tsig::Unkeyed::Root)
+        ));
+        assert_eq!(rootless.to_string(), "the key's name is the root");
+    }
+
     /// The keeper over TLS: the zone found once, by the SOA the primary
     /// answers with, and kept for the updates after it; an update answered
     /// unsigned not believed, and said as the update the record was not
