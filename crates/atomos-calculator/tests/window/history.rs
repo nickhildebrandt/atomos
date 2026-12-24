@@ -5,7 +5,10 @@
 //! toggle and F9; where it sits at each width and what the settings keep
 //! of it; the tape it restores and clears; its pictures and its tree.
 
+use std::path::Path;
+
 use adw::prelude::*;
+use atomos_calculator::application;
 use atomos_calculator::history;
 use atomos_calculator::history_entry::HistoryEntry;
 use atomos_calculator::history_item::HistoryItem;
@@ -15,7 +18,10 @@ use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
 use atomos_calculator_model::history::{Calculation, LIMIT, SCREENFUL};
 use atomos_calculator_model::workspace::worksheet::{KeptWindow, Worksheet};
-use atomos_desktop_testkit::{accessibility, layout, picture};
+use atomos_desktop_kit::layout::PANE_MINIMUM_WIDTH;
+use atomos_desktop_kit::program;
+use atomos_desktop_kit::utility_pane::{Presentation, UtilityPane};
+use atomos_desktop_testkit::{accessibility, layout, picture, translations};
 use gtk::gdk::{Key, ModifierType};
 
 use super::converter::clipboard_text;
@@ -26,8 +32,15 @@ use super::{
 /// A width at which the pane sits beside the keys.
 const WIDE: (i32, i32) = (1100, 700);
 
-/// A width below the two-column width, at which the pane overlays the
-/// keys.
+/// The narrowest width at which the pane sits beside the keys, one above
+/// the two-column width.
+const BESIDE: (i32, i32) = (721, 616);
+
+/// A width below the two-column width and above the narrow one, at which
+/// the pane overlays the keys.
+const TWO_COLUMN: (i32, i32) = (660, 616);
+
+/// The narrow width, at which the pane is a bottom sheet.
 const NARROW: (i32, i32) = (600, 616);
 
 /// A window of the Calculator in a view, laid out at a size.
@@ -55,9 +68,9 @@ fn solve(window: &Window, text: &str) {
     solved(&equation);
 }
 
-/// The pane's split view.
-fn split_view(window: &Window) -> adw::OverlaySplitView {
-    part(window, "split_view")
+/// The history's utility pane, the kit's.
+fn history_pane(window: &Window) -> UtilityPane {
+    part(window, "history_pane")
 }
 
 /// The pane's list.
@@ -346,22 +359,22 @@ pub(crate) fn empty() {
 /// choice is kept.
 pub(crate) fn toggled() {
     let window = sized(View::Basic, WIDE);
-    let split = split_view(&window);
+    let pane = history_pane(&window);
     let settings = window.settings();
-    assert!(!split.is_collapsed());
-    assert!(split.shows_sidebar(), "open by default beside the keys");
+    assert_eq!(pane.presentation(), Presentation::Beside);
+    assert!(pane.open(), "open by default beside the keys");
     let toggle: gtk::ToggleButton = part(&window, "history_button");
     assert!(toggle.is_active());
     assert_eq!(registered().accels_for_action("win.show-history"), ["F9"]);
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
-    assert!(!split.shows_sidebar());
+    assert!(!pane.open());
     assert!(!toggle.is_active());
     assert!(!settings.boolean(setting::SHOW_HISTORY), "hidden is kept");
     toggle.emit_clicked();
     drained();
-    assert!(split.shows_sidebar());
+    assert!(pane.open());
     assert!(settings.boolean(setting::SHOW_HISTORY), "shown is kept");
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -369,56 +382,71 @@ pub(crate) fn toggled() {
     drained();
     let next = Window::new(&registered(), &settings, &Session::detached());
     resized(&next, WIDE);
-    assert!(
-        !split_view(&next).shows_sidebar(),
-        "a new window keeps it hidden"
-    );
+    assert!(!history_pane(&next).open(), "a new window keeps it hidden");
     next.destroy();
     settings.reset(setting::SHOW_HISTORY);
 }
 
-/// Below the two-column width the pane overlays the keys, starts hidden,
-/// and closes once a row is used; neither the width nor a toggle there
-/// writes the setting.
+/// Above the two-column width the pane sits beside the keys and fits, its
+/// history no wider than the pane's narrowest width;
+/// below it, it overlays the keys, and from the narrow width down it is a
+/// bottom sheet (the rulebook, R23.7): in both it starts hidden and closes
+/// once a row is used, and neither the width nor a toggle there writes the
+/// setting.
 pub(crate) fn narrow() {
     let window = sized(View::Basic, WIDE);
-    let split = split_view(&window);
+    let pane = history_pane(&window);
     let settings = window.settings();
     solve(&window, "2+2");
-    resized(&window, NARROW);
-    assert!(split.is_collapsed());
-    assert!(!split.shows_sidebar(), "hidden below the two-column width");
-    assert!(
-        settings.boolean(setting::SHOW_HISTORY),
-        "the width writes nothing"
-    );
-    WidgetExt::activate_action(&window, "win.show-history", None)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(split.shows_sidebar(), "F9 shows it over the keys");
-    settings
-        .set_boolean(setting::SHOW_HISTORY, false)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    WidgetExt::activate_action(&window, "win.show-history", None)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    WidgetExt::activate_action(&window, "win.show-history", None)
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    drained();
-    assert!(split.shows_sidebar());
-    assert!(
-        !settings.boolean(setting::SHOW_HISTORY),
-        "a toggle over the keys writes nothing"
-    );
-    on(&window).equation().clear();
-    activated(&window, 0);
-    assert_eq!(on(&window).equation().display(), "4");
-    assert!(!split.shows_sidebar(), "a used row closes the overlay");
-    settings.reset(setting::SHOW_HISTORY);
+    resized(&window, BESIDE);
+    assert_eq!(pane.presentation(), Presentation::Beside);
+    assert!(pane.open(), "beside the keys at its narrowest");
+    // The history asks for no more than the pane's narrowest width, which
+    // would scroll it sideways (R23.7: 280 to 360 sp beside the content).
+    let stack = pane
+        .pane()
+        .unwrap_or_else(|| panic!("the history pane holds no history"));
+    let (minimum, ..) = stack.measure(gtk::Orientation::Horizontal, -1);
+    assert!(f64::from(minimum) <= PANE_MINIMUM_WIDTH, "{minimum}");
+    for (size, presentation) in [
+        (TWO_COLUMN, Presentation::Overlay),
+        (NARROW, Presentation::Sheet),
+    ] {
+        resized(&window, size);
+        assert_eq!(pane.presentation(), presentation, "{size:?}");
+        assert!(!pane.open(), "{size:?}: hidden over the keys");
+        assert!(
+            settings.boolean(setting::SHOW_HISTORY),
+            "{size:?}: the width writes nothing"
+        );
+        WidgetExt::activate_action(&window, "win.show-history", None)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        drained();
+        assert!(pane.open(), "{size:?}: F9 shows it over the keys");
+        settings
+            .set_boolean(setting::SHOW_HISTORY, false)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        WidgetExt::activate_action(&window, "win.show-history", None)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        WidgetExt::activate_action(&window, "win.show-history", None)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        drained();
+        assert!(pane.open());
+        assert!(
+            !settings.boolean(setting::SHOW_HISTORY),
+            "{size:?}: a toggle over the keys writes nothing"
+        );
+        on(&window).equation().clear();
+        activated(&window, 0);
+        assert_eq!(on(&window).equation().display(), "4");
+        assert!(!pane.open(), "{size:?}: a used row closes the pane");
+        settings.reset(setting::SHOW_HISTORY);
+    }
     resized(&window, WIDE);
-    assert!(!split.is_collapsed());
-    assert!(split.shows_sidebar(), "beside the keys again, shown again");
+    assert_eq!(pane.presentation(), Presentation::Beside);
+    assert!(pane.open(), "beside the keys again, shown again");
     activated(&window, 0);
-    assert!(split.shows_sidebar(), "beside the keys, a used row stays");
+    assert!(pane.open(), "beside the keys, a used row stays");
     window.destroy();
 }
 
@@ -483,8 +511,8 @@ pub(crate) fn alone() {
 }
 
 /// The pane beside the keys, with three calculations: its picture and its
-/// tree; at the smallest size, the pane over the keys fits, and its
-/// picture.
+/// tree; at the smallest size, the pane is a bottom sheet over the keys
+/// that fits, and its picture.
 pub(crate) fn pictures() {
     let window = sized(View::Basic, WIDE);
     for text in ["1+1", "6\u{d7}7", "2^10"] {
@@ -503,13 +531,96 @@ pub(crate) fn pictures() {
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     resized(&window, (360, 294));
-    assert!(split_view(&window).shows_sidebar());
+    assert_eq!(history_pane(&window).presentation(), Presentation::Sheet);
+    assert!(history_pane(&window).open());
     assert_eq!((window.width(), window.height()), (360, 294));
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden("history", "narrowest.png"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     assert_eq!(accessibility::unnamed(&window), Vec::<String>::new());
     window.destroy();
+}
+
+/// Sets the look `look` up -- the dark style, the high contrast style or
+/// the German translation -- and gives what sets it back.
+fn looked(look: &str) -> Box<dyn FnOnce()> {
+    match look {
+        "dark" => {
+            let styles = adw::StyleManager::default();
+            styles.set_color_scheme(adw::ColorScheme::ForceDark);
+            drained();
+            assert!(styles.is_dark());
+            Box::new(move || {
+                styles.set_color_scheme(adw::ColorScheme::Default);
+                drained();
+            })
+        }
+        "high-contrast" => {
+            // Without a portal, libadwaita reads the desktop's own setting.
+            let desktop = gio::Settings::new("org.gnome.desktop.a11y.interface");
+            desktop
+                .set_boolean("high-contrast", true)
+                .unwrap_or_else(|error| panic!("{}", said(&error)));
+            drained();
+            assert!(adw::StyleManager::default().is_high_contrast());
+            Box::new(move || {
+                desktop.reset("high-contrast");
+                drained();
+            })
+        }
+        _ => {
+            let compiled = translations::compiled(
+                &Path::new(env!("CARGO_MANIFEST_DIR")).join("po/de.po"),
+                atomos_calculator::messages::DOMAIN,
+                Path::new(env!("CARGO_TARGET_TMPDIR")),
+            )
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+            application::PROGRAM.translate_from(compiled.path());
+            Box::new(move || {
+                application::PROGRAM.translate_from(Path::new(program::LOCALE_DIRECTORY));
+                drop(compiled);
+            })
+        }
+    }
+}
+
+/// `window` drawn, held to the golden `name` of `topic`.
+fn drawn(window: &Window, topic: &str, name: &str) {
+    picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
+    picture::compare(&drawn, &golden(topic, name))
+        .unwrap_or_else(|error| panic!("{topic} {name}: {}", said(&error)));
+}
+
+/// Verifies: the brief of M22.184 ("goldens of both apps in light, dark
+/// and high contrast, German") for the history pane, beside the keys and
+/// as a bottom sheet. Technique: equivalence partitioning over the looks
+/// and the two presentations. Oracle: the golden pictures of each, and
+/// the pane's state: shown beside at the wide size, a shown sheet at the
+/// narrow width.
+pub(crate) fn looks() {
+    for look in ["dark", "high-contrast", "german"] {
+        let restore = looked(look);
+        let topic = format!("history-{look}");
+        let window = sized(View::Basic, WIDE);
+        for text in ["1+1", "6\u{d7}7", "2^10"] {
+            solve(&window, text);
+        }
+        on(&window).focus_display();
+        let pane = history_pane(&window);
+        assert_eq!(pane.presentation(), Presentation::Beside, "{look}");
+        assert!(pane.open(), "{look}: shown beside the keys");
+        drawn(&window, &topic, "beside.png");
+        resized(&window, NARROW);
+        WidgetExt::activate_action(&window, "win.show-history", None)
+            .unwrap_or_else(|error| panic!("{}", said(&error)));
+        resized(&window, NARROW);
+        assert_eq!(pane.presentation(), Presentation::Sheet, "{look}");
+        assert!(pane.open(), "{look}: the sheet shown");
+        drawn(&window, &topic, "sheet.png");
+        window.destroy();
+        restore();
+    }
 }
 
 /// A window of one tab whose worksheet holds the calculations of `tape`,
@@ -651,7 +762,7 @@ pub(crate) fn escaped() {
 /// display.
 pub(crate) fn hidden_while_converting() {
     let window = sized(View::Basic, WIDE);
-    let split = split_view(&window);
+    let pane = history_pane(&window);
     let toggle: gtk::ToggleButton = part(&window, "history_button");
     on(&window)
         .history()
@@ -659,14 +770,15 @@ pub(crate) fn hidden_while_converting() {
     assert!(!on(&window).equation().can_undo());
     window.set_view(View::Conversion);
     resized(&window, WIDE);
-    assert!(!split.is_collapsed());
-    assert!(!split.shows_sidebar(), "no pane in the conversion view");
+    assert_eq!(pane.presentation(), Presentation::Beside);
+    assert!(!pane.available(), "no pane in the conversion view");
+    assert!(!pane.open());
     assert!(!toggle.is_mapped(), "no toggle in the conversion view");
     assert!(!window.is_action_enabled("show-history"));
     let _ = WidgetExt::activate_action(&window, "win.show-history", None);
     let _ = WidgetExt::activate_action(&window, "win.insert-answer", Some(&"42".to_variant()));
     drained();
-    assert!(!split.shows_sidebar(), "F9 shows no pane");
+    assert!(!pane.open(), "F9 shows no pane");
     assert_eq!(on(&window).equation().display(), "", "nothing inserted");
     assert!(!on(&window).equation().can_undo(), "no step to undo");
     assert!(
@@ -675,7 +787,7 @@ pub(crate) fn hidden_while_converting() {
     );
     window.set_view(View::Scientific);
     resized(&window, WIDE);
-    assert!(split.shows_sidebar(), "back with a display");
+    assert!(pane.open(), "back with a display");
     assert!(toggle.is_mapped());
     assert!(window.is_action_enabled("show-history"));
     activated(&window, 0);
@@ -738,27 +850,31 @@ pub(crate) fn search_edited() {
 /// width hides it and shows it again.
 pub(crate) fn hidden_kept() {
     let window = sized(View::Basic, WIDE);
-    let split = split_view(&window);
+    let pane = history_pane(&window);
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     drained();
-    assert!(!split.shows_sidebar());
-    resized(&window, NARROW);
-    assert!(split.is_collapsed());
-    assert!(!split.shows_sidebar());
-    resized(&window, WIDE);
-    assert!(!split.is_collapsed());
-    assert!(!split.shows_sidebar(), "hidden beside the keys again");
-    assert!(!window.settings().boolean(setting::SHOW_HISTORY));
+    assert!(!pane.open());
+    for size in [TWO_COLUMN, NARROW] {
+        resized(&window, size);
+        assert!(pane.presentation().over_content(), "{size:?}");
+        assert!(!pane.open(), "{size:?}");
+        resized(&window, WIDE);
+        assert_eq!(pane.presentation(), Presentation::Beside);
+        assert!(!pane.open(), "{size:?}: hidden beside the keys again");
+        assert!(!window.settings().boolean(setting::SHOW_HISTORY));
+    }
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    resized(&window, NARROW);
-    assert!(
-        !split.shows_sidebar(),
-        "a shown pane is hidden by the width"
-    );
-    resized(&window, WIDE);
-    assert!(split.shows_sidebar(), "and shown beside the keys again");
+    for size in [TWO_COLUMN, NARROW] {
+        resized(&window, size);
+        assert!(
+            !pane.open(),
+            "{size:?}: a shown pane is hidden by the width"
+        );
+        resized(&window, WIDE);
+        assert!(pane.open(), "{size:?}: and shown beside the keys again");
+    }
     assert!(window.settings().boolean(setting::SHOW_HISTORY));
     window.destroy();
 }

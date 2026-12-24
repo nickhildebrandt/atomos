@@ -279,15 +279,6 @@ msgstr "پۈتۈن سۆزگىلا ماسلاش(_W)"
 msgid "Clear Entry"
 msgstr "تۈرنى تازىلا"
 
-msgid "Open a Document"
-msgstr "پۈتۈك ئاچ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "يېڭى پۈتۈك قۇرىدۇ (Ctrl+N) ياكى مەۋجۇت بىرىنى ئاچىدۇ (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "يېڭى بوش ھۆججەت(_N)"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "ئاساسىي تىزىملىك"
 
 msgid "Document Properties"
 msgstr "پۈتۈك خاسلىقى"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "پۈتۈك ئاچ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "يېڭى پۈتۈك قۇرىدۇ (Ctrl+N) ياكى مەۋجۇت بىرىنى ئاچىدۇ (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "يېڭى بوش ھۆججەت(_N)"
 
 msgid "_New Window"
 msgstr "يېڭى كۆزنەك(_N)"
