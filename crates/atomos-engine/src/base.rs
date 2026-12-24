@@ -818,6 +818,8 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+
         /// Requirement: the laid tree equals the recipes' declared outputs,
         /// and two lays of the same inputs are bit for bit the same, in
         /// whatever order the recipes come (brief baselayer, "two builds
@@ -1463,7 +1465,7 @@ mod tests {
         // Each case starts systemd-sysusers once: 24 hold the oracle stage
         // to about a second and still reach every shape the strategy has
         // (three primaries, locks, fields, memberships, orders).
-        #![proptest_config(ProptestConfig::with_cases(24))]
+        #![proptest_config(atomos_testkit::properties::with_cases(24))]
 
         /// Requirement: the image's account databases are what
         /// `systemd-sysusers --root` writes from the base's sysusers.d(5)
