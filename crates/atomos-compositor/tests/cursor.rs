@@ -16,11 +16,17 @@
 
 mod common;
 
+use std::time::{Duration, Instant};
+
 use atomos_compositor::desktop::Desktop;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::{Error, Head, Rendered, Screen, Session};
 use atomos_compositor::time::now_us;
+use atomos_syscall::event::{PollFd, PollFlags};
+use atomos_syscall::io::retry_on_intr;
+use atomos_syscall::time::Timespec;
+use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::{Logical, Rectangle};
 use atomos_wayland_protocols::role::ShellRole;
 
@@ -186,16 +192,43 @@ fn planes(takes: bool) -> World<Planes> {
     world
 }
 
-/// Pumps until the session has nothing to do but what is ahead.
+/// The longest the session is given to settle, or to answer its client.
+const PATIENCE: Duration = Timeout::Answer.duration();
+
+/// Pumps until the session has nothing to do but what is ahead -- no
+/// deadline left: every frame a change asked for drawn and shown --,
+/// waiting between pumps until its next deadline, or until it sent the
+/// client something, as its own loop waits.
 fn settle(world: &mut World<Planes>) {
-    for _ in 0..50 {
+    let start = Instant::now();
+    loop {
         world.pump();
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the session pumped every 2 ms until it has nothing to do but what is ahead; the event it should wait on instead: the session's next deadline, as World::wait waits"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(2));
+        let Some(deadline) = world.session.deadline() else {
+            return;
+        };
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(
+            !left.is_zero(),
+            "the session did not settle: its next deadline {deadline}"
+        );
+        let due = Duration::from_micros(
+            u64::try_from(deadline - now_us().expect("the clock")).unwrap_or(0),
+        );
+        sent_or_passed(world, due.min(left));
     }
+}
+
+/// Waits until the session sent the client something, or `within`
+/// passed: a turn of the session's own loop, which wakes for its clients
+/// and its next deadline.
+fn sent_or_passed(world: &World<Planes>, within: Duration) {
+    let until = Instant::now() + within;
+    let mut polled = [PollFd::new(&world.connection, PollFlags::IN)];
+    retry_on_intr(|| {
+        let left = Timespec::from(until.saturating_duration_since(Instant::now()));
+        atomos_syscall::event::poll(&mut polled, Some(&left))
+    })
+    .expect("the client's socket waited on");
 }
 
 /// A move of the pointer by `dx`, `dy`, its input at `time_us`.
@@ -497,14 +530,22 @@ fn a_screen_that_gives_its_planes_up_at_a_commit_has_the_pointer_drawn_again() {
 }
 
 /// Hands the session what the client sent and reads what it answered,
-/// drawing no frame: what happens between frames.
+/// drawing no frame: what happens between frames. A sync the client sends
+/// last is answered after everything before it: its callback's `done` is
+/// the end of the answers.
 fn between_frames(world: &mut World<Planes>) {
+    let done = world.told.done.len();
+    let _sync = world.connection.display().sync(&world.handle(), ());
     world.connection.flush().expect("the requests sent");
     world
         .session
         .dispatch_clients(now_us().expect("the clock"))
         .expect("the clients read");
-    for _ in 0..50 {
+    let start = Instant::now();
+    while world.told.done.len() == done {
+        let left = PATIENCE.saturating_sub(start.elapsed());
+        assert!(!left.is_zero(), "the session did not answer the sync");
+        sent_or_passed(world, left);
         if let Some(guard) = world.connection.prepare_read() {
             // Nothing to read is not an error here.
             let _read = guard.read();
@@ -513,11 +554,6 @@ fn between_frames(world: &mut World<Planes>) {
             .queue
             .dispatch_pending(&mut world.told)
             .expect("the events read");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the client's events and the session's frames, pumped for every 2 ms between two frames; the event it should wait on instead: the client's socket readable or the session's next deadline, as World::wait waits"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(2));
     }
 }
 

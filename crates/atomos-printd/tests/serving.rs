@@ -13,7 +13,7 @@
 mod common;
 
 use std::os::unix::net::UnixStream;
-use std::thread::JoinHandle;
+use std::sync::mpsc::{self, Receiver, RecvTimeoutError, TryRecvError};
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
@@ -32,23 +32,13 @@ use common::{
 /// before it ends.
 const IDLE: Duration = Duration::from_millis(300);
 
-/// The end of `serving`, within `within`; none where it has not ended.
+/// The end of `serving`, within `within`, as its thread sends it; none
+/// where it has not ended.
 fn end_of(
-    serving: JoinHandle<Result<Ended, Errno>>,
+    serving: &Receiver<Result<Ended, Errno>>,
     within: Timeout,
 ) -> Option<Result<Ended, Errno>> {
-    let deadline = Instant::now() + within.duration();
-    while !serving.is_finished() {
-        if Instant::now() >= deadline {
-            return None;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the serving thread asked every 10 ms whether it ended; the event it should wait on instead: the thread's end, which a JoinHandle does not say but by a join that would not be bounded"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
-    serving.join().ok()
+    serving.recv_timeout(within.duration()).ok()
 }
 
 /// Verifies: M12.72 (the service started by its socket ends once nobody
@@ -76,7 +66,10 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
         reason = "three quiet spans given the service to end: a step not taken says nothing, so its absence is read after a span"
     )]
     std::thread::sleep(IDLE * 3);
-    assert!(!serving.is_finished(), "a job is left");
+    assert!(
+        matches!(serving.try_recv(), Err(TryRecvError::Empty)),
+        "a job is left"
+    );
     let cancelled = ask(request(
         0x0008,
         "office",
@@ -86,7 +79,7 @@ fn the_service_ends_when_idle_and_not_while_a_job_is_left() {
     ));
     assert_eq!(cancelled.code, 0x0000);
     assert!(matches!(
-        end_of(serving, Timeout::Answer),
+        end_of(&serving, Timeout::Answer),
         Some(Ok(Ended::Idle))
     ));
 }
@@ -185,20 +178,21 @@ fn a_body_announced_with_expect_is_asked_for_and_a_caller_gone_ends_the_connecti
     // A caller gone before it is asked for its body: the connection ends.
     let (ours, theirs) = UnixStream::pair().expect("a pair");
     let service = std::sync::Arc::clone(&served.service);
-    let connection =
-        std::thread::spawn(move || serving::connection(&service, &alice(), theirs, serving::QUIET));
+    let (ending, ended) = mpsc::channel::<()>();
+    std::thread::spawn(move || {
+        // Held until the thread ends, however it ends: the channel's end
+        // is the thread's.
+        let _ending = ending;
+        serving::connection(&service, &alice(), theirs, serving::QUIET);
+    });
     let mut ours = ours;
     std::io::Write::write_all(&mut ours, head.as_bytes()).expect("sent");
     drop(ours);
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !connection.is_finished() {
-        assert!(Instant::now() < deadline, "the connection did not end");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the connection's thread asked every 10 ms whether it ended; the event it should wait on instead: the thread's end, which a JoinHandle does not say but by a join that would not be bounded"
-        )]
-        std::thread::sleep(Duration::from_millis(10));
-    }
+    assert_eq!(
+        ended.recv_timeout(Timeout::Answer.duration()),
+        Err(RecvTimeoutError::Disconnected),
+        "the connection did not end"
+    );
 }
 
 /// Verifies: M12.72 (a caller saying a request's head a byte now and then

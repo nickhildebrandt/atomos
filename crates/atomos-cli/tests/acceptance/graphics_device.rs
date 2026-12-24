@@ -22,9 +22,10 @@
 use std::path::Path;
 use std::time::{Duration, Instant};
 
-use atomos_testkit::qemu::Machine;
+use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
 
+use super::booted::tail;
 use super::desktop::{as_ada, settled};
 use super::login::logged_in_as;
 
@@ -35,6 +36,11 @@ const COMPOSITOR: &str = "/usr/lib/atomos/atomos-compositor";
 /// What the compositor says first, once it is under its filter against
 /// switching the consoles (`atomos_compositor::console::REFUSED`).
 const FILTERED: &str = "the consoles are switched by logind alone: ";
+
+/// What the compositor says when logind refuses it the second console, before
+/// logind's answer (`atomos_compositor::session`'s line of a switch not
+/// made).
+const NO_SWITCH: &str = "no switch to virtual terminal 2: ";
 
 /// Black, as a screen whose CRTC is off shows it.
 const BLACK: [u8; 3] = [0, 0, 0];
@@ -177,14 +183,15 @@ fn cards_refused_to_ada(port: u16, key: &Path, when: &str) {
 }
 
 /// The person's own Control+Alt+F2, pressed on the machine's keyboard:
-/// logind's answer to the compositor, the journal's lines of it and of
-/// logind, whether polkit's name is on the bus at all, and the screen while
-/// it was asked -- never dark, as it would be had the compositor let go of
-/// its picture before logind said yes.
+/// logind's answer to the compositor, the compositor's line of it on the
+/// console and logind's journal, whether polkit's name is on the bus at
+/// all, and the screen while it was asked -- never dark, as it would be had
+/// the compositor let go of its picture before logind said yes.
 fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root: &Path) {
     let before = settled(machine, "the desktop before the chord");
     let (dark, _) = before.commonest();
     assert_ne!(dark, BLACK, "the desktop is shown before the chord");
+    let refused_before = plain(&machine.said()).matches(NO_SWITCH).count();
     machine
         .press_together(&["ctrl", "alt", "f2"])
         .unwrap_or_else(|error| panic!("the chord: {}", atomos_error::said(&error)));
@@ -197,11 +204,22 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
             "the screen went dark after a chord logind refused"
         );
     }
-    let answered = held_journal(
-        port,
-        root,
-        "journalctl -b -o cat _PID=$(systemctl show --value -p MainPID atomos-desktop.service) \
-         --grep '^no switch to virtual terminal 2: '",
+    // The compositor's lines of the refusal said since the chord, watched
+    // for on the console -- where the test image's journal is forwarded --
+    // until there is one.
+    let said = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
+        plain(said).matches(NO_SWITCH).count() > refused_before
+    }));
+    let answered = said
+        .lines()
+        .filter(|line| line.contains(NO_SWITCH))
+        .skip(refused_before)
+        .collect::<Vec<_>>()
+        .join("\n");
+    assert!(
+        !answered.is_empty(),
+        "the compositor said nothing of the chord:\n{}",
+        tail(&said)
     );
     println!("the compositor's answer to the chord:\n{answered}");
     assert!(
@@ -220,24 +238,6 @@ fn the_refused_chord_leaves_the_screen_alone(machine: &Machine, port: u16, root:
     );
     println!("polkit on the bus, and logind's journal:\n{polkit}");
     assert!(polkit.contains("owned b false"), "{polkit}");
-}
-
-/// The lines `script` reads of the journal, waited for until there are
-/// some, within the answer's bound.
-fn held_journal(port: u16, root: &Path, script: &str) -> String {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    loop {
-        let (_, said) = logged_in_as("root", port, root, script);
-        if !said.trim().is_empty() {
-            return said;
-        }
-        assert!(Instant::now() < deadline, "never in the journal: {script}");
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the journal read over ssh every 500 ms until the lines asked are there; the event it should wait on instead: the lines, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
 }
 
 /// The five rules of decision 0293 on the desktop machine, tried by `ada`

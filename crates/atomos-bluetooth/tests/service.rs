@@ -214,6 +214,16 @@ impl Hosted {
         }
     }
 
+    /// The session held as `locked`, or not, as the settings daemon says
+    /// it, and what the service noted of it alone.
+    fn locked(&mut self, locked: bool) -> Vec<(Priority, String)> {
+        self.service.notes();
+        self.service
+            .lock(locked, &mut self.bluetooth)
+            .unwrap_or_else(|error| panic!("locked: {}", atomos_error::said(&error)));
+        self.service.notes()
+    }
+
     /// The connections the service holds, after rounds enough for one
     /// that ended to be seen.
     fn held(&mut self, connections: usize) {
@@ -1127,17 +1137,19 @@ fn nothing_pairs_while_the_session_is_locked() {
     // machine visible, then the lock; then every bonding call while
     // locked, and the unlock. Oracle: the question withdrawn and the
     // pairing ended as BlueZ says it, the machine hidden, the interface's
-    // `Locked`, and pairing possible again once unlocked.
+    // `Locked`, pairing possible again once unlocked, and each change of
+    // the hold noted for the journal once.
+    let held = [(
+        Priority::Info,
+        "the session is held as locked: nothing pairs".to_owned(),
+    )];
     let mut hosted = Hosted::of(Pairing::Compare(482_913));
     let (mut watcher, _) = watching(&mut hosted);
     let mut client = hosted.client();
     let paired = hosted.ask(&mut client, "Pair", json!({ "device": HEADSET }));
     assert_eq!(said(&paired), (None, json!({})));
     let asked = hosted.until(&mut watcher, |state| !state["question"].is_null());
-    hosted
-        .service
-        .lock(true, &mut hosted.bluetooth)
-        .unwrap_or_else(|error| panic!("locked: {}", atomos_error::said(&error)));
+    assert_eq!(hosted.locked(true), held);
     let ended = hosted.until(&mut watcher, |state| !state["outcome"].is_null());
     assert_eq!(ended["question"], Value::Null);
     assert_eq!(ended["outcome"]["kind"], "notPaired");
@@ -1166,10 +1178,13 @@ fn nothing_pairs_while_the_session_is_locked() {
     assert_eq!(said(&powered), (None, json!({})));
     // Unlocked, the machine is made visible again at the person's word,
     // and the lock hides it.
-    hosted
-        .service
-        .lock(false, &mut hosted.bluetooth)
-        .expect("unlocked");
+    assert_eq!(
+        hosted.locked(false),
+        [(
+            Priority::Info,
+            "the session is held as unlocked: pairing may be asked again".to_owned()
+        )]
+    );
     let visible = hosted.ask(
         &mut client,
         "MakeVisible",
@@ -1179,19 +1194,13 @@ fn nothing_pairs_while_the_session_is_locked() {
     hosted.until(&mut watcher, |state| {
         state["adapters"][0]["visible"] == true
     });
-    hosted
-        .service
-        .lock(true, &mut hosted.bluetooth)
-        .expect("locked");
+    assert_eq!(hosted.locked(true), held);
     hosted.until(&mut watcher, |state| {
         state["adapters"][0]["visible"] == false
     });
-    // Locked twice is locked once: nothing is withdrawn again.
+    // Locked twice is locked once: nothing is withdrawn or noted again.
     let before = hosted.mock().calls().len();
-    hosted
-        .service
-        .lock(true, &mut hosted.bluetooth)
-        .expect("locked");
+    assert_eq!(hosted.locked(true), []);
     assert_eq!(hosted.mock().calls().len(), before);
 }
 

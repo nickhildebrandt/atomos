@@ -12,6 +12,7 @@ use std::time::Duration;
 
 use atomos_bluetooth::agent::{self, Answer, Notice, Question};
 use atomos_bluetooth::client::{Bluetooth, Error, Event, Failure, LONGEST_VISIBLE};
+use atomos_dbus::connection::Connection;
 use atomos_dbus::message::Message;
 use atomos_dbus::names::ObjectPath;
 use atomos_dbus::value::Value;
@@ -107,6 +108,24 @@ fn hci0() -> ObjectPath {
 /// What `mock` saw set.
 fn sets(mock: &Mock) -> Vec<String> {
     mock.seen.lock().expect("seen").sets.clone()
+}
+
+/// The bus asked for its ID on `connection`, and answered: D-Bus's
+/// ordering barrier. The bus reads a connection's messages in order, so
+/// what `connection` sent before is routed by then, each to its
+/// receiver's queue behind what was routed there before. And the bus
+/// writes what a round of its loop routed to each receiver's socket, as
+/// far as the socket takes it, before it reads the next round's -- the
+/// question's at the earliest --, so what it routed in an earlier round
+/// than the question's is in its receivers' sockets.
+fn round_trip(connection: &mut Connection) {
+    let call = Message::method_call("/org/freedesktop/DBus", "GetId")
+        .and_then(|call| call.with_interface("org.freedesktop.DBus"))
+        .and_then(|call| call.with_destination("org.freedesktop.DBus"))
+        .expect("a call");
+    connection
+        .call(&call, PATIENCE)
+        .unwrap_or_else(|error| panic!("the bus's ID: {}", atomos_error::said(&error)));
 }
 
 #[test]
@@ -1261,18 +1280,13 @@ fn a_wait_of_no_time_takes_one_message_at_a_time() {
         stranger.send(&spoofed, PATIENCE).expect("sent");
     }
     // At the client's socket, and BlueZ's change after them, as a
-    // program's event loop finds them.
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): the strangers' signals given the quiet span to reach the client's socket; the event it should wait on instead: the client's socket holding all of them, which no call counts"
-    )]
-    std::thread::sleep(QUIET);
+    // program's event loop finds them: the strangers' routed before BlueZ
+    // is told; and the change -- routed no later than BlueZ's answer to
+    // the test, which came before the second question was asked -- in the
+    // client's socket before the client is asked.
+    round_trip(&mut stranger);
     add(&mock, KEYBOARD, "00:1A:7D:DA:71:14", "Keyboard");
-    #[expect(
-        clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): BlueZ's change given the quiet span to reach the client's socket behind the strangers' signals; the event it should wait on instead: the client's socket holding all of them, which no call counts"
-    )]
-    std::thread::sleep(QUIET);
+    round_trip(&mut stranger);
     // As GTK's loop calls it: no wait, and one message each time -- each
     // stranger's passed over -- until BlueZ's change.
     for _ in 0..10 {

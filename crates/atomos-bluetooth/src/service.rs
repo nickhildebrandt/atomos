@@ -228,7 +228,9 @@ impl Service {
 
     /// The session locked, or unlocked. As it is locked, everything that
     /// could bond a device is withdrawn ([`Bluetooth::withdraw`]), and
-    /// until it is unlocked a call that would is refused.
+    /// until it is unlocked a call that would is refused. Each change is
+    /// noted for the journal ([`Service::notes`]): the word that the calls
+    /// from now on are answered as it says.
     ///
     /// # Errors
     ///
@@ -236,6 +238,17 @@ impl Service {
     /// answer: the calls are refused all the same.
     pub fn lock(&mut self, locked: bool, bluetooth: &mut Bluetooth) -> Result<(), client::Error> {
         let newly = locked && !self.locked;
+        if locked != self.locked {
+            self.notes.push((
+                Priority::Info,
+                if locked {
+                    "the session is held as locked: nothing pairs"
+                } else {
+                    "the session is held as unlocked: pairing may be asked again"
+                }
+                .to_owned(),
+            ));
+        }
         self.locked = locked;
         if newly {
             return bluetooth.withdraw();
