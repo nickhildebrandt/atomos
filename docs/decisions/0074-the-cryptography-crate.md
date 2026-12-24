@@ -14,6 +14,9 @@ archreview-r1 (2026-12-22, the coordinator's call: the wiping box and its
 aliases moved to the leaf crate `atomos-secret`; `secret::equal` stays),
 [0261](0261-atomos-openssl-the-one-openssl-boundary.md) (the checker's
 handshake, and who may link OpenSSL),
+[0280](0280-atomos-identity-written-new-from-the-standards.md) (2026-12-22:
+EX-5 names the verification an authenticator's protocol dictates --
+TOTP's HMAC-SHA-1, WebAuthn's ES256, EdDSA and RS256 -- verification only),
 [0336](0336-one-reader-of-http-heads.md) (the test daemon's library holds
 no HTTP reader)
 
