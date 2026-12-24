@@ -427,8 +427,8 @@ const BETWEEN_SYNCS: u32 = 40;
 /// list of a block's dirty records: the kernel ends with `list_add double
 /// add` in `dbuf_dirty`, where it checks lists, and its memory is corrupted
 /// where it does not. With [`COPIED`] set, the same rounds with a copy in
-/// the place of the clone: what block cloning turned off would be, and
-/// cost.
+/// the place of the clone: what block cloning turned off is, as atomos
+/// runs it (Q-510, as amended on 2026-12-24), and what it costs.
 #[test]
 fn writes_at_once_into_a_file_just_cloned_land_as_written() {
     let place = Place::made(true, &[]);

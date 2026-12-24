@@ -39,8 +39,8 @@ use crate::schema::Config;
 use crate::schema::mounts::escaped_path;
 use crate::schema::storage::{
     CHECKER, COMPATIBILITY, EARLY_KEY_PROPERTY, EARLY_KEY_UNIT, ENCRYPTION,
-    JOURNAL_RESERVATION_MOST, Key, Made, Mounted, Pool, RECORD, ZED, ZED_RUNTIME, dataset, key_unit,
-    reserve_unit,
+    JOURNAL_RESERVATION_MOST, Key, Made, Mounted, Pool, RECORD, ZED, ZED_RUNTIME, dataset,
+    key_unit, reserve_unit,
 };
 use crate::schema::units::Share;
 use crate::schema::vault::{EARLY_DIRECTORY, EARLY_UNIT, RUNTIME_MOUNT};
@@ -641,8 +641,8 @@ fn visible(mount: &str, field: &str) -> String {
 
 /// What a machine with a pool is beside its pools, claimed once, from its
 /// state pool's line: its host ID, its ARC -- held to `share` per cent of
-/// the memory, what `file_cache` says -- and `zed` saying what the pools
-/// went through.
+/// the memory, what `file_cache` says -- block cloning off, and `zed`
+/// saying what the pools went through.
 fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation> {
     let origin = Origin::declared("pools.name", first.name.defined.line());
     let console = shipped(&origin);
@@ -692,9 +692,31 @@ fn machine_claims(first: &Pool, file_cache: &Spanned<Share>) -> Vec<Expectation>
             level: Level::Three,
             origin: Origin::declared("file_cache", file_cache.defined.line()),
             // What the cache took, from its own statistics: the share of
-            // what the kernel says the machine has, worked out as the load
-            // worked it out, and the least OpenZFS derives beside it.
+            // what the kernel says the machine has, worked out as the ARC's
+            // unit works it out at every start, and the least OpenZFS
+            // derives beside it.
             check: Check::ArcLimits { share },
+        },
+        Expectation {
+            // Cloning on again, which OpenZFS reads at every copy: the copy
+            // then shares its blocks, and the pool counts them.
+            breaker: Breaker::Commands {
+                breaks: format!("echo 1 > {BLOCK_CLONING_PARAMETER}"),
+                mends: format!("echo 0 > {BLOCK_CLONING_PARAMETER}"),
+            },
+            id: "storage:block_cloning_off".to_owned(),
+            level: Level::Three,
+            origin: origin.clone(),
+            // Off as the image gives it to the module (Q-510, as amended
+            // on 2026-12-24: OpenZFS issue 19739), and a copy on a pool that
+            // can clone shares no block.
+            check: Check::CommandSucceeds {
+                argv: vec![
+                    "sh".to_owned(),
+                    "-c".to_owned(),
+                    copied_not_cloned(COMPATIBILITY),
+                ],
+            },
         },
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -827,6 +849,39 @@ fn compatible(set: &str) -> String {
          truncate -s 64M \"$file\" && \
          zpool create -o compatibility={set} -o cachefile=none -m none \"$pool\" \"$file\" && \
          [ \"$(zpool get -H -o value compatibility \"$pool\")\" = {set} ]"
+    )
+}
+
+/// OpenZFS's switch of block cloning, as the running module reads it.
+const BLOCK_CLONING_PARAMETER: &str = "/sys/module/zfs/parameters/zfs_bclone_enabled";
+
+/// A copy on a pool made with `-o compatibility=<set>` on a file in `/run`
+/// -- block cloning among the set's features, enabled -- of a file of a
+/// mebibyte, made the way a person and Files copy (`cp`, which asks the
+/// kernel to clone and then to copy, `copy_file_range(2)`): the copy the
+/// same as its original, the pool's count of cloned blocks nought after
+/// it, and [`BLOCK_CLONING_PARAMETER`] nought. The file is random, so that no block
+/// is small or compressible enough to be copied whatever the switch, and
+/// the pool is synced before the copy, so that no block is dirty, which
+/// would be copied too. Not cached, its file and its mount point gone
+/// afterwards; what was read said, for a failure to show.
+fn copied_not_cloned(set: &str) -> String {
+    format!(
+        "file=/run/atomos-block-cloning.img && pool=atomos-block-cloning && \
+         at=/run/atomos-block-cloning && \
+         trap 'zpool destroy -f \"$pool\" 2>/dev/null; rm -f \"$file\"; rmdir \"$at\" \
+         2>/dev/null' EXIT && \
+         truncate -s 64M \"$file\" && \
+         zpool create -o compatibility={set} -o cachefile=none -m \"$at\" \
+         \"$pool\" \"$file\" && \
+         [ \"$(zpool get -H -o value feature@block_cloning \"$pool\")\" = enabled ] && \
+         head -c 1048576 /dev/urandom > \"$at/original\" && zpool sync \"$pool\" && \
+         cp \"$at/original\" \"$at/copy\" && zpool sync \"$pool\" && \
+         cmp \"$at/original\" \"$at/copy\" && \
+         cloned=$(zpool get -H -p -o value bcloneused \"$pool\") && \
+         enabled=$(cat {BLOCK_CLONING_PARAMETER}) && \
+         echo \"bcloneused $cloned zfs_bclone_enabled $enabled\" && \
+         [ \"$cloned\" = 0 ] && [ \"$enabled\" = 0 ]"
     )
 }
 
