@@ -872,7 +872,7 @@ fn a_peer_s_messages_are_answered_however_they_arrive_and_one_that_hears_no_more
     );
 }
 
-/// Verifies: REQ-PEER-1. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
 ///
 /// A connection to the provider's own socket is admitted by atomos-peer's
 /// rule of the person's user alone: another user, a peer the kernel cannot

@@ -6,7 +6,9 @@ boot](../planning/the-vault-at-boot.md), piece 1 · **Superseded in part
 by:** [0063](0063-one-machine-type.md); Q-499 (2026-12-16: its halt; the
 image runs on without secrets, with an alarm) · **Amended by:**
 [0152](0152-layer-isolation.md) (2026-12-20: the halt goes on every machine,
-not only one that serves networks)
+not only one that serves networks);
+[0327](0327-who-acts-on-the-service-manager.md) (2026-12-23: the keyring's
+units see a `/run` of their own, its question answered beside it)
 
 > **Superseded in part 2026-12-13** ([decision 0063](0063-one-machine-type.md),
 > Q-405): the vault opens by the TPM, on every machine and every virtual

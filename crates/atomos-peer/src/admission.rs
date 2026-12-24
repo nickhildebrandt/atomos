@@ -547,7 +547,7 @@ mod tests {
         judge(uid, || Ok(PID), roots, rules).map(|(index, _)| index)
     }
 
-    /// Verifies: REQ-PEER-3. Technique: decision-table. Oracle: specification.
+    /// Verifies: REQ-PERM-170. Technique: decision-table. Oracle: specification.
     ///
     /// The person in front of the machine is admitted wherever polkitd
     /// places their process -- its own session's scope, or a unit of their
@@ -631,7 +631,7 @@ mod tests {
         }
     }
 
-    /// Verifies: REQ-PEER-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-170. Technique: partition. Oracle: specification.
     ///
     /// An SSH session of the person in front is refused, though the same
     /// person sits at the seat; a session not in the foreground likewise
@@ -680,7 +680,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PEER-1, REQ-PEER-3. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-168, REQ-PERM-170. Technique: partition. Oracle: specification.
     ///
     /// A caller no rule admits is told why each rule does not, in their
     /// order: the user it is not, the unit it is not in, the session it is
@@ -786,7 +786,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PEER-3. Technique: fault-injection. Oracle: specification.
+    /// Verifies: REQ-PERM-170. Technique: fault-injection. Oracle: specification.
     ///
     /// A display session that names no session's record -- a path, or a
     /// session closed -- admits nobody.
@@ -812,7 +812,7 @@ mod tests {
         assert_eq!(session_of(PERSON, PID, &roots).ok(), Some(None));
     }
 
-    /// Verifies: REQ-PEER-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
     ///
     /// A session's leader is admitted in either role, a member of its scope
     /// only as a member.
@@ -851,7 +851,7 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-PEER-1. Technique: fault-injection. Oracle: specification.
+    /// Verifies: REQ-PERM-168. Technique: fault-injection. Oracle: specification.
     ///
     /// A file that cannot be read refuses, whatever a later rule would say
     /// (the module's "The order": it fails closed): logind's directory of
@@ -873,7 +873,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PEER-1, REQ-PEER-2. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-168, REQ-PERM-169. Technique: partition. Oracle: specification.
     ///
     /// The process is asked for once, and only where a rule reads it; a
     /// process that cannot be named refuses such a rule.
@@ -917,7 +917,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PEER-1. Technique: syntax. Oracle: specification.
+    /// Verifies: REQ-PERM-168. Technique: syntax. Oracle: specification.
     ///
     /// A rule naming a unit that is no one component of a path refuses
     /// before the process is asked or any file read.
@@ -940,7 +940,7 @@ mod tests {
         assert!(matches!(refused, Err(Refusal::Unnamable { unit }) if unit == "a/b.service"));
     }
 
-    /// Verifies: REQ-PEER-5. Technique: boundary. Oracle: specification.
+    /// Verifies: REQ-PERM-172. Technique: boundary. Oracle: specification.
     ///
     /// A person's slice of [`MOST_GROUPS`] groups is read; one more is
     /// refused, found as the groups are listed.
@@ -962,7 +962,7 @@ mod tests {
         );
     }
 
-    /// Verifies: REQ-PEER-5. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-172. Technique: partition. Oracle: specification.
     ///
     /// A person in front of no seat is refused from their sessions' records
     /// alone, however many groups they made in their own manager; the
@@ -994,7 +994,7 @@ mod tests {
         ));
     }
 
-    /// Verifies: REQ-PEER-1. Technique: fault-injection. Oracle: specification.
+    /// Verifies: REQ-PERM-168. Technique: fault-injection. Oracle: specification.
     ///
     /// A group whose processes do not read, a group that cannot be listed,
     /// and a slice that is no directory each refuse, naming what failed.
@@ -1127,7 +1127,7 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
-        /// Verifies: REQ-PEER-1, REQ-PEER-2. Technique: property, metamorphic. Oracle: relation.
+        /// Verifies: REQ-PERM-168, REQ-PERM-169. Technique: property, metamorphic. Oracle: relation.
         ///
         /// The rules are monotone in their order (the module's "The
         /// order"): a rule appended to a list takes no admission away and
@@ -1187,7 +1187,7 @@ mod tests {
             }
         }
 
-        /// Verifies: REQ-PEER-3. Technique: property. Oracle: specification.
+        /// Verifies: REQ-PERM-170. Technique: property. Oracle: specification.
         ///
         /// The person in front is admitted exactly where polkitd's
         /// placement finds a session of theirs in front, over generated

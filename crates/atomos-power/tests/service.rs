@@ -579,7 +579,7 @@ fn a_caller_not_in_front_of_the_machine_may_read_and_not_change() {
     service.stopped();
 }
 
-/// Verifies: REQ-PEER-3. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-170. Technique: partition. Oracle: specification.
 ///
 /// Only root and the person in front of the machine change the profile;
 /// the same person's session from afar (SSH), a job of cron's and a
@@ -1553,7 +1553,7 @@ fn a_run_hands_its_connection_over_where_its_variable_says() {
     atomos_testkit::peers::hand_over_where_asked(HANDING);
 }
 
-/// Verifies: REQ-PEER-2. Technique: partition. Oracle: observation.
+/// Verifies: REQ-PERM-169. Technique: partition. Oracle: observation.
 ///
 /// A connection whose process ended before its call reads the profile and
 /// changes nothing: the person in front is judged by the connection's

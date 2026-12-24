@@ -14,6 +14,8 @@ staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-cou
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
 starts the fallback rather than stopping the machine);
 the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84);
+[0327](0327-who-acts-on-the-service-manager.md) (2026-12-23: the updater's
+`/run` of its own is every case of root's that may open a local socket);
 [0379](0379-one-admission-register-of-signed-acts-certified-by-the-majority.md)
 (the administrator list on a machine of a project with a plane: from the
 register)

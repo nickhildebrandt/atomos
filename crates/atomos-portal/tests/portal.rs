@@ -479,7 +479,7 @@ fn flood(bus: &Bus, portal: &Connection) {
         .expect("the bus answered");
 }
 
-/// Verifies: REQ-DBUS-3. Technique: fault-injection. Oracle: specification.
+/// Verifies: REQ-BUS-3. Technique: fault-injection. Oracle: specification.
 ///
 /// dconf's service takes its name behind a client's flood, all of it come
 /// while a call of the portal's waits, more than the connection keeps:
