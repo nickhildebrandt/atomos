@@ -210,18 +210,23 @@ impl Desktop {
     /// The key `code` pressed or released at `time`, told to the client
     /// with the keyboard's focus.
     pub(super) fn key_to_client(&mut self, time: u32, code: u32, pressed: bool) {
-        if let Some(serial) = self.seat.key(time, code, pressed)
-            && pressed
-            && let Some(client) = self
-                .seat
-                .keyboard_focus()
-                .and_then(|surface| surface.client())
-        {
-            self.pressed = Some(Press {
-                serial,
-                client: client.id(),
-                button: false,
-            });
+        let client = self
+            .seat
+            .keyboard_focus()
+            .and_then(|surface| surface.client())
+            .map(|client| client.id());
+        if let Some((serial, client)) = self.seat.key(time, code, pressed).zip(client) {
+            if pressed {
+                self.pressed = Some(Press {
+                    serial,
+                    released: None,
+                    client,
+                    button: false,
+                });
+            } else if let Some(press) = self.pressed.as_mut().filter(|press| press.client == client)
+            {
+                press.released = Some(serial);
+            }
         }
     }
 

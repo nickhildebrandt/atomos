@@ -14,18 +14,28 @@
 //! popup whose parent is no longer shown is dismissed.
 //!
 //! A popup has the grab it asks for with the last press its client was
-//! told of, while its client still has the focus of the device pressed --
-//! the pointer's for a button, the keyboard's for a key -- as Mutter's
-//! `meta_wayland_seat_get_grab_info` grants it. A press grants once: the
-//! grab granted, the focus gone to another client, or the keyboard taken by
-//! the switcher, it grants nothing more, so that a client cannot steal the
+//! told of, or with the release of a key its client was told of since --
+//! GTK names the release where the key was let go before the menu it
+//! opened is shown -- while its client still has the focus of the device
+//! that serial came from: the pointer's for a button, the keyboard's for a
+//! key. Mutter's `meta_wayland_seat_can_popup` takes the same serials, at
+//! the popup's first commit, and asks no focus. A press grants as often as
+//! it is asked, until the next press -- GTK asks again with the same serial
+//! where a menu bar moves from one menu to the next, and a submenu with the
+//! key's release that came after its menu was granted --, a press outside
+//! that dismisses a grab among them; the focus gone
+//! to another client, the keyboard taken by the switcher, the session away
+//! or locked, it grants nothing more, so that a client cannot steal the
 //! focus later with an old serial. A popup of the topmost grabbing popup,
 //! asking with the serial that grab was granted for, nests in it, as
 //! menus open submenus. Granted, it takes the keyboard, its client alone
 //! has the pointer, and a press anywhere else dismisses it and every popup
-//! above it. A grab asked for otherwise is refused, and the popup
-//! dismissed, as the protocol lets a compositor do.
+//! above it. A grab asked for otherwise is refused, said with the serials
+//! that decided it, and the popup dismissed, as the protocol lets a
+//! compositor do. A popup holding the grab goes with its window, shown or
+//! not yet: no grab outlives the window it was asked over.
 
+use atomos_journal::Priority;
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size};
 use atomos_wayland::serial::Serial;
 use atomos_wayland::xdg::{PopupSurface, Positioner};
@@ -106,16 +116,29 @@ impl Desktop {
     }
 
     /// Unplaces and dismisses every popup shown whose parent is not, the
-    /// children with their parents.
+    /// children with their parents, and every popup granted the grab but
+    /// not yet shown whose parent is neither shown nor holding the grab: a
+    /// grab never outlives the window or the menu it was asked over.
     pub(super) fn dismiss_orphans(&mut self) {
         // Oldest first: a parent was made before its children.
         for index in 0..self.popups.len() {
             let popup = &self.popups[index];
-            let orphaned = popup.location.is_some()
-                && popup
+            let orphaned = if popup.location.is_some() {
+                popup
                     .popup
                     .parent()
-                    .is_none_or(|parent| self.corner_of(&parent).is_none());
+                    .is_none_or(|parent| self.corner_of(&parent).is_none())
+            } else {
+                // Granted and not yet shown: orphaned where its parent is
+                // neither shown nor a popup holding the grab it nests in.
+                popup.grab.is_some()
+                    && popup.popup.parent().is_none_or(|parent| {
+                        self.corner_of(&parent).is_none()
+                            && self
+                                .popup_index(&parent)
+                                .is_none_or(|index| self.popups[index].grab.is_none())
+                    })
+            };
             if orphaned {
                 let popup = &mut self.popups[index];
                 popup.location = None;
@@ -169,20 +192,21 @@ impl Desktop {
         let _serial = popup.send_configure();
     }
 
-    /// The popup asked for the grab for the press of `serial`: granted
-    /// where that was the last press its client was told of and its client
-    /// still has the focus of what was pressed, or where the popup nests in
-    /// the topmost grab, which `serial` granted; refused, and the popup
-    /// dismissed, otherwise.
+    /// The popup asked for the grab for `serial`: granted where it names
+    /// the last press its client was told of -- its own serial, or the
+    /// release of a key since (`Press::named_by`)
+    /// -- and its client still has the focus of the device that serial came
+    /// from, or where the popup nests in the topmost grab, which `serial`
+    /// granted; refused, said, and the popup dismissed, otherwise.
     pub(super) fn grant_grab(&mut self, popup: &PopupSurface, serial: Serial) {
         let client = popup.wl_surface().client().map(|client| client.id());
         // While a client holds a grab, no other client is told of a press:
         // its buttons are dismissing the grab, and its keys need a window
         // focused, which ends the grab first.
         let pressed = self.pressed.as_ref().is_some_and(|press| {
-            press.serial == serial
-                && client.as_ref() == Some(&press.client)
-                && self.has_focus(&press.client, press.button)
+            press.named_by(serial).is_some_and(|pointer| {
+                client.as_ref() == Some(&press.client) && self.has_focus(&press.client, pointer)
+            })
         });
         let topmost = self.popups.iter().rposition(|held| held.grab.is_some());
         let nested = popup
@@ -194,12 +218,52 @@ impl Desktop {
         match self.popup_index(popup.wl_surface()) {
             Some(index) if pressed || nested => {
                 self.popups[index].grab = Some(serial);
-                // Granted once: the same press grants no other grab, but
-                // for the popups nested in this one.
-                self.pressed = None;
             }
-            _ => popup.send_popup_done(),
+            _ => {
+                self.grab_refused(client.as_ref(), serial);
+                popup.send_popup_done();
+            }
         }
+    }
+
+    /// A popup's grab asked for by `client` with `serial` was refused:
+    /// said, with what a person debugging a toolkit needs to tell why --
+    /// the last press that grants a grab, the release of a key since, whose
+    /// they were, and whether that client still has the focus of the device
+    /// the serial came from, or where it names neither, of the device
+    /// pressed.
+    fn grab_refused(&mut self, client: Option<&ClientId>, serial: Serial) {
+        let line = match &self.pressed {
+            None => format!(
+                "a popup's grab was refused: it named the serial {}, and no press grants one",
+                u32::from(serial)
+            ),
+            Some(press) => {
+                let pointer = press.named_by(serial).unwrap_or(press.button);
+                format!(
+                    "a popup's grab was refused: it named the serial {}; the last press was {}, \
+                     a key's release since {}, of {} client, which {} the {} focus",
+                    u32::from(serial),
+                    u32::from(press.serial),
+                    press.released.map_or_else(
+                        || "none".to_owned(),
+                        |released| u32::from(released).to_string()
+                    ),
+                    if client == Some(&press.client) {
+                        "its"
+                    } else {
+                        "another"
+                    },
+                    if self.has_focus(&press.client, pointer) {
+                        "has"
+                    } else {
+                        "no longer has"
+                    },
+                    if pointer { "pointer's" } else { "keyboard's" }
+                )
+            }
+        };
+        self.said.push((Priority::Info, line));
     }
 
     /// Dismisses every popup holding a grab, the topmost first.
