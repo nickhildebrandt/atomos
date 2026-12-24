@@ -110,7 +110,7 @@ row of each.
 | `dyndns.password` | fact | none; beside `dyndns2`, which needs it, refused without |
 | `dyndns.rfc2136` | fact | none; one of `dyndns2` and `rfc2136` is written |
 | `dyndns.username` | fact | none; beside `dyndns2`, which needs it, refused without |
-| `file_cache` | choice | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one |
+| `file_cache` | choice | choice-not-written: on every machine with a pool, the share of the memory ZFS's file cache may take; 50% is recommended; refused on a machine without one, and refused at 100%, a limit OpenZFS ignores |
 | `files` | list | none |
 | `files.dot_files` | fact | none; beside `recursive: true`, which needs it, refused without |
 | `files.from` | fact | Refused: what is copied; nothing else says it |
