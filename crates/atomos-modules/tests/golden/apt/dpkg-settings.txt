@@ -65,6 +65,21 @@ path-exclude /etc/X11/Xreset
 path-exclude /etc/X11/Xreset.d/*
 path-exclude /etc/X11/xinit/*
 
+# Units no module runs, of work atomos does another way: not unpacked, rather
+# than unpacked and left disabled by the image's preset (the coordinator,
+# 2026-12-23). man-db's index is made with the image, and nothing changes the
+# pages of a read-only one after; a pool is scrubbed and trimmed by atomos's
+# own timers, atomos-scrub-<pool> and atomos-trim-<pool>. OpenZFS's units are
+# only in an image with pools, the one its package goes into.
+path-exclude /usr/lib/systemd/system/man-db.service
+path-exclude /usr/lib/systemd/system/man-db.timer
+path-exclude /usr/lib/systemd/system/zfs-scrub@.service
+path-exclude /usr/lib/systemd/system/zfs-scrub-weekly@.timer
+path-exclude /usr/lib/systemd/system/zfs-scrub-monthly@.timer
+path-exclude /usr/lib/systemd/system/zfs-trim@.service
+path-exclude /usr/lib/systemd/system/zfs-trim-weekly@.timer
+path-exclude /usr/lib/systemd/system/zfs-trim-monthly@.timer
+
 # And what is deliberately **kept**, against the answer of Docker's slim
 # images: /usr/share/doc, /usr/share/man and /usr/share/info. An atomos machine is one
 # where `man nft` works for somebody sitting at the console at three in the

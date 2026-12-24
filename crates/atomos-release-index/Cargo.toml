@@ -25,6 +25,9 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The signer's seed in the tests.
 atomos-secret = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The index's text, its date and its checks held to their properties (§5d
 # rule 41).
 proptest = { workspace = true }
