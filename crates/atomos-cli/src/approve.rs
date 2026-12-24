@@ -527,7 +527,7 @@ fn counted_against(
             format!(
                 "nothing was published to {machine} before this publication kept in {}, and its \
                  acts are counted against what the machine runs: name that version's manifest \
-                 with --against -- the one its build signed beside its UKI",
+                 with --against",
                 directory.display()
             )
         })?

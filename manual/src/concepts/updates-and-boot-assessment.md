@@ -24,6 +24,16 @@ tree whose root is on the signed command line of its unified kernel image
 (dm-verity). So the version a machine starts is exactly the version that was
 signed, byte for byte, or it does not start.
 
+A version says what it is inside that signature. The build writes the
+version -- the moment of the build's locked inputs, such as
+`20261209T0130Z` -- into the system's `/usr/lib/os-release` as
+`IMAGE_VERSION`, and so into the `.osrel` section of the unified kernel
+image, which Secure Boot's signature covers. Beside it, for a machine that
+takes updates, is the SHA-256 of what the version declares: the
+administrators it admits, the project's recovery key and the velocity
+brake's limits. A machine reads the version it runs from there, never from
+the name of a file.
+
 ## Writing an update
 
 {{#diagram updates-and-boot-assessment}}
@@ -56,6 +66,9 @@ Before a byte is written, the manifest has to hold:
   and this machine.
 - Its version is newer than the running one, so an attacker cannot send an
   older version with a known flaw.
+- Its version, and what it declares of the administrators, the recovery
+  key and the velocity brake's limits, are what the new image says of
+  itself inside its signature, as [Two system slots](#two-system-slots) explains.
 - It has not expired: a manifest is valid for 30 days, as The Update
   Framework recommends against a freeze attack.
 - The machine runs the version it requires, if it requires one (see
@@ -78,10 +91,10 @@ two releases behind is pushed the first barrier, then the next, then the
 version you asked for.
 
 `atomos publish` waits between the hops. After each one it asks the
-machine for its report -- the version it runs, whether a signed manifest
-proves it, and whether it is still on trial -- every 15 seconds, for an
-hour at most, and pushes the next hop only once the machine runs the last
-one, proven and marked good. A machine that falls back to the version it
+machine for its report -- the version it runs, as its signed image says
+it, and whether it is still on trial -- every 15 seconds, for an hour at
+most, and pushes the next hop only once the machine runs the last one,
+marked good. A machine that falls back to the version it
 ran before is said, and nothing after it is pushed. A run you interrupt is
 run again: it starts where the machine is.
 
@@ -199,8 +212,8 @@ one.
   fewer.
 - **Good means no unit failed**, not that the machine does its job. A health
   check derived from the services the configuration names is planned.
-- **Two builds in the same minute are the same version**: a version is the
-  build's time, to the minute, in UTC.
+- **Two builds of the same inputs are the same version**: a version is the
+  moment of the build's locked inputs, to the minute, in UTC.
 - **A version pinned at the boot loader is not updated**, and the claim that
   updates are not pinned fails, so a forgotten pin is seen.
 - **A machine without a vault is not pushed to.** Nothing gives its

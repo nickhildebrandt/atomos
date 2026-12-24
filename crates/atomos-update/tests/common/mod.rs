@@ -4,11 +4,10 @@
 //! kernel's block devices under `sys/class/block`, the disk and its
 //! partitions as files under `dev`, udev's links to each slot's partitions,
 //! the verified root `atomos-init` made over the slot it runs from, the
-//! version it runs and
-//! the root hash it was started with, the ESP at `efi`, and what the build
-//! told the updater -- and an update for it, signed by its administrator,
-//! handed over by a stand-in for the administrator's command that pushes
-//! it.
+//! version its image says in its `os-release` and the root hash it was
+//! started with, the ESP at `efi`, and what the build told the updater --
+//! and an update for it, signed by its administrator, handed over by a
+//! stand-in for the administrator's command that pushes it.
 
 #![expect(
     dead_code,
@@ -26,7 +25,7 @@ use atomos_image::disk;
 use atomos_image::gpt::{self, Guid, Kind, Partition, Table};
 use atomos_image::sector;
 use atomos_update::machine::SlotName;
-use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
+use atomos_update::manifest::{Declared, Held, Manifest};
 use atomos_update::source::{Handed, Handing as Pieces, Request, Source};
 use atomos_vault::administrator::{Administrator, Day, PrivateKey};
 
@@ -63,7 +62,7 @@ pub(crate) const IDENTIFIED: &str = "sys/class/block/dm-0/dm/uuid";
 /// its firmware measured.
 pub(crate) const POLICY_OF_THIS_START: [u8; 32] = [0xA7; 32];
 
-/// What the floor's unit left of the record of the last version proven
+/// What the floor's unit left of the record of the last version marked good
 /// (decision 0094), as [`Machine::proven`] lays it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Left {
@@ -172,24 +171,60 @@ fn placed(sector: sector::Size) -> [(u64, u64); 5] {
     ]
 }
 
-/// A minimal PE image whose one section is a `.cmdline` of `line`: what the
-/// writer reads a UKI's root hash from.
-pub(crate) fn uki(line: &str) -> Vec<u8> {
-    let mut image = vec![0u8; 0x80];
+/// A minimal PE image of `sections`, each its name and its bytes, in
+/// their order: what the writer reads a UKI's signed sections from.
+pub(crate) fn uki_of(sections: &[(&str, &[u8])]) -> Vec<u8> {
+    const TABLE: usize = 0x58;
+    const ENTRY: usize = 40;
+    let mut image = vec![0u8; TABLE + ENTRY * sections.len()];
     image[..2].copy_from_slice(b"MZ");
     image[0x3C..0x40].copy_from_slice(&0x40u32.to_le_bytes());
     image[0x40..0x44].copy_from_slice(b"PE\0\0");
-    image[0x46..0x48].copy_from_slice(&1u16.to_le_bytes());
-    let entry = 0x58;
-    image.resize(entry + 40, 0);
-    image[entry..entry + 8].copy_from_slice(b".cmdline");
-    let length = u32::try_from(line.len()).expect("short");
-    image[entry + 8..entry + 12].copy_from_slice(&length.to_le_bytes());
-    image[entry + 16..entry + 20].copy_from_slice(&length.to_le_bytes());
-    let at = u32::try_from(image.len()).expect("short");
-    image[entry + 20..entry + 24].copy_from_slice(&at.to_le_bytes());
-    image.extend_from_slice(line.as_bytes());
+    let count = u16::try_from(sections.len()).expect("few");
+    image[0x46..0x48].copy_from_slice(&count.to_le_bytes());
+    for (index, (name, bytes)) in sections.iter().enumerate() {
+        let entry = TABLE + ENTRY * index;
+        image[entry..entry + name.len()].copy_from_slice(name.as_bytes());
+        let length = u32::try_from(bytes.len()).expect("short");
+        image[entry + 8..entry + 12].copy_from_slice(&length.to_le_bytes());
+        image[entry + 16..entry + 20].copy_from_slice(&length.to_le_bytes());
+        let at = u32::try_from(image.len()).expect("short");
+        image[entry + 20..entry + 24].copy_from_slice(&at.to_le_bytes());
+        image.extend_from_slice(bytes);
+    }
     image
+}
+
+/// A minimal PE image whose one section is a `.cmdline` of `line`, and no
+/// `.osrel`: a UKI that says no version.
+pub(crate) fn uki(line: &str) -> Vec<u8> {
+    uki_of(&[(".cmdline", line.as_bytes())])
+}
+
+/// The `os-release` the build writes into the image of `version` that
+/// declares `declared`: its version, and the digest of its declaration
+/// (decision 0078, amended 2026-12-23).
+pub(crate) fn os_release(version: &str, declared: &Declared) -> String {
+    format!(
+        "NAME=\"atomos\"\nIMAGE_ID=gw\nIMAGE_VERSION={version}\n{}={}\n",
+        atomos_brake::declaration::FIELD,
+        hex::encode(declared.declaration().digest())
+    )
+}
+
+/// The UKI of the image of `version` verified against `root_hash` that
+/// declares `declared`, as the build makes one: its command line names the
+/// root hash, its `.osrel` says the version and carries the declaration's
+/// digest.
+pub(crate) fn image_uki(root_hash: &[u8; 32], version: &str, declared: &Declared) -> Vec<u8> {
+    let line = format!(
+        "roothash={} systemd.verity_root_options=superblock=false",
+        hex::encode(root_hash)
+    );
+    uki_of(&[
+        (".osrel", os_release(version, declared).as_bytes()),
+        (".cmdline", line.as_bytes()),
+    ])
 }
 
 /// The UKI of the version that runs, [`RUNNING`]: its command line names
@@ -269,29 +304,6 @@ pub(crate) fn administrators(key: &PrivateKey) -> Vec<Administrator> {
     }]
 }
 
-/// The manifest an administrator holding `key` signed for the version that
-/// runs, as the writer took it: [`running_uki`]'s bytes, [`RUNNING_ROOT`].
-pub(crate) fn running_manifest(key: &PrivateKey) -> Manifest {
-    let held = |bytes: &[u8]| Held {
-        bytes: bytes.len() as u64,
-        sha256: atomos_cryptography::digest::sha256(bytes),
-    };
-    Manifest {
-        project: "office".to_owned(),
-        machine: "gw".to_owned(),
-        version: RUNNING.to_owned(),
-        requires: None,
-        root_hash: RUNNING_ROOT,
-        system: held(b"the system that runs"),
-        verity: held(b"its verity"),
-        uki: held(&running_uki()),
-        requirements: requirements(),
-        expires: "2026-12-31".parse().expect("a day"),
-        declared: Declared::administrators(administrators(key)),
-        purpose: Purpose::Update,
-    }
-}
-
 /// An update's three parts and its manifest.
 #[derive(Clone)]
 pub(crate) struct Update {
@@ -303,16 +315,15 @@ pub(crate) struct Update {
 
 impl Update {
     /// The update to `version`: a system, its verity partition, and a UKI
-    /// whose command line names its root hash, its manifest declaring the
+    /// whose command line names its root hash and whose `.osrel` says its
+    /// version and what it declares, its manifest declaring the
     /// administrator holding `key` as the machine trusts them.
     pub(crate) fn of(version: &str, key: &PrivateKey) -> Self {
         let system: Vec<u8> = (0..60_000u32).map(|n| (n % 251) as u8).collect();
         let verity: Vec<u8> = (0..20_000u32).map(|n| (n % 239) as u8).collect();
         let root_hash = [0x5a; 32];
-        let uki = uki(&format!(
-            "roothash={} systemd.verity_root_options=superblock=false",
-            hex::encode(root_hash)
-        ));
+        let declared = Declared::administrators(administrators(key));
+        let uki = image_uki(&root_hash, version, &declared);
         let held = |bytes: &[u8]| Held {
             bytes: bytes.len() as u64,
             sha256: atomos_cryptography::digest::sha256(bytes),
@@ -328,8 +339,7 @@ impl Update {
             uki: held(&uki),
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
-            declared: Declared::administrators(administrators(key)),
-            purpose: Purpose::Update,
+            declared,
         };
         Self {
             system,
@@ -339,12 +349,27 @@ impl Update {
         }
     }
 
-    /// The same, its manifest declaring `more` administrators besides
-    /// the machine's, each of a key of its own, named after `named`: as
-    /// many grants, as the velocity brake counts them (decision 0097).
-    pub(crate) fn granting(mut self, named: &str, more: usize) -> Self {
+    /// The same, its image and its manifest declaring `declared`: its UKI
+    /// made again to carry its digest, and the manifest holding the new
+    /// UKI.
+    pub(crate) fn declaring(mut self, declared: Declared) -> Self {
+        self.uki = image_uki(&self.manifest.root_hash, &self.manifest.version, &declared);
+        self.manifest.uki = Held {
+            bytes: self.uki.len() as u64,
+            sha256: atomos_cryptography::digest::sha256(&self.uki),
+        };
+        self.manifest.declared = declared;
+        self
+    }
+
+    /// The same, its image and its manifest declaring `more`
+    /// administrators besides the machine's, each of a key of its own,
+    /// named after `named`: as many grants, as the velocity brake counts
+    /// them (decision 0097).
+    pub(crate) fn granting(self, named: &str, more: usize) -> Self {
+        let mut declared = self.manifest.declared.clone();
         for number in 0..more {
-            self.manifest.declared.administrators.push(Administrator {
+            declared.administrators.push(Administrator {
                 name: format!("admin-{}-{number}", named.to_ascii_lowercase()),
                 key: PrivateKey::generate()
                     .expect("a key")
@@ -354,7 +379,7 @@ impl Update {
                 expires: "2027-12-01".parse().expect("a day"),
             });
         }
-        self
+        self.declaring(declared)
     }
 
     /// The files an administrator's command hands over for it, by the names
@@ -625,7 +650,7 @@ impl Machine {
         self.floor_count(count);
     }
 
-    /// The TPM's record of the last version proven and marked good, as the
+    /// The TPM's record of the last version marked good, as the
     /// floor's unit leaves it (decision 0094): what it left of the index at
     /// the record's handle, as `left` says, and the policy the record is
     /// written under on this start beside it.
@@ -677,13 +702,10 @@ impl Machine {
         }
     }
 
-    /// `manifest`, signed by the machine's administrator, kept beside the
-    /// UKI of its version on the ESP, as the writer keeps one.
-    pub(crate) fn proven_by(&self, manifest: &Manifest) {
-        self.write(
-            &format!("efi/{}", disk::boot_manifest(&manifest.version)),
-            manifest.signed(&self.key).expect("signed"),
-        );
+    /// What the image that runs says of itself in its `os-release`
+    /// ([`atomos_update::release::FILE`]): `text`.
+    pub(crate) fn says(&self, text: &str) {
+        self.write(atomos_update::release::FILE, text);
     }
 
     /// The file systemd-boot counts this boot's try in, `file` -- a UKI's
@@ -742,16 +764,16 @@ impl Machine {
     }
 
     /// What `atomos-init` and the build told the machine: the slot it runs
-    /// from, its version, its settings, its administrators, and the UKI of
-    /// each version a slot holds.
+    /// from, its version in its image's `os-release`, its settings, its
+    /// administrators, and the UKI of each version a slot holds.
     fn told(&self, b: Option<&str>) {
         self.linked();
         self.runs_from(&["vda2", "vda3"]);
-        self.write(
-            "etc/os-release",
-            format!("NAME=\"atomos\"\nIMAGE_VERSION={RUNNING}\n"),
-        );
-        // The TPM's record of the last version proven, as a machine's first
+        self.says(&os_release(
+            RUNNING,
+            &Declared::administrators(administrators(&self.key)),
+        ));
+        // The TPM's record of the last version marked good, as a machine's first
         // start finds it: none at its handle, until a version is marked
         // good (decision 0094).
         self.proven(Left::Absent);
@@ -788,9 +810,6 @@ impl Machine {
         // Its hardware, as `atomos-update hardware` records it: more than
         // any version of the tests needs.
         self.hardware(&HARDWARE);
-        // And the manifest that proves it, as the writer kept it once it
-        // took it (decision 0078).
-        self.proven_by(&running_manifest(&self.key));
         if let Some(version) = b {
             self.write(
                 &format!("efi/{}", disk::boot_image(version)),
@@ -830,8 +849,7 @@ impl Machine {
 
     /// What the running image carries that decides whom the machine trusts
     /// and how it brakes, `declared`, as the build writes it -- and the
-    /// manifest of the version that runs declaring the same, as one that
-    /// proves it does.
+    /// digest of it its `os-release` carries.
     pub(crate) fn trusts(&self, declared: &Declared) {
         let listed =
             declared
@@ -863,9 +881,7 @@ impl Machine {
             atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
             declared.limits.text(),
         );
-        let mut manifest = running_manifest(&self.key);
-        manifest.declared = declared.clone();
-        self.proven_by(&manifest);
+        self.says(&os_release(RUNNING, declared));
     }
 
     /// What the brake's clock unit read of the ledger's anchor in the TPM:

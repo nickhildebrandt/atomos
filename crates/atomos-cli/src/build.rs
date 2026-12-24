@@ -124,9 +124,6 @@ struct Ready {
     kept_in: PathBuf,
     /// What the build signs with.
     keys: Signing,
-    /// What signs the manifest that proves its version, for a machine that
-    /// takes updates (decision 0078).
-    proving: Option<crate::proof::Proving>,
     wants: Vec<atomos_engine::material::Want>,
     /// The devices whose pair the build made, and the public half of each
     /// one's server, for the files they are handed.
@@ -446,10 +443,6 @@ fn ready(
     if let Some(made) = own.as_ref().and_then(|own| own.pair_made(place.home())) {
         output.note(&made);
     }
-    // The administrator's key a machine that takes updates has its version
-    // proven with, opened before anything takes minutes (decision 0078).
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
-    let proving = crate::proof::of(config, (place.home(), asking), today)?;
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {
             let booted = Booted {
@@ -502,7 +495,6 @@ fn ready(
         sandbox,
         kept_in,
         keys,
-        proving,
         wants,
         handed,
         servers,
@@ -624,9 +616,10 @@ fn keep_material(
         .with_context(|| format!("keeping the material in {}", kept_in.display()))
 }
 
-/// The variable a build's version is asked for by, where not its minute:
-/// for two builds that must be two versions however fast they are -- an
-/// update and the version it updates, in a test of the update.
+/// The variable a build's version is asked for by, where not the moment of
+/// its locked inputs: for two builds of the same inputs that must be two
+/// versions -- an update and the version it updates, in a test of the
+/// update.
 const VERSION_ASKED: &str = "ATOMOS_BUILD_VERSION";
 
 /// The version `variable` asks a build for, as [`VERSION_ASKED`] holds it:
@@ -699,17 +692,12 @@ fn delivery<'a>(
         Option<&'a Carried>,
         &'a atomos_engine::sbom::crates::Lists,
     ),
-    (proving, keys, version): (
-        Option<&'a crate::proof::Proving>,
-        &'a Signing,
-        Option<&'a str>,
-    ),
+    (keys, version): (&'a Signing, Option<&'a str>),
     (leg, ends): (&'a Leg<'_>, &'a atomos_engine::watchdog::Ends<'a>),
 ) -> atomos_engine::build::Delivery<'a> {
     atomos_engine::build::Delivery {
         init: &booted.init,
         programs,
-        prover: crate::proof::handed(proving),
         manual: booted.manual.as_ref(),
         desktop: booted.desktop.as_ref(),
         crates,
@@ -753,7 +741,6 @@ pub(crate) fn build(
         sandbox,
         kept_in,
         keys,
-        proving,
         wants,
         handed,
         servers,
@@ -790,7 +777,7 @@ pub(crate) fn build(
         delivery(
             (&read, &display),
             (&booted, &programs, vaulted.as_ref(), &crates),
-            (proving.as_ref(), &keys, version.as_deref()),
+            (&keys, version.as_deref()),
             (&leg, &ends),
         ),
         &mut placing::Opening {
@@ -934,12 +921,6 @@ fn placed_with_record(
         .ok()
         .and_then(|text| atomos_engine::recorded::Recorded::earlier(&text));
     let beside = beside_the_images(named, manifest, system);
-    // No manifest of an earlier build's left beside a UKI no manifest
-    // proves: an installation, or a test's disk, would lay it beside the
-    // version it does not prove.
-    if system.proof.is_none() {
-        placing.absent(named.proof());
-    }
     route.run(recording, || {
         cache.registered(&named.record(), manifest.json().as_bytes())?;
         beside
@@ -952,39 +933,27 @@ fn placed_with_record(
 
 /// What a build writes beside its images, each by its name: the system image
 /// and its verity partition, the files an update and an installer write into
-/// a slot, and the boot loader that starts it (decision 0061); for a machine
-/// that takes updates, the manifest that proves its version, which an
-/// installation and a test's disk lay beside the UKI (decision 0078) -- and
-/// for one that takes none, no manifest at all, an earlier build's taken
-/// away; the record; and the bill of materials made from it.
+/// a slot, and the boot loader that starts it (decision 0061); the record;
+/// and the bill of materials made from it.
 fn beside_the_images<'a>(
     named: &placing::Named,
     manifest: &atomos_engine::manifest::Manifest,
     system: &'a atomos_engine::build::System,
 ) -> Vec<(PathBuf, std::borrow::Cow<'a, [u8]>)> {
     use std::borrow::Cow;
-    let mut beside = vec![
+    vec![
         (named.system(), Cow::Borrowed(system.image.as_slice())),
         (
             named.verity(),
             Cow::Borrowed(system.verity.partition.as_slice()),
         ),
         (named.loader(), Cow::Borrowed(system.loader.as_slice())),
-    ];
-    beside.extend(
-        system
-            .proof
-            .as_deref()
-            .map(|proof| (named.proof(), Cow::Borrowed(proof.as_bytes()))),
-    );
-    beside.extend([
         (named.record(), Cow::Owned(manifest.json().into_bytes())),
         (
             named.sbom(),
             Cow::Owned(atomos_engine::sbom::cyclonedx(manifest).into_bytes()),
         ),
-    ]);
-    beside
+    ]
 }
 
 /// The engine's stages, each a step on the route, timed as what it is
@@ -2044,7 +2013,6 @@ mod tests {
                 .expect("one block"),
                 version: "20261211T1200Z".to_owned(),
                 loader: b"MZ".to_vec(),
-                proof: None,
             },
             bytes: 1,
             material: Material::default(),
@@ -2269,9 +2237,9 @@ mod tests {
     }
 
     #[test]
-    fn a_manifest_is_placed_where_the_version_is_proven_and_an_earlier_one_taken_away_where_not() {
+    fn a_build_places_its_files_and_reads_the_record_of_the_build_before() {
         let directory = tempfile::Builder::new()
-            .prefix("atomos-proven-")
+            .prefix("atomos-placed-")
             .tempdir()
             .expect("a directory of the test's own");
         let config =
@@ -2286,7 +2254,7 @@ mod tests {
         let caching =
             crate::cache::Caching::opened(&command, false, &named.record()).expect("opened");
         let built = built();
-        let placed = |system: &atomos_engine::build::System| {
+        let placed = || {
             let route = atomos_output::Output::new(false).route("Build gw");
             let steps = (
                 route.add("Write build record and SBOM"),
@@ -2296,23 +2264,17 @@ mod tests {
                 &route,
                 steps,
                 (placing::Placing::default(), &caching),
-                (&named, &built.manifest, system),
+                (&named, &built.manifest, &built.system),
             )
-            .expect("placed");
+            .expect("placed")
         };
-        // A version a manifest proves: the manifest beside its UKI.
-        let mut proven = built.system.clone();
-        proven.proof = Some("atomos-update 1\n".to_owned());
-        placed(&proven);
-        assert_eq!(
-            std::fs::read(named.proof()).expect("placed"),
-            b"atomos-update 1\n"
-        );
-        // Built again taking no updates: that manifest taken away, as it
-        // proves a version this build is not.
-        placed(&built.system);
-        assert!(!named.proof().exists());
-        assert!(named.record().exists());
+        // The first build: no build before it, and its files in place.
+        assert!(placed().is_none());
+        for (path, _) in super::beside_the_images(&named, &built.manifest, &built.system) {
+            assert!(path.is_file(), "{}", path.display());
+        }
+        // The next: the record it replaces read first, the build before.
+        assert!(placed().is_some());
     }
 
     #[test]
@@ -2328,22 +2290,10 @@ mod tests {
         assert_eq!(&*beside[1].1, built.system.verity.partition.as_slice());
         assert_eq!(beside[2].0, named.loader());
         assert_eq!(&*beside[2].1, built.system.loader.as_slice());
+        assert_eq!(beside[3].0, named.record());
         assert_eq!(&*beside[3].1, built.manifest.json().as_bytes());
         assert_eq!(beside[4].0, named.sbom());
-        assert_eq!(
-            beside.len(),
-            5,
-            "no manifest for a machine that takes no updates"
-        );
-        // A machine that takes updates: the manifest that proves its
-        // version beside the loader, as an installation reads it.
-        let mut proven = built.system.clone();
-        proven.proof = Some("atomos-update 1\n".to_owned());
-        let beside = beside_the_images(&named, &built.manifest, &proven);
-        assert_eq!(beside[3].0, std::path::Path::new("out/gw.update-manifest"));
-        assert_eq!(&*beside[3].1, b"atomos-update 1\n");
-        assert_eq!(beside[4].0, named.record());
-        assert_eq!(beside.len(), 6);
+        assert_eq!(beside.len(), 5);
     }
 
     #[test]

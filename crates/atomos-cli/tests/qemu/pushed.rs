@@ -42,7 +42,7 @@ const UPDATED: [&str; 3] = [
 ];
 
 #[test]
-fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_proven_first() {
+fn a_machine_a_generation_behind_is_pushed_each_barrier_and_each_marked_good_first() {
     // Decision 0098, research/update-compatibility.md section 5: the
     // version on the disk, the first of the next generation kept as a
     // publication to another machine left it, and a version of the
@@ -108,7 +108,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
         std::thread::sleep(std::time::Duration::from_millis(50));
     }
     let cut = publishing.cut_off();
-    assert!(!cut.contains("proven and marked good\n"), "{cut}");
+    assert!(!cut.contains("marked good\n"), "{cut}");
     let again = update.publishing(port);
     let ended = starting(&update.after);
     let said = plain(&machine.waiting_for(
@@ -126,10 +126,7 @@ fn a_publication_cut_off_while_it_pushes_and_run_again_goes_on_where_the_machine
     let (published, publication) = again.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(
-        publication.contains(&format!(
-            "flipped runs {}, proven and marked good",
-            update.after
-        )),
+        publication.contains(&format!("flipped runs {}, marked good", update.after)),
         "{publication}"
     );
 }

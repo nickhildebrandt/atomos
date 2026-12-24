@@ -27,7 +27,7 @@ impl Files for Version {
     }
 
     fn manifest(&self) -> &[u8] {
-        b"atomos-update 1\n"
+        b"atomos-update\n"
     }
 
     fn part(&self, part: Part) -> std::io::Result<Box<dyn std::io::Read>> {

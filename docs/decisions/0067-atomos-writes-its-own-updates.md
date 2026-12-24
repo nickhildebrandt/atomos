@@ -109,6 +109,34 @@ starts the fallback rather than stopping the machine)
 > the real init: it still starts the machine again a minute after a failed
 > start on trial, and tells the kernel to start it again after a panic.
 
+> **Amended 2026-12-23** ([decision
+> 0078](0078-the-tpm-anchored-minimum-version.md) as amended that day,
+> D-20261223-0641-3, roadmap M9.76): **the version that runs is the one
+> its signed image says**, `IMAGE_VERSION` in the running root's
+> `/usr/lib/os-release` -- the same bytes as the UKI's `.osrel` -- and no
+> longer a name proven by a manifest beside the UKI. Step 1 holds a
+> manifest to that version: a manifest of the running root hash is
+> nothing to write, and one of another system under the running version is
+> refused, said (`atomos_update::judged::Refusal::Twin`) -- two images of
+> the same inputs' moment, which nothing a machine orders by tells apart.
+> The administrator sees the refusal in the push's answer and the
+> machine's journal, and `atomos publish` refuses such a build before it
+> keeps it; they lock the inputs again (`atomos lock update`) once the
+> archive moved on, for a version of its own (roadmap M9.78). Step 4 keeps no
+> manifest beside the UKI (`atomos_<version>.manifest` is removed) and
+> holds the staged UKI's signed sections to the manifest: its command
+> line's root hash, as before; its `.osrel`'s version
+> (`atomos_update::written::Error::OtherVersion`); and the digest of what
+> its image declares, the administrators, the recovery key and the brake's
+> limits (`Error::Understated`). **The ranking**: every UKI now says its own
+> version in its `.osrel`, where systemd-boot 257 reads it and ranks the
+> entries by it, so the reason given below for the writer's rename of the
+> running version's UKI to `+1` (`Esp::ranked_below`) -- that every UKI
+> says Debian's version -- no longer holds, and the rename is redundant.
+> Its removal is a follow-up: it changes the last step of the order of
+> writing and the states a cut leaves, which "The ranking is the last
+> step" below weighs.
+
 ## Context
 
 A machine on a disk holds two slots ([decision 0061](0061-the-system-on-partitions-of-its-own.md)):
@@ -268,7 +296,8 @@ The writer, in its order:
    ([decision
    0078](0078-the-tpm-anchored-minimum-version.md#the-version-that-runs-is-the-proven-one));
    one that manifest refuses, or with none there once the minimum is
-   anchored, writes nothing. A version whose three tries ran out (its UKI `+0-N` on
+   anchored, writes nothing (*amended 2026-12-23*: the one its signed image
+   says, above). A version whose three tries ran out (its UKI `+0-N` on
    the ESP), or whose bytes were not the manifest's before, is not tried
    again; one whose writing failed otherwise waits the longer the more
    often it did -- the next pass after a first failure, a day after a
@@ -299,7 +328,9 @@ The writer, in its order:
    manifest's root hash. Then **the manifest kept** beside it, as it was
    signed, `atomos_<version>.manifest`, synced: what proves the version
    the UKI is once it runs, as no byte of it says (decision 0078); taken
-   away again with the UKI by step 2 of a later write.
+   away again with the UKI by step 2 of a later write. *Amended
+   2026-12-23* (above): no manifest is kept; the staged UKI's `.osrel` has
+   to say the manifest's version and the digest of what it declares.
 5. **The UKI put in place** last, `atomos_<version>+3-0.efi`, by a rename,
    and the directory synced -- where the sync fails, the file is taken away
    under both its names and the directory synced again, as the slot it
@@ -344,16 +375,15 @@ and starting the machine again would end there again, for ever. "By
 itself" needs one step of the writer's (found by the stage-3 boots,
 2026-12-14): systemd-boot 257 ranks an entry that counts no boots above
 one that does where both say the same version, and every UKI of atomos's
-says Debian's -- *since 2026-12-23 (M24.56) none: the UKI's `.osrel` is
-the image's `os-release` without the fields systemd-boot takes a version
-from, so that the release of atomos it names (`VERSION_ID`) ranks nothing;
-the comparison below is the same for two entries that say none; a
-machine whose ESP still holds a UKI of before, one that says Debian's
-`VERSION_ID`, would rank that one above every new one, which says none,
-so such a machine is installed again (no compatibility before 1.0)* -- a
-version of atomos's being in no byte of them (Q-325;
+says Debian's -- *since 2026-12-23 (M24.56, and decision 0078 as amended
+that day) its own: the UKI's `.osrel` is the image's `os-release`, whose
+`IMAGE_VERSION`, the first field systemd-boot takes a version from, is the
+moment of its inputs; a machine whose ESP still holds a UKI of before, one
+that says Debian's `VERSION_ID`, is installed again (no compatibility
+before 1.0)* -- a version of atomos's being in no byte of them (Q-325;
 decision 0078 proves it by the manifest beside the UKI, which systemd-boot
-does not read). So
+does not read; *since 2026-12-23* every UKI says its own version in its
+`.osrel`, and the rename below is redundant, above). So
 the version marked good, uncounted, was started again in place of the new
 one, every time. The writer renames the running version's UKI to
 `atomos_<version>+1.efi` once the new one is in place, its last step.
@@ -516,7 +546,8 @@ Seams the program names, each a check added where the others are:
   0078](0078-the-tpm-anchored-minimum-version.md)) -- a manifest of a day
   before the counter the TPM keeps is refused, whatever the running UKI is
   named; one of the same day not newer than the running version, by its
-  build moment, as the manifest kept beside its UKI proves it.
+  build moment, as the manifest kept beside its UKI proves it (since
+  2026-12-23: by the moment of its inputs, as its signed image says it).
 - **The Management Server's revocation list** (M18.27), and its address as
   the update address's default where a project has one (M9.2).
 - **A machine of several boot disks** writes the disk it started from; the

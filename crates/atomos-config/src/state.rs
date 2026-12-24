@@ -33,7 +33,7 @@
 //!   run missed while it was off is not made up, and a clock that lost the
 //!   time starts at its image's date until a time server answers.
 //! - **Anchored**, for what must not be lost even without a pool: the last
-//!   version proven and marked good, which the TPM keeps beside the minimum
+//!   version marked good, which the TPM keeps beside the minimum
 //!   version (decision 0078) -- no place of this model.
 //!
 //! A place is kept where losing it leaves somebody unprotected -- a lease

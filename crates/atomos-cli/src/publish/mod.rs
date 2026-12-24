@@ -3,15 +3,15 @@
 //! `atomos publish` without a Management Server (decision 0098): a
 //! machine's new version built here, or a finished build of it, signed
 //! with an administrator's key and pushed to the machine itself, hop by
-//! hop along its chain of generations, each hop proven before the next.
+//! hop along its chain of generations, each hop marked good before the next.
 //!
 //! The machine is checked twice to be the one meant: its report is read
 //! first, and says the project and the machine the version is for --
 //! nothing is pushed to a machine that says otherwise -- and its writer
 //! refuses a manifest signed for another machine's name. The report is
-//! read again after each hop, until the machine runs the version, proven
-//! by the root hash `atomos-init` verified and marked good, within
-//! [`Patience`]: only then is the next hop pushed. A run that is cut off
+//! read again after each hop, until the machine runs the version, as its
+//! signed image on the root `atomos-init` verified says, and marked good,
+//! within [`Patience`]: only then is the next hop pushed. A run that is cut off
 //! is run again, and goes on where the machine is: a hop the machine
 //! settled on is not pushed again, one it is still trying is waited for,
 //! and one it wrote in part it cleared, and is pushed whole.
@@ -53,7 +53,7 @@ use crate::{install, reading, vault};
 #[derive(Debug, Clone, Copy)]
 pub(crate) struct Patience {
     /// The longest the machine is given to run a version it was pushed,
-    /// proven and marked good: a start, the trial window, and a start
+    /// marked good: a start, the trial window, and a start
     /// again where it falls back.
     pub(crate) settling: Duration,
     /// How long between two questions.
@@ -296,7 +296,7 @@ pub(crate) fn published(
     let running = report.version.clone();
     if !report.settled_on(&running) {
         output.note(&format!(
-            "{name} runs {running}, not yet proven and marked good: waited for"
+            "{name} runs {running}, not yet marked good: waited for"
         ));
         report = waiting.settled(&running)?;
     }
@@ -307,10 +307,13 @@ pub(crate) fn published(
     let keys = asked.keys.to_path_buf();
     let uki = install::finished::verified(asked.place, &uki, Some(&keys), output)?;
     let target = store.keep(&uki)?;
-    // A run cut off after its last hop, run again: done once that settled.
+    // A run cut off after its last hop, run again: done once that settled
+    // -- where the machine runs the system kept under the version, and
+    // not another image of the same inputs' moment.
     if report.version == target.version {
+        store.runs_kept(name, &target.version, &report.root_hash)?;
         output.note(&format!(
-            "{name} runs {} already, proven and marked good: nothing is pushed",
+            "{name} runs {} already, marked good: nothing is pushed",
             target.version
         ));
         return Ok(target.version);
@@ -330,10 +333,7 @@ pub(crate) fn published(
         report = waiting.settled(&hop.version)?;
         held_to(&report, (&project_name, name))?;
     }
-    output.note(&format!(
-        "{name} runs {}, proven and marked good",
-        target.version
-    ));
+    output.note(&format!("{name} runs {}, marked good", target.version));
     for unpruned in store.pruned(&target.version) {
         let warning = store::unpruned(name, &target.version, unpruned.as_ref());
         output.finding(warning.entry, &warning.text);
@@ -486,7 +486,7 @@ struct Waiting<'a> {
 }
 
 impl Waiting<'_> {
-    /// The machine's report once it runs `version`, proven and marked
+    /// The machine's report once it runs `version`, marked
     /// good, asked within its patience. A machine that cannot be reached
     /// meanwhile is starting again, and answers with the same receiver's
     /// key once it is back; one that runs another version, marked good, after
@@ -504,7 +504,7 @@ impl Waiting<'_> {
                 Ok(report) => {
                     if report.version == version {
                         away = true;
-                    } else if away && report.boot == Boot::Good && report.proven {
+                    } else if away && report.boot == Boot::Good {
                         anyhow::bail!(
                             "{} fell back to {}: {version} did not complete a start -- its \
                              journal says why",
@@ -513,13 +513,8 @@ impl Waiting<'_> {
                         );
                     }
                     format!(
-                        "it runs {}, {} and {}",
+                        "it runs {}, {}",
                         report.version,
-                        if report.proven {
-                            "proven"
-                        } else {
-                            "not proven"
-                        },
                         match report.boot {
                             Boot::Good => "marked good",
                             Boot::OnTrial => "on trial",
@@ -533,7 +528,7 @@ impl Waiting<'_> {
             };
             anyhow::ensure!(
                 Instant::now() + self.patience.every <= deadline,
-                "the machine did not run {version}, proven and marked good, within {} minutes; \
+                "the machine did not run {version}, marked good, within {} minutes; \
                  last, {last}",
                 self.patience.settling.as_secs() / 60
             );
@@ -583,11 +578,17 @@ mod tests {
         said: (String, String),
         /// The machine its writer holds a manifest to.
         named: String,
-        /// The version it runs, and whether it is proven.
+        /// The version it runs.
         version: String,
-        proven: bool,
+        /// The root hash of the system it runs, and of the one before.
+        root_hash: [u8; 32],
+        before_root: [u8; 32],
+        /// What each manifest pushed declared.
+        declared: Vec<atomos_update::manifest::Declared>,
         /// Whether that version is on trial.
         boot: Boot,
+        /// Whether it stays on trial, never marked good nor fallen back.
+        stuck: bool,
         /// The version it falls back to, where the one on trial does not start.
         before: Option<String>,
         /// Whether the version on trial fails to start.
@@ -618,7 +619,7 @@ mod tests {
     }
 
     impl Machine {
-        /// `gw` of `office`, running `version`, proven and marked good.
+        /// `gw` of `office`, running `version`, marked good.
         fn running(administrators: Vec<Administrator>, version: &str) -> Self {
             Self {
                 administrators,
@@ -626,8 +627,11 @@ mod tests {
                     said: ("office".to_owned(), "gw".to_owned()),
                     named: "gw".to_owned(),
                     version: version.to_owned(),
-                    proven: true,
+                    root_hash: [3; 32],
+                    before_root: [3; 32],
+                    declared: Vec::new(),
                     boot: Boot::Good,
+                    stuck: false,
                     before: None,
                     fails: false,
                     away: 0,
@@ -656,8 +660,7 @@ mod tests {
                     project: state.said.0.clone(),
                     machine: state.said.1.clone(),
                     version: before,
-                    proven: true,
-                    root_hash: [3; 32],
+                    root_hash: state.before_root,
                     boot: Boot::Good,
                     minimum: None,
                 }
@@ -672,17 +675,17 @@ mod tests {
                 project: state.said.0.clone(),
                 machine: state.said.1.clone(),
                 version: state.version.clone(),
-                proven: state.proven,
-                root_hash: [3; 32],
+                root_hash: state.root_hash,
                 boot: state.boot,
                 minimum: None,
             }
             .text();
             // Said on trial once; then it starts with no unit failed, or falls
             // back to the version before.
-            if state.boot == Boot::OnTrial {
+            if state.boot == Boot::OnTrial && !state.stuck {
                 if state.fails {
                     state.version = state.before.clone().unwrap_or_default();
+                    state.root_hash = state.before_root;
                     state.away = 1;
                 }
                 state.boot = Boot::Good;
@@ -703,6 +706,31 @@ mod tests {
                 project: state.said.0.clone(),
                 machine: state.named.clone(),
             };
+            // A machine that carries what it is pushed: the hardware it has
+            // is what the version needs at its minimum, its disk on NVMe
+            // among them where it asks for one.
+            let minimum = &signed.manifest.requirements.minimum;
+            let disk = |name: &str, bytes, nvme| atomos_hardware::inventory::Disk {
+                name: name.to_owned(),
+                bytes,
+                identity: name.to_owned(),
+                nvme,
+            };
+            let carries = atomos_hardware::inventory::Inventory {
+                memory: minimum.memory.max(minimum.boot),
+                cores: minimum.cores,
+                capabilities: minimum.capabilities.clone(),
+                secure_boot: atomos_hardware::sysfs::SecureBoot::Absent,
+                disks: minimum
+                    .disks
+                    .iter()
+                    .map(|&bytes| disk("vda", bytes, false))
+                    .chain((minimum.nvme > 0).then(|| disk("nvme0n1", minimum.nvme, true)))
+                    .collect(),
+                ports: (0..minimum.ports)
+                    .map(|port| format!("eth{port}"))
+                    .collect(),
+            };
             let judged = atomos_update::judged::judged(
                 &signed,
                 &atomos_update::verifier::Ed25519 {
@@ -711,13 +739,10 @@ mod tests {
                 (
                     &settings,
                     atomos_update::judged::Running {
-                        version: Some(&state.version),
+                        version: &state.version,
                         root_hash: &[0; 32],
                         floor: None,
-                        // A machine that carries what it is pushed: the
-                        // hardware it has as its version proves it.
-                        hardware: None,
-                        proven: Some(&signed.manifest.requirements.minimum),
+                        hardware: Some(&carries),
                     },
                 ),
                 Day::of(std::time::SystemTime::now()),
@@ -751,6 +776,9 @@ mod tests {
                 .push((manifest.version.clone(), manifest.requires.clone()));
             state.before = Some(state.version.clone());
             state.version = manifest.version.clone();
+            state.before_root = state.root_hash;
+            state.root_hash = manifest.root_hash;
+            state.declared.push(manifest.declared.clone());
             state.boot = Boot::OnTrial;
             state.away = 2;
             Ok(Verdict::Written {
@@ -822,17 +850,7 @@ mod tests {
                 created,
                 expires,
             };
-            std::fs::write(
-                at.join("atomos.project.yaml"),
-                format!(
-                    "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
-                     Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
-                     vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
-                     one\nplane: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
-                    entry(&record, &key, "full")
-                ),
-            )
-            .expect("a project");
+            Self::admitting(&at, &record, &key);
             std::fs::write(at.join("gw.atomos.yaml"), MACHINE).expect("a machine");
             atomos_config::recommended::write(&at).expect("its choices written");
             let keys = at.join("keys");
@@ -844,6 +862,74 @@ mod tests {
                 key,
                 administrators: vec![record],
             }
+        }
+
+        /// The project's file at `at`, admitting `record` alone, whose key
+        /// `key` is.
+        fn admitting(at: &Path, record: &Administrator, key: &PrivateKey) {
+            std::fs::write(
+                at.join("atomos.project.yaml"),
+                format!(
+                    "name: office\ndomain: home.arpa\nsites:\n  - name: berlin\n    timezone: \
+                     Europe/Berlin\nnetworks:\n  - name: lan\n    range: 192.168.10.0/24\n    \
+                     vlan: 10\n    internet: none\nmachines:\n  - name: gw\n    instances: \
+                     one\nplane: gw\nproprietary: true\nretention:\n  security_evidence: 90d\nadministrators:\n{}",
+                    entry(record, key, "full")
+                ),
+            )
+            .expect("a project");
+        }
+
+        /// The project's file changed as `change` says, what it holds
+        /// beside kept: nick's key renewed, another administrator admitted
+        /// beside nick, or the brake's limits changed.
+        fn changed(&mut self, change: Change) {
+            let file = self.at.join("atomos.project.yaml");
+            let text = std::fs::read_to_string(&file).expect("the project");
+            let [nick] = <[Administrator; 1]>::try_from(self.administrators.clone())
+                .expect("one administrator");
+            let written = entry(&nick, &self.key, "full");
+            assert!(text.contains(&written), "{text}");
+            let text = match change {
+                Change::Renewed => {
+                    let renewed = Administrator {
+                        expires: Day::of(std::time::SystemTime::now()).days_later(350),
+                        ..nick
+                    };
+                    let again = entry(&renewed, &self.key, "full");
+                    self.administrators = vec![renewed];
+                    text.replace(&written, &again)
+                }
+                Change::Admitted => {
+                    let ada = Administrator {
+                        name: "ada".to_owned(),
+                        key: PrivateKey::generate()
+                            .expect("a key")
+                            .public()
+                            .expect("public"),
+                        ..nick
+                    };
+                    let admitted = entry(&ada, &self.key, "full");
+                    self.administrators.push(ada);
+                    text.replace(&written, &format!("{written}{admitted}"))
+                }
+                Change::Braked => {
+                    format!("{text}brake:\n  administrator_grants: [2/h, 4/d]\n")
+                }
+            };
+            std::fs::write(&file, text).expect("changed");
+        }
+
+        /// What the project declares of `gw` now, as its build writes the
+        /// lines into its record.
+        fn declared(&self) -> String {
+            let (config, _) = reading::assembled(&self.file(), "gw").expect("assembled");
+            config
+                .published
+                .as_ref()
+                .expect("published")
+                .declaration()
+                .lines()
         }
 
         fn place(&self) -> reading::Place {
@@ -871,10 +957,11 @@ mod tests {
 
         /// A finished build of `gw` of `version`, its root laid from `release`:
         /// a system of its own, `seed` its bytes, its verity partition, and a
-        /// UKI whose command line names the two, it and its boot loader signed
-        /// by the db key.
+        /// UKI whose command line names the two and whose `.osrel` says its
+        /// version and the digest of what the project declares, it and its
+        /// boot loader signed by the db key.
         fn built(&self, version: &str, release: &str, seed: u8) -> PathBuf {
-            use crate::testing::enrolling::tests::{an_image, an_image_saying};
+            use crate::testing::enrolling::tests::{an_image, an_image_released};
             let system: Vec<u8> = (0..4 * 4096u32)
                 .map(|n| u8::try_from(n % 251).unwrap_or_default() ^ seed)
                 .collect();
@@ -885,39 +972,36 @@ mod tests {
                 &std::fs::read_to_string(keys.join("secure-boot-db.crt")).expect("its certificate"),
             )
             .expect("a signer");
+            let (config, _) = reading::assembled(&self.file(), "gw").expect("assembled");
+            let declared = config.published.as_ref().expect("published").declaration();
+            let declaration = declared.release_line();
             let uki = db
-                .sign(an_image_saying(&written.verity.cmdline()))
+                .sign(an_image_released(
+                    &format!(
+                        "ID=atomos\n{}={version}\n{declaration}\n",
+                        atomos_init::slot::VERSION
+                    ),
+                    &written.verity.cmdline(),
+                ))
                 .expect("signed");
             let loader = db.sign(an_image()).expect("signed");
             let into = self.at.join("builds").join(version);
             std::fs::create_dir_all(&into).expect("made");
-            let built = crate::install::finished::tests::a_build(
+            let image = crate::install::finished::tests::a_build(
                 &into,
                 ("gw", "gw"),
                 (&uki, [&system, &written.partition, &loader]),
                 (version, release),
             );
-            // The manifest the build signs beside its UKI, which declares
-            // what the version carries.
-            let held = |bytes: &[u8]| atomos_update::manifest::Held {
-                bytes: u64::try_from(bytes.len()).unwrap_or_default(),
-                sha256: atomos_cryptography::digest::sha256(bytes),
-            };
-            let proof = atomos_update::proof::of_a_build(
-                ("office", "gw"),
-                version,
-                [0; 32],
-                (
-                    [held(&system), held(&written.partition), held(&uki)],
-                    atomos_hardware::requirements::Requirements::default(),
-                ),
-                &atomos_update::manifest::Declared::administrators(self.administrators.clone()),
-                Day::of(std::time::SystemTime::now()),
-            )
-            .signed(&self.key)
-            .expect("signed");
-            std::fs::write(built.with_extension(crate::placing::PROOF), proof).expect("written");
-            built
+            // Its record declares what the build digested into the image,
+            // as a build of a machine that takes updates writes it.
+            let record = image.with_extension("manifest.json");
+            let mut recorded: serde_json::Value =
+                serde_json::from_str(&std::fs::read_to_string(&record).expect("a record"))
+                    .expect("json");
+            recorded["declaration"] = declared.lines().into();
+            std::fs::write(&record, recorded.to_string()).expect("written");
+            image
         }
 
         /// `atomos publish` of the build at `image` to `machine`, which is
@@ -960,7 +1044,7 @@ mod tests {
     }
 
     #[test]
-    fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_proven_and_good() {
+    fn a_version_is_pushed_and_waited_for_until_the_machine_runs_it_and_it_is_marked_good() {
         let project = Project::new();
         let machine = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // Asked once more before it starts again: still the version before.
@@ -1011,6 +1095,30 @@ mod tests {
             "20240101T0000Z"
         );
         assert_eq!(machine.written().len(), 1);
+        // A machine that runs another system under the version -- installed
+        // from the configuration before it changed, built from the same
+        // lock --: refused, said, never "runs it already".
+        let ran = std::mem::replace(&mut machine.state.borrow_mut().root_hash, [3; 32]);
+        let twin = format!(
+            "{:#}",
+            project.published(&image, &machine).expect_err("a twin")
+        );
+        assert!(
+            twin.ends_with(&format!(
+                "gw runs 20240101T0000Z, another system than {}: two images of the same inputs' \
+                 moment are told apart by nothing a machine orders by, so gw refuses it -- lock \
+                 the inputs again (`atomos lock update`) once the archive moved on, for a version \
+                 of its own; a configuration changed alone gets one once it is a locked input \
+                 (roadmap M9.78)",
+                project
+                    .store()
+                    .join("20240101T0000Z/20240101T0000Z.efi")
+                    .display()
+            )),
+            "{twin}"
+        );
+        machine.state.borrow_mut().root_hash = ran;
+        assert_eq!(machine.written().len(), 1);
         // An older version than the machine runs: refused here, nothing pushed.
         let older = project.built("20230601T0000Z", "trixie", 2);
         let refused = format!(
@@ -1024,8 +1132,88 @@ mod tests {
         assert_eq!(machine.written().len(), 1);
     }
 
+    /// What a project changes between a barrier's build and the next
+    /// version's: each a line of the declaration the build digests.
+    #[derive(Debug, Clone, Copy)]
+    enum Change {
+        /// nick's key renewed: a later expiry.
+        Renewed,
+        /// Another administrator admitted beside nick.
+        Admitted,
+        /// The velocity brake's limits changed.
+        Braked,
+    }
+
     #[test]
-    fn a_machine_a_generation_behind_and_more_is_pushed_each_barrier_and_each_proven_first() {
+    fn a_barrier_built_before_the_declaration_changed_declares_its_own_and_strands_no_machine() {
+        // The coordinator's ruling of 2026-12-24 (decision 2, b): a key
+        // renewed, an administrator admitted, a limit changed -- each
+        // between the barrier's build and the next generation's -- and the
+        // barrier stays publishable, each hop declaring its own image's.
+        for change in [Change::Renewed, Change::Admitted, Change::Braked] {
+            let mut project = Project::new();
+            let administrators = project.administrators.clone();
+            let first = Machine::running(administrators.clone(), "20230101T0000Z");
+            let barrier = project.built("20240101T0000Z", "trixie", 1);
+            project.published(&barrier, &first).expect("published");
+            let before = project.declared();
+            project.changed(change);
+            let after = project.declared();
+            assert_ne!(before, after, "{change:?}");
+            let image = project.built("20250101T0000Z", "forky", 2);
+            // A machine behind the barrier is pushed it as it was built,
+            // then the version of today: each declaring what its own image
+            // carries.
+            let behind = Machine::running(administrators, "20230601T0000Z");
+            let published = project
+                .published(&image, &behind)
+                .map_err(|error| atomos_error::said(error.as_ref()));
+            let declared = || -> Vec<String> {
+                behind
+                    .state
+                    .borrow()
+                    .declared
+                    .iter()
+                    .map(|declared| declared.declaration().lines())
+                    .collect()
+            };
+            let barrier = ("20240101T0000Z".to_owned(), None);
+            let target = (
+                "20250101T0000Z".to_owned(),
+                Some("20240101T0000Z".to_owned()),
+            );
+            if let Change::Admitted = change {
+                // An administrator admitted is a grant the velocity brake
+                // holds for an approval (decision 0097): the barrier is
+                // pushed as it was built, and the next generation's hop,
+                // declaring the new list, is signed and held back -- by
+                // the brake, never by a declaration that does not match.
+                let why = published.expect_err("held back");
+                assert!(
+                    why.ends_with(
+                        "20250101T0000Z of gw is held back until an approval names its acts: \
+                         `atomos approve --machine gw` shows them and signs, and `atomos \
+                         publish` pushes it once the approval is complete -- nothing is pushed \
+                         before"
+                    ),
+                    "{why}"
+                );
+                assert_eq!(behind.written(), [barrier]);
+                assert_eq!(declared(), [before]);
+                let planned =
+                    std::fs::read(project.store().join(super::store::PLANNED)).expect("held back");
+                let held = atomos_update::manifest::read(&planned).expect("read");
+                assert_eq!(held.manifest.declared.declaration().lines(), after);
+            } else {
+                published.unwrap_or_else(|why| panic!("{change:?}: {why}"));
+                assert_eq!(behind.written(), [barrier, target], "{change:?}");
+                assert_eq!(declared(), [before, after], "{change:?}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_machine_a_generation_behind_and_more_is_pushed_each_barrier_and_each_marked_good_first() {
         let project = Project::new();
         let first = Machine::running(project.administrators.clone(), "20230101T0000Z");
         // Published to the first machine as each generation comes: its
@@ -1110,7 +1298,7 @@ mod tests {
         let image = project.built("20240101T0000Z", "trixie", 1);
         let published = project.published(&image, &machine);
         set(0o700);
-        // Pushed and proven, and so published: what is left stays, read as
+        // Pushed and marked good, and so published: what is left stays, read as
         // no version, and is tried again by the next publication.
         assert_eq!(published.expect("published"), "20240101T0000Z");
         assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
@@ -1232,8 +1420,7 @@ mod tests {
         };
         let cut = format!("{cut:#}");
         assert!(
-            cut.contains("did not run 20240101T0000Z, proven and marked good")
-                && cut.contains("not reached"),
+            cut.contains("did not run 20240101T0000Z, marked good") && cut.contains("not reached"),
             "{cut}"
         );
         assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
@@ -1278,7 +1465,8 @@ mod tests {
         let trying = Machine::running(project.administrators.clone(), "20230101T0000Z");
         {
             let mut state = trying.state.borrow_mut();
-            state.proven = false;
+            state.boot = Boot::OnTrial;
+            state.stuck = true;
         }
         let unsettled = format!(
             "{:#}",
@@ -1287,8 +1475,8 @@ mod tests {
                 .expect_err("unsettled")
         );
         assert!(
-            unsettled.contains("did not run 20230101T0000Z, proven and marked good")
-                && unsettled.contains("not proven and marked good"),
+            unsettled.contains("did not run 20230101T0000Z, marked good")
+                && unsettled.contains("it runs 20230101T0000Z, on trial"),
             "{unsettled}"
         );
         assert_eq!(trying.written(), []);
@@ -1592,7 +1780,6 @@ mod tests {
                 project: "office".to_owned(),
                 machine: "gw".to_owned(),
                 version: "20230101T0000Z".to_owned(),
-                proven: true,
                 root_hash: [3; 32],
                 boot: Boot::Good,
                 minimum: None,
@@ -1658,7 +1845,6 @@ mod tests {
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: Day::of(std::time::SystemTime::now()).days_later(30),
             declared: atomos_update::manifest::Declared::administrators(vec![anna]),
-            purpose: atomos_update::manifest::Purpose::Update,
         }
         .signed(&project.key)
         .expect("signed");

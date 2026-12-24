@@ -4,7 +4,7 @@
 builder, as the implementation of roadmap M9.19 under Q-383 and Q-343;
 built, stage 3 (the QEMU tests on the laptop) open · **Paragraphs:** §3, §7,
 §12 · **Amended by:** [0094](0094-one-state-model.md) (corrected: "In its
-place, the last version proven and marked good")
+place, the last version marked good")
 
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155 and M5.156), in what it says of chrony:** chrony is in no image. Where this record says the clock "chrony set", read the clock the time service set: the kernel marks it synchronised only through the time service's steerer, from sources that met the quorum (or the hypervisor's clock), and the units that judge by the clock ask the kernel (`atomos-time wait`, `atomos_config::schema::time::waited`) where they asked `chronyc waitsync`. The judgements themselves stand as written.
 
@@ -35,6 +35,162 @@ place, the last version proven and marked good")
 **Amended 2026-12-23** (roleout; D-20261223-0828, the owner: a kind of machine cannot be known and nothing is built on it): the
 boot assessment is named by what the machine runs, as its table always
 read, no longer "by role".
+
+> **Amended 2026-12-23** (roadmap M9.76; the owner's decision of
+> 2026-12-23 06:40, D-20261223-0641-3, which amends Q-325 and this
+> decision, with the coordinator's four rulings of the same day): **the
+> version is inside the signed image, and the proof manifest is
+> removed.**
+>
+> - **The version is the moment of the inputs.** A build's version is the
+>   newest moment among its locked inputs -- today the newest `Date` of the
+>   release files of the archive's state its lock holds
+>   (`atomos_engine::upstream::Asked::newest`) -- written
+>   `YYYYMMDDTHHMMZ`: a function of the lock alone, so that equal inputs
+>   give equal bytes, the version among them. A test may still ask one
+>   (`ATOMOS_BUILD_VERSION`); a build whose inputs have no moment and that
+>   asks none is refused (`atomos_engine::build::Error::Unversioned`).
+>   Before, the version was the moment the system was packed, which no
+>   byte of the image could carry without two builds of one lock
+>   differing. The minimum's day is therefore the inputs' day: a machine's
+>   minimum moves with its lock, and a test machine is moved over by
+>   installing it again (decision 0082).
+> - **The version is in the signed image.** After every module the build
+>   writes `IMAGE_VERSION=` and `ATOMOS_DECLARATION_SHA256=` -- the SHA-256
+>   of the project's declaration lines: the administrators, the recovery
+>   key and the velocity brake's limits
+>   (`atomos_brake::declaration::Declaration`) -- into the image's
+>   `/usr/lib/os-release`. Both are so in the UKI's `.osrel`, which
+>   systemd-stub carries and Secure Boot's signature covers, and in the
+>   root, which dm-verity holds every block of to the root hash of the
+>   signed command line. `/etc/os-release` stays the image's link to
+>   `/usr/lib/os-release`: `atomos-init` no longer writes a file of its own
+>   there from the name of the UKI systemd-boot started (the makeshift
+>   B3-27/B4-10, removed). `atomos-update` reads the version that runs from
+>   the running root's `usr/lib/os-release`
+>   (`atomos_update::release::Stated`), never from a UKI's name.
+>   systemd-boot ranks the UKIs by the `.osrel`'s `IMAGE_VERSION`, which is
+>   the moment in the UKI's name. The claim `identity:os_release` holds
+>   `/etc/os-release` to be a link ending in `usr/lib/os-release` (broken by
+>   the link pointed elsewhere); `updates:slot` still holds the image's
+>   `IMAGE_VERSION` to be the name of the UKI systemd-boot started; and
+>   `updates:floor` and `updates:recorded` read `/usr/lib/os-release`, and
+>   are broken by an `os-release` bound over it that names a version of the
+>   day before the minimum's epoch, the count 0.
+> - **The proof manifest is removed**: the build's signed
+>   `<machine>.update-manifest` and the passphrase it asked at every build,
+>   `EFI/Linux/atomos_<version>.manifest` beside the UKI and the writer
+>   keeping it there, and the six checks at start (`atomos_update::proof`,
+>   `Unproven::*`) with the anchor that asked a manifest of every UKI once
+>   the minimum was counted. Checks 1 to 5 and the anchor are succeeded by
+>   the signed image itself: the version is inside what Secure Boot
+>   verifies and dm-verity holds every block to. Check 6 is succeeded by the
+>   writer (the coordinator's first ruling). One by one -- what each check
+>   stopped, what stops it now, and the test that holds the successor:
+>   1. **The manifest read whole, at most its largest.** It stopped a
+>      truncated or oversized file taken for a proof. Nothing is read
+>      beside the UKI any more: the version is read from the verified
+>      root's `usr/lib/os-release`, and a UKI's `.osrel` by the reader the
+>      writer and `atomos publish` share (`atomos_update::release::Stated`,
+>      `atomos_init::slot::field`). Tests: `release::tests::*` (a text that
+>      is no version names none, any text reads) and
+>      `slot::tests::a_field_is_its_own_key_s_last_assignment_and_no_other_s`.
+>   2. **The signer an administrator the image lists, by a key whose days
+>      meet the manifest's.** It stopped a key that expired before the
+>      minimum's day -- lost, or held by someone no longer trusted --
+>      proving an older UKI renamed to a version of that day or after. No
+>      administrator's key says what a version is any more: only the db key
+>      that signs the UKI, with its `.osrel`, makes one, so an expired
+>      administrator's key proves nothing newer because it proves nothing
+>      at all. An update is still judged by its signer's days
+>      (`judged::Refusal`). Tests:
+>      `secure_boot::an_image_the_db_key_signed_is_vouched_for_and_no_other`,
+>      `judged::tests::a_signer_who_is_no_administrator_or_signs_no_more_is_refused`.
+>   3. **For this project and this machine.** It stopped another project's
+>      or another machine's manifest laid beside a UKI. Another project's
+>      UKI is not signed by the db key this machine's firmware holds, and
+>      does not start; another machine of the project shares the db key, but
+>      its image opens nothing this machine sealed, which is sealed to the
+>      machine's own PCR policy key ([decision
+>      0065](0065-the-signed-pcr-policy.md)); an update for another machine
+>      is refused by the writer. Tests:
+>      `deliver::a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_after`,
+>      `judged::tests::a_manifest_for_another_machine_or_an_older_version_is_refused`,
+>      `qemu::pushed::a_publication_for_another_machine_is_refused_by_its_key_and_by_the_machine_s_receiver`.
+>   4. **For the version the UKI is named for.** It stopped an older UKI
+>      renamed to a newer version's name, its own manifest renamed with it.
+>      A renamed UKI still says its own version in its signed `.osrel`,
+>      which systemd-boot ranks by and the minimum holds it to. Tests:
+>      `qemu::floor::an_older_uki_renamed_to_a_newer_version_is_held_to_its_own_on_trial_and_starts_again_at_once`,
+>      `qemu::floor::an_older_uki_started_uncounted_under_an_irregular_name_says_its_own_version_and_fails_its_check`.
+>   5. **The root hash the running system was verified against.** It
+>      stopped another system started under a version's name beside that
+>      version's manifest. The version is read from the running root,
+>      which dm-verity holds to the root hash of the signed command line, so
+>      another system says its own version; and the writer holds an
+>      update's UKI to its manifest's root hash. Tests:
+>      `qemu::versioned::a_booted_image_says_through_its_os_release_link_the_version_its_signed_uki_states`,
+>      `writing::a_uki_is_held_to_its_manifest_by_its_root_hash`,
+>      `judged::tests::another_system_under_the_version_that_runs_is_refused`.
+>   6. **What the manifest declares is what the image carries.** It stopped
+>      a manifest that declared one set of administrators, recovery key or
+>      brake limits over an image of another, so that the brake counted a
+>      publish's acts by one and the machine trusted the other. The build
+>      stamps the digest of the declaration into the signed `.osrel`, the
+>      writer refuses an update whose manifest declares otherwise before
+>      the UKI is put in place (`written::Error::Understated`), the files
+>      the image carries in `/etc/atomos` digest to it, and `atomos publish`
+>      declares each version's own, as its build recorded it (below).
+>      Tests:
+>      `build::tests::a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused`,
+>      `writing::a_uki_is_held_to_its_manifest_by_what_its_image_declares`,
+>      `golden::what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps`,
+>      `store::tests::what_a_version_declares_is_its_own_record_s_held_to_what_its_image_says`.
+>
+>   **The anchor**, once a proven version raised the minimum, refused a
+>   UKI whose manifest was taken away, which otherwise ran held to its
+>   name alone. There is nothing left to take away: the version is in the
+>   signed image, read from the verified root at every start. Tests:
+>   `qemu::floor::beside_a_counter_ahead_a_record_taken_away_holds_a_version_older_than_thirty_days_closed`
+>   and the claims `updates:floor` and `updates:recorded`, broken by an
+>   `os-release` bound over the root's that names a version of the day
+>   before the minimum's epoch.
+> - **What moves with it**: a version with the record of the last proven
+>   version lost and the minimum ahead of the clock is admitted where its
+>   own signed moment is at most 30 days old ([decision
+>   0094](0094-one-state-model.md), amended the same day); the velocity
+>   brake's ledger no longer begins an epoch for a version that ran
+>   unrecorded ([decision 0097](0097-the-velocity-brake.md), amended); and
+>   the check at start of the running version's own hardware requirements
+>   is gone ([decision 0099](0099-hardware-requirements-per-image.md),
+>   amended).
+> - **Open.** The configuration is not yet a locked input with a moment of
+>   its own (roadmap M9.78). Until it is, two images built from one lock
+>   have one version, and a configuration changed alone is refused, said,
+>   never passed over: `atomos publish` refuses to keep a build whose UKI
+>   is another than the one kept under its version, naming both files, and
+>   to take a machine that runs another system under the target version
+>   for one that runs it already (`Store::runs_kept`, by the root hash its
+>   report says), and
+>   the writer refuses a manifest of another system under the running
+>   version (`judged::Refusal::Twin`), saying that two images of the same
+>   inputs' moment are told apart by nothing a machine orders by. The
+>   administrator locks the inputs again (`atomos lock update`) once the
+>   archive moved on, which gives the build a version of its own. A
+>   manifest of the running root hash itself stays nothing to write.
+> - **Each version declares its own** (roadmap M9.79, the coordinator's
+>   ruling of 2026-12-24, choice b). A build of a machine that takes
+>   updates keeps its declaration's lines in its record
+>   (`atomos_engine::manifest::Manifest::declaration`); `atomos publish`
+>   declares each hop by its own record's lines, held to the digest its
+>   signed `.osrel` carries, never by what the project declares by then. A
+>   key renewed or an administrator added since a barrier was built so
+>   never strands a machine behind that barrier.
+>
+> The sections below keep the reasoning of 2026-12-14 and 2026-12-15.
+> Where they describe the manifest beside the UKI, the proof, its checks
+> and its anchor, or the version as a name nothing signs, this amendment
+> replaces them; each such place is marked.
 
 ## Context
 
@@ -113,8 +269,10 @@ on the disk. Its only cost is that it adds one at a time.
 
 ### The encoding: a day, from 2026-01-01
 
-A version is its build's moment to the minute (Q-325). A counter adds one
-at a time, so the unit it counts in is what a raise costs:
+A version is its build's moment to the minute (Q-325). *Amended
+2026-12-23:* the moment of its locked inputs (above); the encoding is
+unchanged. A counter adds one at a time, so the unit it counts in is what a
+raise costs:
 
 | Unit | A month's raise | The first definition, in 2027 | in 2036 |
 | --- | --- | --- | --- |
@@ -140,6 +298,13 @@ above; a release refused the same day it was made is a hotfix the
 administrator also withdraws from the address.
 
 ### The version that runs is the proven one
+
+*Superseded 2026-12-23* (the amendment above): the version that runs is
+the `IMAGE_VERSION` of the running root's `/usr/lib/os-release`, the same
+bytes as the signed UKI's `.osrel`; no manifest lies beside a UKI, and
+nothing below of the proof, its checks, its anchor or `atomos-init`'s
+`/etc/os-release` is built any more. The section stays for the attacks it
+names, which the signed version answers.
 
 No byte of a UKI says the version it is (Q-325, the owner's, which this
 decision keeps): two builds of the same inputs are one UKI and one system,
@@ -326,7 +491,10 @@ The ways a version could be signed that this departs from:
   outside the image is the same signature's strength without it.
 - **`.osrel`'s `IMAGE_VERSION`**: in the UKI's bytes, as above; and
   systemd-boot 257 ranks entries by it, which the writer's rename relies on
-  ([decision 0067](0067-atomos-writes-its-own-updates.md)).
+  ([decision 0067](0067-atomos-writes-its-own-updates.md)). *Chosen
+  2026-12-23* (the amendment above), with the system's own `os-release`
+  below: once the version is the moment of the inputs, it no longer breaks
+  Q-325, and the rename it would make redundant is a follow-up of 0067's.
 - **The system's own `os-release`**: in the system's bytes, as above.
 - **A statement signed by the build's db key**: covers a built disk too,
   but a second signed format beside the manifest, and the db certificate
@@ -416,7 +584,7 @@ chrony set:
   ahead where the minimum is after tomorrow by a clock chrony set, said at
   the highest priority, and fails below a minimum in force -- and where
   chrony did not set the clock (below).
-- **Beside it, and in its place, the last version proven and marked good**
+- **Beside it, and in its place, the last version marked good**
   (the third review, 2026-12-15; corrected by decision 0094): the raise
   records it before it raises the counter, whatever the counter does, in an
   ordinary NV index of the TPM beside the counter
@@ -432,6 +600,10 @@ chrony set:
   manifest beside its UKI is an update an administrator signed for this
   machine and still taken, which records itself once it is marked good: so
   no update is locked out, and a rollback to an older release refused.
+  *Amended 2026-12-23* (decision 0094 as amended that day): with no
+  manifest beside a UKI, a version passes there where its own signed
+  moment is at most 30 days old (`floor::RECENT`), said as a warning
+  naming the lost record; an older one fails closed as above.
   *Corrected (decision 0094):* this paragraph first kept the record in
   `/var/lib/atomos-update-floor/proven` and said "`/var` is in the vault".
   It was not: `/var` is the writable layer in memory over the verified root
@@ -677,7 +849,8 @@ once, and started by hand from the boot menu it is said so.
   manifest proves to the minimum, and refuses it with none beside it once
   the minimum is anchored, and fails -- on trial it falls back, otherwise a
   unit failed -- but it runs until then, and an image built before the
-  check was kept has none. The minimum binds what a version does, not
+  check was kept has none. (*Amended 2026-12-23:* its check holds the
+  version its own signed image says to the minimum; no manifest is asked.) The minimum binds what a version does, not
   what the firmware starts. A person at the machine who clears the TPM resets
   nothing below the count a counter had -- and takes every sealed secret.
 - **The residual risk: a minimum ahead of the clock.** What may open the
@@ -687,7 +860,8 @@ once, and started by hand from the boot menu it is said so.
   then does not enforce it ([above](#a-minimum-ahead-of-the-clock)): the
   protection falls back to what it was before this decision -- a manifest
   held to the version that runs, as the manifest beside its UKI proves it
-  -- with the last version proven and marked good, recorded in the TPM
+  (since 2026-12-23: as its signed image says it)
+  -- with the last version marked good, recorded in the TPM
   beside the counter under PCR 7's policy (decision 0094), held in the
   minimum's place against a rollback by the boot menu or the ESP, and never
   to a machine that updates no more. **The recovery**: none is needed for
@@ -745,7 +919,10 @@ once, and started by hand from the boot menu it is said so.
   TPM whose owner authorization another system set, named by the floor's
   unit and the writer, and no update written; and a counter another
   counter ran ahead of, said, and an update written, started and marked
-  good all the same.
+  good all the same. *Amended 2026-12-23:* the cases that lay, rename or
+  sign a manifest beside a UKI test what the amendment above removed; an
+  older UKI renamed newer is now refused as the version its own `.osrel`
+  says.
 - The claim `updates:floor` holds the counter to the day of the version
   that runs, read with `tpm2_nvread` -- where no manifest lies beside the
   version's UKI, the floor's unit saying so instead -- and fails where an
@@ -756,4 +933,8 @@ once, and started by hand from the boot menu it is said so.
   raise's end, never longer than its timeout. The claim
   `updates:checks_ordered` holds `boot-complete.target` to be ordered after
   every check it requires, and `updates:checks_fall_back` each check to
-  start the fallback where it fails for good.
+  start the fallback where it fails for good. *Amended 2026-12-23:* both
+  minimum claims read `/usr/lib/os-release`, ask no manifest, and are
+  broken by an `os-release` bound over it naming a version of the day
+  before the epoch, the count 0; `identity:os_release` holds
+  `/etc/os-release` to be the image's link to it.

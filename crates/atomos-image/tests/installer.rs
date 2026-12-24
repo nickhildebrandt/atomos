@@ -30,14 +30,12 @@ fn carried<'a>(
     machine: &'a str,
     uki: &'a [u8],
     (image, written): (&[u8], &verity::Written),
-    proof: Option<&'a [u8]>,
 ) -> Carried<'a> {
     Carried {
         machine,
         uki,
         version: "20261220T0900Z",
         loader: b"MZ, systemd-boot",
-        proof,
         image: image.len() as u64,
         verity: written.partition.len() as u64,
     }
@@ -48,13 +46,8 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
     let (gw, gw_held) = a_system(3, 0);
     let (desk, desk_held) = a_system(5, 1);
     let machines = [
-        carried(
-            "gw",
-            b"MZ, the gateway's UKI",
-            (&gw, &gw_held),
-            Some(b"proof"),
-        ),
-        carried("desk", b"MZ, the desk's UKI", (&desk, &desk_held), None),
+        carried("gw", b"MZ, the gateway's UKI", (&gw, &gw_held)),
+        carried("desk", b"MZ, the desk's UKI", (&desk, &desk_held)),
     ];
     let menu = Menu::of(&machines);
     for sector in Size::ALL {
@@ -138,17 +131,12 @@ fn a_medium_carries_each_machine_s_system_beside_the_esp_in_either_sector_size()
 }
 
 #[test]
-fn a_medium_s_esp_holds_the_menu_each_machine_s_uki_and_its_proof_in_either_sector_size() {
+fn a_medium_s_esp_holds_the_menu_and_each_machine_s_uki_in_either_sector_size() {
     let (gw, gw_held) = a_system(3, 0);
     let (desk, desk_held) = a_system(4, 2);
     let machines = [
-        carried(
-            "gw",
-            b"MZ, the gateway's UKI",
-            (&gw, &gw_held),
-            Some(b"proof"),
-        ),
-        carried("desk", b"MZ, the desk's UKI", (&desk, &desk_held), None),
+        carried("gw", b"MZ, the gateway's UKI", (&gw, &gw_held)),
+        carried("desk", b"MZ, the desk's UKI", (&desk, &desk_held)),
     ];
     let menu = Menu::of(&machines);
     assert_eq!(menu.conf, "timeout 10\ndefault gw.conf\n");
@@ -216,13 +204,10 @@ fn a_medium_s_esp_holds_the_menu_each_machine_s_uki_and_its_proof_in_either_sect
             Some(&b"MZ, the desk's UKI"[..])
         );
         assert_eq!(
-            file(&installer::boot_manifest("gw", "20261220T0900Z")),
-            Some(&b"proof"[..])
-        );
-        assert_eq!(
-            file(&installer::boot_manifest("desk", "20261220T0900Z")),
-            None,
-            "a machine that takes no updates has no proof"
+            esp.files.len(),
+            6,
+            "the boot loader, its settings, and each machine's entry and UKI: {:?}",
+            esp.files.iter().map(|(path, _)| path).collect::<Vec<_>>()
         );
         assert!(
             esp.files
@@ -240,7 +225,7 @@ fn the_esp_grows_past_a_gibibyte_where_the_machines_ukis_need_it() {
     // bytes are never touched: where everything goes follows from sizes.
     let (image, held) = a_system(1, 0);
     let large = vec![0u8; 400 << 20];
-    let machines = ["a", "b", "c"].map(|machine| carried(machine, &large, (&image, &held), None));
+    let machines = ["a", "b", "c"].map(|machine| carried(machine, &large, (&image, &held)));
     let menu = Menu::of(&machines);
     let placed = installer::place(&machines, &menu, Size::Bytes4096);
     let esp = placed.esp.1 * 4096;
@@ -272,7 +257,7 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
     // bytes untouched, as only its size is asked.
     let (_, held) = a_system(1, 0);
     let oversized = vec![0u8; usize::try_from(disk::SYSTEM + 4096).expect("in memory")];
-    let machines = [carried("gw", b"MZ", (&oversized, &held), None)];
+    let machines = [carried("gw", b"MZ", (&oversized, &held))];
     let menu = Menu::of(&machines);
     let refused = installer::lay_out(&Medium {
         sector: Size::Bytes512,
@@ -288,7 +273,7 @@ fn a_medium_of_no_machine_or_one_too_large_or_on_a_smaller_disk_is_refused() {
     // A disk smaller than the medium; and one larger, whose last sector the
     // backup table goes to.
     let (image, held) = a_system(1, 0);
-    let machines = [carried("gw", b"MZ", (&image, &held), None)];
+    let machines = [carried("gw", b"MZ", (&image, &held))];
     let menu = Menu::of(&machines);
     let medium = |whole| Medium {
         sector: Size::Bytes4096,

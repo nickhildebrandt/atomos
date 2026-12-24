@@ -42,10 +42,6 @@ pub const VERIFIED_ROOT: &str = "root";
 /// Where the kernel lists its block devices.
 const BLOCK: &str = "sys/class/block";
 
-/// Where `atomos-init` writes the version the machine runs: the name of the
-/// UKI systemd-boot started.
-const OS_RELEASE: &str = "etc/os-release";
-
 /// Where the ESP the machine started from is mounted (decision 0061).
 pub const ESP: &str = "efi";
 
@@ -133,8 +129,9 @@ pub enum Error {
     Administrators(#[from] crate::administrators::Error),
     /// No version said.
     #[error(
-        "/etc/os-release says no IMAGE_VERSION: this machine was not started from a version's \
-         UKI, which atomos-init names it by"
+        "/{} says no IMAGE_VERSION written as a version is: the image this machine runs says \
+         no version, and no version is taken without one (decision 0078)",
+        crate::release::FILE
     )]
     Unversioned,
     /// The identifier the kernel shows of the verified root names no root
@@ -161,11 +158,11 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// The record of the last version proven and marked good, as the TPM
+    /// The record of the last version marked good, as the TPM
     /// keeps it, was not read, or is another program's index: neither read
     /// as a record nor written.
     #[error(
-        "the record of the last version proven and marked good, as atomos-update-floor.service \
+        "the record of the last version marked good, as atomos-update-floor.service \
          read it from this machine's TPM into {}, is neither read nor written",
         atomos_image::floor::DIRECTORY
     )]
@@ -309,27 +306,6 @@ pub struct Disk {
     pub table: gpt::Found,
     /// Its two slots, A then B.
     pub slots: [Slot; 2],
-}
-
-/// What the report says of the version the machine runs
-/// ([`Machine::stated`]): its name, and whether its manifest proves it --
-/// no proof, and nothing a version could be believed by without one.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Stated {
-    /// The name of the UKI systemd-boot started.
-    pub(crate) version: String,
-    /// Whether the manifest beside it proves it.
-    pub(crate) proven: bool,
-}
-
-/// The version the machine runs, and what proves it (decision 0078).
-#[derive(Debug)]
-pub struct Runs {
-    /// The name of the UKI systemd-boot started ([`Machine::version`]).
-    pub version: String,
-    /// What proves it -- who signed the manifest beside its UKI, and as
-    /// what -- or why nothing does.
-    pub proof: Result<crate::proof::Proof, crate::proof::Unproven>,
 }
 
 impl Machine {
@@ -518,88 +494,19 @@ impl Machine {
         }
     }
 
-    /// The version the machine runs, as `atomos-init` wrote it into
-    /// `/etc/os-release` from the name of the UKI it started from: a name
-    /// nothing signs, which [`Machine::runs`] holds to the manifest signed
-    /// for it before anything is judged by it (decision 0078).
+    /// The version the machine runs: the one its image says in
+    /// `/usr/lib/os-release` ([`crate::release`]), which the build wrote and
+    /// dm-verity verifies against the root hash of the UKI's signed command
+    /// line -- the same as the UKI's signed `.osrel` -- never the name of a
+    /// file on the ESP (decision 0078, amended 2026-12-23).
     ///
     /// # Errors
     ///
     /// [`Error::Read`] or [`Error::Unversioned`].
     pub fn version(&self) -> Result<String, Error> {
-        self.text(OS_RELEASE)?
-            .lines()
-            .find_map(|line| line.strip_prefix("IMAGE_VERSION="))
-            // A moment, written in capitals, whatever case the boot
-            // loader said its entry in.
-            .map(|value| value.trim_matches('"').to_ascii_uppercase())
-            .filter(|value| !value.is_empty())
+        crate::release::Stated::read(&self.text(crate::release::FILE)?)
+            .version
             .ok_or(Error::Unversioned)
-    }
-
-    /// The version the machine runs ([`Machine::version`]), and whether the
-    /// manifest an administrator signed for it, beside its UKI on the ESP,
-    /// proves it ([`crate::proof`]): signed by one of the administrators
-    /// the image lists, for this project and machine, for that version,
-    /// naming the root hash the running system was verified against
-    /// ([`Machine::root_hash`]) -- what booted, not a file on the ESP -- and
-    /// declaring the administrators the image lists. None
-    /// there is refused where the TPM's minimum is anchored
-    /// ([`atomos_image::floor::Floor::anchored`]).
-    ///
-    /// # Errors
-    ///
-    /// What [`Machine::version`], [`Machine::settings`],
-    /// [`Machine::administrators`], [`Machine::floor`] and
-    /// [`Machine::root_hash`] refuse: what a proof is asked of, not the
-    /// proof.
-    pub fn runs(&self) -> Result<Runs, Error> {
-        let floor = self.floor()?;
-        self.runs_under(floor.anchored().then(|| crate::floor::day(floor)))
-    }
-
-    /// The version the machine runs, and whether the manifest beside its
-    /// UKI proves it, as [`Machine::runs`] asks it -- what the report says
-    /// of a machine whatever its TPM, whose minimum it says beside, read or
-    /// not ([`crate::report`]). Whether a manifest proves the version does
-    /// not hang on the minimum: where none is there, the minimum only
-    /// decides whether the version's name is believed without one, which
-    /// only [`Machine::runs`] answers, and only where the minimum was read.
-    ///
-    /// # Errors
-    ///
-    /// As [`Machine::runs`], but for [`Machine::floor`].
-    pub(crate) fn stated(&self) -> Result<Stated, Error> {
-        let Runs { version, proof } = self.runs_under(None)?;
-        Ok(Stated {
-            version,
-            proven: proof.is_ok(),
-        })
-    }
-
-    /// The version the machine runs and its proof, where the minimum is
-    /// `anchored` at that day or not anchored.
-    fn runs_under(
-        &self,
-        anchored: Option<atomos_vault::administrator::Day>,
-    ) -> Result<Runs, Error> {
-        let version = self.version()?;
-        let settings = self.settings()?;
-        let declared = self.declared()?;
-        let administrators = &declared.administrators;
-        let booted = self.root_hash()?;
-        let proof = crate::proof::proven(
-            &crate::proof::Started {
-                version: &version,
-                booted: &booted,
-                esp: &self.path(ESP),
-                declared: &declared,
-            },
-            &crate::verifier::Ed25519 { administrators },
-            &settings,
-            anchored,
-        );
-        Ok(Runs { version, proof })
     }
 
     /// The file systemd-boot counts this boot's try in, as the firmware's
@@ -666,7 +573,7 @@ impl Machine {
         let path = self.path(RESTART).join(reason.file());
         std::fs::write(&path, format!("{said}\n")).map_err(|source| Error::Write { path, source })
     }
-    /// The last version a manifest proved and the machine marked good, as
+    /// The last version the machine ran and marked good, as
     /// the unit that reads the minimum read the TPM's record of it into
     /// [`atomos_image::floor::DIRECTORY`] (decision 0094): lost where the TPM
     /// said it holds no index at the record's handle -- none marked good yet,
@@ -710,7 +617,7 @@ impl Machine {
         })
     }
 
-    /// The record raised to `day`, the day of the version proven and marked
+    /// The record raised to `day`, the day of the version marked
     /// good, where `recorded` -- what [`Machine::proven`] read -- is of an
     /// earlier day, or lost as the TPM said it -- none there, none written,
     /// or written under another Secure Boot state, which is then taken away
@@ -824,9 +731,8 @@ impl Machine {
     /// it (`dm/uuid`), which `atomos-init` made the device with from the root
     /// hash it loaded dm-verity's table with -- the root hash of the signed
     /// command line of the UKI that booted, whatever its file on the ESP is
-    /// named ([`atomos_init::verity::identifier`]): what the manifest of the
-    /// version that runs is held to ([`crate::proof`]), and what an update's
-    /// is told apart from. Read there, which every unit that sees `/sys`
+    /// named ([`atomos_init::verity::identifier`]): what an update's is told
+    /// apart from, and what the report says. Read there, which every unit that sees `/sys`
     /// reads, and which the kernel keeps unchanged for the device's life;
     /// not from the table, which the kernel shows only to `CAP_SYS_ADMIN`,
     /// nor from `/proc/cmdline`, which no unit's sandbox shows
