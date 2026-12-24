@@ -41,6 +41,13 @@ impl NtpInstant {
         };
         NtpDuration::from_system_duration(duration)
     }
+
+    /// How long from this moment until `later`: nought where it is not
+    /// later.
+    #[must_use]
+    pub fn until(self, later: Self) -> Duration {
+        later.instant.saturating_duration_since(self.instant)
+    }
 }
 
 impl Add<Duration> for NtpInstant {

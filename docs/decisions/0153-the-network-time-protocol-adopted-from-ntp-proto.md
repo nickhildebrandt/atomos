@@ -4,7 +4,8 @@
 2026-12-20: chrony replaced by ntpd-rs adopted, R-110; agreement counted
 per operator, time-service Q1); the crate's shape, its interface and the
 changes below the builder's, within them · **Paragraphs:** §3, §4, §5,
-§7, §11d · roadmap M5.151 ·
+§7, §11d · roadmap M5.151 · amended 2026-12-24, the initial burst (item
+9, the builder's; M5.190) ·
 [decision 0207](0207-the-time-service.md) ·
 [decision 0125](0125-atomos-syscall.md)
 
@@ -140,6 +141,37 @@ allows. It depends on `atomos-cryptography` and `thiserror` alone.
    `md5`, `zeroize`, `rustls`, `tokio`, `serde` and `tracing` are not
    dependencies. The time service's configuration is its own (decision
    0207), so no type here is deserialised.
+9. **An initial burst, where the caller grants one** (amended 2026-12-24,
+   M5.190). A source's filter averages its first eight samples before its
+   Kalman filter starts, and until then no selection takes it over a round
+   trip longer than some 15 ms; upstream asks a new source at the shortest
+   poll interval, 16 s, so a machine that started with its clock unset
+   knew the time two minutes after its first answers, and
+   `time-sync.target`, every calendar job and every check of one waited
+   that long (measured: keys agreed with six servers at 11.3 s into the
+   boot, the first step at 126.6 s). A source granted a burst
+   (`SourceConfiguration::initial_burst`) sends its first eight requests
+   2 s apart instead (`source::BURST_INTERVAL`, `source::BURST_REQUESTS`),
+   RFC 5905 section 13's burst as ntpd's and chrony's `iburst` ask it, and
+   then at its poll interval as before; every request says the poll
+   interval, never the burst's spacing. The samples, the filter, the
+   selection and the quorum are untouched: the burst moves the same
+   requests forward in time, so no step comes on fewer samples or fewer
+   operators. It never cuts an answer's window short -- the next request
+   waits for the last one's answer as long as an answer is taken -- and it
+   ends at the first answer lost, so a server that does not answer is
+   given up after the same three requests as before, spending the same
+   cookies. A `RATE` kiss ends it at once and sets the timer anew past the
+   shortest interval (upstream let the timer set before run out, for
+   every source); a step ends every burst. Whom to grant one is the
+   caller's: the time service grants a server's first source of the boot
+   one, while the clock is not set, where its operator's published rules
+   allow it (`atomos_time::configuration::NO_BURST`, empty: Netnod's "How
+   to use NTS" and TimeNL's instructions configure `iburst`, PTB's data
+   sheet v1.0 of 2026-02-12 says "Rate Limiting: ausgeschaltet" and sets
+   clients no rule, and RFC 8633 says nothing of bursts -- read on
+   2026-12-24); a marker in `/run` keeps a process started again in the
+   boot from granting another.
 
 ## Consequences
 
