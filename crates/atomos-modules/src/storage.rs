@@ -100,7 +100,8 @@ use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
 
 use crate::systemd::{
-    self, Capability, Changed, Daemon, Device, Kind, Mount, Restart, Root, Service, Timer, User,
+    self, Capability, Changed, Daemon, Device, First, Kind, Mount, Restart, Root, Service, Timer,
+    User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -1541,15 +1542,15 @@ fn looked_after(image: &mut Rootfs, pool: &str) -> Result<(), Error> {
         service.leaves_nothing =
             Some("it scrubs, trims or reads the state of a pool, and makes nothing".to_owned());
         service.after = vec![import_unit(pool)];
-        systemd::install(image, ID, &service)?;
         systemd::timer(
             image,
             ID,
             &Timer {
-                service: &name,
+                service: &service,
                 description: &format!("{description}, now and then"),
                 calendar,
                 spread,
+                first: First::AtItsDate,
             },
         )?;
     }

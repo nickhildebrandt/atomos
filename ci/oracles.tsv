@@ -222,3 +222,4 @@ atomos-multiprecision	python3/mpmath	filter: the_independent_oracle_still_answer
 atomos-cli	/usr/bin/xmllint	filter: xmllint_reads_the_junit_report	The JUnit report atomos test writes, read by libxml2's xmllint as a CI's reader reads it (decision 0156).
 atomos-files	/usr/bin/glib-compile-schemas	The Files' settings schema, compiled by GLib's compiler, held to the committed fixture its window tests open settings from.
 atomos-wayland	pinned /usr/bin/fcitx5 unshare timeout	fcitx5, the desktop's input method, pinned: its Wayland front end bound to atomos-wayland's input method and virtual keyboard, and its keyboard engine composing dead keys and a compose sequence there (decision 0222).
+atomos-config	bash sh awk cat tr sleep mkdir printf rm	filter: the_clock_is_waited_for_again_only_where_	And the clock and the raise waited for again only where the clock was set as the claim began, the same programs stood in for.

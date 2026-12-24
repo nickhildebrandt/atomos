@@ -41,10 +41,21 @@ What the build writes for it:
   carries: `atomos-feeds fetch`, as its own account `atomos-feeds`,
   which owns `/var/lib/atomos-feeds` (§12b: the zones and lists outlive each run -- and each start of the machine where it has a pool, which keeps the directory as a dataset of its own, `<pool>/atomos-feeds` ([decision 0094](../decisions/0094-one-state-model.md)); without one they are in memory, and the resolver refuses nothing a feed lists, and the firewall drops nothing a list names, from a start until a fetch succeeds, said as the warning `state-in-memory`, which stops the build until it is acknowledged),
   with the internet and nothing else, up once executed (`Type=exec`, so
-  the boot never waits for the world), at boot and from
-  `atomos-feeds.timer` every quarter of an hour, spread over two minutes;
-  and again after one, two, four and eight minutes where it could not
-  reach a publisher (below).
+  the boot never waits for the world), as the machine's timers start and
+  from `atomos-feeds.timer` every quarter of an hour, spread over two
+  minutes; and again after one, two, four and eight minutes where it could
+  not reach a publisher (below). As the timers start: wanted by
+  `timers.target`, which is reached once the clock its TLS judges
+  certificates by is set -- or the time service's waiter gave up on it, or
+  ended at once where nothing the machine reaches can set the clock, or
+  there is no waiter at all, on a machine whose configuration names nothing
+  that could ([decision 0207](../decisions/0207-the-time-service.md)) --
+  and which no target of the boot waits for. Wanted by `multi-user.target`, it would
+  hold that target for the waiter's three minutes at every start of a
+  machine whose clock nothing sets: systemd orders a timer before the service it starts, and a
+  calendar timer after `time-sync.target` (systemd.timer(5)), so the
+  [unit module](systemd-unit.md) refuses a timed service a target would wait
+  for (REQ-BOOT-166).
   Each feed is asked over HTTPS by `atomos-https` whether it changed, read
   whole, checked and kept; the versions' zone is written again where a zone
   changed, and the request `changed` last -- `listed` where a list changed
@@ -315,8 +326,8 @@ No second timer runs for ever.
 - **The boot does not wait, and nothing failed to start.** The fetcher is
   `Type=exec`: up once its program was executed, so its start job is done
   before the run ends. A oneshot's start is its run: a backoff would either
-  hold `multi-user.target` for a quarter of an hour (`RestartMode=direct`)
-  or fail its start at the console at every try, for the world's state --
+  hold its start job, and whatever is ordered after it, for a quarter of an
+  hour (`RestartMode=direct`) or fail its start at the console at every try, for the world's state --
   the unit module refuses a oneshot that backs off. Its run is bounded by
   `RuntimeMaxSec=10min`. While it waits, the unit is
   `activating (auto-restart)`, never failed, so
