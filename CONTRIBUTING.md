@@ -7633,7 +7633,12 @@ commit adds is found though a later commit of the change takes it out, and
 a line of many blocks is judged block by block, not by its sum; what an
 earlier commit took out, or left unread -- a list whose declaration does
 not read, a ledger that does not read as one -- and a later one puts back
-is judged against the base. The owner's grants are read in the **base**,
+is judged against the base, though a figure summed over lists stays
+bounded by what the tree before reached as Git holds it. Beside its
+commits, the change's last tree is judged against its base as one commit:
+a way through a weakened tree in between -- a list broken, emptied or
+moved by one commit and put back by another -- leaves no more than one
+commit with the same result could. The owner's grants are read in the **base**,
 never in a commit of the change, and a grant the base's list already cites
 grants nothing more. A tree before a step that holds nothing the rule
 compares -- no declared list of `ci/`, no ledger of the quarantine --
@@ -7650,7 +7655,7 @@ breach whose subject the base's list has not -- one added, one swapped for
 another, one written twice -- fails, unless it takes the place of a base row
 gone with every other column the same: a file renamed keeps its day, its
 row, its grant, its reason and its keyed columns. A debt's last day moved
-later or dropped, a debt tied to another roadmap row, a breach made data, a
+later, dropped or written as no day, a debt tied to another roadmap row, a breach made data, a
 list of exceptions declared data, and, in a `# whole:` list, a keyed column
 changed or dropped (a row without
 `lines:` excepts the whole file) fail; and so does a crate's figure of a unit risen, summed over every

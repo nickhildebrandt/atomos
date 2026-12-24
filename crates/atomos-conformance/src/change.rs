@@ -22,6 +22,11 @@
 //! - **no verdict without a base:** a step from a tree without what the
 //!   rule compares to one with it is judged by nothing, and fails -- but
 //!   for the one commit that introduced it, named in the rule;
+//! - **the change as a whole:** beside its steps, the change's last tree
+//!   is judged against its base as one step, so that no way through a
+//!   weakened tree in between -- a list broken, emptied or moved by one
+//!   commit and put back by another -- leaves more than the base held but
+//!   by the owner's grant;
 //! - **the last tree on the day:** what holds of the change's result on
 //!   the day of the run ([`ChangeRule::held`]) is judged once, of the last
 //!   step.
@@ -29,6 +34,8 @@
 //! A rule's cases are [`Pair`]s of trees, the base and one step, a breaker
 //! each that it must find and a passer each that it must pass, held by the
 //! same registry test as the rules over one tree.
+
+use std::collections::BTreeSet;
 
 use crate::{Class, Day, Finding, Tree};
 
@@ -40,11 +47,20 @@ pub struct Change<'a> {
     /// index -- what the change's base holds of the compared places where
     /// that tree lost it or holds it unread ([`check_history`]).
     pub before: &'a Tree,
+    /// The tree before the step as Git holds it, nothing taken from the
+    /// base: what a figure summed over files is bounded by besides, so that
+    /// a file put back from the base raises no sum the tree before did not
+    /// reach.
+    pub parent: &'a Tree,
     /// The step's tree.
     pub tree: &'a Tree,
     /// The change's base, whose records hold the owner's grants: never a
     /// tree of the change itself.
     pub grants: &'a Tree,
+    /// Every tree of the change before the step, the base first: what the
+    /// change has cited so far, so that a grant spent by an earlier step,
+    /// its citation taken out and written again, is spent still.
+    pub earlier: &'a [&'a Tree],
 }
 
 /// A tree of a change, with what it is.
@@ -212,7 +228,14 @@ pub struct Judged {
 #[must_use]
 pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
     let mut judged = Judged::default();
+    // What the steps found, each by its place, rule and message without the
+    // step's name: the change as a whole says only what they did not.
+    let mut found = BTreeSet::new();
+    let mut earlier: Vec<&Tree> = vec![&history.base.tree];
     let mut before = history.start.as_ref();
+    if let Some(start) = before {
+        earlier.push(&start.tree);
+    }
     for step in &history.steps {
         if let Some(before) = before {
             for rule in rules {
@@ -222,16 +245,28 @@ pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
                 judge_step(
                     rule,
                     compared,
-                    before,
-                    step,
-                    &history.base.tree,
+                    Steps {
+                        before,
+                        step,
+                        base: &history.base.tree,
+                        earlier: &earlier,
+                    },
                     &mut judged,
+                    &mut found,
                 );
             }
         }
+        earlier.push(&step.tree);
         before = Some(step);
     }
     let last = history.last();
+    if !history.steps.is_empty() {
+        for rule in rules {
+            if let Some(compared) = &rule.compared {
+                judge_whole(compared, &history.base, last, &found, &mut judged);
+            }
+        }
+    }
     for rule in rules {
         if let Some(held) = rule.held {
             judged.findings.extend(held(last, history.today));
@@ -242,20 +277,44 @@ pub fn check_history(rules: &[ChangeRule], history: &History) -> Judged {
     judged
 }
 
-/// What `step` breaks of `rule` against `before`, by `compared`, the
-/// owner's grants read from the change's base, `base`, put into `judged`.
-/// What the base holds of the compared places and `before` lost or holds
-/// unread -- a list taken out or broken by an earlier commit of the change
-/// -- is compared as the base held it, so that taking a thing out, or
-/// breaking it, and putting it back wider is no way past the rule.
+/// A step of a change as [`judge_step`] takes it: the step, the tree
+/// before it, the change's base and every tree of the change before it.
+#[derive(Clone, Copy)]
+struct Steps<'a> {
+    /// The tree before the step.
+    before: &'a Step,
+    /// The step.
+    step: &'a Step,
+    /// The change's base.
+    base: &'a Tree,
+    /// Every tree before the step, the base first.
+    earlier: &'a [&'a Tree],
+}
+
+/// A finding as the steps said it, without the step's name or line: what
+/// the change as a whole need not say again.
+type Said = (String, &'static str, String);
+
+/// What the step of `steps` breaks of `rule` against the tree before it,
+/// by `compared`, the owner's grants read from the change's base, put into
+/// `judged`, and each finding's place, rule and message into `found`.
+/// What the base holds of the compared places and the tree before lost or
+/// holds unread -- a list taken out or broken by an earlier commit of the
+/// change -- is compared as the base held it, so that taking a thing out,
+/// or breaking it, and putting it back wider is no way past the rule.
 fn judge_step(
     rule: &ChangeRule,
     compared: &Compared,
-    before: &Step,
-    step: &Step,
-    base: &Tree,
+    steps: Steps<'_>,
     judged: &mut Judged,
+    found: &mut BTreeSet<Said>,
 ) {
+    let Steps {
+        before,
+        step,
+        base,
+        earlier,
+    } = steps;
     let lost =
         |path: &str| before.tree.file(path).is_none() || !(compared.reads)(&before.tree, path);
     let restored;
@@ -295,8 +354,10 @@ fn judge_step(
         }
         return;
     }
-    // A step that changes none of the compared places changes nothing.
-    if before_tree
+    // A step that changes none of the compared places of its parent
+    // changes nothing; one that puts back what the base held is judged.
+    if before
+        .tree
         .under(compared.places)
         .eq(step.tree.under(compared.places))
     {
@@ -304,16 +365,61 @@ fn judge_step(
     }
     let change = Change {
         before: before_tree,
+        parent: &before.tree,
         tree: &step.tree,
         grants: base,
+        earlier,
+    };
+    for finding in (compared.grown)(&change) {
+        found.insert((finding.path.clone(), finding.rule, finding.message.clone()));
+        judged.findings.push(Finding {
+            message: format!(
+                "{} -- by {}, against {}",
+                finding.message, step.name, before.name
+            ),
+            ..finding
+        });
+    }
+}
+
+/// What the change's last tree, `last`, breaks against its base, by
+/// `compared`, as one step, but what a step said already (in
+/// `found`), put into `judged`: a change that goes through a weakened tree
+/// -- a list broken, emptied or moved by one commit and put back by a
+/// later one -- leaves no more than one commit with the same result could.
+/// A base without what the rule compares is judged by its steps alone.
+fn judge_whole(
+    compared: &Compared,
+    base: &Step,
+    last: &Tree,
+    found: &BTreeSet<Said>,
+    judged: &mut Judged,
+) {
+    if !(compared.present)(&base.tree)
+        || base
+            .tree
+            .under(compared.places)
+            .eq(last.under(compared.places))
+    {
+        return;
+    }
+    let change = Change {
+        before: &base.tree,
+        parent: &base.tree,
+        tree: last,
+        grants: &base.tree,
+        earlier: &[&base.tree],
     };
     judged.findings.extend(
         (compared.grown)(&change)
             .into_iter()
+            .filter(|finding| {
+                !found.contains(&(finding.path.clone(), finding.rule, finding.message.clone()))
+            })
             .map(|finding| Finding {
                 message: format!(
-                    "{} -- by {}, against {}",
-                    finding.message, step.name, before.name
+                    "{} -- by the change as a whole, against {}",
+                    finding.message, base.name
                 ),
                 ..finding
             }),
@@ -643,6 +749,29 @@ mod tests {
             Vec::<String>::new()
         );
         assert!(reads(&base.tree, "ours/kept"));
+    }
+
+    /// State transition over a change whose start is not its base: what
+    /// lies between the base and the first step the rule compares is no
+    /// step, and the change as a whole, judged against its base, finds it;
+    /// what a step found already is said once, by the step. The oracle is
+    /// the rule's statement (archreview-r47 R47-3): the list only shrinks
+    /// against the base and each commit.
+    /// Verifies: STD-TEST-03
+    #[test]
+    fn the_change_as_a_whole_is_judged_against_its_base_besides_its_steps() {
+        let base = step("base", &["ours/kept"]);
+        assert_eq!(
+            said(&history(
+                base,
+                Some(step("start", &["ours/kept", "ours/early"])),
+                vec![step("first", &["ours/kept", "ours/early", "ours/late"])],
+            )),
+            [
+                "ours/early:0:0: added -- by the change as a whole, against base (C-0)",
+                "ours/late:0:0: added -- by first, against start (C-0)"
+            ]
+        );
     }
 
     /// Equivalence partitioning over where a grant stands: in the change's
