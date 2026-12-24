@@ -39,7 +39,7 @@ source that owes them named in the inventory.
 | SEC | Hardening of services and the kernel: systemd's sandboxing, AppArmor, exposure | `REQ-SEC-<n>` | [security.md](security.md) | `crates/atomos-modules/src/hardening.rs` |
 | DEP | Dependencies, licences and the supply chain | `REQ-DEP-<n>` | [dependencies.md](dependencies.md) | `atomos-ci` |
 | PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | -- | `atomos-init` |
-| PDF | The PDF engine | `REQ-PDF-<n>` | -- | -- |
+| PDF | The PDF engine | `REQ-PDF-<n>` | [pdf.md](pdf.md) | `atomos-pdf-syntax`, `atomos-budget` |
 | CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | -- | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
 | CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
