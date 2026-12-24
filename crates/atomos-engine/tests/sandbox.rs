@@ -346,21 +346,20 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
-    // What a sandbox says of its own is logged, from a thread of its own, so
-    // whatever listens has to listen everywhere.
-    atomos_testkit::heard::listen();
-
     let mut failed = 0;
     let mut passed = 0;
     for (name, test) in TESTS {
         let temporary = common::directory(name);
         let work = temporary.path();
+        // Each test's log its own, and shown with it where it failed.
+        let log = atomos_testkit::heard::listen();
         let outcome = std::panic::catch_unwind(|| test(work));
         if outcome.is_ok() {
             println!("ok: {name}");
             passed += 1;
         } else {
             println!("FAILED: {name}");
+            print!("{log}");
             failed += 1;
         }
     }
@@ -895,10 +894,11 @@ fn past_the_range(work: &Path) {
 fn under_no_new_privs(work: &Path) {
     use atomos_modulekit::sandbox::Sandbox as _;
 
+    let log = atomos_testkit::heard::listen();
     let sandbox = sandbox_in(work);
     let (ran, ready) = std::thread::scope(|scope| {
         scope
-            .spawn(|| {
+            .spawn(atomos_testkit::heard::inherited(|| {
                 atomos_syscall::thread::set_no_new_privs(true)
                     .expect("no_new_privs on this thread");
                 let mut tree = with_a_shell();
@@ -906,7 +906,7 @@ fn under_no_new_privs(work: &Path) {
                     sandbox.run(&mut tree, &shell("true"), &path_only()),
                     sandbox.ready(),
                 )
-            })
+            }))
             .join()
             .expect("a thread")
     });
@@ -929,7 +929,7 @@ fn under_no_new_privs(work: &Path) {
         panic!("one sandbox, one directory");
     };
     assert!(!kept.join("root").exists(), "nothing was written out");
-    let heard = atomos_testkit::heard::heard();
+    let heard = log.heard();
     assert!(
         heard
             .iter()
@@ -1946,8 +1946,8 @@ fn side_by_side(work: &Path) {
         sandbox.ran(with_a_shell(), &shell(&script), &path_only())
     };
     let (one, other) = std::thread::scope(|scope| {
-        let one = scope.spawn(|| run("one", "other"));
-        let other = scope.spawn(|| run("other", "one"));
+        let one = scope.spawn(atomos_testkit::heard::inherited(|| run("one", "other")));
+        let other = scope.spawn(atomos_testkit::heard::inherited(|| run("other", "one")));
         (one.join(), other.join())
     });
     let one = one
@@ -2040,8 +2040,8 @@ fn each_its_own(work: &Path) {
         )
     };
     let (one, other) = std::thread::scope(|scope| {
-        let one = scope.spawn(|| run("one"));
-        let other = scope.spawn(|| run("other"));
+        let one = scope.spawn(atomos_testkit::heard::inherited(|| run("one")));
+        let other = scope.spawn(atomos_testkit::heard::inherited(|| run("other")));
         (one.join(), other.join())
     });
     let one = one
@@ -2777,7 +2777,7 @@ fn killed_leaves_nothing(work: &Path) {
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn killed_build(beside: &Path) -> ExitCode {
-    atomos_testkit::heard::listen();
+    let log = atomos_testkit::heard::listen();
     let sandbox = sandbox_in(beside);
     let mut image = with_a_shell();
     if let Err(error) = sandbox.run(&mut image, &shell(OWNED_BY_THE_RANGE), &path_only()) {
@@ -2785,15 +2785,15 @@ fn killed_build(beside: &Path) -> ExitCode {
         return ExitCode::FAILURE;
     }
     std::thread::scope(|scope| {
-        scope.spawn(|| {
+        scope.spawn(atomos_testkit::heard::inherited(|| {
             let _ = sandbox.run(
                 &mut image,
                 &shell("echo started; exec busybox sleep 600"),
                 &path_only(),
             );
-        });
+        }));
         let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        if atomos_testkit::heard::awaited(|line| line.trim() == "started", until) {
+        if log.awaited(|line| line.trim() == "started", until) {
             let own = atomos_syscall_process::process::Pid::from_child(std::process::id())
                 .expect("this process's ID");
             let _ = atomos_syscall_process::process::kill_process(
@@ -2916,6 +2916,7 @@ fn a_first_process_left_runs_nothing(work: &Path) {
 /// takes it away, the tree of the range's ids in it, through a warden of
 /// its own.
 fn its_warden_killed(work: &Path) {
+    let log = atomos_testkit::heard::listen();
     let beside = work.join("sandboxes");
     let sandbox = sandbox_in(&beside);
     let mut image = with_a_shell();
@@ -2950,7 +2951,7 @@ fn its_warden_killed(work: &Path) {
         kept.join("root/base/run/systemd/netif").exists(),
         "left behind"
     );
-    let heard = atomos_testkit::heard::heard();
+    let heard = log.heard();
     assert!(
         heard.iter().any(|(_, line)| line.starts_with(
             "the sandbox's directory was not taken away, and the next build clears it: "

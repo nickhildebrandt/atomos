@@ -32,6 +32,7 @@ const PACKAGES: &[&str] = &["tcpdump"];
 
 #[expect(
     clippy::print_stderr,
+    clippy::print_stdout,
     reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
@@ -46,10 +47,13 @@ fn main() -> ExitCode {
             }
         };
     }
-    // What the sandbox says of its own is logged, from a thread of its own,
-    // so whatever listens has to listen everywhere.
-    atomos_testkit::heard::listen();
-    run()
+    // The run's log, shown with it where it failed.
+    let log = atomos_testkit::heard::listen();
+    let outcome = run();
+    if outcome != ExitCode::SUCCESS {
+        print!("{log}");
+    }
+    outcome
 }
 
 /// What one installed package leaves behind, claim by claim.
@@ -785,6 +789,7 @@ fn who_the_answers_say(
         ),
         orphan.0,
     );
+    let log = atomos_testkit::heard::listen();
     if let Err(error) = sandbox.run(&mut image, &commands, &environment) {
         return vec![
             orphaned,
@@ -823,15 +828,18 @@ fn who_the_answers_say(
         let found = said(file);
         (format!("{claim}: {found}"), found == *expected)
     }));
-    claims.push(acls_said(&image));
+    claims.push(acls_said(&image, &log));
     claims
 }
 
 /// Each access control list a program set is said, with its path and kind,
 /// and none is in the image (Q-305): squashfs, the image's filesystem, has no
 /// place for one.
-fn acls_said(image: &atomos_modulekit::rootfs::Rootfs) -> (String, bool) {
-    let heard = atomos_testkit::heard::heard();
+fn acls_said(
+    image: &atomos_modulekit::rootfs::Rootfs,
+    log: &atomos_testkit::heard::Heard,
+) -> (String, bool) {
+    let heard = log.heard();
     let said: Vec<&String> = heard
         .iter()
         .filter(|(level, line)| {
