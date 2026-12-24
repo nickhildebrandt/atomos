@@ -38,13 +38,15 @@ source that owes them named in the inventory.
 | CI | The CI: its driver, stages, jobs and verdicts, the repository's rules, coverage, fuzzing, the gates | `REQ-CI-<n>` | [ci.md](ci.md) | `atomos-ci`, `atomos-conformance`, `atomos-xtask`; `ci/` |
 | SEC | Hardening of services and the kernel: systemd's sandboxing, AppArmor, exposure | `REQ-SEC-<n>` | [security.md](security.md) | `crates/atomos-modules/src/hardening.rs` |
 | DEP | Dependencies, licences and the supply chain | `REQ-DEP-<n>` | [dependencies.md](dependencies.md) | `atomos-ci` |
-| PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | -- | `atomos-init` |
+| PERIPHERAL | Devices admitted to their drivers | `REQ-PERIPHERAL-<n>` | [peripherals.md](peripherals.md) | `atomos-init`, `atomos-hotplug` |
 | PDF | The PDF engine | `REQ-PDF-<n>` | [pdf.md](pdf.md) | `atomos-pdf-syntax`, `atomos-budget` |
 | CRYPTO | Cryptography: the policy, the primitives, TLS, randomness | `REQ-CRYPTO-<n>` | -- | `atomos-cryptography`, `atomos-https`, `atomos-secret` |
 | SECRETS | A person's Secret Service | `REQ-SECRETS-<n>` | [secrets.md](secrets.md) | `atomos-secret-service` |
 | CONFIG | The configuration language, its schema and validation | `REQ-CONFIG-<n>` | -- | `atomos-config`, `atomos-yaml`, `atomos-jinja`, `atomos-template`, `atomos-settings` |
 | CLI | The command line, and how every tool speaks | `REQ-CLI-<n>` | -- | `atomos-cli`, `atomos-output`, `atomos-tui`, `atomos-error`, `atomos-version` |
-| BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | -- | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
+| BUILD | The build: engine, cache, sandbox, reproducibility | `REQ-BUILD-<n>` | [build.md](build.md) | `atomos-engine`, `atomos-cache`, `atomos-epoch`, `atomos-graph`, `atomos-revision`, `atomos-removal`, `atomos-composition` |
+| RESOURCE | The resource vocabulary: what a module declares, the objects each declaration claims, and the canonical text a machine's declarations are kept in | `REQ-RESOURCE-<n>` | [resources.md](resources.md) | `atomos-composition` |
+| MIGRATIONS | Migrations: what a module declares of the state it keeps, the step rules of its components, the rules over every declaration of a build, and the update of a foreign image | `REQ-MIGRATIONS-<n>` | [migrations.md](migrations.md) | `crates/atomos-modulekit/src/migration/`, `crates/atomos-modules/src/generations.rs` |
 | IMAGE | Image formats and the disk's layout | `REQ-IMAGE-<n>` | -- | `atomos-image`, `atomos-hardware` |
 | INSTALL | The installer | `REQ-INSTALL-<n>` | -- | `atomos-cli` |
 | NET | Networking | `REQ-NET-<n>` | -- | `atomos-network-manager`, `atomos-network-plan`, `atomos-network-pppoe`, `atomos-dhcp`, `atomos-dns`, `atomos-mdns`, `atomos-pppoe`, `atomos-dyndns` |
@@ -55,7 +57,7 @@ source that owes them named in the inventory.
 | STORAGE | ZFS, datasets, quotas, S3 | `REQ-STORAGE-<n>` | -- | `atomos-modules` |
 | IDENTITY | Identity management, the internal CA, device identity, administrators | `REQ-IDENTITY-<n>` | -- | `atomos-vault` |
 | OBSERVE | The journal, diagnostics, monitoring, the node agent | `REQ-OBSERVE-<n>` | -- | `atomos-journal`, `atomos-node` |
-| BACKUP | Backup | `REQ-BACKUP-<n>` | -- | `atomos-modules` |
+| BACKUP | Backup | `REQ-BACKUP-<n>` | [backup.md](backup.md) | `atomos-modules` |
 | VM | Virtual machines | `REQ-VM-<n>` | -- | `atomos-modules` |
 | FLEET | The management plane, the fleet, publishing | `REQ-FLEET-<n>` | -- | `atomos-cli`, `atomos-update`, `atomos-brake` |
 | RELEASE | atomos's own releases and versions | `REQ-RELEASE-<n>` | -- | `atomos-version`, `atomos-manual-build` |
