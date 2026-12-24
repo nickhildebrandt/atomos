@@ -3,7 +3,9 @@
 //! A reference implementation asked: a Python program beside its fixtures
 //! that calls the libraries upstream calls through ctypes, reads one JSON
 //! request a line on its standard input and writes one JSON answer a line
-//! on its standard output.
+//! on its standard output. Python and the libraries it calls -- GLib and
+//! Pango -- are an image's, Debian's pinned and laid over the machine's
+//! (decision 0077).
 
 use std::io::Write as _;
 use std::process::Stdio;
@@ -13,12 +15,12 @@ use std::process::Stdio;
 /// oracle answers each as it reads it: so neither side waits on a full
 /// pipe.
 pub(crate) fn ask(program: &str, requests: &[serde_json::Value]) -> Vec<serde_json::Value> {
-    let mut child = atomos_testkit::run::command("python3")
+    let mut child = atomos_testkit::run::pinned("python3")
         .args(["-I", program])
         .stdin(Stdio::piped())
         .stdout(Stdio::piped())
         .spawn()
-        .unwrap_or_else(|error| panic!("python3 starts: {}", atomos_error::said(&error)));
+        .unwrap_or_else(|error| panic!("unshare starts: {}", atomos_error::said(&error)));
     let mut input = child
         .stdin
         .take()

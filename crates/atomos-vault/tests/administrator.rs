@@ -5,7 +5,11 @@
 //!
 //! The fixed tests read commits Git signed, kept in
 //! `tests/fixtures/commits/` with the script that made them; the oracles
-//! ask `git` and `ssh-keygen` themselves, each run.
+//! ask `git` and `ssh-keygen` themselves, each run: `ssh-keygen` the one an
+//! image installs, Debian's, pinned and laid over the machine's own in a
+//! namespace of the test's own, and `git`, which no image installs, the
+//! machine's, run in that namespace so that the `ssh-keygen` it signs with
+//! is the pinned one (decision 0077).
 
 use std::path::{Path, PathBuf};
 
@@ -102,10 +106,24 @@ fn private(path: &Path, contents: &str) {
     std::io::Write::write_all(&mut file, contents.as_bytes()).expect("written");
 }
 
+/// `program` as the oracles start it: `ssh-keygen` and `sh` the pinned
+/// environment's, and `git` the machine's, started there by the
+/// environment's `env`, so that the programs each starts in turn are the
+/// environment's.
+fn started(program: &str) -> std::process::Command {
+    if program == "git" {
+        let mut command = atomos_testkit::run::pinned("env");
+        command.arg(program);
+        command
+    } else {
+        atomos_testkit::run::pinned(program)
+    }
+}
+
 /// What `program` says, and whether it was content.
 fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (bool, String) {
     use std::io::Write as _;
-    let mut child = atomos_testkit::run::command(program)
+    let mut child = started(program)
         .args(arguments)
         .current_dir(at)
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -114,12 +132,7 @@ fn run(program: &str, arguments: &[&str], at: &Path, input: Option<&[u8]>) -> (b
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped())
         .spawn()
-        .unwrap_or_else(|error| {
-            panic!(
-                "{program} is installed; the mechanism stage checks: {}",
-                atomos_error::said(&error)
-            )
-        });
+        .unwrap_or_else(|error| panic!("unshare runs: {}", atomos_error::said(&error)));
     if let Some(mut stdin) = child.stdin.take() {
         stdin.write_all(input.unwrap_or_default()).expect("written");
     }
@@ -161,7 +174,7 @@ fn repository(at: &Path, key: &Path, passphrase: Option<&str>) -> PathBuf {
 
 /// A commit Git signs in `repository`, as `git cat-file` gives it.
 fn committed(repository: &Path, askpass: Option<&Path>) -> Vec<u8> {
-    let mut command = atomos_testkit::run::command("git");
+    let mut command = started("git");
     command
         .args(["commit", "-q", "--allow-empty", "-S", "-m", "signed"])
         .current_dir(repository)
@@ -172,7 +185,7 @@ fn committed(repository: &Path, askpass: Option<&Path>) -> Vec<u8> {
             .env("SSH_ASKPASS", askpass)
             .env("SSH_ASKPASS_REQUIRE", "force");
     }
-    let out = command.output().expect("git is installed");
+    let out = command.output().expect("unshare runs");
     assert!(
         out.status.success(),
         "{}",
@@ -184,7 +197,7 @@ fn committed(repository: &Path, askpass: Option<&Path>) -> Vec<u8> {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs git and the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_commit_git_signs_with_ssh_keygen_s_key_is_verified_here() {
     let at = scratch("git");
     let (ok, said) = run(
@@ -216,7 +229,7 @@ fn a_commit_git_signs_with_ssh_keygen_s_key_is_verified_here() {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn git_signs_with_the_key_atomos_wrote_and_it_is_verified_here() {
     let at = scratch("pkcs8");
     let key = PrivateKey::generate().expect("a key");
@@ -246,7 +259,7 @@ fn git_signs_with_the_key_atomos_wrote_and_it_is_verified_here() {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn ssh_keygen_opens_the_key_atomos_wrote_and_says_its_public_half() {
     let at = scratch("ssh-keygen");
     let key = PrivateKey::generate().expect("a key");
@@ -284,7 +297,7 @@ fn ssh_keygen_opens_the_key_atomos_wrote_and_says_its_public_half() {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned ssh-keygen, and the mechanism stage runs it"]
 fn a_signature_atomos_makes_ssh_keygen_verifies_and_the_other_way() {
     let at = scratch("sshsig");
     let key = PrivateKey::generate().expect("a key");
