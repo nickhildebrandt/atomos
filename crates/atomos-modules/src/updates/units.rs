@@ -1810,7 +1810,6 @@ mod tests {
             values(&pushed, "BindReadOnlyPaths"),
             [
                 "-/run/atomos-update-floor",
-                "-/run/atomos-update-clock",
                 "-/run/atomos-update-hardware",
                 "-/run/atomos-brake",
                 "/dev",
