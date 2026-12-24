@@ -104,6 +104,7 @@ pub(super) fn cards_in(at: &Path, bound: &BTreeSet<u8>, unbound: &[u8]) -> Vec<m
             network: match kind % 3 {
                 0 => Network::User {
                     forwards: Vec::new(),
+                    address: None,
                 },
                 1 => Network::Stream {
                     socket: at.join(format!("wire{index}.sock")),

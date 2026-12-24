@@ -6,7 +6,7 @@
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_qemu::machine::{Forward, Network};
+use atomos_qemu::machine::{Forward, Network, StaticAddress};
 use atomos_testkit::listening::{self, Transport};
 use atomos_testkit::qemu::{Machine, plain};
 use atomos_testkit::timeout::Timeout;
@@ -72,6 +72,16 @@ pub(crate) const KEPT_CLAIMS: &[&str] = &[
 /// (`atomos_testkit::listening`): a port found free can be another's by the
 /// time QEMU binds it, and QEMU then ends and is started again on another.
 pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine, u16) {
+    with_ssh_forwarded_to(None, boot)
+}
+
+/// [`with_ssh_forwarded`], to the machine at `address` on the network, where
+/// it stands there at an address of its own -- a network it provides
+/// ([`StaticAddress`]).
+pub(crate) fn with_ssh_forwarded_to(
+    address: Option<StaticAddress>,
+    boot: impl Fn(Network) -> Machine,
+) -> (Machine, u16) {
     listening::started(
         Transport::Tcp,
         |port| {
@@ -80,6 +90,7 @@ pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine,
                     host: port,
                     guest: 22,
                 }],
+                address,
             }))
         },
         Machine::pid,
