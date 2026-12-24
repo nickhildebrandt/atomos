@@ -353,7 +353,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
         &its_raw_disk(&at),
         its_hardware(&at, Network::User { forwards: vec![] }),
         &at,
-        &[],
+        (&[], &[]),
     );
 }
 

@@ -706,6 +706,18 @@ pub(crate) fn not_asked(said: &str) -> std::collections::BTreeMap<String, String
 /// held while broken, none was left unmended, and none was without a
 /// breaker -- a claim its module says is unbreakable says why.
 pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
+    broke_as_it_should_on(said, not_built, &[]);
+}
+
+/// [`broke_as_it_should`], on hardware where the claims `unbreakable` hold
+/// whatever their breaker takes, each with why: each of them held while
+/// broken, as it must there -- so that the list holds no claim that broke --
+/// and every other claim broke.
+pub(crate) fn broke_as_it_should_on(
+    said: &str,
+    not_built: &[(&str, &str)],
+    unbreakable: &[(&str, &str)],
+) {
     // What it said until its daemon's first summary: the boot, and every
     // claim asked once before anything was broken.
     let holding = said
@@ -730,10 +742,25 @@ pub(crate) fn broke_as_it_should(said: &str, not_built: &[(&str, &str)]) {
     );
     // For whoever runs it by hand, with --nocapture: what was broken how.
     println!("{}", lines.join("\n"));
+    let held_here = |line: &str| {
+        unbreakable
+            .iter()
+            .any(|(claim, _)| line.starts_with(&format!("TESTD broken held {claim} ")))
+    };
+    for (claim, why) in unbreakable {
+        assert!(
+            lines
+                .iter()
+                .any(|line| line.starts_with(&format!("TESTD broken held {claim} "))),
+            "{claim} is not unbreakable here, where {why}:\n{}",
+            lines.join("\n")
+        );
+    }
     let wrong: Vec<&&str> = lines
         .iter()
         .filter(|line| {
-            line.starts_with("TESTD broken held ") || line.starts_with("TESTD broken unmended ")
+            (line.starts_with("TESTD broken held ") && !held_here(line))
+                || line.starts_with("TESTD broken unmended ")
         })
         .collect();
     let unbroken: Vec<&&str> = lines

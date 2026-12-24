@@ -368,9 +368,11 @@ fn hypervisor_read_by_the_time_service(config: &Config) -> Option<Expectation> {
         id: "time:hypervisor_clock".to_owned(),
         level: Level::Three,
         origin,
-        // On KVM alone: elsewhere there is no clock of it to read.
+        // On KVM alone: elsewhere there is no clock of it to read, which is
+        // what it says there -- not that one is read.
         check: sh(format!(
-            "[ \"$(systemd-detect-virt --vm)\" != kvm ] && exit 0; {}printf '%s\\n' \
+            "[ \"$(systemd-detect-virt --vm)\" != kvm ] && {{ echo 'no hypervisor clock here: \
+             the machine runs on no KVM'; exit 0; }}; {}printf '%s\\n' \
              \"$said\" | grep -qE '^source hypervisor kvm (agreeing|outvoted|unsynchronised) ' \
              || {{ printf 'reads no clock of the hypervisor:\\n%s\\n' \"$said\"; exit 1; }}",
             status()

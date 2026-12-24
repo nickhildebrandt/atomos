@@ -567,8 +567,15 @@ fn the_time_service_of_a_virtual_machine_reads_its_hypervisor_s_clock_on_kvm() {
     let (passed, said) = with_the_time_service(argv, Some(&unread), &[], "", "kvm");
     assert!(!passed);
     assert_eq!(said, format!("reads no clock of the hypervisor:\n{unread}"));
-    // On another hypervisor there is no clock of it to read.
-    assert!(with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "vmware").0);
+    // On another hypervisor there is no clock of it to read, and it says
+    // so, not that one is read.
+    assert_eq!(
+        with_the_time_service(argv, Some(SYNCHRONISED), &[], "", "vmware"),
+        (
+            true,
+            "no hypervisor clock here: the machine runs on no KVM\n".to_owned()
+        )
+    );
     let Breaker::Commands { breaks, .. } = &claim.breaker else {
         panic!("commands");
     };

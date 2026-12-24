@@ -16,7 +16,7 @@ use atomos_qemu::machine::{self, Disk};
 use atomos_testkit::qemu::{Machine, booted_from, described, failing, plain};
 use atomos_testkit::timeout::Timeout;
 
-use super::atomos_test::broke_as_it_should;
+use super::atomos_test::broke_as_it_should_on;
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, tail};
 use super::building::{
     Starting, around, built, created_on_its_member, enrolled_firmware, installer_written,
@@ -224,6 +224,9 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 27] = [
     "kiosk:hardened",
 ];
 
+/// Claims of a machine, each with why.
+type Claims<'a> = &'a [(&'a str, &'a str)];
+
 /// A machine built as a disk, booted once more from a disk around the image
 /// made from it to break what it claims (Q-230), on the hardware it was
 /// booted on -- `like`, with the disks beside its own, its cards, its
@@ -231,12 +234,13 @@ pub(crate) const ANSWERED_ON_ITS_DISK: [&str; 27] = [
 /// machine where it was that, whose hypervisor's clock is there again -- so
 /// that what it claims of them is there again: each claim that held broken,
 /// asked, mended and asked again, as it should -- but those `untrue` on
-/// that hardware, each with why, which it tells the machine as well.
+/// that hardware, each with why, which it tells the machine as well, and
+/// those `unbreakable` there, which hold whatever their breaker takes.
 pub(crate) fn broken_again(
     file: &Path,
     like: machine::Machine,
     at: &Path,
-    untrue: &[(&str, &str)],
+    (untrue, unbreakable): (Claims<'_>, Claims<'_>),
 ) {
     let breaking = at.join("breaking.qcow2");
     around(
@@ -280,9 +284,10 @@ pub(crate) fn broken_again(
         },
     );
     // As its holding boot is held: every claim, every unit.
-    broke_as_it_should(
+    broke_as_it_should_on(
         &plain(&machine.until(&["TESTD broken summary"], Timeout::Scenario.duration())),
         untrue,
+        unbreakable,
     );
 }
 

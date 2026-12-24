@@ -30,6 +30,14 @@ const UNSET_ON_A_BENCH: [(&str, &str); 1] = [(
     "a bench has no hypervisor's clock, and the image no server to ask",
 )];
 
+/// What a virtual machine's image claims on a bench that no breaker can
+/// take away there: that it reads its hypervisor's clock where that is KVM,
+/// which holds wherever it is not.
+const UNBREAKABLE_ON_A_BENCH: [(&str, &str); 1] = [(
+    "time:hypervisor_clock",
+    "a bench has no hypervisor's clock for its breaker to take away",
+)];
+
 #[test]
 fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
     // The vm target end to end (Q-070, Q-071, decision 0141): the
@@ -152,7 +160,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
             ..described(&at)
         },
         &at,
-        &UNSET_ON_A_BENCH,
+        (&UNSET_ON_A_BENCH, &UNBREAKABLE_ON_A_BENCH),
     );
 }
 
