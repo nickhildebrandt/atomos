@@ -9,9 +9,10 @@
 //! [`Command::Count`]): the seconds still to go are shown over the
 //! viewfinder, the shutter pressed again cancels it, and once it elapsed
 //! the command the mode gives is given. A picture is taken in the format
-//! the person chose, a video in the video format the machine can write
-//! among the person's choice, with the chosen microphone's sound where the
-//! person records sound.
+//! the person chose, a video by the first encoder of the model's table the
+//! machine has and plays ([`profile::encoder`]), said in the journal as it
+//! starts, with the chosen microphone's sound where the person records
+//! sound.
 
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
@@ -22,14 +23,14 @@ use adw::subclass::prelude::*;
 use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
 use atomos_camera_model::countdown::{self, Countdown};
 use atomos_camera_model::naming::{self, Kind, Moment};
-use atomos_camera_model::profile::{self, PictureFormat, VideoFormat};
+use atomos_camera_model::profile::{self, PictureFormat};
 use atomos_desktop_kit::journal;
 use atomos_journal::Priority;
 
 use super::Window;
 use crate::gallery::{self, Capture};
 use crate::messages::{self, filled, translated};
-use crate::pipeline::{Happened, Pipeline};
+use crate::pipeline::{self, Happened, Pipeline};
 use crate::places;
 use crate::settings::{self, keys};
 use crate::sound::Sound;
@@ -308,40 +309,27 @@ impl Window {
         }
     }
 
-    /// Starts a video.
+    /// Starts a video by the first encoder of the model's table the
+    /// machine has and plays, the others kept to be tried in turn
+    /// ([`profile::encoders`]).
     fn record(&self, pipeline: &Rc<Pipeline>) {
+        // The graphics processor's rows need its post-processor to turn a
+        // turned camera's frames; where it cannot, they are passed over.
+        let turns = pipeline::turns_on_card(pipeline.orientation());
+        let present = |element: &str| {
+            gstreamer::ElementFactory::find(element).is_some()
+                && (turns || element != profile::POST_PROCESSOR)
+        };
+        self.record_with(pipeline, profile::encoders(present, pipeline::plays));
+    }
+
+    /// Starts a video with `pipeline` by the first of `encoders`, the rest
+    /// tried in turn where one fails before anything reached its file
+    /// ([`Happened::Unstarted`]); where `encoders` is empty, the machine has
+    /// no encoder, and the person is told.
+    pub fn record_with(&self, pipeline: &Rc<Pipeline>, encoders: Vec<profile::Chosen>) {
         let imp = self.imp();
-        let processors = std::thread::available_parallelism().map_or(1, |processors| {
-            u32::try_from(processors.get()).unwrap_or(u32::MAX)
-        });
-        let format = VideoFormat::of(&self.settings().string(keys::VIDEO_FORMAT))
-            .usable(|encoder| gstreamer::ElementFactory::find(encoder).is_some());
-        let video = profile::video(format, pipeline.choice(), processors);
-        let devices = self.devices();
-        let sound = self.settings().boolean(keys::RECORD_SOUND);
-        // The chosen microphone where it is connected, else the default,
-        // said in a toast: a video is never lost to a microphone unplugged
-        // since it was chosen.
-        let (chosen, description) = settings::microphone(&self.settings());
-        let captured = imp.microphones.capture(&chosen);
-        if sound && captured.missing {
-            self.toast(&filled(messages::MICROPHONE_MISSING, &[&description]));
-        }
-        let device = captured.device.as_deref();
-        let started = self.captured(
-            Kind::Video,
-            format.extension(),
-            messages::VIDEO_FAILED,
-            |path| {
-                let microphone = if sound {
-                    Some((devices.microphone)(device)?)
-                } else {
-                    None
-                };
-                pipeline.record(path, microphone, &video)
-            },
-        );
-        if started {
+        if self.started_by(pipeline, encoders) {
             self.happen(Event::Command(Command::StartRecording));
             let tick = glib::timeout_add_seconds_local(
                 1,
@@ -359,6 +347,78 @@ impl Window {
             imp.ticking.replace(Some(tick));
             self.tick();
         }
+    }
+
+    /// Starts the video's branch by the first of `encoders`, all of them
+    /// kept for a failure before its first frame: whether it started.
+    /// Where it did not, the person is told.
+    fn started_by(&self, pipeline: &Rc<Pipeline>, encoders: Vec<profile::Chosen>) -> bool {
+        let imp = self.imp();
+        let Some(&chosen) = encoders.first() else {
+            let error = pipeline::Error::NoEncoder;
+            self.capture_failed(messages::VIDEO_FAILED, &atomos_error::said(&error));
+            return false;
+        };
+        imp.untried.replace(encoders);
+        let processors = std::thread::available_parallelism().map_or(1, |processors| {
+            u32::try_from(processors.get()).unwrap_or(u32::MAX)
+        });
+        let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
+        let sound_codec = chosen.encoder.container.sound(present);
+        let sound = self.settings().boolean(keys::RECORD_SOUND);
+        journal::say(
+            if chosen.plays {
+                Priority::Info
+            } else {
+                Priority::Warning
+            },
+            &chosen.said(sound.then_some(sound_codec)),
+        );
+        let video = profile::video(chosen.encoder, sound_codec, pipeline.choice(), processors);
+        let devices = self.devices();
+        // The chosen microphone where it is connected, else the default,
+        // said in a toast: a video is never lost to a microphone unplugged
+        // since it was chosen.
+        let (chosen, description) = settings::microphone(&self.settings());
+        let captured = imp.microphones.capture(&chosen);
+        if sound && captured.missing {
+            self.toast(&filled(messages::MICROPHONE_MISSING, &[&description]));
+        }
+        let device = captured.device.as_deref();
+        self.captured(
+            Kind::Video,
+            video.container().extension(),
+            messages::VIDEO_FAILED,
+            |path| {
+                let microphone = if sound {
+                    Some((devices.microphone)(device)?)
+                } else {
+                    None
+                };
+                pipeline.record(path, microphone, &video)
+            },
+        )
+    }
+
+    /// A video its encoder failed before anything reached its file:
+    /// recorded again by the next encoder where one is left and the window
+    /// is not closing, said in the journal with why the one before failed;
+    /// else failed, said to the person.
+    fn unstarted(&self, error: &glib::Error) {
+        let imp = self.imp();
+        let mut untried = imp.untried.take();
+        let said = atomos_error::said(error);
+        let failed = (!untried.is_empty()).then(|| untried.remove(0));
+        let pipeline = self.pipeline().filter(|_| !imp.closing.get());
+        if let (Some(failed), Some(next), Some(pipeline)) = (failed, untried.first(), pipeline) {
+            journal::say(Priority::Warning, &failed.failed(&said, next));
+            if !self.started_by(&pipeline, untried) {
+                self.happen(Event::Written);
+            }
+            return;
+        }
+        self.capture_failed(messages::VIDEO_FAILED, &said);
+        self.happen(Event::Written);
     }
 
     /// The recording's time, as upstream writes it: minutes and seconds
@@ -411,6 +471,10 @@ impl Window {
                 places::discarded(&path);
                 self.capture_failed(messages::PICTURE_FAILED, &atomos_error::said(&error));
                 self.happen(Event::Written);
+            }
+            Happened::Unstarted(path, error) => {
+                places::released(&path);
+                self.unstarted(&error);
             }
             Happened::Unrecorded(path, error) => {
                 places::released(&path);

@@ -13,7 +13,9 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::capture::State;
 use atomos_camera_model::code::Content;
+use atomos_camera_model::mode::Wanted;
 use atomos_camera_model::path::Unit;
+use atomos_camera_model::profile::Chosen;
 use atomos_desktop_kit::inhibit::Inhibitor;
 use atomos_microphones::Microphones;
 
@@ -140,6 +142,13 @@ pub struct Window {
     /// The cameras the graphics processor's decoder failed, decoded by the
     /// processor since.
     pub(super) decoded_by_processor: RefCell<BTreeSet<String>>,
+    /// The mode the person chose for each camera while the window is open,
+    /// by its `PipeWire` node name; a camera not named is read in the
+    /// automatic mode.
+    pub(super) wanted: RefCell<BTreeMap<String, Wanted>>,
+    /// The encoders still to be tried for the video being recorded, where
+    /// the one recording it fails before its first frame.
+    pub(super) untried: RefCell<Vec<Chosen>>,
     /// The shutter's keys held down, each with whether the shutter took
     /// its first press.
     pub(super) held_keys: RefCell<BTreeMap<&'static str, bool>>,

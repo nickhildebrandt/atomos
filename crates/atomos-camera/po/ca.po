@@ -51,9 +51,6 @@ msgstr "En_registra so"
 msgid "_Microphone"
 msgstr ""
 
-msgid "_Video Format"
-msgstr ""
-
 msgid "Camera"
 msgstr "Càmera"
 
@@ -435,18 +432,6 @@ msgstr "Format de la imatge"
 
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Si s'han de desar les imatges com a PNG o com a JPEG"
-
-msgid "Video format"
-msgstr "Format de vídeo"
-
-msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
-msgstr ""
-
-msgid "Camera modes"
-msgstr ""
-
-msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
-msgstr ""
 
 msgid "Window width"
 msgstr ""

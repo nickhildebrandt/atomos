@@ -16,7 +16,9 @@ use atomos_camera::window;
 use atomos_camera_model::capture::{Mode, State};
 use atomos_camera_model::mode::{Choice, Encoding, Rate};
 use atomos_camera_model::orientation::{Orientation, Rotation};
-use atomos_camera_model::profile::{self, PictureFormat, VideoFormat};
+use atomos_camera_model::profile::{
+    self, Codec, Container, Encoder, Library, PictureFormat, Sound,
+};
 use atomos_desktop_testkit::harness::Test;
 use atomos_testkit::timeout::Timeout;
 use gstreamer_pbutils::prelude::*;
@@ -30,12 +32,36 @@ use super::{
 /// A picture as upstream encodes it.
 const JPEG: profile::Picture = PictureFormat::Jpeg.profile();
 
+/// VP9 by libvpx in `WebM`, the table's processor's encoder that every
+/// test machine has.
+pub(crate) const LIBVPX: Encoder = Encoder {
+    element: "vp9enc",
+    codec: Codec::Vp9,
+    library: Library::Libvpx,
+    container: Container::WebM,
+};
+
 /// The tests of this module.
 pub(crate) fn capture_tests() -> Vec<Test> {
     vec![
         Test::new("a_picture_is_a_new_jpeg_in_the_pictures_folder", picture),
         Test::new("a_back_camera_s_picture_is_turned_and_unmirrored", turned),
-        Test::new("a_video_is_vp9_and_opus_in_webm_titled_by_its_name", video),
+        Test::new(
+            "a_video_is_the_machine_s_best_format_with_sound_titled_by_its_name",
+            video,
+        ),
+        Test::new(
+            "every_encoder_of_the_table_the_machine_has_records_a_video_a_player_reads",
+            every_encoder,
+        ),
+        Test::new(
+            "a_video_in_mp4_with_aac_records_whole_as_h264_s_container_and_sound",
+            mp4_with_aac,
+        ),
+        Test::new(
+            "an_mp4_video_cut_off_while_it_records_plays_up_to_its_last_fragment",
+            mp4_cut_off,
+        ),
         Test::new(
             "a_window_closed_while_recording_finishes_the_video",
             closed_recording,
@@ -68,6 +94,10 @@ pub(crate) fn capture_tests() -> Vec<Test> {
         Test::new(
             "a_recording_branch_that_fails_is_said_and_the_camera_shows_on",
             failing_branch,
+        ),
+        Test::new(
+            "a_recording_branch_that_fails_after_its_first_frame_keeps_what_it_wrote",
+            failing_late_branch,
         ),
         Test::new(
             "a_recording_branch_that_cannot_be_built_records_nothing",
@@ -322,8 +352,9 @@ pub(crate) fn started(window: &window::Window) {
     settled();
 }
 
-/// A video: VP9 and Opus in `WebM`, about as long as it ran, titled by its
-/// file's name.
+/// A video: in the format the machine's table chooses -- VP9 and Opus in
+/// `WebM` on a machine without a graphics processor's encoder -- about as
+/// long as it ran, titled by its file's name.
 fn video() {
     let root = scratch("video-");
     let window = opened(places(root.path()), &[FRONT]);
@@ -338,7 +369,36 @@ fn video() {
     act(&window, "win.shutter", None);
     until("the video is finished", || window.state() == State::Viewing);
     // The tee let the branch go and feeds the viewfinder on.
-    let viewfinder: gtk::Picture = part(&window, "viewfinder");
+    draws_on(&window);
+    // The recording's end did not end the camera's stream.
+    assert_eq!(window.state(), State::Viewing);
+    let written = files(&root.path().join("Videos"));
+    assert_eq!(written.len(), 1, "{written:?}");
+    let name = written[0]
+        .file_stem()
+        .and_then(|stem| stem.to_str())
+        .unwrap_or_default()
+        .to_owned();
+    assert!(name.starts_with("Recording from "), "{name}");
+    let (container, codecs, title, length) = discovered(&written[0]);
+    let (format, streams, chosen) = super::features::expected();
+    assert_eq!((container, codecs), (format, streams));
+    assert_eq!(
+        written[0]
+            .extension()
+            .and_then(|extension| extension.to_str()),
+        Some(chosen.encoder.container.extension())
+    );
+    assert_eq!(title.as_deref(), Some(name.as_str()));
+    assert!(length >= 1000, "{length} ms");
+    closed(&window);
+}
+
+/// The viewfinder of `window` draws the camera's frames for a second
+/// after a recording: the tee let the recording's branch go and feeds it
+/// on.
+pub(crate) fn draws_on(window: &window::Window) {
+    let viewfinder: gtk::Picture = part(window, "viewfinder");
     let paintable = viewfinder
         .paintable()
         .unwrap_or_else(|| panic!("the viewfinder shows no camera"));
@@ -351,21 +411,242 @@ fn video() {
         drawn.get() > 0
     });
     paintable.disconnect(handler);
-    // The recording's end did not end the camera's stream.
-    assert_eq!(window.state(), State::Viewing);
-    let written = files(&root.path().join("Videos"));
-    assert_eq!(written.len(), 1, "{written:?}");
-    let name = written[0]
-        .file_stem()
-        .and_then(|stem| stem.to_str())
-        .unwrap_or_default()
-        .to_owned();
-    assert!(name.starts_with("Recording from "), "{name}");
-    let (container, codecs, title, length) = discovered(&written[0]);
-    assert_eq!(container, "video/webm");
-    assert_eq!(codecs, ["audio/x-opus", "video/x-vp9"]);
-    assert_eq!(title.as_deref(), Some(name.as_str()));
-    assert!(length >= 1000, "{length} ms");
+}
+
+/// Records about two seconds of `video` with the test microphone's sound
+/// to `path` through `window`'s pipeline: what a player reads of it, its
+/// container and codecs.
+fn recorded_as(
+    window: &window::Window,
+    path: &Path,
+    video: &profile::Video,
+) -> (String, Vec<String>) {
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    let microphone = (TESTED.microphone)(None).unwrap_or_else(|error| panic!("{}", said(&error)));
+    pipeline
+        .record(path, Some(microphone), video)
+        .unwrap_or_else(|error| panic!("{}: {}", video.encoder.element, said(&error)));
+    recorded_for(window, 2);
+    pipeline.stop_recording();
+    until("the video is finished", || !pipeline.is_recording());
+    let (container, codecs, _, length) = discovered(path);
+    // About as long as it ran: its time begins at its first frame, not at
+    // the camera's start.
+    assert!(
+        (1000..4000).contains(&length),
+        "{}: {length} ms",
+        video.encoder.element
+    );
+    (container, codecs)
+}
+
+/// The caps a player reads a file of `container` as.
+fn container_caps(container: Container) -> &'static str {
+    match container {
+        Container::Mp4 => "video/quicktime",
+        Container::WebM => "video/webm",
+    }
+}
+
+/// The caps a player reads a sound of `sound` as.
+fn sound_caps(sound: Sound) -> &'static str {
+    match sound {
+        Sound::Aac => "audio/mpeg",
+        Sound::Opus => "audio/x-opus",
+    }
+}
+
+/// Every encoder of the model's table whose elements the machine has
+/// records a whole video in its container and codec, with its container's
+/// sound, at the settings the model gives it: libvpx's VP9 and SVT-AV1's
+/// AV1 on the build machines, the graphics processor's too where a VA-API
+/// driver is installed.
+fn every_encoder() {
+    let root = scratch("encoders-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
+    let mut recorded = Vec::new();
+    for encoder in profile::ENCODERS {
+        if !encoder.needs().into_iter().all(present) {
+            continue;
+        }
+        let pipeline = window
+            .pipeline()
+            .unwrap_or_else(|| panic!("the camera shows"));
+        let sound = encoder.container.sound(present);
+        let video = profile::video(encoder, sound, pipeline.choice(), 2);
+        let path = root.path().join(format!(
+            "{}.{}",
+            encoder.element,
+            encoder.container.extension()
+        ));
+        let mut codecs = vec![
+            sound_caps(sound).to_owned(),
+            encoder.codec.caps().to_owned(),
+        ];
+        codecs.sort();
+        assert_eq!(
+            recorded_as(&window, &path, &video),
+            (container_caps(encoder.container).to_owned(), codecs),
+            "{}",
+            encoder.element
+        );
+        recorded.push(encoder.element);
+    }
+    // libvpx, and SVT-AV1 of the bad set, which ci/tools.tsv installs.
+    for element in ["vp9enc", "svtav1enc"] {
+        assert!(recorded.contains(&element), "{element}: {recorded:?}");
+    }
+    closed(&window);
+}
+
+/// MP4 with AAC, the container and sound of H.264 on the graphics
+/// processor, records whole and is read as such, with a picture codec MP4
+/// holds that a build machine encodes without a graphics processor
+/// (SVT-AV1's AV1, through its parser): the branch builds every container
+/// with every sound alike.
+fn mp4_with_aac() {
+    let root = scratch("mp4-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    let present = |element: &str| gstreamer::ElementFactory::find(element).is_some();
+    let encoder = Encoder {
+        element: "svtav1enc",
+        codec: Codec::Av1,
+        library: Library::SvtAv1,
+        container: Container::Mp4,
+    };
+    let sound = Container::Mp4.sound(present);
+    assert_eq!(
+        sound,
+        Sound::Aac,
+        "FFmpeg's AAC encoder, which ci/tools.tsv installs"
+    );
+    let video = profile::video(encoder, sound, pipeline.choice(), 2);
+    assert_eq!(
+        recorded_as(&window, &root.path().join("video.mp4"), &video),
+        (
+            "video/quicktime".to_owned(),
+            vec!["audio/mpeg".to_owned(), "video/x-av1".to_owned()]
+        )
+    );
+    closed(&window);
+}
+
+/// The times of the picture's frames a player reads from the MP4 file at
+/// `path`, in order, or why a player cannot read it.
+fn demuxed(path: &Path) -> Result<Vec<gstreamer::ClockTime>, String> {
+    let graph = gstreamer::parse::launch(&format!(
+        "filesrc location=\"{}\" ! qtdemux ! queue ! fakesink name=end sync=false",
+        path.display()
+    ))
+    .unwrap_or_else(|error| panic!("{}", said(&error)))
+    .downcast::<gstreamer::Pipeline>()
+    .unwrap_or_else(|_| panic!("a pipeline"));
+    let times = std::sync::Arc::new(std::sync::Mutex::new(Vec::new()));
+    graph
+        .by_name("end")
+        .and_then(|end| end.static_pad("sink"))
+        .unwrap_or_else(|| panic!("the fake sink's pad"))
+        .add_probe(gstreamer::PadProbeType::BUFFER, {
+            let times = std::sync::Arc::clone(&times);
+            move |_, info| {
+                if let Some(time) = info.buffer().and_then(|buffer| buffer.pts()) {
+                    times
+                        .lock()
+                        .unwrap_or_else(std::sync::PoisonError::into_inner)
+                        .push(time);
+                }
+                gstreamer::PadProbeReturn::Ok
+            }
+        });
+    let bus = graph.bus().unwrap_or_else(|| panic!("a pipeline's bus"));
+    let ended = graph.set_state(gstreamer::State::Playing).map(|_| {
+        bus.timed_pop_filtered(
+            gstreamer::ClockTime::from_seconds(Timeout::Answer.duration().as_secs()),
+            &[gstreamer::MessageType::Eos, gstreamer::MessageType::Error],
+        )
+    });
+    let _ = graph.set_state(gstreamer::State::Null);
+    match ended
+        .as_ref()
+        .map(|message| message.as_ref().map(|message| message.view()))
+    {
+        Ok(Some(gstreamer::MessageView::Eos(_))) => Ok(times
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()),
+        Ok(Some(gstreamer::MessageView::Error(error))) => Err(said(&error.error())),
+        Ok(_) => Err("not read to its end in time".to_owned()),
+        Err(error) => Err(said(error)),
+    }
+}
+
+/// An MP4 video cut off while it records -- the power gone, the
+/// Camera killed -- plays up to its last whole fragment, from its first
+/// frame at the time zero: its file is written in fragments of a second,
+/// each readable alone, and its time begins with the recording, not with
+/// the camera, which ran three seconds before. What is on the disk is
+/// copied, as a cut leaves it, until a copy holds a whole fragment --
+/// behind the encoder's delay, a few seconds in.
+fn mp4_cut_off() {
+    let root = scratch("mp4-cut-");
+    let window = opened(places(root.path()), &[FRONT]);
+    let pipeline = window
+        .pipeline()
+        .unwrap_or_else(|| panic!("the camera shows"));
+    running(3);
+    let encoder = Encoder {
+        element: "svtav1enc",
+        codec: Codec::Av1,
+        library: Library::SvtAv1,
+        container: Container::Mp4,
+    };
+    let video = profile::video(encoder, Sound::Aac, pipeline.choice(), 2);
+    let path = root.path().join("video.mp4");
+    pipeline
+        .record(&path, None, &video)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let cut = root.path().join("cut.mp4");
+    // Bounded by the video recorded, a second more each time, never by
+    // the clock (§5d rule 44 deadlines).
+    let mut seconds = 0;
+    let times = loop {
+        seconds += 1;
+        recorded_for(&window, seconds);
+        std::fs::copy(&path, &cut).unwrap_or_else(|error| panic!("{}", said(&error)));
+        // A fragment of a second: its last frame's time a frame short of
+        // it.
+        match demuxed(&cut) {
+            Ok(times)
+                if times
+                    .first()
+                    .zip(times.last())
+                    .is_some_and(|(first, last)| last.mseconds() - first.mseconds() >= 900) =>
+            {
+                break times;
+            }
+            read => assert!(
+                seconds < Timeout::Answer.duration().as_secs(),
+                "no whole fragment on the disk after {seconds} s of video: {read:?}"
+            ),
+        }
+    };
+    assert!(
+        pipeline.is_recording(),
+        "the copies were made while it records"
+    );
+    pipeline.stop_recording();
+    until("the video is finished", || !pipeline.is_recording());
+    assert!(
+        times.first().is_some_and(|first| first.mseconds() < 500),
+        "the first frame at {:?}",
+        times.first()
+    );
     closed(&window);
 }
 
@@ -661,7 +942,7 @@ fn unanswered_microphone() {
     let pipeline = window
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
-    let video = profile::video(VideoFormat::Vp9, pipeline.choice(), 1);
+    let video = profile::video(LIBVPX, Sound::Opus, pipeline.choice(), 1);
     let microphone = unanswered(None).unwrap_or_else(|error| {
         panic!(
             "pulsesrc, which ci/host-setup.sh installs: {}",
@@ -716,7 +997,7 @@ fn refusals() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     assert!(format!("{pipeline:?}").starts_with("Pipeline"));
-    let video = profile::video(VideoFormat::Vp9, pipeline.choice(), 1);
+    let video = profile::video(LIBVPX, Sound::Opus, pipeline.choice(), 1);
     let microphone =
         || Some((TESTED.microphone)(None).unwrap_or_else(|error| panic!("{}", said(&error))));
     // A picture whose file cannot be opened is refused at once.
@@ -875,9 +1156,44 @@ fn failing_branch() {
     closed(&window);
 }
 
-/// A recording's branch whose element `GStreamer` has not -- a muxer of no
-/// installed plugin -- is refused as built: nothing records, and the camera
-/// shows on.
+/// A microphone that fails once it has recorded a while: a hundred
+/// buffers, two seconds and more, then an error.
+fn broken_late(_: Option<&str>) -> Result<gstreamer::Element, glib::BoolError> {
+    super::common::bin("audiotestsrc is-live=true ! identity error-after=100")
+}
+
+/// The recording's branch fails after its first frames reached the file:
+/// the video is not recorded again by another encoder -- its failure is not
+/// its encoder's way's --, the person is told, what was written is kept,
+/// and the camera shows on.
+fn failing_late_branch() {
+    let root = scratch("late-branch-");
+    let devices = Devices {
+        microphone: broken_late,
+        ..TESTED
+    };
+    let window = opened_with(
+        places(root.path()),
+        &[FRONT],
+        Answers::Granted,
+        devices,
+        &fresh_settings(),
+    );
+    streaming(&window);
+    act(&window, "win.mode", Some(&"video".to_variant()));
+    act(&window, "win.shutter", None);
+    toasted(&window, &translated(messages::VIDEO_FAILED));
+    until("the camera shows on", || window.state() == State::Viewing);
+    let written = files(&root.path().join("Videos"));
+    assert_eq!(written.len(), 1, "{written:?}");
+    let kept = std::fs::metadata(&written[0]).map_or(0, |metadata| metadata.len());
+    assert!(kept > 0, "{}: {kept} bytes", written[0].display());
+    closed(&window);
+}
+
+/// A recording's branch whose element `GStreamer` has not -- an encoder of
+/// no installed plugin, or an encoder's parser not installed -- is refused
+/// as built: nothing records, and the camera shows on.
 fn unbuilt_branch() {
     let root = scratch("unbuilt-");
     let window = opened(places(root.path()), &[FRONT]);
@@ -885,9 +1201,11 @@ fn unbuilt_branch() {
         .pipeline()
         .unwrap_or_else(|| panic!("the camera shows"));
     let video = profile::Video {
-        format: VideoFormat::Vp9,
-        audio_encoder: "opusenc",
-        muxer: "atomosnosuchmuxer",
+        encoder: Encoder {
+            element: "atomosnosuchencoder",
+            ..LIBVPX
+        },
+        sound: Sound::Opus,
         bitrate: 1_000_000,
         threads: 1,
         keyframe_distance: 60,
@@ -896,6 +1214,28 @@ fn unbuilt_branch() {
     assert!(
         matches!(refused, Err(atomos_camera::pipeline::Error::Built(_))),
         "{refused:?}"
+    );
+    // An encoder whose codec's parser is not installed: refused alike.
+    let registry = gstreamer::Registry::get();
+    let parser = registry
+        .lookup_feature("av1parse")
+        .unwrap_or_else(|| panic!("the bad set's av1parse, which ci/tools.tsv installs"));
+    registry.remove_feature(&parser);
+    let av1 = profile::Video {
+        encoder: Encoder {
+            element: "svtav1enc",
+            codec: Codec::Av1,
+            library: Library::SvtAv1,
+            container: Container::WebM,
+        },
+        ..video
+    };
+    let unparsed = camera.record(&root.path().join("unparsed.webm"), None, &av1);
+    let added = registry.add_feature(&parser).is_ok();
+    assert!(added);
+    assert!(
+        matches!(unparsed, Err(atomos_camera::pipeline::Error::Built(_))),
+        "{unparsed:?}"
     );
     assert!(!camera.is_recording());
     assert_eq!(window.state(), State::Viewing);

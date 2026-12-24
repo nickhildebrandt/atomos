@@ -40,6 +40,7 @@ use std::rc::Rc;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_camera_model::capture::{self as states, Command, Event, Mode, State};
+use atomos_camera_model::mode::Wanted;
 use atomos_camera_model::path::{self, Drawing, Path, Unit};
 use atomos_camera_model::{camera, mode, orientation};
 use atomos_desktop_kit::inhibit::{Inhibitor, Reason};
@@ -107,7 +108,6 @@ impl Window {
         };
         changed(keys::CAPTURE_MODE, Self::mode_changed);
         changed(keys::MIRROR, Self::mirrored);
-        changed(keys::CAMERA_MODES, Self::modes_changed);
         window.connect_suspended_notify(|window| {
             window.suspension_changed(window.is_suspended());
         });
@@ -474,7 +474,7 @@ impl Window {
             .device
             .caps()
             .map_or_default(|caps| modes::offers(&caps));
-        let wanted = modes::wanted(&self.settings(), &listed.camera.key);
+        let wanted = self.wanted(&listed.camera.key);
         let choice =
             mode::preferred(&offers, wanted.as_ref()).ok_or(crate::pipeline::Error::NoMode)?;
         let decoder = pipeline::decoder(&choice, &self.decoders(&listed.camera.key));
@@ -530,6 +530,29 @@ impl Window {
             // orientation, and every turn of it.
             let _ = pipeline::orient(&pipeline.paintable(), turned);
         }
+    }
+
+    /// The mode the person chose for the camera of `key` while the window
+    /// is open; none for the automatic mode.
+    #[must_use]
+    pub fn wanted(&self, key: &str) -> Option<Wanted> {
+        self.imp().wanted.borrow().get(key).copied()
+    }
+
+    /// Holds the camera of `key` to `wanted` while the window is open, or
+    /// to the automatic mode where it is none. Every mode the camera offers
+    /// is offered in the preferences; none is kept beyond the window (the
+    /// coordinator on archreview-r31, 2026-12-23: no setting without a
+    /// person's need, decision D-20261223-0251-3).
+    pub fn want(&self, key: &str, wanted: Option<Wanted>) {
+        {
+            let mut chosen = self.imp().wanted.borrow_mut();
+            match wanted {
+                Some(wanted) => chosen.insert(key.to_owned(), wanted),
+                None => chosen.remove(key),
+            };
+        }
+        self.modes_changed();
     }
 
     /// The person chose another mode for a camera: the camera shown opens

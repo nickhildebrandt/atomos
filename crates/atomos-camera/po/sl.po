@@ -52,9 +52,6 @@ msgstr "_Snemaj zvok"
 msgid "_Microphone"
 msgstr ""
 
-msgid "_Video Format"
-msgstr ""
-
 msgid "Camera"
 msgstr "Kamera"
 
@@ -441,18 +438,6 @@ msgstr "Zapis slike"
 
 msgid "Whether to save pictures as png or jpeg"
 msgstr "Ali naj se slike shranijo v zapisu png ali jpeg"
-
-msgid "Video format"
-msgstr ""
-
-msgid "How videos are encoded: VP9 or AV1, each with Opus sound in WebM."
-msgstr ""
-
-msgid "Camera modes"
-msgstr ""
-
-msgid "The resolution and frame rate chosen for each camera, by its PipeWire node name: width, height, and the frame rate as a fraction. A camera not listed is read in the automatic mode."
-msgstr ""
 
 msgid "Window width"
 msgstr ""
