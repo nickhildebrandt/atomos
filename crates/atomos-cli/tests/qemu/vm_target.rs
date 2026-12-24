@@ -132,6 +132,7 @@ fn a_virtual_machine_boots_from_the_disk_the_installer_wrote() {
         &file,
         machine::Machine {
             memory: machine::mebibytes(2048),
+            identity: bench(&at),
             disks: beside.to_vec(),
             ..described(&at)
         },
