@@ -196,7 +196,10 @@ mod tests {
 
     /// What the claim says of `place` where the boot's id is `now`, the
     /// journal says `said`, and the clock is `time`: whether it held, what
-    /// the witness holds after, and what was said into the journal.
+    /// the witness holds after, and what was said into the journal. The
+    /// claim is run by the image's `sh`, with the image's tools, Debian's
+    /// pinned (decision 0077); the journal, the clock and `setpriv` are the
+    /// test's own stand-ins, first on its `PATH`.
     fn asked(
         at: &std::path::Path,
         place: &Place,
@@ -249,15 +252,11 @@ mod tests {
                 &boot.display().to_string(),
             )
             .replace(super::super::reading::TESTD, &testd.display().to_string());
-        let out = atomos_testkit::run::command("sh")
+        let out = atomos_testkit::run::pinned("sh")
             .args(["-c", &script])
             .env(
                 "PATH",
-                format!(
-                    "{}:{}",
-                    bin.display(),
-                    std::env::var("PATH").unwrap_or_default()
-                ),
+                format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", bin.display()),
             )
             .output()
             .expect("sh runs");
@@ -269,7 +268,7 @@ mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs sh, cat, grep, sed, tail, head, awk, mktemp and mv, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned sh, cat, grep, sed, tail, head, mktemp and mv, and awk, and the mechanism stage runs it"]
     fn the_command_holds_the_place_and_what_it_held_to_the_last_boot_asked_before_this_one() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let at = directory.path();
