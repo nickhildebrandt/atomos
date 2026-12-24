@@ -15,7 +15,9 @@
 //! ([`kms`]), the session that turns them ([`session`]), counts its frames
 //! ([`statistics`]), starts the person's graphical session
 //! ([`starting`]) and ends it ([`ending`]), the shell's components it
-//! starts and keeps running ([`shell`]), the kiosk it is instead of a
+//! starts and keeps running ([`shell`]), its half of what it says with the
+//! login daemon as its session's leader -- the protected dialog's
+//! connections among it ([`questions`]) --, the kiosk it is instead of a
 //! desktop on a kiosk machine ([`kiosk`]), the login screen it is in greeter
 //! mode, serving its one client and nobody else ([`shell::greeter`], on
 //! the login daemon's connection it makes, [`login_daemon`]), the lock it
@@ -46,6 +48,7 @@ pub mod login_daemon;
 pub mod logind;
 pub mod monitor;
 pub mod paint;
+pub mod questions;
 pub mod scene;
 pub mod screen_lock;
 pub mod session;

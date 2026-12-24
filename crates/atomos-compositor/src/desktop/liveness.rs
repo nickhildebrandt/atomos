@@ -479,6 +479,7 @@ impl Desktop {
                 root: root.clone(),
                 at,
                 clip: None,
+                shadow: false,
                 into: None,
                 opacity: 1.0,
             });

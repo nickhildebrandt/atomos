@@ -21,10 +21,10 @@ use atomos_compositor::desktop::Popup;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
+use atomos_compositor::shell::HandedRole;
 use atomos_compositor::time::{Monotonic, now_us};
 use atomos_testkit::timeout::Timeout;
 use atomos_wayland::output::Scale;
-use atomos_wayland_protocols::role::ShellRole;
 use gtk::prelude::{
     BoxExt as _, ButtonExt as _, EditableExt as _, GtkWindowExt as _, IsA, PopoverExt as _,
     WidgetExt as _, WidgetExtManual as _,
@@ -1534,7 +1534,7 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
     let mut session = small_session(de());
     let (near, far) = UnixStream::pair().expect("a socket pair");
     session
-        .insert_shell_client(near, ShellRole::InputMethod, None)
+        .insert_shell_client(near, HandedRole::InputMethod, None)
         .expect("the input method served");
     // J, pressed, is the input method's Japanese.
     let method = common::input_method::started(far, Deactivated::KeepsGrab);
