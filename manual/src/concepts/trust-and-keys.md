@@ -37,10 +37,10 @@ made for this seal alone gives a shared secret, and HKDF-SHA-256 (RFC 5869)
 derives the key that wraps the file key. So adding an administrator seals the
 file key once more, and removing one seals the vault under a new file key.
 
-The recovery key is one more such recipient. atomos prints it once, when it
-makes the project; it opens the vault and admits a new administrator when no
-administrator is left. Keep it offline, apart from every administrator's
-machine.
+The recovery key is one more such recipient. atomos shows it once, as 27
+words, when it makes the project, and you write them on paper by hand. It
+opens the vault and admits a new administrator when no administrator is
+left. Keep the paper offline, apart from every administrator's machine.
 
 ## The machine's vault
 

@@ -15,6 +15,10 @@
 //!   is no failure of the run's: a pipe's write fails only where every
 //!   process that could read it has closed it (`EPIPE`), and what the
 //!   program did instead its status and its output say.
+//! - **And answered** ([`Run::answering`]): what is typed after that may
+//!   depend on what the program said -- words it showed, to be typed back
+//!   -- so a test may answer it as it reads it, and close its input when it
+//!   has answered last.
 //! - **Both streams as one** ([`Run::stderr_to_stdout`]): one pipe given as
 //!   both, so that what the program writes to either comes out in the order
 //!   it was written, as on a terminal, all of it in `stdout`.
@@ -114,6 +118,8 @@ pub struct Run {
     within: Timeout,
     /// Whether standard error is the same pipe as standard output.
     merged: bool,
+    /// What answers what it says, where something does.
+    answerer: Option<Answerer>,
     /// The group of the test's builds its program moves itself into before
     /// it runs, where the test's run of acceptance tests names one
     /// ([`crate::contention`]): the program is then started through
@@ -137,6 +143,37 @@ const PLACING: &str = "echo $$ >\"$0/cgroup.procs\" && exec \"$@\"";
 /// The arguments [`PLACING_SHELL`] is given before the program: `-c`,
 /// [`PLACING`] and the group.
 const PLACING_ARGUMENTS: usize = 3;
+
+/// What a run types next, once it has read what its program said so far
+/// ([`Run::answering`]).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Answer {
+    /// Nothing yet: the program is to say more first.
+    Waiting,
+    /// This typed, and more once the program says more.
+    Typed(String),
+    /// This typed, and standard input closed after it.
+    Last(String),
+}
+
+/// What answers a program: called with all it said on standard output so
+/// far.
+struct Answerer(Box<dyn FnMut(&str) -> Answer + Send>);
+
+impl std::fmt::Debug for Answerer {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter.write_str("Answerer")
+    }
+}
+
+/// A run's answerer, and the way to the thread that types its answers.
+#[derive(Debug)]
+struct Answering {
+    /// The answerer.
+    answerer: Answerer,
+    /// Where its answers go to be typed; dropped, standard input closes.
+    answers: Sender<Vec<u8>>,
+}
 
 /// A run that did not come to its end.
 #[derive(Debug, thiserror::Error)]
@@ -234,6 +271,7 @@ impl Run {
             input: Vec::new(),
             within: Timeout::default(),
             merged: false,
+            answerer: None,
             builds,
         }
     }
@@ -271,6 +309,21 @@ impl Run {
     #[must_use]
     pub fn stdin(mut self, input: impl Into<Vec<u8>>) -> Self {
         self.input = input.into();
+        self
+    }
+
+    /// With standard input kept open after what [`Run::stdin`] typed, and
+    /// `answerer` asked -- before the program says anything, and each time
+    /// it said more on standard output -- with all it said there so far:
+    /// what it answers typed, and standard input closed after the
+    /// [`Answer::Last`], or once the program ended.
+    ///
+    /// A program that waits for more than is answered waits until its
+    /// deadline: the answerer is to answer its last, as a program's own
+    /// output tells when that is.
+    #[must_use]
+    pub fn answering(mut self, answerer: impl FnMut(&str) -> Answer + Send + 'static) -> Self {
+        self.answerer = Some(Answerer(Box::new(answerer)));
         self
     }
 
@@ -326,7 +379,7 @@ impl Run {
         // deadline.
         let (to, heard) = mpsc::channel();
         let output = match self.started(&to) {
-            Ok((child, open)) => following.followed(child, open, &heard),
+            Ok((child, open, answering)) => following.followed(child, (open, answering), &heard),
             Err(source) => Err(Error::NotStarted {
                 ran: following.ran,
                 source,
@@ -364,12 +417,17 @@ impl Run {
 
     /// The program started in a process group of its own, a thread typing
     /// its input, one reading each of its streams and one waiting for its
-    /// end, each telling `to`: the program, and how many streams are read.
-    fn started(self, to: &Sender<Heard>) -> Result<(Child, usize), std::io::Error> {
+    /// end, each telling `to`: the program, how many streams are read, and
+    /// its answerer with the way to the typing thread, where it has one.
+    fn started(
+        self,
+        to: &Sender<Heard>,
+    ) -> Result<(Child, usize, Option<Answering>), std::io::Error> {
         let Self {
             mut command,
             input,
             merged,
+            answerer,
             ..
         } = self;
         let (reading, typing) = std::io::pipe()?;
@@ -392,7 +450,11 @@ impl Run {
         if let Some(errors) = errors {
             forwarded(Stream::StandardError, errors, to.clone())?;
         }
-        typed(typing, input)?;
+        let (answers, more) = mpsc::channel();
+        typed(typing, input, more)?;
+        // Without an answerer, nothing follows the input: its sender
+        // dropped, the typing thread closes standard input after it.
+        let answering = answerer.map(|answerer| Answering { answerer, answers });
         let (started, pid) = mpsc::channel();
         waited(pid, to.clone())?;
         let child = command.spawn()?;
@@ -403,7 +465,7 @@ impl Run {
         drop(command);
         // The waiting thread lives until it is told: the send cannot fail.
         let _ = started.send(Pid::from_child(child.id()));
-        Ok((child, open))
+        Ok((child, open, answering))
     }
 }
 
@@ -427,17 +489,19 @@ enum Cut {
 
 impl Following {
     /// What `heard` tells of `child` until it has ended and its `open`
-    /// streams are at their end, and then `child` reaped: its status and
-    /// what it said. Cut short -- by the deadline, or by what cannot be
+    /// streams are at their end -- what it says on standard output
+    /// answered, where `answering` -- and then `child` reaped: its status
+    /// and what it said. Cut short -- by the deadline, or by what cannot be
     /// read -- its group is killed.
     fn followed(
         self,
         mut child: Child,
-        mut open: usize,
+        (mut open, mut answering): (usize, Option<Answering>),
         heard: &Receiver<Heard>,
     ) -> Result<Output, Error> {
         let bound = Bound::new(child.id(), self.within);
         let (mut stdout, mut stderr, mut ended) = (Vec::new(), Vec::new(), false);
+        answered(&mut answering, &stdout);
         let reaped = loop {
             if open == 0 && ended {
                 // It has ended, so this reaps it at once.
@@ -451,7 +515,10 @@ impl Following {
                 // The rest has passed by the clock: whether by the program's
                 // own time too, the next look says.
                 Err(_) => {}
-                Ok(Heard::Said(Stream::StandardOutput, bytes)) => stdout.extend(bytes),
+                Ok(Heard::Said(Stream::StandardOutput, bytes)) => {
+                    stdout.extend(bytes);
+                    answered(&mut answering, &stdout);
+                }
                 Ok(Heard::Said(Stream::StandardError, bytes)) => stderr.extend(bytes),
                 Ok(Heard::Closed(Ok(()))) => open -= 1,
                 Ok(Heard::Ended(Ok(()))) => ended = true,
@@ -489,17 +556,45 @@ impl Following {
     }
 }
 
-/// `input` written to the pipe `typing` by a thread of its own, which closes
-/// it then. A write that fails is the program's not reading -- a pipe's
-/// write fails only where nobody can read it any more -- and what the
-/// program did instead its status and its output say, so it is no failure
-/// here.
-fn typed(mut typing: PipeWriter, input: Vec<u8>) -> Result<(), std::io::Error> {
+/// `input` written to the pipe `typing` by a thread of its own, and then
+/// what comes from `more` until its sender is dropped; the pipe closed
+/// then. A write that fails is the program's not reading -- a pipe's write
+/// fails only where nobody can read it any more -- and what the program did
+/// instead its status and its output say, so it is no failure here, and
+/// nothing is written after it.
+fn typed(
+    mut typing: PipeWriter,
+    input: Vec<u8>,
+    more: Receiver<Vec<u8>>,
+) -> Result<(), std::io::Error> {
     std::thread::Builder::new()
         .spawn(move || {
-            let _ = typing.write_all(&input);
+            let _ = std::iter::once(input)
+                .chain(more)
+                .try_for_each(|bytes| typing.write_all(&bytes));
         })
         .map(drop)
+}
+
+/// `answering`'s answerer asked what to type, now that the program said
+/// `said`: its answer sent to be typed, and -- after the last -- the
+/// answerer dropped, and standard input closed with it.
+fn answered(answering: &mut Option<Answering>, said: &[u8]) {
+    let Some(asked) = answering else {
+        return;
+    };
+    let (typed, last) = match (asked.answerer.0)(&String::from_utf8_lossy(said)) {
+        Answer::Waiting => return,
+        Answer::Typed(text) => (text, false),
+        Answer::Last(text) => (text, true),
+    };
+    // The typing thread takes what is sent until the sender is dropped,
+    // and a send fails only where it has ended: after a write failed, and
+    // nothing is typed any more.
+    let _ = asked.answers.send(typed.into_bytes());
+    if last {
+        *answering = None;
+    }
 }
 
 /// Every byte of `pipe`, told to `to` as `stream` by a thread of its own as
@@ -1096,8 +1191,9 @@ mod tests {
     use std::time::{Duration, Instant};
 
     use super::{
-        Accounting, Error, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling, cleared,
-        command, ended, ended_within, orphanless, stat_field, test_started, waited_for_a_processor,
+        Accounting, Answer, Error, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling,
+        cleared, command, ended, ended_within, orphanless, stat_field, test_started,
+        waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1322,6 +1418,35 @@ mod tests {
     }
 
     #[test]
+    fn what_a_program_says_is_answered_and_its_input_closed_after_the_last() {
+        let mut asked = Vec::new();
+        let said = ran(shell(
+            "read first; echo \"which? ($first)\"; read second; echo again?; read third; \
+             echo \"$second $third\"; read fourth || echo closed",
+        )
+        .stdin("zero\n")
+        .answering(move |said| {
+            asked.push(said.to_owned());
+            match asked.len() {
+                1 => Answer::Waiting,
+                2 => Answer::Typed("one\n".to_owned()),
+                _ => Answer::Last("two\n".to_owned()),
+            }
+        }));
+        assert!(said.status.success(), "{}", said.status);
+        assert_eq!(
+            String::from_utf8_lossy(&said.stdout),
+            "which? (zero)\nagain?\none two\nclosed\n"
+        );
+        // A run with an answerer says it has one, and nothing of it.
+        let answering = Run::new("/bin/true").answering(|_| Answer::Waiting);
+        assert!(
+            format!("{answering:?}").contains("answerer: Some(Answerer)"),
+            "{answering:?}"
+        );
+    }
+
+    #[test]
     fn arguments_environment_and_directory_are_the_programs() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let said = ran(Run::new("/bin/sh")
@@ -1497,9 +1622,9 @@ mod tests {
             let following = run.following();
             let (to, heard) = std::sync::mpsc::channel();
             to.send(told).expect("told");
-            let (child, open) = run.started(&to).expect("started");
+            let (child, open, answering) = run.started(&to).expect("started");
             let error = following
-                .followed(child, open, &heard)
+                .followed(child, (open, answering), &heard)
                 .expect_err("not followed");
             let said = atomos_error::said(&error);
             assert!(matches!(error, Error::NotFollowed { .. }), "{said}");

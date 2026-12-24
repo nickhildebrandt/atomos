@@ -447,6 +447,9 @@ atomos-camera-model = { path = "../crates/atomos-camera-model" }
 # every frame (`read_qr_code`, decision 0265); a symbol's data written by
 # its one encoder and read back (`decode_qr_symbol`, decision 0333).
 atomos-qr = { path = "../crates/atomos-qr" }
+# A recovery code of every kind as a person types it back from paper, read
+# by the one engine of every recovery code (`read_recovery_code`).
+atomos-recovery = { path = "../crates/atomos-recovery" }
 # The messages between the Archive Manager's engine and its reader
 # (`read_archive_answer`, `serve_archive`).
 atomos-archive-manager-model = { path = "../crates/atomos-archive-manager-model" }
@@ -910,8 +913,8 @@ name = "read_administrator_key"
 path = "targets/read_administrator_key.rs"
 
 [[bin]]
-name = "read_recovery_key"
-path = "targets/read_recovery_key.rs"
+name = "read_recovery_code"
+path = "targets/read_recovery_code.rs"
 
 [[bin]]
 name = "read_ssh_signature"

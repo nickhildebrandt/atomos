@@ -588,9 +588,14 @@ fn atomos_init_writes_the_project_file_the_first_tutorial_shows() {
         .expect("a directory of the test's own");
     let project = directory.path().join("first-image");
     std::fs::create_dir(&project).expect("the project's directory");
+    let arguments = ["init", "--mail", "you@example.org", "--people", "1"];
     let ran = reader(common::released::alone(), &project, directory.path())
-        .args(["init", "--mail", "you@example.org", "--people", "1"])
+        .args(arguments)
         .stdin(format!("true\n{0}\n{0}\n", common::manual::PASSPHRASE))
+        .answering(
+            common::recovery::typing_back(&project, &arguments)
+                .expect("init makes the project's recovery key"),
+        )
         .timeout(Timeout::Start)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
