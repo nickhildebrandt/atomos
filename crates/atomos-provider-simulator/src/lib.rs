@@ -6,9 +6,10 @@
 //! `atomos-pppoe`, the one codec the product's client reads too, so that
 //! neither drifts from the other: as much of PPPoE (RFC 2516) and PPP --
 //! LCP (RFC 1661), PAP (RFC 1334) or CHAP (RFC 1994), IPCP (RFC 1332) --
-//! as a session needs to come up, the one thing a provider checks, the
-//! account and its password, and the IP the session carries, to and from
-//! the world beyond the provider.
+//! as a session needs to come up, LCP and IPCP negotiated on the crate's
+//! one automaton with its concentrator's options (roadmap M21.34); the one
+//! thing a provider checks, the account and its password; and the IP the
+//! session carries, to and from the world beyond the provider.
 //!
 //! ## The ugly cases
 //!
@@ -49,9 +50,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::thread::JoinHandle;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_pppoe::ppp::Method;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::Network;
 use atomos_secret::SecretBox;
@@ -102,13 +104,39 @@ pub enum Proof {
     EapMd5,
 }
 
+/// The methods the provider verifies, in the order it falls back to them
+/// where a machine declines one it does not: CHAP, the provider's own next,
+/// and PAP. A session that agreed to any other -- [`Proof::MsChapV1`] or
+/// [`Proof::EapMd5`], which a machine of atomos's must decline -- is held to
+/// nothing here, and never comes up.
+pub(crate) const VERIFIED: [Method; 2] = [Method::ChapMd5, Method::Pap];
+
 impl Proof {
-    /// Whether it is one of the two a machine of atomos's must decline: a
-    /// session that agreed to one is held to nothing here, and never comes
-    /// up.
-    #[must_use]
-    pub fn declined(self) -> bool {
-        matches!(self, Self::MsChapV1 | Self::EapMd5)
+    /// Every proof a provider asks for.
+    const ALL: [Self; 4] = [Self::Pap, Self::Chap, Self::MsChapV1, Self::EapMd5];
+
+    /// The proof LCP's `method` is, where a provider asks for it.
+    pub(crate) fn of(method: Method) -> Option<Self> {
+        Self::ALL.into_iter().find(|proof| proof.method() == method)
+    }
+
+    /// The methods a provider asking for it verifies: PAP alone where it
+    /// insists on PAP, and every one of [`VERIFIED`] otherwise.
+    pub(crate) fn verified(self) -> Vec<Method> {
+        match self {
+            Self::PapAlone => vec![Method::Pap],
+            Self::Pap | Self::Chap | Self::MsChapV1 | Self::EapMd5 => VERIFIED.to_vec(),
+        }
+    }
+
+    /// The method LCP names it by: what a session is asked for first.
+    pub(crate) fn method(self) -> Method {
+        match self {
+            Self::Pap | Self::PapAlone => Method::Pap,
+            Self::Chap => Method::ChapMd5,
+            Self::MsChapV1 => Method::MsChapV1,
+            Self::EapMd5 => Method::Eap,
+        }
     }
 }
 
@@ -134,7 +162,8 @@ pub struct Terms {
     pub password: SecretBox<[u8]>,
     /// How the machine is asked first to prove it is the account's: the
     /// other way is taken where it asks for that one instead, and CHAP
-    /// where it declines one it must ([`Proof::declined`]).
+    /// where it declines one the provider does not verify -- one it must
+    /// decline.
     pub proof: Proof,
     /// Whether a second card stands for the world beyond the provider.
     pub beyond: bool,
@@ -145,6 +174,58 @@ pub struct Terms {
 struct Concentrated {
     provider: Provider,
     beyond: Beyond,
+}
+
+impl Concentrated {
+    /// What the machine's `frame` -- or, with none, the time `now` alone --
+    /// has the provider send down a line `silent` or not: the frames to the
+    /// machine's card, and to the world's where there is a `world`.
+    fn answer_machine(
+        &mut self,
+        frame: Option<&[u8]>,
+        now: Instant,
+        silent: bool,
+        world: bool,
+    ) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+        let mut outs = match frame {
+            Some(frame) if silent => {
+                self.provider.unheard(frame);
+                Vec::new()
+            }
+            Some(frame) => self.provider.answer(frame, now),
+            None => Vec::new(),
+        };
+        // The Restart timers run on, and what they send down a dead line
+        // is lost.
+        let expired = self.provider.expired(now);
+        if !silent {
+            outs.extend(expired);
+        }
+        let (mut to_card, mut to_world) = (Vec::new(), Vec::new());
+        for out in outs {
+            match out {
+                Out::Machine(reply) => to_card.push(reply),
+                Out::Beyond(packet) if world => to_world.extend(self.beyond.out(&packet)),
+                Out::Beyond(_) => {}
+            }
+        }
+        (to_card, to_world)
+    }
+
+    /// What the world's `frame` has the provider answer it with, and
+    /// carry into the session -- nothing down a line `silent`.
+    fn answer_world(&mut self, frame: &[u8], silent: bool) -> (Vec<Vec<u8>>, Vec<Vec<u8>>) {
+        let carrying = self.provider.carrying();
+        let (replies, packets) = self.beyond.answer(frame, carrying);
+        if silent {
+            return (replies, Vec::new());
+        }
+        let into = packets
+            .iter()
+            .filter_map(|packet| self.provider.carried(packet))
+            .collect();
+        (replies, into)
+    }
 }
 
 /// What a card on a concentrator is plugged into: a datagram network, the
@@ -227,26 +308,20 @@ impl Concentrator {
             let (stop, silent) = (Arc::clone(&stop), Arc::clone(&silent));
             let (state, card) = (Arc::clone(&state), card_at.clone());
             workers.push(std::thread::spawn(move || {
-                listen(&machine_side, &stop, |frame| {
+                listen(&machine_side, &stop, |frame, now| {
                     let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-                    if silent.load(Ordering::Relaxed) {
-                        state.provider.unheard(frame);
-                        return;
+                    let silent = silent.load(Ordering::Relaxed);
+                    let (to_card, to_world_card) =
+                        state.answer_machine(frame, now, silent, to_world.is_some());
+                    for reply in to_card {
+                        let _ = machine_side.send_to(&reply, &card);
                     }
-                    for out in state.provider.answer(frame) {
-                        match out {
-                            Out::Machine(reply) => {
-                                let _ = machine_side.send_to(&reply, &card);
-                            }
-                            Out::Beyond(packet) => {
-                                if let (Some(world), Some(world_card)) = (&to_world, &world_card) {
-                                    for frame in state.beyond.out(&packet) {
-                                        let _ = world.send_to(&frame, world_card);
-                                    }
-                                }
-                            }
+                    if let (Some(world), Some(world_card)) = (&to_world, &world_card) {
+                        for frame in to_world_card {
+                            let _ = world.send_to(&frame, world_card);
                         }
                     }
+                    state.provider.deadline()
                 });
             }));
         }
@@ -261,22 +336,18 @@ impl Concentrator {
                 let state = Arc::clone(&state);
                 let card = card_at.clone();
                 workers.push(std::thread::spawn(move || {
-                    listen(&world_side, &stop, |frame| {
+                    listen(&world_side, &stop, |frame, _| {
                         let mut state = state.lock().unwrap_or_else(PoisonError::into_inner);
-                        let carrying = state.provider.carrying();
-                        let (replies, packets) = state.beyond.answer(frame, carrying);
+                        let (replies, into) =
+                            state.answer_world(frame?, silent.load(Ordering::Relaxed));
                         for reply in replies {
                             let _ = world_side.send_to(&reply, &world_card);
                         }
-                        // Not down a dead line.
-                        if silent.load(Ordering::Relaxed) {
-                            return;
+                        for frame in into {
+                            let _ = to_machine.send_to(&frame, &card);
                         }
-                        for packet in packets {
-                            if let Some(frame) = state.provider.carried(&packet) {
-                                let _ = to_machine.send_to(&frame, &card);
-                            }
-                        }
+                        // The world's side runs no timer.
+                        None
                     });
                 }));
                 Some(plugged(theirs, ours))
@@ -307,7 +378,7 @@ impl Concentrator {
 
     /// End the session as [`Concentrator::hang_up`] does, and ask the
     /// session dialled next to prove itself by `proof` first: how one boot
-    /// is held to declining both of the methods [`Proof::declined`] names.
+    /// is held to declining both [`Proof::MsChapV1`] and [`Proof::EapMd5`].
     pub fn hang_up_asking(&self, proof: Proof) {
         self.ended(Some(proof));
     }
@@ -436,14 +507,20 @@ impl Pair {
     }
 }
 
-/// Hand every frame `socket` receives to `answer`, until `stop`: looked for
-/// at least every [`LOOKING`], a signal never ending a wait sooner.
-fn listen(socket: &UnixDatagram, stop: &AtomicBool, mut answer: impl FnMut(&[u8])) {
+/// Hand every frame `socket` receives to `answer`, with the time it came,
+/// until `stop` -- and nothing, at the time `answer` last said it is to be
+/// woken at: a Restart timer's expiry. `stop` is looked for at least every
+/// [`LOOKING`], a signal never ending a wait sooner.
+fn listen(
+    socket: &UnixDatagram,
+    stop: &AtomicBool,
+    mut answer: impl FnMut(Option<&[u8]>, Instant) -> Option<Instant>,
+) {
     let mut frame = [0_u8; 2048];
     let mut socket = Uninterrupted::new(socket, LOOKING);
     while !stop.load(Ordering::Relaxed) {
-        if let Ok(length) = socket.received(|socket| socket.recv(&mut frame)) {
-            answer(&frame[..length]);
-        }
+        let received = socket.received(|socket| socket.recv(&mut frame)).ok();
+        let woken = answer(received.map(|length| &frame[..length]), Instant::now());
+        socket.set_deadline(woken);
     }
 }
