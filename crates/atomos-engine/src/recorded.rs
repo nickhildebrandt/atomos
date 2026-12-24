@@ -90,6 +90,8 @@ struct Whole {
     _built: IgnoredAny,
     #[serde(rename = "version")]
     _version: IgnoredAny,
+    #[serde(rename = "declaration")]
+    _declaration: IgnoredAny,
     #[serde(rename = "image")]
     _image: IgnoredAny,
     #[serde(rename = "outputs")]

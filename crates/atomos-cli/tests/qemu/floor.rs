@@ -1,31 +1,33 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The minimum version a machine's TPM holds, stage 3 (decision 0078): a
-//! release of a day before it refused though newer than the version that
-//! runs; a version on trial below it, an older UKI renamed newer -- with its
-//! own manifest, or with its manifest deleted once a proven version anchored
-//! the minimum -- each never marked good and started again at once; an older
-//! UKI started uncounted under a name systemd-boot does not count, named no
-//! version and failing its check; a check
-//! failing on both versions leaving the machine where it is, said; a TPM
-//! whose owner another system set named; a counter ahead of the clock
-//! locking no update out, the version installed admitted by its build's
-//! proof on its day and recorded as the last proven; and, beside a counter
-//! ahead, a version on trial below the last version proven -- or with that
+//! The minimum version a machine's TPM holds, stage 3 (decision 0078, as
+//! amended 2026-12-23): a release of a day before it refused though newer
+//! than the version that runs; a version on trial below it, and an older
+//! UKI renamed to a newer version's name -- held to the version its own
+//! image says, never to its name -- each never marked good and started
+//! again at once; an older UKI started uncounted under a name systemd-boot
+//! does not count, its own older version said below the minimum and its
+//! check failing; a check failing on both versions leaving the machine
+//! where it is, said; a TPM whose owner another system set named; a counter
+//! ahead of the clock locking no update out, the version installed admitted
+//! by its own moment, of the last thirty days, and recorded as the last
+//! proven; and, beside a counter ahead, a version on trial below the last
+//! version proven never marked good and started again at once, one chosen
+//! from the boot menu below it said and raising nothing -- and, with that
 //! record taken away, taken away with the counter, or written under another
-//! Secure Boot state -- never marked good and started again at once, one
-//! chosen from the boot menu below it said and raising nothing, and an
-//! update still taken recording itself again where the record was taken
-//! away (decision 0094). Each boots a machine of `acceptance::slots`.
+//! Secure Boot state, a version older than thirty days held closed, one of
+//! the last thirty days passing with the lost record said, and an update
+//! still taken recording itself again (decision 0094, amended 2026-12-23).
+//! Each boots a machine of `acceptance::slots`.
 
 use atomos_testkit::qemu::workspace;
 
 use crate::acceptance::booted::failed_as_told;
 use crate::acceptance::slots::{
     BELOW_THE_RECORD, Chosen, Recorded, below_the_last_proven, below_the_minimum,
-    fell_back_below_the_last_proven, fell_back_below_the_minimum, fell_back_misnamed,
-    fell_back_unproven, held_with_the_updater, on_trial_below_the_minimum, on_trial_renamed_newer,
-    on_trial_renamed_newer_without_its_manifest, recorded_again_by_an_update,
+    fell_back_below_the_last_proven, fell_back_below_the_minimum, held_with_the_updater,
+    on_trial_below_the_minimum, on_trial_renamed_newer, passed_by_its_own_moment,
+    recent_with_the_record_taken_away, recorded_again_by_an_update,
     refused_under_an_irregular_name, said_below_the_last_proven, said_the_owner_is_elsewhere,
     stayed_once_both_versions_failed, taken_with_the_minimum_ahead,
     uncounted_under_an_irregular_name, with_a_counter_ahead, with_the_record_taken_away,
@@ -49,34 +51,26 @@ fn an_update_of_a_day_before_the_minimum_is_refused_though_newer_than_the_versio
 fn a_version_on_trial_below_the_minimum_is_never_marked_good_and_starts_again_at_once() {
     // Decision 0078, stage 3: a check failed for good restarts it at once.
     let at = workspace();
-    let (machine, lowered) = on_trial_below_the_minimum(&at);
-    fell_back_below_the_minimum(&machine, &lowered);
+    fell_back_below_the_minimum(&on_trial_below_the_minimum(&at));
 }
 
 #[test]
-fn an_older_uki_renamed_to_a_newer_version_is_refused_on_trial_and_starts_again_at_once() {
-    // Decision 0078, stage 3: the breaker of the rename (`slots::on_trial_renamed_newer`).
+fn an_older_uki_renamed_to_a_newer_version_is_held_to_its_own_on_trial_and_starts_again_at_once() {
+    // Decision 0078 as amended 2026-12-23, stage 3: the breaker of the
+    // rename (`slots::on_trial_renamed_newer`). The version is the image's
+    // own, in its signed `.osrel` and its verified root, below the minimum
+    // whatever the UKI is named.
     let at = workspace();
-    let (machine, [signed, named]) = on_trial_renamed_newer(&at);
-    fell_back_misnamed(&machine, [&signed, &named]);
+    fell_back_below_the_minimum(&on_trial_renamed_newer(&at));
 }
 
 #[test]
-fn an_older_uki_renamed_newer_with_its_manifest_deleted_is_refused_once_anchored() {
-    // Decision 0078, stage 3: the breaker of the manifest taken away
-    // (`slots::on_trial_renamed_newer_without_its_manifest`).
-    let at = workspace();
-    let (machine, named) = on_trial_renamed_newer_without_its_manifest(&at);
-    fell_back_unproven(&machine, &named);
-}
-
-#[test]
-fn an_older_uki_started_uncounted_under_an_irregular_name_names_no_version_and_fails_its_check() {
+fn an_older_uki_started_uncounted_under_an_irregular_name_says_its_own_version_and_fails_its_check()
+{
     // Review 3's breaker: `atomos_<new>+x.efi`, loader.conf's default,
-    // beside the new version's own UKI and manifest.
+    // started counting nothing.
     let at = workspace();
-    let (machine, named) = uncounted_under_an_irregular_name(&at);
-    refused_under_an_irregular_name(&machine, &named);
+    refused_under_an_irregular_name(&uncounted_under_an_irregular_name(&at));
 }
 
 #[test]
@@ -96,7 +90,8 @@ fn a_tpm_whose_owner_another_system_set_is_named_and_no_update_is_written() {
 
 #[test]
 fn a_counter_that_starts_ahead_of_the_clock_locks_no_update_out() {
-    // Decision 0078, "The residual risk", stage 3.
+    // Decision 0078, "The residual risk", stage 3; the version installed
+    // admitted by its own moment (decision 0094, amended 2026-12-23).
     let at = workspace();
     let update = with_a_counter_ahead(&at);
     let unenforced = ["updates:floor"];
@@ -110,8 +105,8 @@ fn beside_a_counter_ahead_a_version_on_trial_below_the_last_proven_is_never_mark
     // holds against while the minimum is not enforced -- the record written
     // by a start of atomos's, under the Secure Boot state it measured.
     let at = workspace();
-    let (machine, lowered) = below_the_last_proven(&at, (Recorded::Today, Chosen::OnTrial));
-    fell_back_below_the_last_proven(&machine, (&lowered, Recorded::Today));
+    let lowered = below_the_last_proven(&at, (Recorded::Today, Chosen::OnTrial));
+    fell_back_below_the_last_proven(&lowered, Recorded::Today);
 }
 
 #[test]
@@ -120,16 +115,26 @@ fn a_version_chosen_from_the_boot_menu_below_the_last_proven_is_said_and_raises_
     // chosen by hand is uncounted, so only said, at the critical priority;
     // the raise never runs, and the record is today's version's still.
     let at = workspace();
-    let (machine, lowered) = below_the_last_proven(&at, (Recorded::Today, Chosen::FromTheMenu));
-    said_below_the_last_proven(machine, &at, &lowered);
+    let lowered = below_the_last_proven(&at, (Recorded::Today, Chosen::FromTheMenu));
+    said_below_the_last_proven(lowered, &at);
 }
 
 #[test]
-fn beside_a_counter_ahead_a_record_taken_away_is_never_read_as_none() {
-    // Decision 0094, stage 3: the breaker of the record, closed.
+fn beside_a_counter_ahead_a_record_taken_away_holds_a_version_older_than_thirty_days_closed() {
+    // Decision 0094 as amended 2026-12-23, stage 3: the breaker of the
+    // record, closed past the days a version's own moment admits it by.
     let at = workspace();
-    let (machine, lowered) = below_the_last_proven(&at, (Recorded::TakenAway, Chosen::OnTrial));
-    fell_back_below_the_last_proven(&machine, (&lowered, Recorded::TakenAway));
+    let lowered = below_the_last_proven(&at, (Recorded::TakenAway, Chosen::OnTrial));
+    fell_back_below_the_last_proven(&lowered, Recorded::TakenAway);
+}
+
+#[test]
+fn beside_a_counter_ahead_a_record_taken_away_admits_a_version_of_the_last_thirty_days_said() {
+    // Decision 0094 as amended 2026-12-23, stage 3: the breaker of the
+    // refusal above -- a version within the thirty days passes, the record
+    // lost said as a warning, and records itself once marked good.
+    let at = workspace();
+    passed_by_its_own_moment(&recent_with_the_record_taken_away(&at));
 }
 
 #[test]
@@ -140,20 +145,19 @@ fn with_the_counter_and_the_record_taken_away_and_a_counter_ahead_an_older_versi
     // the record as none, and none let every version pass. A record of no
     // version is lost now, and the start makes none.
     let at = workspace();
-    let (machine, lowered) =
-        below_the_last_proven(&at, (Recorded::TakenAwayWithTheCounter, Chosen::OnTrial));
-    fell_back_below_the_last_proven(&machine, (&lowered, Recorded::TakenAwayWithTheCounter));
+    let lowered = below_the_last_proven(&at, (Recorded::TakenAwayWithTheCounter, Chosen::OnTrial));
+    fell_back_below_the_last_proven(&lowered, Recorded::TakenAwayWithTheCounter);
 }
 
 #[test]
 fn beside_a_counter_ahead_a_record_another_secure_boot_state_wrote_is_trusted_by_nothing() {
     // Decision 0094, stage 3, the review of 2026-12-16 (finding 1): a record
     // written where PCR 7 is another's -- here by the host, which measured
-    // nothing, as another system the firmware starts would -- closed.
+    // nothing, as another system the firmware starts would -- lost, and a
+    // version older than thirty days held closed.
     let at = workspace();
-    let (machine, lowered) =
-        below_the_last_proven(&at, (Recorded::ElsewhereWritten, Chosen::OnTrial));
-    fell_back_below_the_last_proven(&machine, (&lowered, Recorded::ElsewhereWritten));
+    let lowered = below_the_last_proven(&at, (Recorded::ElsewhereWritten, Chosen::OnTrial));
+    fell_back_below_the_last_proven(&lowered, Recorded::ElsewhereWritten);
 }
 
 #[test]
@@ -163,8 +167,7 @@ fn with_the_record_taken_away_beside_a_counter_ahead_an_update_still_taken_is_re
     // is marked good, and writes the record again.
     let at = workspace();
     let update = with_the_record_taken_away(&at);
-    // There is no record on the version on the disk, of a build of two
-    // days before, held closed, until the update marked good writes it
-    // again.
+    // There is no record on the version on the disk, older than thirty
+    // days, held closed, until the update marked good writes it again.
     recorded_again_by_an_update(&update, update.started_failing(&at, &BELOW_THE_RECORD), &at);
 }

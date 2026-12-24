@@ -394,7 +394,7 @@ pub enum Command {
     /// report first: nothing is pushed to a machine that says it is
     /// another. A machine generations behind is pushed each
     /// generation's first version in turn; after each, its report is read
-    /// until it runs the version, proven and marked good, before the next.
+    /// until it runs the version, marked good, before the next.
     /// Run again after an interruption, it goes on where the machine is.
     Publish(PublishArguments),
 

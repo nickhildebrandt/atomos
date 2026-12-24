@@ -289,25 +289,18 @@ pub enum Error {
     )]
     Program(String, bool),
 
-    /// The project admits an administrator, who signs and pushes the
-    /// machine's versions, and the build was handed nothing to sign the
-    /// manifest of its version with, or the build was handed one for a
-    /// machine that takes none (decision 0078).
+    /// No version for the image: none was asked for, and nothing the build
+    /// takes in has a moment -- no archive was asked -- so the image would
+    /// say no version, which no machine takes (decision 0078).
     #[error(
-        "the configuration {}, and the build was handed {}",
-        if *.0 { "takes the versions an administrator pushes" } else { "takes no updates" },
-        if *.0 {
-            "no administrator's key to sign the manifest that proves its version with"
-        } else {
-            "a key to sign a manifest for it"
-        }
+        "the image has no version: none was asked for, and nothing this build takes in has a \
+         moment of its own -- no archive's release file was read -- to be the version"
     )]
-    Proving(bool),
+    Unversioned,
 
-    /// The manifest that proves the version could not be signed (decision
-    /// 0078).
-    #[error("signing the manifest that proves the version")]
-    Proof(#[source] crate::proof::Error),
+    /// The image's `os-release` could not be stated in.
+    #[error("stating the version in the image's os-release")]
+    Stated(#[source] Box<rootfs::Error>),
 
     /// The atomos Manual could not be laid where every app's Help opens
     /// it (M12.16).
@@ -387,9 +380,6 @@ pub struct Delivery<'a> {
     /// ([`atomos_modulekit::registry::Registry::runs`]), by name: each laid
     /// where the table of programs places it, and none other.
     pub programs: &'a deliver::Programs,
-    /// What signs the manifest that proves the version, for a machine that
-    /// takes updates: no UKI is laid without it (decision 0078).
-    pub prover: Option<&'a dyn crate::proof::Prover>,
     /// The atomos Manual's HTML, for a machine with a desktop session, where
     /// every app's Help opens its page (M12.16, Q-465).
     pub manual: Option<&'a crate::manual::Manual>,
@@ -415,9 +405,9 @@ pub struct Delivery<'a> {
     /// (decision 0068).
     pub commit: Option<&'a str>,
     /// The version asked for, written as one is, `20261209T0130Z`
-    /// ([`crate::moment::of_version`]): the build's moment, to the minute,
-    /// where none is (Q-325) -- two builds of one minute would be one
-    /// version, which a test of an update cannot have.
+    /// ([`crate::moment::of_version`]): the moment of the build's inputs
+    /// where none is (Q-325, amended 2026-12-23) -- two builds of one input
+    /// would be one version, which a test of an update cannot have.
     pub version: Option<&'a str>,
     /// Whoever is watching the build happen ([`crate::progress`]).
     pub progress: &'a dyn Progress,
@@ -456,7 +446,6 @@ impl std::fmt::Debug for Delivery<'_> {
                 "vault",
                 &self.vault.map(|vault| format!("{} bytes", vault.len())),
             )
-            .field("prover", &self.prover.is_some())
             .field("variables", &self.variables)
             .field("commit", &self.commit)
             .field("signer", self.signer)
@@ -608,19 +597,65 @@ pub fn build(
 }
 
 /// [`build`], every stage held to its limit by whoever watches it.
-/// The build's moment, which is its version (Q-325) where no other is
-/// asked for ([`Delivery::version`]), and with the version the boot loader
-/// that starts the system from its slot, signed as the UKI is (decision
-/// 0061).
+/// The version of the image: the one `asked` for ([`Delivery::version`]),
+/// where one is -- a test that builds two versions of one input -- and
+/// otherwise the moment of the build's inputs, the newest date among the
+/// release files of the archive's state its lock list holds
+/// (`upstream`, [`Asked::newest`]): the same for every build of the same
+/// lock, and
+/// never a build's clock (Q-325, amended 2026-12-23).
+///
+/// # Errors
+///
+/// [`Error::Unversioned`] where neither is there.
+fn versioned(asked: Option<&str>, upstream: &Asked) -> Result<String, Error> {
+    if let Some(version) = asked {
+        return Ok(version.to_owned());
+    }
+    upstream
+        .newest()
+        .map(|seconds| {
+            crate::moment::versioned(
+                std::time::UNIX_EPOCH + std::time::Duration::from_secs(seconds),
+            )
+        })
+        .ok_or(Error::Unversioned)
+}
+
+/// The version -- the moment of the build's inputs `upstream`, or the one
+/// `asked` -- and the digest of what the image declares of whom its machine
+/// trusts and how it brakes, stated in the root's `os-release`, and so in
+/// its UKI's signed `.osrel`, before anything reads it (Q-325 and decision
+/// 0078, amended 2026-12-23).
+///
+/// # Errors
+///
+/// [`Error::Unversioned`], or what the root refused.
+fn stamped(
+    config: &Config,
+    (asked, upstream): (Option<&str>, &Asked),
+    rootfs: &mut Rootfs,
+) -> Result<String, Error> {
+    let version = versioned(asked, upstream)?;
+    let declaration = config
+        .published
+        .as_ref()
+        .map(|published| published.declaration().release_line());
+    deliver::stated(rootfs, &version, declaration.as_deref())
+        .map_err(|error| Error::Stated(Box::new(error)))?;
+    Ok(version)
+}
+
+/// The build's moment, for its record, and with the `version` the boot
+/// loader that starts the system from its slot, signed as the UKI is
+/// (decision 0061).
 fn booting(
     delivery: &Delivery<'_>,
     ingredients: &deliver::Ingredients,
+    version: String,
 ) -> Result<(std::time::SystemTime, (String, Vec<u8>)), Error> {
     let moment = std::time::SystemTime::now();
     let loader = signed(delivery, ingredients.loader().to_vec())?;
-    let version = delivery
-        .version
-        .map_or_else(|| crate::moment::versioned(moment), str::to_owned);
     Ok((moment, (version, loader)))
 }
 
@@ -690,6 +725,11 @@ fn held(
     })?;
 
     fit_out((config, registry), &mut assembled.rootfs, delivery, at)?;
+    let version = stamped(
+        config,
+        (delivery.version, &assembled.upstream),
+        &mut assembled.rootfs,
+    )?;
 
     caches_built(sandbox, &mut assembled, at, watching)?;
 
@@ -731,8 +771,8 @@ fn held(
         .map_err(|error| Error::Held(Box::new(error)))?;
     let entries = assembled.rootfs.len();
 
-    let (moment, booting) = booting(delivery, &ingredients)?;
-    let (root, mut system) = progress::stage(watching, at.pack, || {
+    let (moment, booting) = booting(delivery, &ingredients, version)?;
+    let (root, system) = progress::stage(watching, at.pack, || {
         packed(config, &mut assembled, cache, booting)
     })?;
     let bootable = progress::stage(watching, at.boot, || {
@@ -748,11 +788,6 @@ fn held(
         // (Q-137, decision 0061).
         signed(delivery, bootable)
     })?;
-    // What it needs of a machine's hardware: recorded, and signed with it.
-    let requirements = manifest::needed(config, &bootable);
-    // And its version proven, for a machine that takes updates, before any
-    // disk lays the UKI (decision 0078).
-    system.proof = proven(config, delivery.prover, &system, (&bootable, &requirements))?;
     tracing::info!(
         "packed: {entries} paths into a root filesystem of {} bytes and an image of {} bytes, in \
          {:.1?}",
@@ -809,37 +844,6 @@ fn held(
     })
 }
 
-/// The manifest that proves `system`'s version, its UKI `uki`, signed by
-/// `prover` -- for a machine that takes updates, and for no other.
-///
-/// # Errors
-///
-/// [`Error::Proving`] where the prover handed and the machine do not agree,
-/// and [`Error::Proof`] where it could not sign.
-fn proven(
-    config: &Config,
-    prover: Option<&dyn crate::proof::Prover>,
-    system: &System,
-    (uki, requirements): (&[u8], &atomos_hardware::requirements::Requirements),
-) -> Result<Option<String>, Error> {
-    let prover = match (config.published.is_some(), prover) {
-        (true, Some(prover)) => prover,
-        (false, None) => return Ok(None),
-        (takes, _) => return Err(Error::Proving(takes)),
-    };
-    prover
-        .proof(&crate::proof::Built {
-            version: &system.version,
-            root_hash: system.verity.verity.root,
-            system: &system.image,
-            verity: &system.verity.partition,
-            uki,
-            requirements,
-        })
-        .map(Some)
-        .map_err(Error::Proof)
-}
-
 /// The files a build wrote, for the log: each format and its size.
 fn what_was_written(files: &[manifest::Output]) -> String {
     files
@@ -858,14 +862,12 @@ pub struct System {
     pub image: Vec<u8>,
     /// Its verity partition, and what it holds the image to.
     pub verity: atomos_image::verity::Written,
-    /// The version: the build's moment, to the minute (Q-325).
+    /// The version: the moment of the build's inputs, to the minute
+    /// (Q-325, amended 2026-12-23), as its `os-release` and its UKI's
+    /// `.osrel` say it.
     pub version: String,
     /// systemd-boot, signed where the UKI is.
     pub loader: Vec<u8>,
-    /// The manifest an administrator signed for the version, for a machine
-    /// that takes updates (decision 0078): written beside the images, and
-    /// laid beside the UKI on every disk the installer writes from them.
-    pub proof: Option<String>,
 }
 
 impl System {
@@ -894,7 +896,6 @@ impl System {
             held: self.verity.verity,
             version: &self.version,
             loader: &self.loader,
-            proof: self.proof.as_deref().map(str::as_bytes),
         }
     }
 }
@@ -997,7 +998,6 @@ fn slotted(
         verity,
         version,
         loader,
-        proof: None,
     })
 }
 
@@ -1798,68 +1798,90 @@ mod tests {
         assert!(kept.exists(LIBRARIES_AUXILIARY));
     }
 
+    /// A release file of `url`, signed at `date` seconds since the epoch.
+    fn release(url: &str, date: u64) -> crate::upstream::ReleaseFile {
+        crate::upstream::ReleaseFile {
+            url: url.to_owned(),
+            date,
+            indexes: Vec::new(),
+            snapshot: None,
+        }
+    }
+
     #[test]
-    fn a_machine_that_takes_updates_has_its_version_proven_and_no_other() {
-        // Decision 0078: signed once the UKI is, over the UKI's bytes, the
-        // version, the root hash and the parts; laid with the system; and a
-        // build handed no prover for a machine that takes updates, or one
-        // for a machine that takes none, refused.
-        use crate::proof::{Built, Error as Unsigned, Prover};
-
-        struct Proving;
-        impl Prover for Proving {
-            fn proof(&self, built: &Built<'_>) -> Result<String, Unsigned> {
-                Ok(format!(
-                    "{} {} {} {} {} {}",
-                    built.version,
-                    hex::encode(built.root_hash),
-                    built.system.len(),
-                    built.verity.len(),
-                    String::from_utf8_lossy(built.uki),
-                    built.requirements.minimum.cores
-                ))
-            }
-        }
-        struct Refusing;
-        impl Prover for Refusing {
-            fn proof(&self, _: &Built<'_>) -> Result<String, Unsigned> {
-                Err("the key expired".into())
-            }
-        }
-
-        let mut config =
-            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("it reads");
-        let system = super::slotted(
-            &config,
-            vec![1; atomos_image::verity::BLOCK],
-            ("20261214T0517Z".to_owned(), b"MZ".to_vec()),
-        )
-        .expect("slotted");
-        assert_eq!(system.proof, None);
-        // What the version needs of a machine's hardware is signed with it.
-        let requirements = atomos_hardware::requirements::Requirements::new(
-            &atomos_hardware::requirements::Level {
-                cores: 3,
-                ..atomos_hardware::requirements::Level::default()
+    fn the_version_is_the_newest_moment_of_the_inputs_the_lock_holds() {
+        // Q-325, amended 2026-12-23: the newest date among the release
+        // files of the archive's state -- the security suite's here, signed
+        // after the release's own -- to the minute; the same for every build
+        // of that state, whenever it runs.
+        let releases = vec![
+            release(
+                "http://deb.debian.org/debian/dists/trixie/InRelease",
+                1_796_000_000,
+            ),
+            release(
+                "http://security.debian.org/debian-security/dists/trixie-security/InRelease",
+                1_796_774_459,
+            ),
+        ];
+        for upstream in [
+            super::Asked::Answered {
+                source: "the archive".to_owned(),
+                state: [1; 32],
+                releases: releases.clone(),
             },
-            &atomos_hardware::requirements::Level::default(),
-        );
-        let proven = |config: &atomos_config::schema::Config, prover: Option<&dyn Prover>| {
-            super::proven(config, prover, &system, (b"MZ, the UKI", &requirements))
-        };
-        assert_eq!(proven(&config, None).expect("none asked"), None);
-        let refused = proven(&config, Some(&Proving)).expect_err("takes none");
-        assert!(
-            matches!(refused, super::Error::Proving(false)),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        assert_eq!(
-            refused.to_string(),
-            "the configuration takes no updates, and the build was handed a key to sign a \
-             manifest for it"
-        );
+            super::Asked::Recorded {
+                source: "the record".to_owned(),
+                state: [1; 32],
+                releases: releases.clone(),
+            },
+            super::Asked::Remembered {
+                source: "the archive".to_owned(),
+                state: [1; 32],
+                releases: releases.clone(),
+                since: std::time::UNIX_EPOCH,
+                why: "offline".to_owned(),
+            },
+        ] {
+            // 1_796_774_459 s is 2026-12-09 00:00:59 UTC: its minute.
+            assert_eq!(
+                super::versioned(None, &upstream).expect("a version"),
+                "20261209T0000Z"
+            );
+            // A version asked for is the version, whatever the inputs.
+            assert_eq!(
+                super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
+                "20261214T0517Z"
+            );
+        }
+    }
 
+    #[test]
+    fn an_image_whose_inputs_have_no_moment_and_no_version_asked_is_refused() {
+        for upstream in [
+            super::Asked::Nothing,
+            super::Asked::Unknown {
+                source: "the archive".to_owned(),
+                why: "offline".to_owned(),
+            },
+        ] {
+            let refused = super::versioned(None, &upstream).expect_err("no version");
+            assert!(
+                matches!(refused, super::Error::Unversioned),
+                "{}",
+                atomos_error::said(&refused)
+            );
+            assert_eq!(
+                super::versioned(Some("20261214T0517Z"), &upstream).expect("asked"),
+                "20261214T0517Z"
+            );
+        }
+    }
+
+    #[test]
+    fn a_root_is_stamped_with_its_version_and_what_it_declares_or_said_refused() {
+        let mut config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("a configuration");
         config.published = Some(atomos_config::schema::update::Published {
             project: "office".to_owned(),
             at: atomos_config::error::Location { line: 1, column: 1 },
@@ -1867,39 +1889,69 @@ mod tests {
             recovery: None,
             brake: atomos_brake::limits::Limits::default(),
         });
-        let proof = proven(&config, Some(&Proving))
-            .expect("proven")
-            .expect("a manifest");
+        let declared = config
+            .published
+            .as_ref()
+            .expect("published")
+            .declaration()
+            .release_line();
+        let mut rootfs = atomos_modulekit::rootfs::Rootfs::new();
+        rootfs
+            .write("/usr/lib/os-release", b"ID=debian\n", 0o644)
+            .expect("written");
+        let stamped = super::stamped(
+            &config,
+            (Some("20261214T0517Z"), &super::Asked::Nothing),
+            &mut rootfs,
+        )
+        .expect("stamped");
+        assert_eq!(stamped, "20261214T0517Z");
         assert_eq!(
-            proof,
-            format!(
-                "20261214T0517Z {} {} {} MZ, the UKI 3",
-                system.verity.verity.root_hash(),
-                system.image.len(),
-                system.verity.partition.len()
-            )
+            String::from_utf8_lossy(rootfs.read("/usr/lib/os-release").expect("there")),
+            format!("ID=debian\nIMAGE_VERSION=20261214T0517Z\n{declared}\n")
         );
-        let laid = super::System {
-            proof: Some(proof.clone()),
-            ..system.clone()
-        };
-        assert_eq!(laid.in_its_slot().proof, Some(proof.as_bytes()));
-        let refused = proven(&config, None).expect_err("no key");
+        // No moment and none asked: refused before the root is touched.
+        let refused = super::stamped(&config, (None, &super::Asked::Nothing), &mut rootfs)
+            .expect_err("no version");
         assert!(
-            matches!(refused, super::Error::Proving(true)),
+            matches!(refused, super::Error::Unversioned),
             "{}",
             atomos_error::said(&refused)
         );
-        assert_eq!(
-            refused.to_string(),
-            "the configuration takes the versions an administrator pushes, and the build was \
-             handed no administrator's key to sign the manifest that proves its version with"
+        // A root that cannot take the file: said, the build stopped.
+        let mut blocked = atomos_modulekit::rootfs::Rootfs::new();
+        blocked
+            .write("/usr/lib", b"a file", 0o644)
+            .expect("written");
+        let refused = super::stamped(
+            &config,
+            (Some("20261214T0517Z"), &super::Asked::Nothing),
+            &mut blocked,
+        )
+        .expect_err("refused");
+        assert!(
+            matches!(refused, super::Error::Stated(_)),
+            "{}",
+            atomos_error::said(&refused)
         );
-        let refused = proven(&config, Some(&Refusing)).expect_err("unsigned");
-        assert_eq!(
-            atomos_error::said(&refused),
-            "signing the manifest that proves the version: the key expired"
-        );
+    }
+
+    #[test]
+    fn a_system_is_carried_in_a_disk_s_slot_as_it_was_built() {
+        let image = vec![7; 3 * atomos_image::verity::BLOCK];
+        let verity = atomos_image::verity::write(&image, [1; 32], [2; 16]).expect("held");
+        let system = super::System {
+            image: image.clone(),
+            verity: verity.clone(),
+            version: "20261214T0517Z".to_owned(),
+            loader: b"MZ, systemd-boot".to_vec(),
+        };
+        let slot = system.in_its_slot();
+        assert_eq!(slot.image, image.as_slice());
+        assert_eq!(slot.verity, verity.partition.as_slice());
+        assert_eq!(slot.held, verity.verity);
+        assert_eq!(slot.version, "20261214T0517Z");
+        assert_eq!(slot.loader, b"MZ, systemd-boot");
     }
 
     #[test]

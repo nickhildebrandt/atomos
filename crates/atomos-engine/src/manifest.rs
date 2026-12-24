@@ -39,9 +39,19 @@ pub struct Manifest {
     pub configuration: String,
     /// The build's moment, RFC 3339 in UTC: when its system was packed.
     pub built: String,
-    /// The version that moment is, to the minute, as the names of a slot
-    /// and of a UKI carry it (Q-325): `20261209T0130Z`.
+    /// The version: the moment of the build's inputs, to the minute, as the
+    /// image's `os-release`, its UKI's `.osrel` and the names of a slot and
+    /// of a UKI carry it (Q-325 and decision 0078, amended 2026-12-23):
+    /// `20261209T0130Z`.
     pub version: String,
+    /// What the image declares of whom its machine trusts and how it brakes
+    /// -- the administrators, the recovery key and the brake's limits, as
+    /// `atomos_brake::declaration::Declaration::lines` writes them -- whose
+    /// digest the build stamped into its `os-release`; empty for a machine
+    /// that takes no updates. What `atomos publish` declares in the
+    /// manifest of this version, whatever the project declares by then,
+    /// held to that digest (the coordinator's ruling of 2026-12-24).
+    pub declaration: String,
     /// The UKI: the system itself, which every output carries.
     pub image: Image,
     /// Every file the build wrote, one per format (Q-085).
@@ -402,6 +412,10 @@ impl Manifest {
             configuration: config.name.value.to_string(),
             built: crate::moment::recorded(moment),
             version: version.to_owned(),
+            declaration: config
+                .published
+                .as_ref()
+                .map_or_else(String::new, |published| published.declaration().lines()),
             image,
             outputs,
             release: String::new(),
@@ -480,8 +494,8 @@ impl Archive {
 
 /// What the machine `config` describes needs of its hardware, its UKI
 /// `uki` (decision 0099): from the configuration, the UKI and the fixed
-/// share of every boot disk -- what a build records, and signs into the
-/// manifest that proves its version.
+/// share of every boot disk -- what a build records, and an update's
+/// manifest carries for the writer to hold the machine to.
 pub(crate) fn needed(
     config: &atomos_config::schema::Config,
     uki: &[u8],
@@ -504,6 +518,18 @@ pub fn version(record: &str) -> Option<String> {
     let record: serde_json::Value = serde_json::from_str(record).ok()?;
     let version = record["version"].as_str()?;
     atomos_image::disk::version_of(&atomos_image::disk::version_name(version)).map(str::to_owned)
+}
+
+/// What the image of the record `record` declares of whom its machine trusts
+/// and how it brakes, as its build recorded it ([`Manifest::declaration`]).
+/// Nothing where the text is no record, or declares nothing.
+#[must_use]
+pub fn declaration(record: &str) -> Option<String> {
+    let record: serde_json::Value = serde_json::from_str(record).ok()?;
+    record["declaration"]
+        .as_str()
+        .filter(|declaration| !declaration.is_empty())
+        .map(str::to_owned)
 }
 
 /// The Debian release the record `record` names its root laid from, by its
@@ -1040,6 +1066,9 @@ pub(crate) mod tests {
         assert_eq!(super::requirements(&written), Some(needs));
         assert_eq!(super::acknowledged(&written), Some(begun.hardware_warnings));
         assert_eq!(super::version(&written).as_deref(), Some("20261209T0130Z"));
+        // A machine that takes no updates declares nothing.
+        assert_eq!(begun.declaration, "");
+        assert_eq!(super::declaration(&written), None);
         let finished = Finished::read(&written).expect("a record");
         assert_eq!(finished.sha256s(|format| format == "root"), [root.sha256]);
 
@@ -1052,6 +1081,39 @@ pub(crate) mod tests {
         };
         let again = super::Manifest::of(&config, (moment, "v"), (&uki, &held.verity), vec![named]);
         assert_eq!(again.image.sha256, "ab".repeat(32));
+    }
+
+    #[test]
+    fn a_record_carries_what_its_image_declares_whose_digest_the_build_stamped() {
+        // The coordinator's ruling of 2026-12-24: each version keeps its own
+        // declaration's lines, which `atomos publish` declares for it.
+        let mut config =
+            atomos_config::recommended::alone("gw.atomos.yaml", "gw", "").expect("parses");
+        config.published = Some(atomos_config::schema::update::Published {
+            project: "office".to_owned(),
+            at: atomos_config::error::Location { line: 1, column: 1 },
+            administrators: Vec::new(),
+            recovery: None,
+            brake: atomos_brake::limits::Limits::default(),
+        });
+        let lines = config
+            .published
+            .as_ref()
+            .expect("published")
+            .declaration()
+            .lines();
+        assert!(lines.starts_with("brake "), "{lines}");
+        let system = vec![7; 2 * atomos_image::verity::BLOCK];
+        let held = atomos_image::verity::write(&system, [1; 32], [2; 16]).expect("held");
+        let begun = super::Manifest::of(
+            &config,
+            (std::time::UNIX_EPOCH, "20261209T0130Z"),
+            (b"MZ", &held.verity),
+            Vec::new(),
+        );
+        assert_eq!(begun.declaration, lines);
+        assert_eq!(super::declaration(&begun.json()), Some(lines));
+        assert_eq!(super::declaration("no record"), None);
     }
 
     #[test]

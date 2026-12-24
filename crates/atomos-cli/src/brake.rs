@@ -483,7 +483,7 @@ pub(crate) mod tests {
     use atomos_brake::decision::Decided;
     use atomos_brake::ledger::{Block, Outcome};
     use atomos_brake::limits::{Limit, Limits, Scope};
-    use atomos_update::manifest::{Declared, Held, Manifest, Purpose};
+    use atomos_update::manifest::{Declared, Held, Manifest};
     use atomos_vault::administrator::{Administrator, PrivateKey};
 
     use super::{Said, alerts, counted, forecast, keep, manifest_in, record, records, shown};
@@ -520,7 +520,6 @@ pub(crate) mod tests {
             requirements: atomos_hardware::requirements::Requirements::default(),
             expires: "2027-01-01".parse().expect("a day"),
             declared: Declared::administrators(administrators.to_vec()),
-            purpose: Purpose::Update,
         }
     }
 

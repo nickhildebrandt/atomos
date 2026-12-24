@@ -12,8 +12,8 @@
 //! project's: every machine of it whose target is an installation, each its
 //! finished build -- held to its record, and its UKI to the project's db
 //! certificate, before a byte is written -- its system on partitions of its
-//! own beside the ESP, its UKI and the manifest that proves its version on
-//! the ESP, and an entry of its own in systemd-boot's menu, which starts
+//! own beside the ESP, its UKI on the ESP, and an entry of its own in
+//! systemd-boot's menu, which starts
 //! the machine chosen ([`atomos_image::installer`]). It is laid out in the
 //! logical sectors of the disk it goes onto, 512 bytes or 4096, as the
 //! kernel says them of the device, or as `--sector-size` says them of a
@@ -45,7 +45,7 @@ use atomos_output::{Output, Summary};
 
 use crate::command_line::arguments::Medium;
 use crate::device::{Laid, Onto};
-use crate::install::{finished, proof_beside};
+use crate::install::finished;
 use crate::reading::{self, Place};
 
 mod virtual_disk;
@@ -85,9 +85,6 @@ struct Read {
     name: String,
     /// Its build, its system found and measured but not read.
     built: crate::slot::Described,
-    /// Whether the manifest that proves its version goes with it: for a
-    /// machine that takes updates.
-    proved: bool,
 }
 
 /// The installer medium of the project `config` names, every machine of it
@@ -178,7 +175,6 @@ fn laid_out_and_written(
             uki: &machine.built.uki,
             version: &machine.built.version,
             loader: &machine.built.loader,
-            proof: machine.built.proof.as_deref().filter(|_| machine.proved),
             image: machine.built.image.bytes,
             verity: machine.built.verity.bytes,
         })
@@ -343,11 +339,7 @@ fn delivered(config: Option<&Path>) -> Result<Delivered, Error> {
 /// own -- and refused where it is the file the medium is written over,
 /// `onto` at `destination`.
 fn read_of(
-    Installed {
-        place,
-        name,
-        config,
-    }: &Installed,
+    Installed { place, name, .. }: &Installed,
     (images, keys): (&Path, Option<&PathBuf>),
     (onto, destination): (&Onto, &Path),
     output: &Output,
@@ -355,18 +347,9 @@ fn read_of(
     let image = images.join(format!("{name}.efi"));
     let built = finished::Build::of(place, &image, keys, output)?;
     not_the_build(onto, destination, &image)?;
-    let described = crate::slot::described(&image, built)?;
-    let proved = proof_beside(
-        config,
-        &image,
-        &described.uki,
-        (&described.version, described.proof.as_deref()),
-    )?
-    .is_some();
     Ok(Read {
         name: name.clone(),
-        built: described,
-        proved,
+        built: crate::slot::described(&image, built)?,
     })
 }
 
@@ -398,8 +381,8 @@ fn one_db_certificate(read: &[Read]) -> Result<(), Error> {
 /// Refused where what the medium -- or a virtual machine's disk -- is
 /// written over, `onto` at `destination`, is a file of the finished build at
 /// `built` -- its UKI, its system, its verity partition, its boot loader,
-/// its record, the manifest that proves its version or its list of members
-/// -- which writing over it would destroy as it is read.
+/// its record or its list of members -- which writing over it would destroy
+/// as it is read.
 fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<(), Error> {
     use std::os::unix::fs::MetadataExt as _;
     let Some(there) = onto.identity()? else {
@@ -411,7 +394,6 @@ fn not_the_build(onto: &Onto, destination: &Path, built: &Path) -> Result<(), Er
         built.with_extension("root-verity.raw"),
         built.with_extension("loader.efi"),
         built.with_extension("manifest.json"),
-        built.with_extension(crate::placing::PROOF),
     ];
     if let Some(file) = files
         .iter()
@@ -768,7 +750,6 @@ mod tests {
                 uki: &uki,
                 version: crate::slot::tests::RECORDED.0,
                 loader: b"MZ, systemd-boot",
-                proof: None,
                 image: system.len() as u64,
                 verity: verity.len() as u64,
             };
@@ -810,7 +791,6 @@ mod tests {
             uki: b"a UKI",
             version: crate::slot::tests::RECORDED.0,
             loader: b"MZ, systemd-boot",
-            proof: None,
             image: 1,
             verity: 1,
         };
@@ -1210,7 +1190,6 @@ mod tests {
             uki: b"MZ",
             version: "20261220T0900Z",
             loader: b"MZ",
-            proof: None,
             image: 4096,
             verity: 4096,
         };

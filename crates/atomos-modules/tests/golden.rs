@@ -278,6 +278,84 @@ fn updates_writes_the_brake_s_limits_and_the_recovery_key_where_there_is_one() {
     );
 }
 
+/// A second administrator's key, beside [`NICK`].
+const ANNA: &str =
+    "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIDMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMzMz";
+
+#[test]
+fn what_the_image_carries_in_etc_atomos_digests_to_what_its_build_stamps() {
+    // The successor of the sixth check at start (decision 0078): the
+    // writer holds the files the image carries of whom it trusts and how
+    // it brakes, as `Machine::declared` reads them, to the digest the
+    // build stamps into the signed `.osrel` -- the project's declaration.
+    // Two administrators, so that their order counts.
+    let mut config = pushed_to();
+    let published = config.published.as_mut().expect("published");
+    published
+        .administrators
+        .push(atomos_vault::administrator::Administrator {
+            name: "anna".to_owned(),
+            key: atomos_vault::administrator::PublicKey::read(ANNA).expect("a key"),
+            created: "2026-12-20".parse().expect("a day"),
+            expires: "2027-12-20".parse().expect("a day"),
+        });
+    let stamped = published.declaration().digest();
+    let built = built_assembled(config);
+    let root = tempfile::tempdir().expect("a directory");
+    let carried = |administrators: &str| {
+        for (path, text) in [
+            (
+                atomos_update::administrators::FILE,
+                administrators.to_owned(),
+            ),
+            (
+                atomos_update::administrators::RECOVERY,
+                built.text(&format!("/{}", atomos_update::administrators::RECOVERY)),
+            ),
+            (
+                atomos_brake::limits::IN_IMAGE.trim_start_matches('/'),
+                built.text(atomos_brake::limits::IN_IMAGE),
+            ),
+        ] {
+            let at = root.path().join(path);
+            std::fs::create_dir_all(at.parent().expect("a directory")).expect("made");
+            std::fs::write(at, text).expect("written");
+        }
+        atomos_update::machine::Machine::under(root.path())
+            .declared()
+            .expect("read")
+            .declaration()
+            .digest()
+    };
+    let listed = built.text(&format!("/{}", atomos_update::administrators::FILE));
+    assert_eq!(carried(&listed), stamped);
+    // The administrators in another order, or one of them left out: another
+    // digest, which the writer refuses beside the stamped one.
+    let lines: Vec<&str> = listed.lines().filter(|line| !line.is_empty()).collect();
+    let entries: Vec<&str> = lines
+        .iter()
+        .copied()
+        .filter(|line| !line.starts_with('#'))
+        .collect();
+    assert_eq!(entries.len(), 2, "{listed}");
+    let reordered: String = lines
+        .iter()
+        .map(|line| match *line {
+            line if line == entries[0] => entries[1],
+            line if line == entries[1] => entries[0],
+            line => line,
+        })
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    assert_ne!(carried(&reordered), stamped);
+    let filtered: String = lines
+        .iter()
+        .filter(|line| **line != entries[1])
+        .flat_map(|line| [line, "\n"])
+        .collect();
+    assert_ne!(carried(&filtered), stamped);
+}
+
 #[test]
 fn updates_writes_the_updater_for_a_machine_an_administrator_pushes_versions_to() {
     // The names the build's units and the program share, and what it is

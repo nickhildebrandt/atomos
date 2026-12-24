@@ -15,7 +15,7 @@ use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_testkit::timeout::Timeout;
 use atomos_update::program::{Context, run_with};
 
-use common::{Closed, Left, Machine, NEWER, RUNNING, running_manifest, today};
+use common::{Closed, Left, Machine, NEWER, RUNNING, today};
 
 /// The context a run on `machine` has.
 fn context(machine: &Machine) -> Context {
@@ -83,11 +83,11 @@ fn kernel_of(machine: &Machine, blocks: u32, secure_boot: u8) {
 }
 
 #[test]
-fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
+fn the_hardware_is_read_where_it_is_seen_and_recorded() {
     let machine = Machine::new(None);
     let context = context(&machine);
-    // Two gibibytes, and everything else the version that runs needs: held,
-    // and recorded -- the processor's capabilities as CPUID answers here.
+    // Two gibibytes, Secure Boot on: recorded -- the processor's
+    // capabilities as CPUID answers here.
     kernel_of(&machine, 16, 1);
     let (status, said) = answered(&context, &["hardware"]);
     assert_eq!((status, said.as_str()), (0, ""), "held");
@@ -115,14 +115,13 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
             ports: vec!["enp0s2".to_owned()],
         }
     );
-    // Half a gibibyte, short of what the version that runs needs: a
-    // reader's fault or a changed machine, the unit failed -- and recorded
-    // all the same, for the writer.
+    // Half a gibibyte, short of what any version of the tests needs:
+    // recorded as it is, for the writer, which holds each version to it.
     for block in 4..16 {
         std::fs::remove_dir_all(machine.path(&format!("sys/devices/system/memory/memory{block}")))
             .expect("taken away");
     }
-    assert_eq!(ran(&context, &["hardware"]), 1, "contradicted");
+    assert_eq!(ran(&context, &["hardware"]), 0, "recorded as it is");
     assert_eq!(
         machine.updater().hardware().expect("recorded").memory,
         512 << 20
@@ -134,13 +133,7 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
         machine.updater().hardware().expect("recorded").secure_boot,
         atomos_hardware::sysfs::SecureBoot::Off
     );
-    // A version nobody proves is compared to nothing.
     kernel_of(&machine, 16, 1);
-    let proof = machine.path(&format!("efi/{}", disk::boot_manifest(common::RUNNING)));
-    let kept = std::fs::read(&proof).expect("the proof");
-    std::fs::remove_file(&proof).expect("taken away");
-    assert_eq!(ran(&context, &["hardware"]), 0, "nothing to compare");
-    std::fs::write(&proof, kept).expect("put back");
     // What cannot be read is said, and the last record taken away: no
     // record of a machine it no longer is.
     std::fs::remove_file(machine.path("sys/devices/system/cpu/online")).expect("taken away");
@@ -161,10 +154,9 @@ fn the_hardware_is_read_where_it_is_seen_recorded_and_held_to_what_runs() {
     );
     std::fs::remove_dir_all(&directory).expect("gone");
     assert_eq!(ran(&context, &["hardware"]), 1, "nowhere to record it");
-    // The machine's own facts unread: nothing compared, the unit failed.
+    // Somewhere to record it again: recorded.
     std::fs::create_dir_all(&directory).expect("made again");
-    std::fs::remove_file(machine.path(atomos_update::settings::FILE)).expect("taken away");
-    assert_eq!(ran(&context, &["hardware"]), 1, "no settings");
+    assert_eq!(ran(&context, &["hardware"]), 0, "recorded again");
 }
 
 #[test]
@@ -257,67 +249,60 @@ fn the_minimum_is_held_to_the_version_that_runs_and_raised_to_its_day() {
     assert_eq!(ran(&context, &["floor", "held"]), 0);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
     machine.floor_count(at);
-    // The version that runs as the manifest beside its UKI proves it
-    // (decision 0078). Started under the name of another version, its own
-    // manifest renamed with it -- an older UKI renamed newer -- neither held
-    // nor raised; with none there and the minimum anchored -- a proven
-    // version raised it, and the manifest was taken away -- the same,
-    // counted or not; with none there and the minimum at its first count
-    // -- the manifest taken away before the first boot was marked good --
-    // its name held to the minimum, said,
-    // counted or not, and raised to the count it has.
+    // The version that runs is the one its image says (decision 0078,
+    // amended 2026-12-23): its UKI renamed on the ESP to a newer
+    // version's name, counted or not, changes nothing -- held, and raised
+    // to its own day.
     let renamed = "20261212T0000Z";
-    runs_as(&machine, renamed, Some(RUNNING));
-    assert_eq!(ran(&context, &["floor", "held"]), 1);
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    runs_as(&machine, renamed, None);
-    assert_eq!(ran(&context, &["floor", "held"]), 1, "anchored, unproven");
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    machine.floor_count(1);
-    assert_eq!(ran(&context, &["floor", "held"]), 0, "unanchored, unproven");
-    assert_eq!(
-        answered(&context, &["floor", "raise"]),
-        (0, "1\n".to_owned())
-    );
-    // The UKI that runs renamed as systemd-boot counts a boot in it.
-    let counted = |existing| {
-        moved(
-            Name::path(&machine.path(&format!("efi/{}", disk::boot_image(renamed)))),
-            Name::path(&machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi"))),
-            existing,
-        )
-        .expect("counted");
-    };
-    counted(Existing::Refused);
-    assert_eq!(ran(&context, &["floor", "held"]), 0, "on trial, unanchored");
-    machine.floor_count(at);
-    assert_eq!(ran(&context, &["floor", "held"]), 1, "on trial, anchored");
-    // Proven, counted -- the file systemd-boot counts the boot in is the
-    // one held to the manifest: held and raised.
-    runs_as(&machine, renamed, Some(renamed));
-    // Over the UKI counted above, which the one laid again replaces.
-    counted(Existing::Replaced);
-    machine.counted_in(Some(&format!("atomos_{renamed}+2-1.efi")));
+    for name in [
+        disk::boot_image(renamed),
+        format!("EFI/Linux/atomos_{renamed}+2-1.efi"),
+    ] {
+        let linux = machine.path("efi/EFI/Linux");
+        for entry in std::fs::read_dir(&linux).expect("listed") {
+            std::fs::remove_file(entry.expect("an entry").path()).expect("taken away");
+        }
+        machine.write(&format!("efi/{name}"), common::running_uki());
+        assert_eq!(ran(&context, &["floor", "held"]), 0, "{name}");
+        assert_eq!(
+            answered(&context, &["floor", "raise"]),
+            (0, format!("{at}\n")),
+            "{name}"
+        );
+    }
+    // An image that says a later version: held, counted or not -- the file
+    // systemd-boot counts the boot in named for it -- and raised to its
+    // day.
+    runs_as(&machine, renamed);
     assert_eq!(ran(&context, &["floor", "held"]), 0);
+    moved(
+        Name::path(&machine.path(&format!("efi/{}", disk::boot_image(renamed)))),
+        Name::path(&machine.path(&format!("efi/EFI/Linux/atomos_{renamed}+2-1.efi"))),
+        Existing::Replaced,
+    )
+    .expect("counted");
+    machine.counted_in(Some(&format!("atomos_{renamed}+2-1.efi")));
+    assert_eq!(ran(&context, &["floor", "held"]), 0, "on trial");
     assert_eq!(
         answered(&context, &["floor", "raise"]),
         (0, format!("{}\n", at + 11))
     );
     machine.counted_in(None);
-    // A version from after tomorrow is not raised to, though its manifest
-    // proves it; one of no day has no manifest that reads.
+    // A version from after tomorrow is not raised to; an image that says
+    // no version, or none written as one is, is neither held nor raised.
     let ahead = "20261215T0000Z";
-    runs_as(&machine, ahead, Some(ahead));
+    runs_as(&machine, ahead);
     assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    machine.write("etc/os-release", "IMAGE_VERSION=TODAY\n");
-    machine.write(
-        &format!("efi/{}", disk::boot_manifest("TODAY")),
-        b"atomos-update 1\n",
-    );
-    assert_eq!(answered(&context, &["floor", "raise"]), (1, String::new()));
-    assert_eq!(ran(&context, &["floor", "held"]), 1);
-    machine.proven_by(&running_manifest(&machine.key));
-    machine.write("etc/os-release", format!("IMAGE_VERSION={RUNNING}\n"));
+    for unversioned in ["NAME=atomos\n", "IMAGE_VERSION=TODAY\n"] {
+        machine.says(unversioned);
+        assert_eq!(
+            answered(&context, &["floor", "raise"]),
+            (1, String::new()),
+            "{unversioned:?}"
+        );
+        assert_eq!(ran(&context, &["floor", "held"]), 1, "{unversioned:?}");
+    }
+    runs_as(&machine, RUNNING);
     // The TPM refused the unit that reads it: neither, the cause named.
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
     let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
@@ -446,26 +431,29 @@ fn the_last_version_proven_and_marked_good_holds_beside_the_minimum_and_in_its_p
     };
     assert_eq!(ran(&behind, &["floor", "record"]), 0);
     assert!(!next.exists(), "a version of the future recorded");
-    // A version that nothing proves is recorded never.
-    std::fs::remove_file(machine.path(&format!(
-        "efi/{}",
-        atomos_image::disk::boot_manifest(RUNNING)
-    )))
-    .expect("the manifest taken away");
+    // An image that says no version is recorded never: said, and the
+    // raise goes on.
+    machine.says("NAME=atomos\n");
     assert_eq!(ran(&context, &["floor", "record"]), 0);
-    assert!(!next.exists(), "an unproven version recorded");
-    // Nothing read of the TPM, the version not known to be proven: said,
-    // and nothing recorded.
+    assert!(!next.exists(), "a version nothing says recorded");
+    machine.says(&format!("IMAGE_VERSION={RUNNING}\n"));
+    // Nothing read of the TPM: said, and nothing recorded.
     std::fs::remove_dir_all(machine.path(directory)).expect("removed");
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert!(!next.exists(), "recorded unread");
 }
 
+/// Requirement: decision 0094, amended 2026-12-23 -- with the minimum
+/// ahead of a clock its keeper set and no record of the last version marked
+/// good, a version passes the check only where its own moment, signed in
+/// its image, is of the last thirty days; a record taken away, written
+/// under another Secure Boot state or not read locks no update out, and
+/// holds a rollback past thirty days closed. Technique: boundary values --
+/// the version that runs thirty and thirty-one days old -- across every
+/// way the record is lost. Oracle: decision 0094 and
+/// `atomos_update::floor::RECENT`.
 #[test]
-fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_records_itself() {
-    // Decision 0094, the review of 2026-12-16 (finding 2): a record taken
-    // away, written under another Secure Boot state or not read locks no
-    // update out while the minimum is ahead, and holds a rollback closed.
+fn with_the_minimum_ahead_and_no_record_only_a_version_of_the_last_thirty_days_passes() {
     use atomos_image::floor::DIRECTORY;
     use atomos_image::floor::proven::{NEXT, REPLACE};
     let machine = Machine::new(None);
@@ -480,24 +468,49 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
         let count = u64::from_be_bytes(bytes.try_into().expect("eight bytes"));
         machine.proven(Left::Record(count));
     };
-    machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
+    // The minimum after tomorrow by a clock its keeper set, on each day asked.
     let context = clocked(&context, true);
-    // With no record, the version that runs passes while the minimum is
-    // ahead where an update an administrator signed for this machine, and
-    // still taken, proves it (finding 2): the running version's is one,
-    // taken to 2026-12-31. A record of none is no record either.
-    for lost in [
+    let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
+    let on = |today: &str| Context {
+        today: day(today),
+        ..context.clone()
+    };
+    machine.floor_count(atomos_image::floor::count(day("2027-01-03").number()));
+    let lost = [
         Left::Absent,
         Left::Unwritten,
         Left::Record(0),
         Left::Unbound,
         Left::Failed,
         Left::Nothing,
-    ] {
-        machine.proven(lost);
-        assert_eq!(ran(&context, &["floor", "held"]), 0, "{lost:?}");
+    ];
+    // The version that runs, of 2026-12-01: twelve days old, and thirty --
+    // passes, said as a warning naming why there is no record. A record of
+    // none is no record either.
+    for today in ["2026-12-13", "2026-12-31"] {
+        for lost in lost {
+            machine.proven(lost);
+            assert_eq!(ran(&on(today), &["floor", "held"]), 0, "{today} {lost:?}");
+        }
     }
+    // Thirty-one days old: held closed, the check failed.
+    for lost in lost {
+        machine.proven(lost);
+        assert_eq!(
+            ran(&on("2027-01-01"), &["floor", "held"]),
+            1,
+            "{lost:?} thirty-one days old"
+        );
+    }
+    // A record of its own day holds it, however old.
+    machine.proven(Left::Record(atomos_image::floor::count(
+        atomos_update::floor::day_of(RUNNING)
+            .expect("a day")
+            .number(),
+    )));
+    assert_eq!(ran(&on("2027-01-01"), &["floor", "held"]), 0, "recorded");
     // Defined and never written, as by hand: none, written by the raise.
+    machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
     machine.proven(Left::Unwritten);
     assert_eq!(ran(&context, &["floor", "record"]), 0);
     assert!(next.exists() && !replace.exists(), "unwritten not raised");
@@ -512,41 +525,6 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
         !next.exists() && !replace.exists(),
         "an unread record raised"
     );
-    // Past its day, or proven by a build's proof alone: held closed.
-    let past = Context {
-        today: "2027-01-01".parse().expect("a day"),
-        ..context.clone()
-    };
-    machine.floor_count(atomos_image::floor::count(
-        "2027-01-03"
-            .parse::<atomos_vault::administrator::Day>()
-            .expect("a day")
-            .number(),
-    ));
-    for lost in [
-        Left::Absent,
-        Left::Unwritten,
-        Left::Record(0),
-        Left::Unbound,
-        Left::Failed,
-    ] {
-        machine.proven(lost);
-        assert_eq!(ran(&past, &["floor", "held"]), 1, "{lost:?} past its day");
-    }
-    // The proof of a build of an earlier day: held closed, and a record of
-    // none -- what the first start of an older version, after the counter
-    // and the record were taken away and another counter pumped ahead,
-    // finds -- is no record that lets it pass.
-    let mut proof = running_manifest(&machine.key);
-    proof.purpose = atomos_update::manifest::Purpose::Proof;
-    machine.proven_by(&proof);
-    for lost in [Left::Absent, Left::Record(0)] {
-        machine.proven(lost);
-        assert_eq!(ran(&context, &["floor", "held"]), 1, "a build's proof");
-    }
-    the_proof_of_a_build_on_its_day_records_the_version_installed(&machine, &context);
-    machine.proven_by(&running_manifest(&machine.key));
-    machine.floor_count(atomos_image::floor::count(today().days_later(2).number()));
     // Taken away: raised once marked good, defined anew by the commands.
     machine.proven(Left::Absent);
     assert_eq!(ran(&context, &["floor", "record"]), 0);
@@ -560,49 +538,6 @@ fn with_the_minimum_ahead_and_no_record_only_an_update_still_taken_passes_and_re
     assert!(next.exists() && replace.exists());
     written_by_the_commands();
     assert!(!replace.exists());
-}
-
-/// The rest of the test before, on `machine` judged as `context` says:
-/// the proof of the build of the version that runs, as an installation lays
-/// it beside its UKI -- signed the day after the version was built, a build
-/// spanning midnight -- admits it with no record and the minimum ahead on
-/// that day alone, as the first start of a machine installed that day is
-/// (decision 0094); the record is then raised to its day. The day after,
-/// held closed.
-fn the_proof_of_a_build_on_its_day_records_the_version_installed(
-    machine: &Machine,
-    context: &Context,
-) {
-    use atomos_image::floor::DIRECTORY;
-    use atomos_image::floor::proven::{NEXT, written};
-    let day = |day: &str| -> atomos_vault::administrator::Day { day.parse().expect("a day") };
-    let mut proof = running_manifest(&machine.key);
-    proof.purpose = atomos_update::manifest::Purpose::Proof;
-    proof.expires = day("2026-12-02");
-    machine.proven_by(&proof);
-    machine.floor_count(atomos_image::floor::count(day("2026-12-05").number()));
-    let installed = Context {
-        today: day("2026-12-02"),
-        ..context.clone()
-    };
-    let next = machine.path(&format!("{}/{NEXT}", DIRECTORY.trim_start_matches('/')));
-    for lost in [Left::Absent, Left::Record(0), Left::Unbound] {
-        machine.proven(lost);
-        assert_eq!(ran(&installed, &["floor", "held"]), 0, "{lost:?} installed");
-    }
-    machine.proven(Left::Absent);
-    assert_eq!(ran(&installed, &["floor", "record"]), 0);
-    let at = atomos_update::floor::day_of(RUNNING).expect("a day");
-    assert_eq!(
-        std::fs::read(&next).expect("left"),
-        written(atomos_image::floor::count(at.number()))
-    );
-    std::fs::remove_file(&next).expect("taken");
-    let after = Context {
-        today: day("2026-12-03"),
-        ..context.clone()
-    };
-    assert_eq!(ran(&after, &["floor", "held"]), 1, "the day after");
 }
 
 /// The file systemd-boot counts this boot's try in, named on `machine` by
@@ -831,28 +766,15 @@ fn the_program_on_a_machine_that_is_no_slot_s_says_so_and_exits_as_its_units_exp
     assert!(said.starts_with("<6>atomos-update: "), "{said}");
 }
 
-/// `machine` running `version`: so named by `atomos-init`, its UKI the one
-/// that runs copied under its name -- and beside it the manifest of
-/// `signed` for that UKI, where one is given, or none (decision 0078).
-fn runs_as(machine: &Machine, version: &str, signed: Option<&str>) {
-    machine.write("etc/os-release", format!("IMAGE_VERSION={version}\n"));
-    let _ = std::fs::remove_file(machine.path(&format!("efi/{}", disk::boot_manifest(version))));
+/// `machine` running `version`: so said by its image's `os-release`, its
+/// UKI the one that runs copied under its name (decision 0078).
+fn runs_as(machine: &Machine, version: &str) {
+    machine.says(&common::os_release(
+        version,
+        &atomos_update::manifest::Declared::administrators(common::administrators(&machine.key)),
+    ));
     machine.write(
         &format!("efi/{}", disk::boot_image(version)),
         common::running_uki(),
     );
-    if let Some(signed) = signed {
-        let mut manifest = running_manifest(&machine.key);
-        signed.clone_into(&mut manifest.version);
-        let at = machine.path(&format!("efi/{}", disk::boot_manifest(version)));
-        machine.proven_by(&manifest);
-        if signed != version {
-            moved(
-                Name::path(&machine.path(&format!("efi/{}", disk::boot_manifest(signed)))),
-                Name::path(&at),
-                Existing::Refused,
-            )
-            .expect("renamed with it");
-        }
-    }
 }

@@ -950,7 +950,7 @@ claim (CONTRIBUTING §7), beside the storage claim of its dataset
 | `state:outlived<path>` | each asking writes a witness into the place, `.atomos-outlived` -- the boot's id, then what of the service's own the place holds, Kea's leases not yet expired or each feed's zone -- beside itself and renamed, all of it as the place's own account (`setpriv`), never as root following a link that account laid, and says the boot's id in the journal; the last boot before this one the journal says it was asked in is the witness's, and every line of it still to be there is there -- a place in memory, or a service that wrote under its place before the dataset was mounted, fails at the first asking after a reboot, the disturbance `atomos test` reboots a machine with | a boot said in the journal that the witness never held; mended by the witness given back |
 | `state:in_memory<path>` | without a pool: nothing mounted at the place, which is in the writable layer, as the build says | a `tmpfs` laid over it |
 
-The anchored class -- the last version proven and marked good -- is the
+The anchored class -- the last version marked good -- is the
 TPM's, and claimed beside the minimum (`updates:recorded`).
 
 Every claim about a pool is asked on every target since the machine creates
