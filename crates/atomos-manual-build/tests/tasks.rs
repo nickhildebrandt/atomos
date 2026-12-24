@@ -225,3 +225,67 @@ fn the_oracles_are_laid_out_from_the_network_and_the_path_said() {
         "{said}"
     );
 }
+
+/// Verifies: REQ-CI-15. Technique: error guessing -- a manifest of Rust's
+/// as its project signed it, the same with one byte changed under its
+/// signature, and a signature not there. Oracle: specification -- decision
+/// 0045, Q-283: the task believes a release only as the Rust project signs
+/// it, says it as one line of JSON, and says why not, with the program's
+/// exit status 1. The release key pinned has no expiry, so the manifest of
+/// 2026-11-27 is believed at any moment after it.
+#[test]
+fn a_release_of_rust_is_refused_by_the_task_unless_its_project_signed_it() {
+    let fixtures = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/rust");
+    let signature = fixtures.join("channel-rust-1.100.1.toml.asc");
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let changed = directory.path().join("channel-rust-1.100.1.toml");
+    let mut bytes = std::fs::read(fixtures.join("channel-rust-1.100.1.toml")).expect("the fixture");
+    let at = bytes.len() / 2;
+    bytes[at] ^= 1;
+    std::fs::write(&changed, bytes).expect("written");
+    let verify = |manifest: &Path, signature: &Path| {
+        Run::new(PROGRAM)
+            .args([
+                "rust".as_ref(),
+                "verify".as_ref(),
+                manifest.as_os_str(),
+                signature.as_os_str(),
+            ])
+            .output()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+    };
+    let ran = verify(&fixtures.join("channel-rust-1.100.1.toml"), &signature);
+    let said = String::from_utf8_lossy(&ran.stdout);
+    assert!(
+        ran.status.success(),
+        "{}",
+        String::from_utf8_lossy(&ran.stderr)
+    );
+    assert_eq!(said.lines().count(), 1, "{said}");
+    assert!(
+        said.contains("\"version\":\"1.100.1\"")
+            && said.contains(
+                "\"digest\":\"5b7037aed7436905b9c8ebc5af92554df9e045408a294a8f08f216ff7687d273\""
+            ),
+        "{said}"
+    );
+    let ran = verify(&changed, &signature);
+    assert_eq!(ran.status.code(), Some(1));
+    assert_eq!(String::from_utf8_lossy(&ran.stdout), "");
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        said.contains(&format!(
+            "{} is not a release of Rust's as its project signs one: ",
+            changed.display()
+        )),
+        "{said}"
+    );
+    let absent = directory.path().join("absent.asc");
+    let ran = verify(&fixtures.join("channel-rust-1.100.1.toml"), &absent);
+    assert_eq!(ran.status.code(), Some(1));
+    let said = String::from_utf8_lossy(&ran.stderr);
+    assert!(
+        said.contains(&format!("{} could not be read", absent.display())),
+        "{said}"
+    );
+}

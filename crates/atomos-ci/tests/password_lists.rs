@@ -144,6 +144,7 @@ impl Lists {
     fn setting(&self, stop: bool) -> Setting {
         Setting {
             root: self.root().to_owned(),
+            build: self.root().join(atomos_ci::replay::BUILD),
             environment: self.environment(),
             jobserver: Some(jobserver::Client::new(2).expect("a jobserver")),
             stop: Arc::new(AtomicBool::new(stop)),
