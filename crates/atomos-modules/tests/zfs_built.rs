@@ -385,7 +385,7 @@ fn installed_by_dpkg(image: &Rootfs, kernel: &str) -> (String, String) {
             .contains("extra/zfs.ko.xz: extra/spl.ko.xz"),
         "depmod listed zfs and what it needs"
     );
-    for absent in ["usr/bin/gcc", "usr/bin/make", "usr/src/atomos-zfs"] {
+    for absent in ["usr/bin/gcc", "usr/bin/make", "build", "out"] {
         assert!(
             !image.exists(&format!("/{absent}")),
             "the image has {absent}"

@@ -1551,9 +1551,7 @@ fn assembled(
     let from_source = builds_from_source(&plan, registry);
     // Before the archive is asked: a build whose first package step cannot
     // run should say so before anything is downloaded (§13: both paths).
-    if let Some(stage) = at.sandbox {
-        progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
-    }
+    let left = sandbox_ready(sandbox, at.sandbox, progress)?;
 
     // Every root is laid from nothing (Q-375): what the steps make is all
     // there is, and from the first step that installs packages on, it is
@@ -1644,6 +1642,7 @@ fn assembled(
         .chain(crate::recorded::warning(recorded.as_ref()))
         .chain(unchecked(&plan, &report, &supply.upstream))
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
+        .chain(left)
         .collect();
 
     Ok(Assembled {
@@ -1659,6 +1658,21 @@ fn assembled(
         fetched: fetcher.totals(),
         recipes: recipes.asked(),
     })
+}
+
+/// The sandbox asked, at `stage` where the build has one, whether it can
+/// run a package step; and what it left beside it that it could not take
+/// away, said with the build's warnings (decision 0042; roadmap M24.6: a
+/// leftover never refuses a build, and never goes unsaid).
+fn sandbox_ready(
+    sandbox: &dyn Sandbox,
+    stage: Option<usize>,
+    progress: &dyn Progress,
+) -> Result<Vec<Warning>, Error> {
+    if let Some(stage) = stage {
+        progress::stage(progress, stage, || sandbox.ready().map_err(Error::Sandbox))?;
+    }
+    Ok(sandbox.left_behind())
 }
 
 /// Ask for every package the steps of `plan` that will run install, ahead

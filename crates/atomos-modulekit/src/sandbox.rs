@@ -2,8 +2,8 @@
 
 //! Somewhere a module may run somebody else's program.
 //!
-//! What a sandbox *is* belongs to the engine — namespaces, mounts, the two
-//! setuid helpers — and a module has no business knowing any of it. What a
+//! What a sandbox *is* belongs to the engine -- namespaces, mounts, the ids
+//! they map -- and a module has no business knowing any of it. What a
 //! module needs is the sentence in §15.5: *give it the image, run this, and
 //! make the image what the programs made of it.*
 //!
@@ -18,26 +18,33 @@
 //! own ([`crate::facility`], [decision 0056]), and §15.18 the build's end
 //! the image's seven cache builders ([`Cache`]), once, over the finished
 //! tree. A module that wanted to run a program would be another exception,
-//! argued on its own.
+//! argued on its own. They run in sandboxes of two shapes: [`Sandbox::run`]
+//! and [`Sandbox::ask`] in the package path's, which maps a range of
+//! subordinate ids for dpkg and leaves with it (the Debian exit's stage B5,
+//! roadmap M24.29) -- the cache builders' run among them --, and
+//! [`Sandbox::build`] in the recipe's, which maps the person building alone
+//! (roadmap M24.6).
 //!
 //! What a grant runs is held by construction, not by a list:
-//! [`Sandbox::run`] and [`Sandbox::ask`] take nothing of what to run but a
-//! [`Grant`], which holds the commands and their variables, which only this
-//! crate makes, and only at the three doors that are the grants --
-//! [`dpkg`](trait.Sandbox.html#method.dpkg), the image's own `dpkg` with one
-//! of the closed set of [`Dpkg`]'s and no other program;
+//! [`Sandbox::run`], [`Sandbox::ask`] and [`Sandbox::build`] take nothing of
+//! what to run but a [`Grant`], which holds the commands and their
+//! variables, which only this crate makes, and only at the three doors that
+//! are the grants -- [`dpkg`](trait.Sandbox.html#method.dpkg), the image's
+//! own `dpkg` with one of the closed set of [`Dpkg`]'s and no other program;
 //! [`caches`](trait.Sandbox.html#method.caches), the image's own cache
 //! builders, the closed set of [`Cache`]'s; and the facility's
-//! [`run`](../facility/trait.Facility.html#method.run) and
-//! [`ask`](../facility/trait.Facility.html#method.ask), the commands they
-//! are given in the tree they are given. No crate makes a grant of commands
-//! of its own, and a sandbox that passes a grant on passes on what it was
-//! made for. *Who* calls a door the type does not hold yet: all three are
-//! public, so any module could install any package through `dpkg`, run the
-//! cache builders, or run any commands on any tree, the image's too,
-//! through the facility's door. Until the compiler closes the doors to their
-//! holders (the grantdoors block), that is the review's, and the facility's
-//! check of what an environment holds.
+//! [`run`](../facility/trait.Facility.html#method.run),
+//! [`ask`](../facility/trait.Facility.html#method.ask) and
+//! [`build`](../facility/trait.Facility.html#method.build), the commands
+//! they are given in the tree they are given. A recipe is the tree a build
+//! runs in, never what it runs ([`crate::facility::Recipe`]). No crate makes
+//! a grant of commands of its own, and a sandbox that passes a grant on
+//! passes on what it was made for. *Who* calls a door the type does not
+//! hold yet: all three are public, so any module could install any package
+//! through `dpkg`, run the cache builders, or run any commands on any tree,
+//! the image's too, through the facility's door. Until the compiler closes
+//! the doors to their holders (the grantdoors block), that is the review's,
+//! and the facility's check of what an environment holds.
 //!
 //! [decision 0056]: ../../../docs/decisions/0056-the-build-sandbox-a-central-facility.md
 
@@ -45,7 +52,7 @@ use std::collections::BTreeMap;
 use std::fmt;
 
 use crate::download::Downloads;
-use crate::facility::Facility;
+use crate::facility::{Facility, Recipe};
 use crate::packages::Packages;
 use crate::rootfs::Rootfs;
 
@@ -293,16 +300,17 @@ impl Dpkg {
 }
 
 /// The grant a program runs under in the build sandbox: what
-/// [`Sandbox::run`] and [`Sandbox::ask`] take, and all they take of what to
-/// run -- the commands and their variables are the grant's, made by this
-/// crate alone at the door each holder's grant is:
+/// [`Sandbox::run`], [`Sandbox::ask`] and [`Sandbox::build`] take, and all
+/// they take of what to run -- the commands and their variables are the
+/// grant's, made by this crate alone at the door each holder's grant is:
 /// [`dpkg`](trait.Sandbox.html#method.dpkg) for the package module, the
 /// image's dpkg with one of the closed set of [`Dpkg`]'s; the facility's
-/// [`run`](../facility/trait.Facility.html#method.run) and
-/// [`ask`](../facility/trait.Facility.html#method.ask) for the build
-/// facility, in the environment it gives. A sandbox that passes on the
-/// grant it is given passes on those commands and no others, and keeps
-/// none: it is lent, never handed over.
+/// [`run`](../facility/trait.Facility.html#method.run),
+/// [`ask`](../facility/trait.Facility.html#method.ask) and
+/// [`build`](../facility/trait.Facility.html#method.build) for the build
+/// facility, in the environment or over the recipe it gives. A sandbox that
+/// passes on the grant it is given passes on those commands and no others,
+/// and keeps none: it is lent, never handed over.
 ///
 /// Another crate names it, and reads it:
 ///
@@ -322,7 +330,7 @@ impl Dpkg {
 /// a program of a crate's own choosing does not compile (which door it may
 /// call is not held here: see the module's documentation):
 ///
-/// ```compile_fail
+/// ```compile_fail,E0451
 /// use std::collections::BTreeMap;
 /// use atomos_modulekit::sandbox::{Grant, Holder};
 ///
@@ -331,6 +339,33 @@ impl Dpkg {
 ///     commands: vec![vec!["/bin/sh".to_owned()]],
 ///     variables: BTreeMap::new(),
 /// };
+/// ```
+///
+/// nor take the facility's maker for its own, to hand a sandbox a recipe's
+/// commands past the facility's door:
+///
+/// ```compile_fail,E0624
+/// use std::collections::BTreeMap;
+/// use atomos_modulekit::facility::Recipe;
+/// use atomos_modulekit::rootfs::Rootfs;
+/// use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
+///
+/// fn built(sandbox: &dyn Sandbox, recipe: &Recipe<'_>) -> Result<Rootfs, Refusal> {
+///     let grant = Grant::build_facility(vec![vec!["/bin/sh".to_owned()]], &BTreeMap::new());
+///     sandbox.build(recipe, &grant)
+/// }
+/// ```
+///
+/// where a sandbox that passes on the grant it was lent does:
+///
+/// ```
+/// use atomos_modulekit::facility::Recipe;
+/// use atomos_modulekit::rootfs::Rootfs;
+/// use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
+///
+/// fn built(sandbox: &dyn Sandbox, recipe: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
+///     sandbox.build(recipe, grant)
+/// }
 /// ```
 #[derive(Debug, PartialEq, Eq)]
 pub struct Grant {
@@ -525,6 +560,13 @@ pub trait Sandbox: Sync {
         Ok(())
     }
 
+    /// What other builds left beside this sandbox that it could not take
+    /// away, each a warning of the catalogue (decision 0042) the build says
+    /// with its own; none for a sandbox that keeps nothing on disk.
+    fn left_behind(&self) -> Vec<atomos_config::warnings::Warning> {
+        Vec::new()
+    }
+
     /// Hand `with` the processes its runs in progress started, and its
     /// siblings' -- by their ids as this process sees them, none of which
     /// ends and is forgotten until `with` returns, so that an id it is handed
@@ -532,6 +574,30 @@ pub trait Sandbox: Sync {
     /// (decision 0051); none for a sandbox that starts none.
     fn running(&self, with: &mut dyn FnMut(&[u32])) {
         with(&[]);
+    }
+
+    /// Build `recipe` by the programs `grant` holds, in order, with its
+    /// variables: the facility's
+    /// [`build`](../facility/trait.Facility.html#method.build), what the
+    /// engine's sandbox does in a namespace of the builder's own id over the
+    /// recipe's root, read-only, answering what
+    /// [`OUTPUT_DIRECTORY`](crate::facility::OUTPUT_DIRECTORY) holds
+    /// afterwards. A sandbox that builds nothing refuses, naming the first
+    /// program.
+    ///
+    /// What runs is the grant's, which no caller makes but at its door
+    /// ([`Grant`]); the recipe holds what the programs run over, never a
+    /// program.
+    ///
+    /// # Errors
+    ///
+    /// [`Refusal`], as the facility's
+    /// [`build`](../facility/trait.Facility.html#method.build) says.
+    fn build(&self, _: &Recipe<'_>, grant: &Grant) -> Result<Rootfs, Refusal> {
+        Err(Refusal(format!(
+            "this sandbox builds no recipe, so {} cannot be run",
+            first_program(grant.commands())
+        )))
     }
 
     /// The build facility a recipe is built with ([`crate::facility`]):
@@ -635,6 +701,15 @@ impl dyn Sandbox + '_ {
     }
 }
 
+/// The first program of `commands`, as a refusal names it: `a program` for
+/// none.
+fn first_program(commands: &[Vec<String>]) -> &str {
+    commands
+        .first()
+        .and_then(|command| command.first())
+        .map_or("a program", String::as_str)
+}
+
 /// The sandbox a build has when it has none.
 ///
 /// Every module that does not run programs is unaffected, and the one that
@@ -649,10 +724,7 @@ impl Sandbox for Refusing {
         Err(Refusal(format!(
             "this build has no sandbox, so {} cannot be run. A build that installs packages \
              needs one; one that does not, does not",
-            commands
-                .first()
-                .and_then(|command| command.first())
-                .map_or("a program", String::as_str)
+            first_program(commands)
         )))
     }
 
@@ -840,6 +912,36 @@ mod tests {
         let own = BTreeMap::from([(SOURCE_DATE_EPOCH.to_owned(), "0".to_owned())]);
         let kept = Grant::build_facility(Vec::new(), &own).dated(1_796_774_400);
         assert_eq!(kept.variables(), &own);
+    }
+
+    /// A sandbox that is not the engine's builds no recipe, and says which
+    /// program of the grant it did not run, running none (requirement
+    /// M24.6; technique: example per equivalence class, a program and none;
+    /// oracle: the trait's contract, a refusal naming the program).
+    #[test]
+    fn a_sandbox_that_builds_no_recipe_refuses_naming_its_first_program() {
+        let (root, declared) = (Rootfs::new(), BTreeMap::new());
+        let recipe = crate::facility::Recipe {
+            root: &root,
+            sources: &[],
+            declared: &declared,
+        };
+        let willing = Willing::default();
+        let refused = |commands: Vec<Vec<String>>| {
+            let grant = Grant::build_facility(commands, &BTreeMap::new());
+            let Err(Refusal(why)) = willing.build(&recipe, &grant) else {
+                panic!("a sandbox that builds nothing built {:?}", grant.commands());
+            };
+            why
+        };
+        let why = refused(vec![vec!["make".to_owned()]]);
+        assert_eq!(why, "this sandbox builds no recipe, so make cannot be run");
+        let why = refused(Vec::new());
+        assert!(why.ends_with("so a program cannot be run"), "{why}");
+        assert_eq!(
+            willing.ran.into_inner().expect("nothing else holds it"),
+            Vec::<Ran>::new()
+        );
     }
 
     #[test]
