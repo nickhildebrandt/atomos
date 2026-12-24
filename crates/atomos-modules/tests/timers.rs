@@ -359,7 +359,7 @@ fn a_path_unit_that_cannot_be_written_says_which_one() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     // The timer, and the service it names beside it: `systemd-analyze
     // verify` reads the calendar and the time span, and asks that the unit
@@ -384,7 +384,7 @@ fn systemd_verifies_a_timer_and_the_oneshot_it_starts() {
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..])
         .output()
-        .expect("systemd-analyze runs");
+        .expect("unshare runs");
     let said = format!(
         "{}{}",
         String::from_utf8_lossy(&out.stdout),

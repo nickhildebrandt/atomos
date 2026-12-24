@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `trust` against Debian's own `update-ca-certificates` (round 15), and the
-//! machine's own OpenSSL looking its roots up.
+//! `trust` against Debian's own `update-ca-certificates` (round 15), the
+//! image's, pinned (decision 0077), and the claim's own OpenSSL looking its
+//! roots up.
 
 mod common;
 
@@ -14,16 +15,19 @@ use atomos_modules::trust::bundle::{self, Bundle};
 use atomos_testkit::timeout::Timeout;
 
 /// What a script says and whether it worked, run as root of a user and mount
-/// namespace in which the authorities' directories are those under `at`:
-/// the bundle and its links, the local authorities, the program's hooks --
+/// namespace with the pinned environment laid over the machine's (decision
+/// 0077) -- the image's `update-ca-certificates` and the programs its claim
+/// asks -- in which the authorities' directories are those under `at`: the
+/// bundle and its links, the local authorities, the program's hooks --
 /// none, so that the build machine's own are not asked -- and a `/run` of
 /// its own.
 fn inside(at: &Path, script: &str) -> (bool, String) {
     let bound = format!(
-        "mount --bind {at}/certs /etc/ssl/certs && \
+        "{laid} && mount --bind {at}/certs /etc/ssl/certs && \
          mount --bind {at}/local /usr/local/share/ca-certificates && \
          mount --bind {at}/hooks /etc/ca-certificates/update.d && \
          mount -t tmpfs tmpfs /run && PATH=/usr/sbin:/usr/bin:/sbin:/bin && {script}",
+        laid = atomos_testkit::oracle::laid_over(),
         at = at.display()
     );
     let out = atomos_testkit::run::command("unshare")
@@ -51,16 +55,25 @@ fn inside(at: &Path, script: &str) -> (bool, String) {
     )
 }
 
-/// Every root Debian's `ca-certificates` lays on this machine: each `.crt`
-/// file under its directory, however deep, by its path.
-fn distributed(directory: &Path, roots: &mut BTreeMap<String, Vec<u8>>) {
+/// Every root Debian's `ca-certificates` lays, as the pinned environment
+/// holds it at `laid` (decision 0077) -- the package the image installs
+/// and the program the test runs reads: each `.crt` file under
+/// `directory`, however deep, by its path as an image has it, under
+/// [`bundle::DISTRIBUTED`].
+fn distributed(laid: &Path, directory: &Path, roots: &mut BTreeMap<String, Vec<u8>>) {
     for entry in std::fs::read_dir(directory).expect("the package's directory") {
         let path = entry.expect("an entry").path();
         if path.is_dir() {
-            distributed(&path, roots);
+            distributed(laid, &path, roots);
         } else if path.extension().is_some_and(|ending| ending == "crt") && path.is_file() {
             let bytes = std::fs::read(&path).expect("a root");
-            roots.insert(path.display().to_string(), bytes);
+            let within = path
+                .strip_prefix(laid)
+                .expect("under the package's directory");
+            roots.insert(
+                format!("{}/{}", bundle::DISTRIBUTED, within.display()),
+                bytes,
+            );
         }
     }
 }
@@ -157,18 +170,20 @@ fn a_root_s_file_that_holds_no_certificate_stops_the_build_and_is_named() {
 /// Verifies: the trust module's bundle and links are Debian's, byte for
 /// byte, and its claim holds of them, fails broken and holds mended.
 /// Technique: differential. Oracle: Debian's `update-ca-certificates`, a
-/// fresh run over the package this machine has installed and the root the
-/// module wrote; and the claim's own command, `openssl verify`.
+/// fresh run over the package the image installs -- the pinned
+/// environment's (decision 0077) -- and the root the module wrote; and the
+/// claim's own command, `openssl verify`.
 #[test]
-#[ignore = "an oracle: needs update-ca-certificates, openssl and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned update-ca-certificates and openssl, and unshare, and the mechanism stage runs it"]
 fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_module_writes_them() {
     let temporary = common::directory("trust");
     let at = temporary.path();
     for directory in ["certs", "local", "hooks"] {
         std::fs::create_dir_all(at.join(directory)).expect("a directory");
     }
-    // A root as the build makes one: ECDSA over P-384, self-signed.
-    let made = atomos_testkit::run::command("openssl")
+    // A root as the build makes one: ECDSA over P-384, self-signed, by the
+    // image's OpenSSL, Debian's pinned (decision 0077).
+    let made = atomos_testkit::run::pinned("openssl")
         .args([
             "req",
             "-x509",
@@ -187,7 +202,7 @@ fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_modul
             "30",
         ])
         .output()
-        .expect("openssl runs");
+        .expect("unshare runs");
     assert!(
         made.status.success(),
         "{}",
@@ -213,7 +228,8 @@ fn update_ca_certificates_puts_the_package_s_roots_and_the_module_s_as_the_modul
     // package lists them -- by their paths, sorted as the C locale sorts --
     // and the module's: a fresh run, into a directory that holds nothing.
     let mut roots = BTreeMap::new();
-    distributed(Path::new(bundle::DISTRIBUTED), &mut roots);
+    let laid = atomos_testkit::oracle::path(bundle::DISTRIBUTED);
+    distributed(&laid, &laid, &mut roots);
     assert!(roots.len() > 100, "the package's roots: {}", roots.len());
     let mut listed = String::new();
     for path in roots.keys() {
