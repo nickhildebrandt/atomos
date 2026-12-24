@@ -113,7 +113,7 @@ Window AtomosSystemSettingsWindow
                                                       Img GtkImage
                                                     Generic GtkBox
                                                       Label GtkLabel "_Benutzer" [named]
-                                                      Label GtkLabel "Konten hinzuf\u{fc}gen und entfernen, Passwort \u{e4}ndern" [named]
+                                                      Label GtkLabel "Ihr Konto" [named]
                                                     Generic GtkBox
                                                       Img GtkImage
                                                 ListItem AdwActionRow [named] [described]

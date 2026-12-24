@@ -10,8 +10,8 @@
 //!
 //! | Phase | After | GNOME's source |
 //! | --- | --- | --- |
-//! | [`Phase::Dim`] | half the idle delay, 150 s; 30 s while power-saver is on | `idle-dim`, `IDLE_DELAY_TO_IDLE_DIM_MULTIPLIER` |
-//! | [`Phase::Lock`] | the idle delay, 300 s | `org.gnome.desktop.session idle-delay`, `lock-delay` 0 |
+//! | [`Phase::Dim`] | half the lock delay, 150 s; 30 s while power-saver is on | `idle-dim`, `IDLE_DELAY_TO_IDLE_DIM_MULTIPLIER` |
+//! | [`Phase::Lock`] | the lock delay, 300 s | `org.gnome.desktop.session idle-delay`, `lock-delay` 0 |
 //! | [`Phase::Blank`] | 30 s after the lock | `SCREENSAVER_TIMEOUT_BLANK` |
 //! | [`Phase::Warning`] | half the sleep delay, 450 s | the sleep warning |
 //! | [`Phase::Suspend`] | 900 s, on mains as on battery | `sleep-inactive-*-timeout` |
@@ -32,6 +32,17 @@
 //!   phase an inhibitor kept back counts from the inhibitor's release: the
 //!   person who just watched gets the whole delay again.
 //!
+//! **The lock is never off** (decision 0340; the owner, 2026-12-24 05:50):
+//! on a machine with a desktop session the session locks after a delay the
+//! person chooses within [`LockDelay`]'s bound, one to fifteen minutes (the
+//! bound 0340 proposes), and nothing -- no page, key, configuration or
+//! settings write -- says "never". GNOME's `idle-delay` of 0 and its
+//! `lock-enabled` false have no value here to be read into: a delay is a
+//! [`LockDelay`], made only within the bound ([`LockDelay::nearest`]), and
+//! the lint's repository rule R22.61 fails a string of this crate's code
+//! that names `lock-enabled` or `disable-lock-screen`. The suspend, by
+//! contrast, may be off: its delays stay optional.
+//!
 //! **What holds a phase back**, as in GNOME: a session that is not the
 //! active one has none; an `idle` inhibitor holds every phase back while
 //! the session is unlocked (a locked one still goes dark); a `sleep`
@@ -45,13 +56,9 @@ use std::time::Duration;
 /// `SCREENSAVER_TIMEOUT_BLANK`).
 pub const BLANK_AFTER_LOCK: Duration = Duration::from_secs(30);
 
-/// The dim's delay where the session never locks by idleness (GNOME's
-/// `IDLE_DIM_BLANK_DISABLED_MIN`).
-pub const DIM_WITHOUT_LOCK: Duration = Duration::from_mins(1);
-
-/// The shortest dim worth doing: below it the lock comes soon enough
-/// (GNOME's `MINIMUM_IDLE_DIM_DELAY`).
-pub const SHORTEST_DIM: Duration = Duration::from_secs(10);
+/// The shortest warning worth giving: one due sooner comes after a second
+/// (GNOME's `MINIMUM_IDLE_DIM_DELAY`, which it holds the warning to too).
+pub const SHORTEST_WARNING: Duration = Duration::from_secs(10);
 
 /// How much earlier the warning comes where it would fall on the dim
 /// (GNOME's `GSD_OVERLAPPING_SLEEP_WARNING_SEPARATION`).
@@ -100,12 +107,57 @@ impl Phase {
     }
 }
 
+/// How long the person may be away before the session locks: a delay
+/// within the bound of decision 0340, from [`LockDelay::SHORTEST`] to
+/// [`LockDelay::LONGEST`], and never "never".
+///
+/// The bound is GNOME's own list of choices for the screen's delay (its
+/// Power panel's "Automatic Screen Blank", `cc-power-panel.blp`: one to
+/// five, eight, ten, twelve and fifteen minutes) without the switch that
+/// turns it off; its longest is the most inactivity the DISA STIGs for
+/// GNOME, the CIS benchmarks and PCI DSS 4.0 (8.2.8) allow before a
+/// session locks. Its shortest keeps the dim, at half the delay, at
+/// thirty seconds or more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+pub struct LockDelay(Duration);
+
+impl LockDelay {
+    /// The shortest delay a person may choose: one minute.
+    pub const SHORTEST: Self = Self(Duration::from_mins(1));
+    /// The longest delay a person may choose: fifteen minutes.
+    pub const LONGEST: Self = Self(Duration::from_mins(15));
+    /// The delay before a person chooses: GNOME's five minutes.
+    pub const DEFAULT: Self = Self(Duration::from_mins(5));
+
+    /// The delay within the bound nearest to `wanted`: a shorter one is
+    /// the shortest, a longer one the longest, and nought -- GNOME's
+    /// "never" -- the longest too, the delay nearest to what was meant that
+    /// the bound allows. The one way a stored value is to become a delay,
+    /// kept before its caller so that no other constructor, one that does
+    /// not clamp, is written: the daemon takes [`Self::DEFAULT`] today, and
+    /// its named caller is the block sessionidle (roadmap M22.71), whose
+    /// reader of the person's `idle-delay` reads through this.
+    #[must_use]
+    pub fn nearest(wanted: Duration) -> Self {
+        if wanted.is_zero() {
+            return Self::LONGEST;
+        }
+        Self(wanted.clamp(Self::SHORTEST.0, Self::LONGEST.0))
+    }
+
+    /// The delay.
+    #[must_use]
+    pub const fn duration(self) -> Duration {
+        self.0
+    }
+}
+
 /// The delays a person's settings give.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Timings {
-    /// How long until the session counts as idle and locks; `None` for
-    /// never (GNOME's `idle-delay` 0).
-    pub idle_delay: Option<Duration>,
+    /// How long until the session counts as idle and locks (GNOME's
+    /// `idle-delay`), always within the bound of decision 0340.
+    pub lock_delay: LockDelay,
     /// Whether the panel dims before that (`idle-dim`).
     pub dim: bool,
     /// The share of full brightness a dimmed panel shows at most, in
@@ -121,7 +173,7 @@ impl Timings {
     /// GNOME's defaults: lock at five minutes, dim at half that to 30 %,
     /// suspend at fifteen minutes on mains and on battery.
     pub const GNOME: Self = Self {
-        idle_delay: Some(Duration::from_mins(5)),
+        lock_delay: LockDelay::DEFAULT,
         dim: true,
         idle_brightness: 30,
         suspend_on_mains: Some(Duration::from_mins(15)),
@@ -196,24 +248,22 @@ pub fn delays(timings: &Timings, conditions: &Conditions) -> Delays {
     if !conditions.active || (conditions.idle_inhibited && !conditions.locked) {
         return Delays(delays);
     }
+    let lock = timings.lock_delay.duration();
     let dim = if conditions.locked {
         None
     } else if conditions.power_saver {
         Some(BLANK_AFTER_LOCK)
     } else if timings.dim {
-        match timings.idle_delay {
-            None => Some(DIM_WITHOUT_LOCK),
-            Some(delay) => Some(half(delay)).filter(|dim| *dim >= SHORTEST_DIM),
-        }
+        Some(half(lock))
     } else {
         None
     };
     delays[Phase::Dim as usize] = dim;
     if conditions.locked {
         delays[Phase::Blank as usize] = Some(BLANK_AFTER_LOCK);
-    } else if let Some(delay) = timings.idle_delay {
-        delays[Phase::Lock as usize] = Some(delay);
-        delays[Phase::Blank as usize] = Some(delay + BLANK_AFTER_LOCK);
+    } else {
+        delays[Phase::Lock as usize] = Some(lock);
+        delays[Phase::Blank as usize] = Some(lock + BLANK_AFTER_LOCK);
     }
     let suspend = if conditions.on_battery {
         timings.suspend_on_battery
@@ -242,7 +292,7 @@ fn warning(suspend: Duration, dim: Option<Duration>) -> Duration {
             half(dim)
         };
     }
-    if warning < SHORTEST_DIM {
+    if warning < SHORTEST_WARNING {
         warning = Duration::from_secs(1);
     }
     warning
@@ -256,15 +306,13 @@ const fn half(delay: Duration) -> Duration {
 #[cfg(test)]
 mod tests {
     //! The delays of every phase under every condition, against GNOME's
-    //! numbers.
+    //! numbers, and the lock's bound against decision 0340.
 
     use std::time::Duration;
 
     use proptest::prelude::*;
 
-    use super::{
-        BLANK_AFTER_LOCK, Conditions, DIM_WITHOUT_LOCK, Phase, SHORTEST_DIM, Timings, delays,
-    };
+    use super::{BLANK_AFTER_LOCK, Conditions, LockDelay, Phase, Timings, delays};
 
     /// An active, unlocked session on mains, nothing held back.
     fn plain() -> Conditions {
@@ -395,33 +443,38 @@ mod tests {
         assert_eq!(delays(&timings, &plain()).of(Phase::Suspend), None);
     }
 
+    /// Verifies: decision 0340 (the lock's bound). Technique: boundary
+    /// values of the bound and of GNOME's "never". Oracle: the bound, one
+    /// to fifteen minutes, nought read as the longest.
     #[test]
-    fn a_session_that_never_locks_dims_after_a_minute_and_never_blanks() {
+    fn a_wanted_delay_becomes_the_nearest_within_one_to_fifteen_minutes() {
+        let nearest = |seconds: u64| LockDelay::nearest(Duration::from_secs(seconds)).duration();
+        assert_eq!(nearest(0), Duration::from_mins(15), "GNOME's never");
+        assert_eq!(nearest(1), Duration::from_mins(1));
+        assert_eq!(nearest(59), Duration::from_mins(1));
+        assert_eq!(nearest(60), Duration::from_mins(1));
+        assert_eq!(nearest(61), Duration::from_secs(61));
+        assert_eq!(nearest(480), Duration::from_mins(8));
+        assert_eq!(nearest(899), Duration::from_secs(899));
+        assert_eq!(nearest(900), Duration::from_mins(15));
+        assert_eq!(nearest(901), Duration::from_mins(15));
+        assert_eq!(nearest(u64::MAX), Duration::from_mins(15));
+        assert_eq!(LockDelay::DEFAULT.duration(), Duration::from_mins(5));
+        assert_eq!(Timings::GNOME.lock_delay, LockDelay::DEFAULT);
+    }
+
+    /// Verifies: decision 0340 (the shortest delay still dims). Technique:
+    /// boundary. Oracle: GNOME's dim at half the delay.
+    #[test]
+    fn the_shortest_delay_dims_after_thirty_seconds_and_locks_after_a_minute() {
         let timings = Timings {
-            idle_delay: None,
+            lock_delay: LockDelay::SHORTEST,
             ..Timings::GNOME
         };
         let delays = delays(&timings, &plain());
-        assert_eq!(delays.of(Phase::Dim), Some(DIM_WITHOUT_LOCK));
-        assert_eq!(delays.of(Phase::Lock), None);
-        assert_eq!(delays.of(Phase::Blank), None);
-    }
-
-    #[test]
-    fn a_dim_shorter_than_ten_seconds_is_not_done() {
-        let timings = Timings {
-            idle_delay: Some(Duration::from_secs(18)),
-            ..Timings::GNOME
-        };
-        assert_eq!(delays(&timings, &plain()).of(Phase::Dim), None);
-        let timings = Timings {
-            idle_delay: Some(SHORTEST_DIM * 2),
-            ..Timings::GNOME
-        };
-        assert_eq!(
-            delays(&timings, &plain()).of(Phase::Dim),
-            Some(SHORTEST_DIM)
-        );
+        assert_eq!(delays.of(Phase::Dim), after(30));
+        assert_eq!(delays.of(Phase::Lock), after(60));
+        assert_eq!(delays.of(Phase::Blank), after(90));
     }
 
     #[test]
@@ -436,7 +489,7 @@ mod tests {
     #[test]
     fn the_warning_moves_thirty_seconds_ahead_of_a_dim_at_the_same_moment() {
         let timings = Timings {
-            idle_delay: Some(Duration::from_mins(10)),
+            lock_delay: LockDelay::nearest(Duration::from_mins(10)),
             suspend_on_mains: Some(Duration::from_mins(10)),
             ..Timings::GNOME
         };
@@ -446,19 +499,19 @@ mod tests {
     }
 
     #[test]
-    fn a_short_warning_on_the_dim_comes_at_half_the_dim_or_after_a_second() {
-        // Dim and warning both at 25 s: the warning goes to half the dim.
+    fn a_warning_on_the_dim_comes_at_half_the_dim_and_one_under_ten_seconds_after_one() {
+        // Dim and warning both at 30 s: the warning goes to half the dim.
         let timings = Timings {
-            idle_delay: Some(Duration::from_secs(50)),
-            suspend_on_mains: Some(Duration::from_secs(50)),
+            lock_delay: LockDelay::SHORTEST,
+            suspend_on_mains: Some(Duration::from_mins(1)),
             ..Timings::GNOME
         };
         let delays = delays(&timings, &plain());
-        assert_eq!(delays.of(Phase::Warning), after(12));
-        // Dim and warning both at 12 s: half the dim is under ten seconds.
+        assert_eq!(delays.of(Phase::Warning), after(15));
+        // A suspend after 18 s warns at 9 s, under ten seconds: after a
+        // second.
         let timings = Timings {
-            idle_delay: Some(Duration::from_secs(24)),
-            suspend_on_mains: Some(Duration::from_secs(24)),
+            suspend_on_mains: Some(Duration::from_secs(18)),
             ..Timings::GNOME
         };
         assert_eq!(
@@ -491,11 +544,11 @@ mod tests {
         #[test]
         fn the_phases_come_in_their_order_and_the_warning_before_the_suspend(
             conditions in conditions(),
-            idle in proptest::option::of(1_u64..7_200),
+            lock in 0_u64..7_200,
             suspend in proptest::option::of(1_u64..14_400),
         ) {
             let timings = Timings {
-                idle_delay: idle.map(Duration::from_secs),
+                lock_delay: LockDelay::nearest(Duration::from_secs(lock)),
                 suspend_on_mains: suspend.map(Duration::from_secs),
                 suspend_on_battery: suspend.map(Duration::from_secs),
                 ..Timings::GNOME
@@ -504,11 +557,10 @@ mod tests {
             if let (Some(lock), Some(blank)) = (delays.of(Phase::Lock), delays.of(Phase::Blank)) {
                 prop_assert!(lock < blank);
             }
-            // The dim before the lock -- but for the power saver's thirty
-            // seconds, which GNOME keeps under a shorter idle delay too:
-            // the lock then comes first, and a locked session dims no more.
+            // The dim before the lock, always: the power saver's thirty
+            // seconds too, as the shortest lock delay is a minute.
             if let (Some(dim), Some(lock)) = (delays.of(Phase::Dim), delays.of(Phase::Lock)) {
-                prop_assert!(dim < lock || conditions.power_saver);
+                prop_assert!(dim < lock);
             }
             if let Some(suspend) = delays.of(Phase::Suspend) {
                 let warning = delays.of(Phase::Warning);
@@ -516,6 +568,38 @@ mod tests {
                 prop_assert!(!conditions.sleep_inhibited && !conditions.virtual_machine);
             }
             prop_assert!(delays.due().all(|(_, delay)| delay > Duration::ZERO));
+        }
+
+        /// Verifies: decision 0340 (the lock cannot be switched off).
+        /// Technique: property over every condition and every wanted
+        /// delay -- most within and around the bound, GNOME's nought among
+        /// them, some anywhere -- and the equivalence class within the
+        /// bound, oracle: identity (a delay the bound holds is the lock's
+        /// own). Oracle of the property: the decision -- an active session
+        /// in front, unlocked and held back by nothing, locks within the
+        /// bound, whatever its settings say.
+        #[test]
+        fn an_unlocked_session_in_front_always_locks_within_the_bound(
+            conditions in conditions(),
+            wanted in prop_oneof![4 => 0_u64..=1_800, 1 => any::<u64>()],
+            dim in any::<bool>(),
+            suspend in proptest::option::of(1_u64..14_400),
+        ) {
+            let timings = Timings {
+                lock_delay: LockDelay::nearest(Duration::from_secs(wanted)),
+                dim,
+                suspend_on_mains: suspend.map(Duration::from_secs),
+                suspend_on_battery: suspend.map(Duration::from_secs),
+                ..Timings::GNOME
+            };
+            let lock = delays(&timings, &conditions).of(Phase::Lock);
+            if conditions.active && !conditions.locked && !conditions.idle_inhibited {
+                let bound = LockDelay::SHORTEST.duration()..=LockDelay::LONGEST.duration();
+                prop_assert!(lock.is_some_and(|lock| bound.contains(&lock)), "{lock:?}");
+                if bound.contains(&Duration::from_secs(wanted)) {
+                    prop_assert_eq!(lock, Some(Duration::from_secs(wanted)));
+                }
+            }
         }
     }
 }

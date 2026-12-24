@@ -92,8 +92,8 @@ msgstr "ᱥᱚᱴᱠᱟᱴ;ᱠᱟᱹᱢᱤᱴᱷᱟᱺᱭ;ᱣᱤᱱᱰᱚ;ᱨᱤ
 msgid "System"
 msgstr "ᱥᱤᱥᱴᱚᱢ"
 
-msgid "Language and time settings, system information"
-msgstr "ᱯᱟᱹᱨᱥᱤ ᱟᱨ ᱚᱠᱛᱚ ᱥᱮᱴᱤᱝ, ᱥᱤᱥᱴᱚᱢ ᱵᱟᱯᱟᱰᱟᱭ"
+msgid "View information about your system"
+msgstr "ᱟᱢᱟᱜ ᱥᱤᱥᱴᱚᱢ ᱵᱟᱨᱮᱛᱮ ᱵᱤᱵᱨᱚᱬ ᱧᱮᱞ ᱢᱮ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ;ᱥᱤᱥᱴᱚᱢ;ᱵᱟᱰᱟᱭ;ᱵᱤᱵᱨᱚᱬ;ᱦᱚᱥᱴ ᱧᱩᱛᱩᱢ;ᱢᱮᱢᱚᱨᱤ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱵᱷᱟᱨᱥᱚᱱ;ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ;ᱚᱯᱨᱮᱴᱤᱝ;ᱚᱥ;ᱢᱚᱰᱮᱞ;ᱯᱟᱹᱨᱥᱤ;ᱴᱚᱴᱷᱟ;ᱫᱤᱥᱚᱢ;ᱯᱷᱚᱨᱢᱮᱴ;ᱮᱞᱠᱷᱟ;ᱭᱩᱱᱤᱴ;ᱜᱷᱚᱰᱤ;ᱚᱠᱛᱚ;ᱢᱟ.ᱦᱤᱛ;ᱴᱷᱟᱶ;ᱨᱤᱢᱚᱴ;ᱰᱮᱥᱠᱴᱚᱯ;ᱟᱨᱰᱤᱯᱤ;ᱵᱤᱮᱱᱥᱤ;SSH;"
@@ -101,8 +101,8 @@ msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ;ᱥᱤᱥᱴᱚᱢ;ᱵᱟᱰᱟᱭ;ᱵᱤᱵᱨ
 msgid "Date & Time"
 msgstr "ᱢᱟᱦᱟᱸ ᱟᱨ ᱚᱠᱛᱚ"
 
-msgid "Change the date and time, including time zone"
-msgstr "ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ ᱥᱟᱶᱛᱮ ᱢᱟᱹᱦᱤᱛ ᱟᱨ ᱚᱠᱛᱚ ᱵᱚᱫᱚᱞ ᱢᱮ"
+msgid "Time zone and clock settings"
+msgstr "ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ ᱟᱨ ᱜᱷᱚᱰᱤ ᱥᱮᱴᱤᱝ"
 
 msgid "Clock;Timezone;Location;"
 msgstr "ᱜᱷᱚᱰᱤ; ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ; ᱴᱷᱟᱶ;"
@@ -110,8 +110,8 @@ msgstr "ᱜᱷᱚᱰᱤ; ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ; ᱴᱷᱟᱶ;"
 msgid "Users"
 msgstr "ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ"
 
-msgid "Add or remove users and change your password"
-msgstr "ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ ᱥᱮᱞᱮᱫ ᱢᱮ ᱟᱨᱵᱟᱝ ᱚᱪᱚᱜ ᱢᱮ ᱟᱨ ᱟᱢᱟᱜ ᱯᱟᱥᱣᱟᱨᱰ ᱵᱚᱫᱚᱞ ᱢᱮ"
+msgid "Your Account"
+msgstr "ᱟᱢᱟᱜ ᱮᱠᱟᱣᱩᱱᱴ"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "ᱞᱚᱜᱤᱱ; ᱧᱩᱛᱩᱢ; ᱠᱟᱹᱴᱩᱵ ᱪᱤᱛᱟᱹᱨ; ᱚᱵᱷᱟᱴᱟᱨ; ᱞᱚᱜᱚ; ᱪᱮᱦᱨᱟ; ᱯᱟᱥᱣᱟᱨᱰ; ᱟᱭᱳ-ᱵᱟᱵᱟ; ᱵᱟᱨᱚᱱ; ᱵᱮᱵᱷᱟᱨ; ᱜᱤᱫᱽᱨᱟᱹ; ᱜᱤᱫᱽᱨᱟᱹ;"
@@ -119,8 +119,8 @@ msgstr "ᱞᱚᱜᱤᱱ; ᱧᱩᱛᱩᱢ; ᱠᱟᱹᱴᱩᱵ ᱪᱤᱛᱟᱹᱨ;
 msgid "About"
 msgstr "ᱵᱟᱵᱚᱛ"
 
-msgid "View information about your system"
-msgstr "ᱟᱢᱟᱜ ᱥᱤᱥᱴᱚᱢ ᱵᱟᱨᱮᱛᱮ ᱵᱤᱵᱨᱚᱬ ᱧᱮᱞ ᱢᱮ"
+msgid "Hardware details and software versions"
+msgstr "ᱦᱟᱨᱰᱣᱮᱭᱟᱨ ᱵᱤᱵᱨᱚᱬ ᱟᱨ ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ ᱵᱷᱟᱨᱥᱚᱱ"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "ᱰᱤᱵᱷᱟᱭᱤᱥ;ᱥᱤᱥᱴᱚᱢ;ᱵᱟᱰᱟᱭ;ᱦᱚᱥᱴ ᱧᱩᱛᱩᱢ;ᱢᱮᱢᱚᱨᱤ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱵᱷᱟᱨᱥᱚᱱ;ᱰᱤᱯᱷᱚᱞᱴ;ᱮᱯᱞᱤᱠᱮᱥᱚᱱ;ᱯᱨᱚᱥᱮᱥᱚᱨ;ᱥᱤᱰᱤ;ᱰᱤᱵᱷᱤᱰᱤ;ᱭᱩᱮᱥᱵᱤ;ᱚᱰᱤᱭᱚ;ᱵᱷᱤᱰᱤᱭᱳ;ᱰᱤᱥᱠ;ᱚᱪᱚᱜᱚᱜ;ᱢᱤᱰᱤᱭᱟ;ᱚᱴᱚᱨᱟᱱ;ᱣᱤᱱᱵᱷᱟᱨ;"
@@ -224,20 +224,11 @@ msgstr "ᱡᱚᱯᱲᱟᱣ ᱵᱟᱝ ᱥᱟᱹᱛ ᱟᱠᱟᱱᱟ"
 msgid "_Date &amp; Time"
 msgstr "_ᱢᱟᱹᱦᱤᱛ &amp; ᱚᱠᱛᱚ"
 
-msgid "Time zone and clock settings"
-msgstr "ᱚᱠᱛᱚ ᱴᱚᱴᱷᱟ ᱟᱨ ᱜᱷᱚᱰᱤ ᱥᱮᱴᱤᱝ"
-
 msgid "_Users"
 msgstr "_ᱵᱮᱵᱷᱟᱨᱤᱭᱟᱹ"
 
-msgid "Add and remove accounts, change password"
-msgstr "ᱮᱠᱟᱣᱩᱱᱴ ᱥᱮᱞᱮᱫ ᱢᱮ ᱟᱨ ᱚᱪᱚᱜᱽ ᱢᱮ, ᱯᱟᱥᱣᱟᱨᱰ ᱵᱚᱫᱚᱞ ᱢᱮ"
-
 msgid "_About"
 msgstr "_ᱵᱟᱵᱚᱛ"
-
-msgid "Hardware details and software versions"
-msgstr "ᱦᱟᱨᱰᱣᱮᱭᱟᱨ ᱵᱤᱵᱨᱚᱬ ᱟᱨ ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ ᱵᱷᱟᱨᱥᱚᱱ"
 
 msgid "Software Information"
 msgstr "ᱥᱚᱯᱷᱴᱣᱮᱭᱟᱨ ᱵᱤᱵᱨᱚᱬ"
