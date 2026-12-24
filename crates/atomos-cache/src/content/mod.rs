@@ -181,7 +181,7 @@ impl Contents {
         let file = std::fs::File::from(
             atomos_syscall::fs::open(
                 path,
-                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
                 Mode::empty(),
             )
             .map_err(|errno| unread(path)(errno.into()))?,

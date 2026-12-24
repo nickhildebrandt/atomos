@@ -562,12 +562,8 @@ mod tests {
     /// reading and change of metadata, or what the kernel answered
     /// instead.
     fn watched(file: &Path) -> Result<OwnedFd, Errno> {
-        let group = fanotify::init(
-            InitFlags::CLOEXEC | InitFlags::NONBLOCK | InitFlags::REPORT_FID,
-            OFlags::RDONLY | OFlags::CLOEXEC,
-        )?;
-        let target =
-            atomos_syscall::fs::open(file, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())?;
+        let group = fanotify::init(InitFlags::NONBLOCK)?;
+        let target = atomos_syscall::fs::open(file, OFlags::RDONLY, Mode::empty())?;
         fanotify::mark(
             &group,
             MarkFlags::ADD,

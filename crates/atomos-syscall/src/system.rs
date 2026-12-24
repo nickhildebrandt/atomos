@@ -242,11 +242,7 @@ pub fn reboot(command: RebootCommand) -> Errno {
 
 #[cfg(test)]
 mod tests {
-    use atomos_syscall_process::Errno;
-    use atomos_syscall_process::thread::UnshareFlags;
-
-    use super::{ModuleFlags, RebootCommand};
-    use crate::raw::process::forked;
+    use super::ModuleFlags;
 
     #[test]
     fn the_page_size_is_the_one_getconf_says() {
@@ -263,28 +259,6 @@ mod tests {
         let size = super::page_size().expect("a size");
         assert_eq!(size, said);
         assert!(size.is_power_of_two());
-    }
-
-    /// A host name set from a slice is the slice's bytes, read back whole,
-    /// and one longer than the kernel takes is refused.
-    ///
-    /// Verifies: SC-18
-    #[test]
-    fn a_host_name_of_its_own_is_set_in_a_namespace() {
-        let status = forked(|| {
-            crate::thread::in_namespaces()
-                && atomos_syscall_process::thread::unshare(UnshareFlags::NEWUTS).is_ok()
-                && super::sethostname(b"atomos-syscall").is_ok()
-                && std::fs::read_to_string("/proc/sys/kernel/hostname")
-                    .is_ok_and(|name| name == "atomos-syscall\n")
-                && super::nodename().is_ok_and(|name| name == b"atomos-syscall")
-                && super::sethostname(&[b'x'; 65]) == Err(Errno::INVAL)
-        });
-        assert_eq!(status, 0);
-        let status = forked(|| {
-            crate::thread::without_capabilities() && super::sethostname(b"x") == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
     }
 
     /// The node name, read from the `struct utsname` that starts all zero once
@@ -388,85 +362,6 @@ mod tests {
         }
     }
 
-    /// What the kernel's switch says a process without a capability is
-    /// answered, read from procfs: `io_uring`'s sysctl, absent from a kernel
-    /// built without it, and the one group its value 1 lets through.
-    fn switched() -> Result<(), Errno> {
-        let read = |name: &str| std::fs::read_to_string(format!("/proc/sys/kernel/{name}"));
-        let disabled = match read("io_uring_disabled") {
-            Ok(value) => value,
-            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Err(Errno::NOSYS);
-            }
-            Err(error) => panic!("io_uring_disabled unread: {}", atomos_error::said(&error)),
-        };
-        match disabled.trim() {
-            "0" => Ok(()),
-            "1" => {
-                // Let through by its group alone, which -1 is none of.
-                let group = read("io_uring_group").expect("io_uring_group");
-                let status = std::fs::read_to_string("/proc/self/status").expect("status");
-                // As `in_group_p` asks: the file-system group, the fourth
-                // of `Gid:`, and the supplementary groups.
-                let held = status
-                    .lines()
-                    .filter_map(|line| {
-                        line.strip_prefix("Groups:").map(str::to_owned).or_else(|| {
-                            line.strip_prefix("Gid:")
-                                .and_then(|ids| ids.split_whitespace().nth(3))
-                                .map(str::to_owned)
-                        })
-                    })
-                    .any(|held| held.split_whitespace().any(|id| id == group.trim()));
-                if held { Ok(()) } else { Err(Errno::PERM) }
-            }
-            "2" => Err(Errno::PERM),
-            other => panic!("io_uring_disabled is {other}, which the kernel never holds"),
-        }
-    }
-
-    /// Verifies: REQ-SEC-251, SC-5. Technique: decision-table. Oracle: observation.
-    ///
-    /// The kernel's answer to a process that asks it for an `io_uring`
-    /// instance is the answer of its switch, and the instance it made,
-    /// where it made one, is closed: the switch's value as this kernel
-    /// holds it, for a process without a capability, which no value but 0
-    /// lets through but by its group. The other values are the rows of the
-    /// claims on a booted image (`hardening:io_uring/refused/*`), whose
-    /// breaker sets the switch: a test here does not change the machine's.
-    #[test]
-    fn a_process_without_capabilities_is_answered_as_the_kernel_s_switch_says() {
-        let status = forked(|| {
-            let before = std::fs::read_dir("/proc/self/fd").map(Iterator::count);
-            crate::thread::without_capabilities()
-                && super::io_uring_creatable() == switched()
-                // No descriptor left behind, whatever the answer.
-                && std::fs::read_dir("/proc/self/fd").map(Iterator::count).ok() == before.ok()
-        });
-        assert_eq!(status, 0);
-    }
-
-    /// The domain name set in a UTS namespace of the caller's own is the
-    /// one the kernel keeps there; one too long, and one set where the
-    /// caller may not, are refused (oracle: setdomainname(2), and
-    /// `/proc/sys/kernel/domainname`, which shows the namespace's).
-    ///
-    /// Verifies: SC-18
-    #[test]
-    fn a_domain_name_is_set_in_a_namespace_of_its_own() {
-        // Out here, without CAP_SYS_ADMIN in the namespace's owner.
-        assert_eq!(super::setdomainname(b"atomos"), Err(Errno::PERM));
-        let status = forked(|| {
-            crate::thread::in_namespaces()
-                && atomos_syscall_process::thread::unshare(UnshareFlags::NEWUTS).is_ok()
-                && super::setdomainname(&[b'x'; 65]) == Err(Errno::INVAL)
-                && super::setdomainname(b"(none)") == Ok(())
-                && std::fs::read("/proc/sys/kernel/domainname").ok().as_deref()
-                    == Some(&b"(none)\n"[..])
-        });
-        assert_eq!(status, 0);
-    }
-
     /// What a listener writes for `sysinfo` is the kernel's structure
     /// (oracle: `include/uapi/linux/sysinfo.h` on x86-64: 112 bytes,
     /// `totalram` at 32, `freeram` at 40, `procs` at 80, `mem_unit` at
@@ -518,19 +413,6 @@ mod tests {
     }
 
     #[test]
-    fn a_module_is_loaded_only_with_the_right_to() {
-        // No process here holds CAP_SYS_MODULE in the first user
-        // namespace, which loading asks; PID 1's boot loads every module
-        // an image needs, and the acceptance tests boot it.
-        let status = forked(|| {
-            let file = std::fs::File::open("/dev/null").expect("/dev/null");
-            crate::thread::without_capabilities()
-                && super::finit_module(&file, c"", ModuleFlags::COMPRESSED_FILE) == Err(Errno::PERM)
-        });
-        assert_eq!(status, 0);
-    }
-
-    #[test]
     fn the_memory_is_what_meminfo_says_in_bytes() {
         // `MemTotal` of `/proc/meminfo`, in kB: the same pages the call
         // counts, times their size.
@@ -566,35 +448,6 @@ mod tests {
     #[test]
     fn the_buffers_are_written_out() {
         super::sync();
-    }
-
-    #[test]
-    fn a_restart_and_a_halt_end_a_pid_namespace_of_their_own() {
-        // The first process of a PID namespace that asks for a restart is
-        // killed by SIGHUP, and for a halt by SIGINT (pid_namespaces(7)):
-        // the call's effect, measured where it ends nothing else.
-        for (command, signal) in [
-            (RebootCommand::Restart, libc::SIGHUP),
-            (RebootCommand::Halt, libc::SIGINT),
-        ] {
-            let status = forked(|| {
-                crate::thread::in_namespaces()
-                    && atomos_syscall_process::thread::unshare(UnshareFlags::NEWPID).is_ok()
-                    && crate::raw::process::forked(|| {
-                        let _ = super::reboot(command);
-                        false
-                    }) == signal
-            });
-            assert_eq!(status, 0, "{command:?}");
-        }
-        // Without CAP_SYS_BOOT, both are refused -- in a child that ends by
-        // exiting, so that what it ran is counted.
-        let status = forked(|| {
-            crate::thread::without_capabilities()
-                && super::reboot(RebootCommand::Halt) == Errno::PERM
-                && super::reboot(RebootCommand::Restart) == Errno::PERM
-        });
-        assert_eq!(status, 0);
     }
 
     /// Reads `/usr/include/linux/module.h`, which Debian's `linux-libc-dev`

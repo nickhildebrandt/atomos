@@ -404,13 +404,13 @@ fn run() -> Result<(), Error> {
     atomos_syscall::process::disable_transparent_huge_pages().map_err(Error::HugePages)?;
     // Then, before anything of the process's makes a descriptor: what
     // systemd kept for the compositor before this one, its lock's record --
-    // in doubt where the kernel started it dumpable.
+    // in doubt where the kernel started it dumpable. The names read first:
+    // the take removes them, a refused one too.
+    let names = std::env::var("LISTEN_FDNAMES").ok();
     let handed = lock_record::handed(
         atomos_journal::notify::inherited(
-            std::env::var("LISTEN_PID").ok().as_deref(),
-            std::env::var("LISTEN_FDS").ok().as_deref(),
-            std::env::var("LISTEN_FDNAMES").ok().as_deref(),
-            std::process::id(),
+            atomos_syscall::io::take_inherited(&[]).map(|mut taken| taken.listening()),
+            names.as_deref(),
         ),
         from_exec,
     )?;

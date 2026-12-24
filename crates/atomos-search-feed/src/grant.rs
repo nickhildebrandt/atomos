@@ -133,7 +133,7 @@ pub fn granted(peer: u32, home: &OwnedFd, mounts: &[Mount]) -> Result<Vec<Datase
         let place = atomos_syscall::fs::openat2(
             atomos_syscall::fs::CWD,
             &mount.point,
-            OFlags::PATH | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::NO_SYMLINKS,
         )?;
@@ -205,7 +205,7 @@ fn dataset(peer: u32, home: &OwnedFd, homes: &Mount, mount: &Mount) -> Option<Da
     let root = atomos_syscall::fs::openat2(
         home,
         path,
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
         ResolveFlags::BENEATH | ResolveFlags::NO_SYMLINKS,
     )
