@@ -53,7 +53,7 @@
 use std::collections::BTreeMap;
 
 use atomos_config::accounts::MACHINE_PIDS;
-use atomos_config::expectations::{CRASH_STORE, KERNEL_COMMAND_LINE, SCREEN_COMMAND_LINE};
+use atomos_config::expectations::{CRASH_STORE, SCREEN_COMMAND_LINE};
 use atomos_image::initramfs::{self, Content, Initramfs};
 use atomos_image::uki::{self, Payload, Profile, Section};
 use atomos_kernel_modules::Name;
@@ -308,11 +308,13 @@ const MICROCODE: &[(&str, &str, &str)] = &[
 /// and every service running, where 80 % left it none and the kernel killed
 /// NetworkManager and the clock (Q-229, measurement 0052).
 ///
-/// What follows it hardens the kernel ([`KERNEL_COMMAND_LINE`]): the three
-/// that decide which modules may load (§12) -- module loading stays open,
-/// because hot-plug has to work, and only a **signed** module loads, Debian
-/// signing every module it builds, and of those none the blocklist names
-/// (`module_blacklist=`) -- and what the Kernel Self-Protection Project
+/// What follows it hardens the kernel ([`Booted::hardening`], the words
+/// [`atomos_config::expectations::kernel_command_line`] gives the image's
+/// configuration): the three that decide which modules may load (§12) --
+/// module loading stays open, because hot-plug has to work, and only a
+/// **signed** module loads, Debian signing every module it builds, and of
+/// those none the blocklist names (`module_blacklist=`) -- and what the
+/// Kernel Self-Protection Project
 /// recommends that an atomos machine can afford (measurement 0063). The list
 /// is the claims', which ask the running kernel rather than read this line.
 const UPPER_SIZE: &str = "atomos.upper_size=50%";
@@ -391,7 +393,7 @@ pub type Programs = std::collections::BTreeMap<String, Vec<u8>>;
 fn cmdline(booted: Booted<'_>, measured: bool) -> String {
     let mut line = UPPER_SIZE.to_owned();
     let screen = SCREEN_COMMAND_LINE.iter().filter(|_| booted.screen);
-    for word in KERNEL_COMMAND_LINE.iter().chain(screen) {
+    for word in booted.hardening.iter().chain(screen) {
         line.push(' ');
         line.push_str(word);
     }
@@ -423,6 +425,10 @@ pub struct Booted<'a> {
     /// Its system in its slot, by its verity
     /// ([`atomos_image::verity::Verity::cmdline`]).
     pub verity: &'a str,
+    /// The words that harden its kernel, as
+    /// [`atomos_config::expectations::kernel_command_line`] gives them for
+    /// its configuration.
+    pub hardening: &'a [&'a str],
 }
 
 /// Settings that must be built in, because there is no module for them and
@@ -1343,7 +1349,9 @@ fn radios(aired: &[Aired<'_>]) -> Vec<(String, u32, Content)> {
 
 /// The file a machine is started from, not yet signed for Secure Boot: the
 /// kernel, an initramfs with the init and the drivers it needs, the command
-/// line naming the system in its slot by `verity` (decision 0061), and its
+/// line naming the system in its slot by `verity` (decision 0061) and
+/// hardening its kernel by the words `hardening`
+/// ([`atomos_config::expectations::kernel_command_line`]), and its
 /// PCR policy signed with `policy` -- the public half in `.pcrpkey`, PCR 11
 /// as the stub will measure this image signed for each moment of the boot a
 /// secret sealed to the key opens at, in `.pcrsig` (decision 0065).
@@ -2408,6 +2416,7 @@ mod tests {
                 virtual_machine: false,
                 screen,
                 verity: "roothash=0",
+                hardening: &["init_on_alloc=1"],
             };
             cmdline(booted, false)
                 .split(' ')

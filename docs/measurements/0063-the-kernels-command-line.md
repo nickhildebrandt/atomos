@@ -124,9 +124,9 @@ Over the loopback interface, nine times each:
 
 ## What it decides
 
-- **The adopted words go on every image's command line**, from one list
-  (`atomos_config::expectations::KERNEL_COMMAND_LINE`) that the delivery
-  step writes and the claims ask about: each asked of what the running
+- **The adopted words go on every image's command line**, from one
+  function (`atomos_config::expectations::kernel_command_line`) that the
+  delivery step writes and the claims ask about: each asked of what the running
   kernel reports, says as it boots, or does -- never of `/proc/cmdline`.
   Two it reports nowhere, `randomize_kstack_offset=on` and
   `hardened_usercopy=1`, both Debian's defaults; they are written so the
@@ -141,6 +141,40 @@ Over the loopback interface, nine times each:
   isolates the page tables by itself (Q-267).
 - **`kfence.sample_interval` is the one word a running machine can change**,
   and its claim the one of them with a breaker.
+
+## Amendment of 2026-12-24: `proc_mem.force_override` follows the ptrace scope
+
+The adopted line carried `proc_mem.force_override=never` on every image.
+It now carries `never` only where the image has no desktop session, and
+`ptrace` where it has one -- the scope Yama's `ptrace_scope` takes from the
+image's contents (Q-577), confirmed by the coordinator on 2026-12-24 on
+the owner's Q-575 of 2026-12-20: programs a person starts from a terminal
+may use ptrace and gdb.
+
+- **The cause, proven.** Under `never` nobody, a process's own tracer
+  included, forces a write through `/proc/<pid>/mem` into what it mapped
+  read-only. gdb writes its breakpoints that way, so on the workflow suite's
+  third run (roadmap M4.79) `gdb -batch -ex 'break greet' -ex run` stopped
+  at "Cannot insert breakpoint 1. Cannot access memory at address ...",
+  where gdb started the program itself under scope 1. Under `ptrace` the
+  same case holds on every later run: the breakpoint is hit and the frame
+  printed.
+- **The scope.** `ptrace` only with a desktop session, never elsewhere,
+  decided in one function (`PtraceScope::forced_writes`) beside the scope,
+  and written by `kernel_command_line(config)`. An image without a desktop
+  session keeps this measurement's adopted line word for word.
+- **What is given up.** With `ptrace`, a process that traces another --
+  which under scope 1 is only a descendant it started, or one that named it
+  with `PR_SET_PTRACER` -- may write into that process's read-only mappings,
+  its program text among them. A process that traces nothing still may
+  not: `hardening:kernel/proc_mem` asks exactly that, on both kinds of
+  image, and is placed at the `desktop` block where that decided the word.
+  The word itself is asked by `hardening:kernel/command_line`, which holds
+  the line as the configuration decides it. The secret holders of the
+  session make themselves undumpable, so that no process of the person's
+  traces them in the first place (R18.9).
+- **No new measurement of cost.** The word changes who may write, not how
+  memory is handed out or wiped; the numbers above stand for both.
 
 ## What is not measured here
 

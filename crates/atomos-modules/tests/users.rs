@@ -176,6 +176,74 @@ fn a_step_for_a_kind_that_does_not_exist_is_refused() {
     );
 }
 
+/// Verifies: R18.4. Technique: partition. Oracle: specification.
+#[test]
+fn a_person_gets_the_subordinate_ids_its_name_leads_to_and_a_service_none() {
+    // Partition over the kind of account: the person's range is the one
+    // `subordinates` gives its name, in both files, and in the step, so that
+    // another range is another step; the service account has no line.
+    let image = common::build_on(PROJECT, A_SERVICE_AND_ITS_USER, &Nothing);
+    let config = common::on(PROJECT, A_SERVICE_AND_ITS_USER);
+    let range = atomos_config::accounts::subordinates(&config.users)["ada"].clone();
+    for file in ["/etc/subuid", "/etc/subgid"] {
+        let fields = line(&image, file, "ada");
+        assert_eq!(
+            fields,
+            [
+                "ada".to_owned(),
+                range.start.to_string(),
+                "65536".to_owned()
+            ],
+            "{file}"
+        );
+    }
+    assert!(
+        !common::files::text(&image, "/etc/subuid").contains("backups"),
+        "a service account maps no user namespace of its own"
+    );
+}
+
+/// Verifies: R18.4. Technique: error guessing. Oracle: specification.
+#[test]
+fn a_step_whose_subordinate_ids_are_no_number_is_refused() {
+    // The planner writes the first subordinate id as a number; a step with
+    // anything else did not come from it, and is refused rather than built
+    // without a range.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    for first in ["", "seven", "4294967295"] {
+        let mut image = common::image();
+        let Err(error) = atomos_modules::users::Users.run(
+            &Step::new(
+                "users",
+                "create ada",
+                atomos_modulekit::limit::Limit::minutes(1),
+            )
+            .with("name", "ada")
+            .with("kind", "person")
+            .with("shell", "/bin/bash")
+            .with("id", "1000")
+            .with("groups", "")
+            .with("subordinate", first),
+            &mut Build {
+                image: &mut image,
+                sources: &Sources::new("/nonexistent"),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        ) else {
+            panic!("{first:?} is no first subordinate id");
+        };
+        assert!(
+            error.to_string().contains("first subordinate id"),
+            "{}",
+            atomos_error::said(&error)
+        );
+    }
+}
+
 #[test]
 fn a_persons_keys_are_a_step_of_their_own_and_no_keys_are_no_step() {
     // A key is what an operator changes most about an account, so it is a
