@@ -81,7 +81,8 @@ planned.
 | nautilus-window.c (1740), nautilus-window-slot.c (2998), nautilus-toolbar.c (644), nautilus-files-view.c (9262), nautilus-window.blp, nautilus-toolbar.blp, nautilus-view-controls.blp, nautilus-files-view.blp, nautilus-toolbar-view-menu.ui, nautilus-files-view-context-menus.ui | the window, its header, views, menus and actions | program `window/` (`mod.rs`, `imp.rs`, `actions.rs`, `work.rs`), template `data/ui/window.ui`; every widget and GObject type a folder of its own, `mod.rs` and `imp.rs` (R3.5) | no tabs (§8) |
 | nautilus-window-slot.c, nautilus-directory.c, nautilus-search-engine.c | the place shown, its items, history and search | program `browser/` (ViewModel, R4.2) | |
 | nautilus-view-item.c (273), nautilus-file.c | one item of a view | program `item/` | |
-| nautilus-grid-cell.c (549), nautilus-name-cell.c (537) | an item's picture | program `icon/` | |
+| nautilus-grid-cell.c (549), nautilus-grid-view.c (`setup_cell`, `bind_cell`), nautilus-grid-cell.blp | the grid's cell: its width from its icon, its layout, its place in its column | program `grid_cell/`, template `data/ui/grid_cell.ui`, made by the grid's factory in `data/ui/window.ui` | no emblems, captions or tooltip of a name cut short yet |
+| nautilus-grid-cell.c, nautilus-name-cell.c (537) | an item's picture | program `icon/` | |
 | nautilus-date-utilities.c (718) | dates | program `format.rs` | no ICU (D9) |
 | nautilus-sidebar.c (3818), nautilus-sidebar-row.c, nautilus-trash-monitor.c | the places sidebar | program `places.rs` on the kit's sidebar (K9, R2.3) | Home, Recent, Starred, the person's folders, Trash, drives |
 | nautilus-pathbar.c (1405), nautilus-location-entry.c, nautilus-history-controls.c, nautilus-query-editor.c | crumbs, location entry, back and forward, search entry | the kit's `location::PathBar` in the content header; Back and Forward beside it | as the Archive Manager has it (M12.18) |
@@ -89,7 +90,7 @@ planned.
 | nautilus-clipboard.c (327) | `x-special/gnome-copied-files` | program `window/work.rs` (written beside a `GdkFileList`) | |
 | nautilus-progress-indicator.c (499), nautilus-progress-info*.c | the operations indicator | the kit's `operations` (decision 0140) | |
 | shortcuts-dialog.blp | shortcuts dialog | program `keys.rs`, the kit's `shortcuts::dialog` | |
-| style.css (397) | grid and list spacing, thumbnail frame, hidden items' opacity | `data/style.css` (the grid's cell) | the rest libadwaita's own |
+| style.css (397) | grid and list spacing, thumbnail frame, hidden items' opacity | `data/style.css` (the grid's padding and spacing, its cell) | the rest libadwaita's own |
 | data/org.gnome.nautilus.gschema.xml (249) | settings | `data/de.ts13.atomos.Files.gschema.xml`, program `settings.rs` | §4 |
 | data/org.gnome.Nautilus.desktop.in.in, .metainfo.xml.in.in, data/icons/ | desktop entry, metainfo, icons | `data/de.ts13.atomos.Files.desktop.in`, `.metainfo.xml.in`, `data/icons/` | |
 
@@ -149,7 +150,11 @@ person's file system and four small formats beside it.
 
 `AdwApplicationWindow`, 890 x 550 by its template (upstream's
 `initial-size`), then as large as it last closed, maximised if it was (the
-kit's `window_state`, R23.13), never smaller than 360 x 294 (R23.7). Its
+kit's `window_state`, R23.13), never smaller than 360 x 294 (R23.7);
+not yet every width above it: in the window tests' headless display the
+window is drawn wider than it is given from 401 to 501 and from 601 to
+641 pixels (a departure, §10's
+Breakpoints, M22.397). Its
 content is an `AdwToastOverlay` over an `AdwOverlaySplitView` (sidebar
 20 % of the width, at least 180 px), laid out as the desktop's apps of
 locations are (R23.1, R23.4, R23.5):
@@ -178,8 +183,14 @@ locations are (R23.1, R23.4, R23.5):
 - **an `AdwBanner`** over a search that stopped at its bounds: "Only the
   first results are shown. Search a smaller folder to see every match."
   (new; F12);
-- **the views**, a `GtkStack` of the grid (`GtkGridView`, cells 112 px
-  wide, the name in at most 16 characters a line), the list
+- **the views**, a `GtkStack` of the grid (`GtkGridView`, at most 20
+  columns; each cell as upstream's `NautilusGridCell` measures it, its
+  96-pixel icon with 18 pixels beside it on each side, the name below in
+  at most three lines; the widget that holds a cell centred in its column
+  and as wide as the cell, so that the row's room is shared between the
+  items at every width of the window and the room between them grows
+  and shrinks with it, upstream's `bind_cell`; items fewer than a row
+  stand in its first columns, as upstream's do), the list
   (`GtkColumnView`: Name, Size, Location, Modified; Location only where a
   view lists files of many folders -- Recent, Starred, Trash and a search),
   a loading page and an empty page. The grid is the default
@@ -187,8 +198,8 @@ locations are (R23.1, R23.4, R23.5):
 - **the breakpoints** (R23.7): at `max-width: 720sp` the list shows the
   name column alone, with Location, Size and Modified in a dimmed line
   under each name, as Files's narrow list has them; at `600sp` the sidebar
-  collapses and hides; at `400sp` Back, Forward and New Folder go, their
-  keys staying. Upstream collapses at 682sp, moves Back, Forward and the
+  collapses and hides; at `400sp` Back, Forward, New Folder and the view
+  button go, their keys staying. Upstream collapses at 682sp, moves Back, Forward and the
   view controls into a bottom bar there, and hides its tab bar;
 - **the View Options** (the kit's `location::ViewOptions`): the section
   "Sort" (context "menu item") of upstream's `sort_section` -- "_A-Z",
@@ -409,8 +420,11 @@ locations and cloud accounts are later rows (§8).
 
 ### 3.8 CSS
 
-`data/style.css` holds the grid's cell from upstream's `style.css`
-(radius 12 px, padding 6 px) and the label's margin. Upstream's list
+`data/style.css` holds the grid's padding (18 px) and the room between
+its columns (6 px), and the widget each cell is held in (radius 12 px,
+padding 6 px; upstream pads the cell, to the same width), from
+upstream's `style.css`, scoped to the grid by its class `files-grid` as
+upstream scopes them by `.nautilus-grid-view`, and the label's margin. Upstream's list
 padding, thumbnail frame and checkerboard, and the hidden items' opacity
 of 0.55 are not ported; the views are libadwaita's own, the path bar, the
 View Options, the sidebar and the indicator the kit's.
@@ -778,7 +792,7 @@ are the window tests' to hold.
 | Sidebar | the kit's K9 sidebar: Home, Recent, Starred, the person's folders, Trash; then the drives mounted; the place shown selected; collapsed and in its page mode below 600sp | kept (R2.3, R23.1, R23.7). **Departure**: the person's folders as fixed items (D16), and no bookmarks yet |
 | Primary menu | New Window · Undo, Redo · the kit's Keyboard Shortcuts, Help, About Files: three groups, six items, every item with an access key, no Quit, no setting | kept (R23.2). **Departure**: no New Tab or Show All Tabs (no tabs), no Preferences (nothing to set yet, R23.10) |
 | Keys | one table (`src/keys.rs`) of the kit's type, the kit's common keys in it, F10 GTK's; the view's keys bound to the views alone | kept (R7.3, R23.9). **Departure**: F10 opens the primary menu, where upstream's opens the Current Folder Menu |
-| Breakpoints | `720sp` the list's columns fold into a line under the name; `600sp` the sidebar collapses; `400sp` Back, Forward and New Folder go, their keys staying; 360 x 294 the smallest size | kept (R23.7). Upstream's single breakpoint at 682sp and its bottom action bar are the desktop's three widths |
+| Breakpoints | `720sp` the list's columns fold into a line under the name; `600sp` the sidebar collapses; `400sp` Back, Forward, New Folder and the view button go, their keys staying; 360 x 294 the smallest size | kept (R23.7) at 360 x 294 and at the breakpoints. **Departure** (measured 2026-12-24, block filesgrid, in the window tests' headless display): the window takes no width from 401 to 501 pixels, where the content's header asks 502 (the path bar's 96, the header's seven 34-pixel buttons, four of which -- Back, Forward, New Folder and the view button -- the compact breakpoint hides only at 400sp and below, the window's controls, 108 there, and the room between and around them; on the desktop, where a close button alone shows, about 401 to 429 by the same sum, not measured), nor from 601 to 641, where the sidebar beside the content asks 642; libadwaita draws it wider than it is given and warns. And two warnings of the same kind at widths it takes: the kit's sidebar, hidden, is measured at width 0 ("Trying to measure AtomosKitSidebar / GtkRevealer for width of 0") as the window narrows from 890 to 360, and a toast's label narrower than it needs (width 324, beside the Copy and Move operations). M22.397 mends the two spans and both warnings and widens the grid's width sweep (`tests/window/grid.rs`) to every width. Upstream's single breakpoint at 682sp and its bottom action bar are the desktop's three widths |
 | Search | the path bar's: Ctrl+F or typing in a view; Escape returns the crumbs; a banner where the search was cut short; "No Results Found" where it found nothing | kept (R23.4, R23.6) |
 | View options | the kit's View Options: upstream's six sorts and Show Hidden Files; the view button beside them, upstream's split button's own half | kept (R23.4). Zoom, Visible Columns and Captions wait for their slice |
 | Long work | every operation a kit `Operation`, in the indicator with its progress and Cancel, running on when its window closes; trash said in a toast with Undo | kept (R23.5, decision 0140). Not built: upstream's "Open Folder" toast after a copy or move |
