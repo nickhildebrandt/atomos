@@ -167,21 +167,31 @@ fn the_primary_selection_is_replaced_cancelled_and_gone_as_the_protocol_says() {
 /// Verifies: R22.37. Technique: decision-table. Oracle: specification.
 ///
 /// As the clipboard's: set only where the compositor grants the serial as
-/// the focused client's own input; the compositor is asked with the client
-/// and its serial.
+/// the focused client's own input, a source refused told `cancelled`; the
+/// compositor is asked with the client and its serial.
 #[test]
 fn the_primary_selection_is_set_only_for_the_focused_client_s_granted_input() {
     let mut world = World::new();
     let ours = world.devices();
     let source = ours.primary_manager.create_source(&world.queue(), ());
-    // Without the focus.
+    // Without the focus: refused, the source told so.
     ours.primary.set_selection(Some(&source), world.input());
-    assert_eq!(primary_selection_of(&world.heard(), &ours.primary), None);
+    let heard = world.heard();
+    assert_eq!(primary_selection_of(&heard, &ours.primary), None);
+    assert!(matches!(
+        &primary_source_events(heard, &source.id())[..],
+        [zwp_primary_selection_source_v1::Event::Cancelled]
+    ));
     let _ = world.focus_ours();
     world.server.grants = Grants::Nothing;
     let refused = world.input();
     ours.primary.set_selection(Some(&source), refused);
-    assert_eq!(primary_selection_of(&world.heard(), &ours.primary), None);
+    let heard = world.heard();
+    assert_eq!(primary_selection_of(&heard, &ours.primary), None);
+    assert!(matches!(
+        &primary_source_events(heard, &source.id())[..],
+        [zwp_primary_selection_source_v1::Event::Cancelled]
+    ));
     assert_eq!(
         world.server.selection_grants.borrow().last(),
         Some(&(world.client.id(), serial(refused)))
@@ -339,9 +349,9 @@ fn the_client_the_focus_leaves_is_told_its_primary_selection_is_none() {
 /// Verifies: R22.37. Technique: partition. Oracle: specification.
 ///
 /// The accesses, for the primary selection as for the clipboard: the lock
-/// screen is never offered it nor sets it (decision 0231), the control; a
-/// sandboxed client is offered it, and sets it for the client the focus
-/// goes to next, as a public client does.
+/// screen is never offered it nor sets it (decision 0303, item 4), the
+/// control; a sandboxed client is offered it, and sets it for the client
+/// the focus goes to next, as a public client does.
 #[test]
 fn the_lock_screen_takes_no_part_in_the_primary_selection_and_a_sandboxed_client_takes_part_as_any()
 {

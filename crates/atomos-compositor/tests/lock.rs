@@ -10,14 +10,12 @@ mod common;
 
 use atomos_compositor::desktop::Mode;
 use atomos_journal::Priority;
-use atomos_wayland_protocols::ext_session_lock::client::ext_session_lock_v1::ExtSessionLockV1;
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::xdg_shell::client::xdg_toplevel;
-use wayland_client::protocol::wl_surface::WlSurface;
-use wayland_client::protocol::{wl_keyboard, wl_pointer, wl_seat};
 
 use common::desktop::{active, held};
-use common::world::{Guest, World, background, drawn, heard_by, id, near, surface_location};
+use common::lock::{lock_client, lock_screen, unlock};
+use common::world::{World, background, drawn, heard_by, id, near, surface_location};
 
 const KEY_ESC: u32 = 1;
 const KEY_TAB: u32 = 15;
@@ -33,49 +31,8 @@ const BTN_RIGHT: u32 = 0x111;
 /// The colours, ARGB, and as the screen reads them back, RGBA.
 const RED: u32 = 0xffff_0000;
 const GREEN: u32 = 0xff00_ff00;
-const BLUE: u32 = 0xff00_00ff;
 const RED_READ: [u8; 4] = [0xff, 0, 0, 0xff];
 const BLUE_READ: [u8; 4] = [0, 0, 0xff, 0xff];
-
-/// The lock client: its connection, its seat's objects, and its lock.
-struct Locker {
-    guest: Guest,
-    _seat: (
-        wl_seat::WlSeat,
-        wl_keyboard::WlKeyboard,
-        wl_pointer::WlPointer,
-    ),
-    lock: ExtSessionLockV1,
-}
-
-/// A lock client, its seat bound, that asked to lock the session; waits
-/// until the session is locked.
-fn lock_client(world: &mut World) -> Locker {
-    let mut guest = world.shell(ShellRole::Lock);
-    let (seat, lock) = world.as_guest(&mut guest, |world| {
-        let seat = world.seat();
-        world.told.take_heard();
-        let lock = world.lock();
-        world.until_session(|session| session.desktop().is_locked(), "the lock accepted");
-        (seat, lock)
-    });
-    Locker {
-        guest,
-        _seat: seat,
-        lock,
-    }
-}
-
-/// A lock surface of `locker`'s lock shown in blue, once the lock was told
-/// `locked`.
-fn lock_screen(world: &mut World, locker: &mut Locker) -> WlSurface {
-    let lock = locker.lock.clone();
-    world.as_guest(&mut locker.guest, |world| {
-        let surface = world.lock_surface(&lock, BLUE);
-        world.until(|told| told.lock == ["locked"], "the lock told locked");
-        surface
-    })
-}
 
 #[test]
 fn a_lock_hides_every_window_and_only_its_surface_shows_and_takes_input() {
@@ -132,11 +89,7 @@ fn an_unlock_shows_the_windows_again_and_gives_them_the_keyboard() {
     let mut locker = lock_client(&mut world);
     let _surface = lock_screen(&mut world, &mut locker);
     world.told.take_heard();
-    let lock = locker.lock.clone();
-    world.as_guest(&mut locker.guest, |world| {
-        lock.unlock_and_destroy();
-        world.until_session(|session| !session.desktop().is_locked(), "the unlock");
-    });
+    unlock(&mut world, &mut locker);
     drawn(&mut world, &window.surface);
     assert_eq!(world.pixel(160, 120), RED_READ);
     let heard = world.told.take_heard();
@@ -171,11 +124,7 @@ fn a_lock_whose_client_dies_leaves_the_session_locked_until_another_lock_unlocks
     let mut again = lock_client(&mut world);
     let _surface = lock_screen(&mut world, &mut again);
     assert_eq!(world.pixel(160, 120), BLUE_READ);
-    let lock = again.lock.clone();
-    world.as_guest(&mut again.guest, |world| {
-        lock.unlock_and_destroy();
-        world.until_session(|session| !session.desktop().is_locked(), "the unlock");
-    });
+    unlock(&mut world, &mut again);
     drawn(&mut world, &window.surface);
     assert_eq!(world.pixel(160, 120), RED_READ);
 }

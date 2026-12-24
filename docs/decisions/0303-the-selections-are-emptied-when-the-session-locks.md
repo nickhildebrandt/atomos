@@ -115,11 +115,9 @@ client that offered one is told that it is no longer the selection.
   at `engage`, before the focus moves, and gates every request of item 3
   on the lock. The core itself --
   offers to the focused client, the primary selection's protocol, drag and
-  drop -- is M22.5's data-device clause (porting record D-10), queued as
-  the block `selections`; until it is on `develop` the compositor offers
-  no selection to any client at all, locked or not, and this record has
-  nothing to clear. It is built right after, by the block
-  `lockclipboardcode`, which starts once `selections` has landed.
+  drop -- is M22.5's data-device clause (porting record D-10), built by
+  the block `selections`; items 1 to 4 are built on it by the block
+  `lockclipboardcode` (see the amendment of 2026-12-24 below).
 - Tests, with the build: protocol tests of the compositor (copy, lock:
   the source is cancelled and the focused client sees `selection(null)`,
   for both selections; a lock client focused at the engagement is sent
@@ -136,3 +134,72 @@ client that offered one is told that it is no longer the selection.
 - A program that marks neither the type nor its field cannot be told
   apart from any other, and its copies enter the history (item 7). The
   history is RAM only, emptied after 8 h and at every lock (M22.161).
+
+## Amendment (2026-12-24, block lockclipboardcode): items 1 to 4 built
+
+Items 1 to 4 are built on the selection core of the block `selections`,
+with no second selection code:
+
+- **Item 1.** `SeatState::unset_selections` (`atomos_wayland::selection`)
+  unsets both selections. Each source is sent `cancelled`, and the client
+  that has the keyboard's focus is sent `selection(null)` for each. An
+  offer made before is inert by the core's one rule: a `receive` is
+  forwarded only while the offer's source is still the selection. The
+  unset is the first act of `desktop::lock`'s `engage`. It must come
+  before the steps that move the focus: leaving the overview and
+  dismissing the popups each give the keyboard anew. The selection's
+  serial is kept, so a request older than it is still never applied after
+  it.
+- **Item 3.** It holds by the core's construction, not by a second test
+  of the lock:
+  - a selection is set only by the client offered the selections, and
+    while locked that is no client, because the keyboard is the lock
+    screen's (never offered, item 4) or nobody's;
+  - the last press is forgotten at `engage`, so a press from before the
+    lock grants nothing, after the unlock either.
+
+  A refused `set_selection` now tells its source `cancelled`, locked or
+  not, unless the source is already the selection. A `wl_data_source`
+  older than version 3 is told nothing, since wayland.xml emits
+  `cancelled` for it "only ... if the data source was replaced". Mutter's
+  `data_device_set_selection` cancels the source of a client without the
+  focus; here every refusal does, so that no toolkit goes on taking
+  itself for the clipboard's owner.
+
+  Drags are refused while locked (`desktop::transfer`), the lock screen's
+  own press on its own surface included. The journal says "the session
+  is locked" for such a refusal. A drag under way at the engagement is
+  cancelled by `end_pointer_grabs`: `leave` to its target, `cancelled` to
+  its source, and no drop.
+- **Item 4** stands as `selection::may_be_offered` and the role table
+  (`access::ROLES`: the lock's role holds the session lock alone).
+- **Data-control is not served.** The compositor serves no
+  `ext_data_control_v1` and no `zwlr_data_control_v1`, so item 3's
+  data-control requests and items 6 and 7 have nothing to act on. They
+  are built with the history's data-control side (M22.161).
+- **The tests**, as the Consequences list them:
+  - in `atomos-wayland`:
+    - the unset, its cancellations and its inert offers;
+    - the refusals that cancel, at the version boundary;
+  - in the compositor's `tests/selections.rs`:
+    - copy, lock and unlock for both selections, with the focused client
+      told none before its keyboard leaves, and an offer from before
+      reading end of file once its client has the focus again;
+    - the requests, and the lock screen's own copy and drag, refused
+      while locked, and a pre-lock serial refused after the unlock;
+    - a client of the lock's role whose window has the keyboard when it
+      locks.
+
+  That last client is told nothing at all, not `selection(null)` as the
+  Consequences put it. This correction of a consequence was confirmed by
+  the coordinator on 2026-12-24 at 17:20 (the review's item 4, option A).
+  It leaves the owner's decision itself untouched. It was never offered a selection, so it has none
+  to be told is gone. Telling it null anyway would be an event of the
+  selections to the one role item 4 keeps out of them. Item 4's breaker
+  is the partition test of `atomos-wayland`: the lock's role is offered
+  no selection, whatever the seat holds.
+- **The QEMU claim** (copy, lock, unlock, paste empty) waits for something
+  that locks a desktop image. Today no lock client ships, and the session
+  drops logind's `Lock`. It is handed to M22.109 (the block
+  `lockclient1`), whose QEMU run locks and unlocks a desktop. The
+  coordinator wrote the claim into that block's brief on 2026-12-24.
