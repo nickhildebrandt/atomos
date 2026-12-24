@@ -20,7 +20,7 @@ use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 use atomos_journal::Priority;
-use atomos_search::follower::{self, Source};
+use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
 use atomos_search::names::Names;
@@ -156,6 +156,7 @@ fn a_home_followed_by_nothing_is_walked_and_kept_once() {
         &index,
         None,
         stop.as_fd(),
+        &CatchingUp::new().expect("the descriptors of catching up"),
         &kept,
         follower::KEPT_AFTER,
         &say,
@@ -205,6 +206,7 @@ fn a_change_is_kept_once_it_is_due() {
                 &index,
                 Some(Source::Own(group)),
                 stop.as_fd(),
+                &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 Duration::ZERO,
                 &say,
@@ -243,6 +245,7 @@ fn changes_lost_are_said_and_the_home_walked_again() {
                 &index,
                 Some(Source::Own(group)),
                 stop.as_fd(),
+                &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 follower::KEPT_AFTER,
                 &say,
@@ -291,6 +294,7 @@ fn a_directory_the_kernel_refuses_to_mark_is_said() {
         &index,
         None,
         stop.as_fd(),
+        &CatchingUp::new().expect("the descriptors of catching up"),
         &kept,
         follower::KEPT_AFTER,
         &say,
@@ -329,6 +333,7 @@ fn a_relayed_feed_is_asked_at_once_after_the_walk() {
                 &index,
                 Some(Source::Relayed(Feed::new(ours))),
                 stop.as_fd(),
+                &CatchingUp::new().expect("the descriptors of catching up"),
                 &kept,
                 Duration::ZERO,
                 &say,
@@ -383,6 +388,7 @@ fn a_feed_that_cannot_be_read_ends_the_follower_and_a_cache_refused_is_said() {
         &index,
         Some(Source::Relayed(Feed::new(ours))),
         stop.as_fd(),
+        &CatchingUp::new().expect("the descriptors of catching up"),
         &kept,
         follower::KEPT_AFTER,
         &say,
@@ -417,6 +423,7 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
         &index,
         None,
         stop.as_fd(),
+        &CatchingUp::new().expect("the descriptors of catching up"),
         &cache.path().join("names"),
         follower::KEPT_AFTER,
         &say,
@@ -431,4 +438,180 @@ fn a_directory_that_cannot_be_listed_is_said_with_why() {
         walked.contains("2 not listed (a-locked first: ") && walked.contains("ermission denied"),
         "{walked}"
     );
+}
+
+/// Waits until the follower met asks of `catching_up`, within the bound:
+/// the asks met.
+fn met(catching_up: &CatchingUp) -> u64 {
+    let mut ready = [PollFd::new(catching_up, PollFlags::IN)];
+    let bound = Timespec {
+        tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: 0,
+    };
+    let woken = atomos_syscall::event::poll(&mut ready, Some(&bound)).expect("waited");
+    assert_eq!(
+        woken,
+        1,
+        "no ask met within {:?}",
+        Timeout::Answer.duration()
+    );
+    catching_up.met()
+}
+
+/// Verifies: R21.6. Technique: state-transition. Oracle: specification.
+///
+/// An ask to catch up is met once the follower has read the home's
+/// changes after it and taken in every one that waited (decision 0205,
+/// point 6): asked while the follower is held -- saying it kept the index
+/// -- with a file made meanwhile, the ask is met with the file in the
+/// index, which the follower read after the ask, before its word; asked
+/// again with nothing changed, it is met all the same.
+#[test]
+fn an_ask_to_catch_up_is_met_once_every_change_made_before_it_is_in_the_index() {
+    let home = tempfile::tempdir().expect("a home");
+    let group = OwnGroup::new().expect("a group of the test's own");
+    let index = RwLock::new(Index::new(
+        Home::with_own_marks(opened(home.path()), group.group()),
+        Names::new(),
+        1,
+    ));
+    let cache = tempfile::tempdir().expect("a cache");
+    let kept = cache.path().join("names");
+    let stop = serving::stop().expect("a stop");
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+    let (said, heard) = heard();
+    // Each time it says it kept the index, the follower waits for the
+    // test's word to go on; none once the test's sender is gone.
+    let (going_on, held) = mpsc::channel::<()>();
+    let held = Mutex::new(held);
+    let say = move |priority: Priority, text: &str| {
+        said(priority, text);
+        if text.starts_with("kept the index") {
+            let _ = held.lock().unwrap_or_else(PoisonError::into_inner).recv();
+        }
+    };
+    std::thread::scope(|scope| {
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                Some(Source::Own(group)),
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                Duration::ZERO,
+                &say,
+            )
+        });
+        // Kept after the walk; then, kept at once after a change, it is
+        // held while a file is made and the ask made.
+        next_starting(&heard, "kept the index");
+        going_on.send(()).expect("told");
+        fs::write(home.path().join("before.txt"), b"").expect("made");
+        next_starting(&heard, "kept the index");
+        fs::write(home.path().join("caught.txt"), b"").expect("made");
+        assert_eq!(catching_up.ask(), 1);
+        going_on.send(()).expect("told");
+        assert_eq!(met(&catching_up), 1);
+        let found = |typed: &str| index.read().expect("read").search(typed, 8).len();
+        assert_eq!(found("caught"), 1, "the change made before the ask");
+        // Asked again with nothing changed since: met at once.
+        drop(going_on);
+        assert_eq!(catching_up.ask(), 2);
+        assert_eq!(met(&catching_up), 2);
+        serving::stopped(&stop).expect("stopped");
+        following.join().expect("followed").expect("ended as asked");
+    });
+}
+
+/// Verifies: R21.6. Technique: state-transition. Oracle: specification.
+///
+/// A home followed by nothing is caught up with by its walk: an ask made
+/// before the follower starts is met once the home is walked, and holds
+/// what the walk found.
+#[test]
+fn a_home_followed_by_nothing_is_caught_up_with_by_its_walk() {
+    let home = tempfile::tempdir().expect("a home");
+    fs::write(home.path().join("walked.txt"), b"").expect("made");
+    let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
+    let cache = tempfile::tempdir().expect("a cache");
+    let kept = cache.path().join("names");
+    let stop = serving::stop().expect("a stop");
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+    let (say, _heard) = heard();
+    assert_eq!(catching_up.met(), 0, "nothing met before anything is asked");
+    assert_eq!(catching_up.ask(), 1);
+    std::thread::scope(|scope| {
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                None,
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                follower::KEPT_AFTER,
+                &say,
+            )
+        });
+        assert_eq!(met(&catching_up), 1);
+        assert_eq!(index.read().expect("read").search("walked", 8).len(), 1);
+        serving::stopped(&stop).expect("stopped");
+        following.join().expect("followed").expect("ended as asked");
+    });
+}
+
+/// Verifies: R21.6. Technique: error-guessing. Oracle: specification.
+///
+/// A feed that fails while the follower catches up ends the follower with
+/// what failed, and the ask is never met: the feed's service, a stand-in
+/// on the other end of a socket pair, answers the first `?` and is gone
+/// at the one the ask makes.
+#[test]
+fn a_feed_that_fails_while_catching_up_ends_the_follower_and_meets_no_ask() {
+    let home = tempfile::tempdir().expect("a home");
+    let index = RwLock::new(Index::new(Home::new(opened(home.path())), Names::new(), 1));
+    let cache = tempfile::tempdir().expect("a cache");
+    let kept = cache.path().join("names");
+    let stop = serving::stop().expect("a stop");
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
+    let (say, heard) = heard();
+    let (ours, theirs) = UnixStream::pair().expect("a pair");
+    let bound = Timespec {
+        tv_sec: i64::try_from(Timeout::Answer.duration().as_secs()).unwrap_or(i64::MAX),
+        tv_nsec: 0,
+    };
+    // The next `?` of the follower, within the bound.
+    let asked = |theirs: &UnixStream| {
+        let mut ready = [PollFd::new(theirs, PollFlags::IN)];
+        let woken = atomos_syscall::event::poll(&mut ready, Some(&bound)).expect("waited");
+        assert_eq!(woken, 1, "the feed asked");
+        let mut ask = [0_u8; 1];
+        (&*theirs).read_exact(&mut ask).expect("the ask");
+        assert_eq!(&ask, b"?");
+    };
+    std::thread::scope(|scope| {
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                Some(Source::Relayed(Feed::new(ours))),
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                follower::KEPT_AFTER,
+                &say,
+            )
+        });
+        next_starting(&heard, "kept the index");
+        // Asked at once after the walk: nothing waits.
+        asked(&theirs);
+        (&theirs).write_all(&0_u32.to_le_bytes()).expect("answered");
+        assert_eq!(catching_up.ask(), 1);
+        asked(&theirs);
+        drop(theirs);
+        let ended = following.join().expect("followed");
+        assert!(
+            matches!(ended, Err(follower::Error::Followed(_))),
+            "{ended:?}"
+        );
+    });
+    assert_eq!(catching_up.met(), 0, "no ask met");
 }

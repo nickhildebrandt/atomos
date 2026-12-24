@@ -471,6 +471,17 @@ names a mount by, and the part of its file system it shows.
   connection to be readable first. It now asks once at once after the
   walk -- which applies what changed during it, as 5. has it -- and keeps
   the file only where an answer held changes.
+  **Amended 2026-12-24** (searchserve's mend in lane foldv, §5d rule 44:
+  a wait on an event, never a while): beside GNOME's interface the object
+  has one of the service's own, `de.ts13.atomos.Search.Index1`, whose one
+  method `CatchUp` takes nothing and answers nothing, once the follower
+  has read the home's changes after the call and taken in every one that
+  waited, until a reading takes in none. The kernel queues a change in the
+  call that makes it, so a caller that has just changed the home -- the
+  image's claim, a file saved and then searched for -- waits on that
+  answer and searches once, rather than asking the search again and
+  again; and no name of the home is said to the journal for a caller to
+  wait on. At most 64 such calls wait at once; one more is refused.
   **Still waits:**
   - *The service's unit* is a unit of the person's service manager, in
     `session.slice` -- not yet the form of every app's and service's of a

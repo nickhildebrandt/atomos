@@ -50,16 +50,16 @@ use std::panic::AssertUnwindSafe;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::{Arc, Mutex, PoisonError, RwLock, mpsc};
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_dbus::message::Message;
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_mounts::Mount;
-use atomos_search::follower::{self, Source};
+use atomos_search::follower::{self, CatchingUp, Source};
 use atomos_search::home::Home;
 use atomos_search::index::{Index, OwnGroup};
-use atomos_search::interface::{NAME, PATH};
+use atomos_search::interface::{CATCH_UP, INDEX, NAME, PATH};
 use atomos_search::names::{Kind, Names, Node, ROOT};
 use atomos_search::serving;
 use atomos_search_feed::Error;
@@ -436,9 +436,10 @@ fn session(server: i32) {
 /// roadmap M22.48; the brief's integration test). Technique: state
 /// transition through the program's own pieces -- the grant asked for,
 /// [`follower::followed`], [`follower::follow`] and [`serving::serve`] --
-/// each change awaited by the follower's word that it kept the index
-/// (kept at once, `kept_after` zero), never a sleep. Oracle: the provider's
-/// results, a file's URI each (decision 0205 point 8).
+/// each change awaited by one call to catch up, which the follower meets
+/// through the feed's service, never a sleep and never a search asked
+/// again. Oracle: the provider's results, a file's URI each (decision 0205
+/// point 8), asked once after each change.
 fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound() {
     fs::create_dir(SCRATCH).expect("the home's place");
     tmpfs(SCRATCH, SCRATCH_DATASET).expect("the home mounted");
@@ -487,14 +488,25 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
     serving::named(&mut connection).expect("the name taken");
     let stop = serving::stop().expect("a stop");
     let ended = serving::stop().expect("a stop");
+    let catching_up = CatchingUp::new().expect("the descriptors of catching up");
     std::thread::scope(|scope| {
-        let following = scope
-            .spawn(|| follower::follow(&index, source, stop.as_fd(), &kept, Duration::ZERO, &say));
+        let following = scope.spawn(|| {
+            follower::follow(
+                &index,
+                source,
+                stop.as_fd(),
+                &catching_up,
+                &kept,
+                Duration::ZERO,
+                &say,
+            )
+        });
         let serving = scope.spawn(|| {
             serving::serve(
                 &mut connection,
                 &index,
                 Path::new(SCRATCH),
+                &catching_up,
                 &[ended.as_fd()],
             )
         });
@@ -525,7 +537,8 @@ fn a_scratch_dataset_s_changes_are_found_through_the_provider_within_the_bound()
 
 /// The claims of the scratch home's test, its follower and provider
 /// running: the walk kept, then a file made, renamed and removed in the
-/// dataset, each found through the provider as it is now.
+/// dataset, each found through the provider as it is now, once the index
+/// caught up with it.
 fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
     assert!(next_said(heard).starts_with("walked: "));
     assert!(next_said(heard).starts_with("kept the index at "));
@@ -534,16 +547,19 @@ fn changes_found(heard: &mpsc::Receiver<String>, bus: &Bus) {
     assert_eq!(provided(&mut shell, "first"), [uri("data/first.txt")]);
 
     fs::write(format!("{SCRATCH}/data/made.txt"), b"").expect("made");
-    seen(heard, &mut shell, "made", &[uri("data/made.txt")]);
+    caught_up(&mut shell);
+    assert_eq!(provided(&mut shell, "made"), [uri("data/made.txt")]);
     fs::rename(
         format!("{SCRATCH}/data/made.txt"),
         format!("{SCRATCH}/data/renamed.txt"),
     )
     .expect("renamed");
-    seen(heard, &mut shell, "renamed", &[uri("data/renamed.txt")]);
+    caught_up(&mut shell);
+    assert_eq!(provided(&mut shell, "renamed"), [uri("data/renamed.txt")]);
     assert_eq!(provided(&mut shell, "made"), Vec::<String>::new());
     fs::remove_file(format!("{SCRATCH}/data/renamed.txt")).expect("removed");
-    seen(heard, &mut shell, "renamed", &[]);
+    caught_up(&mut shell);
+    assert_eq!(provided(&mut shell, "renamed"), Vec::<String>::new());
 }
 
 /// The next line the follower said, within the bound.
@@ -569,23 +585,12 @@ fn provided(shell: &mut atomos_dbus::connection::Connection, term: &str) -> Vec<
         .collect()
 }
 
-/// `term` asked again after each time the follower kept the index, until
-/// the provider finds `expected`, within the bound.
-fn seen(
-    heard: &mpsc::Receiver<String>,
-    shell: &mut atomos_dbus::connection::Connection,
-    term: &str,
-    expected: &[String],
-) {
-    let deadline = Instant::now() + BOUND;
-    loop {
-        let results = provided(shell, term);
-        if results == expected {
-            return;
-        }
-        let left = deadline.saturating_duration_since(Instant::now());
-        heard.recv_timeout(left).unwrap_or_else(|_| {
-            panic!("{term:?} found as {results:?}, not {expected:?}, within {BOUND:?}")
-        });
-    }
+/// The index caught up with every change made before: the service's
+/// `CatchUp`, answered once the follower has taken them in.
+fn caught_up(shell: &mut atomos_dbus::connection::Connection) {
+    let call = Message::method_call(PATH, CATCH_UP)
+        .and_then(|call| call.with_interface(INDEX))
+        .and_then(|call| call.with_destination(NAME))
+        .expect("a call");
+    shell.call(&call, BOUND).expect("caught up");
 }

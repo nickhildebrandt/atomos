@@ -15,6 +15,11 @@
 //! come back by a channel and an `eventfd(2)` this thread waits on beside
 //! the bus, with `poll(2)` and nothing else. A call that asks for no
 //! answer (`NO_REPLY_EXPECTED`) is given none.
+//!
+//! A call to catch up ([`CATCH_UP`]) is handed to the follower
+//! ([`CatchingUp`]) and answered once it is met, at most [`CATCHING_UP`]
+//! of them waiting at once; the follower's word comes by a descriptor this
+//! thread waits on beside the bus too.
 
 use std::fs::File;
 use std::io::Write as _;
@@ -30,10 +35,12 @@ use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall_process::Errno;
 
+use crate::follower::CatchingUp;
 use crate::index::Index;
 use crate::interface::{
-    self, Call, INTERFACE, INTROSPECTABLE, INTROSPECTION, INVALID_ARGS, LIMITS_EXCEEDED, NAME,
-    OPEN_FILE, PATH, PEER, SEARCH, UNKNOWN_INTERFACE, UNKNOWN_METHOD, UNKNOWN_OBJECT, Unmade,
+    self, CATCH_UP, Call, INDEX, INTERFACE, INTROSPECTABLE, INTROSPECTION, INVALID_ARGS,
+    LIMITS_EXCEEDED, NAME, OPEN_FILE, PATH, PEER, SEARCH, UNKNOWN_INTERFACE, UNKNOWN_METHOD,
+    UNKNOWN_OBJECT, Unmade,
 };
 use crate::provider;
 use crate::queries::{self, Asked, Generations, Job, Ticket};
@@ -49,6 +56,11 @@ pub const NAMING: Duration = Duration::from_secs(5);
 /// refused (`LimitsExceeded`) -- the shell has one at a time, and the
 /// stale ones among them are answered without a search.
 pub const SEARCHES: usize = 64;
+
+/// The most calls to catch up that wait for the follower at once: a bound
+/// on what callers make the service hold, past which a call is refused
+/// (`LimitsExceeded`).
+pub const CATCHING_UP: usize = 64;
 
 /// `RequestName`'s `DO_NOT_QUEUE`: the name now, or not at all.
 const DO_NOT_QUEUE: u32 = 4;
@@ -97,7 +109,8 @@ pub fn named(connection: &mut Connection) -> Result<(), Error> {
 }
 
 /// The provider served on `connection` from `index` of the home at
-/// `home`, until one of `stops` is readable.
+/// `home`, each call to catch up asked of the follower by `catching_up`,
+/// until one of `stops` is readable.
 ///
 /// # Errors
 ///
@@ -106,6 +119,7 @@ pub fn serve(
     connection: &mut Connection,
     index: &Arc<RwLock<Index>>,
     home: &Path,
+    catching_up: &CatchingUp,
     stops: &[BorrowedFd<'_>],
 ) -> Result<(), Error> {
     let wake = File::from(
@@ -131,6 +145,8 @@ pub fn serve(
             generations: Generations::default(),
             jobs,
             searching: 0,
+            catching_up,
+            waiting: Vec::new(),
         };
         let result = served.turns(&wake, &answers, stops);
         // The searcher ends once no job can come.
@@ -148,6 +164,10 @@ struct Served<'a> {
     jobs: Sender<Job>,
     /// The searches handed to the searcher and not yet answered.
     searching: usize,
+    /// The follower, asked to catch up.
+    catching_up: &'a CatchingUp,
+    /// The calls to catch up not yet answered, each with its ask's number.
+    waiting: Vec<(Message, u64)>,
 }
 
 impl Served<'_> {
@@ -165,14 +185,23 @@ impl Served<'_> {
             let mut ready: Vec<PollFd<'_>> = vec![
                 PollFd::new(&*self.connection, PollFlags::IN),
                 PollFd::new(wake, PollFlags::IN),
+                PollFd::new(self.catching_up, PollFlags::IN),
             ];
             ready.extend(stops.iter().map(|stop| PollFd::new(stop, PollFlags::IN)));
             retry_on_intr(|| atomos_syscall::event::poll(&mut ready, None))
                 .map_err(Error::Kernel)?;
-            if ready[2..].iter().any(|stop| !stop.revents().is_empty()) {
+            if ready[3..].iter().any(|stop| !stop.revents().is_empty()) {
                 return Ok(());
             }
-            if !ready[1].revents().is_empty() {
+            let (answered, met) = (
+                !ready[1].revents().is_empty(),
+                !ready[2].revents().is_empty(),
+            );
+            drop(ready);
+            if met {
+                self.caught_up()?;
+            }
+            if answered {
                 let mut counter = [0_u8; 8];
                 // Nought already, where a wake was read before.
                 let _ = atomos_syscall::io::read(wake.as_fd(), &mut counter);
@@ -218,6 +247,24 @@ impl Served<'_> {
                 UNKNOWN_METHOD,
                 &format!("the interface {standard} has no method {member}"),
             )?,
+            (Some(INDEX), _) | (None, CATCH_UP) => {
+                let given = call.signature().to_string();
+                if member != CATCH_UP {
+                    Message::error(
+                        &call,
+                        UNKNOWN_METHOD,
+                        &format!("the interface {INDEX} has no method {member}"),
+                    )?
+                } else if !given.is_empty() {
+                    Message::error(
+                        &call,
+                        INVALID_ARGS,
+                        &format!("{CATCH_UP} takes no arguments, not ({given})"),
+                    )?
+                } else {
+                    return self.catch_up(call, quiet);
+                }
+            }
             (Some(INTERFACE) | None, _) => {
                 // A body that does not decode is of no method's signature.
                 let read = interface::call(&member, call.body().unwrap_or(&[]));
@@ -285,6 +332,42 @@ impl Served<'_> {
         self.jobs.send(job).map_err(|_| Error::Searcher)?;
         self.searching += 1;
         Ok(None)
+    }
+}
+
+impl Served<'_> {
+    /// The call `call` to catch up handed to the follower, to be answered
+    /// once it is met -- none where it asks for no answer, and refused
+    /// where [`CATCHING_UP`] calls wait already.
+    fn catch_up(&mut self, call: Message, quiet: bool) -> Result<Option<Message>, Error> {
+        if quiet {
+            return Ok(None);
+        }
+        if self.waiting.len() >= CATCHING_UP {
+            let refused = Message::error(
+                &call,
+                LIMITS_EXCEEDED,
+                &format!("{CATCHING_UP} calls wait for the index to catch up already"),
+            )?;
+            return Ok(Some(refused));
+        }
+        let ask = self.catching_up.ask();
+        self.waiting.push((call, ask));
+        Ok(None)
+    }
+
+    /// Every call to catch up whose ask the follower met, answered.
+    fn caught_up(&mut self) -> Result<(), Error> {
+        let met = self.catching_up.met();
+        let (answered, waiting) = std::mem::take(&mut self.waiting)
+            .into_iter()
+            .partition(|(_, ask)| *ask <= met);
+        self.waiting = waiting;
+        for (call, _) in answered {
+            self.connection
+                .send(&Message::method_return(&call)?, SENDING)?;
+        }
+        Ok(())
     }
 }
 
