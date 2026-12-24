@@ -1,8 +1,23 @@
 # 0026 — The accounts Debian makes, carried rather than looked up
 
 **Date:** 2026-10-07 ·
-**Status:** accepted (Q-090) ·
-**Paragraphs:** §3, §6, §12c
+**Status:** amended; accepted (Q-090) ·
+**Paragraphs:** §3, §6, §12c ·
+**Amended by:** [0300](0300-the-exit-from-debian.md) (2026-12-24, roadmap
+M24.3: an image laid from the base line's recipes takes its fixed accounts
+from the line's sysusers.d(5) table)
+
+> **Amended 2026-12-24** (roadmap M24.3, under [decision
+> 0300](0300-the-exit-from-debian.md)): an image laid from the base line's
+> recipes has no base-passwd and no package that creates an account. Its
+> fixed accounts are one table, the line's sysusers.d(5) file
+> `crates/atomos-recipe/data/accounts.conf`, laid as
+> `/usr/lib/sysusers.d/basic.conf`, beside the sysusers.d(5) files its
+> recipes install; its `/etc/passwd`, `/etc/group`, `/etc/shadow` and
+> `/etc/gshadow` are what `systemd-sysusers --root` writes from them
+> ([the recipes](../build/recipes.md), "The base laid from the recipes").
+> The two lists below stay what the check step and the build read for
+> images built from Debian's packages, until M24.29 removes that path.
 
 ## Context
 

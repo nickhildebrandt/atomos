@@ -23,11 +23,17 @@
 //! The crate reads text and nothing else: no file is opened, so a model
 //! without a screen, the build reading an image's tree, a service on the
 //! machine and the test daemon read the same lines by the same code.
+//!
+//! What a system declares its accounts in, sysusers.d(5), is read here too
+//! ([`sysusers`]), with the four databases its declarations make: the
+//! base an image is laid from carries them as `systemd-sysusers` would
+//! write them (roadmap M24.3).
 
 #![forbid(unsafe_code)]
 
 pub mod group;
 pub mod passwd;
+pub mod sysusers;
 
 /// An entry's name and its own id: a user's uid in passwd(5), a group's
 /// gid in group(5) -- the first and the third field of either.

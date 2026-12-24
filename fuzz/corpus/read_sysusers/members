@@ -1,0 +1,4 @@
+u! messagebus 101 "System Message Bus"
+u svc 120:tty "A \"quoted\" one" /var/lib/svc /usr/bin/false
+g tty 5
+m svc tty
