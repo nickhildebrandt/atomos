@@ -384,6 +384,42 @@ mod tests {
     }
 
     #[test]
+    fn a_step_back_before_the_clock_is_set_only_lengthens_a_window() {
+        // Requirement: decision 0207, amended 2026-12-24 -- the step that
+        // first sets the clock takes the whole offset, so an entry made
+        // before it may carry a wall time up to a second later than the
+        // clock reads after it. Technique: boundary values of the step
+        // back (a millisecond, gw-hamburg's 0.22 s, 0.6 s, gw-berlin's
+        // 1.02 s), each measured over a second and over two. Oracle: decision
+        // 0097 -- a clock set back only lengthens a window: what passed is
+        // never more than the boot's clock says.
+        let then = reading(5_000, Some((1, 500)), Some(10_000));
+        for back in [1, 220, 600, 1_020] {
+            for passed in [1_000, 2_000] {
+                let now = reading(
+                    5_000 + passed - back,
+                    Some((1, 500 + passed.unsigned_abs())),
+                    None,
+                );
+                let measured = elapsed(&then, &now);
+                assert_eq!(
+                    measured,
+                    u64::try_from((passed - back).max(0)).expect("nought or more"),
+                    "{back} {passed}"
+                );
+                assert!(measured < passed.unsigned_abs());
+            }
+        }
+        // Not set by NTS before the step: across boots the wall clock of
+        // then is never what passed.
+        let after = Reading {
+            synchronised: true,
+            ..reading(4_000, Some((2, 10)), None)
+        };
+        assert_eq!(elapsed(&reading(5_000, Some((1, 500)), None), &after), 10);
+    }
+
+    #[test]
     fn with_no_shared_clock_a_wall_clock_nts_set_then_and_now_is_what_passed() {
         let synchronised = |reading: Reading| Reading {
             synchronised: true,

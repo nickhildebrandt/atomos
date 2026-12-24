@@ -56,9 +56,6 @@ pub struct AlgorithmConfiguration {
     pub steer_frequency_threshold: f64,
     /// How many standard deviations of a frequency are left unsteered.
     pub steer_frequency_leftover: f64,
-    /// An offset larger than this, in seconds, is stepped; a smaller one
-    /// slewed.
-    pub step_threshold: f64,
     /// The fastest a slew runs, in seconds per second.
     pub slew_maximum_frequency_offset: f64,
     /// The shortest a slew lasts, in seconds.
@@ -75,11 +72,9 @@ pub struct AlgorithmConfiguration {
 }
 
 impl Default for AlgorithmConfiguration {
-    /// Upstream's, but a step threshold of a second, where upstream's is
-    /// 10 ms: a clock is stepped only where slewing would take longer than
-    /// what depends on it can wait -- a resumed or moved virtual machine
-    /// -- and slewed below, so that no reader of the clock sees it jump
-    /// for a few milliseconds (decision 0207).
+    /// Upstream's, but with no step threshold, where upstream's is 10 ms:
+    /// a clock not set since the boot is stepped by any offset past its
+    /// uncertainty, and a set one never (decision 0207).
     fn default() -> Self {
         Self {
             precision_low_probability: 1. / 3.,
@@ -100,7 +95,6 @@ impl Default for AlgorithmConfiguration {
             steer_offset_leftover: 1.0,
             steer_frequency_threshold: 0.0,
             steer_frequency_leftover: 0.0,
-            step_threshold: 1.0,
             slew_maximum_frequency_offset: 200e-6,
             slew_minimum_duration: 8.0,
             maximum_frequency_steer: 495e-6,
@@ -115,9 +109,8 @@ mod tests {
     use super::AlgorithmConfiguration;
 
     #[test]
-    fn the_defaults_step_above_a_second_and_steer_under_the_kernel_s_bound() {
+    fn the_defaults_steer_under_the_kernel_s_bound() {
         let configuration = AlgorithmConfiguration::default();
-        assert!((configuration.step_threshold - 1.0).abs() < f64::EPSILON);
         assert!(configuration.maximum_frequency_steer < 500e-6);
         assert!((configuration.meddling_threshold.to_seconds() - 5.0).abs() < 1e-9);
     }

@@ -528,7 +528,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
         let client = connected(&opened);
         let answers = [
             asked(&client, &Request::Frequency(1e-6).written()),
-            asked(&client, &Request::Step(NANOSECONDS / 2).written()),
+            asked(&client, &Request::Frequency(1.0).written()),
             asked(&client, &Request::Step(2 * NANOSECONDS).written()),
             asked(&client, &Request::Leap(Leap::None).written()),
             asked(&client, &[9; 3]),
@@ -545,7 +545,7 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
     });
     let (answers, ended) = answered;
     assert!(matches!(answers[0], Some(Reply::Applied(_))));
-    assert_eq!(answers[1], Some(Reply::Refused(Refusal::TooSmall)));
+    assert_eq!(answers[1], Some(Reply::Refused(Refusal::TooFast)));
     assert_eq!(
         answers[2],
         Some(Reply::Applied(Moment {
@@ -561,7 +561,10 @@ fn the_steerer_answers_its_socket_s_owner_and_holds_the_bounds() {
         said.contains("<5>atomos-time: the clock stepped by 2000000000"),
         "{said}"
     );
-    assert!(said.contains("refused a step of 500000000 ns"), "{said}");
+    assert!(
+        said.contains("refused a frequency correction of 1000000.000 ppm"),
+        "{said}"
+    );
     assert!(
         said.contains("synchronised, no leap second ahead"),
         "{said}"

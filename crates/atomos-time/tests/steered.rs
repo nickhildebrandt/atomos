@@ -91,14 +91,15 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
         let steering =
             scope.spawn(|| program::steer(&listener, owner, &mut model, &mut Vec::new()));
         let mut steered = Steered::connect(&path).expect("connected");
-        // Less than a second is slewed, never stepped; then one step, the
+        // A step to before the image's date is refused; then one step, the
         // clock not yet set.
-        let error = steered.ask(Request::Step(1)).expect_err("too small");
+        let back = -3_916_801 * NANOSECONDS;
+        let error = steered.ask(Request::Step(back)).expect_err("too early");
         assert!(
             matches!(
                 error,
                 Error::Refused {
-                    source: Refusal::TooSmall,
+                    source: Refusal::BeforeTheEpoch,
                     ..
                 }
             ),
@@ -107,7 +108,9 @@ fn a_request_is_answered_with_the_moment_after_it_or_its_refusal() {
         );
         assert!(!error.in_doubt());
         assert!(
-            error.to_string().contains("refused a step of 1 ns"),
+            error
+                .to_string()
+                .contains("refused a step of -3916801000000000 ns"),
             "{}",
             atomos_error::said(&error)
         );

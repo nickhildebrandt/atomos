@@ -23,7 +23,17 @@ use crate::hypervisor::Reads;
 use crate::program::say;
 use crate::saved::{self, Saver};
 use crate::steered::{self, Steered};
-use crate::steering::{Leap, Moment, Request, SMALLEST_STEP};
+use crate::steering::{Leap, Moment, Request, SMALLEST_RAISE};
+
+/// The marker the synchronising process leaves beside its status record
+/// once the clock is set since the machine booted, in `/run`, which the
+/// boot ends: a process started again in the same boot finds the clock set
+/// by it, where the kernel's mark no longer says so -- every process marks
+/// the clock unsynchronised as it starts, and one cut off from its sources
+/// (a breaker's) leaves it so -- and asks the steerer for no step it would
+/// refuse (decision 0207, amended 2026-12-24). It only ever withholds a
+/// step, which the steerer refuses all the same.
+pub(super) const SET: &str = "set";
 
 impl Synchroniser {
     /// The clock set since the machine booted: from now on the controller
@@ -34,6 +44,7 @@ impl Synchroniser {
     /// is judged again as it ends ([`Self::asking`]).
     pub(super) fn clock_set(&mut self, journal: &mut dyn Write) {
         self.set = true;
+        self.marker(SET, true, journal);
         self.system.handle_clock_set();
         let now = Instant::now();
         for (index, server) in self.servers.iter_mut().enumerate() {
@@ -59,12 +70,15 @@ impl Synchroniser {
 
     /// Whether the clock was set before this process started, as the
     /// kernel's mark says it before the process marks the clock
-    /// unsynchronised itself -- `marked`, the kernel's state: a process
+    /// unsynchronised itself -- `marked`, the kernel's state -- or the
+    /// marker `set` an earlier process of this boot left: a process
     /// started again on a machine whose clock was set finds it set, as the
     /// steerer does, and steps nothing and takes no lapsed certificate. A
     /// kernel that will not say counts as set: the strict side.
     pub fn found(&mut self, marked: Result<(bool, i64), Errno>, journal: &mut dyn Write) {
-        if marked.is_ok_and(|(unsynchronised, _)| unsynchronised) {
+        if marked.is_ok_and(|(unsynchronised, _)| unsynchronised)
+            && !self.status.with_file_name(SET).exists()
+        {
             return;
         }
         say(
@@ -126,7 +140,7 @@ impl Synchroniser {
         let behind = to
             .nanoseconds_since_1970()
             .saturating_sub(now.nanoseconds_since_1970());
-        if self.set || behind < SMALLEST_STEP {
+        if self.set || behind < SMALLEST_RAISE {
             return;
         }
         self.steer(Request::Raise { to }, journal);
@@ -276,6 +290,7 @@ mod tests {
     use atomos_testkit::timeout::Timeout;
     use atomos_time_record::Status;
 
+    use super::SET;
     use crate::steering::{Bounds, Change, Leap, Moment, Refusal, Reply, Request};
     use crate::synchronise::tests::{
         Ahead, EPOCH, NANOSECONDS, Prepared, agreed, client, configuration, context, due,
@@ -491,7 +506,9 @@ mod tests {
         let ((slewing, ended), changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             // A server asked beside the hypervisor hears the controller's
             // word too.
+            // The clock set already, as a set clock alone is slewed.
             let mut synchroniser = synchroniser(&["localhost"], true, directory.path());
+            synchroniser.clock_set(&mut journal);
             synchroniser.asking(0, agreed(8).0, address, &mut journal);
             let mut hypervisor = Ahead {
                 behind: Arc::clone(&behind),
@@ -559,8 +576,8 @@ mod tests {
         let (kept, changes, _) = steering(directory.path(), (&behind, EPOCH), || {
             let mut synchroniser = synchroniser(&[], false, directory.path());
             assert_eq!(
-                synchroniser.steer(Request::Step(1), &mut journal),
-                Outcome::Refused(Refusal::TooSmall)
+                synchroniser.steer(Request::Frequency(1.0), &mut journal),
+                Outcome::Refused(Refusal::TooFast)
             );
             let kept = synchroniser.steered.is_some();
             assert_eq!(
@@ -649,12 +666,12 @@ mod tests {
         // certificates by the clock and slews; one started on a clock
         // marked unsynchronised -- every boot's -- does not; a kernel that
         // will not say counts as set.
-        let directory = tempfile::tempdir().expect("a directory");
         for (marked, set) in [
             (Ok((true, 16_000_000)), false),
             (Ok((false, 1_000)), true),
             (Err(Errno::PERM), true),
         ] {
+            let directory = tempfile::tempdir().expect("a directory");
             let mut synchroniser = synchroniser(&["ptbtime1.ptb.de"], false, directory.path());
             let mut journal = Vec::new();
             synchroniser.found(marked, &mut journal);
@@ -663,7 +680,32 @@ mod tests {
                 said(&journal).contains("the clock was set before this process started"),
                 set
             );
+            assert_eq!(directory.path().join(SET).exists(), set);
         }
+    }
+
+    #[test]
+    fn a_process_started_again_in_the_boot_finds_the_clock_set_by_its_marker() {
+        // Requirement: decision 0207, amended 2026-12-24 -- a process
+        // started again after the clock was set asks for no step, though
+        // the kernel's mark was cleared: by the process before it, cut off
+        // from its sources by a breaker, as on line H+mend's clocked tests
+        // (a refused step of 4.8 ms at 77 s). Technique: state transition
+        // (set, the process stopped, the mark cleared, a process started
+        // again). Oracle: the steerer, which refuses a step of a clock set.
+        let directory = tempfile::tempdir().expect("a directory");
+        let mut first = synchroniser(&[], true, directory.path());
+        let mut journal = Vec::new();
+        first.clock_set(&mut journal);
+        drop(first);
+        let mut again = synchroniser(&[], true, directory.path());
+        again.found(Ok((true, 16_000_000)), &mut journal);
+        assert!(again.set);
+        assert!(
+            said(&journal).contains("the clock was set before this process started"),
+            "{}",
+            said(&journal)
+        );
     }
 
     /// The moment `seconds` after 1970, as the system's time.

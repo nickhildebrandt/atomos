@@ -439,10 +439,8 @@ mod tests {
         else {
             panic!("a step: {actions:?}");
         };
-        assert!(
-            step.to_seconds() > 1.0 && step.to_seconds() < 2.0,
-            "{step:?}"
-        );
+        // The clock not set: the whole of the estimate.
+        assert!((step.to_seconds() - 2.0).abs() < 1e-3, "{step:?}");
         for source in [&mut first, &mut second] {
             source.handle_system_update(message);
         }
@@ -600,24 +598,34 @@ mod tests {
         let Some(SystemAction::Clock(ClockAction::Step(step))) = actions.first() else {
             panic!("a step: {actions:?}");
         };
-        assert!(
-            step.to_seconds() > 1.0 && step.to_seconds() < 2.0,
-            "{step:?}"
-        );
+        // The clock not set: the whole of the estimate.
+        assert!((step.to_seconds() - 2.0).abs() < 1e-3, "{step:?}");
         let mut used = system.used_sources().to_vec();
         used.sort_unstable();
         assert_eq!(used, [SourceId(1), SourceId(2)]);
     }
 
     #[test]
-    fn two_operators_half_a_second_ahead_start_a_slew_with_its_timer() {
-        let mut system = system();
-        let mut first = mobilise(&mut system, 1);
-        let mut second = mobilise(&mut system, 2);
+    fn two_operators_half_a_second_ahead_step_a_clock_not_set_and_slew_a_set_one() {
         // Above twice the first measurements' uncertainty, a tenth of a
-        // second each, and below the step's second.
-        answer(&mut system, &mut first, (1, 0.0), 0.5);
-        let actions = answer(&mut system, &mut second, (2, 0.0), 0.5);
+        // second each: a clock not set since the boot is stepped by the
+        // whole of it (decision 0207, amended 2026-12-24).
+        let mut unset = system();
+        let mut first = mobilise(&mut unset, 1);
+        let mut second = mobilise(&mut unset, 2);
+        answer(&mut unset, &mut first, (1, 0.0), 0.5);
+        let actions = answer(&mut unset, &mut second, (2, 0.0), 0.5);
+        let Some(SystemAction::Clock(ClockAction::Step(step))) = actions.first() else {
+            panic!("a step: {actions:?}");
+        };
+        assert!((step.to_seconds() - 0.5).abs() < 1e-3, "{step:?}");
+        // A clock set is slewed, a timer ending the slew.
+        let mut set = system();
+        set.handle_clock_set();
+        let mut first = mobilise(&mut set, 1);
+        let mut second = mobilise(&mut set, 2);
+        answer(&mut set, &mut first, (1, 0.0), 0.5);
+        let actions = answer(&mut set, &mut second, (2, 0.0), 0.5);
         assert!(
             matches!(
                 actions.as_slice(),

@@ -41,7 +41,13 @@ service): every certificate judged before the clock is set counts only
 inside its window; every session agreed before the clock was set is
 agreed again once it is; the server a key exchange names is checked where
 it is read; and what is left is said in plain words. Each is written below
-where it applies. · **Amended 2026-12-22** by [decision
+where it applies. **Amended 2026-12-24** (the coordinator, after the
+effect run of line J found `time:nts_served` failing on gw-berlin): the
+step that first sets the clock takes the whole offset the estimate is
+sure of, under a second too, and the clock is marked synchronised only
+after it, with what is left within the estimate's uncertainty; the floor
+of a second goes from the step and stays for the raise to the time saved.
+Written in *The first setting*. · **Amended 2026-12-22** by [decision
 0295](0295-the-journal-kept-by-the-clock-as-set.md): a sixth role,
 `retain-journal`, keeps the journal for `journal.keep` days by the clock
 as the steerer's records say it was set.
@@ -107,7 +113,9 @@ holds every request to its bounds before the kernel sees it
   seconds, the time suspended and a 2000th of the time since; that is
   withdrawn, and with it the steerer's readings of the boot and monotonic
   clocks;
-- no step under a second -- less is slewed by the frequency;
+- no floor on the step that sets the clock (amended 2026-12-24, *The
+  first setting*): it takes the whole offset, a millisecond's as well as
+  a year's;
 - a frequency correction within the kernel's own 500 parts per million;
 - no error estimate below nought;
 - a leap second inserted or deleted only when the clock reads a month's
@@ -169,7 +177,14 @@ unsynchronised at every step (`ntp_clear`) until `steer` marks it again.
 A `synchronise` started afresh reads the kernel's mark before it marks the
 clock unsynchronised itself, as the steerer does, and finds the clock set
 where it is marked synchronised (a kernel that will not say counts as
-set), else from the steerer's first refusal; it slews from then on, and
+set) or where an earlier process of the boot left the marker `set` beside
+its status record (amended 2026-12-24: every process marks the clock
+unsynchronised as it starts, and one cut off from its sources leaves it
+so; the next asked the steerer for a step of a few milliseconds, refused,
+once the first step had no floor -- the marker is the synchroniser's own
+memory over its restart, no word between two programs; whether the
+steerer, which knows the clock is set, should answer it instead is
+01-timeinterface's question), else from the steerer's first refusal; it slews from then on, and
 judges certificates by the image's dates only while it knows the clock
 not set -- never by the kernel's mark of the moment, which a slew of more
 than a second also clears.
@@ -568,6 +583,83 @@ synchronised at stratum 1, while the daemon holds the prober's clock to
 the true one -- the harness's on the virtual clock (decision 0132), the
 hypervisor's, `/dev/ptp_kvm`, on the real clock. So no test asks another
 implementation, and every test of a machine's clock tests this server too.
+
+## The first setting (amended 2026-12-24)
+
+**What was found.** The owner's words of 2026-12-22 are "jump only
+before it first reports synchronised". The first text added a floor of
+its own: no step under a second, less slewed. The controller stepped
+only an offset over a second, and told the kernel the clock synchronised
+with the first estimate the quorum agreed on, whatever was left to slew
+-- counted in the maximum error the kernel was given (the estimate's
+dispersion, half its delay and the offset still to slew). A slew runs at
+200 parts per million at most, so an offset under a second took up to
+5000 s to go. A guest's clock starts from the RTC's whole seconds, up to
+a second off the hypervisor's: on line J's effect run gw-berlin started
+1.02 s off and gw-hamburg 0.22 s. Berlin's maximum error stood above a
+second, so `atomos-time wait` (which waits for a maximum error under a
+second) waited 123 s where it had waited 8, and the root distance its
+server gave flapped about the one second past which a server answers
+that it is unsynchronised (`time:nts_served`, red). Hamburg was marked
+synchronised at once with a maximum error of 220 ms, which it took
+1100 s to slew away. chrony, replaced by the same decision, slewed such an
+offset by the kernel's tick in seconds and hid it.
+
+**What holds now.**
+
+1. **The first setting waits for an estimate worth it.** The filter's
+   gate stays: an offset is acted on once it lies past twice the
+   estimate's standard deviation. Before the clock is set since the boot,
+   every such offset is stepped, whole -- no share of the uncertainty
+   left, no floor -- by the boot's one step. The clock is marked
+   synchronised only after that step was made, with what is left of the
+   offset within the estimate's uncertainty; an offset already within it
+   is not stepped, and the clock is marked synchronised with it counted
+   in the maximum error. A step the steerer refuses or that may not have
+   been made leaves the clock marked unsynchronised, as before. Measured
+   in the guest test of the controller (hypervisor clock read once a
+   second): a guest 0.22, 0.6 or 1.02 s off is stepped by it at the first
+   reading the filter trusts and marked synchronised right after, its
+   maximum error 2 to 3 microseconds from then on, where it was 220,000,
+   600,000 and 1,020,000 microseconds slewing away before
+   (`a_guest_under_a_second_off_is_stepped_once_and_said_synchronised_after`,
+   and a property over any offset up to five seconds either way,
+   `no_offset_a_guest_starts_with_is_left_in_its_maximum_error`). The steerer
+   takes a step of any size within the image's dates; the floor of a
+   second stays for the raise to the time saved, where less is left to
+   the step.
+2. **Where servers alone keep the clock**, the same rule: their combined
+   estimate is stepped whole at the first agreement of the quorum. The
+   moment of the first setting does not change -- it was and is the first
+   estimate the quorum agrees on -- only how right the clock is when it
+   is marked synchronised. Measured on the QEMU time tests below.
+3. **A step back before the first setting.** A clock up to a second ahead
+   is now stepped back by it before it is set, where it was slewed. What
+   ran before read the clock as it was: each bears a step back, as it
+   bore one of more than a second, which the first text already allowed:
+   - *the journal*: an entry is stamped by the wall clock and by the
+     boot's monotonic one; `retain-journal` dates an entry stamped before
+     a step by its monotonic stamp and the step's record, and one after
+     by its stamp (decision 0295) -- tested for 1 microsecond, 0.22, 0.6
+     and 1.02 s back (`a_step_back_under_a_second_dates_what_came_before_it_back_by_it`);
+     journald itself rotates its file at a stamp earlier than its last,
+     as at any step back;
+   - *the brake's ledger*: what passed since an entry is the least of
+     the wall clock, the boot's clock and the TPM's, so a clock set back
+     lengthens a window and never shortens one (decision 0097) -- tested
+     for the same steps (`a_step_back_before_the_clock_is_set_only_lengthens_a_window`);
+     across boots the wall clock counts only where NTS set it both times,
+     which it had not before the first setting;
+   - *timers*: systemd re-arms every realtime timer at a change of the
+     clock (`TFD_TIMER_CANCEL_ON_SET`); a calendar event that fell in the
+     second stepped back over may run a second time, as at any step back
+     -- monotonic timers are not moved;
+   - *certificates judged*: every certificate judged before the clock was
+     set is judged again once it is (*Certificates and the clock*), so a
+     second's difference at its edge is judged again by the clock as set.
+4. **A set clock found far off later** -- a paused machine resumed --
+   stays slewed: roadmap M5.176 (slewing by the kernel's tick) is its
+   own, and nothing here changes it.
 
 ## The clock at start (amended 2026-12-22)
 

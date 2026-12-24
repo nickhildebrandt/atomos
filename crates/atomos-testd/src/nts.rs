@@ -295,13 +295,21 @@ fn nanoseconds(duration: NtpDuration) -> i64 {
 /// 1 s (section 7.2), past which `atomos-time serve` answers with the alarm.
 const MAXDIST: i64 = 1_000_000_000;
 
+/// The root distance a server at stratum 1 -- a machine on its
+/// hypervisor's clock, read to microseconds -- holds to, in nanoseconds:
+/// 100 ms. Past it, the clock was marked synchronised with an offset still
+/// to slew, which the step that first sets the clock leaves none of
+/// (decision 0207, amended 2026-12-24).
+const REFERENCED: i64 = 100_000_000;
+
 /// What a clock that answered `heard` holds to, kept by its answer: not the
 /// alarm (LI 3, RFC 5905 section 7.3); a stratum a client takes, 1 to 15
 /// (section 7.3: 1 a server synchronised to a reference clock, as a
 /// machine's on the hypervisor's clock answers, 0 unspecified or a kiss, 16
 /// unsynchronised); a root distance -- the error it says of itself, its root
 /// dispersion and half its root delay -- within [`MAXDIST`], so that no
-/// server buys a pass by declaring a large one; and its time within that
+/// server buys a pass by declaring a large one -- within [`REFERENCED`] at
+/// stratum 1, a machine on its hypervisor's clock; and its time within that
 /// distance, half the round trip, which the asker cannot place, and `kept`,
 /// how far the asker's own clock may be from the true one.
 pub(crate) fn judged(heard: &Heard, kept: i64, asked: &str) -> Answer {
@@ -321,6 +329,12 @@ pub(crate) fn judged(heard: &Heard, kept: i64, asked: &str) -> Answer {
         return Answer::Failed(format!(
             "{asked} says its root distance is {distance} ns, past the {MAXDIST} ns beyond \
              which a client takes no clock (RFC 5905, MAXDIST)"
+        ));
+    }
+    if heard.stratum == 1 && distance > REFERENCED {
+        return Answer::Failed(format!(
+            "{asked} says its root distance is {distance} ns at stratum 1, past the {REFERENCED} \
+             ns a machine on its hypervisor's clock is kept within"
         ));
     }
     let bound = distance + heard.delay.max(0) / 2 + kept;
@@ -731,6 +745,24 @@ mod tests {
             judged(&heard(0, 1, 0), 10_000_000, "c"),
             Answered::Measured(said) if said.starts_with("c: LI 0, stratum 1, ")
         ));
+        // At stratum 1, a root distance of 100 ms at most: gw-berlin's
+        // 1.02 s still to slew was a clock no reference keeps.
+        let referenced = |root_dispersion| Heard {
+            root_dispersion,
+            ..heard(0, 1, 0)
+        };
+        assert!(matches!(
+            judged(&referenced(98_000_000), 0, "c"),
+            Answered::Measured(_)
+        ));
+        assert_eq!(
+            judged(&referenced(98_000_001), 0, "c"),
+            Answered::Failed(
+                "c says its root distance is 100000001 ns at stratum 1, past the 100000000 ns a \
+                 machine on its hypervisor's clock is kept within"
+                    .to_owned()
+            )
+        );
         for stratum in [0, 16] {
             assert_eq!(
                 judged(&heard(0, stratum, 0), 0, "c"),

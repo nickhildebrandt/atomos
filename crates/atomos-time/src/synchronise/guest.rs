@@ -122,6 +122,7 @@ mod tests {
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
     use atomos_time_record::State;
+    use proptest::strategy::Strategy as _;
 
     use super::measurement;
     use crate::hypervisor::Unread;
@@ -197,6 +198,101 @@ mod tests {
         );
         assert!(changes.contains(&Change::Status(Leap::None)), "{changes:?}");
         assert_eq!(said(&journal), "");
+    }
+
+    /// A guest `behind` nanoseconds behind its hypervisor's clock, read
+    /// forty times -- the filter trusts the clock after 7 to 12 readings,
+    /// the more the further it is off: it is stepped once, by the whole of it, marked
+    /// synchronised only after that, and every maximum error told from
+    /// then on is the estimate's, under 10 microseconds -- no offset left
+    /// to slew is counted in it.
+    fn set_whole_and_then_marked(behind: i64) {
+        let directory = tempfile::tempdir().expect("a directory");
+        let cell = Arc::new(Mutex::new(behind));
+        let mut journal = Vec::new();
+        let ((), changes, _) = steering(directory.path(), (&cell, EPOCH), || {
+            let mut synchroniser = synchroniser(&[], true, directory.path());
+            let mut hypervisor = Ahead {
+                behind: Arc::clone(&cell),
+                second: 0,
+            };
+            for _ in 0..40 {
+                due(&mut synchroniser);
+                synchroniser.hypervisor(&mut hypervisor, &mut journal);
+            }
+        });
+        let steps: Vec<usize> = changes
+            .iter()
+            .enumerate()
+            .filter(|(_, change)| matches!(change, Change::Step(_)))
+            .map(|(at, _)| at)
+            .collect();
+        assert_eq!(steps.len(), 1, "{behind}: {changes:?}");
+        assert_eq!(changes[steps[0]], Change::Step(behind), "{behind}");
+        let marked = changes
+            .iter()
+            .position(|change| *change == Change::Status(Leap::None))
+            .expect("marked synchronised");
+        assert!(marked > steps[0], "{behind}: {changes:?}");
+        let maxima: Vec<i64> = changes[steps[0]..]
+            .iter()
+            .filter_map(|change| match change {
+                Change::Errors { maximum, .. } => Some(*maximum),
+                _ => None,
+            })
+            .collect();
+        assert!(maxima.len() >= 20, "{behind}: {maxima:?}");
+        assert!(
+            maxima.iter().all(|maximum| (0..10).contains(maximum)),
+            "{behind}: {maxima:?}"
+        );
+        assert_eq!(*cell.lock().expect("the cell"), 0);
+        assert_eq!(said(&journal), "");
+    }
+
+    #[test]
+    fn a_guest_under_a_second_off_is_stepped_once_and_said_synchronised_after() {
+        // Requirement: decision 0207, amended 2026-12-24 -- the clock is
+        // first marked synchronised after the step that sets it, with
+        // nothing left to slew: its maximum error, which `atomos-time wait`
+        // and a served root distance read, is the estimate's and not the
+        // offset's. Technique: boundary values about the former floor of a
+        // second, either way, and the RTC's offsets of gw-hamburg (0.22 s)
+        // and gw-berlin (1.02 s). Oracle: the recording of gw-berlin under
+        // line J, a maximum error over a second, slewed away at 200 ppm,
+        // the wait for it 123 s where it was 8.
+        for behind in [
+            220_000_000,
+            600_000_000,
+            -600_000_000,
+            1_020_000_000,
+            3 * NANOSECONDS,
+        ] {
+            set_whole_and_then_marked(behind);
+        }
+    }
+
+    proptest::proptest! {
+        // Fewer than the tier's count: each case starts a steerer of its
+        // own on a socket and reads the hypervisor's clock forty times
+        // through it.
+        #![proptest_config(proptest::prelude::ProptestConfig::with_cases(64))]
+
+        /// Property: for any offset a booted guest starts with, up to
+        /// five seconds either way to the nanosecond and past a tenth of a
+        /// millisecond, far past the filter's gate on a clock read to the
+        /// microsecond (less is within it, and marked synchronised as it
+        /// is, the controller's own test), the maximum error
+        /// told never rises past the estimate's own while the readings
+        /// come -- the offset is stepped away whole before the clock is
+        /// marked synchronised (decision 0207, amended 2026-12-24).
+        #[test]
+        fn no_offset_a_guest_starts_with_is_left_in_its_maximum_error(
+            behind in (-5 * NANOSECONDS..=5 * NANOSECONDS)
+                .prop_filter("past the filter's gate", |behind| behind.abs() >= 100_000),
+        ) {
+            set_whole_and_then_marked(behind);
+        }
     }
 
     #[test]

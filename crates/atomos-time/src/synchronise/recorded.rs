@@ -157,7 +157,7 @@ impl Synchroniser {
 
     /// The marker `name` beside the status record: made where it is to be
     /// `there` and is not, taken away where it is not to be; a failure said.
-    fn marker(&self, name: &str, there: bool, journal: &mut dyn Write) {
+    pub(super) fn marker(&self, name: &str, there: bool, journal: &mut dyn Write) {
         let marker = self.status.with_file_name(name);
         let kept = if there {
             match std::fs::File::create_new(&marker) {

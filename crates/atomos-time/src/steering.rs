@@ -14,9 +14,6 @@
 //! - **never before the image's date** (Q-244): no step lands earlier, so
 //!   no certificate, signature or minimum version is judged by a clock
 //!   wound back past the day the image was built;
-//! - **no step under a second** ([`SMALLEST_STEP`]): less is slewed, by
-//!   the frequency, as every step the controller asks for is over a second
-//!   (decision 0207);
 //! - **never past the image's horizon** ([`IMAGE_LIFETIME`] after its
 //!   date): no step lands after the longest an image's Debian release is
 //!   supported -- a clock pushed decades ahead would expire every
@@ -33,7 +30,7 @@
 //!   ([`Request::Raise`]): the clock moved forward to the time it was last
 //!   saved at (`/var/lib/systemd/timesync/clock`, [`crate::saved`]), as
 //!   systemd-timesyncd moves it as it starts, where it is behind that time
-//!   by a second at least, and only to a time within the dates above. It is
+//!   by a second at least ([`SMALLEST_RAISE`]), and only to a time within the dates above. It is
 //!   not the boot's one step -- the clock is not set by it, and stays marked
 //!   unsynchronised -- so the first authenticated step corrects a saved time
 //!   that was wrong; it grants no more than the one step already does
@@ -57,9 +54,10 @@
 /// owned by the synchronising process's account and open to it alone.
 pub const SOCKET: &str = "/run/atomos-time/steer";
 
-/// The smallest step the steerer takes, in nanoseconds: a second. Less is
-/// slewed.
-pub const SMALLEST_STEP: i64 = 1_000_000_000;
+/// The smallest raise the steerer takes, in nanoseconds: a second. A clock
+/// behind the time saved by less is left to the boot's first step, which
+/// sets it whole.
+pub const SMALLEST_RAISE: i64 = 1_000_000_000;
 
 /// How long after its date an image may run, in seconds: 1827 days, the
 /// longest five years are (two leap days among them) -- the longest a
@@ -234,8 +232,8 @@ pub enum Refusal {
     /// A step that would land before the image's date.
     #[error("a step to before the image's date, which no clock is set to")]
     BeforeTheEpoch,
-    /// A step under [`SMALLEST_STEP`].
-    #[error("a step under a second, which is slewed instead")]
+    /// A raise under [`SMALLEST_RAISE`].
+    #[error("a raise by under a second, which is left to the first step")]
     TooSmall,
     /// A frequency beyond [`MOST_FREQUENCY`], or none at all.
     #[error("a frequency correction beyond 500 parts per million")]
@@ -678,14 +676,11 @@ impl<K: Kernel> Steerer<K> {
     }
 
     /// Whether a step of `nanoseconds` from the moment `now` keeps to the
-    /// bounds: the clock not set yet since the boot, a second at least, and
-    /// landing within the image's dates.
+    /// bounds: the clock not set yet since the boot, and landing within the
+    /// image's dates.
     const fn step_allowed(&self, nanoseconds: i64, now: Moment) -> Result<(), Refusal> {
         if self.set {
             return Err(Refusal::AlreadySet);
-        }
-        if nanoseconds.unsigned_abs() < SMALLEST_STEP.unsigned_abs() {
-            return Err(Refusal::TooSmall);
         }
         let landing = now.nanoseconds_since_1970().saturating_add(nanoseconds);
         self.bounds.hold(Moment::of_nanoseconds_since_1970(landing))
@@ -711,7 +706,7 @@ impl<K: Kernel> Steerer<K> {
         if by <= 0 {
             return Err(Refusal::NotBehind);
         }
-        if by < SMALLEST_STEP {
+        if by < SMALLEST_RAISE {
             return Err(Refusal::TooSmall);
         }
         Ok(by)
@@ -736,7 +731,7 @@ mod tests {
 
     use super::{
         Bounds, Change, Kernel, Leap, MOST_FREQUENCY, Malformed, Moment, NANOSECONDS, Refusal,
-        Reply, Request, Steerer,
+        Reply, Request, SMALLEST_RAISE, Steerer,
     };
 
     /// The kernel as a model: a wall clock in nanoseconds and what was
@@ -959,15 +954,24 @@ mod tests {
     }
 
     #[test]
-    fn a_step_under_a_second_is_left_to_the_slew() {
-        let mut steerer = steerer();
-        for nanoseconds in [0, 1, -1, NANOSECONDS - 1, -(NANOSECONDS - 1)] {
+    fn the_first_step_is_taken_whole_however_small() {
+        // Decision 0207, amended 2026-12-24: the step that sets the clock
+        // takes the whole offset, a nanosecond's as well as a year's, so
+        // that the clock first marked synchronised is right.
+        for nanoseconds in [1, -1, NANOSECONDS - 1, -(NANOSECONDS - 1)] {
+            let mut steerer = steerer();
             assert_eq!(
                 steerer.answer(Request::Step(nanoseconds)),
-                Reply::Refused(Refusal::TooSmall)
+                Reply::Applied(Moment::of_nanoseconds_since_1970(
+                    TODAY * NANOSECONDS + nanoseconds
+                ))
+            );
+            assert_eq!(steerer.kernel().wall, TODAY * NANOSECONDS + nanoseconds);
+            assert_eq!(
+                steerer.answer(Request::Step(nanoseconds)),
+                Reply::Refused(Refusal::AlreadySet)
             );
         }
-        assert_eq!(steerer.kernel().wall, TODAY * NANOSECONDS);
     }
 
     #[test]
@@ -1157,16 +1161,16 @@ mod tests {
                 if after != before {
                     prop_assert!(matches!(reply, Reply::Applied(_)));
                     // Backward and forward: never before the image's date,
-                    // never past its horizon, never under a second.
+                    // never past its horizon.
                     prop_assert!(after >= EPOCH * NANOSECONDS);
                     prop_assert!(after <= HORIZON * NANOSECONDS);
-                    prop_assert!((after - before).unsigned_abs() >= 1_000_000_000);
                     // And only while the clock is not set: a raise once a
-                    // boot, forward, to the time asked, leaving the clock
-                    // unset; a step once a boot, setting it.
+                    // boot, forward by a second at least, to the time asked,
+                    // leaving the clock unset; a step once a boot, setting
+                    // it.
                     prop_assert!(!set);
                     if let Request::Raise { to } = request {
-                        prop_assert!(after > before);
+                        prop_assert!(after - before >= SMALLEST_RAISE);
                         prop_assert_eq!(after, to.nanoseconds_since_1970());
                         raises += 1;
                     } else {
@@ -1320,7 +1324,7 @@ mod tests {
             );
         }
         assert!(Refusal::NotBehind.to_string().contains("forward alone"));
-        // Behind by less than a second: left to the slew.
+        // Behind by less than a second: left to the first step.
         assert_eq!(
             ahead.answer(Request::Raise {
                 to: Moment {

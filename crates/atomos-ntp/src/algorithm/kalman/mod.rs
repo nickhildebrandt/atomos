@@ -389,13 +389,20 @@ impl KalmanClockController {
         let frequency_uncertainty = combined.estimate.frequency_variance().sqrt();
         let offset_delta = combined.estimate.offset();
         let offset_uncertainty = combined.estimate.offset_variance().sqrt();
-        let mut update = if self.desired_frequency == 0.0
-            && offset_delta.abs() > offset_uncertainty * self.algorithm.steer_offset_threshold
-        {
+        let beyond =
+            offset_delta.abs() > offset_uncertainty * self.algorithm.steer_offset_threshold;
+        let mut update = if !self.set && beyond {
+            // Not set since the boot: the whole offset is stepped, however
+            // small, so that the clock first reported synchronised is right
+            // to within the estimate's uncertainty -- not off by what a
+            // slew still has to take away (decision 0207, amended
+            // 2026-12-24).
+            self.step(offset_delta)
+        } else if self.desired_frequency == 0.0 && beyond {
             // The offset is likely an extreme estimate just past the
             // threshold, so the uncertainty's share is left uncorrected;
             // the frequency is corrected whole.
-            self.steer_offset(
+            self.slew(
                 offset_delta
                     - offset_uncertainty
                         * self.algorithm.steer_offset_leftover
@@ -429,7 +436,10 @@ impl KalmanClockController {
         self.timedata.root_variance_base_time = time + NtpDuration::from_seconds(stepped);
         self.timedata.root_variance_base = combined.estimate.uncertainty.entry(0, 0);
         // What the clock is still off by: the estimate, less a step taken
-        // now; a slew begun has all of it yet to take away.
+        // now; a slew begun has all of it yet to take away. A clock not set
+        // is stepped wherever the estimate is beyond its threshold, so the
+        // leap state below marks it synchronised only with this within the
+        // estimate's uncertainty.
         let remaining = offset_delta - stepped;
         update.clock.push(ClockAction::ErrorEstimates {
             dispersion: self
@@ -448,41 +458,37 @@ impl KalmanClockController {
         update
     }
 
-    /// The clock moved by `change` seconds, its frequency's own error
-    /// `frequency_delta` corrected with it: a step above the threshold, a
-    /// slew below it.
-    fn steer_offset(
-        &mut self,
-        change: f64,
-        frequency_delta: f64,
-        now: NtpTimestamp,
-    ) -> StateUpdate {
-        if !self.set && stepped(change, &self.algorithm) {
-            for snapshot in self
-                .sources
-                .values_mut()
-                .filter_map(|(snapshot, _)| snapshot.as_mut())
-            {
-                snapshot.state = snapshot.state.process_offset_steering(change);
-            }
-            self.timedata.accumulated_steps += NtpDuration::from_seconds(change).abs();
-            StateUpdate {
-                source_message: Some(KalmanControllerMessage::Step { steer: change }),
-                clock: vec![ClockAction::Step(NtpDuration::from_seconds(change))],
-                ..StateUpdate::default()
-            }
-        } else {
-            let frequency = self
-                .algorithm
-                .slew_maximum_frequency_offset
-                .min(change.abs() / self.algorithm.slew_minimum_duration);
-            let duration =
-                Duration::try_from_secs_f64(change.abs() / frequency).unwrap_or(Duration::ZERO);
-            let mut update =
-                self.change_desired_frequency(-frequency * change.signum(), frequency_delta, now);
-            update.next_update = Some(duration);
-            update
+    /// The clock, not set since the boot, stepped by `change` seconds,
+    /// and every source's estimate with it.
+    fn step(&mut self, change: f64) -> StateUpdate {
+        for snapshot in self
+            .sources
+            .values_mut()
+            .filter_map(|(snapshot, _)| snapshot.as_mut())
+        {
+            snapshot.state = snapshot.state.process_offset_steering(change);
         }
+        self.timedata.accumulated_steps += NtpDuration::from_seconds(change).abs();
+        StateUpdate {
+            source_message: Some(KalmanControllerMessage::Step { steer: change }),
+            clock: vec![ClockAction::Step(NtpDuration::from_seconds(change))],
+            ..StateUpdate::default()
+        }
+    }
+
+    /// The clock slewed by `change` seconds, its frequency's own error
+    /// `frequency_delta` corrected with it.
+    fn slew(&mut self, change: f64, frequency_delta: f64, now: NtpTimestamp) -> StateUpdate {
+        let frequency = self
+            .algorithm
+            .slew_maximum_frequency_offset
+            .min(change.abs() / self.algorithm.slew_minimum_duration);
+        let duration =
+            Duration::try_from_secs_f64(change.abs() / frequency).unwrap_or(Duration::ZERO);
+        let mut update =
+            self.change_desired_frequency(-frequency * change.signum(), frequency_delta, now);
+        update.next_update = Some(duration);
+        update
     }
 
     /// A slew at `frequency` begun, or ended at nought, the estimate's own
@@ -525,12 +531,6 @@ impl KalmanClockController {
     }
 }
 
-/// Whether a change of `change` seconds is stepped rather than slewed by
-/// a clock not set yet: above the threshold, a second (decision 0207).
-fn stepped(change: f64, algorithm: &AlgorithmConfiguration) -> bool {
-    change.abs() > algorithm.step_threshold
-}
-
 /// The leap second `voted` that the clock is told of at `now`: one is
 /// inserted or deleted only at the end of a month's last day (ITU-R
 /// TF.460-6), and the kernel takes it at the first midnight after it is
@@ -555,7 +555,7 @@ pub(super) mod tests {
     use super::source::KalmanState;
     use super::{
         AlgorithmConfiguration, KalmanClockController, KalmanControllerMessage,
-        KalmanSourceMessage, SourceSnapshot, sqr, stepped,
+        KalmanSourceMessage, SourceSnapshot, sqr,
     };
     use crate::algorithm::{ClockAction, StateUpdate};
     use crate::configuration::{Operator, Origin, SourceConfiguration, SourceId, Synchronisation};
@@ -648,14 +648,10 @@ pub(super) mod tests {
         else {
             panic!("a step, the estimates and the leap: {:?}", both.clock);
         };
-        // The step leaves the estimate's uncertainty uncorrected, and the
-        // clock's error counts what it left.
-        assert!((step.to_seconds() - 2.0).abs() < 0.001, "{step:?}");
-        assert!(
-            (offset.to_seconds() - (2.0 - step.to_seconds())).abs() < 1e-9,
-            "{offset:?}"
-        );
-        assert!(offset.to_seconds() > 0.0);
+        // The first step takes the whole estimate: nothing is left for the
+        // clock's error to count.
+        assert!((step.to_seconds() - 2.0).abs() < 1e-9, "{step:?}");
+        assert_eq!(*offset, NtpDuration::ZERO);
         assert_eq!(*leap, NtpLeapIndicator::NoWarning);
         let Some(KalmanControllerMessage::Step { steer }) = both.source_message else {
             panic!("the step told: {:?}", both.source_message);
@@ -710,6 +706,7 @@ pub(super) mod tests {
     #[test]
     fn a_tenth_of_a_second_is_slewed_until_the_timer_ends_it() {
         let mut controller = controller(0.0);
+        controller.clock_set();
         controller.source_message(SourceId(1), said(1, 0.1), now());
         let slewed = controller.source_message(SourceId(2), said(2, 0.1), now());
         // At the largest slew, 200 ppm: half a millisecond a second.
@@ -1026,6 +1023,7 @@ pub(super) mod tests {
     #[test]
     fn the_frequency_is_held_within_the_kernel_s_bound() {
         let mut controller = controller(490e-6);
+        controller.clock_set();
         controller.source_message(SourceId(1), said(1, 0.1), now());
         let slewed = controller.source_message(SourceId(2), said(2, 0.1), now());
         assert!((frequency_of(&slewed) - 495e-6).abs() < 1e-12);
@@ -1094,18 +1092,57 @@ pub(super) mod tests {
     }
 
     #[test]
-    fn only_a_change_of_more_than_a_second_is_stepped() {
-        let algorithm = AlgorithmConfiguration::default();
-        assert!(!stepped(1.0, &algorithm));
-        assert!(!stepped(-0.5, &algorithm));
-        assert!(stepped(1.000_001, &algorithm));
-        assert!(stepped(-3600.0, &algorithm));
+    fn a_clock_not_set_is_stepped_by_the_whole_of_any_offset_past_its_uncertainty() {
+        // Requirement: decision 0207, amended 2026-12-24 -- the clock is
+        // first reported synchronised only once it is right to within the
+        // estimate's uncertainty: an offset under a second is stepped too,
+        // whole, before the clock is set. Technique: boundary values about
+        // the 2-sigma threshold -- two estimates of a millisecond merge into
+        // one of 0.71 ms, so its threshold is 1.41 ms -- and a second each
+        // side of the former floor of a second. Oracle: the RTC's whole
+        // seconds, which leave a booted guest up to a second off (gw-berlin's
+        // 1.02 s, gw-hamburg's 0.22 s).
+        for offset in [0.0015, -0.0015, 0.22, 0.6, -0.999, 1.02, -3600.0] {
+            let mut controller = controller(0.0);
+            controller.source_message(SourceId(1), said(1, offset), now());
+            let both = controller.source_message(SourceId(2), said(2, offset), now());
+            let [
+                ClockAction::Step(step),
+                ClockAction::ErrorEstimates { offset: left, .. },
+                ClockAction::Leap(NtpLeapIndicator::NoWarning),
+            ] = both.clock.as_slice()
+            else {
+                panic!(
+                    "{offset}: a step, the estimates and the leap: {:?}",
+                    both.clock
+                );
+            };
+            assert!(
+                (step.to_seconds() - offset).abs() < 1e-9,
+                "{offset}: {step:?}"
+            );
+            assert_eq!(*left, NtpDuration::ZERO, "{offset}");
+        }
+        // Within the uncertainty: no step, and the clock marked synchronised
+        // with what is left counted in its error.
+        let mut controller = controller(0.0);
+        controller.source_message(SourceId(1), said(1, 0.0013), now());
+        let within = controller.source_message(SourceId(2), said(2, 0.0013), now());
+        let [
+            ClockAction::ErrorEstimates { offset: left, .. },
+            ClockAction::Leap(NtpLeapIndicator::NoWarning),
+        ] = within.clock.as_slice()
+        else {
+            panic!("the estimates and the leap: {:?}", within.clock);
+        };
+        assert!((left.to_seconds() - 0.0013).abs() < 1e-9, "{left:?}");
+        assert_eq!(controller.timedata().accumulated_steps, NtpDuration::ZERO);
     }
 
     #[test]
     fn a_slew_of_nothing_lasts_no_time() {
         let mut controller = controller(0.0);
-        let update = controller.steer_offset(0.0, 0.0, now());
+        let update = controller.slew(0.0, 0.0, now());
         assert_eq!(update.next_update, Some(std::time::Duration::ZERO));
     }
 

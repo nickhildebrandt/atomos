@@ -922,6 +922,37 @@ mod tests {
     }
 
     #[test]
+    fn a_step_back_under_a_second_dates_what_came_before_it_back_by_it() {
+        // Requirement: decision 0207, amended 2026-12-24 -- the first step
+        // takes the whole offset, under a second too, so a boot's clock
+        // may go back by less than a second before it is set; entries
+        // stamped before such a step are dated by it, as before one of
+        // days, and entries after by their stamps, earlier though some of
+        // them are than entries before. Technique: boundary values (a
+        // microsecond, the offsets the RTC's whole seconds leave a guest,
+        // gw-hamburg's 0.22 s and gw-berlin's 1.02 s). Oracle: the step's
+        // nanoseconds, which move the wall clock and not the monotonic one.
+        for nanoseconds in [-1_000, -220_000_000, -600_000_000, -1_020_000_000] {
+            let mut clocks = Clocks::default();
+            let at = RAISED + 18 * SECOND;
+            let back = u64::try_from(nanoseconds / -1000).expect("back");
+            clocks.recorded(
+                stamp(BOOT, 50, at - back, 18 * SECOND),
+                Record::Stepped(nanoseconds),
+            );
+            let early = stamp(BOOT, 49, at - 1, 18 * SECOND - 1);
+            assert_eq!(moment(&clocks, &early), at - 1 - back, "{nanoseconds}");
+            let after = stamp(BOOT, 51, at - back + 1, 18 * SECOND + 1);
+            assert_eq!(
+                clocks.dated(&after),
+                Some(Dated::Stamped(after.realtime)),
+                "{nanoseconds}"
+            );
+            assert!(moment(&clocks, &early) < moment(&clocks, &after));
+        }
+    }
+
+    #[test]
     fn a_boot_said_synchronised_and_never_stepped_is_dated_by_its_stamps() {
         // A clock right at boot: the state dates the entries before it by
         // their own stamps.
