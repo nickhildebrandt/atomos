@@ -1,19 +1,24 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: Apache-2.0
-"""Regenerate program-behaviour.tab: what Debian's programs take when they run.
+"""Regenerate program-behaviour.tab: what the programs atomos's images install take when they run.
 
-The program behaviour catalogue (roadmap M3.165 point 5). What
-a daemon binds, which bus names it asks for and which privileged operations
-it attempts follow from its configuration and from defaults no metadata
-states: of two resolvers one binds the wildcard on 53, Unbound loopback
-only; connman runs a DNS proxy; udhcpd's unit ignores its own
-`DHCPD_ENABLED`. They are known
-only by running the program. This generator runs each selected package's
-programs with their packaged configuration and records what it measured, as
-facts, one per row, each with the run that measured it. It judges nothing:
-the conflict judgement (M3.167) and the configuration readers (M3.168) read
-the table, and every reader's prediction for a packaged configuration is held
-to what was observed here.
+The program behaviour catalogue (roadmap M3.165 point 5, re-scoped
+2026-12-24). What a daemon binds, which bus names it asks for and which
+privileged operations it attempts follow from its configuration and from
+defaults no metadata states: of two resolvers one binds the wildcard on 53,
+Unbound loopback only. They are known only by running the program. This
+generator runs the programs of the packages atomos's example images install
+with their packaged configuration and records what it measured, as facts,
+one per row, each with the run that measured it. It judges nothing: the
+conflict judgement (M3.167) and the configuration readers (M3.168) read the
+table, and every reader's prediction for a packaged configuration is held to
+what was observed here. The observer itself -- `observe`, one package's
+programs in a root that is there -- is the oracle a module's declared claims
+are held to (02-conflictruntimeclaims).
+
+Until the Debian path ends (roadmap M24.29) the packages are Debian's, at
+the archive state the repository's lock pins; from then on the recipes'
+outputs, keyed by the signed base-line index (M24.7), take their place.
 
 Run it on a build VM, never on a workstation, right after the archive state
 the repository pins is raised (`cargo xtask oracles pin`), from the
@@ -34,15 +39,19 @@ What it does:
    trixie-security, each checked by gpgv against Debian's keyring, their
    state computed as atomos's engine computes it, and compared with the
    lock's.
-2. **The selection.** From the Contents indexes and the package indexes,
-   every package that ships a system unit, a D-Bus activation or policy
-   file, or provides a role virtual; then, read from each candidate's own
-   `.deb` (held to the index's SHA-256), those whose units take network or
-   kernel capabilities, run as root without a bounding set, ship a socket
-   unit, own a bus name on the system or the session bus, or that provide a
-   role virtual (roadmap M3.165 point 5); and, said apart as
-   `system-service`, every other package that ships a system service, since
-   a service of no privilege binds its ports too.
+2. **The selection.** The packages the example images install:
+   `crates/atomos-modules/data/example-installs.tab` names, for each
+   machine of atomos's examples, the packages the steps of its plan declare
+   (a test of atomos-modules writes it from the plans and holds it to them);
+   each machine's names are resolved in the base root as its image installs
+   them -- apt's simulation, Depends and Pre-Depends only -- and with the
+   base's own packages they are the candidates. Of those, read from each
+   candidate's own `.deb` (held to the index's SHA-256), the ones whose
+   units take network or kernel capabilities, run as root without a
+   bounding set, ship a socket unit, own a bus name on the system or the
+   session bus, or that provide a role virtual (roadmap M3.165 point 5);
+   and, said apart as `system-service`, every other package that ships a
+   system service, since a service of no privilege binds its ports too.
 3. **The roots.** One root of Debian's essential and required packages,
    Recommends off -- the root every atomos image starts from (the apt
    module's `ROOT`) -- and systemd, laid once by mmdebstrap; per package a reflink copy of
@@ -84,7 +93,7 @@ uidmap), dbus-daemon and dbus-monitor, systemd-tmpfiles, dpkg-deb, gpgv and
 Debian's archive keyring, and a filesystem with reflinks for --work.
 """
 
-import argparse, ast, calendar, collections, concurrent.futures, ctypes, glob, gzip, hashlib
+import argparse, ast, calendar, collections, concurrent.futures, ctypes, errno, glob, hashlib
 import http.client, io, json, os, re, shlex, shutil, signal, socket, stat, struct
 import subprocess, sys, tarfile, tempfile, threading, time, urllib.request
 import xml.etree.ElementTree as ElementTree
@@ -97,6 +106,8 @@ with open(SELF, "rb") as _source:
 REPOSITORY = os.path.normpath(os.path.join(HERE, "..", "..", ".."))
 TABLE = os.path.join(HERE, "program-behaviour.tab")
 LOCK = os.path.join(REPOSITORY, "ci", "oracles", "packages.lock")
+# What each machine of atomos's examples installs, by name: the selection.
+IMAGES = os.path.join(REPOSITORY, "crates", "atomos-modules", "data", "example-installs.tab")
 
 MIRROR = "http://deb.debian.org/"
 # The release files the repository's lock names, in its order, and the suite
@@ -157,9 +168,6 @@ SYSTEM_POLICY = re.compile(r"^(?:usr/share|etc)/dbus-1/system\.d/([^/]+\.conf)$"
 SESSION_POLICY = re.compile(r"^(?:usr/share|etc)/dbus-1/session\.d/([^/]+\.conf)$")
 SURFACES = (SYSTEM_UNIT, SYSTEM_DROPIN, USER_UNIT, SYSTEM_ACTIVATION,
             SESSION_ACTIVATION, SYSTEM_POLICY, SESSION_POLICY, TARGET_UNIT, UNIT_LINK)
-# The surfaces that make a package a candidate: a target or a link names an
-# instance, and makes none.
-CANDIDATE_SURFACES = SURFACES[:7]
 
 # Capabilities, by number (linux/capability.h).
 CAPABILITIES = (
@@ -436,9 +444,9 @@ def release_fields(text):
 
 
 def archive_now(scratch):
-    """The archive's state as it is now: its lines, the signed release
-    files' bytes by URL, and each release file's SHA-256 table."""
-    releases, signed, tables = [], {}, {}
+    """The archive's state as it is now: its lines, and the signed release
+    files' bytes by URL."""
+    releases, signed = [], {}
     for archive, suite in RELEASES:
         url = f"{MIRROR}{archive}/dists/{suite}/InRelease"
         text, data = verified_release(url, scratch)
@@ -449,7 +457,6 @@ def archive_now(scratch):
             parts = line.split()
             if len(parts) == 3:
                 table[parts[2]] = (parts[0], int(parts[1]))
-        tables[url] = table
         date = calendar.timegm(time.strptime(fields["Date"], "%a, %d %b %Y %H:%M:%S %Z"))
         indexes = []
         for component in COMPONENTS:
@@ -458,7 +465,7 @@ def archive_now(scratch):
             indexes.append((path, digest, size))
         releases.append((url, date, indexes))
     lines = state_lines(releases)
-    return [f"archive {state_of(lines)}"] + lines, signed, tables
+    return [f"archive {state_of(lines)}"] + lines, signed
 
 
 # ---------------------------------------------------------------------------
@@ -1504,8 +1511,9 @@ def account(user, group, supplementary, dynamic):
     return uid, gid, extra, home
 
 
-MS_BIND, MS_REC, MS_PRIVATE = 0x1000, 0x4000, 0x40000
-MS_NOSUID, MS_NODEV, MS_NOEXEC = 0x2, 0x4, 0x8
+MS_RDONLY, MS_REMOUNT, MS_BIND, MS_REC, MS_PRIVATE = 0x1, 0x20, 0x1000, 0x4000, 0x40000
+MS_NOSUID, MS_NODEV, MS_NOEXEC, MS_NOATIME, MS_NODIRATIME = 0x2, 0x4, 0x8, 0x400, 0x800
+MS_RELATIME, MS_STRICTATIME = 0x200000, 0x1000000
 MNT_DETACH = 2
 SYS_PIVOT_ROOT = 155
 
@@ -2171,7 +2179,7 @@ def planned(previous, versions, only):
     the runs they name, and the packages to measure."""
     unknown = sorted(set(only or ()) - set(versions))
     if unknown:
-        raise Refused(f"--only names {', '.join(unknown[:10])}, which the archive's selection does not hold: "
+        raise Refused(f"--only names {', '.join(unknown[:10])}, which the selection does not hold: "
                       "a name mistyped, or a package not selected")
     rows, runs, todo, stale = set(), {}, [], []
     for name in sorted(versions):
@@ -2190,33 +2198,6 @@ def planned(previous, versions, only):
                       f"version and this measurement, {', '.join(stale[:10])}: measure them too, or run "
                       "without --only")
     return rows, runs, todo
-
-
-def resumed(work, run):
-    """The run a generation in `work` is: the run begun there and stopped,
-    where it is of `run`'s archive state, settle, measurement and generator
-    -- the packages it measured, kept in `work`'s `observed`, are measured
-    -- or `run` itself, and nothing kept there taken."""
-    kept_path = os.path.join(work, "observed")
-    run_path = os.path.join(work, "run.json")
-    if os.path.exists(run_path):
-        with open(run_path, encoding="utf-8") as file:
-            begun = json.load(file)
-        if len(begun) == len(Run._fields) and Run(*begun)[2:] == run[2:]:
-            run = Run(*begun)
-        else:
-            shutil.rmtree(kept_path, ignore_errors=True)
-    os.makedirs(kept_path, exist_ok=True)
-    with open(run_path, "w", encoding="utf-8") as file:
-        json.dump(list(run), file)
-    return run
-
-
-def finished(work):
-    """A run in `work` that wrote its table ended: nothing of it is taken up
-    again, so that the next run in `work` measures anew."""
-    os.remove(os.path.join(work, "run.json"))
-    shutil.rmtree(os.path.join(work, "observed"))
 
 
 def code_digest(source):
@@ -2264,16 +2245,60 @@ def command_plan(_):
     return 0
 
 
-def command_resume(arguments):
-    """`resumed` in `--work` for the run given as JSON on stdin: the run it
-    is, as JSON."""
-    json.dump(list(resumed(arguments.work, Run(*json.load(sys.stdin)))), sys.stdout)
+def command_images(arguments):
+    """The machines the list at `--images` names, each with the names it
+    installs, as JSON: `read_images` for its tests."""
+    with open(arguments.images, encoding="utf-8") as file:
+        json.dump(read_images(file.read(), arguments.images), sys.stdout)
     return 0
 
 
-def command_finish(arguments):
-    """`finished` in `--work`."""
-    finished(arguments.work)
+def command_simulated(_):
+    """The packages apt's simulation on stdin installs, each with its
+    version, as JSON: `simulated` for its tests."""
+    json.dump(simulated(sys.stdin.read()), sys.stdout)
+    return 0
+
+
+def command_installed(arguments):
+    """The packages dpkg's status in `--root` holds installed, each with its
+    version, as JSON: `installed_in` for its tests."""
+    json.dump(installed_in(arguments.root), sys.stdout)
+    return 0
+
+
+def command_candidates(_):
+    """`candidates_from` over JSON in -- the packages installed, apt's
+    simulations, the index's versions -- and the candidates out, as JSON."""
+    given = json.load(sys.stdin)
+    json.dump(sorted(candidates_from(given["installed"], given["simulations"], given["index"])), sys.stdout)
+    return 0
+
+
+def command_sealed(arguments):
+    """What a process in the base `--base`, `sealed`, can write, as JSON:
+    `sealed` for its tests."""
+    done = in_the_base("probe-inside", {"base": os.path.abspath(arguments.base)}, arguments.work)
+    if done.returncode != 0:
+        raise Refused(f"the probe in the base ended {done.returncode}: {done.stderr.decode(errors='replace').strip()}")
+    sys.stdout.write(done.stdout.decode(errors="replace"))
+    return 0
+
+
+def command_resolved(arguments):
+    """`candidates_of` the base `--base` and the list `--images`, with the
+    index's versions -- a name's version -- as JSON in, and the candidates
+    out, as JSON."""
+    with open(arguments.images, encoding="utf-8") as file:
+        images = read_images(file.read(), arguments.images)
+    index = {name: {"Version": version} for name, version in json.load(sys.stdin).items()}
+    json.dump(sorted(candidates_of(os.path.abspath(arguments.base), images, index, arguments.work)), sys.stdout)
+    return 0
+
+
+def command_remount_flags(arguments):
+    """`remount_flags` of the statvfs(3) flags `--kept`."""
+    print(remount_flags(arguments.kept))
     return 0
 
 
@@ -2327,12 +2352,14 @@ def command_generate(arguments):
     for name in ("mmdebstrap", "strace", "ss", "ip", "unshare", "dbus-daemon", "dbus-monitor",
                  "systemd-tmpfiles", "dpkg-deb", "gpgv", "tar", "cp"):
         tool(name)
+    with open(arguments.images, encoding="utf-8") as file:
+        images = read_images(file.read(), arguments.images)
     # The release files fetched, laid anew each run: a stopped run's are
     # never read again.
     scratch = os.path.join(work, "archive")
     shutil.rmtree(scratch, ignore_errors=True)
     os.makedirs(scratch)
-    state, signed, tables = archive_now(scratch)
+    state, signed = archive_now(scratch)
     locked = lock_state(arguments.lock)
     if state[0] != [line for line in locked if line.startswith("archive ")][0]:
         raise Refused(f"the archive is at {state[0].split(' ', 1)[1]} now, and {arguments.lock} names "
@@ -2354,9 +2381,10 @@ def command_generate(arguments):
     measured["phases"]["base"] = round(time.time() - phase, 1)
     phase = time.time()
     index = packages_index(base)
-    candidates = candidates_of(index, tables)
+    candidates = candidates_of(base, images, index, work)
+    measured["machines"] = len(images)
     measured["candidates"] = len(candidates)
-    measured["phases"]["contents"] = round(time.time() - phase, 1)
+    measured["phases"]["resolution"] = round(time.time() - phase, 1)
     phase = time.time()
     debs = os.path.join(work, "debs")
     os.makedirs(debs, exist_ok=True)
@@ -2367,14 +2395,8 @@ def command_generate(arguments):
     measured["selected"] = len(selected)
     measured["unselected"] = sorted(unselected)
     measured["phases"]["selection"] = round(time.time() - phase, 1)
-    # Each package's rows are kept in the work directory as it is observed,
-    # so that a run stopped -- by a fault of the generator, by the machine --
-    # goes on where it stopped when started again on the same state, as the
-    # same run.
-    kept_path = os.path.join(work, "observed")
-    run = resumed(work, Run(time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()),
-                            time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()), state[0].split(" ", 1)[1],
-                            str(arguments.settle), str(MEASUREMENT), GENERATOR))
+    run = Run(time.strftime("%Y%m%dT%H%M%SZ", time.gmtime()), time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
+              state[0].split(" ", 1)[1], str(arguments.settle), str(MEASUREMENT), GENERATOR)
     run_id = run.id
     rows, runs, todo = planned(previous, {name: index[name]["Version"] for name in selected}, arguments.only)
     runs[run_id] = run
@@ -2384,11 +2406,6 @@ def command_generate(arguments):
 
     def one(name):
         version = index[name]["Version"]
-        kept_file = os.path.join(kept_path, f"{name}_{version}.json")
-        if os.path.exists(kept_file):
-            with open(kept_file, encoding="utf-8") as file:
-                kept_rows, laid, looked = json.load(file)
-            return name, {Row(*row) for row in kept_rows}, laid, looked
         begun = time.time()
         root = tempfile.mkdtemp(prefix=f"root.{name}.", dir=work)
         try:
@@ -2404,9 +2421,6 @@ def command_generate(arguments):
             looked = time.time() - begun - laid
         finally:
             removed(root)
-        with open(kept_file + ".new", "w", encoding="utf-8") as file:
-            json.dump([sorted(observed_rows), laid, looked], file)
-        os.replace(kept_file + ".new", kept_file)
         return name, observed_rows, laid, looked
 
     with concurrent.futures.ThreadPoolExecutor(arguments.jobs) as pool:
@@ -2416,7 +2430,8 @@ def command_generate(arguments):
                 timings[name] = (round(laid, 2), round(looked, 2))
                 print(f"program-behaviour: {name}: root {laid:.1f} s, observation {looked:.1f} s", file=sys.stderr)
         except BaseException:
-            # What is measured is kept; what is not yet begun is not begun.
+            # What is not yet begun is not begun: a run measures tens of
+            # packages, and one stopped is run again whole.
             pool.shutdown(wait=True, cancel_futures=True)
             raise
     measured["phases"]["observation"] = round(time.time() - phase, 1)
@@ -2428,7 +2443,6 @@ def command_generate(arguments):
     measured["table_bytes"] = os.path.getsize(arguments.table)
     with open(os.path.join(work, "measured.json"), "w", encoding="utf-8") as file:
         json.dump(measured, file, indent=1)
-    finished(work)
     removed(base)
     shutil.rmtree(scratch, ignore_errors=True)
     return 0
@@ -2488,33 +2502,189 @@ def packages_index(base):
     return index
 
 
-def candidates_of(index, tables):
-    """Every package whose files the Contents indexes show on a surface, and
-    every provider of a role virtual."""
-    candidates = set()
-    # trixie-security publishes no Contents: a unit only a security update
-    # brings is not seen here (docs/build/program-behaviour.md).
-    contents = [(suite, f"{component}/{name}") for suite in ("trixie", "trixie-updates")
-                for component in ("main", "contrib", "non-free")
-                for name in ("Contents-amd64.gz", "Contents-all.gz")]
-    for suite, path in contents:
-        digest, size = tables[f"{MIRROR}debian/dists/{suite}/InRelease"].get(path, (None, None))
-        if digest is None:
-            if suite == "trixie":
-                raise Refused(f"trixie's release file names no {path}")
+# A line of the list of what each example machine installs: the machine,
+# `<project>/<machine file>`, a tab, and the names it installs, sorted, a
+# space apart -- each a package name as Debian policy writes one (5.6.1).
+IMAGE_LINE = re.compile(r"^([a-z0-9][a-z0-9-]*/[A-Za-z0-9][A-Za-z0-9._-]*)\t([a-z0-9][a-z0-9+.-]+(?: [a-z0-9][a-z0-9+.-]+)*)$")
+
+
+def read_images(text, where):
+    """The machines the list `text` names, in order, each with the names it
+    installs; a line out of the list's form -- or a machine named twice, or
+    names not sorted or said twice, which the list's writer never writes --
+    refused with where it is."""
+    images = []
+    for number, line in enumerate(text.split("\n"), 1):
+        if not line or line.startswith("#"):
             continue
-        data = fetch(f"{MIRROR}debian/dists/{suite}/{path}")
-        if hashlib.sha256(data).hexdigest() != digest or len(data) != size:
-            raise Refused(f"{suite}'s {path} is not the file its release file names")
-        for line in gzip.decompress(data).decode("utf-8", "replace").split("\n"):
-            location, _, owners = line.rpartition(" ")
-            location = location.strip()
-            if any(surface.match(location) for surface in CANDIDATE_SURFACES):
-                candidates.update(owner.rsplit("/", 1)[-1] for owner in owners.split(","))
-    for name, fields in index.items():
-        if role_relations(fields).get("provides"):
-            candidates.add(name)
-    return {name for name in candidates if name in index}
+        match = IMAGE_LINE.match(line)
+        if not match:
+            raise Malformed(f"{where}:{number}: a line is a machine, a tab and the packages it installs, "
+                            f"a space apart: `{escaped(line)}`")
+        machine, names = match.group(1), match.group(2).split(" ")
+        if names != sorted(set(names)):
+            raise Malformed(f"{where}:{number}: {machine}'s packages are not each once and sorted")
+        if any(machine == known for known, _ in images):
+            raise Malformed(f"{where}:{number}: {machine} is named a second time")
+        images.append((machine, names))
+    if not images:
+        raise Malformed(f"{where}: no machine is named")
+    return images
+
+
+# What apt's simulation says of a package it would install: `Inst <name>`,
+# the version it replaces in brackets where it replaces one, and its version
+# first in the parentheses.
+SIMULATED = re.compile(r"^Inst (\S+) (?:\[[^\]]*\] )?\((\S+) ")
+
+
+def simulated(text):
+    """Each package apt's simulation `text` installs, with its version."""
+    found = {}
+    for line in text.split("\n"):
+        match = SIMULATED.match(line)
+        if match:
+            found[match.group(1).split(":", 1)[0]] = match.group(2)
+    return found
+
+
+def installed_in(root):
+    """Each package dpkg's status in `root` holds installed, with its
+    version."""
+    with open(os.path.join(root, "var/lib/dpkg/status"), encoding="utf-8", errors="replace") as file:
+        return {fields["Package"]: fields["Version"] for fields in stanzas(file.read())
+                if fields.get("Status", "").endswith(" installed")}
+
+
+def candidates_from(installed, simulations, index):
+    """The candidates: every package `installed` holds, and every package
+    one of apt's `simulations` installs -- each at the version the
+    archive's `index` (a name's version) names, or the run is refused: the
+    base and the index are of one state."""
+    candidates = dict(installed)
+    for said in simulations:
+        candidates.update(simulated(said))
+    moved = sorted(f"{name} {version}" for name, version in candidates.items() if index.get(name) != version)
+    if moved:
+        raise Refused(f"the base or apt took a version the archive's index does not name: {', '.join(moved[:10])}")
+    return set(candidates)
+
+
+def candidates_of(base, images, index, work):
+    """The candidates of the machines `images` names: the base's packages,
+    and each machine's names resolved in the base by apt's simulation, as
+    its image's package steps install them -- Depends and Pre-Depends
+    only. apt stands in here for atomos's own resolver
+    (`atomos_engine::resolve`), which installs an image step by step: the
+    two agree on what a name depends on, and may choose differently between
+    the alternatives of a relation or the providers of a virtual package
+    (atomos takes the first installable alternative, and of providers the
+    one of the highest Priority, then by name)."""
+    simulations = []
+    for machine, names in images:
+        done = in_the_base("resolve-inside", {"base": base, "names": names}, work)
+        said = done.stdout.decode(errors="replace")
+        if done.returncode == UNSEALED:
+            raise Refused(f"the base is not sealed for apt: {done.stderr.decode(errors='replace').strip()[-500:]}")
+        if done.returncode != 0:
+            refused = [line for line in said.split("\n") if line.startswith("E:") or " : " in line]
+            raise Refused(f"{machine}: its packages do not resolve in the base: "
+                          f"{'; '.join(refused[:5]) or done.stderr.decode(errors='replace').strip()[-500:]}")
+        simulations.append(said)
+    return candidates_from(installed_in(base), simulations,
+                           {name: fields["Version"] for name, fields in index.items()})
+
+
+# How `resolve-inside` ends where the base cannot be sealed: apt-get(8)
+# ends 0 or 100, so the base's fault is never read as a machine's names'.
+UNSEALED = 3
+
+
+def in_the_base(step, job, work):
+    """The internal command `step` of this generator over `job`, in a user
+    and mount namespace of its own, as the person running it is root there:
+    how it ended, and what it said on either output."""
+    job_path = os.path.join(work, f"{step}.json")
+    with open(job_path, "w", encoding="utf-8") as file:
+        json.dump(job, file)
+    try:
+        return subprocess.run(
+            ["nice", "-n", "19", "timeout", "--signal=KILL", "600", tool("unshare"), "--map-root-user",
+             "--map-auto", "--mount", "--fork", "--kill-child", sys.executable, "-I", SELF, step, job_path],
+            stdin=subprocess.DEVNULL, capture_output=True, start_new_session=True, timeout=660, check=False)
+    finally:
+        os.remove(job_path)
+
+
+def remount_flags(kept):
+    """The flags of the remount that makes the base read-only: a bind
+    mount's, read-only, and each flag of `kept` -- the base's mount's, as
+    statvfs(3) says them -- that a user namespace may not change (mount(2):
+    nosuid, nodev, noexec and the access times), as mount(2) names it. The
+    access times are said whole -- noatime, relatime, or else strictatime,
+    which statvfs(3) has no flag for -- since a remount that names one of
+    them, nodiratime among them, is relatime unless it says otherwise."""
+    atime = MS_NOATIME if kept & os.ST_NOATIME else MS_RELATIME if kept & os.ST_RELATIME else MS_STRICTATIME
+    return MS_REMOUNT | MS_BIND | MS_RDONLY | atime | sum(
+        flag for statvfs, flag in ((os.ST_NOSUID, MS_NOSUID), (os.ST_NODEV, MS_NODEV), (os.ST_NOEXEC, MS_NOEXEC),
+                                   (os.ST_NODIRATIME, MS_NODIRATIME)) if kept & statvfs)
+
+
+def sealed(base):
+    """This process's mount namespace rooted at `base` (`entered`), mounted
+    read-only, with a /tmp of the namespace's own: nothing it runs writes
+    the base -- every package's root after it -- and a write tried fails
+    rather than change it; refused where the base cannot be so."""
+    try:
+        entered(base)
+    except OSError as error:
+        raise Refused(f"entering the base {base}: {error.strerror}: {os.strerror(error.errno)}") from None
+    libc = ctypes.CDLL(None, use_errno=True)
+    if libc.mount(None, b"/", None, remount_flags(os.statvfs("/").f_flag), None) != 0:
+        raise Refused(f"making the base read-only: {os.strerror(ctypes.get_errno())}")
+    # apt writes a release file's signed message to /tmp as it reads it: a
+    # /tmp of this namespace's own, which nothing keeps.
+    if libc.mount(b"tmpfs", b"/tmp", b"tmpfs", MS_NOSUID | MS_NODEV, b"mode=1777") != 0:
+        raise Refused(f"mounting /tmp over the base: {os.strerror(ctypes.get_errno())}")
+
+
+def resolve_inside(job_path):
+    """In a user and mount namespace of its own: the base `sealed`, and
+    apt's simulation of installing the names, Recommends off, written to
+    standard output."""
+    with open(job_path, encoding="utf-8") as file:
+        job = json.load(file)
+    os.environ["PATH"] = PATH
+    try:
+        sealed(job["base"])
+    except Refused as error:
+        print(f"program-behaviour: {error}", file=sys.stderr)
+        return UNSEALED
+    simulation = subprocess.run(
+        ["/usr/bin/env", "-i", "PATH=/usr/sbin:/usr/bin:/sbin:/bin", "LC_ALL=C.UTF-8", "apt-get", "install",
+         "--simulate", "-q", "--no-install-recommends", "-o", "Debug::NoLocking=1", "-o",
+         "Dir::Cache::pkgcache=", "-o", "Dir::Cache::srcpkgcache=", *job["names"]],
+        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, timeout=540, check=False)
+    sys.stdout.write(simulation.stdout.decode(errors="replace"))
+    return simulation.returncode
+
+
+def probe_inside(job_path):
+    """For the tests, in a user and mount namespace of its own: the base
+    `sealed`, and a file made at its top and in its /tmp, each said made or
+    refused with the error's name, as JSON."""
+    with open(job_path, encoding="utf-8") as file:
+        job = json.load(file)
+    sealed(job["base"])
+    said = {}
+    for path in ("/probe", "/tmp/probe"):
+        try:
+            os.close(os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o644))
+            said[path] = "made"
+        except OSError as error:
+            said[path] = errno.errorcode.get(error.errno, str(error.errno))
+    json.dump(said, sys.stdout)
+    return 0
 
 
 def selection_of(fields, debs):
@@ -2687,6 +2857,7 @@ def main(argv):
     generate.add_argument("--work", required=True, help="a scratch directory on a filesystem with reflinks")
     generate.add_argument("--table", default=TABLE)
     generate.add_argument("--lock", default=LOCK)
+    generate.add_argument("--images", default=IMAGES, help="what each example machine installs, by name")
     generate.add_argument("--jobs", type=int, default=12)
     generate.add_argument("--settle", type=float, default=SETTLE)
     generate.add_argument("--all", action="store_true", help="measure packages the table holds as well")
@@ -2702,15 +2873,28 @@ def main(argv):
     state = commands.add_parser("state", help="the archive state a lock list names, held to its lines")
     state.add_argument("--lock", default=LOCK)
     commands.add_parser("plan", help="which packages keep their rows and which are measured, JSON in and out")
-    resume = commands.add_parser("resume", help="the run a generation in a work directory is, JSON in and out")
-    resume.add_argument("--work", required=True)
-    finish = commands.add_parser("finish", help="end the run in a work directory: nothing of it taken up again")
-    finish.add_argument("--work", required=True)
+    images = commands.add_parser("images", help="the machines a list names and what each installs, as JSON")
+    images.add_argument("--images", default=IMAGES)
+    commands.add_parser("simulated", help="the packages apt's simulation on stdin installs, as JSON")
+    installed = commands.add_parser("installed", help="the packages dpkg's status in a root holds, as JSON")
+    installed.add_argument("--root", required=True)
+    commands.add_parser("candidates", help="the candidates of what is installed and apt's simulations, JSON in and out")
+    probe = commands.add_parser("sealed", help="what a process can write in a base sealed as apt's "
+                                                "simulation runs in, as JSON")
+    probe.add_argument("--base", required=True)
+    probe.add_argument("--work", required=True)
+    resolved = commands.add_parser("resolved", help="the candidates of a base and a list's machines, the index's "
+                                                    "versions as JSON in")
+    resolved.add_argument("--base", required=True)
+    resolved.add_argument("--images", required=True)
+    resolved.add_argument("--work", required=True)
+    remount = commands.add_parser("remount-flags", help="the flags of the base's read-only remount, of its mount's")
+    remount.add_argument("--kept", type=int, required=True, help="the base's mount's flags, as statvfs(3) says them")
     settle = commands.add_parser("settle", help="the settle a program is given at a load")
     settle.add_argument("--settle", type=float, default=SETTLE)
     settle.add_argument("--load", type=float, required=True)
     settle.add_argument("--processors", type=int, required=True)
-    for name in ("inside", "launch", "install-inside"):
+    for name in ("inside", "launch", "install-inside", "resolve-inside", "probe-inside"):
         internal = commands.add_parser(name)
         internal.add_argument("path")
     arguments = parser.parse_args(argv)
@@ -2721,14 +2905,22 @@ def main(argv):
             return command_observe(arguments)
         if arguments.command == "roundtrip":
             return command_roundtrip(arguments)
-        if arguments.command in ("measuring", "state", "plan", "resume", "finish", "settle"):
+        if arguments.command in ("measuring", "state", "plan", "images", "simulated", "installed", "candidates",
+                                 "sealed", "resolved", "remount-flags", "settle"):
             return {"measuring": command_measuring, "state": command_state, "plan": command_plan,
-                    "resume": command_resume, "finish": command_finish,
+                    "images": command_images, "simulated": command_simulated,
+                    "installed": command_installed, "candidates": command_candidates,
+                    "sealed": command_sealed, "resolved": command_resolved,
+                    "remount-flags": command_remount_flags,
                     "settle": command_settle}[arguments.command](arguments)
         if arguments.command == "inside":
             return inside(arguments.path)
         if arguments.command == "launch":
             return launch(arguments.path)
+        if arguments.command == "resolve-inside":
+            return resolve_inside(arguments.path)
+        if arguments.command == "probe-inside":
+            return probe_inside(arguments.path)
         return install_inside(arguments.path)
     except (Malformed, Refused) as error:
         print(f"program-behaviour: {error}", file=sys.stderr)
