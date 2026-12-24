@@ -253,8 +253,7 @@ instead (M9.22).
 - systemd-boot at the ESP's fallback path, which the build writes beside the
   image as `<name>.loader.efi`, signed as the UKI is.
 - For a machine that takes updates: `atomos-update`, which the build puts at
-  `/usr/lib/atomos/atomos-update` (`atomos build --program
-  atomos-update=<path>`), linked against
+  `/usr/lib/atomos/atomos-update` (`atomos build --programs`), linked against
   the image's own libraries; the project's administrators; a vault that
   opens at boot, which gives the receiver, through the keyring, the key the
   project made for it (`receiver_<machine>`) -- a machine with none runs no

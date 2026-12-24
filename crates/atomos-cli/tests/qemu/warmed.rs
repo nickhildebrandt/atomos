@@ -45,7 +45,7 @@ use atomos_testkit::qemu::workspace;
 use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::atomos_test::shared_with_every_test;
-use crate::acceptance::building::{everything_beside, its_vault_opens, signing_keys};
+use crate::acceptance::building::{its_vault_opens, signing_keys};
 use crate::acceptance::record::every_file_beside_the_record_is_the_one_it_names;
 use crate::acceptance::vaulted::{ADMINISTRATOR_KEY, PASSPHRASE, atomos_typed};
 use crate::common::administrator::admitted_at;
@@ -562,12 +562,12 @@ fn copied_with_permissions(from: &Path, to: &Path) {
 
 /// `atomos build` of the checkout at `project` of `example`, as its row
 /// says, under the cap `capped` says where it says one, into `cache`, with
-/// everything a release puts beside `atomos` -- the laptop's desktop
-/// session takes the atomos Manual and the atomos Desktop -- within
-/// [`Timeout::Build`]; for a project operated before its first build,
-/// which admits an administrator, the passphrase of their key typed as a
-/// person types it, which opens the project's vault and signs what the
-/// build proves: what it said, which is a success.
+/// atomos's programs where the effect stage builds them and lays the atomos
+/// Manual and the atomos Desktop beside them -- the laptop's desktop
+/// session takes both -- within [`Timeout::Build`]; for a project operated
+/// before its first build, which admits an administrator, the passphrase
+/// of their key typed as a person types it, which opens the project's
+/// vault and signs what the build proves: what it said, which is a success.
 fn checkout_built(
     project: &Path,
     (example, capped): (Example, Option<&str>),
@@ -579,7 +579,7 @@ fn checkout_built(
         .env_remove("ATOMOS_CACHE_SIZE")
         .current_dir(project)
         .args(["build", "--yes"])
-        .args(everything_beside("build"))
+        .args(crate::common::released::programs())
         .args(["--cache".as_ref(), cache.as_os_str()])
         .args(
             capped
