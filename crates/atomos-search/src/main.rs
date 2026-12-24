@@ -65,15 +65,10 @@ fn say(priority: Priority, text: &str) {
     eprintln!("{priority}atomos-search: {text}");
 }
 
-#[expect(
-    clippy::print_stdout,
-    reason = "a program inside an image answers the unit, the serial line or the socket that runs it on its standard streams, never a person (CONTRIBUTING.md §6b)"
-)]
 fn main() -> ExitCode {
     let arguments: Vec<String> = std::env::args().skip(1).collect();
-    if atomos_version::asked(&arguments) {
-        println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
-        return ExitCode::SUCCESS;
+    if let Some(status) = atomos_version::answered(&arguments, env!("CARGO_BIN_NAME")) {
+        return ExitCode::from(status);
     }
     if arguments != ["serve"] {
         say(Priority::Error, USAGE);
