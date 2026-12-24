@@ -469,6 +469,9 @@ pub enum Command {
     /// Whether this program was built from the schedule's code a checkout
     /// holds.
     CodeOf(PathBuf),
+    /// The toolchain rustup installed here for a release of Rust held to
+    /// the signed record of the release: the release.
+    Compared(String),
     /// This machine's jobs installed for the person, under systemd.
     Install,
 }
@@ -485,6 +488,9 @@ pub enum Misused {
     /// Words of no command.
     #[error("not a command of schedule: {0}")]
     NoCommand(String),
+    /// A release handed over that is none.
+    #[error("{0} is no Rust release")]
+    NoRelease(String),
 }
 
 /// Why a command of `cargo xtask schedule` failed.
@@ -554,6 +560,25 @@ pub enum Failed {
     /// The verifier could not be built where the install runs.
     #[error("the verifier, atomos-manual-build, could not be built here")]
     Unbuilt(#[source] toolchain::Unbuilt),
+    /// No toolchain of the release is installed where rustup installs
+    /// one.
+    #[error("Rust {release} is not installed in {}", .toolchain.display())]
+    Uninstalled {
+        /// The release.
+        release: String,
+        /// Where rustup installs it.
+        toolchain: PathBuf,
+    },
+    /// A toolchain rustup installed is not the one its release's signed
+    /// manifest names.
+    #[error("the toolchain in {} is not the one Rust's signed manifest names", .toolchain.display())]
+    Unmatched {
+        /// The toolchain.
+        toolchain: PathBuf,
+        /// Why.
+        #[source]
+        unmatched: toolchain::Unmatched,
+    },
     /// The program the timers run is not this one: where this one keeps
     /// its snapshots elsewhere, the timers refresh a place no run reads.
     #[error(
@@ -649,6 +674,13 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
         ["run", name, checkout] if advisories(name) => path(checkout)
             .map(|checkout| Command::Run(&ADVISORY_SNAPSHOT, Given::Checkout(checkout)))
             .ok_or_else(|| Misused::NoCommand(arguments.join(" "))),
+        ["check", name, release] if *name == TOOLCHAIN_SNAPSHOT.name => {
+            if atomos_toolchain_file::is_release(release) {
+                Ok(Command::Compared((*release).to_owned()))
+            } else {
+                Err(Misused::NoRelease((*release).to_owned()))
+            }
+        }
         ["check", name] => match job(name)?.work {
             Work::Refresh(kind) => Ok(Command::Check(kind)),
             Work::Stage(_) | Work::Lane(_) | Work::Looks | Work::Watch => {
@@ -668,7 +700,7 @@ pub fn read(arguments: &[String]) -> Result<Command, Misused> {
 }
 
 /// What `cargo xtask schedule help` says.
-pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> | code | install]\n\n\
+pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <job> [<release>] | code | install]\n\n\
     \x20 list           the CI's scheduled jobs, each defined once (docs/ci.md, \"Scheduled jobs\")\n\
     \x20 run <job>      the job, here and now\n\
     \x20 run advisory-snapshot <checkout>\n\
@@ -681,6 +713,14 @@ pub const USAGE: &str = "usage: cargo xtask schedule [list | run <job> | check <
     \x20                the same, and whether it keeps the index entry of every release the\n\
     \x20                checkout's adopted code follows, each named; exit 1 where one is not,\n\
     \x20                or the checkout's manifests cannot be read\n\
+    \x20 check toolchain-snapshot <release>\n\
+    \x20                as the installed copy, ~/.local/libexec/atomos/atomos-xtask, runs it,\n\
+    \x20                never in a checkout that pins the release:\n\
+    \x20                whether the toolchain rustup installed here for the release is, artefact\n\
+    \x20                by artefact, the one its signed manifest names, by the record the\n\
+    \x20                snapshot keeps or the manifest believed now; exit 1 where it is not,\n\
+    \x20                or is not installed, or holds a target or component the record does\n\
+    \x20                not speak for (reinstall it with the pin's alone)\n\
     \x20 code           the files of the schedule's own code, a path a line\n\
     \x20 code <checkout>\n\
     \x20                whether this program is built from the schedule's code the checkout\n\
@@ -728,6 +768,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
             Ok(())
         }
         Command::CodeOf(checkout) => built_from(&checkout, &output),
+        Command::Compared(release) => compared(&release, &places, &output),
         Command::Install => install(&places, &output),
     };
     match done {
@@ -950,6 +991,48 @@ fn verified(program: &Path, installed: &Path, output: &Output) -> Result<(), Fai
     } else {
         Err(Failed::VerifierOutdated(theirs))
     }
+}
+
+/// The toolchain rustup installed here for Rust's `release` held to the
+/// record of the release the toolchain snapshot keeps -- or, where it
+/// keeps none, believed now from the release's own manifest and signature
+/// by the verifier the timers run, and kept: what an install step asks
+/// before anything runs under the toolchain (docs/ci.md, "A release of
+/// Rust, gated before its day").
+fn compared(release: &str, places: &Places, output: &Output) -> Result<(), Failed> {
+    // Each is none only where HOME is none too.
+    let (Some(home), Some(rustup), Some(place)) = (
+        places.home.as_ref(),
+        places.rustup(),
+        places.of(Kind::Toolchain),
+    ) else {
+        return Err(Failed::Unverifiable);
+    };
+    let installed = rustup
+        .join("toolchains")
+        .join(format!("{release}-{}", atomos_toolchain_file::TARGET));
+    if !installed.is_dir() {
+        return Err(Failed::Uninstalled {
+            release: release.to_owned(),
+            toolchain: installed,
+        });
+    }
+    let sources = toolchain::Sources::rust(toolchain::installed(&home.join(LIBEXEC)));
+    let (record, said) = toolchain::believed(&place, &sources, release)?;
+    output.note(&said);
+    let count =
+        toolchain::as_recorded(&installed, &record).map_err(|unmatched| Failed::Unmatched {
+            toolchain: installed.clone(),
+            unmatched,
+        })?;
+    output.note(&format!(
+        "Rust {}, installed in {}: every artefact rustup installed of it ({count}) is the one \
+         its signed manifest names ({})",
+        record.said,
+        installed.display(),
+        record.digest
+    ));
+    Ok(())
 }
 
 /// This machine's jobs installed for the person: the running task program
@@ -1250,7 +1333,6 @@ mod tests {
             "run advisory-snapshot --adopted",
             "run advisory-snapshot --adopted a.lock 1.101.0",
             "run fuzzing --adopted a.lock 1.1.1",
-            "check toolchain-snapshot .",
             "check advisory-snapshot --checkout",
             "code --all",
             "code a b",
@@ -1264,6 +1346,28 @@ mod tests {
         assert_eq!(
             read(&words("check toolchain-snapshot")),
             Ok(Command::Check(Kind::Toolchain))
+        );
+        // A release's installed toolchain held to its record: the
+        // toolchain snapshot's alone, and a release by its whole version.
+        assert_eq!(
+            read(&words("check toolchain-snapshot 1.101.0")),
+            Ok(Command::Compared("1.101.0".to_owned()))
+        );
+        for (line, word) in [
+            ("check toolchain-snapshot stable", "stable"),
+            ("check toolchain-snapshot .", "."),
+        ] {
+            assert_eq!(
+                read(&words(line)),
+                Err(Misused::NoRelease(word.to_owned())),
+                "{line}"
+            );
+        }
+        assert_eq!(
+            read(&words("check technology-choices 1.101.0")),
+            Err(Misused::NoCommand(
+                "check technology-choices 1.101.0".to_owned()
+            ))
         );
         assert_eq!(
             read(&words("check mutation")),
