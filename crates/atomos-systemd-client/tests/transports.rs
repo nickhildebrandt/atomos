@@ -29,7 +29,7 @@ use atomos_dbus::specified::{BUS, PROPERTIES};
 use atomos_dbus::value::{Array, Value};
 use atomos_error::said;
 use atomos_namespace::{ReverseDomainName, Standard};
-use atomos_systemd_client::manager::{self, JobRemoved, Mode, PRIVATE_SOCKET};
+use atomos_systemd_client::manager::{self, JobRemoved, Mode};
 use atomos_systemd_client::service::{self, MainEnded};
 use atomos_systemd_client::unit::{self, ActiveState, Listed, LoadState, UnitPath};
 use atomos_systemd_client::{Call, Error, timer};
@@ -185,9 +185,8 @@ fn over_the_bus_each_answer_is_read_and_each_refusal_is_its_error() {
 
 #[test]
 fn over_the_private_socket_the_call_is_made_without_a_bus() {
-    // Partition: the other transport, systemd's private socket, as root
-    // speaks to it (`PRIVATE_SOCKET` is its address on a machine).
-    assert_eq!(PRIVATE_SOCKET, "unix:path=/run/systemd/private");
+    // Partition: the other transport, a manager's private socket, as root
+    // speaks to it (the hardware harness to a person's manager).
     let directory = atomos_testkit::shallow::directory("systemd-client")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let socket = directory.path().join("private");
