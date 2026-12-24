@@ -105,6 +105,7 @@ pub fn derive(config: &Config) -> Vec<Unbuilt> {
     out.extend(journal_seal(config));
     out.extend(telemetry(config));
     out.extend(passwords(config));
+    out.extend(roles(config));
     out
 }
 
@@ -216,5 +217,22 @@ fn passwords(config: &Config) -> Option<Unbuilt> {
                   lays the login daemon or a way to set one yet: every account's password is \
                   locked until the login's wiring (M22.16, M6.29) -- until then the field \
                   changes nothing on the machine",
+    })
+}
+
+/// The project's roles, which nothing holds yet (Q-356, roadmap M3.34):
+/// no Identity assigns one to a group (M6.10), and no kind of thing a role
+/// permits is built -- dashboards and an application's data, metrics and
+/// logs (M7.6), printing (M12.2). Said at the project's first role, and
+/// acknowledged there once.
+fn roles(config: &Config) -> Option<Unbuilt> {
+    let first = config.roles.first()?;
+    Some(Unbuilt {
+        at: Some(("roles.name", crate::schema::at(&first.name))),
+        entry: &warnings::UNBUILT_ROLES,
+        about: "roles",
+        instead: "no Identity assigns a role to a group yet (M6.10), and no kind of thing a \
+                  role permits is built -- dashboards and an application's data, metrics and \
+                  logs (M7.6), printing (M12.2) -- until both are, a role gives nobody anything",
     })
 }

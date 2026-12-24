@@ -35,6 +35,7 @@ pub mod passwords;
 pub mod recovery;
 pub mod removed;
 pub mod retention;
+pub mod roles;
 pub mod secret_floor;
 pub mod services;
 mod ssh;
@@ -308,6 +309,12 @@ pub struct Config {
     /// 0270), and where a minimum below the standard is said. Never in a
     /// machine's file, taken from the project as the machine is assembled.
     pub passwords: Option<passwords::Passwords>,
+
+    /// The project's `roles`: what its people may use (Q-356), each to be
+    /// held by the people of the Identity groups it is assigned to at run
+    /// time. Never in a machine's file, taken from the project as the
+    /// machine is assembled, where nothing holds one yet (`unbuilt-roles`).
+    pub roles: Vec<roles::Role>,
 
     /// The project's `brake` block, where it writes one: the velocity
     /// brake's limits each machine counts by (decision 0097), and what the
@@ -1041,19 +1048,39 @@ pub fn os_release_quoted(value: &str) -> String {
 /// A description is a line of `machine-info`, so it is one line: a newline in
 /// it would end the value and start a line nobody wrote.
 pub(crate) fn validate_description(path: &str, description: &Spanned<String>) -> Result<(), Error> {
-    if !description.value.chars().any(char::is_control) {
+    one_line(
+        path,
+        "description",
+        description,
+        "it becomes the name a person sees for this machine, in machine-info; write it on one \
+         line",
+    )
+}
+
+/// Text that is one line, refused at `field` otherwise -- a line break makes
+/// two lines, and a tab or another control character is no text a person
+/// reads -- with `remedy` saying where the line goes.
+///
+/// # Errors
+///
+/// [`Error::Invalid`] at the text.
+pub(crate) fn one_line(
+    path: &str,
+    field: &str,
+    text: &Spanned<String>,
+    remedy: &str,
+) -> Result<(), Error> {
+    if !text.value.chars().any(char::is_control) {
         return Ok(());
     }
     Err(crate::error::Invalid {
         path: path.to_owned(),
-        location: at(description),
-        field: "description".to_owned(),
-        problem: one_line_or_not(&description.value).to_owned(),
+        location: at(text),
+        field: field.to_owned(),
+        problem: one_line_or_not(&text.value).to_owned(),
         expected: "one line of text, with no tab or other control character".to_owned(),
-        found: format!("{:?}", description.value),
-        remedy: "it becomes the name a person sees for this machine, in machine-info; write it \
-                 on one line"
-            .to_owned(),
+        found: format!("{:?}", text.value),
+        remedy: remedy.to_owned(),
     }
     .at())
 }

@@ -891,6 +891,12 @@ pub const NOT_VARIED: &[(&str, &str)] = &[
          its range and its warning are the configuration's tests' (decision 0270)",
     ),
     (
+        "roles",
+        "the project's `roles`, taken from it as it is assembled, never written by a machine's \
+         file: nothing in an image holds a role before Identity's assignments (M6.10), and its \
+         refusals and its warning are the configuration's tests' (Q-356)",
+    ),
+    (
         "administration",
         "taken from the administrators a project lists as it is assembled, never written; the \
          finding of a sole owner is the brake's tests' (decision 0097)",
