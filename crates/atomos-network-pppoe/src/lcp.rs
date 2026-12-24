@@ -11,43 +11,29 @@
 
 use atomos_pppoe::negotiation::{Options, Verdict};
 use atomos_pppoe::ppp::Method;
+// The options' types, named once for both ends.
+use atomos_pppoe::ppp::lcp as kind;
+// PPP's default MRU and how an MRU fits a link, named once for both ends.
+use atomos_pppoe::ppp::lcp::{DEFAULT_MRU, fitting};
 use atomos_pppoe::ppp::options::{self, ConfigurationOption};
 
 use crate::authentication::{Answer, Policy};
 use crate::{Randomness, drawn};
 
-/// The MRU over PPPoE without RFC 4638: an Ethernet payload of 1500 less
-/// the PPPoE header and PPP's protocol field (RFC 2516 section 7).
-pub(crate) const PPPOE_MRU: u16 = 1492;
-
 /// The MRU where both sides indicated PPP-Max-Payload (RFC 4638): what
 /// atomos asks for when its parent link carries 1508 bytes.
 pub(crate) const LARGER_MRU: u16 = 1500;
-
-/// The least MRU a peer may ask to be sent: the datagram every IPv4 host
-/// must accept (RFC 791, RFC 1122 section 3.3.3), below which the session
-/// would be no use.
-pub(crate) const LEAST_MRU: u16 = 576;
 
 /// Magic numbers that were the peer's own in a row, after which the link
 /// is taken to be looped back (RFC 1661 section 6.4).
 pub(crate) const LOOPBACK_LIMIT: u8 = 5;
 
-/// The options' types (RFC 1661 section 6).
-mod kind {
-    /// Maximum-Receive-Unit.
-    pub(super) const MRU: u8 = 1;
-    /// Authentication-Protocol.
-    pub(super) const AUTHENTICATION: u8 = 3;
-    /// Magic-Number.
-    pub(super) const MAGIC: u8 = 5;
-}
-
 /// LCP's options of one session: ours, the concentrator's as agreed, and
 /// the policy that judges the method it asks for.
 #[derive(Debug)]
 pub(crate) struct LinkOptions {
-    /// The most we may receive, and therefore ask for: [`PPPOE_MRU`], or
+    /// The most we may receive, and therefore ask for:
+    /// [`PPPOE_MRU`](atomos_pppoe::ppp::lcp::PPPOE_MRU), or
     /// [`LARGER_MRU`] where RFC 4638 was agreed in discovery.
     limit: u16,
     /// The MRU we ask for: `None` once the concentrator rejected it.
@@ -106,16 +92,16 @@ impl LinkOptions {
         &self.policy
     }
 
-    /// The MRU agreed: what we receive -- PPP's 1500 where the concentrator
-    /// rejected the option.
+    /// The MRU agreed: what we receive -- PPP's default where the
+    /// concentrator rejected the option.
     pub(crate) fn mru(&self) -> u16 {
-        self.mru.unwrap_or(LARGER_MRU)
+        self.mru.unwrap_or(DEFAULT_MRU)
     }
 
     /// The MTU: what we may send, the concentrator's MRU, and no more than
     /// a PPPoE link carries.
     pub(crate) fn mtu(&self) -> u16 {
-        self.peer_mru.unwrap_or(LARGER_MRU).min(self.limit)
+        self.peer_mru.unwrap_or(DEFAULT_MRU).min(self.limit)
     }
 
     /// Whether the link was found looped back: our own magic number came
@@ -152,11 +138,11 @@ impl Options for LinkOptions {
             match (option.kind, option.value) {
                 (kind::MRU, &[high, low]) => {
                     let mru = u16::from_be_bytes([high, low]);
-                    let fitting = mru.clamp(LEAST_MRU, self.limit);
-                    if fitting == mru {
+                    let fitted = fitting(mru, self.limit);
+                    if fitted == mru {
                         agreed.mru = Some(mru);
                     } else {
-                        naked.push((whole(), options::write(kind::MRU, &fitting.to_be_bytes())));
+                        naked.push((whole(), options::write(kind::MRU, &fitted.to_be_bytes())));
                     }
                 }
                 (kind::AUTHENTICATION, value) => match Method::of(value) {
@@ -187,23 +173,23 @@ impl Options for LinkOptions {
                 _ => rejected.extend(whole()),
             }
         }
-        if !rejected.is_empty() {
-            return Verdict::Reject(rejected);
-        }
-        if refusing && !naked.is_empty() {
-            return Verdict::Reject(naked.into_iter().flat_map(|(whole, _)| whole).collect());
-        }
-        if !naked.is_empty() {
-            if requested.iter().any(|option| {
-                option.kind == kind::AUTHENTICATION && Method::of(option.value) == Some(Method::Pap)
-            }) {
+        let verdict = Verdict::of(rejected, naked, refusing);
+        match verdict {
+            Verdict::Nak(_)
+                if requested.iter().any(|option| {
+                    option.kind == kind::AUTHENTICATION
+                        && Method::of(option.value) == Some(Method::Pap)
+                }) =>
+            {
                 self.policy.pap_naked();
             }
-            return Verdict::Nak(naked.into_iter().flat_map(|(_, nak)| nak).collect());
+            Verdict::Ack => {
+                self.peer_mru = agreed.mru;
+                self.method = agreed.method;
+            }
+            Verdict::Nak(_) | Verdict::Reject(_) => {}
         }
-        self.peer_mru = agreed.mru;
-        self.method = agreed.method;
-        Verdict::Ack
+        verdict
     }
 
     fn naked(&mut self, suggested: &[ConfigurationOption<'_>]) {
@@ -214,7 +200,7 @@ impl Options for LinkOptions {
                     // No more than the session carries and no less than a
                     // link can use: taken (quirk Q-2, an MRU 1500 Naked to
                     // 1492).
-                    if self.mru.is_some() && (LEAST_MRU..=self.limit).contains(&mru) {
+                    if self.mru.is_some() && fitting(mru, self.limit) == mru {
                         self.mru = Some(mru);
                     }
                 }

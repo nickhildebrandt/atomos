@@ -15,17 +15,9 @@
 use std::net::Ipv4Addr;
 
 use atomos_pppoe::negotiation::{Options, Verdict};
+// The options' types, named once for both ends.
+use atomos_pppoe::ppp::ipcp as kind;
 use atomos_pppoe::ppp::options::{self, ConfigurationOption};
-
-/// The options' types (RFC 1332 section 3, RFC 1877 section 1).
-mod kind {
-    /// IP-Address.
-    pub(super) const ADDRESS: u8 = 3;
-    /// Primary-DNS-Server-Address.
-    pub(super) const PRIMARY_DNS: u8 = 129;
-    /// Secondary-DNS-Server-Address.
-    pub(super) const SECONDARY_DNS: u8 = 131;
-}
 
 /// What IPCP agreed, once it is up.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -115,7 +107,7 @@ impl Options for AddressOptions {
         data
     }
 
-    fn judge(&mut self, requested: &[ConfigurationOption<'_>], _refusing: bool) -> Verdict {
+    fn judge(&mut self, requested: &[ConfigurationOption<'_>], refusing: bool) -> Verdict {
         let mut rejected = Vec::new();
         let mut peer = None;
         for option in requested {
@@ -128,11 +120,11 @@ impl Options for AddressOptions {
                 _ => rejected.extend(options::write(option.kind, option.value)),
             }
         }
-        if !rejected.is_empty() {
-            return Verdict::Reject(rejected);
+        let verdict = Verdict::of(rejected, Vec::new(), refusing);
+        if verdict == Verdict::Ack {
+            self.peer = peer;
         }
-        self.peer = peer;
-        Verdict::Ack
+        verdict
     }
 
     fn naked(&mut self, suggested: &[ConfigurationOption<'_>]) {
