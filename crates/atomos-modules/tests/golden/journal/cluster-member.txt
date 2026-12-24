@@ -2087,6 +2087,94 @@ The Document Scanner scans, reads and saves pages on workers beside its window. 
 
 What to do: A panic is a defect of atomos: report it with the entry.
 
+-- de6389d89fe2491b84a182309ee858c8
+Subject: The document store ended
+Defined-By: atomos
+
+atomos-document-store, the person's document store, ended with a failure, for the reason the entry says: DBUS_SESSION_BUS_ADDRESS or XDG_RUNTIME_DIR is not set, the bus could not be reached, org.freedesktop.portal.Documents is held by another program or could not be taken, or the bus failed while it served. Until an app asks the bus for the store again, which starts it, no app is given a file through it.
+
+What to do: Where another program holds org.freedesktop.portal.Documents -- another document store, as xdg-document-portal -- end it: one store serves a session. Where the bus failed, read dbus-broker's entries just before this one.
+
+-- e214d95257794cbaae1a5b7e9bbf3011
+Subject: An app's view of its documents ended
+Defined-By: atomos
+
+The view of the documents the app the entry names was given -- a file system the store serves to that app alone -- ended, for the reason the entry says: the app's sandbox ended and unmounted it, or its device failed. The app reaches none of its documents until its view is given again, as its next start asks.
+
+What to do: Nothing, where the app ended. Where it runs on, start it again.
+
+-- aa66db7a9d9149e7bd82347131767007
+Subject: A call's files did not answer in time
+Defined-By: atomos
+
+An app handed the store files to make documents of, and their file system did not say what they are by the store's deadline: a network file system or a FUSE server that hangs. The call is refused, so that the store goes on answering every other caller, and the worker that asked is left waiting until the file system answers.
+
+What to do: See to the file system the app's files are on: a server that does not answer, or a network that is down.
+
+-- 99d4b3ebb34240acbd29bfb6b29dcd23
+Subject: A worker left waiting on a call's files ended
+Defined-By: atomos
+
+A worker the store left waiting on the files of a call it had refused -- their file system did not answer in time -- ended after the time the entry says: the file system answered at last.
+
+What to do: Nothing.
+
+-- a841fc08a8694418931ace3fe896e014
+Subject: A caller of the document store was refused
+Defined-By: atomos
+
+The store tells each caller by the unit its process runs in, as the bus and the kernel say it (decisions 0216 and 0227), and refused a call whose caller it could not tell, for the reason the entry says: the bus did not say who it is, it runs as another user, where it runs could not be read, or it runs where apps run and as no app.
+
+What to do: Nothing, where a program not started as an app asked. Where an app was refused, start it again from the desktop, which starts it in its own unit.
+
+-- e3a73a6d6ae94ed9be5f89ebc26c52fb
+Subject: A document was made
+Defined-By: atomos
+
+The caller the entry names handed the store a file, and the store made it a document, granted to the apps the entry names: they reach that file, and no other, through their views.
+
+What to do: Nothing.
+
+-- 889fc3e6a6754007b0bc2d3f83b78b00
+Subject: A document was deleted
+Defined-By: atomos
+
+The caller the entry names deleted the document the entry names: no app reaches its file through the store any more. The person's file itself is left as it is.
+
+What to do: Nothing.
+
+-- c29710e85401403b81192e4fc9df2f72
+Subject: What an app may do with a document changed
+Defined-By: atomos
+
+The caller the entry names granted the app the entry names what the entry says on a document, or took it back; a permission taken back ends what the app reads or writes through it at once.
+
+What to do: Nothing.
+
+-- 46e1bdf7bdf646179606c7d7e740a5fd
+Subject: An app was given its view of its documents
+Defined-By: atomos
+
+The store mounted a file system of the app's alone, which holds the documents it was given and nothing else, and handed it to the app's sandbox detached, to be attached where the app reads its documents (decision 0334).
+
+What to do: Nothing.
+
+-- 3f154665a90a46d9a3f61f92ec1f11ae
+Subject: An app was given no view of its documents
+Defined-By: atomos
+
+The store could not make the file system the app the entry names would see its documents in, for the reason the entry says: the kernel refused the store its user namespace or the mount, or FUSE is not there. The app reaches none of its documents.
+
+What to do: Where the kernel says FUSE is not there, load its module (fuse). Where user namespaces are refused, see that the image allows the person's services one.
+
+-- 0a3ca7ad74b24aff870bc4927032c43c
+Subject: An app's view sent a request that does not read
+Defined-By: atomos
+
+The kernel handed the store a request from the view of the app the entry names that the store could not read as FUSE's protocol has it, for the reason the entry says. The request is answered with an error, and the view goes on.
+
+What to do: Report it, with the entry: the kernel speaks a form of FUSE the store does not read.
+
 -- 8855fb9067e5400fa3b8b00eca3328a5
 Subject: The exchange rates' program was started wrongly
 Defined-By: atomos

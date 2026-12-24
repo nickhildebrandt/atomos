@@ -1,15 +1,22 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! Follows `rustix`: `src/backend/libc/mount/types.rs`,
+//! Follows `rustix`: `src/backend/libc/mount/types.rs`, `src/mount/fsopen.rs`,
 //! `src/mount/mount_unmount.rs`, `src/mount/types.rs`; a flag the crate does
 //! not name is refused before the kernel is asked.
 //!
 //! Mounting a file system, binding a tree elsewhere, moving a mount,
 //! changing how mounts propagate, and unmounting: mount(2), umount2(2).
+//! And the kernel's newer way: a file system made from a context of its
+//! own, mounted detached -- in no namespace's tree, held by a descriptor
+//! that can be handed to another process -- and attached where it is
+//! wanted: fsopen(2), fsconfig(2), fsmount(2), `move_mount(2)`.
+
+use std::os::fd::{AsFd, OwnedFd};
 
 use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
+use crate::fs::Directory;
 use crate::path::Argument;
 use crate::raw;
 
@@ -52,6 +59,32 @@ bitflags! {
         /// `UMOUNT_NOFOLLOW`: a symbolic link as the target is not followed.
         const NOFOLLOW = libc::UMOUNT_NOFOLLOW as u32;
     }
+}
+
+bitflags! {
+    /// `MOUNT_ATTR_*`: how fsmount(2) mounts a file system.
+    #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
+    pub struct MountAttributes: u32 {
+        /// `MOUNT_ATTR_RDONLY`: read-only.
+        const RDONLY = attribute(libc::MOUNT_ATTR_RDONLY);
+        /// `MOUNT_ATTR_NOSUID`: set-user-ID and set-group-ID bits and file
+        /// capabilities not honoured.
+        const NOSUID = attribute(libc::MOUNT_ATTR_NOSUID);
+        /// `MOUNT_ATTR_NODEV`: device files not opened.
+        const NODEV = attribute(libc::MOUNT_ATTR_NODEV);
+        /// `MOUNT_ATTR_NOEXEC`: nothing executed.
+        const NOEXEC = attribute(libc::MOUNT_ATTR_NOEXEC);
+    }
+}
+
+/// A `MOUNT_ATTR_*` as fsmount(2) takes it, an `unsigned int`: the C
+/// library declares them `u64`, for `mount_setattr(2)`'s structure.
+#[expect(
+    clippy::cast_possible_truncation,
+    reason = "every MOUNT_ATTR_* named here is below 2^32, as the kernel's header defines it"
+)]
+const fn attribute(bits: u64) -> u32 {
+    bits as u32
 }
 
 /// `mount(2)`: `source` mounted as a `file_system` at `target`, with the
@@ -178,11 +211,130 @@ pub fn unmount(target: impl Argument, flags: UnmountFlags) -> Result<(), Errno> 
     target.with_c_str(|target| raw::mount::umount2(target, flags.bits().cast_signed()))
 }
 
+/// `fsopen(2)` with `FSOPEN_CLOEXEC`: a context for a mount of
+/// `file_system` (`tmpfs`), whose options [`fsconfig_set_string`] and
+/// [`fsconfig_set_flag`] set and [`fsconfig_create`] makes the file system
+/// of.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::NODEV`] for a file system the
+/// kernel does not know, [`Errno::PERM`] without `CAP_SYS_ADMIN` in the
+/// user namespace that owns the caller's mount namespace.
+pub fn fsopen(file_system: impl Argument) -> Result<OwnedFd, Errno> {
+    file_system
+        .with_c_str(|file_system| raw::mount::fsopen(file_system, raw::mount::FSOPEN_CLOEXEC))
+}
+
+/// `fsconfig(2)` with `FSCONFIG_SET_STRING`: the file system's option
+/// `key` set to `value` in `context`, as `size=1m` would set it in
+/// mount(2)'s data.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for an option the file
+/// system does not know, or a value it refuses.
+pub fn fsconfig_set_string(
+    context: impl AsFd,
+    key: impl Argument,
+    value: impl Argument,
+) -> Result<(), Errno> {
+    key.with_c_str(|key| {
+        value.with_c_str(|value| {
+            raw::mount::fsconfig(
+                context.as_fd(),
+                raw::mount::FSCONFIG_SET_STRING,
+                Some(key),
+                Some(value),
+            )
+        })
+    })
+}
+
+/// `fsconfig(2)` with `FSCONFIG_SET_FLAG`: the file system's option `key`,
+/// one that takes no value (FUSE's `default_permissions`), set in
+/// `context`.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::INVAL`] for an option the file
+/// system does not know, or one that takes a value.
+pub fn fsconfig_set_flag(context: impl AsFd, key: impl Argument) -> Result<(), Errno> {
+    key.with_c_str(|key| {
+        raw::mount::fsconfig(
+            context.as_fd(),
+            raw::mount::FSCONFIG_SET_FLAG,
+            Some(key),
+            None,
+        )
+    })
+}
+
+/// `fsconfig(2)` with `FSCONFIG_CMD_CREATE`: the file system made as
+/// `context`'s options say, ready for [`fsmount`].
+///
+/// # Errors
+///
+/// What the kernel answered.
+pub fn fsconfig_create(context: impl AsFd) -> Result<(), Errno> {
+    raw::mount::fsconfig(context.as_fd(), raw::mount::FSCONFIG_CMD_CREATE, None, None)
+}
+
+/// `fsmount(2)` with `FSMOUNT_CLOEXEC`: the file system [`fsconfig_create`]
+/// made, mounted with `attributes` and detached: in no namespace's tree
+/// until [`move_mount_attach`] attaches it, and reached meanwhile through
+/// the descriptor returned, as a directory of the `*at` calls.
+///
+/// # Errors
+///
+/// [`Errno::INVAL`] for attributes this crate does not name, retained by
+/// `from_bits_retain`, before the kernel is asked; what the kernel
+/// answered.
+pub fn fsmount(context: impl AsFd, attributes: MountAttributes) -> Result<OwnedFd, Errno> {
+    if !attributes.difference(MountAttributes::all()).is_empty() {
+        return Err(Errno::INVAL);
+    }
+    raw::mount::fsmount(
+        context.as_fd(),
+        raw::mount::FSMOUNT_CLOEXEC,
+        attributes.bits(),
+    )
+}
+
+/// `move_mount(2)` with `MOVE_MOUNT_F_EMPTY_PATH`: the detached mount
+/// `mount` -- [`fsmount`]'s -- attached at `target`, a name relative to
+/// `directory`: a descriptor, or [`CWD`](crate::fs::CWD) for the working
+/// directory. An absolute `target` is looked up from the root and
+/// `directory` is not consulted, as the call does with every `*at` name.
+/// A `directory` opened in another mount namespace's tree than the
+/// caller's is refused, as the call refuses a target there.
+///
+/// # Errors
+///
+/// What the kernel answered: [`Errno::PERM`] without `CAP_SYS_ADMIN` in
+/// the user namespace that owns the caller's mount namespace,
+/// [`Errno::INVAL`] for a target in another mount namespace's tree.
+pub fn move_mount_attach(
+    mount: impl AsFd,
+    directory: impl Directory,
+    target: impl Argument,
+) -> Result<(), Errno> {
+    target.with_c_str(|target| {
+        raw::mount::move_mount(
+            mount.as_fd(),
+            c"",
+            directory.raw_directory(),
+            target,
+            libc::MOVE_MOUNT_F_EMPTY_PATH,
+        )
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use atomos_syscall_process::Errno;
 
-    use super::{MountFlags, MountPropagationFlags, UnmountFlags};
+    use super::{MountAttributes, MountFlags, MountPropagationFlags, UnmountFlags};
 
     #[test]
     fn a_flag_this_crate_does_not_name_never_reaches_the_kernel() {
@@ -204,6 +356,8 @@ mod tests {
     #[test]
     fn the_flags_are_the_kernel_s() {
         use linux_raw_sys::general as kernel;
+
+        use crate::raw::mount as raw;
         for (ours, theirs) in [
             (MountFlags::RDONLY.bits(), kernel::MS_RDONLY),
             (MountFlags::NOSUID.bits(), kernel::MS_NOSUID),
@@ -220,5 +374,37 @@ mod tests {
         }
         assert_eq!(UnmountFlags::DETACH.bits(), kernel::MNT_DETACH);
         assert_eq!(UnmountFlags::NOFOLLOW.bits(), kernel::UMOUNT_NOFOLLOW);
+        for (ours, theirs) in [
+            (MountAttributes::RDONLY.bits(), kernel::MOUNT_ATTR_RDONLY),
+            (MountAttributes::NOSUID.bits(), kernel::MOUNT_ATTR_NOSUID),
+            (MountAttributes::NODEV.bits(), kernel::MOUNT_ATTR_NODEV),
+            (MountAttributes::NOEXEC.bits(), kernel::MOUNT_ATTR_NOEXEC),
+            (raw::FSOPEN_CLOEXEC, kernel::FSOPEN_CLOEXEC),
+            (raw::FSMOUNT_CLOEXEC, kernel::FSMOUNT_CLOEXEC),
+            (
+                libc::MOVE_MOUNT_F_EMPTY_PATH,
+                kernel::MOVE_MOUNT_F_EMPTY_PATH,
+            ),
+            (
+                raw::FSCONFIG_SET_FLAG,
+                kernel::fsconfig_command::FSCONFIG_SET_FLAG as u32,
+            ),
+            (
+                raw::FSCONFIG_SET_STRING,
+                kernel::fsconfig_command::FSCONFIG_SET_STRING as u32,
+            ),
+            (
+                raw::FSCONFIG_CMD_CREATE,
+                kernel::fsconfig_command::FSCONFIG_CMD_CREATE as u32,
+            ),
+        ] {
+            assert_eq!(ours, theirs);
+        }
+        // The conversion the attributes are declared by, run here as well
+        // as in their constants.
+        assert_eq!(
+            super::attribute(libc::MOUNT_ATTR_NOEXEC),
+            kernel::MOUNT_ATTR_NOEXEC
+        );
     }
 }

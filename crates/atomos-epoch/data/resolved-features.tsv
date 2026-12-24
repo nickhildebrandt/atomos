@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	fdb7d7611bf1755c
+inputs	99669798baaddd6b
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -97,13 +97,16 @@ workspace	atomos-dns 0.1.0	-
 workspace	atomos-doc-model 0.1.0	-
 workspace	atomos-document-scanner 0.1.0	-
 workspace	atomos-document-scanner-model 0.1.0	-
+workspace	atomos-document-store 0.1.0	-
 workspace	atomos-dyndns 0.1.0	-
 workspace	atomos-dyndns-interface 0.1.0	-
+workspace	atomos-ecmascript-pattern 0.1.0	-
 workspace	atomos-ecosystem 0.1.0	-
 workspace	atomos-elf 0.1.0	-
 workspace	atomos-encoding 0.1.0	-
 workspace	atomos-engine 0.1.0	-
 workspace	atomos-epoch 0.1.0	-
+workspace	atomos-erasure 0.1.0	-
 workspace	atomos-error 0.1.0	-
 workspace	atomos-escl 0.1.0	-
 workspace	atomos-escl-simulator 0.1.0	-
@@ -194,6 +197,7 @@ workspace	atomos-notifications 0.1.0	-
 workspace	atomos-ntp 0.1.0	-
 workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
+workspace	atomos-openapi 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
 workspace	atomos-oscal 0.1.0	-
@@ -214,6 +218,7 @@ workspace	atomos-pgwire 0.1.0	-
 workspace	atomos-picture 0.1.0	-
 workspace	atomos-picture-loader 0.1.0	-
 workspace	atomos-pipewire 0.1.0	-
+workspace	atomos-pki 0.1.0	-
 workspace	atomos-places 0.1.0	-
 workspace	atomos-png 0.1.0	-
 workspace	atomos-polkit-agent 0.1.0	-
@@ -735,13 +740,16 @@ workspace-tests	atomos-dns 0.1.0	-
 workspace-tests	atomos-doc-model 0.1.0	-
 workspace-tests	atomos-document-scanner 0.1.0	-
 workspace-tests	atomos-document-scanner-model 0.1.0	-
+workspace-tests	atomos-document-store 0.1.0	-
 workspace-tests	atomos-dyndns 0.1.0	-
 workspace-tests	atomos-dyndns-interface 0.1.0	-
+workspace-tests	atomos-ecmascript-pattern 0.1.0	-
 workspace-tests	atomos-ecosystem 0.1.0	-
 workspace-tests	atomos-elf 0.1.0	-
 workspace-tests	atomos-encoding 0.1.0	-
 workspace-tests	atomos-engine 0.1.0	-
 workspace-tests	atomos-epoch 0.1.0	-
+workspace-tests	atomos-erasure 0.1.0	-
 workspace-tests	atomos-error 0.1.0	-
 workspace-tests	atomos-escl 0.1.0	-
 workspace-tests	atomos-escl-simulator 0.1.0	-
@@ -832,6 +840,7 @@ workspace-tests	atomos-notifications 0.1.0	-
 workspace-tests	atomos-ntp 0.1.0	-
 workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
+workspace-tests	atomos-openapi 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
 workspace-tests	atomos-oscal 0.1.0	-
@@ -852,6 +861,7 @@ workspace-tests	atomos-pgwire 0.1.0	-
 workspace-tests	atomos-picture 0.1.0	-
 workspace-tests	atomos-picture-loader 0.1.0	-
 workspace-tests	atomos-pipewire 0.1.0	-
+workspace-tests	atomos-pki 0.1.0	-
 workspace-tests	atomos-places 0.1.0	-
 workspace-tests	atomos-png 0.1.0	-
 workspace-tests	atomos-polkit-agent 0.1.0	-
@@ -1437,6 +1447,7 @@ release	atomos-pdf-syntax 0.1.0	-
 release	atomos-peer 0.1.0	-
 release	atomos-picture 0.1.0	-
 release	atomos-picture-loader 0.1.0	-
+release	atomos-pki 0.1.0	-
 release	atomos-places 0.1.0	-
 release	atomos-png 0.1.0	-
 release	atomos-pools 0.1.0	-
@@ -1890,6 +1901,7 @@ atomos-cli	atomos-output 0.1.0	-
 atomos-cli	atomos-packet 0.1.0	-
 atomos-cli	atomos-password-policy 0.1.0	-
 atomos-cli	atomos-peer 0.1.0	-
+atomos-cli	atomos-pki 0.1.0	-
 atomos-cli	atomos-pools-model 0.1.0	-
 atomos-cli	atomos-power 0.1.0	-
 atomos-cli	atomos-pppoe 0.1.0	-
@@ -2151,6 +2163,7 @@ atomos-manual-build	atomos-pdf-lab 0.1.0	-
 atomos-manual-build	atomos-peer 0.1.0	-
 atomos-manual-build	atomos-picture 0.1.0	-
 atomos-manual-build	atomos-picture-loader 0.1.0	-
+atomos-manual-build	atomos-pki 0.1.0	-
 atomos-manual-build	atomos-png 0.1.0	-
 atomos-manual-build	atomos-pools-model 0.1.0	-
 atomos-manual-build	atomos-power 0.1.0	-
