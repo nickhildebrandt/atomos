@@ -300,6 +300,10 @@ atomos-wayland = { workspace = true }
 # The YAML blocks of the TAP report `atomos test` writes, read back by the
 # workspace's own YAML reader, which holds them to YAML 1.2.
 atomos-yaml = { workspace = true }
+# The search of a booted machine's journal, its disk and its system for the
+# secrets of its vault, a substring search over gigabytes: the workspace's
+# own (decision 0205).
+memchr = { workspace = true }
 # Every order a directory may be listed in, handed to what is decided from
 # a listing (CONTRIBUTING.md §5d rule 41); and the arithmetic of I/O past
 # the page cache held for every alignment a kernel may name, not only those
