@@ -549,29 +549,35 @@ mod tests {
     fn an_openssl_without_aes_siv_seals_and_opens_nothing_and_names_the_cipher() {
         // An OpenSSL whose configuration loads its base provider alone --
         // encoders, no cipher -- has no AES-SIV to fetch: said by the
-        // cipher's name, and nothing opens. The configuration is read once
-        // per process, so the test runs itself again under it.
+        // cipher's name, for each length of key, and nothing opens. The
+        // configuration is read once per process, so the test runs itself
+        // again under it.
         if std::env::var_os(AGAIN).is_some() {
-            let key =
-                Key::new(Algorithm::SivCmac256, atomos_secret::bytes(&[1; 32])).expect("a key");
-            let said = key
-                .seal(b"a nonce", b"a header", b"")
-                .expect_err("no cipher")
-                .to_string();
-            assert!(
-                said.starts_with("this OpenSSL has no AES-128-SIV, which 3.0 and later have: "),
-                "{said}"
-            );
-            let error = key
-                .open(b"a nonce", b"a header", &[0; TAG])
-                .expect_err("no cipher");
-            assert!(matches!(
-                error,
-                Error::Uncipherable {
-                    cipher: "AES-128-SIV",
-                    ..
-                }
-            ));
+            for (algorithm, named) in [
+                (Algorithm::SivCmac256, "AES-128-SIV"),
+                (Algorithm::SivCmac512, "AES-256-SIV"),
+            ] {
+                let secret = atomos_secret::bytes(&vec![1; algorithm.key_length()]);
+                let key = Key::new(algorithm, secret).expect("a key");
+                let said = key
+                    .seal(b"a nonce", b"a header", b"")
+                    .expect_err("no cipher")
+                    .to_string();
+                assert!(
+                    said.starts_with(&format!(
+                        "this OpenSSL has no {named}, which 3.0 and later have: "
+                    )),
+                    "{said}"
+                );
+                let error = key
+                    .open(b"a nonce", b"a header", &[0; TAG])
+                    .expect_err("no cipher");
+                assert!(
+                    matches!(&error, Error::Uncipherable { cipher, .. } if *cipher == named),
+                    "{}",
+                    atomos_error::said(&error)
+                );
+            }
             return;
         }
         let temporary = crate::tls::tests::directory("base-provider");
