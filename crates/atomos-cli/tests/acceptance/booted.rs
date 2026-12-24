@@ -183,7 +183,9 @@ pub(crate) fn the_system_came_up(said: &str) {
 /// `unbuilt` rather than failed -- an installation's pool, which the
 /// installer makes, and every claim of the journal's and the vault's kept on
 /// it: `not_built` is for what a machine in a test cannot make true -- a
-/// network with no keyfile, a wire nobody plugged in.
+/// network with no keyfile, a wire nobody plugged in -- each a claim's id,
+/// or the beginning of ids ending in `/` or `:`, as the daemon is told them
+/// ([`atomos_test_world::selection::names`]).
 pub(crate) fn every_claim_it_makes_about_itself(
     said: &str,
     not_built: &[(&str, &str)],
@@ -199,14 +201,19 @@ pub(crate) fn every_claim_it_makes_about_itself(
         .iter()
         .filter_map(|line| line.strip_prefix("TESTD failed "))
         .collect();
+    // Each named as the daemon, told them, reads the names: the claim, or
+    // the claims a name ending in `/` or `:` begins -- what it did not wait
+    // for is what is excused here, and nothing more.
+    let named = |claim: &str, failure: &str| {
+        atomos_test_world::selection::names(
+            claim,
+            failure.split_whitespace().next().unwrap_or_default(),
+        )
+    };
 
     let unexpected: Vec<&&str> = failures
         .iter()
-        .filter(|failure| {
-            !not_built
-                .iter()
-                .any(|(claim, _)| failure.starts_with(claim))
-        })
+        .filter(|failure| !not_built.iter().any(|(claim, _)| named(claim, failure)))
         // A machine booted from QEMU's emulated FAT directory boots from a
         // disk with no GPT on it, so atomos-init finds no ESP to keep its ID
         // on, and says so; that one answer is the harness's, not the image's
@@ -231,8 +238,8 @@ pub(crate) fn every_claim_it_makes_about_itself(
 
     for (claim, why) in not_built {
         assert!(
-            failures.iter().any(|failure| failure.starts_with(claim)),
-            "nothing beginning {claim:?} failed any more. It was on the list because {why}, so \
+            failures.iter().any(|failure| named(claim, failure)),
+            "nothing {claim:?} names failed any more. It was on the list because {why}, so \
              either that is built now -- in which case delete the line -- or the claim stopped \
              being derived, which is worse"
         );
@@ -247,6 +254,32 @@ pub(crate) fn every_claim_it_makes_about_itself(
         "only {answered} claim(s) were answered on the machine, which is too few to mean \
          anything: {summary}"
     );
+}
+
+/// Each claim `failing` names failed on the boot that `said` it, as its
+/// daemon was told (`atomos.failing`): a claim named so is asked, said and
+/// never waited for, and one that held, or that the image no longer makes,
+/// would be excused unseen.
+pub(crate) fn failed_as_told(said: &str, failing: &[&str]) {
+    let answers: Vec<atomos_test_world::answer::Answer> = said
+        .lines()
+        .filter_map(atomos_test_world::answer::Answer::read)
+        .collect();
+    for name in failing {
+        let answered: Vec<atomos_test_world::answer::Verdict> = answers
+            .iter()
+            .filter(|answer| atomos_test_world::selection::names(name, &answer.id))
+            .map(|answer| answer.verdict)
+            .collect();
+        assert!(
+            !answered.is_empty()
+                && answered
+                    .iter()
+                    .all(|verdict| *verdict == atomos_test_world::answer::Verdict::Failed),
+            "{name} was told failing and answered {answered:?}:\n{}",
+            tail(said)
+        );
+    }
 }
 
 /// Nothing the machine starts fails to: Unbound included, which serves a
@@ -531,6 +564,92 @@ pub(crate) fn reported(said: &str) -> Vec<&str> {
     said.lines()
         .filter_map(|line| line.find("TESTD ").map(|at| &line[at..]))
         .collect()
+}
+
+/// The claims a test judges alone of a machine started from `image`, said
+/// to its daemon: every other claim the image carries left out (Q-187), the
+/// system credential `atomos.left-out` written into `file`, which the test
+/// hands the machine -- an id a line, as `atomos test --leave-out` hands
+/// it -- so that the daemon asks the claims `judged` names
+/// ([`atomos_test_world::selection::names`]) and no other, and says its
+/// summary once they are answered.
+///
+/// # Panics
+///
+/// Where the image carries no claims, or a name of `judged` names none of
+/// them -- a test asking nothing of what it judges -- or `file` cannot be
+/// written.
+pub(crate) fn judged_alone(image: &[u8], judged: &[&str], file: &std::path::Path) {
+    leaving_out(image, judged, Leaving::AllBut, file);
+}
+
+/// The claims `left` names of a machine started from `image`, each with why
+/// that machine cannot hold them, left out (Q-187) as [`judged_alone`]
+/// leaves claims out: never asked, so never waited for, and every other
+/// claim the image carries asked and judged. The number of claims asked.
+///
+/// A list of what is excused rather than of what is judged: a claim the
+/// image comes to make is judged by the test that boots it, unless a reason
+/// here says why it cannot hold.
+///
+/// # Panics
+///
+/// As [`judged_alone`]: a name of `left` that names no claim the image
+/// carries -- a reason that no longer holds -- among them.
+pub(crate) fn left_out_of(image: &[u8], left: &[(&str, &str)], file: &std::path::Path) -> usize {
+    let names: Vec<&str> = left.iter().map(|(name, _)| *name).collect();
+    leaving_out(image, &names, Leaving::Named, file)
+}
+
+/// Which of an image's claims [`leaving_out`] leaves out.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Leaving {
+    /// Those the names name.
+    Named,
+    /// Every claim but those.
+    AllBut,
+}
+
+/// The claims of `image` `selecting` names, as `leaving` says, written as the
+/// system credential `atomos.left-out` into `file`: the number of claims
+/// the daemon is left to ask. The claims are read from the UKI's `.claims`
+/// section by their first field -- the claims file's id, which holds no
+/// tab -- by hand, until `atomos_test_world::claim` reads them for every
+/// reader (02-claimtyped).
+fn leaving_out(
+    image: &[u8],
+    selecting: &[&str],
+    leaving: Leaving,
+    file: &std::path::Path,
+) -> usize {
+    let claims = atomos_image::uki::carried(image, atomos_image::uki::Section::Claims)
+        .expect("the image's claims");
+    let ids: Vec<&str> = std::str::from_utf8(claims)
+        .expect("claims in UTF-8")
+        .lines()
+        .filter_map(|line| line.split('\t').next())
+        .collect();
+    let named = |id: &str| {
+        selecting
+            .iter()
+            .any(|name| atomos_test_world::selection::names(name, id))
+    };
+    for name in selecting {
+        assert!(
+            ids.iter()
+                .any(|id| atomos_test_world::selection::names(name, id)),
+            "{name} names no claim the image carries"
+        );
+    }
+    let (left, asked): (Vec<&str>, Vec<&str>) = ids
+        .into_iter()
+        .partition(|id| named(id) == (leaving == Leaving::Named));
+    std::fs::write(
+        file,
+        format!("io.systemd.credential:atomos.left-out={}", left.join("\n")),
+    )
+    .unwrap_or_else(|why| panic!("{}: {why}", file.display()));
+    asked.len()
 }
 
 /// Whether the claim `claim` held on the boot that `said` it, failing a

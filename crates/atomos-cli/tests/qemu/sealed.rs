@@ -50,7 +50,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     let (kept, other) = (at.join("kept"), at.join("other"));
 
     // Made once, sealed.
-    let (first, key) = booted_sealing(&at, "first", Some(&kept));
+    let (first, key) = booted_sealing(&at, "first", Some(&kept), &[]);
     // Its directory on the ESP made first, by the unit that does nothing
     // else, and the key sealed into it.
     for line in [
@@ -77,7 +77,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     sealed_and_held(&first, "first");
 
     // Opened, and nothing made.
-    let (again, kept_key) = booted_sealing(&at, "again", Some(&kept));
+    let (again, kept_key) = booted_sealing(&at, "again", Some(&kept), &[]);
     assert_eq!(
         kept_key, key,
         "the second boot answered with another host key"
@@ -102,7 +102,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
 
     // Another TPM: nothing opens, which the console says; a key anew,
     // sealed in the old one's place.
-    let (elsewhere, other_key) = booted_sealing(&at, "elsewhere", Some(&other));
+    let (elsewhere, other_key) = booted_sealing(&at, "elsewhere", Some(&other), ANOTHER_KEY);
     assert_ne!(other_key, key, "another TPM opened the key");
     for line in [
         "Failed to start atomos-ssh-host-key-open.service",
@@ -122,7 +122,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
     unkept_without_a_tpm(&at, &other_key);
 
     // The TPM back: the key it keeps, opened again.
-    let (back, back_key) = booted_sealing(&at, "back", Some(&other));
+    let (back, back_key) = booted_sealing(&at, "back", Some(&other), &[]);
     assert_eq!(
         back_key, other_key,
         "the TPM's key did not survive a boot without it"
@@ -143,7 +143,7 @@ fn a_machine_whose_vault_keeps_no_key_keeps_it_sealed_to_its_tpm_across_reboots(
 fn unkept_without_a_tpm(at: &Path, kept: &str) {
     let mut unkept = Vec::new();
     for name in ["without-a-tpm", "without-a-tpm-again"] {
-        let (said, made) = booted_sealing(at, name, None);
+        let (said, made) = booted_sealing(at, name, None, WITHOUT_A_TPM);
         for line in [
             "Finished sshd-keygen.service",
             "this machine has no TPM to seal its SSH host key to",
@@ -187,7 +187,7 @@ fn refused_where_planted(at: &Path, tpm: &Path, key: String) {
         ),
     ] {
         planted(at, name, credential);
-        let (said, made) = booted_sealing(at, name, Some(tpm));
+        let (said, made) = booted_sealing(at, name, Some(tpm), ANOTHER_KEY);
         for line in [
             &format!("atomos-init: the SSH host key sealed on the ESP is refused, as {why}"),
             "unmet condition check ConditionPathExists=/run/atomos-init/ssh-host-key.tpm",
@@ -237,13 +237,23 @@ fn planted(at: &Path, name: &str, credential: &[u8]) {
     );
 }
 
+/// What a boot that answers with another host key than it had says fails
+/// where it boots, as its daemon is told (`atomos.failing`): the claim that
+/// the machine answers with the key it had -- asked and said, and never
+/// waited for, as nothing in the boot makes the key it had come back.
+const ANOTHER_KEY: &[&str] = &["ssh:host_key_sealed"];
+
+/// And what a boot without a TPM does: a key of its own, and no moment of
+/// a policy measured past, which only a TPM measures.
+const WITHOUT_A_TPM: &[&str] = &["ssh:host_key_sealed", "ssh:sealed_moment_closed"];
+
 /// What the machine built in `at` said on its console while starting as
-/// `name`, on the TPM whose directory is `tpm` or on none, and the one
-/// Ed25519 host key it showed a client before it was powered off: each TPM
-/// in a directory of its own, the machines started on it below it, as QEMU
-/// reaches every socket of a machine's by its name in the machine's
-/// directory.
-fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String) {
+/// `name`, on the TPM whose directory is `tpm` or on none, its daemon told
+/// that the claims `failing` names fail there, and the one Ed25519 host key
+/// it showed a client before it was powered off: each TPM in a directory of
+/// its own, the machines started on it below it, as QEMU reaches every
+/// socket of a machine's by its name in the machine's directory.
+fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>, failing: &[&str]) -> (String, String) {
     let directory = tpm.map_or_else(|| at.join(name), Path::to_path_buf);
     let workspace = directory.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
@@ -259,6 +269,7 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String)
                     atomos_qemu::tpm::Tpm::named(directory, "tpm").expect("a name")
                 }),
                 directory: directory.clone(),
+                credentials: atomos_testkit::qemu::failing(failing).into_iter().collect(),
                 ..described(&workspace)
             },
         )
@@ -268,6 +279,7 @@ fn booted_sealing(at: &Path, name: &str, tpm: Option<&Path>) -> (String, String)
         Timeout::Boot.duration(),
     ));
     it_handed_over(&said);
+    acceptance::booted::failed_as_told(&said, failing);
     let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
     machine
         .power_off(Timeout::Boot.duration())

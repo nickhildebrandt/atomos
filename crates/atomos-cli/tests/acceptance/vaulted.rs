@@ -155,14 +155,16 @@ pub(crate) const BEHIND_THE_PROVIDER: &[(&str, &str)] = &[
     (
         "dns:threats/feodo",
         "nor a threat feed to fetch, which comes from the internet: the resolver loads no \
-         list, and says no version of one",
+         list",
     ),
+    ("dns:threats/feodo/version", "and says no version of one"),
 ];
 
-/// The ids, or beginnings of ids, a list of what is not built names: what a
-/// machine's daemon is told fails where it boots ([`Disk::failing`]), so
-/// that it does not wait for those to settle -- and the test still checks
-/// that each failed.
+/// The ids, or beginnings of ids ending in `/` or `:`, a list of what is
+/// not built names ([`atomos_test_world::selection::names`]): what a
+/// machine's daemon is told fails where it boots
+/// ([`atomos_testkit::qemu::failing`]), so that it does not wait for those
+/// to settle -- and the test still checks that each failed.
 pub(crate) fn named<'a>(not_built: &'a [(&'a str, &'a str)]) -> Vec<&'a str> {
     not_built.iter().map(|(claim, _)| *claim).collect()
 }
