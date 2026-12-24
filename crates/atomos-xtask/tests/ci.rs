@@ -2100,26 +2100,26 @@ fn the_control_groups_of_a_run_are_the_driver_s_task() {
 }
 
 #[test]
-fn the_conservation_task_says_what_it_set_apart_or_why_it_could_not() {
+fn the_conservation_task_says_what_it_settled_or_why_it_could_not() {
     let fixture = Fixture::new(TOOLS);
-    // A run with no program and no profile: nothing to evaluate, and no
-    // tool started.
+    // A run with no program and no profile: nothing to settle.
     let run = fixture.directory.path().join("measured");
     std::fs::create_dir_all(run.join("debug")).expect("made");
-    let out = fixture.directory.path().join("lcov.info.apart");
-    let (run, out) = (run.display().to_string(), out.display().to_string());
-    let said = fixture.xtask(&["conservation", &run, &out, "/nonexistent/tools"], &[]);
+    let run = run.display().to_string();
+    let said = fixture.xtask(&["conservation", &run], &[]);
     assert_eq!(said.code, Some(0), "{said:?}");
     assert_eq!(
         said.output,
-        "0 profile(s) evaluated alone: 0 of a process that ended inside a call, a region below zero, set apart\n"
+        "0 profile(s) settled against the mappings of 0 program(s): 0 function count(s) read, 0 of them \
+         set aside in 0 process(es), each with a region its own counters put below zero -- a function the \
+         process never left (settled.tsv); 0 unmapped and 0 of too few counters, which llvm-cov passes over too\n"
     );
-    assert_eq!(std::fs::read_to_string(&out).expect("written"), "");
     let missing = format!("{run}-none");
-    let said = fixture.xtask(&["conservation", &missing, &out, "/nonexistent/tools"], &[]);
+    let said = fixture.xtask(&["conservation", &missing], &[]);
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
-        said.errors.contains("could not be read, made or moved"),
+        said.errors
+            .contains("could not be read, written, made or moved"),
         "{said:?}"
     );
 }
@@ -2196,40 +2196,19 @@ fn until(what: &str, holds: impl Fn() -> bool) {
     }
 }
 
-/// How a test ends the reaper [`sleeping`] starts.
-#[derive(Clone, Copy, PartialEq, Eq)]
-enum Reaper {
-    /// Through a signal it hands on, or its driver's end: measured.
-    Ends,
-    /// Killed outright while it loops in `reaping`, so it is not measured.
-    ///
-    /// LLVM derives a region's count from other counters, which is exact
-    /// only for a process that leaves each function it entered. A reaper
-    /// killed in its loop never leaves `reaping`. Summed with the other
-    /// runs, its profile takes one from the orphan arm, which the orphan
-    /// test of atomos-ci reaches once, and adds one to the driver's end,
-    /// which it never reached (measurement 0210, section 5). So its
-    /// profile, and that of the driver, which inherits the variable, goes
-    /// into the fixture's own directory and is deleted with it. That can
-    /// only lose coverage, never claim it. The coverage stage's merge in
-    /// 00-coveragemerge, which no killed process can skew, removes this.
-    KilledOutright,
-}
-
 /// The driver started on `fixture` with a stage that sleeps until it is
 /// ended, deaf to `SIGTERM` where `deaf`, what it says written to
-/// `said`, its reaper to be ended as `reaper` says: the reaper started,
-/// once the stage runs, and the stage's process and its child.
+/// `said`: the reaper started, once the stage runs, and the stage's
+/// process and its child.
 fn sleeping(
     fixture: &Fixture,
     deaf: bool,
-    reaper: Reaper,
     said: &std::path::Path,
 ) -> (std::process::Child, [String; 2]) {
     fixture.audited();
     let pids = fixture.directory.path().join("pids");
     let history = fixture.history();
-    let mut environment: Vec<(&str, &std::ffi::OsStr)> = vec![
+    let environment: Vec<(&str, &std::ffi::OsStr)> = vec![
         ("ATOMOS_CI_HISTORY", history.as_os_str()),
         ("ATOMOS_CI_CORES", "4".as_ref()),
     ];
@@ -2240,10 +2219,6 @@ fn sleeping(
         ("PIDS", &pids_said),
         ("DEAF", deafness),
     ]);
-    let unmeasured = fixture.directory.path().join("unmeasured-%p-%m%c.profraw");
-    if reaper == Reaper::KilledOutright && std::env::var_os("LLVM_PROFILE_FILE").is_some() {
-        environment.push(("LLVM_PROFILE_FILE", unmeasured.as_os_str()));
-    }
     atomos_testkit::told::pipe(&pids);
     let driver = signalled(fixture, &["ci", "clippy", "contract"], &environment, said);
     let read = atomos_testkit::told::told("the stage sleeps", &pids, Timeout::Start);
@@ -2331,7 +2306,7 @@ fn status_of(mut reaper: std::process::Child) -> std::process::ExitStatus {
 /// process and its child.
 fn ended_while_running(fixture: &Fixture, deaf: bool) -> (std::process::ExitStatus, [String; 2]) {
     let said = fixture.directory.path().join("said");
-    let (reaper, pids) = sleeping(fixture, deaf, Reaper::Ends, &said);
+    let (reaper, pids) = sleeping(fixture, deaf, &said);
     send("-TERM", &reaper.id().to_string());
     (status_of(reaper), pids)
 }
@@ -2350,7 +2325,7 @@ fn a_driver_killed_outright_leaves_no_job_behind() {
     for deaf in [false, true] {
         let fixture = Fixture::new(TOOLS);
         let said = fixture.directory.path().join("said");
-        let (reaper, pids) = sleeping(&fixture, deaf, Reaper::Ends, &said);
+        let (reaper, pids) = sleeping(&fixture, deaf, &said);
         // The reaper's one child is the driver.
         let driver = children(reaper.id());
         assert_eq!(driver.len(), 1, "{driver:?}");
@@ -2375,7 +2350,7 @@ fn a_driver_killed_outright_leaves_no_job_behind() {
 fn a_reaper_killed_outright_ends_the_run_through_its_driver() {
     let fixture = Fixture::new(TOOLS);
     let said = fixture.directory.path().join("said");
-    let (reaper, pids) = sleeping(&fixture, false, Reaper::KilledOutright, &said);
+    let (reaper, pids) = sleeping(&fixture, false, &said);
     let driver = children(reaper.id());
     assert_eq!(driver.len(), 1, "{driver:?}");
     send("-KILL", &reaper.id().to_string());
@@ -2414,7 +2389,7 @@ fn a_kill_to_the_reaper_s_group_ends_the_run_through_its_driver() {
     for deaf in [false, true] {
         let fixture = Fixture::new(TOOLS);
         let said = fixture.directory.path().join("said");
-        let (reaper, pids) = sleeping(&fixture, deaf, Reaper::KilledOutright, &said);
+        let (reaper, pids) = sleeping(&fixture, deaf, &said);
         let driver = children(reaper.id());
         assert_eq!(driver.len(), 1, "{driver:?}");
         // As `timeout -k` or a shell's `kill -9 -<group>` ends a run: the
@@ -2439,7 +2414,7 @@ fn a_job_ended_by_a_signal_the_driver_did_not_send_fails_the_run() {
     for signal in ["-KILL", "-TERM"] {
         let fixture = Fixture::new(TOOLS);
         let said = fixture.directory.path().join("said");
-        let (reaper, [stage, _]) = sleeping(&fixture, false, Reaper::Ends, &said);
+        let (reaper, [stage, _]) = sleeping(&fixture, false, &said);
         send(signal, &stage);
         assert_eq!(status_of(reaper).code(), Some(1), "{signal}");
         let errors = std::fs::read_to_string(said.with_extension("errors")).expect("read");

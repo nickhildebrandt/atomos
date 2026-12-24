@@ -68,7 +68,7 @@
 //! A check that is new is written here from the start (decision 0200's
 //! slices), and a legacy stage asks it as a task of the program the driver
 //! hands it: adopted code's record and its advisories ([`adopted`]), which
-//! the `deps` stage asks, the coverage stage's evaluation of each
+//! the `deps` stage asks, the coverage stage's settlement of each
 //! profile alone ([`conservation`], `cargo xtask conservation`), and its
 //! reading of the measured machines' records ([`shares`], `cargo xtask
 //! shares`).
