@@ -956,7 +956,7 @@ fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
     assert_eq!(answer.reply_serial(), Some(NonZeroU32::MIN));
 }
 
-/// Verifies: REQ-PEER-1. Technique: partition. Oracle: specification.
+/// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
 ///
 /// A connection to the provider's own socket is admitted by atomos-peer's
 /// rule of the person's user alone: another user, a peer the kernel cannot
