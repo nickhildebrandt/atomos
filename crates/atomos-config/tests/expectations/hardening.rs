@@ -368,7 +368,7 @@ fn every_image_claims_the_kernel_lays_a_helper_s_layers_and_a_refused_call_break
         let Breaker::Commands { breaks, mends } = &claim.breaker else {
             panic!("broken by a drop-in: {:?}", claim.breaker);
         };
-        let file = format!("'/run/systemd/system/{unit}.d'/atomos-broken.conf");
+        let file = format!("'/run/systemd/system/{unit}.d/atomos-broken.conf'");
         assert!(breaks.contains(&file), "{breaks}");
         assert!(
             breaks.contains(&format!(
@@ -610,14 +610,14 @@ fn a_periodic_package_job_is_claimed_disabled_or_gone_with_the_tooling() {
         assert!(
             breaks.contains(&format!(
                 "printf '%s\\n' '[Timer]\nOnCalendar=daily\n[Install]\nWantedBy=timers.target' > \
-                 /etc/systemd/system/'{unit}'; }}"
+                 '/etc/systemd/system/{unit}'; }}"
             )),
             "{breaks}"
         );
         assert_eq!(
             mends,
             &format!(
-                "systemctl disable --quiet '{unit}' && rm -f /etc/systemd/system/'{unit}' && \
+                "systemctl disable --quiet '{unit}' && rm -f '/etc/systemd/system/{unit}' && \
                  systemctl daemon-reload"
             )
         );
@@ -698,14 +698,14 @@ fn every_unit_of_roots_written_for_the_machine_is_claimed_in_a_pid_namespace_of_
     };
     assert!(
         breaks.starts_with(
-            "printf '[Service]\\nType=oneshot\\nExecStart=/bin/true\\n' > \
-             /etc/systemd/system/atomos-broken-pids.service"
+            "printf '%s\\n' '[Service]\nType=oneshot\nExecStart=/bin/true' > \
+             '/etc/systemd/system/atomos-broken-pids.service'"
         ),
         "{breaks}"
     );
     assert_eq!(
         mends,
-        "rm -f /etc/systemd/system/atomos-broken-pids.service && systemctl daemon-reload"
+        "rm -f '/etc/systemd/system/atomos-broken-pids.service' && systemctl daemon-reload"
     );
     // Root in its own, root that says why it needs the machine's, a user of
     // the moment, an account of its own: it holds.

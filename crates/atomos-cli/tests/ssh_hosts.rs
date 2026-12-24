@@ -426,7 +426,7 @@ fn trust_writes_in_the_home_s_ssh_directory_and_says_what_it_cannot_write() {
     // No file named: the home's, its `.ssh` made.
     let home = at.join("home");
     std::fs::create_dir(&home).expect("a home");
-    let produced = common::atomos(env!("CARGO_BIN_EXE_atomos"))
+    let produced = common::atomos()
         .args(["ssh", "trust"])
         .current_dir(&*at)
         .env("HOME", &home)
