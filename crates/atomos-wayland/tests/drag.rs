@@ -479,8 +479,8 @@ fn a_drag_without_a_source_reaches_its_own_client_alone() {
 
 /// Verifies: R22.37. Technique: partition. Oracle: specification.
 ///
-/// Decision 0231's lock screen is offered no drag: a surface of the lock's
-/// role under the pointer hears nothing of it.
+/// Decision 0303's lock screen (item 4) is offered no drag: a surface of
+/// the lock's role under the pointer hears nothing of it.
 #[test]
 fn the_lock_screen_is_offered_no_drag() {
     let mut world = World::served_as(Access::Shell(ShellRole::Lock));
@@ -511,8 +511,8 @@ fn the_lock_screen_is_offered_no_drag() {
 /// The accesses in a drag: a sandboxed client's drag reaches its target
 /// and drops as a public client's does, and a sandboxed client under the
 /// pointer is offered another's drag as any; the lock screen, the
-/// control, is offered none (decision 0231). Nothing depends on what
-/// program a client is.
+/// control, is offered none (decision 0303, item 4). Nothing depends on
+/// what program a client is.
 #[test]
 fn a_sandboxed_client_drags_and_is_dragged_to_as_any_and_the_lock_screen_is_offered_none() {
     for (access, takes_part) in partitions() {

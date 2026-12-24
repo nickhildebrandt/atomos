@@ -6,22 +6,26 @@
 //! one client to the other through the receiver's pipe; a drag granted for
 //! a button still held, following the pointer to another client's window,
 //! dropped there, its icon drawn at the pointer, and cancelled where it
-//! may not go on.
+//! may not go on; and both selections emptied when the session locks,
+//! none set while it is locked, and a drag under way cancelled (decision
+//! 0303).
 
 mod common;
 
-use std::os::fd::AsFd as _;
+use std::os::fd::{AsFd as _, BorrowedFd};
 
 use atomos_wayland_protocols::primary_selection::client::{
     zwp_primary_selection_device_manager_v1::ZwpPrimarySelectionDeviceManagerV1,
     zwp_primary_selection_device_v1::ZwpPrimarySelectionDeviceV1,
 };
+use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::protocol::wl_data_device::WlDataDevice;
 use wayland_client::protocol::wl_data_device_manager::{DndAction, WlDataDeviceManager};
 use wayland_client::protocol::wl_seat::WlSeat;
 use wayland_client::protocol::wl_surface::WlSurface;
 
 use common::desktop::active;
+use common::lock::{lock_client, lock_screen, unlock};
 use common::transfer::{pipe, read_all, write_and_close};
 use common::world::{Guest, World, drawn, heard_by, id};
 
@@ -61,6 +65,14 @@ struct Devices {
 /// nothing heard yet.
 fn devices(world: &mut World) -> Devices {
     let (seat, _keyboard, _pointer) = world.seat();
+    let devices = devices_on(world, seat);
+    world.told.take_heard();
+    devices
+}
+
+/// The devices of both selections of `world`'s client made on `seat`, a
+/// seat it bound, and what it was told of them left to be heard.
+fn devices_on(world: &mut World, seat: WlSeat) -> Devices {
     let handle = world.handle();
     let manager: WlDataDeviceManager = world.bind("wl_data_device_manager", 3);
     let device = manager.get_data_device(&seat, &handle, ());
@@ -68,7 +80,6 @@ fn devices(world: &mut World) -> Devices {
         world.bind("zwp_primary_selection_device_manager_v1", 1);
     let primary = primary_manager.get_device(&seat, &handle, ());
     world.pump();
-    world.told.take_heard();
     Devices {
         _seat: seat,
         manager,
@@ -128,6 +139,18 @@ fn said(world: &mut World, lines: &[&str]) -> bool {
 /// The last of `heard`.
 fn last(heard: Vec<String>) -> Option<String> {
     heard.into_iter().last()
+}
+
+/// What `guest` reads through an offer kept from before, asked by
+/// `receive`: the source's client is asked nothing, and the pipe reads its
+/// end at once, the compositor's copy of the descriptor closed.
+fn inert(world: &mut World, guest: &mut Guest, receive: impl FnOnce(BorrowedFd<'_>)) -> Vec<u8> {
+    let (reader, writer) = pipe();
+    receive(writer.as_fd());
+    drop(writer);
+    world.as_guest(guest, World::pump);
+    assert_eq!(host_heard(world), Vec::<String>::new(), "the source asked");
+    read_all(reader)
 }
 
 /// What a receiver reads: it asks `receive(mime_type)` of the offer, the
@@ -222,10 +245,10 @@ fn a_copy_for_its_client_s_own_key_is_offered_to_the_window_focused_next_and_its
 ///
 /// A selection only for the client's own recent input, as Mutter grants
 /// it: the focused host's request for a press older than its last is
-/// refused; so are, once the focus went to the guest and came back by the
-/// switcher -- the compositor's keys, no press of the host's -- its press
-/// from before and the guest's own; and its next key is granted, the
-/// control.
+/// refused, its source told `cancelled`; so are, once the focus went to
+/// the guest and came back by the switcher -- the compositor's keys, no
+/// press of the host's -- its press from before and the guest's own; and
+/// its next key is granted, the control.
 #[test]
 fn a_copy_for_an_older_press_one_from_before_the_focus_moved_or_another_client_s_is_refused() {
     let mut world = World::new(60_000);
@@ -246,7 +269,7 @@ fn a_copy_for_an_older_press_one_from_before_the_focus_moved_or_another_client_s
     host.device.set_selection(Some(&source), older);
     assert_eq!(
         host_heard(&mut world),
-        Vec::<String>::new(),
+        ["cancelled"],
         "a press older than the last"
     );
     // The guest maps, has the focus and presses a key of its own.
@@ -279,7 +302,12 @@ fn a_copy_for_an_older_press_one_from_before_the_focus_moved_or_another_client_s
     host.primary.set_selection(Some(&primary), theirs);
     assert_eq!(
         host_heard(&mut world),
-        Vec::<String>::new(),
+        [
+            "cancelled",
+            "cancelled",
+            "primary cancelled",
+            "primary cancelled"
+        ],
         "a press from before the focus moved, and another client's"
     );
     // Its own key since: granted.
@@ -734,4 +762,285 @@ fn a_drag_holds_every_button_ends_with_its_source_and_is_never_granted_for_a_key
         ))),
         "{refused:?}"
     );
+}
+
+/// Verifies: R22.36, R22.37. Technique: state-transition. Oracle: specification (decision 0303, items 1 and 5).
+///
+/// The lock empties both selections in the step that engages it: each
+/// source told `cancelled`, the client with the keyboard told there is
+/// none of either before its keyboard is told it left; after the unlock
+/// there is still none -- nothing restored -- and an offer the client took
+/// before the lock reads nothing, though its client has the focus again:
+/// its source is no longer the selection, and is asked nothing.
+#[test]
+fn a_lock_empties_both_selections_and_an_offer_taken_before_it_reads_nothing_after_the_unlock() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let mut guest = world.guest();
+    let _guest_devices = world.as_guest(&mut guest, devices);
+    let _window = world.shown(100, 80, RED);
+    world.tap(KEY_C);
+    let serial = world.told.pressed.expect("the key's serial");
+    let handle = world.handle();
+    let source = host.manager.create_data_source(&handle, ());
+    source.offer(TEXT.to_owned());
+    host.device.set_selection(Some(&source), serial);
+    let primary = host.primary_manager.create_source(&handle, ());
+    primary.offer(common::wire(TEXT));
+    host.primary.set_selection(Some(&primary), serial);
+    let _ = host_heard(&mut world);
+    // The guest's window takes the focus, and is offered both.
+    let guest_window = world.as_guest(&mut guest, |world| world.shown(60, 60, BLUE));
+    let (offer, primary_offer) = world.as_guest(&mut guest, |world| {
+        (
+            world.told.selections.last().cloned().flatten(),
+            world.told.primary_selections.last().cloned().flatten(),
+        )
+    });
+    let offer = offer.expect("the clipboard offered");
+    let primary_offer = primary_offer.expect("the primary selection offered");
+    let _ = guest_heard(&mut world, &mut guest);
+    let _ = host_heard(&mut world);
+    // The session locks.
+    let mut locker = lock_client(&mut world);
+    assert_eq!(host_heard(&mut world), ["cancelled", "primary cancelled"]);
+    let heard = heard_by(&mut world, &mut guest);
+    let left = heard
+        .iter()
+        .position(|line| *line == format!("keyboard leave {}", id(&guest_window.surface)))
+        .expect("the keyboard left");
+    let emptied = heard
+        .iter()
+        .position(|line| line == "selection none")
+        .expect("the clipboard told none");
+    assert!(emptied < left, "{heard:?}");
+    // Each told none in the lock's step, and the primary selection once
+    // more as the focus leaves, as its protocol has it.
+    assert_eq!(
+        transfers(heard),
+        [
+            "selection none",
+            "primary selection none",
+            "primary selection none"
+        ]
+    );
+    let _surface = lock_screen(&mut world, &mut locker);
+    unlock(&mut world, &mut locker);
+    // Back, the guest's window has the keyboard, and there is no selection.
+    assert_eq!(
+        guest_heard(&mut world, &mut guest),
+        ["selection none", "primary selection none"]
+    );
+    // The offers from before the lock are inert.
+    assert_eq!(
+        inert(&mut world, &mut guest, |fd| offer
+            .receive(TEXT.to_owned(), fd)),
+        b""
+    );
+    assert_eq!(
+        inert(&mut world, &mut guest, |fd| primary_offer
+            .receive(common::wire(TEXT), fd)),
+        b""
+    );
+}
+
+/// Verifies: R22.36, R22.37. Technique: state-transition, partition. Oracle: specification (decision 0303, items 3 and 4).
+///
+/// While locked no request sets a selection, each source refused told
+/// `cancelled`: an app's, by its press from before the lock, and the lock
+/// screen's own for its own key; the lock screen's devices, made while it
+/// has the keyboard, are offered nothing; a drag the lock screen asks for
+/// its own press on its own surface is refused; and after the unlock the
+/// app with the keyboard is offered no selection.
+#[test]
+fn while_locked_no_request_sets_a_selection_the_lock_is_offered_none_and_starts_no_drag() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let _window = world.shown(100, 80, RED);
+    world.tap(KEY_C);
+    let before = world.told.pressed.expect("the key's serial");
+    let mut locker = lock_client(&mut world);
+    let surface = lock_screen(&mut world, &mut locker);
+    let _ = host_heard(&mut world);
+    let handle = world.handle();
+    let source = host.manager.create_data_source(&handle, ());
+    source.offer(TEXT.to_owned());
+    host.device.set_selection(Some(&source), before);
+    let primary = host.primary_manager.create_source(&handle, ());
+    primary.offer(common::wire(TEXT));
+    host.primary.set_selection(Some(&primary), before);
+    assert_eq!(
+        host_heard(&mut world),
+        ["cancelled", "primary cancelled"],
+        "a press from before the lock"
+    );
+    // The lock screen, which has the keyboard, makes its devices: offered
+    // nothing.
+    let heard = heard_by(&mut world, &mut locker.guest);
+    assert!(
+        heard.contains(&format!("keyboard enter {} []", id(&surface))),
+        "{heard:?}"
+    );
+    let seat = locker.seat.0.clone();
+    let lock_devices = world.as_guest(&mut locker.guest, |world| devices_on(world, seat));
+    assert_eq!(
+        guest_heard(&mut world, &mut locker.guest),
+        Vec::<String>::new(),
+        "the lock screen's devices"
+    );
+    // Its own copy, for its own key: refused.
+    let own = world.as_guest(&mut locker.guest, |world| {
+        world.tap(KEY_C);
+        world.told.pressed.expect("the lock screen's key's serial")
+    });
+    world.as_guest(&mut locker.guest, |world| {
+        let handle = world.handle();
+        let source = lock_devices.manager.create_data_source(&handle, ());
+        source.offer(TEXT.to_owned());
+        lock_devices.device.set_selection(Some(&source), own);
+        let primary = lock_devices.primary_manager.create_source(&handle, ());
+        primary.offer(common::wire(TEXT));
+        lock_devices.primary.set_selection(Some(&primary), own);
+    });
+    assert_eq!(
+        guest_heard(&mut world, &mut locker.guest),
+        ["cancelled", "primary cancelled"],
+        "the lock screen's own copy"
+    );
+    // Its own drag, for its own press held on its surface: refused.
+    world.point(160.0, 120.0);
+    world.button(BTN_LEFT, true);
+    let pressed = world.as_guest(&mut locker.guest, |world| {
+        world.pump();
+        world
+            .told
+            .pressed
+            .expect("the lock screen's press's serial")
+    });
+    world.as_guest(&mut locker.guest, |world| {
+        let source = lock_devices.manager.create_data_source(&world.handle(), ());
+        source.offer(URIS.to_owned());
+        source.set_actions(DndAction::Copy);
+        lock_devices
+            .device
+            .start_drag(Some(&source), &surface, None, pressed);
+    });
+    assert_eq!(
+        guest_heard(&mut world, &mut locker.guest),
+        ["cancelled"],
+        "the lock screen's drag"
+    );
+    let refused = world.session.take_said();
+    assert!(
+        refused.iter().any(|(_, line)| *line
+            == format!(
+                "a drag was refused: it named the serial {pressed}, the last press of a button \
+                 was {pressed}, 1 button(s) are held, and the pointer's grab is on its window; \
+                 the session is locked"
+            )),
+        "{refused:?}"
+    );
+    world.button(BTN_LEFT, false);
+    // Unlocked: the app has the keyboard, and no selection; its press from
+    // before the lock still grants nothing.
+    let _ = host_heard(&mut world);
+    unlock(&mut world, &mut locker);
+    assert_eq!(
+        host_heard(&mut world),
+        ["selection none", "primary selection none"]
+    );
+    let stale = host.manager.create_data_source(&handle, ());
+    stale.offer(TEXT.to_owned());
+    host.device.set_selection(Some(&stale), before);
+    assert_eq!(
+        host_heard(&mut world),
+        ["cancelled"],
+        "a press from before the lock, after the unlock"
+    );
+}
+
+/// Verifies: R22.36, R22.37. Technique: state-transition. Oracle: specification (decision 0303, items 1 and 4).
+///
+/// A client of the lock's role whose window has the keyboard when it locks
+/// the session -- a window of its placed as any program's -- is told
+/// nothing of either selection, before the lock or at its engagement: it is
+/// never offered one, and so has none to be told is gone; the app's
+/// sources are cancelled all the same.
+#[test]
+fn a_lock_client_with_the_keyboard_when_it_locks_is_told_nothing_of_the_selections() {
+    let mut world = World::new(60_000);
+    let host = devices(&mut world);
+    let _window = world.shown(100, 80, RED);
+    world.tap(KEY_C);
+    let serial = world.told.pressed.expect("the key's serial");
+    let handle = world.handle();
+    let source = host.manager.create_data_source(&handle, ());
+    source.offer(TEXT.to_owned());
+    host.device.set_selection(Some(&source), serial);
+    let primary = host.primary_manager.create_source(&handle, ());
+    primary.offer(common::wire(TEXT));
+    host.primary.set_selection(Some(&primary), serial);
+    let _ = host_heard(&mut world);
+    let mut locker = world.shell(ShellRole::Lock);
+    let (_devices, lock_window) = world.as_guest(&mut locker, |world| {
+        let (seat, _keyboard, _pointer) = world.seat();
+        let devices = devices_on(world, seat);
+        (devices, world.shown(60, 60, BLUE))
+    });
+    assert_eq!(active(&world), Some(id(&lock_window.surface)));
+    assert_eq!(
+        host_heard(&mut world),
+        ["primary selection none"],
+        "the focus left the app"
+    );
+    let _lock = world.as_guest(&mut locker, |world| {
+        let lock = world.lock();
+        world.until_session(|session| session.desktop().is_locked(), "the lock accepted");
+        lock
+    });
+    assert_eq!(host_heard(&mut world), ["cancelled", "primary cancelled"]);
+    assert_eq!(
+        guest_heard(&mut world, &mut locker),
+        Vec::<String>::new(),
+        "the lock client"
+    );
+}
+
+/// Verifies: R22.36, R22.37. Technique: state-transition. Oracle: specification (decision 0303, item 3).
+///
+/// A drag under way when the session locks is cancelled, not dropped: the
+/// client under the pointer told the drag left, its source told
+/// `cancelled`, and the button let go after drops nothing.
+#[test]
+fn a_drag_under_way_when_the_session_locks_is_cancelled_and_dropped_nowhere() {
+    let Dragging {
+        mut world,
+        host,
+        mut guest,
+        target,
+        origin,
+    } = dragging();
+    world.point(140.0, 100.0);
+    world.button(BTN_LEFT, true);
+    let held = world.told.pressed.expect("the press's serial");
+    drag_for(&mut world, &host, &origin, held);
+    world.point(100.0, 80.0);
+    let over = last(guest_heard(&mut world, &mut guest));
+    assert!(
+        over.as_deref()
+            .is_some_and(|line| line.starts_with(&format!("drag enter {} 40 40 ", id(&target)))),
+        "{over:?}"
+    );
+    let _ = host_heard(&mut world);
+    let _locker = lock_client(&mut world);
+    assert_eq!(guest_heard(&mut world, &mut guest), ["drag leave"]);
+    // The focus leaves the host, which is told its primary selection is
+    // none; and its drag is cancelled.
+    assert_eq!(
+        host_heard(&mut world),
+        ["primary selection none", "cancelled"]
+    );
+    world.button(BTN_LEFT, false);
+    assert_eq!(guest_heard(&mut world, &mut guest), Vec::<String>::new());
+    assert_eq!(host_heard(&mut world), Vec::<String>::new());
 }

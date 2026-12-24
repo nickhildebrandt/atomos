@@ -278,6 +278,13 @@ impl Protocol for Clipboard {
         source.cancelled();
     }
 
+    /// From version 3, as wayland.xml has it: an older source is told
+    /// `cancelled` "only ... if the data source was replaced by another",
+    /// and so is told nothing of a refusal, as of a drag's end (`cancel`).
+    fn refused(source: &WlDataSource) {
+        cancel(Some(source));
+    }
+
     fn offers(source: &WlDataSource, mime_type: &str) -> bool {
         source
             .data::<DataSourceData>()
