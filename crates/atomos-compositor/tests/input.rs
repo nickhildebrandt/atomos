@@ -7,6 +7,8 @@
 //! session leaving the front of its seat.
 
 mod common;
+#[path = "input/taken.rs"]
+mod taken;
 
 use std::io::Write as _;
 use std::rc::Rc;
@@ -21,6 +23,7 @@ use atomos_testkit::timeout::Timeout;
 use atomos_wayland::geometry::Point;
 use atomos_wayland::output::Scale;
 use atomos_wayland::seat::{AxisFrame, AxisValue};
+use atomos_wayland::serial::Serial;
 use atomos_wayland_protocols::wayland::server::wl_pointer::AxisSource;
 use atomos_wayland_protocols::xdg_shell::client::{
     xdg_popup, xdg_positioner, xdg_surface, xdg_wm_base,
@@ -35,7 +38,9 @@ use common::keyboard::de;
 use common::logind::{
     FakeLogind, Keeping, Say, libinput_seat, said_by_logind, seat, seat_with, system_bus,
 };
-use common::world::{Window, World, covers, cursor_drawn, drawn, id, location, stepped_headless};
+use common::world::{
+    Window, World, covers, cursor_drawn, drawn, heard_by, id, location, stepped_headless,
+};
 
 /// The kernel's key numbers the tests press.
 const KEY_ESC: u32 = 1;
@@ -48,6 +53,7 @@ const KEY_LEFTSHIFT: u32 = 42;
 const KEY_LEFTALT: u32 = 56;
 const KEY_F2: u32 = 60;
 const KEY_F3: u32 = 61;
+const KEY_F10: u32 = 68;
 const KEY_W: u32 = 17;
 const KEY_Q: u32 = 16;
 const KEY_UP: u32 = 103;
@@ -1190,6 +1196,444 @@ fn a_menu_s_grab_takes_the_keyboard_and_a_press_elsewhere_dismisses_it() {
     );
 }
 
+/// Verifies: R23.2. Technique: state-transition, partition. Oracle: specification. Escape: ESC-4.
+///
+/// The primary menu F10 opens, by xdg-shell's popup grab as Mutter grants it
+/// (`meta_wayland_keyboard_can_popup`).
+///
+/// A menu opened by a key that was let go before the menu asked for its
+/// grab: GTK names the newest serial it was told, the release's, and the
+/// grab is granted for it. The release grants again, as a menu bar's next
+/// menu asks, until the next press; a grab named by a serial no press
+/// grants -- an older one, or any once the session was away -- is refused,
+/// and said with the serials that decided it.
+#[test]
+fn a_menu_s_grab_named_by_its_key_s_release_is_granted_and_one_no_press_grants_is_refused_and_said()
+{
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.key(KEY_F10, true);
+    world.key(KEY_F10, false);
+    let pressed = world.told.pressed.expect("the key's press told");
+    let released = world.told.key_released.expect("the key's release told");
+    assert_ne!(pressed, released);
+    for _ in 0..2 {
+        let menu = popup(
+            &mut world,
+            &seated,
+            &window.xdg_surface,
+            (10, 10, 40, 30),
+            Some(released),
+        );
+        assert_eq!(world.told.popups_done, 0);
+        assert_eq!(
+            world.session.desktop().popups()[0].grab,
+            Some(Serial::from(released))
+        );
+        assert_eq!(world.told.placed, Some((10, 10, 40, 30)));
+        // Closed by its client, as GTK closes a menu on Escape or a menu
+        // bar the menu it leaves.
+        menu.popup.destroy();
+        menu.xdg_surface.destroy();
+        world.pump();
+        assert!(world.session.desktop().popups().is_empty());
+    }
+    world.session.take_said();
+    // A key pressed since: the earlier release names it no more.
+    world.key(KEY_A, true);
+    let a = world.told.pressed.expect("the key's press told");
+    let older = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(released),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert_eq!(
+        said_lines(&mut world),
+        [format!(
+            "a popup's grab was refused: it named the serial {released}; the last press was {a}, \
+             a key's release since none, of its client, which has the keyboard's focus"
+        )]
+    );
+    older.popup.destroy();
+    older.xdg_surface.destroy();
+    world.key(KEY_A, false);
+    let a_released = world.told.key_released.expect("the key's release told");
+    // The session away and back: no press grants any more.
+    world.session.desktop_mut().set_in_front(false, 0);
+    world.session.desktop_mut().set_in_front(true, 0);
+    world.pump();
+    world.session.take_said();
+    let _away = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(a_released),
+    );
+    assert_eq!(world.told.popups_done, 2);
+    assert_eq!(
+        said_lines(&mut world),
+        [format!(
+            "a popup's grab was refused: it named the serial {a_released}, and no press grants one"
+        )]
+    );
+}
+
+/// Verifies: R23.2. Technique: state-transition. Oracle: specification. Escape: ESC-4.
+///
+/// A press outside that dismisses a menu's grab spends every serial before
+/// it: a menu asked for again with the key's release or its press is
+/// refused, and said so; one asked for with a new press is granted.
+#[test]
+fn a_grab_dismissed_by_a_press_outside_is_not_taken_again_with_an_older_serial() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.key(KEY_F10, true);
+    world.key(KEY_F10, false);
+    let pressed = world.told.pressed.expect("the key's press told");
+    let released = world.told.key_released.expect("the key's release told");
+    let menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(released),
+    );
+    assert_eq!(
+        world.session.desktop().popups()[0].grab,
+        Some(Serial::from(released))
+    );
+    // Dismissed by a press on the background.
+    world.point(5.0, 5.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    assert_eq!(world.told.popups_done, 1);
+    menu.popup.destroy();
+    menu.xdg_surface.destroy();
+    world.pump();
+    world.session.take_said();
+    // Neither the key's release nor its press grants a grab again.
+    for (refused, serial) in [released, pressed].into_iter().enumerate() {
+        let again = popup(
+            &mut world,
+            &seated,
+            &window.xdg_surface,
+            (10, 10, 40, 30),
+            Some(serial),
+        );
+        assert_eq!(world.told.popups_done, refused + 2);
+        assert_eq!(
+            said_lines(&mut world),
+            [format!(
+                "a popup's grab was refused: it named the serial {serial}, and no press grants one"
+            )]
+        );
+        again.popup.destroy();
+        again.xdg_surface.destroy();
+        world.pump();
+    }
+    // A press of its own grants it.
+    world.key(KEY_F10, true);
+    let anew = world.told.pressed.expect("the key's press told");
+    let _granted = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(anew),
+    );
+    assert_eq!(world.told.popups_done, 3);
+    assert_eq!(
+        world.session.desktop().popups()[0].grab,
+        Some(Serial::from(anew))
+    );
+}
+
+/// Verifies: R23.2. Technique: state-transition. Oracle: specification. Escape: ESC-4.
+///
+/// A submenu asked for with the release of the key that opened its menu,
+/// let go after the menu was granted -- GTK's newest serial when the
+/// pointer then opens a submenu --, is granted.
+#[test]
+fn a_submenu_named_by_the_key_s_release_after_its_menu_is_granted() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.key(KEY_F10, true);
+    let pressed = world.told.pressed.expect("the key's press told");
+    let menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(pressed),
+    );
+    world.key(KEY_F10, false);
+    let released = world.told.key_released.expect("the key's release told");
+    let _submenu = popup(
+        &mut world,
+        &seated,
+        &menu.xdg_surface,
+        (5, 5, 30, 20),
+        Some(released),
+    );
+    assert_eq!(world.told.popups_done, 0);
+    assert_eq!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .map(|popup| popup.grab)
+            .collect::<Vec<_>>(),
+        [Some(Serial::from(pressed)), Some(Serial::from(released))]
+    );
+}
+
+/// Verifies: R23.2. Technique: partition. Oracle: specification. Escape: ESC-4.
+///
+/// A menu's grab named by another client's key or by a click whose client
+/// no longer has the pointer is refused, and said so.
+#[test]
+fn a_menu_s_grab_named_by_another_client_s_input_or_a_click_left_is_refused_and_said() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    let mut guest = world.guest();
+    let theirs = world.as_guest(&mut guest, |world| {
+        let (seat, _keyboard, _pointer) = world.seat();
+        let window = world.shown(60, 60, GREEN);
+        world.key(KEY_A, true);
+        world.key(KEY_A, false);
+        let released = world.told.key_released.expect("the guest's release told");
+        (seat, window, released)
+    });
+    let _not_ours = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(theirs.2),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    let said = said_lines(&mut world);
+    assert!(
+        said.iter()
+            .any(|line| line.ends_with("of another client, which has the keyboard's focus")),
+        "{said:?}"
+    );
+    // A click on the guest's window, and the pointer gone from it before
+    // its menu asks: refused.
+    world.point(160.0, 120.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    world.point(5.0, 5.0);
+    world.as_guest(&mut guest, |world| {
+        world.pump();
+        let clicked = world.told.pressed.expect("the guest's press told");
+        let done = world.told.popups_done;
+        let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+        let handle = world.handle();
+        let positioner = wm_base.create_positioner(&handle, ());
+        positioner.set_size(20, 20);
+        positioner.set_anchor_rect(0, 0, 1, 1);
+        let surface = world.bare();
+        let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+        let menu = xdg_surface.get_popup(Some(&theirs.1.xdg_surface), &positioner, &handle, ());
+        menu.grab(&theirs.0, clicked);
+        surface.commit();
+        world.until(|told| told.popups_done > done, "the guest's menu dismissed");
+    });
+    let said = said_lines(&mut world);
+    assert!(
+        said.iter()
+            .any(|line| line.ends_with("of its client, which no longer has the pointer's focus")),
+        "{said:?}"
+    );
+}
+
+/// Verifies: R23.2. Technique: decision-table. Oracle: specification. Escape: ESC-4.
+///
+/// A key's release is judged by the keyboard's focus, its press by the
+/// device pressed: a key let go after a click, the pointer gone from the
+/// window since, the click names the menu no more and the release does.
+#[test]
+fn a_key_s_release_after_a_click_is_judged_by_the_keyboard_s_focus() {
+    let (mut world, seated) = seated();
+    let window = world.shown(200, 160, RED);
+    world.key(KEY_A, true);
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let clicked = world.told.pressed.expect("the click told");
+    world.key(KEY_A, false);
+    let released = world.told.key_released.expect("the key's release told");
+    world.point(5.0, 5.0);
+    world.session.take_said();
+    let _clicked = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(clicked),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert_eq!(
+        said_lines(&mut world),
+        [format!(
+            "a popup's grab was refused: it named the serial {clicked}; the last press was \
+             {clicked}, a key's release since {released}, of its client, which no longer has \
+             the pointer's focus"
+        )]
+    );
+    let _released = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(released),
+    );
+    assert_eq!(world.told.popups_done, 1);
+    assert_eq!(
+        world.session.desktop().popups()[1].grab,
+        Some(Serial::from(released))
+    );
+}
+
+/// The lines the session said of popups' grabs since it was last asked;
+/// every line said taken.
+fn said_lines(world: &mut World) -> Vec<String> {
+    world
+        .session
+        .take_said()
+        .into_iter()
+        .map(|(_, line)| line)
+        .filter(|line| line.starts_with("a popup's grab"))
+        .collect()
+}
+
+/// Verifies: R23.2. Technique: state-transition. Oracle: specification.
+///
+/// A menu granted its grab before it is first shown goes with its window:
+/// the window unmapped before the menu commits -- the focus passing to
+/// another window of the same client, which ends no grab --, the menu is
+/// dismissed, and the next click on another client's window reaches that
+/// client rather than being taken to end a grab no window holds any more.
+#[test]
+fn a_menu_granted_its_grab_before_it_shows_goes_with_its_window() {
+    let (mut world, seated) = seated();
+    let mut guest = world.guest();
+    let other = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        world.shown(200, 160, GREEN)
+    });
+    // The host's other window, under its small one, at (140, 100).
+    let beside = world.shown(40, 40, BLUE);
+    let window = world.shown(60, 60, RED);
+    // The small window, on the other's, at (130, 90).
+    world.point(140.0, 100.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(40, 30);
+    positioner.set_anchor_rect(10, 10, 1, 1);
+    let surface = world.bare();
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let menu = xdg_surface.get_popup(Some(&window.xdg_surface), &positioner, &handle, ());
+    menu.grab(&seated.seat, serial);
+    world.pump();
+    assert!(world.session.desktop().popups()[0].grab.is_some());
+    // Its window unmapped before the menu ever commits.
+    window.surface.attach(None, 0, 0);
+    window.surface.commit();
+    world.pump();
+    assert_eq!(world.told.popups_done, 1);
+    assert!(world.session.desktop().popups()[0].grab.is_none());
+    assert_eq!(active(&world), Some(id(&beside.surface)));
+    // A click on the other client's window reaches it.
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let heard = heard_by(&mut world, &mut guest);
+    assert!(
+        heard.contains(&"button 272 pressed".to_owned()),
+        "{heard:?}"
+    );
+    assert_eq!(active(&world), Some(id(&other.surface)));
+}
+
+/// Verifies: R23.2. Technique: state-transition. Oracle: specification.
+///
+/// A submenu granted its grab before it is first shown goes with its menu:
+/// the menu unmapped by its client, the submenu nested in it is dismissed,
+/// and the next click on another client's window reaches that client.
+#[test]
+fn a_submenu_granted_its_grab_before_it_shows_goes_with_its_menu() {
+    let (mut world, seated) = seated();
+    let mut guest = world.guest();
+    let other = world.as_guest(&mut guest, |world| {
+        let _seat = world.seat();
+        world.shown(200, 160, GREEN)
+    });
+    let window = world.shown(60, 60, RED);
+    world.point(140.0, 100.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let serial = world.told.pressed.expect("the press told");
+    let menu = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    let wm_base: xdg_wm_base::XdgWmBase = world.bind("xdg_wm_base", 6);
+    let handle = world.handle();
+    let positioner = wm_base.create_positioner(&handle, ());
+    positioner.set_size(30, 20);
+    positioner.set_anchor_rect(5, 5, 1, 1);
+    let surface = world.bare();
+    let xdg_surface = wm_base.get_xdg_surface(&surface, &handle, ());
+    let submenu = xdg_surface.get_popup(Some(&menu.xdg_surface), &positioner, &handle, ());
+    submenu.grab(&seated.seat, serial);
+    world.pump();
+    assert_eq!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .map(|popup| popup.grab)
+            .collect::<Vec<_>>(),
+        [Some(Serial::from(serial)); 2]
+    );
+    // The menu unmapped by its client before the submenu ever commits.
+    menu.surface.attach(None, 0, 0);
+    menu.surface.commit();
+    world.until(|told| told.popups_done == 1, "the submenu dismissed");
+    assert!(
+        world
+            .session
+            .desktop()
+            .popups()
+            .iter()
+            .all(|popup| popup.grab.is_none())
+    );
+    world.point(70.0, 50.0);
+    world.button(BTN_LEFT, true);
+    world.button(BTN_LEFT, false);
+    let heard = heard_by(&mut world, &mut guest);
+    assert!(
+        heard.contains(&"button 272 pressed".to_owned()),
+        "{heard:?}"
+    );
+    assert_eq!(active(&world), Some(id(&other.surface)));
+}
+
 #[test]
 fn a_grab_for_another_press_than_the_last_is_refused() {
     let (mut world, seated) = seated();
@@ -2046,8 +2490,14 @@ fn a_grab_for_a_press_whose_client_lost_the_pointer_is_refused() {
     assert!(world.session.desktop().popups()[0].grab.is_none());
 }
 
+/// Verifies: R23.2. Technique: state-transition. Oracle: specification. Escape: ESC-4.
+///
+/// A press grants its menu, the submenus nested in it, and another menu
+/// for it once those are gone -- as a GTK menu bar asks for the next menu
+/// with the same serial --, until the next press, after which it grants
+/// nothing.
 #[test]
-fn a_press_grants_one_grab_and_its_nested_menus_alone() {
+fn a_press_grants_its_menus_and_their_submenus_until_the_next_press() {
     let (mut world, seated) = seated();
     let window = world.shown(200, 160, RED);
     let serial = pressed_on(&mut world);
@@ -2069,15 +2519,34 @@ fn a_press_grants_one_grab_and_its_nested_menus_alone() {
     assert_eq!(world.told.popups_done, 0);
     let popups = world.session.desktop().popups();
     assert!(popups[0].grab.is_some() && popups[1].grab.is_some());
-    // Gone, the menus leave the press spent: another menu of the window
-    // for it is refused.
+    // Gone, the menus leave the press granting: the next menu for it is
+    // granted too.
     for shown in [submenu, menu] {
         shown.popup.destroy();
         shown.xdg_surface.destroy();
         shown.surface.destroy();
     }
     world.pump();
-    let _again = popup(
+    let next = popup(
+        &mut world,
+        &seated,
+        &window.xdg_surface,
+        (10, 10, 40, 30),
+        Some(serial),
+    );
+    assert_eq!(world.told.popups_done, 0);
+    assert_eq!(
+        world.session.desktop().popups()[0].grab,
+        Some(Serial::from(serial))
+    );
+    next.popup.destroy();
+    next.xdg_surface.destroy();
+    next.surface.destroy();
+    world.pump();
+    // A press since: the earlier one grants nothing.
+    let later = pressed_on(&mut world);
+    assert_ne!(later, serial);
+    let _older = popup(
         &mut world,
         &seated,
         &window.xdg_surface,

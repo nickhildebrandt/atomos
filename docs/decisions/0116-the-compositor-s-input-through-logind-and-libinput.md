@@ -166,7 +166,31 @@ Three questions had to be answered by atomos's rules, not by habit:
    another client, or the keyboard taken by the switcher, the press grants
    nothing more; a popup of the topmost grabbing popup nests in it with
    the same serial. The grab is ended by a press elsewhere or another
-   client's window focused.
+   client's window focused. **Amended 2026-12-24** (block pointergrab,
+   roadmap M22.5; ESC-4 in the escape ledger): the release of a key its
+   client was told of since that press names the press too, for a menu's
+   grab and for an activation token, judged by the keyboard's focus; and
+   the press grants until the next press, no longer once -- a press
+   outside that dismisses a grab counts, and spends every serial before
+   it, so that a grab the person dismissed is not taken again with an
+   older serial (the coordinator, 2026-12-24). GTK asks with
+   the newest serial it was told -- a key's release where the key was let
+   go before GTK shows the menu it opened, or after its menu was granted
+   for a submenu -- and asks again with the same serial where a menu bar
+   moves from one menu to the next. Refused, the menu was dismissed before
+   its first configure, GTK kept its popover open but never shown, and the
+   window took no press and could not be moved until the app was started
+   again. Mutter takes those serials for a popup at its first commit
+   (`meta_wayland_seat_can_popup`, through
+   `meta_wayland_keyboard_can_popup`'s last key-up serial) and for a token
+   (`meta_wayland_keyboard_can_grab_surface`); the rule named above,
+   `meta_wayland_seat_get_grab_info`, is Mutter's for a move, a resize and
+   a drag, not for a popup. Mutter asks no focus for a popup; atomos keeps
+   the focus, the stricter, and the focus gone to another client, the
+   switcher, the session away or locked still end the press. A refused
+   grab is said in the journal with the serials that decided it, and a
+   menu or submenu granted its grab before it is first shown goes with its
+   window or its menu as a shown one does.
 
 ## Consequences
 

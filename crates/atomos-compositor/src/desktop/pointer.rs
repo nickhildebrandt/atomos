@@ -795,6 +795,7 @@ impl Desktop {
         {
             self.pressed = Some(Press {
                 serial,
+                released: None,
                 client: client.id(),
                 button: true,
             });
@@ -879,7 +880,11 @@ impl Desktop {
                 .and_then(|(surface, ..)| surface.client())
                 .is_none_or(|its| its.id() != client)
         {
-            // Outside the client holding the grab: its popups go.
+            // Outside the client holding the grab: its popups go, and the
+            // press is the person's answer to them -- it spends every serial
+            // before it, so that no grab is taken again by an older key's or
+            // button's serial, and the next grab needs a press of its own.
+            self.pressed = None;
             self.dismiss_popups();
             return true;
         }
