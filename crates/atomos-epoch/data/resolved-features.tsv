@@ -8,7 +8,7 @@
 # its tests' dependencies, the release -- every program of release-set.tsv
 # beside this file, built in one cargo invocation -- and each program whose
 # build works out a cache epoch.
-inputs	5dee6e881c3b7a9f
+inputs	fcdde1093ae65bd6
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -201,6 +201,7 @@ workspace	atomos-objects 0.1.0	-
 workspace	atomos-oci 0.1.0	-
 workspace	atomos-openraster 0.1.0	-
 workspace	atomos-openssl 0.1.0	-
+workspace	atomos-operations 0.1.0	-
 workspace	atomos-oscal 0.1.0	-
 workspace	atomos-output 0.1.0	-
 workspace	atomos-packet 0.1.0	-
@@ -858,6 +859,7 @@ workspace-tests	atomos-objects 0.1.0	-
 workspace-tests	atomos-oci 0.1.0	-
 workspace-tests	atomos-openraster 0.1.0	-
 workspace-tests	atomos-openssl 0.1.0	-
+workspace-tests	atomos-operations 0.1.0	-
 workspace-tests	atomos-oscal 0.1.0	-
 workspace-tests	atomos-output 0.1.0	-
 workspace-tests	atomos-packet 0.1.0	-
@@ -1342,6 +1344,7 @@ release	arrayvec 0.7.9	-
 release	atomic_refcell 0.1.14	default
 release	atomos-accounts 0.1.0	-
 release	atomos-activation 0.1.0	-
+release	atomos-append 0.1.0	-
 release	atomos-archive 0.1.0	-
 release	atomos-archive-decoder 0.1.0	brotli,bzip2,deflate,lzw,xz,zstd
 release	atomos-archive-encoder 0.1.0	brotli,bzip2,deflate,xz,zstd
@@ -1470,6 +1473,7 @@ release	atomos-ntp 0.1.0	-
 release	atomos-objects 0.1.0	-
 release	atomos-oci 0.1.0	-
 release	atomos-openssl 0.1.0	-
+release	atomos-operations 0.1.0	-
 release	atomos-oscal 0.1.0	-
 release	atomos-output 0.1.0	-
 release	atomos-packet 0.1.0	-

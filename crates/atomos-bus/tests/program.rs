@@ -309,6 +309,7 @@ fn played(role: &OsStr) -> ExitCode {
             layers::confine(&Confinement {
                 limits,
                 system_calls: &AllowList::traced_run(),
+                beneath: &[],
             });
             ExitCode::from(program::serve(
                 controller,
@@ -386,7 +387,7 @@ fn played(role: &OsStr) -> ExitCode {
         Some(landlock @ ("landlocked" | "unlandlocked")) => {
             let laid = layers::forbid_privileges().and_then(|()| {
                 if landlock == "landlocked" {
-                    layers::restrict_access()
+                    layers::restrict_access(&[])
                 } else {
                     Ok(())
                 }
