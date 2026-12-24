@@ -469,14 +469,14 @@ fn cited(text: &str) -> BTreeSet<String> {
 
 /// The owner's grant the change's list `now` cites for moving a day
 /// later, where one holds: a question settled in the questions of the
-/// change's base, `grants`, that names the list by its path, and that the
-/// list before, `was`, does not cite -- a grant given for what it comes
-/// with, never one the change writes and settles itself.
-fn granted(grants: &Tree, was: Option<&str>, now: &str) -> Option<String> {
+/// change's base, `grants`, that names the list by its path, and that no
+/// list before cites, `spent` -- a grant given for what it comes with,
+/// never one the change writes and settles itself, nor one spent before
+/// and its citation taken out and written again.
+fn granted(grants: &Tree, spent: &BTreeSet<String>, now: &str) -> Option<String> {
     let settled = read(grants, QUESTIONS).map(|text| questions(&text))?;
-    let before = was.map_or_else(BTreeSet::new, cited);
     cited(now).into_iter().find(|grant| {
-        !before.contains(grant)
+        !spent.contains(grant)
             && settled
                 .get(grant)
                 .is_some_and(|question| !question.open && question.text.contains(LIST))
@@ -486,9 +486,10 @@ fn granted(grants: &Tree, was: Option<&str>, now: &str) -> Option<String> {
 /// What the step `tree` adds to the list and to `Outside` against the
 /// tree before it, `base`: every member, place, kind and case that tree
 /// does not have, and every day it moves later than that tree's but by the
-/// owner's grant, read in the change's base, `grants`.
+/// owner's grant, read in the change's base, `grants`, and cited by none of
+/// the change's trees before the step, `earlier`, nor by `base`.
 #[must_use]
-pub fn grown(base: &Tree, tree: &Tree, grants: &Tree) -> Vec<Finding> {
+pub fn grown(base: &Tree, tree: &Tree, grants: &Tree, earlier: &[&Tree]) -> Vec<Finding> {
     let mut findings = Vec::new();
     let finding = |path: &str, line: usize, message: String| Finding {
         path: path.to_owned(),
@@ -503,8 +504,15 @@ pub fn grown(base: &Tree, tree: &Tree, grants: &Tree) -> Vec<Finding> {
             Ok(now) => {
                 let was = read(base, LIST);
                 let text = read(tree, LIST).unwrap_or_default();
+                let spent: BTreeSet<String> = earlier
+                    .iter()
+                    .copied()
+                    .chain([base])
+                    .filter_map(|tree| read(tree, LIST))
+                    .flat_map(|text| cited(&text))
+                    .collect();
                 // A day moved later stands by the owner's grant alone.
-                if granted(grants, was.as_deref(), &text).is_none() {
+                if granted(grants, &spent, &text).is_none() {
                     if let (Some(before), Some(after)) =
                         (was.as_deref().and_then(latest), latest(&text))
                         && after > before
@@ -786,14 +794,26 @@ pub(crate) const RULE: ChangeRule = ChangeRule {
 };
 
 /// Whether the file at `path` of `tree` reads as the rule reads it: the
-/// list by its members, any other as it is.
+/// list by its members, each with its day, and its `LATEST`; `Outside` by
+/// its cases.
 fn reads(tree: &Tree, path: &str) -> bool {
-    path != LIST || read(tree, LIST).is_some_and(|text| members(&text).is_ok())
+    read(tree, path).is_some_and(|text| {
+        if path == LIST {
+            latest(&text).is_some()
+                && members(&text)
+                    .is_ok_and(|members| members.values().all(|member| member.until.is_some()))
+        } else {
+            syn::parse_file(&text)
+                .ok()
+                .and_then(|file| variants(&file, "Outside"))
+                .is_some()
+        }
+    })
 }
 
 /// [`grown`] over the step of `change`.
 fn grown_in(change: &Change<'_>) -> Vec<Finding> {
-    grown(change.before, change.tree, change.grants)
+    grown(change.before, change.tree, change.grants, change.earlier)
 }
 
 /// A list of one member, `A`, carried by the roadmap's row M9.2 until
@@ -957,7 +977,7 @@ pub const LATEST: &str = "2027-01-15";
 
     fn messages(list: &str, outside: &str) -> Vec<String> {
         let (base, tree) = trees(list, outside);
-        grown(&base, &tree, &base)
+        grown(&base, &tree, &base, &[&base])
             .into_iter()
             .map(|finding| format!("{}:{} {}", finding.path, finding.line, finding.message))
             .collect()
@@ -1090,7 +1110,7 @@ pub const LATEST: &str = "2027-01-15";
         let mut tree = Tree::new();
         tree.insert(LIST, BASE);
         assert_eq!(
-            grown(&Tree::new(), &tree, &Tree::new()),
+            grown(&Tree::new(), &tree, &Tree::new(), &[]),
             Vec::<Finding>::new()
         );
     }
@@ -1428,7 +1448,7 @@ pub const LATEST: &str = "2027-01-15";
                 into.insert(QUESTIONS, questions);
             }
         }
-        let mut said = grown(&was, &tree, &was);
+        let mut said = grown(&was, &tree, &was, &[&was]);
         said.extend(held(&tree, day(2027, 1, 16)));
         said.into_iter().map(|finding| finding.message).collect()
     }
@@ -1596,6 +1616,169 @@ pub const LATEST: &str = "2027-01-15";
         assert!(
             said[0].contains("LATEST is 2027-02-15, later than the base's 2027-01-15"),
             "{said:?}"
+        );
+    }
+
+    /// What [`super::RULE`] finds over a history from the base `base`
+    /// through `steps`, each a name and its tree's files, on 2027-01-10.
+    fn judged(base: &[(&str, &str)], steps: &[(&str, &[(&str, &str)])]) -> Vec<String> {
+        let step = |name: &str, files: &[(&str, &str)]| {
+            let mut tree = Tree::new();
+            for (path, text) in files {
+                tree.insert(*path, *text);
+            }
+            crate::Step {
+                name: name.to_owned(),
+                tree,
+            }
+        };
+        let base = step("the base", base);
+        let history = crate::History {
+            start: Some(base.clone()),
+            base,
+            steps: steps
+                .iter()
+                .map(|(name, files)| step(name, files))
+                .collect(),
+            today: day(2027, 1, 10),
+        };
+        crate::check_history(&[super::RULE], &history)
+            .findings
+            .iter()
+            .map(ToString::to_string)
+            .collect()
+    }
+
+    /// Whether `found` says `says` of the step `second` against `first`.
+    fn by_the_second(found: &[String], says: &str) -> bool {
+        found.iter().any(|finding| {
+            finding.contains(says) && finding.contains("-- by second, against first")
+        })
+    }
+
+    /// State transition over two commits, an attack on a spent grant: the
+    /// base cites Q-7 already; one commit takes the citation out, the next
+    /// writes it again and moves the bound later. The grant was spent
+    /// before the change: the second commit is found itself. A grant
+    /// settled on the base and cited by no tree before moves the bound.
+    /// The oracle is §3's rule, that a grant is given for what it comes
+    /// with.
+    /// Verifies: §3 makeshifts
+    #[test]
+    fn a_grant_spent_and_cited_again_moves_no_day() {
+        let (_, one) = super::ONE;
+        let cited = format!("{one}pub const GRANTED: &[&str] = &[\"Q-7\"];\n");
+        let found = judged(
+            &[(LIST, &cited), super::ROWS, super::GRANT],
+            &[
+                ("first", &[super::ONE, super::ROWS, super::GRANT]),
+                ("second", &[super::LATER, super::ROWS, super::GRANT]),
+            ],
+        );
+        assert!(
+            by_the_second(
+                &found,
+                "LATEST is 2027-01-29, later than the base's 2027-01-15"
+            ),
+            "{found:?}"
+        );
+        assert_eq!(
+            judged(
+                &[super::ONE, super::ROWS, super::GRANT],
+                &[
+                    ("first", &[super::ONE, super::ROWS, super::GRANT]),
+                    ("second", &[super::LATER, super::ROWS, super::GRANT]),
+                ],
+            ),
+            Vec::<String>::new()
+        );
+    }
+
+    /// State transition over two commits, an attack through a list without
+    /// its days: one commit takes out `LATEST`, or a member's day; the
+    /// next writes it later than the base's. The list before that lacks a
+    /// day is compared as the base holds it, and the second commit is
+    /// found. The oracle is §3's rule, that only the owner moves a day.
+    /// Verifies: §3 makeshifts
+    #[test]
+    fn a_day_taken_out_and_written_later_is_found_where_it_is_written() {
+        let (_, one) = super::ONE;
+        let no_bound = one.replace("pub const LATEST: &str = \"2027-01-15\";\n", "");
+        let bound_later = one.replace(
+            "LATEST: &str = \"2027-01-15\"",
+            "LATEST: &str = \"2027-01-29\"",
+        );
+        let found = judged(
+            &[super::ONE, super::ROWS],
+            &[
+                ("first", &[(LIST, &no_bound), super::ROWS]),
+                ("second", &[(LIST, &bound_later), super::ROWS]),
+            ],
+        );
+        assert!(
+            by_the_second(
+                &found,
+                "LATEST is 2027-01-29, later than the base's 2027-01-15"
+            ),
+            "{found:?}"
+        );
+        let no_day = one.replace("until: \"2027-01-15\", ", "");
+        let day_later = one.replace("until: \"2027-01-15\"", "until: \"2027-01-29\"");
+        let found = judged(
+            &[super::ONE, super::ROWS],
+            &[
+                ("first", &[(LIST, &no_day), super::ROWS]),
+                ("second", &[(LIST, &day_later), super::ROWS]),
+            ],
+        );
+        assert!(
+            by_the_second(
+                &found,
+                "Makeshift::A ships until 2027-01-29, later than the base's 2027-01-15"
+            ),
+            "{found:?}"
+        );
+    }
+
+    /// State transition over two commits, an attack through `Outside` no
+    /// longer read: one commit leaves the unit builder's commands no Rust,
+    /// the next puts `Outside` back with a case more. The file before that
+    /// does not read is compared as the base holds it, and the case is
+    /// found. The oracle is §3's rule, that the `+` only shrinks.
+    /// Verifies: §3 makeshifts
+    #[test]
+    fn a_case_of_the_plus_after_a_commit_that_breaks_it_is_found() {
+        let found = judged(
+            &[
+                super::ONE,
+                super::ROWS,
+                (OUTSIDE, "pub enum Outside { AsksTheManager }\n"),
+            ],
+            &[
+                (
+                    "first",
+                    &[
+                        super::ONE,
+                        super::ROWS,
+                        (OUTSIDE, "pub enum Outside { AsksTheManager "),
+                    ],
+                ),
+                (
+                    "second",
+                    &[
+                        super::ONE,
+                        super::ROWS,
+                        (OUTSIDE, "pub enum Outside { AsksTheManager, RunsAShell }\n"),
+                    ],
+                ),
+            ],
+        );
+        assert!(
+            by_the_second(
+                &found,
+                "Outside::RunsAShell, a case of the `+` the base does not have"
+            ),
+            "{found:?}"
         );
     }
 }
