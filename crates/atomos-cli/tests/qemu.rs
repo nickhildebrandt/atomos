@@ -161,6 +161,10 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// atomos on Ubuntu 26.04 LTS: its AppArmor profile lends the user namespace
+// to atomos's sandbox and to no code a person brings into it (REQ-SEC-11).
+#[path = "qemu/ubuntu.rs"]
+mod ubuntu;
 
 use std::path::Path;
 

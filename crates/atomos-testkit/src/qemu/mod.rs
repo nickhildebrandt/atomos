@@ -71,14 +71,28 @@ impl Firmware {
     /// enrolled or written.
     #[must_use]
     pub fn enrolled(certificate: &[u8], workspace: &Path) -> Self {
+        Self::enrolled_beside(certificate, &[], workspace)
+    }
+
+    /// [`Self::enrolled`], each of `beside` -- X.509 certificates in DER --
+    /// in db beside `certificate`: a PC whose db trusts a vendor's
+    /// certificate too, as every PC sold trusts Microsoft's UEFI CA, which
+    /// signs the shim another distribution's image starts from (Ubuntu's,
+    /// for atomos on Ubuntu: roadmap M15.117).
+    ///
+    /// # Panics
+    ///
+    /// As [`Self::enrolled`].
+    #[must_use]
+    pub fn enrolled_beside(certificate: &[u8], beside: &[&[u8]], workspace: &Path) -> Self {
         let blank = std::fs::read(VARIABLES).unwrap_or_else(|why| {
             panic!("{VARIABLES}: {why}; the effect stage checks for it and should have skipped")
         });
         let variables = workspace.join("enrolled.vars.fd");
         std::fs::write(
             &variables,
-            atomos_qemu::variables::enrolled(&blank, certificate, &[])
-                .expect("Debian's empty store has room for a certificate"),
+            atomos_qemu::variables::enrolled(&blank, certificate, beside)
+                .expect("Debian's empty store has room for the certificates"),
         )
         .expect("a writable workspace");
         assert!(

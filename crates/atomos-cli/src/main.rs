@@ -23,6 +23,12 @@ fn parsed() -> Cli {
 }
 
 fn main() -> ExitCode {
-    let cli = parsed();
-    atomos_cli::program::run(&cli, &Output::new(cli.verbose))
+    // Under the profile AppArmor lends the sandbox the user namespace under,
+    // nothing but the inside of a sandbox, refused before the words are read
+    // (REQ-SEC-11).
+    let first = std::env::args_os().nth(1);
+    atomos_cli::program::refused_unread(first.as_deref()).unwrap_or_else(|| {
+        let cli = parsed();
+        atomos_cli::program::run(&cli, &Output::new(cli.verbose))
+    })
 }

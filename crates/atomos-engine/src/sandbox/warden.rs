@@ -407,6 +407,9 @@ pub(super) fn ward(warded: &Path) -> Result<(), Error> {
             why: "the build could not give the warden its ids".to_owned(),
         });
     }
+    // Its ids given, attached to by no process of the person's from here on,
+    // as the sandbox is not.
+    super::undumpable()?;
     // Until the build lets go -- or the kernel does, as it ends.
     std::io::copy(&mut told, &mut std::io::sink()).map_err(at)?;
     removed(warded).map_err(at)
