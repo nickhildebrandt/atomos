@@ -265,8 +265,9 @@ key. So the summary names every entry, with how to change it:
   For the SSH host authority that is `--at-once`, never through a
   transition; then every machine is built again, and every remaining
   administrator runs `atomos ssh trust`.
-- **A machine's own vault passphrase** is made anew when the machine is
-  installed anew.
+- **A machine's own vault and its passphrase** are made anew by `atomos
+  vault delete <project> machines/<machine>`, the next build and the
+  machine installed anew from it.
 - **A secret a person put in** is changed where it is used, and then put
   in again with `atomos vault set`.
 

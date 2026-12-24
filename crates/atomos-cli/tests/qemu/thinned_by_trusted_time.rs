@@ -46,7 +46,7 @@ use atomos_testkit::timeout::Timeout;
 use crate::acceptance::building::{
     built_answering, enrolled_firmware, setup_credential, signing_keys, started_from,
 };
-use crate::acceptance::kept::{vault_secret, with_ssh_forwarded_to};
+use crate::acceptance::kept::{machine_vault, vault_secret, with_ssh_forwarded_to};
 use crate::acceptance::pooled::as_root;
 use crate::acceptance::projects::BACKED_UP;
 use crate::acceptance::vaulted::{PASSPHRASE, admitted};
@@ -191,7 +191,7 @@ fn member_built(at: &Path, member: &Member) -> String {
         (true, None),
         &[PASSPHRASE],
     );
-    vault_secret(at, &format!("passphrase_{}", member.name))
+    vault_secret(at, &format!("machines/{}/passphrase", member.name))
 }
 
 /// `member`, built in `at`, started from its disk with what QEMU keeps of
@@ -206,6 +206,7 @@ fn member_started(
     own: &str,
     (clock, hidden): (Option<&Moment>, bool),
 ) -> (Machine, u16, PathBuf, String) {
+    let vault = machine_vault(at, member.name);
     let workspace = at.join(name);
     std::fs::create_dir_all(&workspace).expect("a directory for the machine");
     let (machine, port) = with_ssh_forwarded_to(Some(on_the_lab(member)), |network| {
@@ -225,7 +226,10 @@ fn member_started(
                 // Beside its passphrase, the image's key the stand-in for
                 // atomos Setup installs its vault with at the first start
                 // (D-20261224-0120).
-                credentials: vec![credential("atomos.vault", own), setup_credential(at, own)],
+                credentials: vec![
+                    credential("atomos.vault", own),
+                    setup_credential(at, &vault, own),
+                ],
                 ports: vec![asked(&workspace)],
                 directory: enclosing(&[at, &workspace]),
                 ..described(&workspace)
