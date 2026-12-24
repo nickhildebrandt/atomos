@@ -17,8 +17,24 @@ use std::process::ExitCode;
 use std::sync::Mutex;
 
 use atomos_engine::sandbox::{self, Sandbox};
+use atomos_modulekit::facility::{Declared, Recipe, Source};
 use atomos_modulekit::rootfs::{Content, Entry, Owner, Rootfs};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
+
+/// A recipe's sandbox, the one-id shape of roadmap M24.6: its own
+/// boundaries, beside the breakers both sandboxes run here.
+#[path = "sandbox/recipe.rs"]
+mod recipe;
+
+/// The warden's own refusals: what it cannot take away, and a build that
+/// could not give it its ids.
+#[path = "sandbox/warden.rs"]
+mod warden;
+
+/// A module's step: the build facility's doors over the sandbox, under its
+/// grant.
+#[path = "sandbox/module.rs"]
+mod module;
 
 /// What this binary answers to when it is the inside rather than the test.
 const SENTINEL: &str = "__sandbox";
@@ -103,14 +119,52 @@ const TESTS: &[(&str, Test)] = &[
         whatever_the_umask,
     ),
     (
-        "what a namespace's root could reach of the kernel is withheld, processes are not",
+        "what a namespace's root could reach of the kernel is withheld, processes are not, \
+         in either sandbox",
         no_further_reach,
     ),
     ("the machine it ran on does not", not_the_machine),
-    ("nor does its name", not_the_machine_s_name),
     (
-        "the programs reach no network: the build fetches for them",
+        "nor does its name, in either sandbox",
+        not_the_machine_s_name,
+    ),
+    (
+        "the programs reach no network, in either sandbox: the build fetches for them",
         reaches_no_network,
+    ),
+    (
+        "a recipe builds under no_new_privs, in a namespace that maps the builder alone",
+        recipe::a_recipe_under_no_new_privs,
+    ),
+    (
+        "a recipe's program that gives a file to another id is refused by the kernel",
+        recipe::a_recipe_gives_nothing_away,
+    ),
+    (
+        "a recipe's root is read-only to its programs, and every mount in it nosuid and nodev",
+        recipe::a_recipe_s_root_is_read_only,
+    ),
+    (
+        "only a recipe's output directory comes back, every path root's, and nothing is left",
+        recipe::only_the_output_comes_back,
+    ),
+    (
+        "owners and modes come from the recipe's declarations, and a privilege from nowhere else",
+        recipe::owners_and_modes_are_declared,
+    ),
+    (
+        "what a recipe's program closed to its owner is read back and taken away all the same",
+        recipe::closed_to_its_owner,
+    ),
+    (
+        "a recipe's root with a link where the sandbox mounts, two sources of one name, or a \
+         pipe left in its output, is refused, and nothing of it is left",
+        recipe::a_recipe_refuses_what_it_cannot_lay_or_carry,
+    ),
+    (
+        "a recipe's output is read as it is: a link in it is never followed, and nothing in \
+         it is another name of a file outside it",
+        recipe::the_output_leads_nowhere,
     ),
     ("a program asked a question answers it", answers),
     (
@@ -158,6 +212,11 @@ const TESTS: &[(&str, Test)] = &[
         left_behind,
     ),
     (
+        "what a killed package run left stays under no_new_privs, said as a warning, the \
+         recipe built all the same, and goes with the next sandbox that can map its ids",
+        recipe::left_behind_under_no_new_privs,
+    ),
+    (
         "two builds sharing a package cache are each handed packages of their own, at once",
         each_its_own,
     ),
@@ -181,11 +240,12 @@ const TESTS: &[(&str, Test)] = &[
         stopped_before_its_namespace,
     ),
     (
-        "the programs see their own processes and nothing of the machine's",
+        "the programs see their own processes and nothing of the machine's, in either sandbox",
         processes_of_its_own,
     ),
     (
-        "a few devices, and an empty /sys of its own only to read, with nothing of the machine's in it",
+        "a few devices, and an empty /sys of its own only to read, with nothing of the machine's \
+         in it, in either sandbox",
         devices_of_its_own,
     ),
     (
@@ -213,16 +273,18 @@ const TESTS: &[(&str, Test)] = &[
         the_cache_is_handed_back_where_it_is,
     ),
     (
-        "everything under /sys is read-only, and no terminal is the programs'",
+        "everything under /sys is read-only, and no terminal is the programs', in either sandbox",
         nothing_to_write_to_outside,
     ),
     (
-        "a program past its stage's limit is ended, and named by package and script",
+        "a program past its stage's limit is ended, and named by package and script, or by its \
+         command line in a recipe's sandbox",
         ended_past_its_limit,
     ),
     (
-        "a module's step runs the same sandbox, and hears its refusal as a module's",
-        as_a_module_runs_it,
+        "a module's step runs and builds in the same sandbox, under the grant the log names, and \
+         hears its refusal as a module's",
+        module::as_a_module_runs_it,
     ),
     (
         "a tree of the range's ids an earlier run left is taken away whole, and nothing a link \
@@ -238,9 +300,13 @@ const TESTS: &[(&str, Test)] = &[
         its_warden_killed,
     ),
     (
-        "what even the sandbox's namespace cannot take away, or where it cannot be had, is \
-         refused saying why",
-        not_taken_away,
+        "what even the sandbox's namespace cannot take away is refused saying why; under \
+         no_new_privs the builder's own tree goes, and the range's is refused saying why",
+        warden::not_taken_away,
+    ),
+    (
+        "a warden its build could not give its ids takes nothing away, and says why",
+        warden::not_given_its_ids,
     ),
     (
         "a run's first process whose starter was killed before it could end with it runs \
@@ -375,6 +441,54 @@ fn run(work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
         [("PATH".to_owned(), "/usr/bin:/bin".to_owned())].into();
 
     sandbox.ran(with_a_shell(), &commands, &environment)
+}
+
+/// The two sandboxes: the package path's, and a recipe's.
+#[derive(Debug, Clone, Copy)]
+enum Shape {
+    Packages,
+    Recipe,
+}
+
+/// Each sandbox, for a boundary both hold.
+const SHAPES: [Shape; 2] = [Shape::Packages, Shape::Recipe];
+
+/// What `script` makes in the sandbox of `shape`, as a tree: the package
+/// path's whole tree, or a recipe's output directory -- the script writing
+/// under `$OUT`, which is the root in the one and `/out` in the other, so
+/// that a path in the tree is the same path in either. A recipe's root is
+/// [`with_a_shell`]'s, read-only.
+fn produced_in(shape: Shape, work: &Path, script: &str) -> Result<Rootfs, sandbox::Error> {
+    match shape {
+        Shape::Packages => {
+            let mut environment = path_only();
+            environment.insert("OUT".to_owned(), String::new());
+            sandbox_in(work).ran(with_a_shell(), &shell(script), &environment)
+        }
+        Shape::Recipe => recipe_built(work, script, &BTreeMap::new()),
+    }
+}
+
+/// A recipe built in a sandbox of its own in `work`: its root
+/// [`with_a_shell`], one source, `script` its one command, `declared` its
+/// owners and modes.
+fn recipe_built(
+    work: &Path,
+    script: &str,
+    declared: &BTreeMap<String, Declared>,
+) -> Result<Rootfs, sandbox::Error> {
+    let root = with_a_shell();
+    let mut variables = path_only();
+    variables.insert("OUT".to_owned(), "/out".to_owned());
+    let recipe = Recipe {
+        root: &root,
+        sources: &[Source {
+            name: "source.txt",
+            contents: b"the source\n",
+        }],
+        declared,
+    };
+    sandbox_in(work).build(&recipe, &shell(script), &variables)
 }
 
 // --- the tests ---------------------------------------------------------
@@ -907,20 +1021,29 @@ fn what_only_root_can_set(work: &Path) {
 /// which the programs cannot raise; and none of what is withheld comes back
 /// by running a set-user-ID file. A second process starts all the same.
 fn no_further_reach(work: &Path) {
-    let produced = run(
+    for shape in SHAPES {
+        no_further_reach_in(shape, work);
+    }
+}
+
+/// [`no_further_reach`], in the sandbox of `shape`.
+fn no_further_reach_in(shape: Shape, work: &Path) {
+    let produced = produced_in(
+        shape,
         work,
-        "mkdir -p /mnt/t /said
-         busybox mount -t tmpfs none /mnt/t 2>/said/mount; echo \"status $?\" >>/said/mount
-         busybox unshare -U true 2>/said/user; echo \"status $?\" >>/said/user
-         busybox unshare -n true 2>/said/network; echo \"status $?\" >>/said/network
-         busybox unshare -m true 2>/said/mounts; echo \"status $?\" >>/said/mounts
-         (echo 1 > /proc/sys/user/max_user_namespaces) 2>/said/limit
-         echo \"status $?\" >>/said/limit
-         grep -E '^(CapBnd|NoNewPrivs)' /proc/self/status > /said/status
-         grep -E '^Cap(Inh|Prm|Eff)' /proc/$PPID/status > /said/starter
-         busybox sh -c 'echo started' >/said/started & wait",
+        "mkdir -p $OUT/mnt/t $OUT/said
+         busybox mount -t tmpfs none $OUT/mnt/t 2>$OUT/said/mount
+         echo \"status $?\" >>$OUT/said/mount
+         busybox unshare -U true 2>$OUT/said/user; echo \"status $?\" >>$OUT/said/user
+         busybox unshare -n true 2>$OUT/said/network; echo \"status $?\" >>$OUT/said/network
+         busybox unshare -m true 2>$OUT/said/mounts; echo \"status $?\" >>$OUT/said/mounts
+         (echo 1 > /proc/sys/user/max_user_namespaces) 2>$OUT/said/limit
+         echo \"status $?\" >>$OUT/said/limit
+         grep -E '^(CapBnd|NoNewPrivs)' /proc/self/status > $OUT/said/status
+         grep -E '^Cap(Inh|Prm|Eff)' /proc/$PPID/status > $OUT/said/starter
+         busybox sh -c 'echo started' >$OUT/said/started & wait",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    .unwrap_or_else(|error| panic!("{shape:?}: {}", atomos_error::said(&error)));
 
     // Each refusal by a privilege check is EPERM where the bounding set
     // refuses, or EACCES where a Linux security module stands before it:
@@ -1016,12 +1139,14 @@ fn not_the_machine(work: &Path) {
 /// A program that asks the machine for its name is told the image's, not the
 /// build machine's: a maintainer script writes what it is told into the image.
 fn not_the_machine_s_name(work: &Path) {
-    let produced = run(work, "hostname > /seen").expect("it ran");
-    assert_eq!(
-        produced.read("/seen").expect("written"),
-        b"sandboxed\n",
-        "the name in the image's /etc/hostname"
-    );
+    for shape in SHAPES {
+        let produced = produced_in(shape, work, "hostname > $OUT/seen").expect("it ran");
+        assert_eq!(
+            produced.read("/seen").expect("written"),
+            b"sandboxed\n",
+            "{shape:?}: the name in the image's /etc/hostname"
+        );
+    }
 }
 
 /// A pipe left in the tree is refused when the tree is read back -- not waited
@@ -1392,31 +1517,63 @@ fn processes() -> Vec<(u32, Vec<String>)> {
 /// theirs: no process of the build machine's -- the build among them -- is
 /// there to be read, and no process's root leads anywhere but the tree. With
 /// the machine's `/proc` bound in, `/proc/<the build>/root` was the machine's
-/// whole filesystem.
+/// whole filesystem. And of the sandbox's own parts only the programs'
+/// process is there, the first of the namespace: without a namespace of
+/// their own, the parts above it -- each with its capabilities, which is
+/// all that keeps a program from their roots -- are in sight (technique:
+/// a breaker per guard; oracle: the command lines `/proc` shows, which
+/// anyone may read).
 fn processes_of_its_own(work: &Path) {
     // A file only the build machine has, at a path the tree does not.
     let marker = work.join("only-out-here");
     std::fs::write(&marker, b"the machine's").expect("a marker");
-    let produced = run(
-        work,
-        &format!(
-            "set -e
-             ls /proc | grep -c '^[0-9]' > /processes
-             for p in /proc/[0-9]*; do
-               if test -e \"$p/root{}\"; then echo \"$p\"; fi
-             done > /reached",
-            marker.display()
-        ),
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    // The sentinel as a pattern that does not match the line of the `grep`
+    // that looks for it.
+    let (head, tail) = SENTINEL.split_at(SENTINEL.len() - 1);
+    let sentinel = format!("{head}[{tail}]");
+    for shape in SHAPES {
+        let produced = produced_in(
+            shape,
+            work,
+            &format!(
+                "set -e
+                 ls /proc | grep -c '^[0-9]' > $OUT/processes
+                 for p in /proc/[0-9]*; do
+                   if test -e \"$p/root{}\"; then echo \"$p\"; fi
+                 done > $OUT/reached
+                 for p in /proc/[0-9]*; do
+                   tr '\\0' ' ' < $p/cmdline 2>/dev/null || true; echo
+                 done | grep -c -- ' {sentinel} ' > $OUT/parts || true
+                 tr '\\0' ' ' < /proc/1/cmdline > $OUT/first",
+                marker.display()
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{shape:?}: {}", atomos_error::said(&error)));
 
-    let text = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
-    let processes: u32 = text("/processes").trim().parse().expect("a count");
-    assert!(
-        processes < 8,
-        "{processes} processes: the machine's are in sight"
-    );
-    assert_eq!(text("/reached"), "", "a process's root reached the machine");
+        let text =
+            |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
+        let processes: u32 = text("/processes").trim().parse().expect("a count");
+        assert!(
+            processes < 8,
+            "{shape:?}: {processes} processes: the machine's are in sight"
+        );
+        assert_eq!(
+            text("/reached"),
+            "",
+            "{shape:?}: a process's root reached the machine"
+        );
+        let first = text("/first");
+        assert_eq!(
+            text("/parts").trim(),
+            "1",
+            "{shape:?}: of the sandbox's parts only the programs' process is in sight, not \
+             {first}"
+        );
+        assert!(
+            first.ends_with(" ;; ;; ;; "),
+            "{shape:?}: the first process of the programs' namespace is theirs: {first}"
+        );
+    }
 }
 
 /// `/dev` holds the ordinary devices and nothing that reaches the machine's
@@ -1427,22 +1584,30 @@ fn processes_of_its_own(work: &Path) {
 /// `/sys`, and nothing in it -- neither the machine's devices nor its
 /// network's interfaces.
 fn devices_of_its_own(work: &Path) {
-    let produced = run(
+    for shape in SHAPES {
+        devices_of_its_own_in(shape, work);
+    }
+}
+
+/// [`devices_of_its_own`], in the sandbox of `shape`.
+fn devices_of_its_own_in(shape: Shape, work: &Path) {
+    let produced = produced_in(
+        shape,
         work,
         "set -e
-         ls /dev > /devices
+         ls /dev > $OUT/devices
          test -f /dev/tty1 && ! test -c /dev/tty1
-         grep ' /sys[ /]' /proc/self/mountinfo > /sys-mounts
-         ls -A /sys > /sys-holds
-         grep ' /dev' /proc/self/mountinfo > /dev-mounts
+         grep ' /sys[ /]' /proc/self/mountinfo > $OUT/sys-mounts
+         ls -A /sys > $OUT/sys-holds
+         grep ' /dev' /proc/self/mountinfo > $OUT/dev-mounts
          if dd if=/dev/zero of=/dev/shm/big bs=1048576 count=65 2>/dev/null
-         then echo unbounded > /shm; else echo bounded > /shm; fi
+         then echo unbounded > $OUT/shm; else echo bounded > $OUT/shm; fi
          rm -f /dev/shm/big
          if dd if=/dev/zero of=/dev/big bs=1048576 count=2 2>/dev/null
-         then echo unbounded > /dev-bound; else echo bounded > /dev-bound; fi
+         then echo unbounded > $OUT/dev-bound; else echo bounded > $OUT/dev-bound; fi
          rm -f /dev/big",
     )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    .unwrap_or_else(|error| panic!("{shape:?}: {}", atomos_error::said(&error)));
     // Neither is half the machine's memory (M15.11).
     let said = |path| String::from_utf8_lossy(produced.read(path).expect("written")).into_owned();
     assert_eq!(
@@ -1522,21 +1687,17 @@ fn devices_of_its_own(work: &Path) {
 /// loopback a new network namespace has, and nothing else: the build fetches
 /// what they install from before they run.
 fn reaches_no_network(work: &Path) {
-    let produced = sandbox_in(work)
-        .ran(
-            with_a_shell(),
-            &shell("cat /proc/net/dev > /seen"),
-            &path_only(),
-        )
-        .expect("it ran");
-    let seen = String::from_utf8_lossy(produced.read("/seen").expect("written")).into_owned();
-    // Two lines of headings, then one per interface: `lo: 0 0 …`.
-    let interfaces: Vec<&str> = seen
-        .lines()
-        .skip(2)
-        .filter_map(|line| line.split_once(':').map(|(name, _)| name.trim()))
-        .collect();
-    assert_eq!(interfaces, ["lo"], "{seen}");
+    for shape in SHAPES {
+        let produced = produced_in(shape, work, "cat /proc/net/dev > $OUT/seen").expect("it ran");
+        let seen = String::from_utf8_lossy(produced.read("/seen").expect("written")).into_owned();
+        // Two lines of headings, then one per interface: `lo: 0 0 ...`.
+        let interfaces: Vec<&str> = seen
+            .lines()
+            .skip(2)
+            .filter_map(|line| line.split_once(':').map(|(name, _)| name.trim()))
+            .collect();
+        assert_eq!(interfaces, ["lo"], "{shape:?}: {seen}");
+    }
 }
 
 /// What a program says on its standard output comes back as the answer --
@@ -1719,32 +1880,6 @@ impl Ran for Sandbox {
     ) -> Result<Rootfs, sandbox::Error> {
         self.run(&mut tree, commands, environment).map(|()| tree)
     }
-}
-
-/// What a module's step holds is the sandbox behind the trait, which runs
-/// it as the sandbox itself does -- what the facility's door runs, under its
-/// grant -- and says a failure as a module's refusal.
-fn as_a_module_runs_it(work: &Path) {
-    let sandbox = sandbox_in(work);
-    let given = atomos_engine::run::Supplied {
-        sandbox: &sandbox,
-        supplies: None,
-    };
-    let asked: &dyn atomos_modulekit::facility::Facility = &given;
-    let mut tree = with_a_shell();
-    asked
-        .run(&mut tree, &shell("echo made > /made"), &path_only())
-        .expect("ran");
-    assert_eq!(
-        tree.read("/made").map(<[u8]>::to_vec),
-        Some(b"made\n".to_vec())
-    );
-    let Err(atomos_modulekit::sandbox::Refusal(said)) =
-        asked.run(&mut tree, &shell("exit 3"), &path_only())
-    else {
-        panic!("a program that failed was a success");
-    };
-    assert!(said.contains("exit"), "{said}");
 }
 
 /// A sandbox of its own in `work`, beside any others there.
@@ -2414,21 +2549,30 @@ fn the_cache_is_handed_back_where_it_is(work: &Path) {
 /// there at all -- and the programs have no terminal to reach a person
 /// through.
 fn nothing_to_write_to_outside(work: &Path) {
-    let produced = run(
-        work,
-        "set -e
-         grep ' /sys' /proc/self/mounts | grep -v ' ro[, ]' > /writable || true
-         if (echo x > /dev/tty) 2>/dev/null; then echo reached > /terminal; fi",
-    )
-    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let writable = String::from_utf8_lossy(produced.read("/writable").expect("written"));
-    assert_eq!(writable, "", "writable under /sys");
-    assert!(!produced.exists("/terminal"), "a terminal was reached");
+    for shape in SHAPES {
+        let produced = produced_in(
+            shape,
+            work,
+            "set -e
+             grep ' /sys' /proc/self/mounts | grep -v ' ro[, ]' > $OUT/writable || true
+             if (echo x > /dev/tty) 2>/dev/null; then echo reached > $OUT/terminal; fi",
+        )
+        .unwrap_or_else(|error| panic!("{shape:?}: {}", atomos_error::said(&error)));
+        let writable = String::from_utf8_lossy(produced.read("/writable").expect("written"));
+        assert_eq!(writable, "", "{shape:?}: writable under /sys");
+        assert!(
+            produced.read("/terminal").is_none(),
+            "{shape:?}: a terminal was reached"
+        );
+    }
 }
 
 /// A maintainer script that hangs, run past its stage's limit: the watchdog
 /// ends it, names the package and the script, and the sandbox runs the next
-/// program as if the run had failed any other way (decision 0051).
+/// program as if the run had failed any other way (decision 0051); and a
+/// recipe's program, named by its command line (requirement M24.6;
+/// technique: one hung program per sandbox; oracle: the watchdog's report
+/// and the next run's result).
 fn ended_past_its_limit(work: &Path) {
     use atomos_engine::progress::Silent;
     use atomos_engine::watchdog::{self, Bound, Running};
@@ -2490,6 +2634,50 @@ fn ended_past_its_limit(work: &Path) {
         .run(&mut image, &shell("touch /after"), &environment)
         .unwrap_or_else(|error| panic!("the next run: {}", atomos_error::said(&error)));
     assert!(image.exists("/after"), "the next run runs");
+
+    // And a recipe's (requirement M24.6, the watchdog's one place a run
+    // starts kept for both sandboxes): a program that hangs is ended at
+    // its limit and named by its command line, and the next build in the
+    // same sandbox builds.
+    let root = with_a_shell();
+    let recipe = |script: &str| {
+        let commands = shell(script);
+        let bounds = [Bound {
+            what: "step \"Build demo\" (module demo)".to_owned(),
+            limit: atomos_modulekit::limit::Limit::seconds(3),
+        }];
+        watchdog::within(&bounds, (&Silent, &sandbox), None, |progress| {
+            progress.began(0);
+            let recipe = Recipe {
+                root: &root,
+                sources: &[],
+                declared: &BTreeMap::new(),
+            };
+            sandbox.build(&recipe, &commands, &environment)
+        })
+    };
+    let started = std::time::Instant::now();
+    let (built, overran) = recipe("busybox sleep 600");
+    let took = started.elapsed();
+    assert!(built.is_err(), "a build whose programs were killed fails");
+    assert!(
+        took < std::time::Duration::from_secs(60),
+        "ended in {took:?}"
+    );
+    let overran = overran.expect("past its limit");
+    assert!(
+        matches!(&overran.running, Running::Program { command, .. } if command.contains("sleep 600")),
+        "{overran}"
+    );
+    let (after, overran) = recipe("echo after > /out/after");
+    assert!(overran.is_none(), "within its limit");
+    let after =
+        after.unwrap_or_else(|error| panic!("the next build: {}", atomos_error::said(&error)));
+    assert_eq!(
+        after.read("/after"),
+        Some(&b"after\n"[..]),
+        "the next build builds"
+    );
 }
 
 /// A tree of the range's ids, made through the sandbox's own mapping and
@@ -2770,32 +2958,4 @@ fn its_warden_killed(work: &Path) {
     assert!(!kept.exists(), "the next build cleared it");
     drop(next);
     assert!(directories(&beside).is_empty(), "and took its own with it");
-}
-
-/// What the namespace cannot take away either -- this process's own list of
-/// descriptors, which no one may change -- is refused, naming it and what
-/// the warden said; and where the ids cannot be mapped at all, under
-/// `no_new_privs`, the warden is told so and the refusal says why.
-fn not_taken_away(work: &Path) {
-    let fixed = take_away_asked(Path::new("/proc/self/fd"), false);
-    let said = String::from_utf8_lossy(&fixed.stderr);
-    assert!(!fixed.status.success(), "{said}");
-    assert!(said.contains("/proc/self/fd"), "{said}");
-    assert!(said.contains("the warden could not take it away"), "{said}");
-    assert!(said.contains("it said: "), "{said}");
-
-    let left = work.join("left");
-    std::fs::create_dir_all(left.join("shut/inside")).expect("directories");
-    set_mode(&left.join("shut"), 0o500);
-    let unmapped = take_away_asked(&left, true);
-    let taken = take_away_asked(&left, false);
-    let said = String::from_utf8_lossy(&unmapped.stderr);
-    assert!(!unmapped.status.success(), "{said}");
-    assert!(said.contains("no_new_privs"), "{said}");
-    assert!(
-        taken.status.success(),
-        "{}",
-        String::from_utf8_lossy(&taken.stderr)
-    );
-    assert!(!left.exists(), "taken away where the ids could be mapped");
 }
