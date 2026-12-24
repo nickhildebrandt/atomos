@@ -114,12 +114,13 @@ use atomos_syscall_process::replacement;
 pub const RECORDS: &str = "ATOMOS_CI_RECORDS";
 
 /// What names the file a program's timeline is written into (`atomos`'s,
-/// docs/cli.md "Its timeline").
+/// the manual's "How atomos speaks", "The timeline").
 pub const TIMINGS: &str = atomos_output::timeline::VARIABLE;
 
 /// What names the directory a program keeps its machines' consoles in:
 /// `atomos test` copies there every console of its run, passed or failed
-/// (docs/cli.md "Its machines' consoles"), where the record finds them.
+/// (the manual's "How a machine is tested", "The machines' consoles"),
+/// where the record finds them.
 pub const CONSOLES: &str = "ATOMOS_TEST_CONSOLES";
 
 /// How long a record outside a run is kept on the machine: a week, which

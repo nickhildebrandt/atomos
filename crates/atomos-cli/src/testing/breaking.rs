@@ -504,7 +504,8 @@ mod tests {
     #[test]
     fn the_breaking_summary_counts_each_outcome_and_lists_what_did_not_fail() {
         // Technique: partition of the four ways a claim comes out (Q-230,
-        // Q-239). Oracle: the summary's rows as `docs/cli.md` shows them.
+        // Q-239). Oracle: the summary's rows as the manual's "How a machine is
+        // tested", "Breaking what it claims", says them.
         let claims = [
             claim("a:failed", Broken::Failed("it found nothing".to_owned())),
             claim("b:held", Broken::Held("it held".to_owned())),
