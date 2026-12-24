@@ -118,6 +118,10 @@ atomos-reflect = { workspace = true }
 # The ruleset the firewall module writes, read and proved before the
 # version (decision 0309, roadmap M21.24).
 atomos-ruleset = { workspace = true }
+# The device signer's socket, program and account, and the image's
+# admissions written as the signer reads them: one format between the
+# module and the program, linking no TPM stack (roadmap M4.69).
+atomos-signer = { workspace = true }
 atomos-template = { workspace = true }
 # The time service's file, written by the writer its program reads it with,
 # and the places its units name -- its socket, its status, the lists it
