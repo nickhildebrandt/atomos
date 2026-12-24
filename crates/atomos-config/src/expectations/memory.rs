@@ -5,7 +5,7 @@
 //! -- not the file that asks for it (round 14, the system's defaults) -- and
 //! every login bounded, asked from inside a login (Q-229).
 
-use super::{Breaker, Check, Expectation, Level, Origin, Why};
+use super::{Breaker, Check, Expectation, Level, Origin, Shared, Why};
 use crate::memory::{SURVIVORS, Shares};
 use crate::schema::Config;
 
@@ -60,12 +60,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: Origin::defaulted("memory"),
             // Half of what the kernel says the machine has, within a percent
             // either way: the generator counts in mebibytes.
-            check: Check::CommandSucceeds {
-                argv: shell(
-                    "size=$(cat /sys/block/zram0/disksize) && total=$(awk '/^MemTotal:/ { print \
-                     $2 * 1024 }' /proc/meminfo) && share=$((size * 100 / total)) && [ \"$share\" \
-                     -ge 49 ] && [ \"$share\" -le 51 ]",
-                ),
+            check: Check::MemoryShare {
+                of: Shared::File("/sys/block/zram0/disksize".to_owned()),
+                least: 49,
+                most: 51,
             },
         },
         Expectation {
@@ -76,12 +74,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             // The writable layer, as the kernel answers for the root: half of
             // what the machine has, within a percent below -- below what it
             // needs to run (Q-229, measurement 0052).
-            check: Check::CommandSucceeds {
-                argv: shell(
-                    "[ \"$(stat -f -c %T /)\" = overlayfs ] && share=$(( $(stat -f -c '%b * %S' /) * \
-                     100 / $(awk '/^MemTotal:/ { print $2 * 1024 }' /proc/meminfo) )) && [ \
-                     \"$share\" -ge 49 ] && [ \"$share\" -le 50 ]",
-                ),
+            check: Check::MemoryShare {
+                of: Shared::Upper,
+                least: 49,
+                most: 50,
             },
         },
     ];
@@ -343,20 +339,26 @@ fn logins(shares: Shares, from: &impl Fn() -> Origin) -> Vec<Expectation> {
                 is_share(shares.login)
             ),
         ),
-        // systemd's own word for what the slice may hold, for a moment.
-        claim(
-            "bounded",
-            "systemctl set-property --runtime user.slice MemoryMax=infinity".to_owned(),
-            format!(
-                "systemctl set-property --runtime user.slice MemoryMax={}%",
-                shares.logins
-            ),
-            format!(
-                "max=$(cat {SLICE}/memory.max) && [ \"$max\" != max ] && {} && {}",
-                share("$max"),
-                is_share(shares.logins)
-            ),
-        ),
+        // systemd's own word for what the slice may hold, for a moment:
+        // the slice is every login's, read by the daemon from outside any.
+        Expectation {
+            breaker: Breaker::Commands {
+                breaks: "systemctl set-property --runtime user.slice MemoryMax=infinity".to_owned(),
+                mends: format!(
+                    "systemctl set-property --runtime user.slice MemoryMax={}%",
+                    shares.logins
+                ),
+            },
+            id: "memory:logins/bounded".to_owned(),
+            level: Level::Three,
+            origin: from(),
+            // As systemd rounds it down to a page, or the percent below.
+            check: Check::MemoryShare {
+                of: Shared::File(format!("{SLICE}/memory.max")),
+                least: shares.logins.saturating_sub(1),
+                most: shares.logins,
+            },
+        },
         swapped(shares.logins_swapped, &claim),
         account(shares.account, &claim),
     ]

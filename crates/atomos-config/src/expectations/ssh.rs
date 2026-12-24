@@ -541,15 +541,13 @@ fn host_key(config: &Config) -> Vec<Expectation> {
             id: "ssh:host_key_ed25519".to_owned(),
             level: Level::Three,
             origin: Origin::defaulted("ssh"),
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "sshd -T | awk '$1 == \"hostkey\" {{ n++; k = $2 }} \
-                         $1 == \"hostkeyagent\" {{ a = $2 }} \
-                         END {{ exit !(n == 1 && k == \"{SSH_HOST_KEY}\" && \
-                         a == \"{SSH_HOST_KEY_AGENT_SOCKET}\") }}'"
+            // One host key, named to sshd with the agent that holds it.
+            check: Check::SshdReads {
+                read: vec![
+                    ("hostkey".to_owned(), SSH_HOST_KEY.to_owned()),
+                    (
+                        "hostkeyagent".to_owned(),
+                        SSH_HOST_KEY_AGENT_SOCKET.to_owned(),
                     ),
                 ],
             },

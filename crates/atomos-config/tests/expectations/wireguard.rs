@@ -4,7 +4,7 @@
 
 use std::collections::BTreeSet;
 
-use atomos_config::expectations::{Breaker, Check, Level, derive};
+use atomos_config::expectations::{Addressed, Breaker, Check, Level, LinkLayer, derive};
 use indoc::indoc;
 
 use super::common::claims::claims_on;
@@ -473,13 +473,13 @@ fn a_network_with_a_wire_is_joined_by_a_tunnel_beside_it() {
     );
     // Up, with the machine's address on the network and not the network's
     // prefix, which is the wire's.
-    let Check::CommandSucceeds { argv: script } = check_of(&claims, "wireguard:up/headquarters")
-    else {
-        panic!("a script")
-    };
-    assert!(
-        script[2].contains("show dev 'headquarters-wg' | grep -qF ' inet 192.168.10.1/32 '"),
-        "{script:?}"
+    assert_eq!(
+        check_of(&claims, "wireguard:up/headquarters"),
+        Check::LinkHeld {
+            interface: "headquarters-wg".to_owned(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Exactly("192.168.10.1/32".to_owned()),
+        }
     );
     // Asked on the wire, as a host there asks: the machine answers for the
     // peer, and for an address nobody holds it does not.

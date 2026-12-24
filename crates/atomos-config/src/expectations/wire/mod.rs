@@ -663,6 +663,27 @@ fn check(check: &Check) -> Vec<String> {
     match check {
         Check::FileEquals { path, content } => two("file-equals", path, content),
         Check::FileContains { path, needle } => two("file-contains", path, needle),
+        Check::KeaServesNot { interface } => vec!["kea-serves-not".to_owned(), interface.clone()],
+        Check::TimeSourceAnswers { name } => vec!["time-source-answers".to_owned(), name.clone()],
+        Check::SshdReads { read } => std::iter::once("sshd-reads".to_owned())
+            .chain(
+                read.iter()
+                    .flat_map(|(keyword, value)| [keyword.clone(), value.clone()]),
+            )
+            .collect(),
+        Check::FullyNamed { name, domain } => {
+            let [kind, named] = name.words();
+            three("fully-named", kind, named, domain)
+        }
+        Check::UnitCapabilities { unit, held } => {
+            two("capabilities", unit, &format!("{held:016x}"))
+        }
+        Check::MemoryShare { of, least, most } => three(
+            "memory-share",
+            of.word(),
+            &least.to_string(),
+            &most.to_string(),
+        ),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }
@@ -793,6 +814,21 @@ fn check(check: &Check) -> Vec<String> {
             remaking,
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
+        Check::LinkHeld {
+            interface,
+            layer,
+            address,
+        } => three("link-held", interface, layer.word(), address.word()),
+        Check::RouteTaken {
+            destination,
+            interface,
+            gateway,
+        } => three(
+            "route-taken",
+            destination,
+            interface,
+            gateway.as_deref().unwrap_or("-"),
+        ),
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::DhcpFloodWithstood { network, flood } => {
             two("dhcp-flood-withstood", network, flood.written())
@@ -1065,7 +1101,10 @@ fn across(kind: &str, from: &str, to: &str, port: Option<Port>) -> Vec<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::super::{Breaker, Check, Expectation, Flood, Level, Origin, PathKind};
+    use super::super::{
+        Addressed, Breaker, Check, Expectation, Flood, Level, LinkLayer, MachineName, Origin,
+        PathKind, Shared,
+    };
     use super::write;
     use crate::error::Error;
     use crate::recommended::on;
@@ -1234,6 +1273,148 @@ mod tests {
             .find(|line| line.starts_with("area:facet\t"))
             .expect("the specification shows an example line");
         assert_eq!(written, format!("{documented}\n"));
+    }
+
+    #[test]
+    fn a_link_s_claim_says_its_layer_and_its_addresses_and_a_route_s_its_way() {
+        let line = |check: Check| write(&[claim(check)]);
+        // Oracle: docs/boot/testd.md's rows of `link-held` and `route-taken`.
+        for (layer, address, written) in [
+            (
+                LinkLayer::Carrier,
+                Addressed::Global,
+                "\tlink-held\tlan\tcarrier\tglobal\n",
+            ),
+            (
+                LinkLayer::Session,
+                Addressed::Nothing,
+                "\tlink-held\tlan\tsession\tnone\n",
+            ),
+            (
+                LinkLayer::Carrier,
+                Addressed::Exactly("10.0.0.1/24".to_owned()),
+                "\tlink-held\tlan\tcarrier\t10.0.0.1/24\n",
+            ),
+        ] {
+            let check = Check::LinkHeld {
+                interface: "lan".to_owned(),
+                layer,
+                address,
+            };
+            assert!(line(check).ends_with(written), "{written}");
+        }
+        for (gateway, written) in [
+            (None, "\troute-taken\t192.0.2.1\twan\t-\n"),
+            (
+                Some("198.51.100.1".to_owned()),
+                "\troute-taken\t192.0.2.1\twan\t198.51.100.1\n",
+            ),
+        ] {
+            let check = Check::RouteTaken {
+                destination: "192.0.2.1".to_owned(),
+                interface: "wan".to_owned(),
+                gateway,
+            };
+            assert!(line(check).ends_with(written), "{written}");
+        }
+    }
+
+    #[test]
+    fn a_share_of_the_memory_says_what_it_measures_and_its_bounds() {
+        // Oracle: docs/boot/testd.md's row of `memory-share`.
+        let line = |check: Check| write(&[claim(check)]);
+        assert!(
+            line(Check::MemoryShare {
+                of: Shared::File("/sys/block/zram0/disksize".to_owned()),
+                least: 49,
+                most: 51,
+            })
+            .ends_with("\tmemory-share\t/sys/block/zram0/disksize\t49\t51\n")
+        );
+        assert!(
+            line(Check::MemoryShare {
+                of: Shared::Upper,
+                least: 49,
+                most: 50,
+            })
+            .ends_with("\tmemory-share\tupper\t49\t50\n")
+        );
+    }
+
+    #[test]
+    fn a_network_no_kea_serves_is_written_by_its_interface() {
+        // Oracle: docs/boot/testd.md's row of `kea-serves-not`.
+        assert!(
+            write(&[claim(Check::KeaServesNot {
+                interface: "external".to_owned(),
+            })])
+            .ends_with("\tkea-serves-not\texternal\n")
+        );
+    }
+
+    #[test]
+    fn a_time_source_s_answering_is_written_with_its_name() {
+        // Oracle: docs/boot/testd.md's row of `time-source-answers`.
+        assert!(
+            write(&[claim(Check::TimeSourceAnswers {
+                name: "gw.home.arpa".to_owned(),
+            })])
+            .ends_with("\ttime-source-answers\tgw.home.arpa\n")
+        );
+    }
+
+    #[test]
+    fn what_sshd_is_to_read_is_written_a_keyword_and_its_value_at_a_time() {
+        // Oracle: docs/boot/testd.md's row of `sshd-reads`.
+        assert!(
+            write(&[claim(Check::SshdReads {
+                read: vec![
+                    ("hostkey".to_owned(), "/run/a/key".to_owned()),
+                    ("hostkeyagent".to_owned(), "/run/a/socket".to_owned()),
+                ],
+            })])
+            .ends_with("\tsshd-reads\thostkey\t/run/a/key\thostkeyagent\t/run/a/socket\n")
+        );
+    }
+
+    #[test]
+    fn a_fully_qualified_name_is_written_with_whose_name_it_is() {
+        // Oracle: docs/boot/testd.md's row of `fully-named`.
+        let line = |name: MachineName| {
+            write(&[claim(Check::FullyNamed {
+                name,
+                domain: "office.example.com".to_owned(),
+            })])
+        };
+        assert!(
+            line(MachineName::Host("gw01".to_owned()))
+                .ends_with("\tfully-named\thost\tgw01\toffice.example.com\n")
+        );
+        assert!(
+            line(MachineName::Device("kiosk".to_owned()))
+                .ends_with("\tfully-named\tdevice\tkiosk\toffice.example.com\n")
+        );
+    }
+
+    #[test]
+    fn a_unit_s_capabilities_are_written_as_the_kernel_writes_a_set() {
+        // Oracle: proc(5)'s `CapEff:` and the others, sixteen hexadecimal
+        // digits; docs/boot/testd.md's row of `capabilities`.
+        let line = |check: Check| write(&[claim(check)]);
+        assert!(
+            line(Check::UnitCapabilities {
+                unit: "atomos-time-steer.service".to_owned(),
+                held: 1 << 25,
+            })
+            .ends_with("\tcapabilities\tatomos-time-steer.service\t0000000002000000\n")
+        );
+        assert!(
+            line(Check::UnitCapabilities {
+                unit: "x.service".to_owned(),
+                held: 0,
+            })
+            .ends_with("\tcapabilities\tx.service\t0000000000000000\n")
+        );
     }
 
     #[test]
@@ -2347,6 +2528,10 @@ mod tests {
     }
 
     /// One of every kind that is about the machine itself.
+    #[expect(
+        clippy::too_many_lines,
+        reason = "one of every kind, listed: a kind added is a line here, as it is an arm of the writer's"
+    )]
     fn of_the_machine() -> Vec<Check> {
         vec![
             Check::FileEquals {
@@ -2410,6 +2595,36 @@ mod tests {
                 vlan: 0,
             },
             Check::IngressPrivilegeUnheld,
+            Check::LinkHeld {
+                interface: String::new(),
+                layer: LinkLayer::Carrier,
+                address: Addressed::Global,
+            },
+            Check::MemoryShare {
+                of: Shared::Upper,
+                least: 0,
+                most: 0,
+            },
+            Check::UnitCapabilities {
+                unit: String::new(),
+                held: 0,
+            },
+            Check::FullyNamed {
+                name: MachineName::Host(String::new()),
+                domain: String::new(),
+            },
+            Check::SshdReads { read: Vec::new() },
+            Check::TimeSourceAnswers {
+                name: String::new(),
+            },
+            Check::KeaServesNot {
+                interface: String::new(),
+            },
+            Check::RouteTaken {
+                destination: String::new(),
+                interface: String::new(),
+                gateway: None,
+            },
             Check::HardwareSeen {
                 unit: String::new(),
                 record: String::new(),

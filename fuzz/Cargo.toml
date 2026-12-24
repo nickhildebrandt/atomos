@@ -1785,3 +1785,7 @@ path = "targets/read_nts_key_exchange_request.rs"
 [[bin]]
 name = "read_ntp_request"
 path = "targets/read_ntp_request.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"

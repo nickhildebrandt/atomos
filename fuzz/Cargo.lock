@@ -1652,6 +1652,7 @@ dependencies = [
  "atomos-journal",
  "atomos-jsonpath",
  "atomos-mounts",
+ "atomos-netlink",
  "atomos-ntp",
  "atomos-peer",
  "atomos-secret",
@@ -1661,6 +1662,8 @@ dependencies = [
  "atomos-time-record",
  "atomos-version",
  "hex",
+ "netlink-packet-core",
+ "netlink-packet-route",
  "serde_json",
  "thiserror",
 ]
