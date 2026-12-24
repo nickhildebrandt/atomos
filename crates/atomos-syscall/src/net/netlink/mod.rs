@@ -6,6 +6,7 @@
 //! netlink(7): the kernel's own sockets, their address and the protocols
 //! atomos speaks over them.
 
+pub mod udev;
 pub mod uevent;
 
 use std::os::fd::OwnedFd;

@@ -714,6 +714,7 @@ pub struct Kms<C: Card = File, S = GbmTarget> {
     pointer: cursor::Pointer,
     number: DeviceNumber,
     uevents: OwnedFd,
+    refusals: udev::Refusals,
     card: C,
 }
 
@@ -736,7 +737,7 @@ impl Kms {
         // plane's hotspot ([`cursor`]); every other driver refuses this,
         // and lists its cursor planes without it.
         let _virtual = drm::set_client_capability(&card, ClientCapability::CursorPlaneHotspot);
-        let uevents = udev::open(udev::DRM).map_err(refused("be watched for hot plugs"))?;
+        let uevents = udev::open().map_err(refused("be watched for hot plugs"))?;
         let mut said = Vec::new();
         let (renderer, drawn_on) = match render_node(path) {
             Some((node_path, node)) => match renderer_on(node) {
@@ -792,6 +793,7 @@ impl Kms {
             pointer: cursor::Pointer::new(cursor_width, cursor_height),
             number,
             uevents,
+            refusals: udev::Refusals::default(),
             card,
         };
         if !kms.read_and_plan()? {
@@ -1511,7 +1513,8 @@ impl Screen for Kms {
     }
 
     fn read_hot_plugs(&mut self) -> bool {
-        udev::hot_plugged(&self.uevents, self.number.major, self.number.minor)
+        let card = (self.number.major, self.number.minor);
+        udev::hot_plugged(&self.uevents, card, &mut self.refusals, &mut self.said)
     }
 
     /// The device, whose readiness says a page flip completed, and the
@@ -2278,6 +2281,7 @@ mod tests {
                     minor: 0,
                 },
                 uevents: File::open("/dev/null").expect("the null device").into(),
+                refusals: crate::kms::udev::Refusals::default(),
                 card: Scripted(Rc::clone(&script)),
             };
             (kms, script)
