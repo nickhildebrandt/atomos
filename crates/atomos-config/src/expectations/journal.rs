@@ -168,7 +168,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
             id: "journal:keep".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("journal.keep", config.journal.value.keep.defined.line()),
+            origin: Origin::placed("journal.keep", &config.journal.value.keep),
             check: is("MaxRetentionSec", &format!("{}d", config.journal_keeps())),
         },
     ];
@@ -208,7 +208,7 @@ fn where_kept(config: &Config) -> Vec<Expectation> {
         return out;
     };
 
-    let on_the_pool = Origin::declared("pools.name", pool.name.defined.line());
+    let on_the_pool = Origin::placed("pools.name", &pool.name);
     out.push(boot_kept(on_the_pool.clone()));
     out.push(Expectation {
         breaker: Breaker::Unbreakable(Why::Said, SAID_AT_BOOT),

@@ -153,7 +153,7 @@ pub fn validate(path: &str, threats: &[Threat]) -> Result<(), Error> {
             );
         }
         match (&threat.key, feed.keyed()) {
-            (Some(key), true) => super::vault_ref::validate(path, "threats.key", key)?,
+            (Some(_), true) | (None, false) => {}
             (None, true) => {
                 return refuse(
                     at(&threat.feed),
@@ -180,7 +180,6 @@ pub fn validate(path: &str, threats: &[Threat]) -> Result<(), Error> {
                     "take it out: the feed is published for anybody to fetch".to_owned(),
                 );
             }
-            (None, false) => {}
         }
     }
     Ok(())

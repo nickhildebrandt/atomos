@@ -42,7 +42,6 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
     else {
         return Vec::new();
     };
-    let line = telemetry.value.to.defined.line();
     vec![
         Expectation {
             breaker: Breaker::Unbreakable(
@@ -52,7 +51,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             ),
             id: "telemetry:reads/to".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("telemetry.to", line),
+            origin: Origin::placed("telemetry.to", &telemetry.value.to),
             check: Check::CommandOutputContains {
                 argv: journal(),
                 needle: format!(" to {} as ", telemetry.value.to.value),
@@ -64,7 +63,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             breaker: covered(&format!("/run/credentials/{UNIT}")),
             id: "telemetry:given".to_owned(),
             level: Level::Three,
-            origin: Origin::declared("telemetry.to", line),
+            origin: Origin::placed("telemetry.to", &telemetry.value.to),
             check: Check::CommandSucceeds {
                 argv: vec![
                     "test".to_owned(),

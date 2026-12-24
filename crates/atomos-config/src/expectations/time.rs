@@ -75,7 +75,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 },
                 id: format!("time:answers/{}", network.name.value),
                 level: Level::Three,
-                origin: Origin::declared("networks.role", network.role.defined.line()),
+                origin: Origin::placed("networks.role", &network.role),
                 check: Check::ClockAnswers {
                     address: std::net::Ipv4Addr::from(octets).to_string(),
                 },
@@ -135,7 +135,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
             let name = served_name(config, network)?;
             let (on, origin) = (
                 &network.name.value,
-                Origin::declared("networks.role", network.role.defined.line()),
+                Origin::placed("networks.role", &network.role),
             );
             Some([
                 Expectation {
@@ -175,7 +175,7 @@ fn over_nts(config: &Config) -> Vec<Expectation> {
         breaker: Breaker::OfItsKind,
         id: "time:nts_given".to_owned(),
         level: Level::One,
-        origin: Origin::declared("networks.role", first.role.defined.line()),
+        origin: Origin::placed("networks.role", &first.role),
         check: Check::FileContains {
             path: "/etc/chrony/chrony.conf".to_owned(),
             needle: "\nntsservercert /run/credentials/chrony.service/nts.pem\n".to_owned(),
@@ -199,7 +199,7 @@ fn asked_first(config: &Config) -> Vec<Expectation> {
         let Some(clock) = runs.clock.as_deref() else {
             continue;
         };
-        let origin = Origin::in_the_project("machines.name", Some(runs.entered.line));
+        let origin = Origin::in_the_project("machines.name", Some(runs.entered));
         out.push(Expectation {
             breaker: Breaker::OfItsKind,
             id: format!("time:router/{}", network.name.value),
@@ -252,12 +252,12 @@ fn source(config: &Config) -> Origin {
         return Origin::defaulted("time.servers");
     };
     // The block's own line where it names none, which level one refuses.
-    let line = time
+    let at = time
         .value
         .servers
         .first()
-        .map_or(time.defined.line(), |server| server.defined.line());
-    Origin::in_the_project("time.servers", Some(line))
+        .map_or_else(|| crate::schema::at(time), crate::schema::at);
+    Origin::in_the_project("time.servers", Some(at))
 }
 
 /// No source that has not proven who it is may set the clock, where the
@@ -397,7 +397,7 @@ fn synchronised(config: &Config) -> Option<Expectation> {
 fn guest(config: &Config) -> Option<Origin> {
     let target = &config.target;
     crate::schema::time::reads_the_hypervisor_clock(config)
-        .then(|| Origin::declared("target", target.defined.line()))
+        .then(|| Origin::placed("target", target))
 }
 
 /// chrony reads the hypervisor's clock, on a virtual machine whose

@@ -197,13 +197,13 @@ fn a_desktop_session_s_machine_is_asked_its_shares_and_what_is_kept_said_from_th
     ] {
         let origin = &claim(&asked, id).origin;
         assert_eq!(
-            (origin.field.as_str(), origin.line),
+            (origin.field(), origin.line()),
             ("desktop", Some(6)),
             "{id}"
         );
     }
     for id in ["memory:logins/each", "memory:logins/account"] {
-        assert_eq!(claim(&asked, id).origin.line, None, "{id}");
+        assert_eq!(claim(&asked, id).origin.line(), None, "{id}");
     }
     // Each mended to what the machine was built with.
     for (id, mends) in [
@@ -233,7 +233,7 @@ fn the_desktop_session_s_person_is_asked_what_every_login_together_holds() {
     let person = claim(&asked, "memory:desktop/ada");
     // Said from the person's place in the session, line 6.
     assert_eq!(
-        (person.origin.field.as_str(), person.origin.line),
+        (person.origin.field(), person.origin.line()),
         ("desktop.users", Some(6))
     );
     // Her account's slice, by the id the plan gives it: three fifths, three
@@ -393,7 +393,7 @@ fn every_service_that_must_survive_is_asked_what_is_kept_for_it_by_the_kernel() 
         }
     }
     assert_eq!(
-        claim(&asked, "memory:services/survivors").origin.line,
+        claim(&asked, "memory:services/survivors").origin.line(),
         Some(6)
     );
 }
@@ -453,7 +453,7 @@ fn without_a_desktop_session_nothing_is_kept_and_nothing_swapped() {
     assert!(script(&asked, "memory:logins/swap").contains("memory.swap.max)\\\" = 0 ]"));
     let breaker = format!("{:?}", claim(&asked, "memory:logins/swap").breaker);
     assert!(breaker.contains("MemorySwapMax=0\""), "{breaker}");
-    assert_eq!(claim(&asked, "memory:logins/bounded").origin.line, None);
+    assert_eq!(claim(&asked, "memory:logins/bounded").origin.line(), None);
 }
 
 proptest! {

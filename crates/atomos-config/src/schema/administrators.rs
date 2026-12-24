@@ -873,6 +873,20 @@ pub struct Appointed {
     pub external: Option<crate::error::Location>,
     /// Where the list names them.
     pub defined: crate::error::Location,
+    /// Each right their entry grants them, as its word, where it is written.
+    pub granted: Vec<(String, crate::error::Location)>,
+}
+
+impl Appointed {
+    /// Where their entry grants them `right`: the first of its rights that
+    /// is `right`, or `full`, which is every right.
+    #[must_use]
+    pub fn granted_at(&self, right: Right) -> Option<crate::error::Location> {
+        self.granted
+            .iter()
+            .find(|(word, _)| *word == right.word() || *word == Right::Full.word())
+            .map(|(_, at)| *at)
+    }
 }
 
 /// Every administrator of `list` who is admitted, as the machine at `place`
@@ -901,6 +915,11 @@ pub fn appointed(
                     .filter(|external| external.value)
                     .map(at),
                 defined: at(&entry.name),
+                granted: entry
+                    .rights
+                    .iter()
+                    .map(|granted| (granted.right.value.clone(), at(&granted.right)))
+                    .collect(),
             })
         })
         .collect()

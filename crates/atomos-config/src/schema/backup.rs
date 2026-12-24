@@ -19,6 +19,7 @@ use atomos_yaml::Spanned;
 use serde::Deserialize;
 
 use super::at;
+use super::secret_floor::SecretField;
 use super::units::Duration;
 use crate::error::{Error, Location};
 
@@ -615,16 +616,24 @@ impl Backup {
     /// fetches its backups back with and the one it signs its snapshots
     /// with.
     #[must_use]
-    pub fn entries(&self, machine: &str) -> Vec<(&'static str, Location, String)> {
+    pub fn entries(&self, machine: &str) -> Vec<(SecretField, Location, String)> {
         match &self.holding {
             Some(holding) => vec![
-                ("pools.holds", holding.at, host_entry(machine)),
-                ("pools.holds", holding.at, pull_entry(machine)),
+                (SecretField::PoolsHolds, holding.at, host_entry(machine)),
+                (SecretField::PoolsHolds, holding.at, pull_entry(machine)),
             ],
             None => vec![
-                ("machines.site", self.entered, host_entry(machine)),
-                ("machines.site", self.entered, restore_entry(machine)),
-                ("machines.site", self.entered, signer_entry(machine)),
+                (SecretField::MachinesSite, self.entered, host_entry(machine)),
+                (
+                    SecretField::MachinesSite,
+                    self.entered,
+                    restore_entry(machine),
+                ),
+                (
+                    SecretField::MachinesSite,
+                    self.entered,
+                    signer_entry(machine),
+                ),
             ],
         }
     }

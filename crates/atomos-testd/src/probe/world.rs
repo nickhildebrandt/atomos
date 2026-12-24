@@ -933,7 +933,8 @@ mod tests {
                  mount\tlabel\tatomos-work\t-\t/srv/work\npool\tdata\t2\t536870912\n\
                  tunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n\
                  dyndns\trfc2136\tns1.example.net\toffice.example.com\t\
-                 office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\n\
+                 office-update.example.net\ttsig\t-\nradio\tshop\tShop Floor\tshop_wifi\t\
+                 networks.wifi.passphrase:6:19\n\
                  gateway\tuplink\t198.51.100.1\nfeed\turlhaus\tabuse-ch\n\
                  hub\tlab\tkeeper\t10.9.0.2\t10.9.0.20\tfiles\nvault\thypervisor\n"
             )
@@ -1041,7 +1042,12 @@ mod tests {
                     "tsig",
                     "-",
                 ],
-                Kind::Radio => &["shop", "Shop Floor", "shop_wifi"],
+                Kind::Radio => &[
+                    "shop",
+                    "Shop Floor",
+                    "shop_wifi",
+                    "networks.wifi.passphrase:6:19",
+                ],
                 Kind::Feed => &["urlhaus", "abuse-ch"],
                 Kind::Hub => &["lab", "keeper", "10.9.0.2", "10.9.0.20", "gw"],
                 Kind::Telemetry => &["https://telemetry.example.com:4318"],

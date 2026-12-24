@@ -457,7 +457,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     let claims = claims_at_home(&at_home(RELEASES));
     let enabled = claim(&claims, "services:enabled/releases");
     assert_eq!(enabled.level, Level::Two);
-    assert_eq!(enabled.origin.field, "services.name");
+    assert_eq!(enabled.origin.field(), "services.name");
     let Check::CommandSucceeds { argv } = &enabled.check else {
         panic!("{enabled:?}");
     };
@@ -481,7 +481,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
     );
 
     let command = claim(&claims, "services:command/releases");
-    assert_eq!(command.origin.field, "services.command");
+    assert_eq!(command.origin.field(), "services.command");
     assert!(
         matches!(&command.check, Check::CommandOutputContains { needle, .. }
         if needle == "path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -e stderr -c \
@@ -502,7 +502,7 @@ fn a_service_is_claimed_enabled_running_its_program_and_confined() {
 fn its_package_and_what_it_reads_are_claimed_where_they_are_said() {
     let claims = claims_at_home(&at_home(RELEASES));
     let package = claim(&claims, "services:package/releases");
-    assert_eq!(package.origin.field, "services.package");
+    assert_eq!(package.origin.field(), "services.package");
     assert!(
         matches!(&package.check, Check::FileContains { path, needle }
         if path == "/usr/lib/atomos/packages" && needle == "Package: nginx\n")
@@ -510,7 +510,7 @@ fn its_package_and_what_it_reads_are_claimed_where_they_are_said() {
     assert!(matches!(&package.breaker, Breaker::Commands { breaks, .. }
         if breaks.contains("'/^Package: nginx$/,/^$/d'")));
     let reads = claim(&claims, "services:reads/releases/srv/work/releases");
-    assert_eq!(reads.origin.field, "services.reads");
+    assert_eq!(reads.origin.field(), "services.reads");
     assert!(matches!(&reads.check, Check::CommandSucceeds { argv }
         if argv[2].contains("--property=ReadOnlyPaths") && argv[2].contains("'/srv/work/releases'")));
     assert!(matches!(&reads.breaker, Breaker::Commands { breaks, .. }
@@ -530,7 +530,7 @@ fn a_port_answers_from_the_networks_it_names_and_from_no_other() {
     let claims = claims_at_home(&at_home(RELEASES));
     let reachable = claim(&claims, "services:reachable/releases/home/tcp/80");
     assert_eq!(reachable.level, Level::Four);
-    assert_eq!(reachable.origin.field, "services.reachable_from");
+    assert_eq!(reachable.origin.field(), "services.reachable_from");
     assert!(matches!(reachable.breaker, Breaker::OfItsKind));
     assert_eq!(
         reachable.check,
@@ -541,8 +541,8 @@ fn a_port_answers_from_the_networks_it_names_and_from_no_other() {
         }
     );
     let unreachable = claim(&claims, "services:unreachable/releases/lab/tcp/80");
-    assert_eq!(unreachable.origin.field, "services.ports");
-    assert_eq!(unreachable.origin.line, Some(PORT_LINE));
+    assert_eq!(unreachable.origin.field(), "services.ports");
+    assert_eq!(unreachable.origin.line(), Some(PORT_LINE));
     assert_eq!(
         unreachable.check,
         Check::PortNotReachableFrom {

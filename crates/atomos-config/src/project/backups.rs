@@ -21,6 +21,7 @@ use super::{Entry, Instances, Project, at, refused};
 use crate::error::{Error, Location};
 use crate::schema::Config;
 use crate::schema::backup::{Backup, Holding, Holds, Hub, Source, invalid, receive_account};
+use crate::schema::secret_floor::SecretField;
 use crate::schema::units::Duration;
 
 /// A hub as found: the index of its machine, its pool, and its `holds`'s
@@ -133,6 +134,7 @@ pub(super) fn derived(
                 to: Some(to),
                 ..backup
             });
+            entered_in_the_project(config, entry);
         }
         let (entry, _, hub) = &mut machines[found.index];
         let holding = Holding {
@@ -144,8 +146,20 @@ pub(super) fn derived(
             holding: Some(holding),
             ..backup
         });
+        entered_in_the_project(hub, entry);
     }
     Ok(())
+}
+
+/// That `config`'s backup is said of the place its machine is entered at in
+/// the project's file, where `entry` is: what its backup's keys are referred
+/// to by.
+fn entered_in_the_project(config: &mut Config, entry: &Entry) {
+    config.from_the_project.push(super::FromTheProject {
+        at: at(&entry.name),
+        field: SecretField::MachinesSite.path(),
+        written: SecretField::MachinesSite.path(),
+    });
 }
 
 /// Settings of a backup nobody holds, which do nothing: refused where every

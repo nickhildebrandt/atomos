@@ -11,6 +11,7 @@
 
 use super::{Breaker, Check, Expectation, Level, Origin, Section, Why, dropped_in};
 use crate::schema::Config;
+use crate::schema::secret_floor::SecretField;
 use crate::schema::vault::{
     CARRIED, OPEN_UNIT, PROGRAM, REFUSED, RUNTIME_DATASET, RUNTIME_MOUNT, SEAL_UNIT, SEALED,
     STAGED, Unlock,
@@ -66,7 +67,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return Vec::new();
     };
     let way = vault.value.unlock.value;
-    let origin = || Origin::declared("vault.unlock", vault.value.unlock.defined.line());
+    let origin = || Origin::placed("vault.unlock", &vault.value.unlock);
     // What systemd shows of the keyring's `property`, holding `needle`.
     let shows = |property: &str, needle: String| Check::CommandOutputContains {
         argv: vec![
@@ -118,15 +119,15 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .networks
         .iter()
         .find_map(|network| match (&network.pppoe, &network.wifi) {
-            (Some(pppoe), _) => Some(("networks.pppoe.password", pppoe.password.defined.line())),
-            (_, Some(wifi)) => Some(("networks.wifi.passphrase", wifi.passphrase.defined.line())),
+            (Some(pppoe), _) => Some((SecretField::PppoePassword, &pppoe.password)),
+            (_, Some(wifi)) => Some((SecretField::WifiPassphrase, &wifi.passphrase)),
             _ => None,
         });
     // What the machine keeps is kept on its state pool (Q-128): the keyring
     // says so once it opened the runtime vault there, and not where the pool
     // was not mounted -- and the pool's dataset is what is mounted there.
     if let Some(pool) = config.runtime_vault_pool() {
-        let origin = || Origin::declared("pools", pool.name.defined.line());
+        let origin = || Origin::placed("pools", &pool.name);
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:runtime_kept".to_owned(),
@@ -149,12 +150,12 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             &crate::schema::storage::dataset(&pool.name.value, RUNTIME_DATASET),
         ));
     }
-    if let Some((field, line)) = secret {
+    if let Some((field, reference)) = secret {
         claims.push(Expectation {
             breaker: Breaker::Unbreakable(Why::Said, SAID_ONCE),
             id: "vault:known_to_networkmanager".to_owned(),
             level: Level::Three,
-            origin: Origin::declared(field, line),
+            origin: Origin::placed(field.path(), reference),
             check: shows(
                 "StatusText",
                 "NetworkManager asks it for its networks' secrets".to_owned(),
@@ -232,7 +233,7 @@ fn held(config: &Config, block: Origin) -> Vec<Expectation> {
         if wanted.iter().all(|(entry, _)| *entry != reference.entry) {
             wanted.push((
                 reference.entry.clone().into_owned(),
-                Origin::declared(reference.field, reference.at.line),
+                Origin::at(reference.field.path(), reference.at),
             ));
         }
     }

@@ -19,17 +19,18 @@ use super::{Breaker, Check, Expectation, Level};
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 use crate::schema::networks::{Internet, Role};
+use crate::schema::secret_floor::SecretField;
 
 /// Every claim, as the file the daemon reads.
 #[must_use]
 pub fn write(claims: &[Expectation]) -> String {
     let mut out = String::with_capacity(claims.len() * 96);
     for claim in claims {
-        let origin = match claim.origin.line {
-            Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
-            None => format!("{}:-", claim.origin.field),
-        };
-        let mut fields = vec![claim.id.clone(), level(claim.level).to_owned(), origin];
+        let mut fields = vec![
+            claim.id.clone(),
+            level(claim.level).to_owned(),
+            claim.origin.to_string(),
+        ];
         fields.extend(check(&claim.check));
 
         out.push_str(
@@ -455,6 +456,10 @@ pub struct Radio {
     pub ssid: String,
     /// The vault entry the passphrase is in.
     pub entry: String,
+    /// Where the configuration refers to the passphrase, as a refusal of it
+    /// names the place ([`crate::schema::secret_floor::Place`]):
+    /// `atomos.project.yaml: networks.wifi.passphrase:9:19`.
+    pub place: String,
 }
 
 /// A network of the machine's own that `WireGuard` makes: what a device of
@@ -604,11 +609,12 @@ pub fn world_read(text: &str) -> Result<World, Error> {
                     entry: entry.clone(),
                 });
             }
-            (Kind::Radio, [network, ssid, entry]) => {
+            (Kind::Radio, [network, ssid, entry, place]) => {
                 read.radios.push(Radio {
                     network: network.clone(),
                     ssid: ssid.clone(),
                     entry: entry.clone(),
+                    place: place.clone(),
                 });
             }
             (Kind::Gateway, [network, address]) => {
@@ -830,7 +836,7 @@ pub fn world(config: &Config) -> String {
         }
     }
     for network in &config.networks {
-        in_front(&mut out, network);
+        in_front(&mut out, config, network);
     }
     for server in crate::schema::time::reached(config).unwrap_or_default() {
         world_line(&mut out, Kind::Clock, &[server]);
@@ -1077,7 +1083,7 @@ fn fed_read(line: usize, word: &str, entry: &str) -> Result<Fed, Error> {
 /// address leaves through, the provider it dials, or the access point of the
 /// WLAN it joins -- each with the vault entry the secret is in, never the
 /// secret.
-fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
+fn in_front(out: &mut String, config: &Config, network: &crate::schema::networks::Network) {
     let name = network.name.value.as_str();
     // The provider's router beside a fixed public address (Q-275), which the
     // world stands as on the network.
@@ -1092,10 +1098,19 @@ fn in_front(out: &mut String, network: &crate::schema::networks::Network) {
         );
     }
     if let Some(wifi) = &network.wifi {
+        let place = config.place_of(
+            SecretField::WifiPassphrase,
+            crate::schema::at(&wifi.passphrase),
+        );
         world_line(
             out,
             Kind::Radio,
-            &[name, &wifi.ssid.value, wifi.passphrase.value.entry()],
+            &[
+                name,
+                &wifi.ssid.value,
+                wifi.passphrase.value.entry(),
+                &place.to_string(),
+            ],
         );
     }
 }
@@ -1463,7 +1478,13 @@ mod tests {
             breaker: Breaker::OfItsKind,
             id: "area:facet".to_owned(),
             level: Level::Two,
-            origin: Origin::declared("hostname", 17),
+            origin: Origin::at(
+                "hostname",
+                crate::error::Location {
+                    line: 17,
+                    column: 11,
+                },
+            ),
             check,
         }
     }
@@ -1511,7 +1532,7 @@ mod tests {
             })]);
             assert_eq!(
                 written,
-                format!("area:facet\t2\thostname:17\tpath-is\t/srv/site\t{word}\n")
+                format!("area:facet\t2\thostname:17:11\tpath-is\t/srv/site\t{word}\n")
             );
         }
     }
@@ -1538,7 +1559,7 @@ mod tests {
         })]);
         assert_eq!(
             written,
-            "area:facet\t2\thostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
+            "area:facet\t2\thostname:17:11\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
         );
     }
 
@@ -1712,8 +1733,13 @@ mod tests {
         .expect("parses");
         let world = super::world(&config);
         // Escaped as every field is: the backslash twice.
+        // Its place the project file's, where the machine takes the WLAN
+        // from: line 10, the column the reference starts at.
         assert!(
-            world.starts_with("radio\tshop\tCafe\\\\Guest\twifi\n"),
+            world.starts_with(
+                "radio\tshop\tCafe\\\\Guest\twifi\tatomos.project.yaml: \
+                 networks.wifi.passphrase:10:19\n"
+            ),
             "{world}"
         );
         assert_eq!(
@@ -1722,9 +1748,10 @@ mod tests {
                 network: "shop".to_owned(),
                 ssid: "Cafe\\Guest".to_owned(),
                 entry: "wifi".to_owned(),
+                place: "atomos.project.yaml: networks.wifi.passphrase:10:19".to_owned(),
             }])
         );
-        assert!(super::world_read("radio\tshop\tShop").is_err());
+        assert!(super::world_read("radio\tshop\tShop\twifi").is_err());
     }
 
     #[test]

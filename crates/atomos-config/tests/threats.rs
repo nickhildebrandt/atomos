@@ -243,19 +243,19 @@ fn a_name_a_test_asks_is_no_need_of_the_machine_s_and_not_passed() {
 #[test]
 fn abuse_ch_s_key_is_a_reference_to_the_vault_and_never_the_key() {
     // A secret is a reference, refused written as itself (the rulebook,
-    // "Secrets"), and the refusal does not quote it.
-    let Err(Error::Invalid(written)) = of_the_club(
-        "threats:\n  - feed: urlhaus\n    key: the-key-itself-written-here\n",
-        "passphrase",
-        "",
-    ) else {
-        panic!("a key written as itself, taken");
-    };
-    assert_eq!(written.field, "threats.key");
-    assert!(
-        !written.found.contains("the-key-itself"),
-        "{}",
-        written.found
+    // "Secrets") as the project's file is read, and the refusal does not
+    // quote it.
+    let (path, at) = common::refusals::expect_secret_refused(
+        of_the_club(
+            "threats:\n  - feed: urlhaus\n    key: the-key-itself-written-here\n",
+            "passphrase",
+            "",
+        ),
+        "the-key-itself-written-here",
+    );
+    assert_eq!(
+        (path.as_str(), at.column),
+        (atomos_config::project::FILE, 10)
     );
 }
 
@@ -326,6 +326,16 @@ fn an_allowance_is_read_with_its_reason_and_its_clients() {
     assert!(!allowed[0].everywhere());
     assert!(allowed[1].everywhere());
     assert_eq!(allowed[0].at.line, 12);
+    // Each value where it is written, for the claim of it to be said there.
+    assert_eq!(
+        (allowed[0].because_at.line, allowed[0].because_at.column),
+        (13, 16)
+    );
+    assert_eq!(
+        allowed[0].networks_at.map(|at| (at.line, at.column)),
+        Some((14, 18))
+    );
+    assert_eq!(allowed[1].networks_at, None);
 }
 
 #[test]
@@ -536,7 +546,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
             mends: "systemctl start atomos-feeds-load.path".to_owned(),
         }
     );
-    assert_eq!(taken.origin.field, "dns");
+    assert_eq!(taken.origin.field(), "dns");
     // The fetcher's backoff, as systemd loaded its unit, and broken by a
     // drop-in that takes its status away.
     let retried = claims
@@ -574,7 +584,7 @@ fn each_feed_s_canary_is_claimed_refused_and_each_allowance_written() {
     ] {
         assert!(argv[2].contains(said), "{said} in {}", argv[2]);
     }
-    assert_eq!(canary.origin.field, "threats");
+    assert_eq!(canary.origin.field(), "threats");
     let allowed = claims
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net")
@@ -597,7 +607,7 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net/because")
         .expect("claimed");
-    assert_eq!(because.origin.field, "dns.allowances.because");
+    assert_eq!(because.origin.field(), "dns.allowances.because");
     // Scoped: the zone held to its clients' tags.
     let scoped = derive(&machine_read(&format!(
         "{ROUTER}  allowances:\n    - name: files.example.net\n      because: the   firmware\n      \
@@ -607,7 +617,7 @@ fn each_allowance_is_claimed_written_with_its_reason_and_for_its_clients() {
         .iter()
         .find(|claim| claim.id == "dns:threats/allows/files.example.net/for")
         .expect("claimed");
-    assert_eq!(held.origin.field, "dns.allowances.networks");
+    assert_eq!(held.origin.field(), "dns.allowances.networks");
     assert_eq!(
         held.check,
         Check::FileContains {
@@ -627,7 +637,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
         .find(|claim| claim.id == "dns:threats/urlhaus")
         .expect("claimed");
     assert_eq!(
-        (keyed.origin.field.as_str(), keyed.origin.line),
+        (keyed.origin.field(), keyed.origin.line()),
         ("threats", Some(4))
     );
     // Told the fetcher from its entry in the project's `threats`: a keyed
@@ -637,7 +647,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
         .find(|claim| claim.id == "dns:threats/fetched/threatfox")
         .expect("claimed");
     assert_eq!(
-        (told.origin.field.as_str(), told.origin.line),
+        (told.origin.field(), told.origin.line()),
         ("threats.key", Some(9))
     );
     let free = club
@@ -645,7 +655,7 @@ fn abuse_ch_s_feeds_are_claimed_where_the_project_names_them() {
         .find(|claim| claim.id == "dns:threats/fetched/feodo")
         .expect("claimed");
     assert_eq!(
-        (free.origin.field.as_str(), free.origin.line),
+        (free.origin.field(), free.origin.line()),
         ("threats.feed", Some(4))
     );
     assert_eq!(
@@ -829,8 +839,8 @@ fn a_free_feed_left_out_is_a_risk_the_project_acknowledges() {
             .collect::<Vec<_>>(),
         ["dns:threats/off"]
     );
-    assert_eq!(claims[0].origin.field, "threats");
-    assert_eq!(claims[0].origin.line, Some(4));
+    assert_eq!(claims[0].origin.field(), "threats");
+    assert_eq!(claims[0].origin.line(), Some(4));
     let Check::CommandSucceeds { argv } = &claims[0].check else {
         panic!("{:?}", claims[0].check);
     };

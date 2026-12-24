@@ -1964,6 +1964,14 @@ fn administered(site: Option<&str>) -> atomos_config::schema::Config {
             },
         ),
     ] {
+        // Its rights four lines below its name, `      - right: full`.
+        let granted = vec![(
+            grant.right.word().to_owned(),
+            Location {
+                line: line + 4,
+                column: 16,
+            },
+        )];
         config.administrators.push(Appointed {
             name: name.to_owned(),
             key: PrivateKey::generate()
@@ -1974,6 +1982,7 @@ fn administered(site: Option<&str>) -> atomos_config::schema::Config {
             expires: "2027-12-13".parse().expect("a day"),
             external: None,
             defined: Location { line, column: 5 },
+            granted,
         });
     }
     config
@@ -2131,7 +2140,11 @@ fn the_principal_is_claimed_where_it_is_served_and_refused_where_it_is_not() {
         "{:?}",
         keys.check
     );
-    assert!(keys.origin.in_project && keys.origin.line == Some(3));
+    // Said where the first of them, ada, is granted the right: `full`.
+    assert_eq!(
+        keys.origin.to_string(),
+        "atomos.project.yaml: administrators.rights:7:16"
+    );
     for id in [
         "ssh:principal/atomos-diagnostics",
         "ssh:principal_program/atomos-diagnostics",

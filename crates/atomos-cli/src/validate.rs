@@ -259,14 +259,14 @@ pub(crate) fn validate(
     })
 }
 
-/// Each claim the image carries, with its level and the line it is derived
-/// from -- or the default, where the file writes none.
+/// Each claim the image carries, with its level and the place it is derived
+/// from, line and column -- or the default, where the file writes none.
 fn listed(summary: &mut Summary, claims: &[expectations::Expectation]) {
     summary.section("Expectations");
     for claim in claims {
-        let origin = match claim.origin.line {
-            Some(line) => format!("{}{}:{line}", claim.origin.file(), claim.origin.field),
-            None => format!("{} (default)", claim.origin.field),
+        let origin = match claim.origin.place() {
+            Some(_) => claim.origin.to_string(),
+            None => format!("{} (default)", claim.origin.field()),
         };
         summary.row([
             claim.id.clone(),

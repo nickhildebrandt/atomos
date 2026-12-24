@@ -210,9 +210,9 @@ pub(super) fn aired(carried: &Carried, shadow: Option<&Shadow>) -> Result<Vec<Se
                     radio.network, radio.entry
                 )
             })?;
-            // Held to its floor as the build holds it.
-            let place = format!("the WLAN {}'s passphrase", radio.network);
-            let text = SAE_PASSPHRASE.text(&radio.entry, &place, secret.expose_secret())?;
+            // Held to its floor as the build holds it, and said of the place
+            // the configuration refers to it at.
+            let text = SAE_PASSPHRASE.text(&radio.entry, &radio.place, secret.expose_secret())?;
             Ok(SecretBox::new(Box::from(text)))
         })
         .collect()
@@ -640,6 +640,61 @@ mod tests {
             atomos_error::said(refused.as_ref()),
             "reading the world the prober is handed: world, line 1: a `resolver` line has 2 \
              field(s) after its word, not 1"
+        );
+    }
+
+    #[test]
+    fn a_wlan_s_passphrase_below_its_floor_is_refused_at_the_place_it_is_referred_to() {
+        // Partition by the passphrase the test's copy of the vault holds:
+        // below SAE's floor, refused at the place the world's `radio` line
+        // carries -- the project's file, field, line and column -- and never
+        // with the passphrase; at the floor, handed.
+        use atomos_config::expectations::wire::Radio;
+        use atomos_secret::SecretBox;
+        let place = "atomos.project.yaml: networks.wifi.passphrase:10:19";
+        let mut carried = super::super::tests::wired("", "", Vec::new());
+        carried.radios = vec![super::super::plan::Aerial {
+            radio: Radio {
+                network: "shop".to_owned(),
+                ssid: "Shop".to_owned(),
+                entry: "shop-wifi".to_owned(),
+                place: place.to_owned(),
+            },
+            port: "02:00:00:00:00:01".to_owned(),
+            wire: "wlan-shop".to_owned(),
+        }];
+        let held = |passphrase: &str| {
+            let mut vault = atomos_vault::Vault::create(
+                &SecretBox::from(String::from("a test's own")),
+                atomos_cryptography::password::Cost::FLOOR,
+            )
+            .expect("a vault");
+            vault
+                .put(
+                    "shop-wifi",
+                    &SecretBox::new(Box::new(passphrase.as_bytes().to_vec())),
+                )
+                .expect("kept");
+            super::Shadow {
+                written: String::new(),
+                passphrase: SecretBox::from(String::from("a test's own")),
+                way: atomos_config::schema::vault::Unlock::Hypervisor,
+                vault,
+            }
+        };
+        let short = "elevenchars";
+        let refused = super::aired(&carried, Some(&held(short))).expect_err("below its floor");
+        let said = atomos_error::said(refused.as_ref());
+        assert!(said.contains(place), "{said}");
+        assert!(said.contains("\"shop-wifi\""), "{said}");
+        assert!(!said.contains(short), "{said}");
+        let handed = super::aired(&carried, Some(&held("twelve chars"))).expect("at its floor");
+        assert_eq!(
+            handed
+                .iter()
+                .map(|text| text.expose_secret().to_owned())
+                .collect::<Vec<_>>(),
+            ["twelve chars"]
         );
     }
 

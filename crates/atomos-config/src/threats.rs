@@ -193,8 +193,13 @@ pub struct Allowed {
     pub because: String,
     /// The networks whose clients it is let through for.
     pub networks: Vec<String>,
-    /// Where it is written.
+    /// Where it is written: its name's place.
     pub at: Location,
+    /// Where why is written.
+    pub because_at: Location,
+    /// Where the first network it is let through for is written, where one
+    /// is.
+    pub networks_at: Option<Location>,
     /// Whether it is written in the project's file, rather than the
     /// machine's.
     pub project: bool,
@@ -222,6 +227,8 @@ impl Allowed {
                 .map(|network| network.value.clone())
                 .collect(),
             at: at(&allowance.name),
+            because_at: at(&allowance.because),
+            networks_at: allowance.networks.first().map(at),
             project,
         }
     }

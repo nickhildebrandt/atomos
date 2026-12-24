@@ -124,7 +124,7 @@ fn the_clock_follows_only_what_proved_who_it_is() {
         .iter()
         .find(|claim| claim.id == "time:authenticated")
         .expect("claimed");
-    assert_eq!(authenticated.origin.line, None, "atomos's own servers");
+    assert_eq!(authenticated.origin.line(), None, "atomos's own servers");
     let Breaker::Commands { breaks, mends } = &authenticated.breaker else {
         panic!("commands");
     };
@@ -182,7 +182,7 @@ fn a_machine_with_a_way_to_its_servers_follows_one() {
         .find(|claim| claim.id == "time:synchronised")
         .expect("servers the project names are on a network it has");
     assert_eq!(
-        (synchronised.origin.file(), synchronised.origin.line),
+        (synchronised.origin.file(), synchronised.origin.line()),
         ("atomos.project.yaml: ".to_owned(), Some(9))
     );
     // A name, though, is asked of the world's resolvers, which only the
@@ -245,7 +245,7 @@ fn the_clock_is_kept_everywhere_and_answers_where_it_is_served() {
         }
     );
     assert!(
-        answers[0].origin.line.is_some(),
+        answers[0].origin.line().is_some(),
         "from the role that serves"
     );
 }
@@ -335,7 +335,7 @@ fn a_virtual_machine_reads_its_hypervisor_s_clock_where_that_is_kvm() {
         .find(|claim| claim.id == "time:hypervisor_clock")
         .expect("claimed");
     assert_eq!(claim.level, Level::Three);
-    assert_eq!(claim.origin.line, Some(1), "the target's line");
+    assert_eq!(claim.origin.line(), Some(1), "the target's line");
     let Check::CommandSucceeds { argv } = &claim.check else {
         panic!("a script");
     };

@@ -361,7 +361,7 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     };
     // The fibre's route is the one taken, through its router; said of the
     // gateway's line, which names it.
-    assert_eq!(claim("networks:way_out/fibre").origin.line, Some(4));
+    assert_eq!(claim("networks:way_out/fibre").origin.line(), Some(4));
     // LTE's route is there at 200, in its own table, and a whole word of
     // the line.
     let Check::CommandSucceeds { argv } = &claim("networks:priority/lte").check else {
@@ -374,8 +374,8 @@ fn of_several_ways_out_the_first_carries_the_default_route_and_each_is_in_its_pl
     );
     assert_eq!(
         (
-            claim("networks:priority/lte").origin.field.as_str(),
-            claim("networks:priority/lte").origin.line
+            claim("networks:priority/lte").origin.field(),
+            claim("networks:priority/lte").origin.line()
         ),
         ("networks.priority", Some(7))
     );
@@ -588,7 +588,7 @@ fn a_wlan_claims_its_ssid_and_that_the_secret_did_not_leak() {
         ),
         "{argv:?}"
     );
-    assert_eq!(secret.origin.field, "networks.wifi.passphrase");
+    assert_eq!(secret.origin.field(), "networks.wifi.passphrase");
 
     // Broken by another name in the profile, and by a passphrase written down
     // where the profiles are -- each mended again.
@@ -666,7 +666,7 @@ fn a_wlan_claims_sae_alone_with_protected_management_frames_and_that_sae_was_agr
 
     // The profile: SAE and PMF required, after its name, whole.
     let profile = by_id("networks:wifi_sae/office");
-    assert_eq!(profile.origin.field, "networks.wifi.ssid");
+    assert_eq!(profile.origin.field(), "networks.wifi.ssid");
     assert!(decides(&profile.check, "nmcli", "office\nsae\n3"));
     for weaker in [
         "office\nwpa-psk\n3",
@@ -761,7 +761,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     };
 
     let user = by_id("networks:pppoe_user/wan");
-    assert_eq!(user.origin.field, "networks.pppoe.username");
+    assert_eq!(user.origin.field(), "networks.pppoe.username");
     // The whole account name: not one that holds it.
     assert!(decides(&user.check, "nmcli", "ISP-user-12345"));
     assert!(!decides(&user.check, "nmcli", "ISP-user-123456"));
@@ -794,7 +794,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     for unrefused in ["wan\nno\nyes", "wan\nyes\nno", "wan", "", "wan\nyes\nyes\n"] {
         assert!(!decides(&weak.check, "nmcli", unrefused), "{unrefused:?}");
     }
-    assert_eq!(weak.origin.field, "networks.address");
+    assert_eq!(weak.origin.field(), "networks.address");
     let Breaker::Commands { breaks, mends } = &weak.breaker else {
         panic!("a breaker of its own: {:?}", weak.breaker);
     };
@@ -808,7 +808,7 @@ fn a_pppoe_connection_claims_its_account_and_that_it_holds_no_password() {
     // that is not there says nothing at all, and an empty line after the
     // answer is not the answer.
     let negotiated = by_id("networks:pppoe_authentication/wan");
-    assert_eq!(negotiated.origin.line, None, "it came from a default");
+    assert_eq!(negotiated.origin.line(), None, "it came from a default");
     assert!(decides(&negotiated.check, "nmcli", "wan\nno\nno\nno"));
     assert!(!decides(&negotiated.check, "nmcli", "wan"));
     assert!(!decides(&negotiated.check, "nmcli", ""));
@@ -986,7 +986,7 @@ fn a_network_that_hands_addresses_out_is_claimed_a_zone_of_its_own_under_its_nam
                 let Check::FileContains { needle, .. } = &claim.check else {
                     panic!("a file's line: {:?}", claim.check);
                 };
-                (needle.clone(), claim.origin.field.clone())
+                (needle.clone(), claim.origin.field().to_owned())
             })
     };
     let pool = "    dhcp: 192.168.10.100-192.168.10.200\n";

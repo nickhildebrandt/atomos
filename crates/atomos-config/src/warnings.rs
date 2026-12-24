@@ -511,12 +511,10 @@ pub struct Said {
 /// machine of a project takes from it ([`crate::project::FromTheProject`]).
 #[must_use]
 pub fn of_the_project(config: &crate::schema::Config, warning: &Warning) -> bool {
-    warning.at.as_ref().is_some_and(|(field, location)| {
-        config
-            .from_the_project
-            .iter()
-            .any(|owned| owned.at == *location && field.starts_with(owned.field))
-    })
+    warning
+        .at
+        .as_ref()
+        .is_some_and(|(field, location)| config.written_in_the_project(field, *location).is_some())
 }
 
 /// Whether `acknowledged` answers `warning`: its identifier, and its
@@ -848,18 +846,17 @@ pub fn held(
             let mut warning = said.warning.clone();
             // Said as the project's file writes it: `threats`, not the
             // machine's field it is assembled into.
-            let owned = warning.at.as_ref().and_then(|(field, location)| {
-                config
-                    .from_the_project
-                    .iter()
-                    .find(|owned| owned.at == *location && field.starts_with(owned.field))
-            });
-            if let (Some(owned), Some((field, _))) = (owned, warning.at.as_mut()) {
-                *field = format!("{}{}", owned.written, &field[owned.field.len()..]);
+            let written = warning
+                .at
+                .as_ref()
+                .and_then(|(field, location)| config.written_in_the_project(field, *location));
+            let in_the_project = written.is_some();
+            if let (Some(written), Some((field, _))) = (written, warning.at.as_mut()) {
+                *field = written;
             }
             Stopped {
                 path: path.to_owned(),
-                in_the_project: owned.is_some(),
+                in_the_project,
                 warning,
             }
         })

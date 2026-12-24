@@ -71,7 +71,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             })
             .collect();
     };
-    let origin = Origin::declared("pools.name", pool.name.defined.line());
+    let origin = Origin::placed("pools.name", &pool.name);
     places
         .into_iter()
         .map(|place| {

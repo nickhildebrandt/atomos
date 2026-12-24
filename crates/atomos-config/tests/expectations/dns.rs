@@ -125,7 +125,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         .iter()
         .find(|claim| claim.id == "dns:validates")
         .expect("claimed");
-    assert_eq!(validates.origin.field, "dns.upstream");
+    assert_eq!(validates.origin.field(), "dns.upstream");
     assert!(
         checked
             .iter()
@@ -161,7 +161,7 @@ fn what_the_resolver_passes_on_is_checked_unless_the_configuration_says_not() {
         .find(|claim| claim.id == "dns:passes_answers_unchecked")
         .expect("claimed");
     assert_eq!(
-        (passed.origin.field.as_str(), passed.origin.line),
+        (passed.origin.field(), passed.origin.line()),
         (
             "dns.dnssec",
             file.lines()
@@ -408,7 +408,7 @@ fn resolvers_asked_over_tls_are_claimed_asked_so_and_reached_so() {
                 needle: needle.to_owned(),
             }
         );
-        assert_eq!(claim.origin.field, "dns.upstream");
+        assert_eq!(claim.origin.field(), "dns.upstream");
     }
     let reached = claims
         .iter()

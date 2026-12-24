@@ -29,7 +29,7 @@ fn a_machine_asks_the_clock_of_the_machine_that_runs_its_network_first() {
             .iter()
             .find(|claim| claim.id == "time:router/lan")
             .expect("claimed");
-        assert!(asked.origin.in_project, "{asked:?}");
+        assert!(asked.origin.in_project(), "{asked:?}");
         assert!(
             matches!(&asked.check, atomos_config::expectations::Check::FileContains { needle, .. }
                 if needle == "\nserver gw.lan.office.example.com iburst nts prefer minpoll 4\n"),
@@ -115,8 +115,8 @@ fn the_machine_that_runs_a_network_is_told_of_the_others_on_it() {
     assert_eq!(
         (
             files.origin.file(),
-            files.origin.field.as_str(),
-            files.origin.line
+            files.origin.field(),
+            files.origin.line()
         ),
         (
             "atomos.project.yaml: ".to_owned(),

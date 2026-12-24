@@ -30,13 +30,13 @@ fn a_tunnel_on_a_project_s_network_ends_at_its_provider() {
     let claims = atomos_config::expectations::derive(&machines[0]);
     let peer = claims
         .iter()
-        .find(|claim| claim.origin.field.contains("peers"))
+        .find(|claim| claim.origin.field().contains("peers"))
         .expect("a claim about the peer");
     assert_eq!(peer.origin.file(), "atomos.project.yaml: ");
     assert!(
-        peer.origin.field.starts_with("networks.wireguard.peers"),
+        peer.origin.field().starts_with("networks.wireguard.peers"),
         "{}",
-        peer.origin.field
+        peer.origin.field()
     );
     // Each claim of the tunnel, of the field the project file writes and
     // its line there: the port, each peer's key and address, the network the

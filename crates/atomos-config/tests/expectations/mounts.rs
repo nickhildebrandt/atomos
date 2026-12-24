@@ -39,7 +39,7 @@ fn a_mount_claims_the_filesystem_it_names_mounted_where_it_says_and_confined() {
         ("mounts:confined/srv/cache", "mounts.path", "nosuid"),
     ] {
         let found = claim(id);
-        assert_eq!(found.origin.field, field, "{id}");
+        assert_eq!(found.origin.field(), field, "{id}");
         assert!(
             format!("{:?}", found.check).contains(says),
             "{id}: {:?}",
@@ -85,7 +85,7 @@ fn a_mount_that_holds_a_person_s_home_claims_the_home_is_theirs_and_closed() {
         ["mounts:home/home/ada"]
     );
     let home = homes[0];
-    assert_eq!(home.origin.field, "mounts.path");
+    assert_eq!(home.origin.field(), "mounts.path");
     assert!(decides(&home.check, "stat", "ada:ada 700"));
     assert!(!decides(&home.check, "stat", "root:root 755"));
     assert!(!decides(&home.check, "stat", "ada:ada 755"));

@@ -100,8 +100,8 @@ fn origin(
         .unwrap_or_else(|| panic!("no claim {id}"));
     (
         claim.origin.file(),
-        claim.origin.field.clone(),
-        claim.origin.line,
+        claim.origin.field().to_owned(),
+        claim.origin.line(),
     )
 }
 

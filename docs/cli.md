@@ -652,11 +652,11 @@ fail.
 $ atomos validate examples/office/gw01.atomos.yaml --expectations
 ...
 ├─ Expectations ───────────────────────────────────────────────────────────────────────────────────┤
-│ identity:image_id               level One    from atomos.project.yaml: machines.name:36          │
-│ identity:pretty_name            level One    from description:12                                 │
-│ system:hostname/file            level One    from atomos.project.yaml: machines.name:36          │
-│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:36          │
-│ system:fqdn                     level Three  from atomos.project.yaml: domain:9                  │
+│ identity:image_id               level One    from atomos.project.yaml: machines.name:36:11       │
+│ identity:pretty_name            level One    from description:12:14                              │
+│ system:hostname/file            level One    from atomos.project.yaml: machines.name:36:11       │
+│ system:hostname/live            level Three  from atomos.project.yaml: machines.name:36:11       │
+│ system:fqdn                     level Three  from atomos.project.yaml: domain:9:9                │
 ...
 ```
 

@@ -26,6 +26,7 @@ mod media;
 mod mounts;
 mod networks;
 mod operator_tests;
+mod origins;
 mod packages;
 mod services;
 mod ssh;

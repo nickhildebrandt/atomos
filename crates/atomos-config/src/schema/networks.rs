@@ -507,29 +507,6 @@ pub struct Wifi {
     pub passphrase: Spanned<VaultRef>,
 }
 
-/// That every secret a network needs is a vault reference and not the secret
-/// itself.
-///
-/// Asked before anything else in the file is: a passphrase typed where its
-/// reference belongs is the one mistake whose error must not wait behind
-/// another, which would leave it in the file -- and in whatever the file is
-/// committed to -- while the other is fixed.
-///
-/// # Errors
-///
-/// The first [`Error::Invalid`], naming the field and never the value.
-pub(super) fn secrets(path: &str, networks: &[Network]) -> Result<(), Error> {
-    for network in networks {
-        if let Some(wifi) = &network.wifi {
-            super::vault_ref::validate(path, "networks.wifi.passphrase", &wifi.passphrase)?;
-        }
-        if let Some(pppoe) = &network.pppoe {
-            super::vault_ref::validate(path, "networks.pppoe.password", &pppoe.password)?;
-        }
-    }
-    Ok(())
-}
-
 /// Check every declared network on its own terms.
 ///
 /// # Errors

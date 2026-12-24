@@ -98,8 +98,9 @@ pub enum Kind {
     /// the domain, the account or key's name, the vault entry the secret is
     /// in, and where the address is taken from, or `-`.
     Dyndns,
-    /// A WLAN the machine joins: the network, the name it is broadcast under
-    /// and the vault entry its passphrase is in.
+    /// A WLAN the machine joins: the network, the name it is broadcast under,
+    /// the vault entry its passphrase is in, and the place the configuration
+    /// refers to it at.
     Radio,
     /// A DNS threat feed the machine fetches: its word and the vault entry
     /// the feed's key is in, or `-`.
@@ -173,8 +174,8 @@ impl Kind {
         match self {
             Self::Clock | Self::Vault | Self::Telemetry => 1,
             Self::Resolver | Self::Gateway | Self::Name | Self::Feed | Self::Partition => 2,
-            Self::Provider | Self::Pool | Self::Radio => 3,
-            Self::Tunnel | Self::Mount | Self::Fixture => 4,
+            Self::Provider | Self::Pool => 3,
+            Self::Tunnel | Self::Mount | Self::Fixture | Self::Radio => 4,
             Self::Page | Self::Hub => 5,
             Self::Dyndns => 6,
         }

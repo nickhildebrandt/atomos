@@ -332,7 +332,7 @@ pub const AS_SHIPPED: &[(&str, &str)] = &[
     ),
     ("serial-getty@*.service", "the same, on a serial line"),
     (
-        "dbus.service",
+        super::bus::BUS,
         "the bus every daemon talks over: reachable from no network, and what it lets through \
          is its policy, per name and per user",
     ),
@@ -584,7 +584,7 @@ fn confinement(config: &Config) -> Vec<Expectation> {
             id: format!("hardening:running/{unit}"),
             level: Level::Three,
             origin: Origin::defaulted("hardening"),
-            check: running(unit),
+            check: Check::unit_active(unit),
         });
     }
     out
@@ -599,19 +599,6 @@ fn confined_under(unit: &str, ceiling: u32) -> Check {
             format!("--threshold={ceiling}"),
             unit.to_owned(),
         ],
-    }
-}
-
-/// That `unit` is running.
-fn running(unit: &str) -> Check {
-    Check::CommandOutputContains {
-        argv: vec![
-            "systemctl".to_owned(),
-            "show".to_owned(),
-            "--property=ActiveState".to_owned(),
-            unit.to_owned(),
-        ],
-        needle: "ActiveState=active".to_owned(),
     }
 }
 
@@ -830,7 +817,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         level: Level::Three,
         origin: Origin::written(
             "networks.role",
-            router.map(|network| network.role.defined.line()),
+            router.map(|network| crate::schema::at(&network.role)),
         ),
         check: Check::CommandOutputContains {
             argv: sysctl("net.ipv4.ip_forward"),

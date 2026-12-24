@@ -56,6 +56,7 @@ pub mod wire;
 mod wireguard;
 pub mod world;
 
+use crate::error::Location;
 use crate::schema::Config;
 use crate::schema::firewall::Port;
 
@@ -96,91 +97,123 @@ pub enum Level {
 }
 
 /// Where an expectation came from, so a failure can name the declaration
-/// rather than only the symptom (§6).
+/// rather than only the symptom (§6): the field, and where it was written,
+/// by line and column -- every place a configuration's error names has
+/// both, and so has every origin written, by the constructors, which take a
+/// place whole or none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Origin {
     /// The field path as the user wrote it, e.g. `hostname`.
-    pub field: String,
-    /// The line it was written on, when it was written at all. A defaulted
-    /// value has no line, and saying so is better than pointing at a line the
+    field: String,
+    /// Where it was written, when it was written at all. A defaulted value
+    /// has no place, and saying so is better than pointing at a line the
     /// user never typed.
-    pub line: Option<u64>,
-    /// Its column, where the field is one a machine of a project and its
-    /// project can both hold -- an address on a network -- and the line alone
-    /// does not say which file it is a line of.
-    pub column: Option<u64>,
-    /// Whether that line is the project file's rather than the machine's own:
-    /// a machine of a project takes its name, its domain, its clock and what
-    /// is a network's own from there.
-    pub in_project: bool,
+    at: Option<Location>,
+    /// Whether that place is the project file's rather than the machine's
+    /// own: a machine of a project takes its name, its domain, its clock and
+    /// what is a network's own from there.
+    in_project: bool,
+    /// The other declarations of the machine's own file that decide the
+    /// claim with it, each by its field and place: one claim where two lines
+    /// decide one fact, rather than one claim per line that fails twice for
+    /// one cause (Q-617).
+    also: Vec<(String, Location)>,
 }
 
 impl Origin {
-    /// An expectation derived from a declared value.
+    /// An expectation derived from a declared value, by its place in the
+    /// file: its line and its column.
     #[must_use]
-    pub fn declared(field: &str, line: u64) -> Self {
-        Self {
-            field: field.to_owned(),
-            line: Some(line),
-            column: None,
-            in_project: false,
-        }
+    pub fn placed<T>(field: &str, value: &atomos_yaml::Spanned<T>) -> Self {
+        Self::at(field, crate::schema::at(value))
+    }
+
+    /// An expectation derived from a declaration written at `at`: what a
+    /// value carries its place as once it is read -- an entry's, a
+    /// reference's.
+    #[must_use]
+    pub fn at(field: &str, at: Location) -> Self {
+        Self::written(field, Some(at))
     }
 
     /// An expectation derived from a default the user did not write.
     #[must_use]
     pub fn defaulted(field: &str) -> Self {
-        Self {
-            field: field.to_owned(),
-            line: None,
-            column: None,
-            in_project: false,
-        }
+        Self::written(field, None)
     }
 
     /// An expectation derived from a declaration that is written when it has
-    /// a line — the first entry of a list, say — and a default when it does
-    /// not.
+    /// a place -- the first entry of a list, say -- and a default when it
+    /// does not. A value atomos made rather than read has the place nought
+    /// (`atomos_yaml::Location::UNKNOWN`), which no line of a file holds: a
+    /// default too. Every constructor comes here, so no origin says line
+    /// nought.
     #[must_use]
-    pub fn written(field: &str, line: Option<u64>) -> Self {
+    pub fn written(field: &str, at: Option<Location>) -> Self {
         Self {
             field: field.to_owned(),
-            line,
-            column: None,
+            at: at.filter(|at| at.line > 0),
             in_project: false,
+            also: Vec::new(),
         }
+    }
+
+    /// This origin, and `field` written at `value` deciding the claim with
+    /// it.
+    #[must_use]
+    pub fn and<T>(mut self, field: &str, value: &atomos_yaml::Spanned<T>) -> Self {
+        self.also.push((field.to_owned(), crate::schema::at(value)));
+        self
+    }
+
+    /// The other declarations that decide the claim with it, each by its
+    /// field and place.
+    #[must_use]
+    pub fn also(&self) -> &[(String, Location)] {
+        &self.also
     }
 
     /// An expectation derived from a value a machine of a project takes from
-    /// the project file, at its line there: its site's clock, a link, a
+    /// the project file, at its place there: its site's clock, a link, a
     /// backup target.
     #[must_use]
-    pub fn in_the_project(field: &str, line: Option<u64>) -> Self {
+    pub fn in_the_project(field: &str, at: Option<Location>) -> Self {
         Self {
-            field: field.to_owned(),
-            line,
-            column: None,
             in_project: true,
+            ..Self::written(field, at)
         }
     }
 
-    /// An expectation derived from a declared value, by its place in the
-    /// file: its line and its column.
+    /// The field path as the user wrote it, e.g. `hostname`.
     #[must_use]
-    pub fn placed<T>(field: &str, value: &atomos_yaml::Spanned<T>) -> Self {
-        Self {
-            field: field.to_owned(),
-            line: Some(value.defined.line()),
-            column: Some(value.defined.column()),
-            in_project: false,
-        }
+    pub fn field(&self) -> &str {
+        &self.field
+    }
+
+    /// Whether its place is the project file's rather than the machine's
+    /// own.
+    #[must_use]
+    pub const fn in_project(&self) -> bool {
+        self.in_project
+    }
+
+    /// The line it was written on, when it was written at all.
+    #[must_use]
+    pub fn line(&self) -> Option<u64> {
+        self.at.map(|at| at.line)
+    }
+
+    /// Its line and column, when it was written at all.
+    #[must_use]
+    pub const fn place(&self) -> Option<Location> {
+        self.at
     }
 
     /// The file its line is in, said before it where that is not the
-    /// machine's own: `atomos.project.yaml: domain:9`. By the project file's
-    /// name, which is every project's, rather than by the path it was read
-    /// at -- the claims are in the image, and an image does not depend on the
-    /// directory it was built from.
+    /// machine's own: `atomos.project.yaml: domain:9:1`. By the project
+    /// file's name, which is every project's, rather than by the path it was
+    /// read at -- the claims are in the image, and an image does not depend
+    /// on the directory it was built from.
     #[must_use]
     pub fn file(&self) -> String {
         if self.in_project {
@@ -188,6 +221,24 @@ impl Origin {
         } else {
             String::new()
         }
+    }
+}
+
+/// Said as a failure names it: the file where it is the project's, the
+/// field, and its line and column -- `atomos.project.yaml: domain:9:1` --
+/// or the field and `-` for a default, and each declaration that decides the
+/// claim with it after a comma: `files.from:6:11, files.replaces_atomos:8:23`
+/// (docs/boot/testd.md).
+impl std::fmt::Display for Origin {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.at {
+            Some(at) => write!(formatter, "{}{}:{at}", self.file(), self.field)?,
+            None => write!(formatter, "{}:-", self.field)?,
+        }
+        for (field, at) in &self.also {
+            write!(formatter, ", {field}:{at}")?;
+        }
+        Ok(())
     }
 }
 
@@ -1060,6 +1111,29 @@ pub struct CertFrom {
 }
 
 impl Check {
+    /// That systemd holds `unit` active: the one way every claim of a
+    /// running unit is asked. Its `ActiveState` whole, `ActiveState=active`,
+    /// which no other state holds; `is-active` and the word "active" alone
+    /// would pass on "inactive".
+    #[must_use]
+    pub fn unit_active(unit: &str) -> Self {
+        Self::CommandOutputContains {
+            argv: active_state(unit),
+            needle: UNIT_ACTIVE.to_owned(),
+        }
+    }
+
+    /// That systemd does not hold `unit` active -- stopped, failed, or never
+    /// started: [`Check::unit_active`]'s answer, absent from what a
+    /// `systemctl` that worked said.
+    #[must_use]
+    pub fn unit_not_active(unit: &str) -> Self {
+        Self::CommandOutputExcludes {
+            argv: active_state(unit),
+            needle: UNIT_ACTIVE.to_owned(),
+        }
+    }
+
     /// The file a claim is about, when it is about one file's contents or
     /// shape rather than about what a program says.
     #[must_use]
@@ -1558,6 +1632,16 @@ fn of_a_project(config: &Config) -> bool {
     !config.from_the_project.is_empty()
 }
 
+/// What systemd says of a unit that is active, asked by [`active_state`].
+const UNIT_ACTIVE: &str = "ActiveState=active";
+
+/// systemd asked for `unit`'s state, as [`Check::unit_active`] asks it.
+fn active_state(unit: &str) -> Vec<String> {
+    ["systemctl", "show", "--property=ActiveState", unit]
+        .map(str::to_owned)
+        .to_vec()
+}
+
 /// Where a machine's clock or country is written, `value`: its own `system`
 /// block -- `own` -- or, for a machine of a project, which takes both from
 /// its site (round 15), the site's line in the project file, `site`.
@@ -1566,11 +1650,10 @@ fn system_or_site<T>(
     (own, site): (&str, &str),
     value: &atomos_yaml::Spanned<T>,
 ) -> Origin {
-    let line = value.defined.line();
     if of_a_project(config) {
-        Origin::in_the_project(site, Some(line))
+        Origin::in_the_project(site, Some(crate::schema::at(value)))
     } else {
-        Origin::declared(own, line)
+        Origin::placed(own, value)
     }
 }
 
@@ -1594,29 +1677,11 @@ fn on_the_project_s_networks(config: &Config, mut claims: Vec<Expectation>) -> V
 /// is written as there: a machine of a project is assembled from two files,
 /// and a line number is a line of one of them.
 fn in_the_project(config: &Config, mut claims: Vec<Expectation>) -> Vec<Expectation> {
-    // `networks.dhcp` and `networks.dhcp.range` are one value: either path
-    // within the other, a dot apart.
-    let within = |longer: &str, shorter: &str| {
-        longer
-            .strip_prefix(shorter)
-            .filter(|rest| rest.is_empty() || rest.starts_with('.'))
-            .map(str::len)
-    };
     for claim in &mut claims {
-        let Some(line) = claim.origin.line else {
+        let Some(at) = claim.origin.at else {
             continue;
         };
-        let field = claim.origin.field.as_str();
-        let written = config.from_the_project.iter().find_map(|owned| {
-            if owned.at.line != line || claim.origin.column.is_some_and(|c| c != owned.at.column) {
-                return None;
-            }
-            match within(field, owned.field) {
-                Some(rest) => Some(format!("{}{}", owned.written, &field[field.len() - rest..])),
-                None => within(owned.field, field).map(|_| owned.written.to_owned()),
-            }
-        });
-        if let Some(written) = written {
+        if let Some(written) = config.written_in_the_project(&claim.origin.field, at) {
             claim.origin.field = written;
             claim.origin.in_project = true;
         }
@@ -1632,7 +1697,7 @@ fn machine_id(config: &Config) -> Expectation {
         id: "boot:machine_id_kept".to_owned(),
         // What the machine's own init did, read back from the running machine.
         level: Level::Three,
-        origin: Origin::declared("target", config.target.defined.line()),
+        origin: Origin::placed("target", &config.target),
         check: Check::MachineIdKept,
     }
 }
@@ -1646,7 +1711,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         // The file the module wrote, read back: nothing on the machine reports
         // it any other way without a bus to ask.
         level: Level::One,
-        origin: Origin::declared("name", config.name.defined.line()),
+        origin: Origin::placed("name", &config.name),
         check: Check::FileContains {
             path: "/usr/lib/os-release".to_owned(),
             needle: format!("IMAGE_ID={}", config.name.value),
@@ -1658,7 +1723,7 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
             breaker: Breaker::OfItsKind,
             id: "identity:pretty_name".to_owned(),
             level: Level::One,
-            origin: Origin::declared("description", description.defined.line()),
+            origin: Origin::placed("description", description),
             check: Check::FileContains {
                 path: "/usr/lib/os-release".to_owned(),
                 needle: format!(
@@ -1669,4 +1734,79 @@ fn derive_identity(config: &Config) -> Vec<Expectation> {
         });
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Check, Location, Origin};
+
+    #[test]
+    fn a_unit_is_active_by_its_whole_state_and_by_no_other() {
+        // Partition of the states systemd says a unit is in (systemd's
+        // `ActiveState`, org.freedesktop.systemd1(5)): the claim holds on
+        // `active` alone, its negative on every other.
+        let Check::CommandOutputContains { argv, needle } = Check::unit_active("wiki.service")
+        else {
+            panic!("asked of what systemctl prints");
+        };
+        assert_eq!(
+            argv,
+            [
+                "systemctl",
+                "show",
+                "--property=ActiveState",
+                "wiki.service"
+            ]
+        );
+        for state in [
+            "active",
+            "reloading",
+            "inactive",
+            "failed",
+            "activating",
+            "deactivating",
+            "maintenance",
+            "refreshing",
+        ] {
+            let said = format!("ActiveState={state}\n");
+            assert_eq!(said.contains(&needle), state == "active", "{state}");
+        }
+        assert_eq!(
+            Check::unit_not_active("wiki.service"),
+            Check::CommandOutputExcludes { argv, needle }
+        );
+    }
+
+    #[test]
+    fn an_origin_is_said_by_its_field_and_its_place_or_as_a_default() {
+        // Partition of origins -- written in the machine's file, in the
+        // project's, defaulted, made by atomos, decided by two lines -- each
+        // said as docs/boot/testd.md's "origin" specifies.
+        let at = Location { line: 9, column: 9 };
+        let own = Origin::at("domain", at);
+        assert_eq!(own.to_string(), "domain:9:9");
+        assert_eq!((own.line(), own.place()), (Some(9), Some(at)));
+        let theirs = Origin::in_the_project("domain", Some(at));
+        assert_eq!(theirs.to_string(), "atomos.project.yaml: domain:9:9");
+        let defaulted = Origin::defaulted("domain");
+        assert_eq!(defaulted.to_string(), "domain:-");
+        assert_eq!((defaulted.line(), defaulted.place()), (None, None));
+        assert_eq!(Origin::written("domain", None), defaulted);
+        // A value atomos made, at no place: a default, never line nought.
+        let made = atomos_yaml::Spanned::new(true, atomos_yaml::Location::UNKNOWN);
+        assert_eq!(Origin::placed("domain", &made), defaulted);
+        // Two declarations deciding one claim: both said, the first's place
+        // the claim's.
+        let read: atomos_yaml::Spanned<bool> = atomos_yaml::read("\n\n   true\n").expect("a value");
+        let both = own.and("files.replaces_atomos", &read);
+        assert_eq!(both.to_string(), "domain:9:9, files.replaces_atomos:3:4");
+        assert_eq!(both.place(), Some(at));
+        assert_eq!(
+            both.also(),
+            [(
+                "files.replaces_atomos".to_owned(),
+                Location { line: 3, column: 4 }
+            )]
+        );
+    }
 }

@@ -25,6 +25,7 @@ use serde::Deserialize;
 use crate::error::{Error, Location};
 use crate::schema::acknowledge::Acknowledgement;
 use crate::schema::networks::{Dhcp, Internet, Isolation, Network, Pppoe, Role, Wifi};
+use crate::schema::secret_floor::SecretField;
 use crate::schema::units::{self, NAME, NETWORK_NAME};
 use crate::schema::variables::Variable;
 use crate::schema::{Config, at};
@@ -1709,6 +1710,46 @@ fn nothing_of_one_in_a_class(path: &str, config: &Config) -> Result<(), Error> {
     Ok(())
 }
 
+/// Where each reference to a secret the project's file writes for the
+/// machine is written there, by the field it is: its threat feeds' and
+/// location service's keys, its administrators' keys, and what the project's
+/// own blocks and the machine's entry say of the machine -- the receiver it
+/// ships its journal to, its links, its pair -- each of whose keys the vault
+/// keeps.
+fn secrets_of_the_project(config: &Config, take: &mut impl FnMut(Location, SecretField)) {
+    if let Some(threats) = &config.threats {
+        for key in threats
+            .value
+            .iter()
+            .filter_map(|threat| threat.key.as_ref())
+        {
+            take(at(key), SecretField::ThreatsKey);
+        }
+    }
+    if let Some(key) = config
+        .location
+        .as_ref()
+        .and_then(|location| location.value.key.as_ref())
+    {
+        take(at(key), SecretField::LocationKey);
+    }
+    if let Some(published) = &config.published {
+        take(published.at, SecretField::Administrators);
+    }
+    if let Some(administration) = &config.administration {
+        take(administration.at, SecretField::Administrators);
+    }
+    if let Some(telemetry) = &config.telemetry {
+        take(at(telemetry), SecretField::Telemetry);
+    }
+    for link in &config.links {
+        take(link.entered, SecretField::LinksName);
+    }
+    if let Some(pair) = &config.pair {
+        take(pair.entered, SecretField::MachinesInstances);
+    }
+}
+
 /// Where the assembled configuration's values from the project file were
 /// written there, and the field each is: what a refusal of them is said of.
 fn from_the_project(config: &Config) -> Vec<FromTheProject> {
@@ -1722,18 +1763,12 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
         take(at(threats), "threats", "threats");
         for threat in &threats.value {
             take(at(&threat.feed), "threats", "threats");
-            if let Some(key) = &threat.key {
-                take(at(key), "threats.key", "threats.key");
-            }
         }
     }
     if let Some(location) = &config.location {
         take(at(location), "location", "location");
         if let Some(lookup) = &location.value.lookup {
             take(at(lookup), "location.lookup", "location.lookup");
-        }
-        if let Some(key) = &location.value.key {
-            take(at(key), "location.key", "location.key");
         }
     }
     if let Some(time) = &config.time {
@@ -1742,18 +1777,30 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
             take(at(server), "time.servers", "time.servers");
         }
     }
-    if let Some(published) = &config.published {
-        take(published.at, "administrators", "administrators");
-    }
-    if let Some(administration) = &config.administration {
-        take(administration.at, "administrators", "administrators");
-    }
-    for (_, _, _, rate) in config
-        .brake
-        .iter()
-        .flat_map(crate::schema::brake::Brake::rates)
+    if let Some(recovery) = config
+        .published
+        .as_ref()
+        .and_then(|published| published.recovery.as_ref())
     {
-        take(at(rate), "brake", "brake");
+        take(recovery.at, "recovery.key", "recovery.key");
+    }
+    if let Some(telemetry) = &config.telemetry {
+        take(at(&telemetry.value.to), "telemetry.to", "telemetry.to");
+    }
+    secrets_of_the_project(config, &mut |at, field| {
+        take(at, field.path(), field.path());
+    });
+    if let Some(brake) = &config.brake {
+        // Each list, which its class's claim is placed at, and each rate in
+        // it, which a refusal is.
+        for (_, block, _) in brake.scopes() {
+            for rates in block.into_iter().filter_map(|(_, rates)| rates) {
+                take(at(rates), "brake", "brake");
+            }
+        }
+        for (_, _, _, rate) in brake.rates() {
+            take(at(rate), "brake", "brake");
+        }
     }
     if let Some(passwords) = &config.passwords {
         take(
@@ -1786,7 +1833,11 @@ fn from_the_project(config: &Config) -> Vec<FromTheProject> {
     // A tunnel is its network's, every line of it.
     for access in &config.wireguard {
         // The network it is on is the network's own line.
-        take(at(&access.network), "wireguard.network", "networks.name");
+        take(
+            at(&access.network),
+            SecretField::WireguardNetwork.path(),
+            "networks.name",
+        );
         let mut lines = vec![at(&access.network), at(&access.peers)];
         lines.extend(access.port.as_ref().map(at));
         for peer in &access.peers.value {
@@ -1849,11 +1900,8 @@ fn written_of_the_network(
     }
     if let Some(wifi) = &network.wifi {
         take(at(&wifi.ssid), "networks.wifi.ssid", "networks.wifi.ssid");
-        take(
-            at(&wifi.passphrase),
-            "networks.wifi.passphrase",
-            "networks.wifi.passphrase",
-        );
+        let passphrase = SecretField::WifiPassphrase.path();
+        take(at(&wifi.passphrase), passphrase, passphrase);
     }
 }
 

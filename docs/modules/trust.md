@@ -58,7 +58,7 @@ made the claim's own command fails, made it holds, broken by the claim's own
 breaker it fails, mended it holds again.
 
 **Derived claims**, from the project's entry of the first machine that serves
-its clock over NTS (`atomos.project.yaml: machines.name:<line>`), made
+its clock over NTS (`atomos.project.yaml: machines.name:<line>:<column>`), made
 only where the root was there to give:
 
 | Claim | Level | What is asked | What it proves |

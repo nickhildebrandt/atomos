@@ -53,21 +53,24 @@ separated by a tab:
 <id>	<level>	<origin>	<kind>	<field>…
 ```
 
-For example, a claim at level 2 from line 17 of the configuration, that
-`/etc/hostname` holds `gw01` — the line both halves are tested against, read
-from this page:
+For example, a claim at level 2 from line 17, column 11 of the configuration,
+that `/etc/hostname` holds `gw01` — the line both halves are tested against,
+read from this page:
 
 ```
-area:facet	2	hostname:17	file-contains	/etc/hostname	gw01
+area:facet	2	hostname:17:11	file-contains	/etc/hostname	gw01
 ```
 
 - **id** — `<area>:<facet>`, the same string the build prints.
 - **level** — `1`, `2`, `3` or `4`.
-- **origin** — `<field path>:<line>`, or `<field path>:-` for a claim that came
-  from a default rather than from something somebody wrote. A line of the
-  project file rather than of the machine's own -- a machine of a project
-  takes its name, its domain, its clock and what is a network's own from there
-  -- is said with the file before it: `atomos.project.yaml: domain:9`.
+- **origin** — `<field path>:<line>:<column>`, the place the value is written
+  at as every error of a configuration names it, or `<field path>:-` for a
+  claim that came from a default rather than from something somebody wrote. A
+  place in the project file rather than in the machine's own -- a machine of a
+  project takes its name, its domain, its clock and what is a network's own
+  from there -- is said with the file before it:
+  `atomos.project.yaml: domain:9:9`. A claim that two declarations decide
+  names the other after a comma: `files.from:6:11, files.replaces_atomos:8:23`.
 - **kind** and its fields — the table below.
 
 Every field is escaped: a backslash becomes `\\`, a tab `\t`, a newline `\n`, a
@@ -297,8 +300,10 @@ for each file an operator's test places, `fixture`, the test's claim, the
 path it is placed at, its mode in four octal digits or `-` where the test
 writes none, and its owner -- never its source or what the file holds,
 which `atomos test` lays and the daemon on the machine places ([a test's files](#a-tests-files));
-for each WLAN it joins, `radio`, the network, the name it is broadcast under
-and the vault entry its passphrase is in -- never the passphrase -- whose
+for each WLAN it joins, `radio`, the network, the name it is broadcast under,
+the vault entry its passphrase is in -- never the passphrase -- and the place
+the configuration refers to it at, as a claim's origin is said, which a
+refusal of the passphrase names; whose
 access point [`atomos test`](../cli.md#a-wlan) stands for
 ([the test's own access points](#the-tests-own-access-points));
 and, for a vault opened at boot, how, `hypervisor` or `passphrase`: what its
@@ -549,9 +554,9 @@ configuration it came from in brackets, and after a tab what there is to say
 about it — and a summary:
 
 ```
-TESTD ok system:hostname/live [hostname:4]
-TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12]	nothing in the output matched "198.41.0.4"
-TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20]	a port is answered from a network, not from here
+TESTD ok system:hostname/live [hostname:4:11]
+TESTD failed dns:reaches/9.9.9.9 [dns.upstream:12:14]	nothing in the output matched "198.41.0.4"
+TESTD elsewhere ssh:reachable/private [ssh.reachable_from:20:20]	a port is answered from a network, not from here
 TESTD unbuilt example:claim [example.field:-]	what is not built yet, and what it waits for
 TESTD summary 41 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
@@ -572,10 +577,10 @@ holding, asks it again, mends it and asks a third time, a line each, and a
 summary:
 
 ```
-TESTD broken failed system:hostname/live [hostname:4]
+TESTD broken failed system:hostname/live [hostname:4:11]
 TESTD broken held hardening:running/chrony.service [hardening:-]	it held while it was broken
 TESTD broken unmended system:root/no_password [(always):-]	it does not hold again: nothing in the output matched "root L "
-TESTD broken none dns:forwards [dns.upstream:12]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
+TESTD broken none dns:forwards [dns.upstream:12:14]	no breaker for a command-succeeds claim: its module says how to break it, or why it cannot
 TESTD broken summary 61 failed as they should, 2 did not, 30 without a breaker
 ```
 
@@ -637,8 +642,8 @@ two:
 
 ```
 TESTD round 2
-TESTD ok system:hostname/live [hostname:4]
-TESTD failed networks:up/private [networks.address:32]	nothing in the output matched "LOWER_UP"
+TESTD ok system:hostname/live [hostname:4:11]
+TESTD failed networks:up/private [networks.address:32:14]	nothing in the output matched "LOWER_UP"
 TESTD summary 40 answered, 1 failed, 45 elsewhere, 1 unbuilt
 ```
 
@@ -792,9 +797,9 @@ fifteen seconds after the router took its lease):
 
 ```
 TESTD probing: on every wire, waiting for the machine
-TESTD probed ok ssh:reachable/private [ssh.reachable_from:47]
+TESTD probed ok ssh:reachable/private [ssh.reachable_from:47:20]
 TESTD probed ok firewall:closed/uplink->private [firewall.routes:-]
-TESTD probed failed services:ntp/dmz [networks.role:31]	udp/123 at 172.16.20.1 does not answer from dmz
+TESTD probed failed services:ntp/dmz [networks.role:31:11]	udp/123 at 172.16.20.1 does not answer from dmz
 TESTD probed summary 45 answered, 1 failed
 ```
 
