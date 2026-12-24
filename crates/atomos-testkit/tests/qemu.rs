@@ -2080,7 +2080,7 @@ proptest::proptest! {
             ports: (0..ports)
                 .map(|index| machine::Port {
                     name: format!("de.ts13.atomos.port{index}"),
-                    socket: at.join(format!("port{index}.sock")),
+                    end: machine::End::Socket(at.join(format!("port{index}.sock"))),
                 })
                 .collect(),
             display,
