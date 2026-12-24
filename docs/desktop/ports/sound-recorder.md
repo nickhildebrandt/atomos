@@ -95,7 +95,12 @@ undo. The program holds the GObject view models (`Recorder`, `Recording`,
   reads and writes (`peaks::read`, fuzzed): a magic, a version, the
   recording's size and modification time it was made from, and one byte
   per peak, at most 2^20 peaks (29 hours at 10 a second). A cache made
-  from another file than the one now under the name is not used (F11). A
+  from another file than the one now under the name is not used (F11), and
+  is decoded anew in silence, as is one not made yet, or one that cannot be
+  because a file stands where the caches' directory belongs (the cache's
+  write says that cause, once); a cache that is there and cannot be read,
+  or is damaged, is decoded anew too and written over, and the journal
+  says why at warning. A
   file's time is read from its attributes, not as a date: one dated past
   the calendar's last day (the year 9999) still sorts, and has no age.
 - **The clock** (`utils.ts:24-34`): `HH ∶ MM ∶ SS . <small>t</small>`, with
@@ -169,8 +174,9 @@ Upstream has no tests at all. The port writes them:
   breakpoints and the manual's page held to the rulebook's §23 by the test
   kit's checks; the keyboard walk; every failure the
   port says (a file that is no recording, a sink that refuses or is
-  missing, a deletion or a cache that cannot be written, a directory that
-  cannot be listed); the command line through the built binary.
+  missing, a deletion or a cache that cannot be written, a damaged cache,
+  a directory that cannot be listed); the command line through the built
+  binary.
 
 Not written, and why: an oracle test of the model against upstream's
 `formatTime` and `displayDateTime` run under GJS -- the fixture rows name
@@ -179,6 +185,14 @@ resource, whose functions differ from `main`'s (F20); a fuzz target of the
 recorder's states, which the model's property test drives through every
 sequence of commands; and a window test at 1.5 times the text size, which
 the Calculator has not either (R11.6).
+
+What waits for the standard of logging (decision 0256, M0.127), named in
+M12.93's note: the window test that sees the journal's line of a damaged
+waveform cache, as the window tests' harness keeps no test's standard
+error (the line's text is held by the list's own tests); that line's
+structured fields, as the kit's journal writes text on standard error;
+and its limit by the line of the source, where for now the cache read
+once a window for each recording is its bound.
 
 ## 8. Translations
 
