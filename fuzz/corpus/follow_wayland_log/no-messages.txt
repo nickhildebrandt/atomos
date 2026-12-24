@@ -1,0 +1,6 @@
+(atomos-files:412): Gtk-WARNING **: 10:00:00.000: something
+[1.000] {Default Queue} discarded wl_callback#25.done(129)
+[1.000]  -> wl_surface#x.commit()
+[1.000]  -> wl_surface#8.commit(
+[1.000] {unclosed queue
+cannot open display: wayland-0

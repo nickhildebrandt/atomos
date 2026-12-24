@@ -1372,7 +1372,7 @@ fn heard(said: &str) -> String {
 /// lines of a report, beside the command, which is said whole; each of its
 /// lines after the one before, `; ` between them, as the line the daemon
 /// says it on is one.
-fn complaint(said: &str) -> String {
+pub(crate) fn complaint(said: &str) -> String {
     let lines: Vec<&str> = said
         .lines()
         .map(str::trim)
