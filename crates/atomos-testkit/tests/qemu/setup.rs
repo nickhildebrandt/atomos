@@ -156,7 +156,10 @@ fn setup_s_pcr_12() -> String {
 /// The UKI of the shipped init's `archive`, its line `line`, laid out by
 /// the build's own `signed_for` -- the system's profile and atomos
 /// Setup's, the policy's key in the base, `policy`'s signature the
-/// system's -- and signed for Secure Boot as a build signs it.
+/// system's -- and signed for Secure Boot as a build signs it. Its
+/// `os-release` is the one a build lays in: the `identity` module's,
+/// as the boot menu is to read it. systemd-boot lists no profile whose
+/// `os-release` names nothing, and Setup's keeps the image's name alone.
 pub(super) fn every_image_s_uki(
     parts: &Parts,
     archive: &Initramfs,
@@ -165,13 +168,16 @@ pub(super) fn every_image_s_uki(
 ) -> Vec<u8> {
     let mut initrd = Vec::new();
     archive.write(&mut initrd).expect("a writable archive");
+    let release = atomos_engine::deliver::menu_release(
+        atomos_modules::identity::statement(atomos_config::os_release::VERSION, "gw01").as_bytes(),
+    );
     signed(
         atomos_engine::deliver::signed_for(
             &parts.stub,
             &[
                 Payload {
                     section: Section::OsRelease,
-                    data: b"ID=atomos\n",
+                    data: &release,
                 },
                 Payload {
                     section: Section::Cmdline,

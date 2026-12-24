@@ -157,7 +157,11 @@ fn key_of(line: &[u8]) -> &[u8] {
 /// atomos that built the image, stays in the image's own file (M24.56): in
 /// the UKI it would rank an image of a later release above a later image of
 /// an earlier one.
-fn menu_release(release: &[u8]) -> Vec<u8> {
+///
+/// Public for the QEMU tests that lay a UKI out as a build does: the
+/// `os-release` they hand [`signed_for`] is the one a build hands it.
+#[must_use]
+pub fn menu_release(release: &[u8]) -> Vec<u8> {
     let mut said = Vec::with_capacity(release.len());
     for line in release.split_inclusive(|byte| *byte == b'\n') {
         if !RANKED.contains(&key_of(line)) {

@@ -14,6 +14,12 @@ description = "Test harness, QEMU driver, the level hierarchy and the configurat
 harness = false
 name = "network_namespace"
 
+# The booted acceptance tests: refused without both features, never run
+# as none.
+[[test]]
+name = "qemu"
+required-features = ["network", "qemu"]
+
 [dependencies]
 # A package's files told apart by kind, as the build's reader of its data.tar
 # gives them, and the ZIP archives the scan's tests are published, by
