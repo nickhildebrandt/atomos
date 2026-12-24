@@ -9,11 +9,15 @@
 //! entry twice, as tar's `--append` does, the later one being what
 //! extraction leaves: the listing shows that one. Every folder's size is
 //! counted once, when the listing is made, so that a folder of a million
-//! files costs nothing to show.
+//! files costs nothing to show; the listing is made, and a selection's
+//! entries found, in time that grows with the entries, cancellable at every
+//! one.
 
 use std::collections::{HashMap, HashSet};
 
+use crate::control::{Control, Limits};
 use crate::entry::{Entry, EntryKind, Refused};
+use crate::error::Error;
 use crate::naming;
 use crate::path::EntryPath;
 
@@ -47,56 +51,34 @@ pub struct Listing {
 impl Listing {
     /// The listing of `entries`, in the archive's order, and of the
     /// entries whose names were refused.
-    #[must_use]
-    pub fn new(entries: Vec<Entry>, refused: Vec<Refused>) -> Self {
-        let mut latest = HashMap::with_capacity(entries.len());
-        for (index, entry) in entries.iter().enumerate() {
-            latest.insert(entry.path.clone(), index);
-        }
-        let mut folders: HashMap<EntryPath, Vec<EntryPath>> = HashMap::new();
-        let mut placed: HashSet<EntryPath> = HashSet::new();
-        let mut sizes: HashMap<EntryPath, u64> = HashMap::new();
-        folders.insert(EntryPath::root(), Vec::new());
-        // In the archive's order, so that two listings of one archive are
-        // the same listing.
-        for (index, entry) in entries.iter().enumerate() {
-            if latest.get(&entry.path) != Some(&index) {
-                continue;
-            }
-            let path = &entry.path;
-            if entry.is_folder() {
-                folders.entry(path.clone()).or_default();
-            }
-            // A folder holds what its files hold: a link's own size is its
-            // target's name.
-            let size = if entry.kind == EntryKind::File {
-                entry.size.unwrap_or(0)
-            } else {
-                0
-            };
-            let mut child = path.clone();
-            loop {
-                let parent = child.parent();
-                // An archive's sizes are what it claims: two near 2^64 add up
-                // to the most a folder can be said to hold, not to a crash.
-                let held = sizes.entry(parent.clone()).or_default();
-                *held = held.saturating_add(size);
-                if placed.insert(child.clone()) {
-                    folders.entry(parent.clone()).or_default().push(child);
-                }
-                if parent.is_root() {
-                    break;
-                }
-                child = parent;
-            }
-        }
-        Self {
+    ///
+    /// Each path is placed in its folder once, the first time it is met,
+    /// and each folder's size is summed once, from the deepest folders up:
+    /// the work grows with the entries and the folders they make, never with
+    /// an entry's depth times the entries.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::TooManyFolders`] where the names make more folders than
+    /// `limits` allows entries -- a million names of two thousand folders
+    /// each would make two thousand million --, and [`Error::Cancelled`]
+    /// where `control` was cancelled.
+    pub fn new(
+        entries: Vec<Entry>,
+        refused: Vec<Refused>,
+        limits: &Limits,
+        control: &Control,
+    ) -> Result<Self, Error> {
+        let latest = latest_of(&entries, control)?;
+        let (folders, mut sizes) = placed(&entries, &latest, limits, control)?;
+        summed(&folders, &mut sizes, control)?;
+        Ok(Self {
             entries,
             refused,
             latest,
             folders,
             sizes,
-        }
+        })
     }
 
     /// The entries, in the archive's order.
@@ -174,14 +156,36 @@ impl Listing {
     }
 
     /// The places in the archive of every entry that is one of `paths` or
-    /// lies under one, its earlier copies included, in the archive's order.
-    #[must_use]
-    pub fn contents(&self, paths: &[EntryPath]) -> Vec<usize> {
-        self.entries
-            .iter()
-            .filter(|entry| paths.iter().any(|path| entry.path.starts_with(path)))
-            .map(|entry| entry.position)
-            .collect()
+    /// lies under one, its earlier copies included, in the archive's order:
+    /// every entry whose path [`EntryPath::starts_with`] one of `paths`.
+    ///
+    /// The paths are walked down through the folders they make, each path
+    /// met once, and the entries then read once: the work grows with the
+    /// entries, never with the entries times the paths.
+    ///
+    /// # Errors
+    ///
+    /// [`Error::Cancelled`] where `control` was cancelled.
+    pub fn contents(&self, paths: &[EntryPath], control: &Control) -> Result<Vec<usize>, Error> {
+        let mut chosen: HashSet<&EntryPath> = HashSet::new();
+        let mut pending: Vec<&EntryPath> = paths.iter().collect();
+        while let Some(path) = pending.pop() {
+            control.checked()?;
+            // A path met before had what lies under it taken then.
+            if chosen.insert(path)
+                && let Some(children) = self.folders.get(path)
+            {
+                pending.extend(children);
+            }
+        }
+        let mut positions = Vec::new();
+        for entry in &self.entries {
+            control.checked()?;
+            if chosen.contains(&entry.path) {
+                positions.push(entry.position);
+            }
+        }
+        Ok(positions)
     }
 
     /// The place of every entry, in the archive's order.
@@ -212,5 +216,205 @@ impl Listing {
     #[must_use]
     pub fn total_size(&self) -> u64 {
         self.sizes.get(&EntryPath::root()).copied().unwrap_or(0)
+    }
+}
+
+/// The place in `entries` of each path's last entry, which a listing shows:
+/// the later of two entries of one name is what extraction leaves.
+///
+/// # Errors
+///
+/// [`Error::Cancelled`] where `control` was cancelled.
+fn latest_of(entries: &[Entry], control: &Control) -> Result<HashMap<EntryPath, usize>, Error> {
+    let mut latest = HashMap::with_capacity(entries.len());
+    for (index, entry) in entries.iter().enumerate() {
+        control.checked()?;
+        latest.insert(entry.path.clone(), index);
+    }
+    Ok(latest)
+}
+
+/// Each folder `entries` make, the root's included, with the paths directly
+/// in it in the archive's order -- so that two listings of one archive are
+/// the same listing --, and the size of what each folder holds itself: its
+/// files', a link's own size being its target's name. Each path is placed
+/// once: the walk up from an entry ends at the first path placed before,
+/// whose folders are placed above it, and at the root, which is placed
+/// from the start.
+///
+/// # Errors
+///
+/// [`Error::TooManyFolders`] where the folders exceed the limit of
+/// entries, and [`Error::Cancelled`] where `control` was cancelled.
+fn placed(
+    entries: &[Entry],
+    latest: &HashMap<EntryPath, usize>,
+    limits: &Limits,
+    control: &Control,
+) -> Result<Folders, Error> {
+    let mut folders: HashMap<EntryPath, Vec<EntryPath>> =
+        HashMap::from([(EntryPath::root(), Vec::new())]);
+    let mut placed: HashSet<EntryPath> = HashSet::from([EntryPath::root()]);
+    let mut sizes: HashMap<EntryPath, u64> = HashMap::new();
+    for (index, entry) in entries.iter().enumerate() {
+        control.checked()?;
+        if latest.get(&entry.path) != Some(&index) {
+            continue;
+        }
+        if entry.is_folder() {
+            folders.entry(entry.path.clone()).or_default();
+        }
+        if entry.kind == EntryKind::File {
+            let held = sizes.entry(entry.path.parent()).or_default();
+            *held = held.saturating_add(entry.size.unwrap_or(0));
+        }
+        let mut child = entry.path.clone();
+        while !placed.contains(&child) {
+            placed.insert(child.clone());
+            let parent = child.parent();
+            folders.entry(parent.clone()).or_default().push(child);
+            child = parent;
+        }
+        // The root is no folder an archive makes.
+        if folders.len() - 1 > limits.entries {
+            return Err(Error::TooManyFolders {
+                limit: limits.entries,
+            });
+        }
+    }
+    Ok((folders, sizes))
+}
+
+/// The folders a listing holds, each with the paths directly in it, and
+/// the size of what each holds.
+type Folders = (HashMap<EntryPath, Vec<EntryPath>>, HashMap<EntryPath, u64>);
+
+/// Adds to each folder's size in `sizes`, which holds what its own files
+/// hold, what its folders hold: in one walk of `folders` from the root, each
+/// folder summed after the folders in it. Sizes add up to the most a folder
+/// can be said to hold, not to a crash: an archive's sizes are what it
+/// claims, and two near 2^64 are claimed as easily as two small ones.
+///
+/// # Errors
+///
+/// [`Error::Cancelled`] where `control` was cancelled.
+fn summed(
+    folders: &HashMap<EntryPath, Vec<EntryPath>>,
+    sizes: &mut HashMap<EntryPath, u64>,
+    control: &Control,
+) -> Result<(), Error> {
+    let root = EntryPath::root();
+    // Each folder twice: on the way down, its folders put above it; on the
+    // way up, once they are summed, summed itself.
+    let mut pending = vec![(&root, false)];
+    while let Some((folder, up)) = pending.pop() {
+        control.checked()?;
+        let inner = folders
+            .get(folder)
+            .into_iter()
+            .flatten()
+            .filter(|child| folders.contains_key(*child));
+        if up {
+            let held = inner.fold(sizes.get(folder).copied().unwrap_or(0), |held, child| {
+                held.saturating_add(sizes.get(child).copied().unwrap_or(0))
+            });
+            sizes.insert(folder.clone(), held);
+        } else {
+            pending.push((folder, true));
+            pending.extend(inner.map(|child| (child, false)));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Listing, latest_of, placed, summed};
+    use crate::control::{Control, Limits};
+    use crate::entry::{Entry, EntryKind};
+    use crate::error::Error;
+    use crate::path::EntryPath;
+
+    /// A file of one byte at `name`, at `position`.
+    fn file(name: &str, position: usize) -> Entry {
+        Entry {
+            path: EntryPath::read(name.as_bytes(), &Limits::default())
+                .unwrap_or_else(|refusal| panic!("{name}: {refusal:?}")),
+            kind: EntryKind::File,
+            size: Some(1),
+            packed: None,
+            modified: None,
+            mode: None,
+            encrypted: false,
+            position,
+        }
+    }
+
+    /// A control its holder cancelled.
+    fn cancelled() -> Control {
+        let control = Control::new();
+        control.cancel();
+        control
+    }
+
+    /// Requirement: a listing is cancellable in each of its passes -- the
+    /// last entries found, the folders placed, the sizes summed -- each
+    /// ending at its first check with nothing handed back but the error
+    /// (technique: state transition, each pass entered with its control
+    /// cancelled; oracle: [`Control::checked`]'s documentation).
+    #[test]
+    fn each_pass_of_a_listing_ends_at_a_cancel() {
+        let entries = vec![file("docs/a.txt", 0), file("b.txt", 1)];
+        assert!(matches!(
+            latest_of(&entries, &cancelled()),
+            Err(Error::Cancelled)
+        ));
+        let latest = latest_of(&entries, &Control::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert!(matches!(
+            placed(&entries, &latest, &Limits::default(), &cancelled()),
+            Err(Error::Cancelled)
+        ));
+        let (folders, mut sizes) = placed(&entries, &latest, &Limits::default(), &Control::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let before = sizes.clone();
+        assert!(matches!(
+            summed(&folders, &mut sizes, &cancelled()),
+            Err(Error::Cancelled)
+        ));
+        assert_eq!(sizes, before, "nothing summed before the first check");
+        summed(&folders, &mut sizes, &Control::new())
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(sizes.get(&EntryPath::root()), Some(&2));
+    }
+
+    /// Requirement: an entry the root's own path names -- which no name
+    /// read makes, but an entry may still be given -- is placed in no
+    /// folder, so that the root holds itself nowhere and a listing of it
+    /// ends (technique: boundary value; oracle: the folders' definition).
+    #[test]
+    fn an_entry_of_the_root_s_own_path_is_no_child_of_the_root() {
+        let root = Entry {
+            path: EntryPath::root(),
+            kind: EntryKind::Folder,
+            size: None,
+            ..file("x", 0)
+        };
+        let listing = Listing::new(
+            vec![root, file("a.txt", 1)],
+            Vec::new(),
+            &Limits::default(),
+            &Control::new(),
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(
+            listing
+                .children(&EntryPath::root())
+                .into_iter()
+                .map(|item| item.path.to_string())
+                .collect::<Vec<_>>(),
+            ["a.txt"]
+        );
+        assert_eq!(listing.total_size(), 1);
     }
 }

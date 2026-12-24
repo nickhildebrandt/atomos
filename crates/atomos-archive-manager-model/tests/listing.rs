@@ -8,8 +8,9 @@ mod common;
 
 use std::path::Path;
 
-use atomos_archive_manager_model::control::Limits;
-use atomos_archive_manager_model::entry::{Entry, EntryKind};
+use atomos_archive_manager_model::control::{Control, Limits};
+use atomos_archive_manager_model::entry::{Entry, EntryKind, Refused};
+use atomos_archive_manager_model::error::Error;
 use atomos_archive_manager_model::listing::{Item, Listing};
 use atomos_archive_manager_model::path::{EntryPath, Refusal};
 
@@ -29,9 +30,24 @@ fn entry(name: &str, kind: EntryKind, size: u64, position: usize) -> Entry {
     }
 }
 
+/// The listing of `entries` under `limits`, nothing cancelled.
+fn listed(entries: Vec<Entry>, limits: &Limits) -> Result<Listing, Error> {
+    Listing::new(entries, Vec::new(), limits, &Control::new())
+}
+
+/// What `result` holds; the test fails with the error said whole.
+fn held<T>(result: Result<T, Error>) -> T {
+    result.unwrap_or_else(|error| panic!("{}", common::said(&error)))
+}
+
+/// The places of the entries `paths` take along in `listing`.
+fn contents(listing: &Listing, paths: &[EntryPath]) -> Vec<usize> {
+    held(listing.contents(paths, &Control::new()))
+}
+
 /// A listing of files, folders named and implied, and a name twice.
 fn listing() -> Listing {
-    Listing::new(
+    held(listed(
         vec![
             entry("docs/a.txt", EntryKind::File, 10, 0),
             entry("docs/deep/b.txt", EntryKind::File, 20, 1),
@@ -40,8 +56,8 @@ fn listing() -> Listing {
             entry("docs/a.txt", EntryKind::File, 11, 4),
             entry("link", EntryKind::SymbolicLink(b"top.txt".to_vec()), 7, 5),
         ],
-        Vec::new(),
-    )
+        &Limits::default(),
+    ))
 }
 
 /// The names of `items`, sorted.
@@ -90,8 +106,18 @@ fn a_name_twice_shows_its_last_entry_and_a_selection_takes_both() {
         .unwrap_or_else(|| panic!("no a.txt"));
     assert_eq!(item.entry, Some(4));
     assert_eq!(listing.size(&item), Some(11));
-    assert_eq!(listing.contents(&[entry_path("docs")]), [0, 1, 4]);
-    assert_eq!(listing.contents(&[EntryPath::root()]), listing.all());
+    assert_eq!(contents(&listing, &[entry_path("docs")]), [0, 1, 4]);
+    assert_eq!(contents(&listing, &[EntryPath::root()]), listing.all());
+    assert_eq!(
+        contents(&listing, &[entry_path("docs/a.txt"), entry_path("docs")]),
+        [0, 1, 4],
+        "a path under another chosen is taken once"
+    );
+    assert_eq!(
+        contents(&listing, &[entry_path("nowhere")]),
+        Vec::<usize>::new()
+    );
+    assert_eq!(contents(&listing, &[]), Vec::<usize>::new());
     assert_eq!(
         listing.at(3).map(|entry| entry.path.to_string()),
         Some("top.txt".to_owned())
@@ -123,13 +149,13 @@ fn a_folder_holds_the_size_of_its_files_and_the_flat_view_lists_files() {
 /// add up to the most a folder can hold rather than overflow (F26).
 #[test]
 fn claimed_sizes_past_the_largest_add_up_to_the_largest() {
-    let listing = Listing::new(
+    let listing = held(listed(
         vec![
             entry("docs/a.bin", EntryKind::File, u64::MAX - 1, 0),
             entry("docs/b.bin", EntryKind::File, u64::MAX - 1, 1),
         ],
-        Vec::new(),
-    );
+        &Limits::default(),
+    ));
     assert_eq!(listing.total_size(), u64::MAX);
     let docs = listing
         .item(&entry_path("docs"))
@@ -160,4 +186,87 @@ fn upstream_s_safe_path_rows_hold() {
         count += 1;
     }
     assert_eq!(count, 10);
+}
+
+/// Requirement: the folders an archive's names make are bounded as its
+/// entries are -- at the limit listed, one past it refused with its own
+/// cause (technique: boundary values; oracle: [`Limits::entries`]).
+#[test]
+fn the_folders_names_make_are_bounded_by_the_limit_of_entries() {
+    // One entry, three folders it makes: `a`, `a/b`, `a/b/c`; and a folder
+    // named, `d`, which is one more.
+    let entries = vec![
+        entry("a/b/c/file", EntryKind::File, 1, 0),
+        entry("d", EntryKind::Folder, 0, 1),
+    ];
+    let at = Limits {
+        entries: 4,
+        ..Limits::default()
+    };
+    let listing = held(listed(entries.clone(), &at));
+    assert!(listing.is_folder(&entry_path("a/b/c")) && listing.is_folder(&entry_path("d")));
+    match listed(entries, &Limits { entries: 3, ..at }) {
+        Err(Error::TooManyFolders { limit }) => assert_eq!(limit, 3),
+        other => panic!("not refused: {other:?}"),
+    }
+}
+
+/// Requirement: an entry at the deepest a name may lie is listed, each of
+/// its folders placed once and holding its size (technique: boundary
+/// values; oracle: [`Limits::depth`] and the folders' definition).
+#[test]
+fn an_entry_at_the_deepest_depth_is_placed_and_summed() {
+    let limits = Limits::default();
+    // Names of one byte, so that the deepest path is also within the
+    // longest: 2048 of them and their slashes are 4095 bytes.
+    let deepest = vec!["f"; limits.depth].join("/");
+    let path = held(
+        EntryPath::read(deepest.as_bytes(), &limits).map_err(|refusal| Error::InvalidName {
+            name: deepest.clone(),
+            refusal,
+        }),
+    );
+    assert_eq!(path.depth(), limits.depth);
+    let listing = held(listed(
+        vec![Entry {
+            path: path.clone(),
+            ..entry("x", EntryKind::File, 9, 0)
+        }],
+        &limits,
+    ));
+    let mut folder = path.parent();
+    while !folder.is_root() {
+        let item = listing
+            .item(&folder)
+            .unwrap_or_else(|| panic!("{folder} not placed"));
+        assert_eq!(listing.size(&item), Some(9), "{folder}");
+        assert_eq!(listing.children(&folder).len(), 1, "{folder}");
+        folder = folder.parent();
+    }
+    assert_eq!(listing.total_size(), 9);
+}
+
+/// Requirement: a cancelled control ends the listing and the finding of a
+/// selection at their first check, and nothing half-built is handed back:
+/// the error is all there is (technique: state transition; oracle:
+/// [`Control::cancel`]'s documentation).
+#[test]
+fn a_cancelled_control_ends_the_listing_with_nothing_built() {
+    let listing = listing();
+    let control = Control::new();
+    control.cancel();
+    let refused = Refused {
+        name: "../out".to_owned(),
+        refusal: Refusal::Parent,
+        position: 6,
+    };
+    let stopped = Listing::new(
+        listing.entries().to_vec(),
+        vec![refused],
+        &Limits::default(),
+        &control,
+    );
+    assert!(matches!(stopped, Err(Error::Cancelled)), "{stopped:?}");
+    let chosen = listing.contents(&[EntryPath::root()], &control);
+    assert!(matches!(chosen, Err(Error::Cancelled)), "{chosen:?}");
 }

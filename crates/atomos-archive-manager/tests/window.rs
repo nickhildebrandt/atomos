@@ -518,7 +518,7 @@ fn made_of(root: &Path, name: &str, paths: &[PathBuf]) -> PathBuf {
         &target,
         found.format,
         Level::default(),
-        &additions,
+        &additions.additions,
         &Local,
         &control,
     )
