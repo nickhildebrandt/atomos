@@ -27,6 +27,12 @@ atomos-error = { workspace = true }
 # (Q-237).
 atomos-https = { workspace = true }
 atomos-journal = { workspace = true }
+# What each of the firewall's sets holds, kept as the record of its
+# families and answered by io.systemd.Metrics, which atomos-node reads
+# (roadmap M7.2).
+atomos-metrics = { workspace = true }
+# The sets' interface, built from atomos's one namespace (decision 0319).
+atomos-namespace = { workspace = true }
 # The kernel's connection tracker asked and told over netfilter netlink
 # (decision 0092): each request framed and its answer read by the one
 # netlink layer, the tracker's attributes walked by netlink's own iterator
@@ -59,9 +65,13 @@ ureq = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # the publisher of feeds its fetches are held to.
 atomos-testkit = { workspace = true }
+# A reader's calls of `metrics`, as atomos-node makes them.
+atomos-varlink = { workspace = true }
 # Its readers held to any input (§7); the afl target is
 # fuzz/targets/read_threat_feeds.rs.
 proptest = { workspace = true }
+# A Varlink call's parameters.
+serde_json = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }

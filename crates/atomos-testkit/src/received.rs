@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A receiver of OpenTelemetry's logs, a test's: what a machine's shipper
-//! sends to (roadmap M7.5), stood up by the harness on the host, where a
-//! guest on QEMU's user network reaches it by the receiver's name, which
-//! the test image names at the host, or by a test of the shipper itself on
-//! the loopback.
+//! A receiver of OpenTelemetry's logs and metrics, a test's: what a
+//! machine's shippers send to (roadmap M7.5, M7.2), stood up by the harness
+//! on the host, where a guest on QEMU's user network reaches it by the
+//! receiver's name, which the test image names at the host, or by a test of
+//! the shippers themselves on the loopback.
 //!
 //! It speaks OTLP/HTTP as far as a shipper needs: TLS with a certificate
 //! the test gives it, a certificate asked of every client and checked
@@ -13,8 +13,10 @@
 //! ([`Received::refused`]), the count waited for as the receiver's thread
 //! makes it ([`Received::refused_within`]) -- and one `POST` per
 //! connection, its body kept whole and answered with the next status the
-//! test set ([`Received::answering`]), 200 once none is left. It reads no body: the
-//! test reads what it kept with the shipper's own reader.
+//! test set ([`Received::answering`]), 200 once none is left -- kept by the
+//! path it was posted to, `/v1/logs` or `/v1/metrics`
+//! ([`Received::bodies`]). It reads no body: the test reads what it kept
+//! with the shipper's own reader.
 //!
 //! It can go away and come back on the same port ([`Received::away`],
 //! [`Received::back`]): away, nothing listens there, and a connection is
@@ -141,14 +143,36 @@ impl Received {
             .extend(statuses);
     }
 
-    /// The bodies of the requests it answered, in order, each with the
-    /// status it was answered: once every answer's writing is over, as the
-    /// serving threads mark it -- a shipper reads its answer a moment
-    /// before its server marks it written.
+    /// The bodies of the requests posted to `path` -- `/v1/logs`,
+    /// `/v1/metrics` -- that it answered, in order, each with the status it
+    /// was answered: once every answer's writing is over, as the serving
+    /// threads mark it -- a shipper reads its answer a moment before its
+    /// server marks it written.
     #[must_use]
-    pub fn bodies(&self) -> Vec<(u16, Vec<u8>)> {
+    pub fn bodies(&self, path: &str) -> Vec<(u16, Vec<u8>)> {
         self.server
-            .record_when(settled, Timeout::Answer.duration(), bodies)
+            .record_when(settled, Timeout::Answer.duration(), |record| {
+                bodies(record, path)
+            })
+    }
+
+    /// The bodies of the requests posted to `path` that it answered, as
+    /// [`Received::bodies`] gives them, once `enough` holds of them and
+    /// every answer's writing is over -- each waited for as the receiver's
+    /// thread keeps it -- or once `patience` is over without: what it kept
+    /// then, of which `enough` does not hold.
+    #[must_use]
+    pub fn bodies_within(
+        &self,
+        path: &str,
+        patience: Duration,
+        enough: impl Fn(&[(u16, Vec<u8>)]) -> bool,
+    ) -> Vec<(u16, Vec<u8>)> {
+        self.server.record_when(
+            |record| settled(record) && enough(&bodies(record, path)),
+            patience,
+            |record| bodies(record, path),
+        )
     }
 
     /// How many connections completed no handshake so far: a client
@@ -197,15 +221,15 @@ fn settled(record: &Record) -> bool {
     record.exchanges.iter().all(|exchange| exchange.settled)
 }
 
-/// The body of each request `record` holds answered, in order, with the
-/// status it was answered: where the answer was written. A request that
-/// ended early, or one whose answer could not be written, is the shipper's
-/// to send again, and nothing of it is kept.
-fn bodies(record: &Record) -> Vec<(u16, Vec<u8>)> {
+/// The body of each request posted to `path` that `record` holds answered,
+/// in order, with the status it was answered: where the answer was
+/// written. A request that ended early, or one whose answer could not be
+/// written, is the shipper's to send again, and nothing of it is kept.
+fn bodies(record: &Record, path: &str) -> Vec<(u16, Vec<u8>)> {
     record
         .exchanges
         .iter()
-        .filter(|exchange| exchange.written)
+        .filter(|exchange| exchange.written && exchange.request.target() == path)
         .map(|exchange| (exchange.status, exchange.body.clone()))
         .collect()
 }
@@ -220,6 +244,11 @@ mod tests {
     use super::{Received, Receiver, SETTINGS, bodies, server};
     use crate::http::Serving;
     use crate::timeout::Timeout;
+
+    /// The path a shipper posts its logs to.
+    const LOGS: &str = "/v1/logs";
+    /// The path a shipper posts its metrics to.
+    const METRICS: &str = "/v1/metrics";
 
     /// One connection's bytes: what the client sent, and what it was
     /// answered -- where the answer can be written at all.
@@ -310,9 +339,25 @@ mod tests {
             assert_eq!(answered(&serving, sent, writable), Vec::<u8>::new());
         }
         assert_eq!(
-            serving.record(bodies),
+            serving.record(|record| bodies(record, LOGS)),
             [(503, b"abc".to_vec()), (200, b"abc".to_vec())]
         );
+        // Kept by the path it was posted to: the logs' bodies are none of
+        // the metrics'.
+        assert_eq!(
+            serving.record(|record| bodies(record, METRICS)),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+        answered(
+            &serving,
+            b"POST /v1/metrics HTTP/1.1\r\nContent-Length: 3\r\n\r\ndef",
+            true,
+        );
+        assert_eq!(
+            serving.record(|record| bodies(record, METRICS)),
+            [(200, b"def".to_vec())]
+        );
+        assert_eq!(serving.record(|record| bodies(record, LOGS)).len(), 2);
     }
 
     #[test]
@@ -326,7 +371,7 @@ mod tests {
         );
         assert_eq!(paused.len(), 1);
         assert_eq!(
-            serving.record(|record| (bodies(record).len(), record.refused)),
+            serving.record(|record| (bodies(record, LOGS).len(), record.refused)),
             (0, 0)
         );
     }
@@ -339,9 +384,15 @@ mod tests {
             b"POST /v1/logs HTTP/1.1\r\nContent-Length: 3\r\n\r\nabcdef",
             true,
         );
-        assert_eq!(serving.record(bodies), [(200, b"abc".to_vec())]);
+        assert_eq!(
+            serving.record(|record| bodies(record, LOGS)),
+            [(200, b"abc".to_vec())]
+        );
         answered(&serving, b"POST /v1/logs HTTP/1.1\r\n\r\n", true);
-        assert_eq!(serving.record(bodies)[1], (200, Vec::new()));
+        assert_eq!(
+            serving.record(|record| bodies(record, LOGS))[1],
+            (200, Vec::new())
+        );
     }
 
     #[test]
@@ -365,7 +416,10 @@ mod tests {
         ] {
             answered(&serving, sent, true);
         }
-        assert_eq!(serving.record(bodies), Vec::<(u16, Vec<u8>)>::new());
+        assert_eq!(
+            serving.record(|record| bodies(record, LOGS)),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
     }
 
     #[test]
@@ -390,24 +444,72 @@ mod tests {
 
     #[test]
     fn a_refusal_counted_while_one_waits_for_it_ends_the_wait() {
-        // The waiter's patience is longer than the test waits for its
-        // answer: only the signal the count gives ends the wait in time.
-        // The refusal is made once the kernel lists the waiter in the wait
-        // itself: a futex wait with a deadline, which only the condition
-        // variable's timed wait makes -- a lock it might block on first is
-        // waited for without one.
         let (certificate, key, roots) = world();
         let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        let answer = told_while_waiting(
+            || received.refused_within(1, Timeout::Start.duration()),
+            // A client that shows nothing, refused on the receiver's thread.
+            || drop(std::net::TcpStream::connect(received.address()).expect("it listens")),
+        );
+        assert_eq!(answer, 1);
+    }
+
+    #[test]
+    fn a_wait_for_bodies_that_never_come_ends_with_its_patience_at_what_was_kept() {
+        // A patience of none: what was kept as it is, whatever is waited
+        // for -- the bodies posted to the path asked for alone.
+        let (certificate, key, roots) = world();
+        let received = Received::start(certificate.as_bytes(), key.as_bytes(), roots.as_bytes());
+        let any = |bodies: &[(u16, Vec<u8>)]| !bodies.is_empty();
+        assert_eq!(
+            received.bodies_within(METRICS, Duration::ZERO, any),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+        assert_eq!(
+            received.bodies_within(LOGS, Duration::ZERO, |bodies| bodies.len() == 2),
+            Vec::<(u16, Vec<u8>)>::new()
+        );
+    }
+
+    #[test]
+    fn a_body_kept_while_one_waits_for_it_ends_the_wait() {
+        // The wait [`Received::bodies_within`] makes, of a server answered
+        // here: the request is posted once the waiter waits.
+        let serving = serving(&[]);
+        let answer = told_while_waiting(
+            || {
+                serving.record_when(
+                    |record| !bodies(record, METRICS).is_empty(),
+                    Timeout::Start.duration(),
+                    |record| bodies(record, METRICS),
+                )
+            },
+            || {
+                answered(
+                    &serving,
+                    b"POST /v1/metrics HTTP/1.1\r\nContent-Length: 3\r\n\r\nabc",
+                    true,
+                );
+            },
+        );
+        assert_eq!(answer, [(200, b"abc".to_vec())]);
+    }
+
+    /// What `wait` answers, called on a thread of its own, where `tell` is
+    /// done once the thread waits: the waiter's patience is longer than
+    /// this waits for its answer, so that only the signal `tell` gives ends
+    /// the wait in time. `tell` is done once the kernel lists the waiter in
+    /// the wait itself: a futex wait with a deadline, which only the
+    /// condition variable's timed wait makes -- a lock it might block on
+    /// first is waited for without one.
+    fn told_while_waiting<T: Send>(wait: impl FnOnce() -> T + Send, tell: impl FnOnce()) -> T {
         std::thread::scope(|scope| {
             let (task_told, task) = std::sync::mpsc::channel();
             let (answer_told, answer) = std::sync::mpsc::channel();
-            let received = &received;
             scope.spawn(move || {
                 let task = std::fs::read_link("/proc/thread-self").expect("its own entry");
                 task_told.send(task).expect("the test listens");
-                answer_told
-                    .send(received.refused_within(1, Timeout::Start.duration()))
-                    .expect("the test listens");
+                answer_told.send(wait()).expect("the test listens");
             });
             let task = task
                 .recv_timeout(Timeout::Answer.duration())
@@ -429,10 +531,11 @@ mod tests {
                 );
                 std::thread::yield_now();
             }
-            // A client that shows nothing, refused on the receiver's thread.
-            drop(std::net::TcpStream::connect(received.address()).expect("it listens"));
-            assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(1));
-        });
+            tell();
+            answer
+                .recv_timeout(Timeout::Answer.duration())
+                .expect("the waiter's answer")
+        })
     }
 
     #[test]
@@ -461,7 +564,7 @@ mod tests {
         );
         assert_eq!(received.address().port(), port);
         assert_eq!(refused(&received, 2), 2, "and again, by the other roots");
-        assert_eq!(received.bodies(), Vec::<(u16, Vec<u8>)>::new());
+        assert_eq!(received.bodies(LOGS), Vec::<(u16, Vec<u8>)>::new());
         // Back while it serves is no rebinding: the same listener answers
         // on the same port. Away twice is away. (Away and back again is the
         // shipper's tests' to show: a port given up may be another test's
