@@ -248,6 +248,7 @@ pub(crate) fn broken_again(file: &Path, like: machine::Machine, at: &Path) {
                     short: false,
                     aired: &[],
                     setup: false,
+                    laid_over: &[],
                 },
             )
             .unwrap_or_else(|why| panic!("the image made from it to break it: {why}")),
