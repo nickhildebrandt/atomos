@@ -5,14 +5,16 @@
 //! desktop entry (`panels/*/gnome-*-panel.desktop.in`), whose `Name`,
 //! `Comment` and `Keywords` are its title, description and search words.
 //!
-//! The panels of the first slice of roadmap M22.18, in upstream's
-//! categories: connectivity (Wi-Fi, Network, Bluetooth), devices
-//! (Displays, Sound, Power, Keyboard) and details (System), whose
-//! subpages are Date & Time, Users and About, as GNOME 46 and later group
-//! them. A panel whose owning service has no interface yet is
-//! [`Availability::Waits`] for the roadmap row that brings it, and its page
-//! says so -- it is listed rather than left out, so that a person finds it
-//! where GNOME has it.
+//! The panels are the pages decision 0340 lists as built, in its order
+//! and no other -- what a person changes at run time, and what the project
+//! decides shown -- and a test reads the record's table to hold them so.
+//! They stand in upstream's categories: connectivity (Wi-Fi, Network,
+//! Bluetooth), devices (Displays, Sound, Power, Keyboard) and details
+//! (System), whose subpages are Date & Time, Users and About, as GNOME 46
+//! and later group them. A panel whose owning service has no interface yet
+//! is [`Availability::Waits`] for the roadmap row that brings it, and its
+//! page says so -- it is listed rather than left out, so that a person
+//! finds it where GNOME has it.
 //!
 //! The search is upstream's `filter_func` (`shell/cc-panel-list.c`):
 //! every word of the query matches, each as a prefix of a keyword or
@@ -161,33 +163,45 @@ pub mod messages {
     );
     /// System's name.
     pub const SYSTEM: Message = Message::new("System");
-    /// System's description.
-    pub const SYSTEM_COMMENT: Message =
-        Message::new("Language and time settings, system information");
-    /// System's keywords.
+    /// System's description: upstream's About's, as System is what shows
+    /// the system now; upstream's own names language settings, which the
+    /// Settings do not hold (decision 0340).
+    pub const SYSTEM_COMMENT: Message = Message::new("View information about your system");
+    /// System's keywords: upstream's, whose translations every shipped
+    /// language holds; a word of a page decision 0340 leaves out finds
+    /// System, which shows the machine's facts, until roadmap M22.359
+    /// leaves such results out (a table of positions cannot: each
+    /// catalogue's list has its own length and order).
     pub const SYSTEM_KEYWORDS: Message = Message::new(
         "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;",
     );
     /// Date & Time's name.
     pub const DATE_TIME: Message = Message::new("Date & Time");
-    /// Date & Time's description.
-    pub const DATE_TIME_COMMENT: Message =
-        Message::new("Change the date and time, including time zone");
+    /// Date & Time's description, the line under its row on System:
+    /// upstream's own, where upstream's description offers to change the
+    /// date and time, which are shown here and never changed (decision
+    /// 0340).
+    pub const DATE_TIME_COMMENT: Message = Message::new("Time zone and clock settings");
     /// Date & Time's keywords.
     pub const DATE_TIME_KEYWORDS: Message = Message::new("Clock;Timezone;Location;");
     /// Users' name.
     pub const USERS: Message = Message::new("Users");
-    /// Users' description.
-    pub const USERS_COMMENT: Message = Message::new("Add or remove users and change your password");
-    /// Users' keywords.
+    /// Users' description, the line under its row on System: upstream's
+    /// heading of the person's own account, where upstream's descriptions
+    /// offer to add and remove users, which are shown here and never
+    /// changed (decision 0340).
+    pub const USERS_COMMENT: Message = Message::new("Your Account");
+    /// Users' keywords: upstream's, whose translations every shipped
+    /// language holds.
     pub const USERS_KEYWORDS: Message = Message::new(
         "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;",
     );
     /// About's name.
     pub const ABOUT: Message = Message::new("About");
-    /// About's description.
-    pub const ABOUT_COMMENT: Message = Message::new("View information about your system");
-    /// About's keywords.
+    /// About's description, the line under its row on System: upstream's.
+    pub const ABOUT_COMMENT: Message = Message::new("Hardware details and software versions");
+    /// About's keywords: upstream's, whose translations every shipped
+    /// language holds.
     pub const ABOUT_KEYWORDS: Message = Message::new(
         "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;",
     );
@@ -387,6 +401,82 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{ALL, Availability, Category, Panel, Searched, matches};
+
+    /// Decision 0340, whose table of pages is the panel list.
+    const RECORD: &str = include_str!(
+        "../../../docs/decisions/0340-the-settings-hold-what-a-person-changes-at-run-time.md"
+    );
+
+    /// A row of the record's table of pages: its word, its roadmap rows and
+    /// its state.
+    struct Recorded {
+        word: String,
+        rows: String,
+        state: String,
+    }
+
+    /// The record's pages, in its order: the table that follows its point
+    /// 2's heading.
+    fn recorded() -> Vec<Recorded> {
+        let (_, after) = RECORD
+            .split_once("2. **The pages.**")
+            .unwrap_or_else(|| panic!("decision 0340 has no point 2"));
+        after
+            .lines()
+            .map(str::trim)
+            .skip_while(|line| !line.starts_with("| Page |"))
+            .skip(2)
+            .take_while(|line| line.starts_with('|'))
+            .map(|line| {
+                let cells: Vec<&str> = line.trim_matches('|').split(" | ").map(str::trim).collect();
+                assert_eq!(cells.len(), 5, "{line}");
+                Recorded {
+                    word: cells[1].trim_matches('`').to_owned(),
+                    rows: cells[3].to_owned(),
+                    state: cells[4].to_owned(),
+                }
+            })
+            .collect()
+    }
+
+    /// Verifies: decision 0340, point 2 (the panel list is the record's).
+    /// Technique: equivalence of the two lists, in order; partition of
+    /// the rows by state (built, built but waiting, to build). Oracle: the
+    /// decision's table.
+    #[test]
+    fn the_panels_are_the_record_s_built_pages() {
+        let pages = recorded();
+        let built: Vec<&str> = pages
+            .iter()
+            .filter(|page| page.state.starts_with("built"))
+            .map(|page| page.word.as_str())
+            .collect();
+        let panels: Vec<&str> = ALL.into_iter().map(Panel::word).collect();
+        assert_eq!(panels, built);
+        for page in &pages {
+            assert!(
+                page.state.starts_with("built") || page.state.starts_with("to build: brief"),
+                "{}: {}",
+                page.word,
+                page.state
+            );
+        }
+        // A panel waits for its service exactly where the record says so,
+        // for the roadmap row the record names.
+        for panel in ALL {
+            let page = pages
+                .iter()
+                .find(|page| page.word == panel.word())
+                .unwrap_or_else(|| panic!("{panel:?} is not in the record"));
+            match panel.availability() {
+                Availability::Waits(row) => {
+                    assert_eq!(page.state, "built, waits for its service", "{panel:?}");
+                    assert!(page.rows.split(", ").any(|named| named == row), "{panel:?}");
+                }
+                Availability::Served => assert_eq!(page.state, "built", "{panel:?}"),
+            }
+        }
+    }
 
     fn english(panel: Panel) -> Searched {
         Searched {

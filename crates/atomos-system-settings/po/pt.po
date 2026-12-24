@@ -95,8 +95,8 @@ msgstr "Atalho;Área de trabalho;Janela;Redimensionar;Zoom;Ampliar;Contraste;Ent
 msgid "System"
 msgstr "Sistema"
 
-msgid "Language and time settings, system information"
-msgstr "Configurações de idioma e horárias, informação de sistema"
+msgid "View information about your system"
+msgstr "Ver informação acerca do sistema"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "dispositivo;sistema;informação;detalhes;anfitrião;memória;processador;versão;software; operativo;so;modelo;idioma;região;país;formatos;números;unidades;relógio;fuso horário; data;localização;remoto;desktop;rdp;vnc;ssh;"
@@ -104,8 +104,8 @@ msgstr "dispositivo;sistema;informação;detalhes;anfitrião;memória;processado
 msgid "Date & Time"
 msgstr "Data e Hora"
 
-msgid "Change the date and time, including time zone"
-msgstr "Alterar a data e hora, incluindo o fuso horário"
+msgid "Time zone and clock settings"
+msgstr "Fuso horário e configurações horárias"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Relógio;Fuso horário;Localização;"
@@ -113,8 +113,8 @@ msgstr "Relógio;Fuso horário;Localização;"
 msgid "Users"
 msgstr "Utilizadores"
 
-msgid "Add or remove users and change your password"
-msgstr "Adicionar ou eliminar utilizadores e alterar a sua palavra-passe"
+msgid "Your Account"
+msgstr "A sua Conta"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Início de sessão;Nome;Impressões digitais;Avatar;Logótipo;Rosto;Palavra-passe;Parentais; Restrições; Utilização;Miúdo,Criança;"
@@ -122,8 +122,8 @@ msgstr "Início de sessão;Nome;Impressões digitais;Avatar;Logótipo;Rosto;Pala
 msgid "About"
 msgstr "Acerca"
 
-msgid "View information about your system"
-msgstr "Ver informação acerca do sistema"
+msgid "Hardware details and software versions"
+msgstr "Detalhes de equipamento e versões do software"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "dispositivo;sistema;informação;anfitrião;memória;processador;versão;predefinição; aplicação;preferido;cd;dvd;usb;áudio;vídeo;disco;removível;media;autorun;winver;"
@@ -227,20 +227,11 @@ msgstr "Falha na ligação"
 msgid "_Date &amp; Time"
 msgstr "_Data e Hora"
 
-msgid "Time zone and clock settings"
-msgstr "Fuso horário e configurações horárias"
-
 msgid "_Users"
 msgstr "_Utilizadores"
 
-msgid "Add and remove accounts, change password"
-msgstr "Adicionar ou eliminar utilizadores e alterar a sua palavra-passe"
-
 msgid "_About"
 msgstr "_Acerca"
-
-msgid "Hardware details and software versions"
-msgstr "Detalhes de equipamento e versões do software"
 
 msgid "Software Information"
 msgstr "Informações do software"

@@ -92,8 +92,8 @@ msgstr ""
 msgid "System"
 msgstr "চিস্টেম"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "আপোনাৰ চিস্টেমৰ বিষয়ে তথ্য চাওক"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -101,8 +101,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "তাৰিখ &সময়"
 
-msgid "Change the date and time, including time zone"
-msgstr "তাৰিখ আৰু সময় পৰিবৰ্তন কৰক, সময় অঞ্চল অন্তৰ্ভুক্ত কৰাকৈ"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "ঘড়ি;সময়অঞ্চল;অৱস্থান;"
@@ -110,8 +110,8 @@ msgstr "ঘড়ি;সময়অঞ্চল;অৱস্থান;"
 msgid "Users"
 msgstr "ব্যৱহাৰকাৰীসকল"
 
-msgid "Add or remove users and change your password"
-msgstr "ব্যৱহাৰকাৰীসকল যোগ কৰক বা আতৰাওক আৰু আপোনাৰ পাছৱৰ্ড পৰিবৰ্তন কৰক"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -119,8 +119,8 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-msgid "View information about your system"
-msgstr "আপোনাৰ চিস্টেমৰ বিষয়ে তথ্য চাওক"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -224,19 +224,10 @@ msgstr "সংযোগ ব্যৰ্থ"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"
