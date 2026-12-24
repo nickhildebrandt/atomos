@@ -476,3 +476,47 @@ its own entry in the base's register and the removing row on the base's
 paper, a last day at most 14 days after the row's first commit, and no
 test of security, safety, a critical requirement or no known class
 (section 1's registry).
+
+**Amended 2026-12-24** (block standardsbudgets, roadmap M0.43; the
+archreview-r13 addendum R13-6): section 4's table is built,
+`ci/budgets.tsv`, read once by `atomos_conformance::budgets` for its rules
+and for the programs that judge against it. Its rule over the tree is
+C-BUDGETS-1 (class P) and its rule over a change C-BUDGETS-2 (class B),
+written beside CONTRIBUTING §5d rule 45. The table took over the two lists
+that held bounds beside it: stage 1's bound (`ci/stage-one.tsv`, its row
+`stage-one`, which the driver reads; the lint stage's own comparison with
+the base gave way to C-BUDGETS-2) and the bench's accepted slowdowns
+(`ci/bench-accepted.tsv`): each scenario of the bench has its A/B
+regression's row, whose shift is the least change its verdict counts, and
+a slowdown on purpose is accepted for one release beside that shift, which
+stands -- processor time, so by the owner's grant (`granted: Q-<n>`,
+settled on the base, naming the table and the row) -- in a keyed column of
+the lists' grammar, `accepted: +<n> % for <commit>`, the release before
+named in full, which the bench refuses once `main` has moved on. A
+loosening -- a looser bound, another unit or instrument, a gate made a
+measurement, a shift accepted -- is judged by the base row's class: a
+count that follows from the configuration (its row marked `follows:
+configuration`, a count of what a project, an image, an app or a program
+is configured to hold) by the reason the change cites in the row, any
+other count and a processor time by the owner's grant (the coordinator's
+ruling of 2026-12-24, the review of this block, item 2), a wall time by a
+measurement record the change brings; a gate's row goes only once it is a
+measurement (the last is the form question 12.1's answer, F1, names;
+its threshold stays 01-standardsbudgetgates'). The count gates on the
+reference projects begin with the warm rebuild's: ci, laptop-desktop,
+lobby and office built again run no step (rows `warm-steps-<project>`,
+M15.90's test the instrument), fetch no file a machine but the archive's
+three signed indexes (rows `warm-fetches-<project>`, BT-1's fetch count),
+and leave in the cache no entry of their steps that no record reaches
+(rows `warm-store-<project>`, BT-6), [measurement
+0357](../measurements/0357-the-warm-rebuilds-fetches-and-store.md). The
+synthetic heavy user project (`cargo xtask bench --synthetic <scale>`)
+holds a budget as a project grows: the exponent of its plan's steps is a
+count gate, `<= 1`, held by a test that validates it at two scales, and
+that of the processor time `atomos validate --plan` spends a
+measurement, [measurement
+0346](../measurements/0346-the-synthetic-heavy-user-project.md), whose
+runs found `atomos validate` quadratic in a project's machines (roadmap
+M15.118). Left: the critical path and BT-2's oracle (decision 0264, M0.322),
+BT-5, the processor exponent as a gate (M0.323), and the budgets still
+written elsewhere moved into the table (M0.391).
