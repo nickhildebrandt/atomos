@@ -41,10 +41,16 @@
 //! lifted, and an approximate location made precise, only by the person's
 //! answer to the prompt. An approximate grant is never widened by a precise
 //! request: the subject is given the approximate position, and not asked.
+//!
+//! The person's word is kept as said, or refused with nothing changed:
+//! "approximate" is said only of a resource that has an approximate form --
+//! a narrowing to it takes a [`Coarsenable`] key, and an approximate reply
+//! of any other resource is refused --, and a narrowing either holds
+//! afterwards or is refused before it changes anything.
 
 use crate::once::Once;
 use crate::resource::Access;
-use crate::table::{Answer, Key, Origin, Refused, Table};
+use crate::table::{Answer, Coarsenable, Key, Origin, Refused, Table};
 
 /// What is decided.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,15 +85,33 @@ pub enum Reply {
     Never,
 }
 
-/// How the person narrows a grant: back to being asked, or never.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// How the person narrows the grant of one key: back to being asked, to
+/// approximate, or to never. Approximate is of a key whose resource has an
+/// approximate form alone ([`Coarsenable`]): of a camera, a microphone or
+/// the shortcuts no narrowing to it can be written.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Narrowing {
     /// Asked again at the next use.
-    Ask,
-    /// The location coarsened: a precise grant made approximate.
-    Approximate,
-    /// Refused, and not asked again.
-    Never,
+    Ask(Key),
+    /// The location coarsened: a precise grant, and every "only this time"
+    /// of it, made approximate.
+    Approximate(Coarsenable),
+    /// Refused, and not asked again; of a subject nothing names again,
+    /// which keeps no answer, its grants ended ([`Outcome::Ended`]).
+    Never(Key),
+}
+
+/// What a narrowing came to: what the privacy page says of it.
+#[must_use]
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Outcome {
+    /// Narrowed as asked, and kept.
+    Kept,
+    /// "Never" of a subject nothing names again -- a unit whose name
+    /// systemd made up, an unlinked program --: its grants ended at once,
+    /// and since no answer of it can be remembered, it is asked again at
+    /// its next use, not refused (decision 0274, point 6).
+    Ended,
 }
 
 /// The tables a decision reads, each of its origin.
@@ -115,9 +139,33 @@ pub enum Error {
     /// The table refuses the answer.
     #[error("the person's table does not take it")]
     Refused(#[source] Refused),
-    /// A denial taken back, which widens it.
+    /// A table handed where one of the other origin belongs.
+    #[error(transparent)]
+    Misplaced(Misplaced),
+    /// A narrowing of the project's grant, which the person's word does
+    /// not undo.
+    #[error("{0} is the project's grant, which the person's word does not undo")]
+    Project(Key),
+    /// A denial taken back to being asked, or made approximate, which
+    /// widens it.
     #[error("{0} is denied, and a denial is lifted by the person's answer to the prompt alone")]
     Widening(Key),
+    /// An approximate location where nothing is granted, which grants it.
+    #[error(
+        "{0} is granted nothing, and a grant is given by the person's answer to the prompt alone"
+    )]
+    Ungranted(Key),
+}
+
+impl Narrowing {
+    /// The key it narrows.
+    #[must_use]
+    pub fn key(&self) -> &Key {
+        match self {
+            Self::Ask(key) | Self::Never(key) => key,
+            Self::Approximate(coarsenable) => coarsenable.key(),
+        }
+    }
 }
 
 impl<'a> Tables<'a> {
@@ -178,7 +226,9 @@ pub fn decide(tables: Tables<'_>, key: &Key, instance: u64, asked: Access) -> Ve
 /// # Errors
 ///
 /// [`Refused`] for a subject the person grants nothing -- a service --,
-/// which is never asked.
+/// which is never asked, and for an approximate reply of a resource given
+/// whole or not at all, which the prompt never offers: either is refused
+/// with nothing kept.
 pub fn replied(
     person: &mut Table,
     once: &mut Once,
@@ -190,6 +240,14 @@ pub fn replied(
         return Err(Refused::Subject {
             subject: key.subject().clone(),
             origin: Origin::Person,
+        });
+    }
+    if let Reply::Always(Access::Approximate) | Reply::OnlyThisTime(Access::Approximate) = reply
+        && !Answer::Approximate.fits(key.resource())
+    {
+        return Err(Refused::Answer {
+            resource: key.resource(),
+            answer: Answer::Approximate,
         });
     }
     match reply {
@@ -205,44 +263,77 @@ pub fn replied(
     }
 }
 
-/// Ends every "only this time" of `key` at once, and narrows what the
-/// person granted it to `to` -- the person took it back in Settings, or in
-/// the quick settings. A subject nothing names again -- a unit whose name
-/// systemd made up, an unlinked program -- keeps no answer: its "only this
-/// time" ends, which is all there is to take back.
+/// Narrows what the person granted `narrowing`'s key -- the person took
+/// it back in Settings, or in the quick settings --: afterwards the
+/// narrowing holds, or it is refused and nothing changed.
+///
+/// - **Ask**: the person's answer forgotten, and every "only this time" of
+///   the key ended.
+/// - **Approximate**: a precise location made approximate, and every "only
+///   this time" of it too.
+/// - **Never**: denied and remembered, and every "only this time" ended.
+///   A subject nothing names again -- a unit whose name systemd made up,
+///   an unlinked program -- keeps no answer: its grants end at once, and
+///   [`Outcome::Ended`] says that it is asked again at its next use, so
+///   that the page never tells the person "never" where it means "ask".
+///
+/// Every other narrowing that is not refused is [`Outcome::Kept`].
 ///
 /// # Errors
 ///
-/// [`Error::Widening`] for a denial taken back to being asked, and for an
-/// approximate location asked for where nothing was granted, which only the
-/// person's answer to the prompt does; [`Error::Refused`] for a subject the
-/// person's table does not take, and an approximate grant of a resource
-/// that does not coarsen.
-pub fn narrowed(person: &mut Table, once: &mut Once, key: Key, to: Narrowing) -> Result<(), Error> {
-    once.revoke(&key);
-    if !key.subject().remembered() {
-        return Ok(());
+/// [`Error::Misplaced`] for a table of the other origin in either place;
+/// [`Error::Refused`] for a subject the person's table does not take -- a
+/// service, which the project alone grants; [`Error::Project`] for what the project grants, which the person's word
+/// does not undo; [`Error::Widening`] for a denial taken back to being
+/// asked or made approximate, and [`Error::Ungranted`] for an approximate
+/// location where nothing is granted, which only the person's answer to
+/// the prompt gives.
+pub fn narrowed(
+    project: &Table,
+    person: &mut Table,
+    once: &mut Once,
+    narrowing: Narrowing,
+) -> Result<Outcome, Error> {
+    Tables::new(project, person, once).map_err(Error::Misplaced)?;
+    let key = narrowing.key();
+    if !Origin::Person.takes(key.subject()) {
+        return Err(Error::Refused(Refused::Subject {
+            subject: key.subject().clone(),
+            origin: Origin::Person,
+        }));
     }
-    let held = person.answer(&key);
-    match to {
-        Narrowing::Ask if held == Some(Answer::Denied) => Err(Error::Widening(key)),
-        Narrowing::Ask => {
+    if !key.subject().consent_only() && project.answer(key).is_some() {
+        return Err(Error::Project(key.clone()));
+    }
+    let held = person.answer(key);
+    match narrowing {
+        Narrowing::Ask(key) => {
+            if held == Some(Answer::Denied) {
+                return Err(Error::Widening(key));
+            }
             person.remove(&key);
-            Ok(())
+            once.revoke(&key);
         }
-        Narrowing::Approximate if !Answer::Approximate.fits(key.resource()) => {
-            Err(Error::Refused(Refused::Answer {
-                resource: key.resource(),
-                answer: Answer::Approximate,
-            }))
+        Narrowing::Approximate(coarsenable) => {
+            match held {
+                Some(Answer::Denied) => return Err(Error::Widening(coarsenable.into_key())),
+                None if !once.grants().any(|(key, _, _)| key == coarsenable.key()) => {
+                    return Err(Error::Ungranted(coarsenable.into_key()));
+                }
+                Some(_) | None => {}
+            }
+            person.coarsen(&coarsenable);
+            once.coarsen(&coarsenable);
         }
-        Narrowing::Approximate => match held {
-            Some(Answer::Precise) => person.set(key, Answer::Approximate).map_err(Error::Refused),
-            Some(Answer::Approximate | Answer::Denied) => Ok(()),
-            Some(Answer::Allowed) | None => Err(Error::Widening(key)),
-        },
-        Narrowing::Never => person.set(key, Answer::Denied).map_err(Error::Refused),
+        Narrowing::Never(key) => {
+            once.revoke(&key);
+            if !key.subject().remembered() {
+                return Ok(Outcome::Ended);
+            }
+            person.deny(key);
+        }
     }
+    Ok(Outcome::Kept)
 }
 
 #[cfg(test)]
@@ -250,15 +341,20 @@ mod tests {
     use std::str::FromStr as _;
 
     use super::{
-        Error, Misplaced, Narrowing, Reply, Source, Tables, Verdict, decide, narrowed, replied,
+        Error, Misplaced, Narrowing, Outcome, Reply, Source, Tables, Verdict, decide, narrowed,
+        replied,
     };
     use crate::once::Once;
     use crate::resource::{Access, Resource};
     use crate::subject::Subject;
-    use crate::table::{Answer, Key, Machine, Origin, Refused, Table};
+    use crate::table::{Answer, Coarsenable, Key, Machine, Origin, Refused, Table};
 
     fn key(subject: &str, resource: Resource) -> Key {
         Key::new(Subject::from_str(subject).unwrap(), resource, None).unwrap()
+    }
+
+    fn approximate(key: &Key) -> Narrowing {
+        Narrowing::Approximate(Coarsenable::new(key.clone()).unwrap())
     }
 
     /// A machine with persons: the project grants a service what is no
@@ -533,11 +629,34 @@ mod tests {
         let maps = key("app:org.gnome.Maps", Resource::Location);
         person.set(maps.clone(), Answer::Precise).unwrap();
         once.allow(maps.clone(), 3, Access::Whole);
-        narrowed(&mut person, &mut once, maps.clone(), Narrowing::Ask).unwrap();
+        assert_eq!(
+            narrowed(
+                &project(),
+                &mut person,
+                &mut once,
+                Narrowing::Ask(maps.clone()),
+            ),
+            Ok(Outcome::Kept)
+        );
         assert_eq!(person.answer(&maps), None);
         assert_eq!(once.access(&maps, 3), None);
-        narrowed(&mut person, &mut once, maps.clone(), Narrowing::Never).unwrap();
+        assert_eq!(decided(&person, &once, &maps, Access::Whole), Verdict::Ask);
+        once.allow(maps.clone(), 3, Access::Whole);
+        assert_eq!(
+            narrowed(
+                &project(),
+                &mut person,
+                &mut once,
+                Narrowing::Never(maps.clone()),
+            ),
+            Ok(Outcome::Kept)
+        );
         assert_eq!(person.answer(&maps), Some(Answer::Denied));
+        assert_eq!(once.access(&maps, 3), None);
+        assert_eq!(
+            decided(&person, &once, &maps, Access::Whole),
+            Verdict::Denied
+        );
     }
 
     #[test]
@@ -546,9 +665,22 @@ mod tests {
         let mut once = Once::new();
         let maps = key("app:org.gnome.Maps", Resource::Location);
         person.set(maps.clone(), Answer::Denied).unwrap();
-        let error = narrowed(&mut person, &mut once, maps.clone(), Narrowing::Ask).unwrap_err();
+        once.allow(maps.clone(), 3, Access::Whole);
+        let error = narrowed(
+            &project(),
+            &mut person,
+            &mut once,
+            Narrowing::Ask(maps.clone()),
+        )
+        .unwrap_err();
         assert_eq!(error, Error::Widening(maps.clone()));
+        assert_eq!(
+            error.to_string(),
+            "app:org.gnome.Maps location is denied, and a denial is lifted by the person's answer \
+             to the prompt alone"
+        );
         assert_eq!(person.answer(&maps), Some(Answer::Denied));
+        assert_eq!(once.access(&maps, 3), Some(Access::Whole));
         replied(
             &mut person,
             &mut once,
@@ -560,17 +692,101 @@ mod tests {
         assert_eq!(person.answer(&maps), Some(Answer::Approximate));
     }
 
+    /// Requirement: the person's word reaches no service, whose grant is the
+    /// project's alone; narrowing it is refused whatever is asked, with
+    /// nothing changed. Technique: each narrowing of a service's grant.
+    /// Oracle: decision 0274, point 2.
     #[test]
     fn a_service_is_never_narrowed_by_the_person() {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let forecasts = key("service:atomos-forecasts.service", Resource::Location);
-        let error = narrowed(&mut person, &mut once, forecasts, Narrowing::Never).unwrap_err();
+        for narrowing in [
+            Narrowing::Ask(forecasts.clone()),
+            approximate(&forecasts),
+            Narrowing::Never(forecasts.clone()),
+        ] {
+            let error = narrowed(&project(), &mut person, &mut once, narrowing).unwrap_err();
+            assert_eq!(
+                atomos_error::said(&error),
+                "the person's table does not take it: service:atomos-forecasts.service is \
+                 granted nothing in a person's table"
+            );
+        }
+        assert!(person.is_empty());
+    }
+
+    /// Requirement: the person's word does not undo the project's grant
+    /// (decision 0274, point 2), so a narrowing of it is refused, never a
+    /// success after which the program keeps what it had. Technique: each
+    /// narrowing of an app the project of a machine without a person
+    /// grants. Oracle: the decision before and after.
+    #[test]
+    fn the_project_s_grant_is_never_narrowed_by_the_person() {
+        let project = unattended();
+        let mut person = Table::new(Origin::Person);
+        let mut once = Once::new();
+        let kiosk = key("app:org.example.Kiosk", Resource::Location);
+        for narrowing in [
+            Narrowing::Ask(kiosk.clone()),
+            approximate(&kiosk),
+            Narrowing::Never(kiosk.clone()),
+        ] {
+            let error = narrowed(&project, &mut person, &mut once, narrowing).unwrap_err();
+            assert_eq!(error, Error::Project(kiosk.clone()));
+            assert_eq!(
+                error.to_string(),
+                "app:org.example.Kiosk location is the project's grant, which the person's word \
+                 does not undo"
+            );
+        }
+        assert!(person.is_empty());
         assert_eq!(
-            atomos_error::said(&error),
-            "the person's table does not take it: service:atomos-forecasts.service is granted \
-             nothing in a person's table"
+            declared(&person, &kiosk, Access::Whole),
+            Verdict::Granted(Access::Approximate, Source::Project)
         );
+    }
+
+    /// Requirement: a narrowing changes the person's table alone; handed a
+    /// table of the other origin it is refused, and nothing changes.
+    /// Technique: the project's table where the person's belongs, and the
+    /// person's where the project's belongs. Oracle: the tables before.
+    #[test]
+    fn a_narrowing_handed_a_table_of_the_other_origin_changes_nothing() {
+        let mut project = unattended();
+        let mut once = Once::new();
+        let kiosk = key("app:org.example.Kiosk", Resource::Location);
+        once.allow(kiosk.clone(), 1, Access::Whole);
+        let (project_before, once_before) = (project.clone(), once.clone());
+        let misplaced = narrowed(
+            &unattended(),
+            &mut project,
+            &mut once,
+            Narrowing::Ask(kiosk.clone()),
+        );
+        assert_eq!(
+            misplaced,
+            Err(Error::Misplaced(Misplaced::Person(Origin::Project(
+                Machine::WithoutPerson
+            ))))
+        );
+        let mut person = Table::new(Origin::Person);
+        assert_eq!(
+            narrowed(
+                &Table::new(Origin::Person),
+                &mut person,
+                &mut once,
+                approximate(&kiosk)
+            ),
+            Err(Error::Misplaced(Misplaced::Project(Origin::Person)))
+        );
+        assert_eq!(
+            misplaced.unwrap_err().to_string(),
+            "the project's table of a machine without a person was handed where a person's table \
+             belongs"
+        );
+        assert_eq!((project, once), (project_before, once_before));
+        assert!(person.is_empty());
     }
 
     #[test]
@@ -605,9 +821,17 @@ mod tests {
         let mut once = Once::new();
         let maps = key("app:org.gnome.Maps", Resource::Location);
         person.set(maps.clone(), Answer::Precise).unwrap();
-        narrowed(&mut person, &mut once, maps.clone(), Narrowing::Approximate).unwrap();
+        once.allow(maps.clone(), 3, Access::Whole);
+        assert_eq!(
+            narrowed(&project(), &mut person, &mut once, approximate(&maps)),
+            Ok(Outcome::Kept)
+        );
         assert_eq!(person.answer(&maps), Some(Answer::Approximate));
-        narrowed(&mut person, &mut once, maps.clone(), Narrowing::Approximate).unwrap();
+        assert_eq!(once.access(&maps, 3), Some(Access::Approximate));
+        assert_eq!(
+            narrowed(&project(), &mut person, &mut once, approximate(&maps)),
+            Ok(Outcome::Kept)
+        );
         assert_eq!(person.answer(&maps), Some(Answer::Approximate));
         assert_eq!(
             decided(&person, &once, &maps, Access::Whole),
@@ -615,54 +839,209 @@ mod tests {
         );
     }
 
+    /// Requirement: a location granted only this time is made approximate
+    /// for the instances that hold it, and is not taken away whole
+    /// (narrowinghole: before, it was ended and the narrowing refused).
+    /// Technique: an instance's precise grant narrowed. Oracle: what the
+    /// person asked, approximate.
+    #[test]
+    fn a_location_granted_only_this_time_is_made_approximate_and_kept() {
+        let mut person = Table::new(Origin::Person);
+        let mut once = Once::new();
+        let maps = key("app:org.gnome.Maps", Resource::Location);
+        replied(
+            &mut person,
+            &mut once,
+            maps.clone(),
+            1,
+            Reply::OnlyThisTime(Access::Whole),
+        )
+        .unwrap();
+        assert_eq!(
+            narrowed(&project(), &mut person, &mut once, approximate(&maps)),
+            Ok(Outcome::Kept)
+        );
+        assert!(person.is_empty());
+        assert_eq!(
+            decided(&person, &once, &maps, Access::Whole),
+            Verdict::Granted(Access::Approximate, Source::Once)
+        );
+    }
+
+    /// Requirement: an approximate narrowing where a denial or nothing is
+    /// held is refused, and changes nothing: neither the person's table
+    /// nor another's "only this time". Technique: nothing held, nothing
+    /// held but another app's grant, a denial with a shadowed grant of an
+    /// instance. Oracle: the tables before.
     #[test]
     fn approximate_never_grants_what_was_not_granted() {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let maps = key("app:org.gnome.Maps", Resource::Location);
+        let ungranted = narrowed(&project(), &mut person, &mut once, approximate(&maps));
+        assert_eq!(ungranted, Err(Error::Ungranted(maps.clone())));
         assert_eq!(
-            narrowed(&mut person, &mut once, maps.clone(), Narrowing::Approximate),
-            Err(Error::Widening(maps.clone()))
+            ungranted.unwrap_err().to_string(),
+            "app:org.gnome.Maps location is granted nothing, and a grant is given by the \
+             person's answer to the prompt alone"
         );
         assert_eq!(person.answer(&maps), None);
-        person.set(maps.clone(), Answer::Denied).unwrap();
-        narrowed(&mut person, &mut once, maps.clone(), Narrowing::Approximate).unwrap();
-        assert_eq!(person.answer(&maps), Some(Answer::Denied));
-        let camera = key("app:org.gnome.Snapshot", Resource::Camera);
-        person.set(camera.clone(), Answer::Allowed).unwrap();
+        let other = key("app:org.example.Chat", Resource::Location);
+        once.allow(other.clone(), 1, Access::Whole);
         assert_eq!(
-            narrowed(
-                &mut person,
-                &mut once,
-                camera.clone(),
-                Narrowing::Approximate
-            ),
-            Err(Error::Refused(Refused::Answer {
-                resource: Resource::Camera,
-                answer: Answer::Approximate
-            }))
+            narrowed(&project(), &mut person, &mut once, approximate(&maps)),
+            Err(Error::Ungranted(maps.clone()))
         );
-        assert_eq!(person.answer(&camera), Some(Answer::Allowed));
+        assert_eq!(once.access(&other, 1), Some(Access::Whole));
+        person.set(maps.clone(), Answer::Denied).unwrap();
+        once.allow(maps.clone(), 1, Access::Whole);
+        let (person_before, once_before) = (person.clone(), once.clone());
+        assert_eq!(
+            narrowed(&project(), &mut person, &mut once, approximate(&maps)),
+            Err(Error::Widening(maps.clone()))
+        );
+        assert_eq!((person, once), (person_before, once_before));
     }
 
+    /// Requirement: a narrowing to approximate exists only for a resource
+    /// that has an approximate form, and what can be written of one that
+    /// has none holds (narrowinghole: a program allowed the shortcuts,
+    /// narrowed to approximate, was refused only after its "only this
+    /// time" had ended, and nothing read the refusal). Technique: the
+    /// found case. Oracle: [`Resource::coarsens`].
     #[test]
-    fn taking_back_what_nothing_names_again_succeeds_once_its_grant_ends() {
+    fn a_resource_without_an_approximate_form_cannot_be_narrowed_to_one() {
+        let shortcuts = Key::new(
+            Subject::executable(b"/p").unwrap(),
+            Resource::Shortcuts,
+            None,
+        )
+        .unwrap();
+        assert_eq!(
+            Coarsenable::new(shortcuts.clone()),
+            Err(Refused::Answer {
+                resource: Resource::Shortcuts,
+                answer: Answer::Approximate
+            })
+        );
+        for (narrowing, verdict) in [
+            (Narrowing::Ask(shortcuts.clone()), Verdict::Ask),
+            (Narrowing::Never(shortcuts.clone()), Verdict::Denied),
+        ] {
+            let mut person = Table::new(Origin::Person);
+            let mut once = Once::new();
+            person.set(shortcuts.clone(), Answer::Allowed).unwrap();
+            once.allow(shortcuts.clone(), 0, Access::Whole);
+            assert_eq!(
+                narrowed(&project(), &mut person, &mut once, narrowing),
+                Ok(Outcome::Kept)
+            );
+            assert_eq!(once.access(&shortcuts, 0), None);
+            assert_eq!(decided(&person, &once, &shortcuts, Access::Whole), verdict);
+        }
+    }
+
+    /// Requirement: the person's reply is kept as said; "approximate" of a
+    /// resource given whole or not at all is refused with nothing kept,
+    /// never kept as the whole resource. Technique: an approximate reply,
+    /// always and only this time, of each resource without an approximate
+    /// form. Oracle: [`Resource::coarsens`].
+    #[test]
+    fn an_approximate_reply_of_a_resource_without_one_is_refused_and_nothing_kept() {
+        let mut person = Table::new(Origin::Person);
+        let mut once = Once::new();
+        for resource in Resource::ALL
+            .into_iter()
+            .filter(|resource| !resource.coarsens())
+        {
+            let object = resource
+                .per_object()
+                .then(|| "app:org.example.Wallet".to_owned());
+            let key = Key::new(
+                Subject::from_str("app:org.gnome.Snapshot").unwrap(),
+                resource,
+                object,
+            )
+            .unwrap();
+            for reply in [
+                Reply::Always(Access::Approximate),
+                Reply::OnlyThisTime(Access::Approximate),
+            ] {
+                assert_eq!(
+                    replied(&mut person, &mut once, key.clone(), 1, reply),
+                    Err(Refused::Answer {
+                        resource,
+                        answer: Answer::Approximate
+                    })
+                );
+            }
+        }
+        assert!(person.is_empty());
+        assert_eq!(once.grants().count(), 0);
+    }
+
+    /// Requirement: what nothing names again keeps no answer, so it is
+    /// narrowed in its "only this time" alone: made approximate by
+    /// "approximate", ended by "ask" and by "never" -- at once, as decision
+    /// 0274 point 6 asks of every grant taken back --, "never" saying that
+    /// it means asked again ([`Outcome::Ended`]), never "kept". Technique:
+    /// each narrowing of an unlinked program's grant of an instance.
+    /// Oracle: the coordinator's ruling of 2026-12-24 on narrowinghole.
+    #[test]
+    fn what_nothing_names_again_is_narrowed_in_its_only_this_time_alone() {
         let mut person = Table::new(Origin::Person);
         let mut once = Once::new();
         let unlinked = Key::new(
             Subject::executable(b"/usr/bin/rec (deleted)").unwrap(),
-            Resource::Microphone,
+            Resource::Location,
             None,
         )
         .unwrap();
-        for to in [Narrowing::Never, Narrowing::Ask, Narrowing::Approximate] {
-            once.allow(unlinked.clone(), 1, Access::Whole);
-            assert_eq!(
-                narrowed(&mut person, &mut once, unlinked.clone(), to),
-                Ok(())
-            );
-            assert_eq!(once.access(&unlinked, 1), None);
-        }
+        once.allow(unlinked.clone(), 1, Access::Whole);
+        assert_eq!(
+            narrowed(&project(), &mut person, &mut once, approximate(&unlinked)),
+            Ok(Outcome::Kept)
+        );
+        assert_eq!(once.access(&unlinked, 1), Some(Access::Approximate));
+        assert_eq!(
+            narrowed(
+                &project(),
+                &mut person,
+                &mut once,
+                Narrowing::Ask(unlinked.clone())
+            ),
+            Ok(Outcome::Kept)
+        );
+        assert_eq!(once.access(&unlinked, 1), None);
+        once.allow(unlinked.clone(), 1, Access::Whole);
+        once.allow(unlinked.clone(), 2, Access::Approximate);
+        assert_eq!(
+            narrowed(
+                &project(),
+                &mut person,
+                &mut once,
+                Narrowing::Never(unlinked.clone())
+            ),
+            Ok(Outcome::Ended)
+        );
+        assert_eq!(once.grants().count(), 0);
+        assert_eq!(person.len(), 0);
+        assert_eq!(
+            decided(&person, &once, &unlinked, Access::Whole),
+            Verdict::Ask
+        );
+        let transient = key("transient:run-r1.service", Resource::Microphone);
+        once.allow(transient.clone(), 1, Access::Whole);
+        assert_eq!(
+            narrowed(
+                &project(),
+                &mut person,
+                &mut once,
+                Narrowing::Never(transient.clone())
+            ),
+            Ok(Outcome::Ended)
+        );
+        assert_eq!(once.access(&transient, 1), None);
         assert_eq!(person.len(), 0);
     }
 
