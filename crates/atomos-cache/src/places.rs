@@ -17,8 +17,19 @@ use crate::collection::{Domain, Layout, Place};
 /// remembered beside it.
 pub const STEPS: &str = "steps";
 
-/// Where under a cache every download of a known digest is kept, by it.
-pub const BLOBS: &str = "blobs";
+/// Where under a cache every download of a known digest is kept, by it --
+/// and every file of every artefact the base's store keeps
+/// ([`crate::content`]): one place for bytes under the digest that names
+/// them.
+pub const BLOBS: &str = crate::content::BLOBS;
+
+/// Where under a cache every artefact's manifest is kept
+/// ([`crate::content`]).
+pub const MANIFESTS: &str = crate::content::MANIFESTS;
+
+/// Where under a cache the output index is kept: what every action made,
+/// recorded once ([`crate::content::outputs`]).
+pub const OUTPUTS: &str = crate::content::OUTPUTS;
 
 /// Where under a cache what recipes built is kept (`atomos_engine::facility`).
 pub const RECIPES: &str = "recipes";
@@ -56,9 +67,9 @@ pub const TESTS_ENDING: &str = ".sealed";
 
 /// Every place of a cache a collection keeps in bounds: the steps' results,
 /// the blobs, the recipes, the scan's feeds, Debian's packages and the test
-/// images -- whichever command wrote them -- and the recipes' sources, which
-/// it keeps whole ([`SOURCES`]).
-pub const PLACES: [Place; 7] = [
+/// images, the base's manifests and output index -- whichever command wrote
+/// them -- and the recipes' sources, which it keeps whole ([`SOURCES`]).
+pub const PLACES: [Place; 9] = [
     Place {
         name: STEPS,
         layout: Layout::Store,
@@ -97,6 +108,16 @@ pub const PLACES: [Place; 7] = [
         name: SOURCES,
         layout: Layout::Store,
         retained: true,
+    },
+    Place {
+        name: MANIFESTS,
+        layout: Layout::Store,
+        retained: false,
+    },
+    Place {
+        name: OUTPUTS,
+        layout: Layout::Store,
+        retained: false,
     },
 ];
 
@@ -176,7 +197,7 @@ mod tests {
         let collected = cache.collect(&Policy::reached(None)).expect("collected");
         assert_eq!(
             (collected.unreached.entries, collected.retained.entries),
-            (6, 1),
+            (8, 1),
             "{collected:?}"
         );
     }
