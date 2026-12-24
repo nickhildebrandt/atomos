@@ -19,6 +19,7 @@ use atomos_syscall::net::{MAX_DESCRIPTORS, SendFlags, sendmsg};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
 use atomos_varlink::connection::{Connection, Descriptors, Error, Filled, Received};
+use atomos_varlink::framer;
 use atomos_varlink::message::{Call, Message, Reply};
 use serde_json::Map;
 
@@ -169,19 +170,25 @@ fn a_message_longer_than_the_connection_takes_is_refused() {
     theirs.write_all(b"{\"parameters\":{}}\0").expect("sent");
     readable(&connection);
     assert_eq!(connection.fill().expect("read"), Filled::Read);
-    assert!(matches!(connection.received(), Err(Error::TooLong(8))));
+    assert!(matches!(
+        connection.received(),
+        Err(Error::Framing(framer::Error::TooLong(8)))
+    ));
     let (mut connection, mut theirs) = pair(Descriptors::Refused, 8);
     theirs.write_all(b"123456789").expect("sent");
     readable(&connection);
     // Refused before it is held whole.
-    assert!(matches!(connection.fill(), Err(Error::TooLong(8))));
+    assert!(matches!(
+        connection.fill(),
+        Err(Error::Framing(framer::Error::TooLong(8)))
+    ));
 }
 
 #[test]
 fn messages_sent_ahead_of_their_answers_are_held_to_a_bound() {
     let (mut connection, mut theirs) = pair(Descriptors::Refused, 8);
     // Each message within the limit, more of them than are held.
-    let ahead = b"{}\0".repeat(atomos_varlink::connection::AHEAD * 9 / 3 + 1);
+    let ahead = b"{}\0".repeat(framer::AHEAD * 9 / 3 + 1);
     theirs.write_all(&ahead).expect("sent");
     readable(&connection);
     let error = loop {
@@ -191,7 +198,7 @@ fn messages_sent_ahead_of_their_answers_are_held_to_a_bound() {
             Err(error) => break error,
         }
     };
-    assert!(matches!(error, Error::Ahead(36)));
+    assert!(matches!(error, Error::Framing(framer::Error::Ahead(36))));
     assert_eq!(
         error.to_string(),
         "more than 36 bytes were sent ahead of their answers"

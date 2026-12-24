@@ -292,7 +292,9 @@ impl Connection {
     pub(crate) fn until_ready(&mut self) -> Vec<Said> {
         let mut said = Vec::new();
         loop {
-            while let Some(frame) = frame::next(&self.inbound, frame::LONGEST).unwrap() {
+            while let frame::Next::Whole(frame) =
+                frame::next(&self.inbound, frame::LONGEST).unwrap()
+            {
                 let size = frame.size();
                 said.push((frame.tag, frame.body.to_vec()));
                 self.inbound.drain(..size);
