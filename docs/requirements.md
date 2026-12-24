@@ -45,7 +45,7 @@ Each is held to the machine with one comparison, in three places:
   it runs needs, which it carries -- is refused, said in the journal and
   counted as every refusal is, and the running version stays;
 - **`atomos doctor --image <uki>`**, on the machine, which says each
-  dimension's shortfall ([the command line](cli.md#atomos-doctor)).
+  dimension's shortfall ([the command line](../manual/src/concepts/how-a-machine-is-installed.md#what-atomos-doctor-checks)).
 
 The machine's own hardware is read from its kernel and its processor: the
 memory blocks online in `/sys/devices/system/memory` -- what the firmware
