@@ -141,6 +141,13 @@ pub struct PropertyId(u32);
 pub struct BlobId(u32);
 
 impl CrtcId {
+    /// The CRTC numbered `id`, for a fake card in tests alone: a program
+    /// takes a CRTC's ID only from the kernel's answers.
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
     /// The CRTC as a property's value: what a connector's or a plane's
     /// `CRTC_ID` is set to.
     #[must_use]
@@ -150,6 +157,12 @@ impl CrtcId {
 }
 
 impl FramebufferId {
+    /// The framebuffer numbered `id`, for fakes alone ([`CrtcId::new`]).
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+
     /// The framebuffer as a plane's `FB_ID`.
     #[must_use]
     pub const fn value(self) -> u64 {
@@ -374,9 +387,10 @@ impl Connector {
 }
 
 /// A display mode as the kernel listed it, `struct drm_mode_modeinfo`; the
-/// one value a mode's blob is made of ([`create_mode_blob`]), so that the
-/// mode set is always one the kernel gave.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// one value a mode's blob is made of ([`create_mode_blob`]): a program
+/// sets only a mode the kernel listed. Its default, every field nought, is
+/// no monitor's mode and for tests alone: a fake card's heads hold it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct Mode(raw::drm::ModeInfo);
 
 impl Mode {

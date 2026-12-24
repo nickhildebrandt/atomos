@@ -141,6 +141,22 @@ impl From<PlaneId> for Object {
     }
 }
 
+impl PlaneId {
+    /// The plane numbered `id`, for fakes alone ([`CrtcId::new`]).
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+}
+
+impl PropertyId {
+    /// The property numbered `id`, for fakes alone ([`CrtcId::new`]).
+    #[must_use]
+    pub const fn new(id: u32) -> Self {
+        Self(id)
+    }
+}
+
 /// An atomic commit's properties: for each object, in the order it was
 /// first named, each property set and the value it is set to.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
@@ -536,7 +552,9 @@ mod tests {
         AtomicRequest, Commit, Object, blob_of, c_name, committed, created, plane_of,
         plane_resources_of, properties_of, property_of,
     };
-    use crate::drm::{ATTEMPTS, BlobId, ConnectorId, CrtcId, CrtcMask, PlaneId, PropertyId};
+    use crate::drm::{
+        ATTEMPTS, BlobId, ConnectorId, CrtcId, CrtcMask, FramebufferId, Mode, PlaneId, PropertyId,
+    };
     use crate::raw::drm::PropertyEnum;
 
     /// A name as the kernel writes it into a fixed array of 32 bytes.
@@ -544,6 +562,22 @@ mod tests {
         let mut bytes = [0; 32];
         bytes[..name.len()].copy_from_slice(name.as_bytes());
         bytes
+    }
+
+    /// Oracle: an object made of the device's number is the object the
+    /// device numbers so, in a request and as a property's value; the
+    /// default mode is no monitor's, of no size.
+    #[test]
+    fn an_object_made_of_its_number_is_the_one_the_device_numbers_so() {
+        let mut request = AtomicRequest::new();
+        request.set(PlaneId::new(31), PropertyId::new(9), 41);
+        let mut listed = AtomicRequest::new();
+        listed.set(PlaneId(31), PropertyId(9), 41);
+        assert_eq!(request, listed);
+        assert_eq!(CrtcId::new(41), CrtcId(41));
+        assert_eq!(CrtcId::new(41).value(), 41);
+        assert_eq!(FramebufferId::new(7).value(), 7);
+        assert_eq!(Mode::default().size(), (0, 0));
     }
 
     #[test]
