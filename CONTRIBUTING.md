@@ -10769,7 +10769,8 @@ update.
 measured at, and that state is the lock list's.** The program behaviour
 catalogue (roadmap M3.165 point 5,
 [docs/build/program-behaviour.md](docs/build/program-behaviour.md)) records
-what Debian's programs took when they ran; its header holds the list's own
+what the programs atomos's example images install took when they ran --
+until roadmap M24.29 Debian's, at that state; its header holds the list's own
 `archive`, `release` and `index` lines, so a raise of the list that moves the
 archive also asks for the catalogue to be generated again, on a build VM, in
 the same change. Its control table, written by hand, is held to it both
