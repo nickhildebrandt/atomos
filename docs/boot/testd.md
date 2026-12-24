@@ -1995,12 +1995,25 @@ test whose command is the daemon itself, run as root once the machine has
 settled, as every such command is.
 
 ```
-atomos-testd read-cost <under> <reads> <seed> <report> [<program>[,<argument>]...]...
+atomos-testd read-cost <under> <reads> <seed> <report> [<start>]...
 ```
 
+Each `<start>` is a program started cold, and what its start is timed to:
+
+| `<start>` | Timed to |
+| --- | --- |
+| `<program>[,<argument>]...` | its end: the program run with nothing to read or write, as `--version` and the like run |
+| `service:<unit>` | the system service's readiness: the unit stopped, then `systemctl start` timed to its return -- the start job done, which is when the unit's type says the service is ready: `READY=1` for `Type=notify`, its name on the bus for `Type=dbus` |
+| `window:<person>:<program>[,<argument>]...` | the first frame of its first window: the person's graphical session up (its service manager's `graphical-session.target` active, `systemd.special(7)`), and every app of it stopped -- the units named `app-*.service`, as systemd's integration of desktop environments names an app's unit and atomos's apps' units are named, and nothing else of the session: its bus, its sound server and the rest of `app.slice` stay -- so that the program starts as its first instance and no other app's mapping keeps pages; then the program started in that manager in `app.slice` as an app's unit, `app-atomos-read-cost-<n>-<round>.service` (`systemd-run --user --pipe`, as the person's account with its runtime directory, the account read from `/etc/passwd`), with libwayland's log of its messages on its standard error (`WAYLAND_DEBUG=client`), read as it is written; timed to the line that says the compositor is done with the frame callback of the first commit of a toplevel's surface with a buffer attached -- a surface `xdg_surface.get_toplevel` gave a window's role, its callbacks and buffer pending until its commit, as the Wayland protocol says; and the session's apps stopped again |
+
 It waits for the target the machine starts into to be active (`systemctl
-get-default`, five minutes at most) -- not for the manager's start-up to
-end, which holds the daemon's own unit -- then writes to `<report>` -- the console,
+get-default`), and for the graphical session of each person a `window:`
+start names to be up (the person's `graphical-session.target`, which a
+desktop reaches after its default target, once the compositor serves),
+five minutes at most, asked once a second -- not for the manager's
+start-up to end, which holds the daemon's own unit; past the five minutes
+it fails, `not settled after` and what was not up. Then it writes to
+`<report>` -- the console,
 where the harness reads the serial line -- every line at once after the last
 time was taken, each a tab-separated record after `SLOT-READS`. A getty
 starting on the serial line hangs up every description of the console open
@@ -2013,7 +2026,9 @@ stopped, which wrote nothing:
 | `boot <property> <microseconds>` | systemd's `FirmwareTimestampMonotonic`, `LoaderTimestampMonotonic`, `InitRDTimestampMonotonic`, `UserspaceTimestampMonotonic` and `FinishTimestampMonotonic`, and the moments `multi-user.target` and `graphical.target` were entered, on the kernel's monotonic clock, `0` for a target never entered; and `boot default <target>`, the target waited for |
 | `memory after-boot <key> <KiB>` | `MemTotal`, `MemFree`, `MemAvailable`, `Buffers`, `Cached`, `Shmem`, `Active(file)` and `Inactive(file)` of `/proc/meminfo` |
 | `device after-boot <name> <reads> <sectors>` | every device the system is read through -- what holds the slot `/run/systemd/volatile-root` names, the dm-verity device, and its slaves, the slot and the verity partition -- with the reads and the sectors it has read since the kernel started (`Documentation/block/stat.rst`) |
-| `start <program> <round> <nanoseconds> <exit> <devices>` | three rounds for each program: the page cache, dentries and inodes dropped (`3` to `/proc/sys/vm/drop_caches`), then the program run to its end with nothing to read or write, thirty seconds at most, timed from its start to within a tenth of a millisecond; `<exit>` is its status, `signalled`, `timed-out` where it had not ended by then (it is killed, and the boot's other answers are given), or `unstartable:` and why; `<devices>` what each device read meanwhile, `name=reads/sectors` |
+| `start <program> <round> <nanoseconds> <exit> <devices>` | three rounds for each program run to its end: the page cache, dentries and inodes dropped (`3` to `/proc/sys/vm/drop_caches`), then the program run to its end with nothing to read or write, thirty seconds at most, timed from its start to within a tenth of a millisecond; `<exit>` is its status, `signalled`, `timed-out` where it had not ended by then (it is killed, and the boot's other answers are given), or `unstartable:` and why; `<devices>` what each device read meanwhile, `name=reads/sectors` |
+| `ready service:<unit> <round> <nanoseconds> <outcome> <devices>` | three rounds for each service: stopped and found stopped -- `inactive` or `failed`, not started again by a socket, a path or a unit that wants it -- the caches dropped, and its start timed to its readiness, thirty seconds at most, to within a tenth of a millisecond; `<outcome>` is `ready`, `timed-out` where the start had not ended by then, or `failed:` and what the manager said; a service not found stopped is not started, with `0` nanoseconds and `-` for the devices: `failed: not stopped:` and what the manager said where it would not stop, `failed: still <state> after its stop` where it was active again, `failed: its state not read after its stop:` and why; `<devices>` as above |
+| `ready window:<person>:<program> <round> <nanoseconds> <outcome> <devices>` | three rounds for each window: the session's apps stopped, the caches dropped, and the program's start timed to its first window's first frame, thirty seconds at most; `<outcome>` is `ready`; `ended` where it ended before such a frame, with `:` and the last line it said that was no message of libwayland's where it said one -- why it ended; a program that could not be executed ends having said nothing, as `systemd-run --quiet` says nothing of it; `timed-out` where none came (the program is left to the stop of the session's apps); `failed: the reader of its log ended without a word` where the reader of its standard error ended telling neither, which only its failure does; or `unstartable:` and why -- no such account, the person's graphical session not up, the session's apps not stopped, or the program not started -- with `0` nanoseconds and `-` for the devices; the time is taken as the reader of its standard error tells the frame's line or its end, or as the thirty seconds end; a stop after the frame that failed is said after the outcome, `ready, not stopped:` and why |
 | `reads <what> <value>` | the random reads: the regular files under `<under>` of the system's layer that no process maps and their pages (`files`, `pages`), every file a process of the machine maps (`mapped-files`), and how many files under `<under>` were of other layers (`other-layers-files`) -- an overlay gives each layer's files a device of its own, so the system's is the device most files are on, the writable layer holding a handful, the test's parts among them; how many reads were done and failed, the reading thread's processor time (`processor-ns`, from its `schedstat`), how much the page cache grew (`cache-grew-kB`) and what the devices read (`devices`), each over every read and the opening of its file |
 | `read-ns <n>,<n>,...` | each read's time, sixty-four a line, in the order they were made |
 | `read-summary <statistic> <nanoseconds>` | `min`, `mean`, `max` and the nearest-rank percentiles `p100`, `p500`, `p900`, `p990`, `p999` |

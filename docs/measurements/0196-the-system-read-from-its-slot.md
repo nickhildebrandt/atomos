@@ -45,6 +45,10 @@ with the kernel's generic SHA-256**, not its SHA-NI driver, because
 loaded first, it took 10 to 26 % off the median random read at 128 KiB
 (roadmap M15.87, since done). Nothing is changed
 here; the recommendation is the owner's to decide ([below](#recommendation)).
+**Amended 2026-12-24:** decided: **64 KiB** (D-20261222-2056-14, decided
+by the coordinator under the owner's delegation; [Q-024](../QUESTIONS.md)
+amended, roadmap M15.119). The start to readiness this record left out is
+[measurement 0350](0350-a-program-s-start-to-readiness-by-block-size.md).
 
 ---
 
