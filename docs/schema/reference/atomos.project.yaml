@@ -323,6 +323,19 @@ passwords:
   # and not written. Default: 15.
   minimum_length: 20
 
+# What the project's people may use (Q-356): each role once, by its name.
+# Who holds one is to be atomos Identity's assignment of it to a group, at
+# run time and never in this file; a role is never an administrator's
+# right, and never gives root or a network. Until Identity assigns roles
+# and a kind of thing a role permits is built, a role is its name alone:
+# the warning unbuilt-roles. Default: none -- no role.
+roles:
+  # Its name, by the grammar of names; none of the rights' words. Required.
+  - name: facilities
+    # One line: what the role is for, to whoever assigns it. Default:
+    # none.
+    description: Who watches the building's sensors and its doors
+
 # The velocity brake (decision 0097): for each class of security-critical
 # acts, how many one administrator may make in an hour and in a day, and
 # how many every administrator together may (under `project`), before the
@@ -648,6 +661,9 @@ acknowledge:
     subject: search-index
     digest: 6c75451296d82f5277204bb138e24fe0c2ff1fc06554bb30536e12433f7c926f
     because: the index is rebuilt from the shop's database whenever it is missing
+  - warning: unbuilt-roles
+    digest: 887403e0a576d78207aa31f83907fca8bd65c82811197b93072666dc0c69197c
+    because: Identity's assignments and what a role permits are not built yet
 
 # Each single machine's SSH host key, which the project's SSH host
 # authority certifies at every build of the machine, for its names (decision

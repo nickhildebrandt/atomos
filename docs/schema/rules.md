@@ -725,6 +725,80 @@ now on is built to the rules above.
   certificate of the internal CA or a key, and no field takes a password
   for it.
 
+## Roles and groups
+
+```yaml
+# atomos.project.yaml
+roles:
+  - name: household
+    description: The people who run the house's automation
+```
+
+Four words are easily taken for one another; each has one sense:
+
+- **S-ROLE-1. A role is configuration** (Q-356): what people may use, declared once
+  in the project's file, `roles`, by its name. Permissions arise only in
+  configuration ("rights arise only in configuration", in Q-356's words).
+  The organisation's people and their groups are runtime data, never
+  written in a project's file (Q-356, Q-392); what a role permits is
+  written with it, each kind of thing a person may use by the block that
+  builds that thing.
+- **S-ROLE-2. An Identity group is runtime data**: atomos Identity's people, changed
+  online through the management API, acting at once and recorded in the
+  ledger (Q-354, Q-356). It permits nothing until it is assigned a role,
+  and the assignment is runtime data too, which is to name a role of the
+  project's catalogue or be refused (roadmap M6.10).
+- **S-ROLE-3. A right is an administrator's**: one of atomos's fixed five in the
+  signed administrator list (Q-482, [decision
+  0096](../decisions/0096-the-administrators-rights.md)), the control
+  plane's, which knows nothing of Identity (Q-392). A role is never a right:
+  no role is named with a right's word, and Identity never grants one.
+- **S-ROLE-4. An account's `groups`** are the Unix supplementary groups of an
+  account a machine's file declares: the machine's own, never an Identity
+  group.
+
+The kinds of thing a role may permit, as their blocks are built: the
+dashboards and an application's data, metrics and logs (the owner,
+2026-12-22, Q-475 as changed; roadmap M7.6, M6.15), printing (M12.2), and
+a person's SSH access to a machine with the key Identity holds for them
+(decision 0096, its item 5). What no role ever permits:
+
+- **S-ROLE-5. Root.** Elevation and every action that grants root come from the
+  administrator list alone (Q-364 as changed 2026-12-22): a role feeds
+  atomos's authority only where nothing it allows grants root.
+- **S-ROLE-6. A network.** A device's network follows from its certificate or its
+  port, as administrators assign it, and no Identity group maps to one
+  (Q-487): neither an opening of the firewall nor a WireGuard profile into
+  a network is a role's. What a port or a RADIUS answer gives a device is
+  its class (Q-487), in that vocabulary of its own, never a role.
+
+How what roles permit is to be decided, for every kind from the first one
+built -- Cedar's semantics, the domain enumerated rather than solved:
+
+- **S-ROLE-7. Nothing without a role.** A person holds what the roles assigned to
+  their Identity groups permit, and nothing else; a role absent permits
+  nothing (D1).
+- **S-ROLE-8. A forbid overrides every permit**, from whichever role, and nothing
+  depends on the order roles are written or assigned in -- the rule Q-486
+  set for the device policies, deny over allow.
+- **S-ROLE-9. Every reference resolved.** A thing a role names that the project does
+  not declare is to be refused at its line, naming what it could have
+  meant.
+- **S-ROLE-10. Derived whole, and every change shown.** The things a role can name
+  are finite -- the project's roles, its things, the kinds of access -- so
+  `validate` is to derive every role's effective permissions by
+  enumeration and print them, and a change to them is to be a finding to
+  acknowledge that names its difference: what a role may now reach, and
+  what no longer.
+- **S-ROLE-11. Held on the data, and recorded there.** A permission is to be enforced
+  where the data is served, never only in what a screen shows, and every
+  access it allows recorded where it is enforced.
+
+Until a kind is built and Identity assigns roles, a role is its name alone
+and nothing holds it: a project that writes `roles` is the held finding
+[`unbuilt-roles`](../warnings/unbuilt-roles.md), acknowledged once in the
+project's file.
+
 ## Acknowledging a deviation
 
 ```yaml
@@ -994,7 +1068,7 @@ today, with what ends it.
 | `from` | Where something starts, the network a forwarding rule lets through or a test is asked from, or the path on the build machine a copied file comes from. | preposition; reference; a relation word | English | `source`, `src` |
 | `gateway` | The IPv4 address of the next-hop router, beside a machine's fixed address on a network the internet is behind. | singular; value | standard: RFC 1122 | `router`, `via`, `next_hop` |
 | `group` | A group of accounts by its name, the group owning a copied file, `root` where it is not written, or in a test a group the machine is to know. | singular; value; a test's kind | standard: POSIX.1-2017 | `gid` |
-| `groups` | The supplementary groups an account is a member of, by their names; its own group is made regardless. | plural; values | standard: POSIX.1-2017 | `gids`, `memberships` |
+| `groups` | The supplementary groups an account is a member of, by their names, on its machine alone -- never a person's, and never an Identity group, which no file writes; its own group is made regardless. | plural; values | standard: POSIX.1-2017 | `gids`, `memberships`, `roles`, `teams` |
 | `hardware` | The coarse categories of hardware the machine has to work with, which bring their drivers and firmware, `amd_graphics`, `intel_graphics`, `nvidia_graphics`, `audio` or `wifi`. | mass; values | English | `devices`, `drivers`, `firmware` |
 | `holds` | What a pool holds, `backups` or `state`, and in a test whether the asserted property holds or is asked not to. *Departs:* A pool's `holds` and a test's `holds` are two senses of one word; M3.178 renames the pool's `purpose`. The test's stays, the owner's word (Q-337 d) and S-BOOLEAN-6's one stated exception. | verb; value | English |  |
 | `host_keys` | Each single machine's SSH host key as an administrator vouched for it, by the machine's name, which the project's SSH host authority certifies. | plural; entries | tool: OpenSSH | `known_hosts`, `fingerprints` |
@@ -1092,6 +1166,7 @@ today, with what ends it.
 | `right` | One right of the fixed catalogue an administrator holds, `full`, `rollout`, `enrol`, `diagnostics` or `lock`. | singular; value | English | `role`, `permission`, `scope` |
 | `rights` | The rights an administrator holds from their admission on, each held on every machine of the project or on the machines or at the sites it names. | plural; entries | English | `roles`, `permissions`, `grants` |
 | `role` | The part a machine plays on a network it is attached to, `provider` where it runs the network -- its addresses, names and time -- or `consumer` where it only joins it. | singular; value | atomos: Words such as 'router', 'server' and 'laptop' are never written in a project, `gateway` is the next hop's address and `client` and `server` name programs, so the two parts a machine plays on a network take atomos's own words; when people's roles are designed (M3.34), this field yields the word to them. | `client`, `server`, `router` |
+| `roles` | What the project's people may use, each role declared once in the project's file by its name and held by a person through an Identity group at run time (rules.md, Roles and groups); a network's `role` is the word's other sense until it yields the word (decision 0282, section 3). | plural; entries | English | `rights`, `groups`, `teams` |
 | `room` | The room of its site a machine is in, by the room's name, where the site has rooms. | singular; reference | English | `rack`, `location` |
 | `rooms` | The parts of a site -- server rooms, floors, buildings -- each a failure domain a machine's entry may name as its `room`, with its position where the project writes one. | plural; entries | English | `zones`, `areas`, `locations` |
 | `rotated` | The recovery keys the current one replaced, oldest first, each with the day it was replaced, how many uses it had signed and the signature that links it to its successor. *Departs:* Entries named by a participle where S-BLOCK-2 asks for a plural noun; the records leave the file for the signed ledger (M9.43). | participle; entries | English | `previous_keys`, `history` |
@@ -1283,6 +1358,10 @@ Each row names the rules it holds by their identifiers.
 | S-SECRET-2 | The reader of each field that holds a public key |
 | S-SECRET-3 | The check of a class's image (S-INSTANCE-4) |
 | S-SECRET-4 | The schema's types: no field of a remote login or service takes a password |
+| S-ROLE-1, S-ROLE-3 | The reader, at the field (`schema::roles::validate`; `crates/atomos-config/tests/roles.rs`): each role named by the grammar of names and by no word of a right, once, its description on one line; the schema's types: a machine's file has no `roles`, and a role holds its name and description alone |
+| S-ROLE-2, S-ROLE-4 | The schema's types: no file has a key for an Identity group, and an account's `groups` are its machine's. Not yet: Identity's assignments, each naming a role of the catalogue (M6.10) |
+| S-ROLE-5, S-ROLE-6 | Not yet: by construction, the type of the kinds a role permits, which comes with its first kind (M7.6, the observers' block) and has no kind that grants root or a network; until then no kind exists, and a role permits nothing (`unbuilt-roles`) |
+| S-ROLE-7, S-ROLE-8, S-ROLE-9, S-ROLE-10, S-ROLE-11 | Not yet: the first kind a role permits, with its block (M7.6's dashboards and data, M12.2's printing); until it is built and Identity assigns roles, a written `roles` is the held finding `unbuilt-roles` (`unbuilt::derive`) |
 | S-ACK-1, S-ACK-2, S-ACK-3, S-ACK-4, S-ACK-5, S-ACK-6, S-ACK-7 | The findings' catalogue: each entry's kind and subject (decision 0154), the coherence check of every `acknowledge`, and the stop in `validate`, `build` and the installer (`warnings::held`) |
 | S-DERIVE-1, S-DERIVE-2, S-DERIVE-3 | The decisions `validate` prints (`decisions.rs`); the schema's types, which hold no loop, condition or override |
 | S-ERROR-1 | The reader's error types (`error::Error`), each with its file, line and column. Not yet: the fixed set of kinds with their identifiers of the catalogue, and the nearest keys of an unknown one (`near::nearest`, M3.179) |

@@ -433,6 +433,9 @@ row of each.
 | `retention.personal_detail` | choice | choice-not-written: where the project keeps personal detail apart from the journal, which nothing it builds does before the resolver's refusal lines are kept apart (roadmap M7.69) or flows are kept (M7.53), and refused before; 7d is recommended |
 | `retention.security_evidence` | choice | choice-not-written: in every project, the journal's period among the evidence's; 90d is recommended |
 | `revoked_host_keys` | fact | none: no key revoked; `atomos ssh revoke` moves a machine's key here (decision 0268) |
+| `roles` | list | none: no role, and nothing a person may use is granted by one |
+| `roles.description` | fact | none: the role is known by its name alone |
+| `roles.name` | identity | Refused: what the role is called, in the project's file and in every assignment of it; a right's word is refused (Q-482) |
 | `sites` | list | choice-not-written: a project writes its sites, each its clock |
 | `sites.cluster` | feature | none: the site runs no cluster, and no machine of it runs k3s (decision 0148) |
 | `sites.cluster.machines` | fact | Refused: the machines that run the site's cluster, each a server and a voter of its etcd, the first its founder; nothing else says which machines are the servers |
