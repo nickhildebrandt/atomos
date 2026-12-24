@@ -74,10 +74,14 @@ pub enum Unanswered {
     Formatted(#[source] Box<super::Error>),
 }
 
-/// V5, V6 and V11 between the checkout `before` and `after`, the move of
-/// it, said: whether all three held.
+/// The checks [`compared`] makes, by their names.
+pub const CHECKS: [&str; 3] = ["V5", "V6", "V11"];
+
+/// The checks of `only` -- names of [`CHECKS`], all of them where it names
+/// none -- between the checkout `before` and `after`, the move of it, said:
+/// whether each held.
 #[must_use]
-pub fn compared(before: &Path, after: &Path, output: &Output) -> bool {
+pub fn compared(before: &Path, after: &Path, only: &[&str], output: &Output) -> bool {
     // Cargo's paths, and the prefixes remapped, are absolute.
     let canonical = |path: &Path| {
         std::fs::canonicalize(path).map_err(|source| super::Error::File(path.to_owned(), source))
@@ -108,11 +112,17 @@ pub fn compared(before: &Path, after: &Path, output: &Output) -> bool {
             return false;
         }
     };
-    let checks = [
-        metadata(before, after, &restructured),
-        tests(before, after, &restructured),
-        programs(after, &restructured),
-    ];
+    let made = |name: &str| only.is_empty() || only.contains(&name);
+    let mut checks = Vec::new();
+    if made("V5") {
+        checks.push(metadata(before, after, &restructured));
+    }
+    if made("V6") {
+        checks.push(tests(before, after, &restructured));
+    }
+    if made("V11") {
+        checks.push(programs(after, &restructured));
+    }
     let mut held = true;
     for check in &checks {
         let passed = check.differs.is_empty();
@@ -155,12 +165,18 @@ fn asked(
     if said.exit.success() {
         Ok(String::from_utf8_lossy(&said.output).into_owned())
     } else {
-        let errors = String::from_utf8_lossy(&said.errors);
-        let last: Vec<&str> = errors.lines().rev().take(5).collect();
-        Err(Unanswered::Failed {
-            command: program.said(),
-            said: last.into_iter().rev().collect::<Vec<_>>().join(" / "),
-        })
+        Err(failed(&program, &said.errors))
+    }
+}
+
+/// `program`'s failure: its command and the last lines of `errors`, what
+/// it said on its standard error.
+fn failed(program: &Program, errors: &[u8]) -> Unanswered {
+    let errors = String::from_utf8_lossy(errors);
+    let last: Vec<&str> = errors.lines().rev().take(5).collect();
+    Unanswered::Failed {
+        command: program.said(),
+        said: last.into_iter().rev().collect::<Vec<_>>().join(" / "),
     }
 }
 
@@ -366,9 +382,11 @@ fn listed_alike(
 
 /// Every test of the checkout `directory` listed, each target asked
 /// whatever another fails: what the lists said, and what Cargo said
-/// failed, a line each; or why Cargo could not be run.
+/// failed, a line each; or why Cargo could not be run, or what it said
+/// where it failed with no target named: a build script, the lock, a
+/// manifest, which leave every test unlisted.
 fn listing(directory: &Path) -> Result<(String, Vec<String>), Unanswered> {
-    let said = Program::cargo()
+    let program = Program::cargo()
         .args([
             "test",
             "--workspace",
@@ -383,18 +401,20 @@ fn listing(directory: &Path) -> Result<(String, Vec<String>), Unanswered> {
         ])
         .current_dir(directory)
         .env("CARGO_TARGET_DIR", directory.join("target"))
-        .env_remove("RUSTFLAGS")
-        .output(BUILD)
-        .map_err(Unanswered::Started)?;
+        .env_remove("RUSTFLAGS");
+    let said = program.output(BUILD).map_err(Unanswered::Started)?;
     // Cargo's own lines: a compile that failed begins its line, a target
     // that failed is named indented; a test's own output -- a build it runs
     // -- says either otherwise.
-    let failing = String::from_utf8_lossy(&said.errors)
+    let failing: Vec<String> = String::from_utf8_lossy(&said.errors)
         .lines()
         .filter(|line| line.starts_with("error: could not compile") || line.starts_with("    `-p "))
         .map(str::trim)
         .map(str::to_owned)
         .collect();
+    if !said.exit.success() && failing.is_empty() {
+        return Err(failed(&program, &said.errors));
+    }
     Ok((String::from_utf8_lossy(&said.output).into_owned(), failing))
 }
 
@@ -769,7 +789,7 @@ mod tests {
 
     use super::{
         Unanswered, changed_by_t, compared, compiled, copied, dependencies, differences, flagged,
-        judged, listed_alike, projected, remapped, sources, touched,
+        judged, listed_alike, listing, projected, remapped, sources, touched,
     };
     use crate::restructure::map::Map;
     use crate::restructure::tests::{WORKSPACE, written};
@@ -798,7 +818,11 @@ mod tests {
             )
             .expect("written")
         );
-        assert!(compared(root.path(), &into, &output));
+        assert!(compared(root.path(), &into, &[], &output));
+        // Each check alone.
+        for only in super::CHECKS {
+            assert!(compared(root.path(), &into, &[only], &output), "{only}");
+        }
     }
 
     /// Verifies: REQ-CI-599. Technique: fault-injection. Oracle: specification.
@@ -812,15 +836,35 @@ mod tests {
             undeclared.path(),
             &[("Cargo.toml", "[workspace]\nmembers = []\n")],
         );
-        assert!(!compared(undeclared.path(), undeclared.path(), &output));
+        assert!(!compared(
+            undeclared.path(),
+            undeclared.path(),
+            &[],
+            &output
+        ));
         let root = tempfile::tempdir().expect("a directory");
         written(root.path(), WORKSPACE);
         let nothing = tempfile::tempdir().expect("a directory");
-        assert!(!compared(root.path(), nothing.path(), &output));
+        assert!(!compared(root.path(), nothing.path(), &[], &output));
+        // Cargo fails in a checkout whose manifest it cannot read, with no
+        // target named, which leaves every test unlisted: said as its
+        // failure, not as tests gone.
+        let unreadable = tempfile::tempdir().expect("a directory");
+        written(unreadable.path(), &[("Cargo.toml", "[workspace\n")]);
+        let listed = listing(unreadable.path());
+        assert!(
+            matches!(
+                &listed,
+                Err(Unanswered::Failed { command, said })
+                    if command.contains("--list") && !said.is_empty()
+            ),
+            "{listed:?}"
+        );
         let missing = tempfile::tempdir().expect("a directory");
         assert!(!compared(
             &missing.path().join("gone"),
             root.path(),
+            &[],
             &output
         ));
     }

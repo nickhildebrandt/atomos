@@ -93,6 +93,15 @@ pub enum Error {
         #[source]
         why: lock::Error,
     },
+    /// The workspace's members, which cannot be found as Cargo finds them.
+    #[error("the members {} names cannot be found as Cargo finds them", path.display())]
+    Members {
+        /// The workspace's manifest.
+        path: PathBuf,
+        /// Why not.
+        #[source]
+        why: atomos_cargo::members::Error,
+    },
     /// A dependency the lock does not pin exactly once.
     #[error("the lock has {package} depend on {dependency}, which it does not pin exactly once")]
     Unpinned {

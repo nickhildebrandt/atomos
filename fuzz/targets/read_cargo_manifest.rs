@@ -13,8 +13,9 @@
 //! - a name a crate links under resolves to a package that is non-empty
 //!   wherever the name is;
 //! - the package's name, its `[[bin]]` targets, the workspace's members and
-//!   the program's facts of `[package.metadata.atomos]` (`atomos-programs`)
-//!   are read back the same from the shape they are written in again.
+//!   what it excludes, and the program's facts of
+//!   `[package.metadata.atomos]` (`atomos-programs`) are read back the same
+//!   from the shape they are written in again.
 
 use atomos_cargo::manifest::{self, Fact, Manifest};
 
@@ -62,7 +63,11 @@ fn written(read: &Manifest) -> String {
     }
     text.push_str("\n[workspace]\nmembers = [\n");
     for member in &read.members {
-        text.push_str(&format!("    {},\n", quoted(&member.to_string_lossy())));
+        text.push_str(&format!("    {},\n", quoted(member)));
+    }
+    text.push_str("]\nexclude = [\n");
+    for excluded in &read.excluded {
+        text.push_str(&format!("    {},\n", quoted(excluded)));
     }
     text.push_str("]\n\n[dependencies]\n");
     for name in &read.linked {
