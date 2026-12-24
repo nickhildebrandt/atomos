@@ -508,13 +508,13 @@ raise, the saved time and the synchroniser's stop on `SIGTERM` are
 | Claim | Level | What is asked |
 | --- | --- | --- |
 | `time:kept` | L3 | `atomos-time status` prints the service's record. Broken by the synchronising process stopped and its record taken away |
-| `time:steerer_alone` | L3 | Every capability set of the steerer's process, as `/proc/<pid>/status` says it, is `CAP_SYS_TIME` alone. Broken by a drop-in that gives it `CAP_NET_RAW` besides, the steerer started again once its start limit is forgotten |
-| `time:synchroniser_unprivileged` | L3 | Every capability set of the synchronising process's is empty. Broken by a drop-in that gives it `CAP_NET_RAW` |
+| `time:steerer_alone` | L3 | Every capability set of the steerer's process, as `/proc/<pid>/status` says it, is `CAP_SYS_TIME` alone (`capabilities`, read by the daemon). Broken by a drop-in that gives it `CAP_NET_RAW` besides, the steerer started again once its start limit is forgotten |
+| `time:synchroniser_unprivileged` | L3 | Every capability set of the synchronising process's is empty (`capabilities`). Broken by a drop-in that gives it `CAP_NET_RAW` |
 | `time:synchronised` | L4 | Where anything can set the clock (`settable`): the record says `synchronised yes` -- set from sources that met the quorum -- and, where it does not, the record is printed, which says why. Broken by a drop-in that takes every source out of reach: `IPAddressDeny=any`, and on a virtual machine no device |
 | `time:sync_target` | L3 | Where anything can set the clock: `time-sync.target` and `atomos-time-wait.service` active, the waiter's result `success`, and the waiter ordered before the target. Broken by the waiter's command replaced with `/bin/false` |
 | `time:hypervisor_clock` | L3 | On a virtual machine: where `systemd-detect-virt` says KVM, the record lists the hypervisor's clock answering -- agreeing, outvoted or unsynchronised; anywhere else it holds. Broken by a drop-in that closes the devices to the synchronising process |
 | `time:router/<network>` | L1 | `/etc/atomos/time.yaml` names the router's clock by its name there, `nearby: true` |
-| `time:router_reached/<network>` | L3 | The record lists the router's clock answering -- agreeing, outvoted or unsynchronised, not unreached. Broken by its addresses refused to the synchronising process (`IPAddressDeny=`, at run time) |
+| `time:router_reached/<network>` | L3 | The record, read by the daemon (`time-source-answers`), lists the router's clock answering -- agreeing, outvoted or unsynchronised, not unreached. Broken by its addresses refused to the synchronising process (`IPAddressDeny=`, at run time) |
 | `hardening:confined/<unit>` | L3 | Each of the units under its ceiling on the running machine, `systemd-analyze security --threshold=<ceiling>` |
 | `hardening:running/<unit>` | L3 | The synchronising process and the waiter active; the steerer's running is `time:steerer_alone`'s, as a stop would end it for the boot |
 
@@ -527,7 +527,7 @@ prober](../planning/the-prober.md) asks them:
 | `services:ntp/<network>` | L4 | Port 123/udp reachable from each `provider` network, at the machine's address there |
 | `services:ntp_closed/<network>/from/<other>` | L4 | The clock on one network's address does not answer from another network, whatever the routes |
 | `time:answers/<network>` | L3 | A time request sent to the machine's address on each `provider` network gets the clock's answer to it -- asked by `atomos-testd` itself, the way a client asks ([`ntp-answers`](../boot/testd.md#the-file-it-reads)). Broken by the server's socket unit and service stopped |
-| `time:server_unprivileged` | L3 | Every capability set of the server's process is empty. Broken by a drop-in that gives it `CAP_NET_RAW`, its socket unit and service started again |
+| `time:server_unprivileged` | L3 | Every capability set of the server's process is empty (`capabilities`). Broken by a drop-in that gives it `CAP_NET_RAW`, its socket unit and service started again |
 | `hardening:confined/atomos-time-serve.service`, `hardening:running/atomos-time-serve.service` | L3 | As above: under 1.0, and active |
 
 Where it serves NTS:

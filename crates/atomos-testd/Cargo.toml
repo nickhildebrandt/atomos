@@ -85,6 +85,10 @@ atomos-mounts = { workspace = true }
 # Its port and the firmware's files, named from atomos's namespace
 # (decision 0319).
 atomos-namespace = { workspace = true }
+# The kernel's links, addresses and routes over route netlink, each
+# request framed and its answer read by the one netlink layer (decision
+# 0312): iproute2 leaves the image with Debian (decision 0300).
+atomos-netlink = { workspace = true }
 # NTS's key exchange records and NTP's packets, which the daemon's own
 # client composes to ask a clock of the machine's as a device does
 # (`nts-time`), apart from the time service's synchroniser: adopted from
@@ -145,6 +149,10 @@ atomos-version = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
+# The route netlink messages atomos-netlink frames and reads: a link's,
+# an address's and a route's, as the kernel writes them.
+netlink-packet-core = { workspace = true }
+netlink-packet-route = { workspace = true }
 # A page's answer read as JSON for a test's query, and the journal's
 # entries as `journalctl --output=json` writes them, a line each; and the
 # lines `serve-scanners` and `ask-scanner` say, and a call's parameters and
