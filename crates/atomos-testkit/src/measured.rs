@@ -58,6 +58,69 @@ pub fn programs() -> PathBuf {
     programs_under(measurement().as_deref())
 }
 
+/// The program `name` of atomos's, built the way this run takes it
+/// ([`programs`]): one the effect stage builds -- every program an image
+/// carries, and one no image carries yet that a machine's test runs
+/// ([`atomos_programs::Program::built_for_machines`]). What every test that
+/// lays a program of atomos's into a machine takes it through.
+///
+/// # Panics
+///
+/// Where the effect stage builds no such program, named before any machine
+/// starts; or where it is not built, with the command that builds it.
+#[must_use]
+pub fn program(name: &str) -> PathBuf {
+    located(name, &programs()).unwrap_or_else(|why| panic!("{}", atomos_error::said(&why)))
+}
+
+/// Why a test cannot take a program of atomos's as the effect stage builds
+/// it.
+#[derive(Debug, PartialEq, Eq, thiserror::Error)]
+enum Untaken {
+    /// The name is no program of the table.
+    #[error("{0} is no program of atomos's table (crates/atomos-programs)")]
+    Unknown(String),
+    /// The program is carried by no image and declares no machine's test.
+    #[error(
+        "{0} is carried by no image and its crate's [package.metadata.atomos] does not declare \
+         `tested_on_machines = true`: the effect stage builds it only so"
+    )]
+    BuiltForNoTest(&'static str),
+    /// The effect stage builds it, and it is not there.
+    #[error(
+        "{} is not there. The effect stage builds it; running this test by hand needs\n  \
+         cargo build -p {package} --profile {profile}",
+        path.display()
+    )]
+    NotBuilt {
+        /// Where it was looked for.
+        path: PathBuf,
+        /// The package that builds it.
+        package: &'static str,
+        /// The cargo profile it is built with.
+        profile: &'static str,
+    },
+}
+
+/// [`program`] `name` in `directory`, or why it cannot be taken.
+fn located(name: &str, directory: &Path) -> Result<PathBuf, Untaken> {
+    let declared =
+        atomos_programs::program(name).ok_or_else(|| Untaken::Unknown(name.to_owned()))?;
+    if !declared.built_for_machines() {
+        return Err(Untaken::BuiltForNoTest(declared.name));
+    }
+    let path = directory.join(name);
+    if path.is_file() {
+        Ok(path)
+    } else {
+        Err(Untaken::NotBuilt {
+            path,
+            package: declared.package,
+            profile: declared.profile,
+        })
+    }
+}
+
 /// [`programs`] of the measurement at `measured`, or of none.
 fn programs_under(measured: Option<&Path>) -> PathBuf {
     measured.map_or_else(
@@ -172,7 +235,9 @@ fn named_anew(shares: &Path) -> PathBuf {
 mod tests {
     use std::path::Path;
 
-    use super::{given, made_by, made_in, measurement_named, named_anew, programs_under};
+    use super::{
+        Untaken, given, located, made_by, made_in, measurement_named, named_anew, programs_under,
+    };
 
     #[test]
     fn a_run_is_measured_where_the_variable_names_a_directory_and_only_there() {
@@ -191,6 +256,52 @@ mod tests {
             Path::new("/srv/measured/programs")
         );
         assert!(programs_under(None).ends_with("../../target/release"));
+    }
+
+    /// Requirement: a machine's test takes a program of atomos's only as the
+    /// effect stage builds it, and is told by name what is missing.
+    /// Technique: equivalence classes -- a program built, one the stage
+    /// builds and is not there, one it builds for no test, no program.
+    /// Oracle: the table's `atomos-device-signer` (built for machines'
+    /// tests) and `atomos-weather` (not), and cargo's command for a package.
+    #[test]
+    fn a_program_is_taken_as_the_effect_stage_builds_it_or_named_with_what_is_missing() {
+        let at = tempfile::tempdir().expect("a directory");
+        let signer = at.path().join("atomos-device-signer");
+        let absent = located("atomos-device-signer", at.path());
+        assert_eq!(
+            absent,
+            Err(Untaken::NotBuilt {
+                path: signer.clone(),
+                package: "atomos-device-signer",
+                profile: "release",
+            })
+        );
+        assert!(absent.is_err_and(|why| atomos_error::said(&why).ends_with(
+            "atomos-device-signer is not there. The effect stage builds it; running this \
+                 test by hand needs\n  cargo build -p atomos-device-signer --profile release"
+        )));
+        std::fs::write(&signer, b"").expect("written");
+        assert_eq!(located("atomos-device-signer", at.path()), Ok(signer));
+        std::fs::write(at.path().join("atomos-weather"), b"").expect("written");
+        assert_eq!(
+            located("atomos-weather", at.path()),
+            Err(Untaken::BuiltForNoTest("atomos-weather"))
+        );
+        assert_eq!(
+            located("atomos-nothing", at.path()),
+            Err(Untaken::Unknown("atomos-nothing".to_owned()))
+        );
+    }
+
+    /// Requirement: a program the effect stage builds for no test stops the
+    /// test that asks for it, named, before it lays anything into a
+    /// machine. Technique: error guessing -- a name of no program at all.
+    /// Oracle: the table, which holds no `atomos-nothing`.
+    #[test]
+    #[should_panic(expected = "atomos-nothing is no program of atomos's table")]
+    fn a_name_of_no_program_stops_the_test_that_asks_for_it() {
+        let _ = super::program("atomos-nothing");
     }
 
     #[test]

@@ -3055,6 +3055,7 @@ dependencies = [
  "atomos-netlink",
  "atomos-oci",
  "atomos-output",
+ "atomos-programs",
  "atomos-qemu",
  "atomos-secret",
  "atomos-secret-patterns",

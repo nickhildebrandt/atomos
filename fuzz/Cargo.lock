@@ -1912,6 +1912,7 @@ dependencies = [
  "atomos-namespace",
  "atomos-netlink",
  "atomos-output",
+ "atomos-programs",
  "atomos-qemu",
  "atomos-secret",
  "atomos-secret-patterns",
