@@ -902,7 +902,14 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
         user: atomos_syscall::process::getuid().as_raw(),
         processes,
     };
-    std::thread::spawn(move || give::serve(&listener, &giver));
+    // Served for as long as the test runs: never told to stop.
+    std::thread::spawn(move || {
+        give::serve(
+            &listener,
+            &giver,
+            &std::sync::atomic::AtomicBool::new(false),
+        );
+    });
     socket
 }
 

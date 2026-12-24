@@ -479,10 +479,16 @@ fn a_cursor_surface_of_another_role_is_the_protocol_s_role_error() {
 
 #[test]
 fn asking_for_a_touch_screen_the_seat_never_had_is_its_missing_capability_error() {
+    // State transition: `get_touch` ends the client before the instance it
+    // names is made; a request of that instance sent in the same batch is
+    // never read, and the server goes on serving its other clients.
     let mut world = World::new();
+    let mut neighbour = world.neighbour();
     let seat: WlSeat = world.bind(SEAT_VERSION);
-    let _touch = seat.get_touch(&world.queue(), ());
+    let touch = seat.get_touch(&world.queue(), ());
+    touch.release();
     world.assert_refused("wl_seat", wl_seat::Error::MissingCapability as u32);
+    world.assert_neighbour_served(&mut neighbour);
 }
 
 #[test]
