@@ -26,7 +26,11 @@
 //!   `rust-toolchain.toml` to the oldest release after it once the
 //!   intake's hold of that one has passed (§2, [`crate::toolchain`]) --
 //!   every release, not the newest alone, so that a release the newest
-//!   followed is judged by its own day. It is kept beside the toolchains it
+//!   followed is judged by its own day. Before the list is taken, the
+//!   stable channel's manifest (`channel-rust-stable.toml`) is believed
+//!   only through the Rust project's signature over it (Q-283), and beside
+//!   the releases the signed candidate of the next release is recorded as
+//!   `next` ([`toolchain`]). It is kept beside the toolchains it
 //!   judges, under `$RUSTUP_HOME/atomos-toolchain-snapshot`: every user
 //!   that builds with the machine's toolchain reads its `RUSTUP_HOME` --
 //!   a gate host's slots each have a home of their own and share the
@@ -41,6 +45,7 @@
 
 pub mod adopted;
 pub mod index;
+pub mod toolchain;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -169,11 +174,19 @@ impl Places {
                 .or_else(|| self.home.as_ref().map(|home| home.join(".cargo")))
                 .map(|home| home.join("advisory-dbs")),
             Kind::Toolchain => self
-                .rustup_home
-                .clone()
-                .or_else(|| self.home.as_ref().map(|home| home.join(".rustup")))
+                .rustup()
                 .map(|rustup| rustup.join("atomos-toolchain-snapshot")),
         }
+    }
+
+    /// rustup's home, which holds the toolchain snapshot and every
+    /// toolchain rustup installed: `RUSTUP_HOME`, or `.rustup` in `HOME`,
+    /// as rustup finds it; None where neither is set.
+    #[must_use]
+    pub fn rustup(&self) -> Option<PathBuf> {
+        self.rustup_home
+            .clone()
+            .or_else(|| self.home.as_ref().map(|home| home.join(".rustup")))
     }
 }
 
@@ -494,6 +507,10 @@ pub struct Snapshots {
     pub advisories: Result<Current, NotCurrent>,
     /// The toolchain: the stable release, or why it is not current.
     pub toolchain: Result<Current, NotCurrent>,
+    /// The candidate of the next release, where the toolchain's snapshot
+    /// is current and records one: what the candidate stage runs the tree
+    /// under, and nothing else judges by.
+    pub candidate: Option<toolchain::Release>,
 }
 
 impl Snapshots {
@@ -501,9 +518,15 @@ impl Snapshots {
     #[must_use]
     pub fn found(places: &Places, now: Timestamp) -> Self {
         let judged = |kind| check(kind, places.of(kind).as_deref(), now);
+        let toolchain = judged(Kind::Toolchain);
         Self {
             advisories: judged(Kind::Advisories),
-            toolchain: judged(Kind::Toolchain),
+            candidate: toolchain
+                .as_ref()
+                .ok()
+                .and_then(|_| places.of(Kind::Toolchain))
+                .and_then(|place| toolchain::candidate(&place)),
+            toolchain,
         }
     }
 
@@ -568,6 +591,13 @@ pub enum Error {
         #[source]
         why: adopted::Unpinned,
     },
+    /// A release's manifest is not believed: the verifier's words, the
+    /// files it was handed named by the addresses they came from.
+    #[error("{0}")]
+    Unbelieved(String),
+    /// The verifier, a checkout's own, could not be built.
+    #[error("the verifier, {}, could not be built", toolchain::VERIFIER)]
+    Unbuilt(#[source] toolchain::Unbuilt),
     /// The refresh's lock was not taken: another refresh held it past the
     /// wait, or the kernel refused it.
     #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
@@ -660,16 +690,24 @@ pub fn published_of(list: &str) -> Result<Vec<Stable>, Unchannelled> {
 }
 
 /// `kind`'s snapshot fetched anew into `place`, then stamped at the moment
-/// it finished -- and for the advisories, one refresh at a time, then the
+/// it finished -- for the advisories, one refresh at a time, then the
 /// index entries of the crates adopted code follows, as `given` names them
-/// ([`adopted`]): what a person is told, a line each.
+/// ([`adopted`]); for the toolchain, the stable channel's manifest believed
+/// and the next release's candidate taken from `sources` ([`toolchain`]),
+/// then every stable release from the list of Rust's manifests: what a
+/// person is told, a line each.
 ///
 /// # Errors
 ///
-/// It could not be fetched, or its files not written; another refresh
-/// held the advisories' place too long; the index entries could not be
-/// fetched -- after the stamp, which stands.
-pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<String>, Error> {
+/// It could not be fetched or believed, or its files not written; another
+/// refresh held the advisories' place too long; the index entries could
+/// not be fetched -- after the stamp, which stands.
+pub fn refresh(
+    kind: Kind,
+    place: Option<&Path>,
+    given: &Given,
+    sources: &toolchain::Sources,
+) -> Result<Vec<String>, Error> {
     let place = place.ok_or(Error::Placeless(kind.named()))?;
     std::fs::create_dir_all(place).map_err(|source| Error::Written {
         path: place.to_owned(),
@@ -703,6 +741,11 @@ pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<St
             Ok(said)
         }
         Kind::Toolchain => {
+            // The stable channel's manifest believed by its signature, and
+            // the next release's candidate looked for, first: a refresh
+            // that cannot believe the stable release takes no list and
+            // stamps nothing ([`toolchain::refresh`]).
+            let mut told = toolchain::refresh(place, sources)?;
             let said = Program::new("curl")
                 .args([
                     "--silent",
@@ -729,11 +772,12 @@ pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<St
             let newest = releases
                 .last()
                 .map_or_else(String::new, ToString::to_string);
-            Ok(vec![stamped(
+            told.push(stamped(
                 kind,
                 place,
                 &format!("{} stable releases, the newest {newest}", releases.len()),
-            )?])
+            )?);
+            Ok(told)
         }
     }
 }
@@ -818,7 +862,7 @@ mod tests {
 
     use super::{
         Given, Kind, Places, STABLE, STAMP, Stable, Stale, Unchannelled, check, judged,
-        published_of, refresh, releases_of, said, version_of,
+        published_of, refresh, releases_of, said, toolchain, version_of,
     };
 
     /// The moment the cases are judged at.
@@ -1098,8 +1142,15 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let file = directory.path().join("a-file");
         written(&file, "x");
-        let refused = refresh(Kind::Toolchain, Some(&file.join("place")), &Given::Recorded)
-            .expect_err("under a file");
+        let refused = refresh(
+            Kind::Toolchain,
+            Some(&file.join("place")),
+            &Given::Recorded,
+            &toolchain::Sources::rust(toolchain::Verifier::Built(crate::process::Program::new(
+                "/nonexistent/verifier",
+            ))),
+        )
+        .expect_err("under a file");
         assert!(
             atomos_error::said(&refused).starts_with(&format!(
                 "{} could not be written: ",
@@ -1280,6 +1331,9 @@ mod tests {
             Kind::Advisories,
             Some(&place),
             &Given::Checkout(checkout.clone()),
+            &toolchain::Sources::rust(toolchain::Verifier::Built(crate::process::Program::new(
+                "/nonexistent/verifier",
+            ))),
         )
         .expect_err("unread");
         let said = atomos_error::said(&refused);
