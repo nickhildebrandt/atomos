@@ -6,6 +6,83 @@ decisions [0094](0094-one-state-model.md),
 [0243](0243-wi-fi-personal-over-wpa-supplicant.md) · research
 atomos-network-manager §4.6 (layer U), §4.8, §4.9 (T0); A-10 (2026-12-18)
 
+**Amended 2026-12-24 (lane netvarlink1, roadmap M21.31's second part and
+M21.5's checkpoints):** the profiles are layer U of the model
+(`atomos_network_manager::profile::layer`).
+
+- **Only where persons sit** (research §4.8, Q-465). The layer is taken
+  where the machine has a desktop session; elsewhere every change of it is
+  refused at T0 and it stays empty. The plan does not say yet whether a
+  machine has one: until it does (the desktop's interface, netvarlink2),
+  the service is told by the place of the profiles' directory it is given
+  (`program::Places::profiles`), and `Places::machine()` gives none.
+- **The intended state a pure function of P, U and F** (point 3 kept by
+  construction): the plan's links, addresses, routes and rules are the same
+  whatever the layer holds; the layer adds, where persons sit, every card
+  the plan does not declare, up -- so that its carrier is seen, as
+  NetworkManager brings up each device it manages; with IPv6 off on every
+  machine and no address of its own a card up sends nothing -- of the kind
+  the kernel says it is, never the kind of what is joined on it: a card a
+  wireless driver made (`DEVTYPE=wlan` in its uevent under
+  `/sys/class/net`, which route netlink does not say) is wireless, and a
+  plan's wireless link is held to such a card alone.
+- **Joins**: a profile is joined on one link and a link holds one profile;
+  a wired profile on its own card alone; none on a link the plan declares;
+  a `WireGuard` client never by a join -- its link, keys and up are the
+  writer's of M21.10, as the plan's `WireGuard` kind names its key by a
+  vault entry, which a person's key is not -- and never kept with an
+  address in a network the plan declares an address of or a route to (T0,
+  `DeclaredPrefix`).
+- **The automatic profile** (research §4.8): a wired card the plan does not
+  declare, with a carrier (`IFLA_CARRIER`) and nothing joined on it, is
+  joined by the first kept wired profile of that card that joins by itself,
+  or else by a profile made for it -- everyone's, named after the card,
+  joining by itself, kept in no file, gone with its card. A wireless card's
+  carrier is its station's association, which outlasts the wireless
+  profile that asked for it leaving: no wired profile is ever joined on
+  one. Its network is no network of the plan's
+  and so never declared the project's own: `atomos_dhcp::privacy::Proof::of`
+  makes it so by an 802.1X certificate alone (decision 0137; the
+  firewall-profiles rule).
+- **Checkpoints** (research §4.10; NetworkManager's `CheckpointCreate`,
+  `CheckpointDestroy`, `CheckpointRollback`): a call's changes may be taken
+  under a checkpoint of 1 s to 1 h, counted from the transaction that
+  carries it, which a checkpoint with no change carries too; one is open
+  at a time, and everything not yet made as it is taken is made under it.
+  It records the uid that took it (the coordinator's ruling, 2026-12-24):
+  while it is open only that uid changes the profiles, under it, and is
+  told its number; anyone else's change, and a second checkpoint, is
+  refused (`Checkpointed`, naming no person); only the taker or root
+  confirms or rolls it back (`NotTaken`) -- a number is no secret and
+  gives no right; and one taken by anyone but root lasts 10 minutes at
+  most, whatever it asks, so that nobody holds the network from the others
+  for long. Nothing made under it is written to the
+  profiles' directory until it is confirmed; not confirmed in time, rolled
+  back on request, or open across a restart, the layer returns to what it
+  held as the checkpoint was taken -- what the directory holds -- and the
+  kernel is driven there by a pass that compares with what it reads back
+  (RFC 6241 §8.4 asks a restart within a confirmation's time to restore the
+  confirmed state; NetworkManager's checkpoints are lost with its process).
+  Checkpoints are numbered within a lineage, the count kept with the model.
+- **What a restart keeps** of the layer beside the model in the
+  file-descriptor store: the links joined, the open checkpoint (its number
+  and the joins it rolls back to), and how many checkpoints were taken --
+  never a profile, and so never a secret. A restart joins again what the
+  directory still holds, and rolls an open checkpoint back: the joins
+  return to those before it, and the profiles are what the directory holds
+  -- the ones before it, or, where the service stopped between a
+  confirmation's writes and keeping its model, the confirmed ones. A
+  profile the plan has declared the network or card of since it was kept
+  is not taken (T0, said at Warning).
+- **What a profile learnt** (decision 0243): the frequencies a wireless
+  profile was last joined on, four at most, are a field of its file beside
+  `proven`, scanned first; what a join proved is raised and never lowered,
+  by a later join and by a caller's change of the profile of the same
+  network alike, which keeps the frequencies learnt; a frequency the
+  station did not hear (nought) is no frequency.
+  It is a fact: written to the directory at once, as the directory holds
+  the profile, whatever checkpoint is open, and no rollback takes it back.
+
 ## Context
 
 On a machine with a desktop session, the person in front of it joins

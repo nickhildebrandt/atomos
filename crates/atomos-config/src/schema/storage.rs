@@ -886,6 +886,7 @@ const SYSTEM_PATHS: &[&str] = &[
     "/usr",
     "/var/lib/atomos-keyring",
     "/var/lib/atomos-feeds",
+    "/var/lib/atomos-network-manager",
     "/var/lib/atomos-node",
     "/var/lib/bluetooth",
     "/var/lib/atomos-node-metrics",

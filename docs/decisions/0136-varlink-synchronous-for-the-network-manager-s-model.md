@@ -329,7 +329,10 @@ configuration. A-2 puts every system call in `atomos-syscall` ([decision
 - **Checkpoints are not built.** NetworkManager's checkpoints (a rollback
   of user profiles a caller asked to be held) have nothing to hold until
   layer U exists; they come with the front (M21.15) and the profiles
-  (M21.31).
+  (M21.31). *(Amended 2026-12-24, lane netvarlink1: built with layer U,
+  held by the transactions -- [decision 0245](0245-a-person-s-network-profiles.md)'s
+  amendment; the desktop's interface that asks for them is netvarlink2's,
+  the front stays on hold by A-10.)*
 - **The responder's set names are provisional** (`respond.destinations`,
   `respond.quarantined`): the ruleset of M5.58 names them, and the table
   follows it.

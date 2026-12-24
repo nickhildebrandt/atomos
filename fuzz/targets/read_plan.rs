@@ -11,6 +11,7 @@
 use atomos_netlink::route::Observed;
 use atomos_network_manager::intended::{Facts, intended};
 use atomos_network_manager::kernel::Action;
+use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::compare;
 
 /// One run: read the input as a network plan.
@@ -24,7 +25,7 @@ fn exercise(data: &[u8]) {
             .as_ref(),
         Some(&plan)
     );
-    let wanted = intended(&plan, &Facts::default());
+    let wanted = intended(&plan, &Layer::default(), &Facts::default());
     assert_eq!(wanted.links.len(), plan.links.len());
     let comparison = compare(&wanted, &Observed::default(), false);
     assert!(comparison.conflicts.is_empty());
