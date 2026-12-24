@@ -26,20 +26,30 @@ use atomos_testkit::qemu::{Machine, workspace};
 use atomos_testkit::timeout::Timeout;
 
 use super::login::{a_machine_of_its_project_to_log_in_to, logged_in_as};
+use crate::common::administrator::{Acknowledged, acknowledging};
+use crate::common::fixtures::edited;
 
 /// The machine's file in its project, as the login's fixture names it.
 const MACHINE: &str = "bounded.atomos.yaml";
 
-/// What the test adds to the machine: Bluetooth, a sound server for its
-/// headsets, and BlueZ's emulator, which only the test runs.
-const BLUETOOTH: &str =
-    "\nhardware: [bluetooth, audio]\npackages: [bluez-test-tools, wpasupplicant]\n";
+/// What the test adds to the machine, a laptop's: Bluetooth, a sound
+/// server for its headsets, and Wi-Fi, which brings the supplicant
+/// [`SUPPLICANT`] asks; and BlueZ's emulator, which only the test runs.
+const BLUETOOTH: &str = "\nhardware: [bluetooth, audio, wifi]\npackages: [bluez-test-tools]\n";
 
-/// And the acknowledgement of what a machine with no pool loses at every
-/// start, its bonds among it (decision 0094): a test machine pairs nothing
-/// it keeps.
-const IN_MEMORY: &str = "acknowledge:\n  - warning: state-in-memory\n    because: a test machine, \
-                         started for its claims and thrown away with all it paired\n";
+/// The project's site, as the login's fixture writes it, given the country
+/// its radio obeys: `UTC` names none, and a site with a radio writes its
+/// own (decision 0100).
+const SITE: (&str, &str) = ("    timezone: UTC", "    country: DE\n    timezone: UTC");
+
+/// What [`BLUETOOTH`] raises, and why its test builds it anyway: what a
+/// machine with no pool loses at every start, its bonds among it (decision
+/// 0094) -- a test machine pairs nothing it keeps. Written by
+/// [`acknowledging`] as the finding raised says it, its digest among it.
+const IN_MEMORY: &[Acknowledged] = &[Acknowledged {
+    warning: "state-in-memory",
+    because: "a test machine, started for its claims and thrown away with all it paired",
+}];
 
 /// The virtual controllers stood up and BlueZ waited for: `hci_vhci`
 /// loaded, `btvirt -l2` started as a unit of its own -- it outlives the
@@ -58,11 +68,15 @@ echo controllers: $(ls /sys/class/bluetooth)
 ";
 
 /// Whether `bluetoothd`'s user reaches a service that trusts its bus
-/// policy alone -- Debian's `wpa_supplicant`, whose policy lets root and
-/// `netdev` in and denies everyone else --: root's call answered, the
-/// user's refused, and the same call answered once the deny atomos's
-/// policy ends with is taken out, as a copy laid over it and the bus told
-/// to read its policy again. The last step: the machine keeps the copy.
+/// policy alone -- `wpa_supplicant`, under atomos's policy for its name
+/// (decision 0243, point 9): in the default context nobody holds the name,
+/// calls it or hears its signals; its own user, `atomos-wpa-supplicant`,
+/// holds it; and what drives the radio, NetworkManager as root, calls it
+/// and hears it --: root's call answered, the user's refused, and the same
+/// call answered once the deny atomos's Bluetooth policy ends with is taken
+/// out, as a copy laid over it and the bus told to read its policy again,
+/// since a user's grant overrides the default context's denial. The last
+/// step: the machine keeps the copy.
 const SUPPLICANT: &str = "\
 policy=/etc/dbus-1/system.d/atomos-bluetoothd.conf
 asked='busctl get-property fi.w1.wpa_supplicant1 /fi/w1/wpa_supplicant1 fi.w1.wpa_supplicant1 DebugLevel'
@@ -232,12 +246,15 @@ pub(crate) fn a_machine_with_bluetooth(
 ) -> (Machine, u16, std::path::PathBuf, std::path::PathBuf) {
     let (machine, port, ada) =
         a_machine_of_its_project_to_log_in_to(at, machine::mebibytes(2048), |at| {
+            let project = at.join(atomos_config::project::FILE);
+            let text = std::fs::read_to_string(&project).expect("the project");
+            std::fs::write(&project, edited(&text, SITE.0, SITE.1))
+                .expect("the project, its site's country written");
             let file = at.join(MACHINE);
-            let mut text = std::fs::read_to_string(&file)
-                .expect("the machine's file")
-                .replacen("acknowledge:\n", IN_MEMORY, 1);
+            let mut text = std::fs::read_to_string(&file).expect("the machine's file");
             text.push_str(BLUETOOTH);
             std::fs::write(&file, text).expect("the machine's file, written");
+            acknowledging(at, MACHINE, IN_MEMORY);
         });
     (machine, port, at.join("keys/ssh-root"), ada)
 }
@@ -814,9 +831,11 @@ fn a_machine_with_bluetooth_drives_its_controllers_confined_and_under_its_pairin
     // PipeWire, its endpoints held by BlueZ.
     invited_over_the_machine_s_bus(port, &root);
     pipewire_s_endpoints_held(port, &ada);
-    // The interface grants of its policy reach every destination, so the
-    // one service that trusts its bus policy alone is denied by name; and
-    // without that deny, the user's grant would let it in.
+    // The interface grants of its policy reach every destination, and a
+    // user's grant overrides what the supplicant's policy denies in the
+    // default context, so the one service that trusts its bus policy alone
+    // is denied by name; and without that deny, the user's grant would let
+    // it in.
     let (_, supplicant) = logged_in_as("root", port, &root, SUPPLICANT);
     println!("{supplicant}");
     says(&supplicant, "as-root: s \"info\"");
