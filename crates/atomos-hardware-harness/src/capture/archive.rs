@@ -96,7 +96,7 @@ impl Archive {
 
 #[cfg(test)]
 mod tests {
-    use atomos_archive::tar::Reader;
+    use atomos_archive_read::tar::Reader;
 
     use super::Archive;
     use crate::machine::Machine;

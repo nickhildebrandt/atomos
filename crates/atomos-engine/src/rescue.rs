@@ -14,7 +14,8 @@
 //! Reachable only by the command line, which Secure Boot makes part of what is
 //! signed: whoever can add `atomos.rescue` could already replace the image.
 
-use atomos_archive::tar;
+use atomos_archive::tar::Kind;
+use atomos_archive_read::tar;
 
 use crate::index::Catalogue;
 use crate::manifest::{Package, built_using, source};
@@ -173,7 +174,7 @@ fn program(deb: &[u8]) -> Result<Vec<u8>, Unusable> {
     {
         // `dpkg-deb` writes every name under `./`.
         let name = member.name.strip_prefix(b"./").unwrap_or(&member.name);
-        if name != PROGRAM.as_bytes() || member.kind != tar::Kind::Regular {
+        if name != PROGRAM.as_bytes() || member.kind != Kind::Regular {
             continue;
         }
         let program = archive

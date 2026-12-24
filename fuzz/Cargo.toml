@@ -13,9 +13,11 @@ license = "Apache-2.0 AND GPL-3.0-or-later"
 
 [dependencies]
 afl = "0.18.2"
+# A ZIP entry's kind, as atomos's own formats name it (`serve_archive`).
+atomos-archive = { path = "../crates/atomos-archive" }
 # tar and ZIP, read as everything of atomos's reads them (`read_tar`,
 # `read_zip`, and OSV's archive in `read_vulnerability_feeds`).
-atomos-archive = { path = "../crates/atomos-archive" }
+atomos-archive-read = { path = "../crates/atomos-archive-read" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).

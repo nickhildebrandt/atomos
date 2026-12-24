@@ -43,13 +43,6 @@ pub(crate) const UNZIP: Program = Program {
     options: &["UNZIP", "UNZIPOPT", "ZIPINFO"],
 };
 
-/// Info-ZIP's zip.
-pub(crate) const ZIP: Program = Program {
-    name: "zip",
-    runs: &["/usr/bin/zip"],
-    options: &["ZIP", "ZIPOPT"],
-};
-
 /// 7-Zip.
 pub(crate) const SEVENZIP: Program = Program {
     name: "7z",

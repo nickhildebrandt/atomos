@@ -6,7 +6,7 @@
 //! (`RLIMIT_AS`); these bounds refuse a file by name before that bound
 //! ends the process without one.
 
-use atomos_archive::limits::{DEFLATE_RATIO, Limits as Archive};
+use atomos_archive_read::limits::{DEFLATE_RATIO, Limits as Archive};
 
 /// What a project file may make its reader count, hold and decode.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -99,7 +99,7 @@ impl Limits {
 
 #[cfg(test)]
 mod tests {
-    use atomos_archive::limits::DEFLATE_RATIO;
+    use atomos_archive_read::limits::DEFLATE_RATIO;
 
     use super::Limits;
 

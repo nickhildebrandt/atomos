@@ -125,11 +125,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-archive-read"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive",
+ "flate2",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-archive-reader"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
  "atomos-archive-manager-model",
+ "atomos-archive-read",
  "atomos-confinement",
  "atomos-error",
  "atomos-syscall",
@@ -449,6 +459,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-archive",
+ "atomos-archive-read",
  "atomos-cache",
  "atomos-cargo-configuration",
  "atomos-catalogue",
@@ -596,6 +607,7 @@ dependencies = [
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-manager-model",
+ "atomos-archive-read",
  "atomos-archive-reader",
  "atomos-brake",
  "atomos-bus",
@@ -1076,6 +1088,7 @@ name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-read",
  "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
@@ -1096,6 +1109,7 @@ name = "atomos-openraster"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-read",
  "atomos-cryptography",
  "atomos-png",
  "atomos-xml",
@@ -1352,7 +1366,7 @@ dependencies = [
 name = "atomos-scan"
 version = "0.1.0"
 dependencies = [
- "atomos-archive",
+ "atomos-archive-read",
  "atomos-cache",
  "atomos-catalogue",
  "atomos-config",

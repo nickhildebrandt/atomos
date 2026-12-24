@@ -48,6 +48,9 @@ serde_json = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# A capture's archive read back as GNU tar would read it: atomos's own
+# reader (decision 0135).
+atomos-archive-read = { workspace = true }
 # The program run to its end, and what it is linked against (decision
 # 0039).
 atomos-testkit = { workspace = true }

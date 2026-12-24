@@ -23,7 +23,7 @@
 
 use std::cmp::Ordering;
 
-use atomos_archive::limits::Limits;
+use atomos_archive_read::limits::Limits;
 use serde::Deserialize;
 
 /// The most an entry of OSV's archive may inflate to: a record of OSV is a
@@ -348,7 +348,8 @@ mod tests {
     use std::cmp::Ordering;
     use std::io::{Cursor, Read as _};
 
-    use atomos_archive::zip::{self, Archive, Error, Header, Writer};
+    use atomos_archive::zip::{Header, Writer};
+    use atomos_archive_read::zip::{self, Archive, Error};
     use proptest::prelude::{any, proptest};
 
     use super::{ALL, Affected, DIRECTORY, LARGEST, Verdict, bounds, ranked, read};

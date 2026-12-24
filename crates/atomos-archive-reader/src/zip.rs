@@ -1,9 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 //! ZIP archives: listed from their central directory and read by atomos's
-//! own ZIP reader (`atomos_archive::zip`, decision 0135), which holds every
-//! entry's local header to its directory record and no two entries' bytes
-//! over each other. A name is decoded as the archive says: UTF-8 where its
+//! own ZIP reader (`atomos_archive_read::zip`, decision 0135), which holds
+//! every entry's local header to its directory record and no two entries'
+//! bytes over each other. A name is decoded as the archive says: UTF-8 where its
 //! flag or Info-ZIP's Unicode path field says so, IBM code page 437
 //! otherwise, as APPNOTE.TXT's appendix D has it; upstream handed
 //! libarchive's raw bytes on, and a name an old Windows tool wrote showed
@@ -12,12 +12,13 @@
 
 use std::io::{BufReader, Read as _, Seek};
 
-use atomos_archive::zip::{self as format, Kind, Method};
+use atomos_archive::zip::{Kind, Method};
 use atomos_archive_manager_model::format::Compression;
 use atomos_archive_manager_model::protocol::{
     Answer, Failure, MAXIMUM_NAME, Member, MemberKind, Mode, Named, Record,
 };
 use atomos_archive_manager_model::time::{Civil, Modified};
+use atomos_archive_read::zip as format;
 
 use crate::channel::Channel;
 use crate::decoding;

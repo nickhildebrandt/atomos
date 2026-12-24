@@ -5,7 +5,8 @@
 
 use std::io::{self, Read, Write};
 
-use super::header::{BLOCK, BLOCK_BYTES, Block, most};
+use super::header::{Block, most};
+use super::layout::{BLOCK, BLOCK_BYTES};
 use super::{Error, Kind, pax};
 
 /// How a writer meets a member ustar cannot hold.

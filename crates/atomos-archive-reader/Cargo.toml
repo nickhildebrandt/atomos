@@ -17,10 +17,13 @@ harness = false
 name = "confined"
 
 [dependencies]
-# tar and ZIP read by atomos's own readers (decision 0135).
+# A member's kind and an entry's method, as atomos's own formats name
+# them, and the writers the tests make archives with (decision 0135).
 atomos-archive = { workspace = true }
 # The protocol the reader answers in, which the engine asks in.
 atomos-archive-manager-model = { workspace = true }
+# tar and ZIP read by atomos's own readers (decision 0135).
+atomos-archive-read = { workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and
 # its list of system calls (decision 0139).
 atomos-confinement = { workspace = true }
