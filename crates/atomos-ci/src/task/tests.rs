@@ -359,6 +359,8 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             "ATOMOS_CI_TIER" => Some(tier.clone().into()),
             "ATOMOS_CI_STRICT" => strict.clone().map(Into::into),
             "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+            "ATOMOS_CI_HISTORY" => Some("/history".into()),
+            "ATOMOS_CI_DRIVER" => Some("/driver".into()),
             _ => None,
         })
     };
@@ -368,6 +370,8 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
             tier: Tier::Feature,
             strict: true,
             run: std::path::PathBuf::from("/run/1-2"),
+            history: std::path::PathBuf::from("/history"),
+            driver: std::path::PathBuf::from("/driver"),
             base: None,
         }
     );
@@ -376,6 +380,8 @@ fn a_job_of_the_driver_s_own_is_told_its_run_by_the_run_s_environment() {
         "ATOMOS_CI_TIER" => Some("commit".into()),
         "ATOMOS_CI_STRICT" => Some("0".into()),
         "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
+        "ATOMOS_CI_HISTORY" => Some("/history".into()),
+        "ATOMOS_CI_DRIVER" => Some("/driver".into()),
         crate::repository::BASE => Some("develop".into()),
         _ => None,
     });
@@ -417,6 +423,8 @@ fn the_driver_s_own_program_runs_the_lists_job() {
         tier: Tier::Release,
         strict: false,
         run: directory.path().join("run"),
+        history: directory.path().join("history"),
+        driver: directory.path().join("driver"),
         base: None,
     };
     let outcome = super::ran(&plan::Work::PasswordLists, directory.path(), log, &within);
