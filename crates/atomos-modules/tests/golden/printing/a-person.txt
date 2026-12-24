@@ -8,9 +8,11 @@ video:x:44:
 kvm:x:993:
 nogroup:x:65534:
 atomos-time:x:823:
+atomos-time-steer:x:469:
 atomos-printd:x:220:
 atomos-realtime:x:513:
 atomos-drawing:x:702:
+atomos-search-feed:x:146:
 ada:x:36398:
 == /etc/gshadow  file, 0640, 0:42
 root:*::
@@ -22,9 +24,11 @@ video:*::
 kvm:*::
 nogroup:*::
 atomos-time:!::
+atomos-time-steer:!::
 atomos-printd:!::
 atomos-realtime:!::
 atomos-drawing:!::
+atomos-search-feed:!::
 ada:!::
 == /etc/passwd  file, 0644, 0:0
 root:x:0:0:root:/root:/bin/bash
@@ -32,9 +36,11 @@ daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin
 _apt:x:42:65534::/nonexistent:/usr/sbin/nologin
 nobody:x:65534:65534:nobody:/nonexistent:/usr/sbin/nologin
 atomos-time:x:823:823:atomos-time:/nonexistent:/usr/sbin/nologin
+atomos-time-steer:x:469:469:atomos-time-steer:/nonexistent:/usr/sbin/nologin
 atomos-printd:x:220:220:atomos-printd:/nonexistent:/usr/sbin/nologin
 atomos-realtime:x:513:513:atomos-realtime:/nonexistent:/usr/sbin/nologin
 atomos-drawing:x:702:702:atomos-drawing:/nonexistent:/usr/sbin/nologin
+atomos-search-feed:x:146:146:atomos-search-feed:/nonexistent:/usr/sbin/nologin
 ada:x:36398:36398:ada:/home/ada:/bin/bash
 == /etc/shadow  file, 0640, 0:42
 root:*:20714:0:99999:7:::
@@ -42,9 +48,11 @@ daemon:*:20714:0:99999:7:::
 _apt:*:20714:0:99999:7:::
 nobody:*:20714:0:99999:7:::
 atomos-time:!:::::::
+atomos-time-steer:!:::::::
 atomos-printd:!:::::::
 atomos-realtime:!:::::::
 atomos-drawing:!:::::::
+atomos-search-feed:!:::::::
 ada:!:::::::
 == /etc/systemd/system/atomos-printd.service  file, 0644, 0:0
 # Written by atomos: the atomos-printd service.
@@ -127,6 +135,7 @@ enable fstrim.timer
 
 # The units the desktop module runs:
 enable atomos-desktop.service
+enable atomos-search-feed.socket
 enable atomos-session-manager.service
 enable atomos-wake.socket
 
@@ -148,6 +157,9 @@ enable atomos-time-retain-journal.timer
 enable console-setup.service
 enable keyboard-setup.service
 
+# The units the nss module runs:
+enable systemd-userdbd.socket
+
 # The units the printing module runs:
 enable atomos-printd.socket
 
@@ -158,6 +170,7 @@ enable systemd-pstore.service
 
 # The units the time module runs:
 enable atomos-time-steer.socket
+enable atomos-time-synchronised.service
 enable atomos-time.service
 enable atomos-time.socket
 

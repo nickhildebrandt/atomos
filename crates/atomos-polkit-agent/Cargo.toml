@@ -58,6 +58,9 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 # The signals that end the agent.
 atomos-syscall-process = { workspace = true }
+# The users polkitd offers and polkitd's own account, asked of systemd's
+# user database (decision 0317).
+atomos-user-database = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
@@ -74,6 +77,8 @@ thiserror = { workspace = true }
 atomos-desktop-testkit = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database of the tests' world.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The directories the tests write into (§5d rule 31).
 tempfile = { workspace = true }
 

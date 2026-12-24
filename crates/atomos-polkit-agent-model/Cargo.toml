@@ -22,9 +22,6 @@ source = "git+https://gitlab.gnome.org/GNOME/gnome-shell"
 version = "119761e55a61a56d1098ef1bb402cd7da60bf3cf"
 
 [dependencies]
-# An account's line of passwd(5), read by the one reader of it (decision
-# 0290).
-atomos-accounts = { workspace = true }
 # The desktop's one message type, which the agent's messages are named by
 # (§5d rule 28): Apache-licensed and GTK-free, so the model stays free of
 # GTK.
@@ -32,6 +29,8 @@ atomos-gettext = { workspace = true }
 # An answer to a prompt -- a password -- wiped when it goes and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# A user's record, which an identity offered is named by (decision 0317).
+atomos-user-database = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]

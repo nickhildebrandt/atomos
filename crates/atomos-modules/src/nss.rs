@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! `nss` -- the accounts systemd makes up, found by name, on every image
-//! (Q-232).
+//! `nss` -- every account found by asking systemd, on every image (Q-232,
+//! decision 0317).
 //!
 //! A service that names no account of its own runs as one systemd makes up
 //! for it while it runs, `DynamicUser=`; without systemd's module of the
@@ -10,6 +10,18 @@
 //! `ps`, the journal and every other tool, where a name was.
 //! Debian's `libnss-systemd`, which writes itself into `nsswitch.conf` when it
 //! is installed: one way to find an account, on every image.
+//!
+//! And systemd's user database's multiplexer, `systemd-userdbd`: the one
+//! socket, `/run/systemd/userdb/io.systemd.Multiplexer`, every atomos program
+//! asks a user's or a group's record over, in JSON, as systemd's own tools do
+//! -- the accounts of `/etc/passwd` and `/etc/group` and the ones systemd
+//! makes up alike -- rather than reading the files themselves
+//! (`atomos-user-database`). Debian's script enables its socket as the package
+//! is installed, which the build takes back from every package; this module
+//! enables it itself. The package also links a fragment into
+//! `/etc/ssh/sshd_config.d` that would have `sshd` ask the database for keys;
+//! the [`ssh`](crate::ssh) module's `AuthorizedKeysCommand none`, read first,
+//! keeps the one file of keys the one.
 //!
 //! A module of its own rather than a step of `account`'s: that one is called
 //! by every module that makes an account, and each of them would then reach
@@ -22,12 +34,17 @@ use atomos_modulekit::module::{Error, Module, ModuleId};
 use atomos_modulekit::step::Step;
 
 use crate::apt::{self, Request};
+use crate::systemd;
 
 /// The name the configuration and the build log use.
 pub const ID: ModuleId = ModuleId::new("nss");
 
-/// systemd's module of the name service switch.
-const PACKAGE: &str = "libnss-systemd";
+/// systemd's module of the name service switch, and its user database's
+/// multiplexer.
+const PACKAGES: [&str; 2] = ["libnss-systemd", "systemd-userdbd"];
+
+/// The multiplexer's socket, which starts it when it is first asked.
+const UNIT: &str = "systemd-userdbd.socket";
 
 /// The module.
 #[derive(Debug)]
@@ -39,7 +56,12 @@ impl Module for Nss {
     }
 
     fn after(&self) -> &'static [ModuleId] {
-        &[apt::ID]
+        &[systemd::ID, apt::ID]
+    }
+
+    /// The multiplexer's socket, which this module enables itself.
+    fn package_units(&self) -> &'static [&'static str] {
+        &[UNIT]
     }
 
     fn steps(&self, _: &Config, _: &Generated) -> Result<Vec<Step>, Error> {
@@ -48,14 +70,17 @@ impl Module for Nss {
         Ok(vec![apt::installing(
             Step::new(
                 ID,
-                "Find the accounts systemd makes up by name (libnss-systemd)",
+                "Find every account by asking systemd (libnss-systemd, systemd-userdbd)",
                 crate::limits::INSTALLS,
             ),
-            [PACKAGE],
+            PACKAGES,
         )])
     }
 
     fn run(&self, _: &Step, build: &mut Build<'_>) -> Result<(), Error> {
-        apt::install(build, &Request::of([PACKAGE])?)
+        apt::install(build, &Request::of(PACKAGES)?)?;
+        // Before `sockets.target`, as the unit's own `[Install]` has it: the
+        // database answers from the moment the services that ask it start.
+        systemd::presets::enable(build.image, ID, UNIT)
     }
 }
