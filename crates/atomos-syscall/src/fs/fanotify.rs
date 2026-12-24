@@ -1,8 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! fanotify(7): what happens to the files of a file system, told through a
-//! descriptor -- by the handle of the directory a name is in and the name,
-//! where the descriptor reports file identifiers.
+//! descriptor -- by the handle of the file, or of the directory a name is
+//! in and the name.
+//!
+//! A group made here always reports file identifiers (`FAN_REPORT_FID`):
+//! its events carry no descriptor (`FAN_NOFD`). The other mode, in which
+//! each event carries a descriptor open on its file that the reader must
+//! close -- one leaked for every event a reader passes over -- cannot be
+//! asked for: [`InitFlags`] has no word for it, and [`init`] adds the flag
+//! whatever it is given. The reader ([`read`]) reads such events alone,
+//! and refuses one that carries a descriptor.
 //!
 //! A mark on a whole file system (`FAN_MARK_FILESYSTEM`) needs
 //! `CAP_SYS_ADMIN`; a mark on one directory needs only the right to read
@@ -25,20 +33,19 @@ use atomos_syscall_process::Errno;
 use bitflags::bitflags;
 
 use super::{FileHandle, OFlags};
+use crate::malformed::Malformed;
 use crate::raw;
 
 bitflags! {
     /// `FAN_*` of `fanotify_init(2)`: how the descriptor is made and what an
-    /// event reports. A notification group (`FAN_CLASS_NOTIF`) is the
-    /// kernel's nought and needs no flag.
+    /// event reports beside its file's handle. A notification group
+    /// (`FAN_CLASS_NOTIF`) is the kernel's nought and needs no flag;
+    /// `FAN_REPORT_FID`, an event naming its file by a handle, is no flag
+    /// here, as [`init`] always asks it.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct InitFlags: u32 {
-        /// `FAN_CLOEXEC`: closed when the process executes a program.
-        const CLOEXEC = libc::FAN_CLOEXEC;
         /// `FAN_NONBLOCK`: a read waits for nothing.
         const NONBLOCK = libc::FAN_NONBLOCK;
-        /// `FAN_REPORT_FID`: an event names its file by a handle.
-        const REPORT_FID = libc::FAN_REPORT_FID;
         /// `FAN_REPORT_DIR_FID`: an event names the directory its file is
         /// in by a handle.
         const REPORT_DIR_FID = libc::FAN_REPORT_DIR_FID;
@@ -101,17 +108,30 @@ bitflags! {
     }
 }
 
-/// `fanotify_init(2)`: a notification group, the descriptor its events are
-/// read from. `opened` is how a file an event would open is opened; an
-/// event that reports identifiers opens none.
+/// `fanotify_init(2)`: a notification group that reports file identifiers,
+/// the descriptor its events are read from, with `flags` besides; closed when the process executes a program, whatever `flags` say
+/// (`FAN_CLOEXEC`).
 ///
 /// # Errors
 ///
 /// What the kernel answered: [`Errno::PERM`] for flags only
-/// `CAP_SYS_ADMIN` may ask.
-pub fn init(flags: InitFlags, opened: OFlags) -> Result<OwnedFd, Errno> {
-    raw::fs::fanotify_init(flags.bits(), opened.bits())
+/// `CAP_SYS_ADMIN` may ask, [`Errno::INVAL`] for a combination it does
+/// not take -- [`InitFlags::REPORT_NAME`] without
+/// [`InitFlags::REPORT_DIR_FID`].
+pub fn init(flags: InitFlags) -> Result<OwnedFd, Errno> {
+    raw::fs::fanotify_init(requested(flags), EVENT_FILE_FLAGS)
 }
+
+/// The flags `fanotify_init(2)` is called with for `flags`: those
+/// [`InitFlags`] names, `FAN_REPORT_FID`, and `FAN_CLOEXEC`.
+const fn requested(flags: InitFlags) -> u32 {
+    flags.intersection(InitFlags::all()).bits() | libc::FAN_REPORT_FID | libc::FAN_CLOEXEC
+}
+
+/// `event_f_flags` of `fanotify_init(2)`: how the file an event carries is
+/// opened. A group that reports identifiers opens none; the kernel checks
+/// the access mode all the same, and is told read-only.
+const EVENT_FILE_FLAGS: u32 = OFlags::RDONLY.bits() | libc::O_CLOEXEC.cast_unsigned();
 
 /// `fanotify_mark(2)`: the file `target` is open on -- or, with
 /// [`MarkFlags::FILESYSTEM`], its whole file system -- marked for `events`.
@@ -173,62 +193,42 @@ pub struct Event {
     /// What happened.
     pub mask: EventFlags,
     /// The records that identify files, in the order the kernel wrote
-    /// them; a record of another kind is passed over.
+    /// them; a record of another kind is passed over, but for one that
+    /// carries a process's descriptor (`FAN_EVENT_INFO_TYPE_PIDFD`), which
+    /// is refused.
     pub identifiers: Vec<Identifier>,
-}
-
-/// Bytes that are no events as the kernel writes them.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Malformed {
-    /// An event is cut off before its end.
-    #[error("an event at byte {at} is cut off: it says {said} bytes and {left} are left")]
-    Cut {
-        /// Where the event starts.
-        at: usize,
-        /// The length it says.
-        said: usize,
-        /// The bytes left from where it starts.
-        left: usize,
-    },
-    /// An event's metadata is not the version this reader reads.
-    #[error(
-        "an event at byte {at} is of metadata version {version}, and version {expected} is read"
-    )]
-    Version {
-        /// Where the event starts.
-        at: usize,
-        /// The version it says.
-        version: u8,
-        /// The version read, `FANOTIFY_METADATA_VERSION`.
-        expected: u8,
-    },
-    /// An information record's length runs past its event, or is shorter
-    /// than its header or than what it holds says.
-    #[error(
-        "an information record at byte {at} is {length} bytes long, which its event or its content does not allow"
-    )]
-    Record {
-        /// Where the record starts.
-        at: usize,
-        /// The length it says.
-        length: usize,
-    },
 }
 
 /// `FANOTIFY_METADATA_VERSION`.
 const VERSION: u8 = 3;
 
-/// `struct fanotify_event_metadata`: its length, where its fields are.
+/// `struct fanotify_event_metadata`: its length, where its fields are --
+/// `event_len`, `vers`, `metadata_len`, `mask`, `fd` and `pid`.
 const METADATA: usize = 24;
+const EVENT_LENGTH_AT: usize = 0;
 const VERSION_AT: usize = 4;
 const METADATA_LENGTH_AT: usize = 6;
 const MASK_AT: usize = 8;
+const FD_AT: usize = 16;
 const PID_AT: usize = 20;
 
-/// `struct fanotify_event_info_fid` before the handle's bytes: the header
-/// of four bytes, `fsid` of eight, and `struct file_handle`'s
-/// `handle_bytes` and `handle_type` of four each.
-const IDENTIFIER: usize = 20;
+/// `struct fanotify_event_info_header`: its length, where its `info_type`
+/// and its `len` are.
+const INFO_HEADER: usize = 4;
+const INFO_TYPE_AT: usize = 0;
+const INFO_LENGTH_AT: usize = 2;
+
+/// `struct fanotify_event_info_fid`: where its `fsid` is, and its `handle`,
+/// a `struct file_handle` -- `handle_bytes`, `handle_type`, then the
+/// handle's bytes, `f_handle`.
+const FSID_AT: usize = 4;
+const HANDLE_AT: usize = 12;
+const HANDLE_BYTES_AT: usize = HANDLE_AT;
+const HANDLE_TYPE_AT: usize = HANDLE_AT + 4;
+
+/// The fixed part of `struct fanotify_event_info_fid`, before the handle's
+/// bytes.
+const IDENTIFIER: usize = HANDLE_AT + 8;
 
 /// The bytes of a native-endian integer at `at`, which the caller has
 /// checked lie in `bytes`.
@@ -246,52 +246,61 @@ fn native<const N: usize>(bytes: &[u8], at: usize) -> [u8; N] {
 ///
 /// # Errors
 ///
-/// [`Malformed::Cut`] where an event is cut off; the events before it are
-/// cleared.
+/// [`Malformed`] where an event is cut off, or says a length shorter than
+/// its metadata; the events before it are cleared.
 pub fn without_pids(bytes: &mut [u8]) -> Result<(), Malformed> {
     let mut at = 0;
     while at < bytes.len() {
-        let left = bytes.len() - at;
-        let said = if left >= METADATA {
-            usize::try_from(u32::from_ne_bytes(native(bytes, at))).unwrap_or(usize::MAX)
-        } else {
-            left + 1
-        };
-        if said > left || said < METADATA {
-            return Err(Malformed::Cut { at, said, left });
-        }
+        let said = event_length(bytes, at)?;
         bytes[at + PID_AT..at + PID_AT + 4].fill(0);
         at += said;
     }
     Ok(())
 }
 
+/// The length the event at `at` of `bytes` says, which its metadata and
+/// the bytes left hold.
+fn event_length(bytes: &[u8], at: usize) -> Result<usize, Malformed> {
+    let rest = bytes.get(at..).unwrap_or_default();
+    let left = rest.len();
+    let Some(metadata) = rest.first_chunk::<METADATA>() else {
+        return Err(Malformed::Header {
+            at,
+            header: METADATA,
+            left,
+        });
+    };
+    let said = usize::try_from(u32::from_ne_bytes(native(metadata, EVENT_LENGTH_AT)))
+        .unwrap_or(usize::MAX);
+    if said > left {
+        return Err(Malformed::Cut { at, said, left });
+    }
+    if said < METADATA {
+        return Err(Malformed::Record { at, length: said });
+    }
+    Ok(said)
+}
+
 /// The events in `bytes`, as a read of a fanotify descriptor returns them:
-/// whole events, one after another.
+/// whole events of a group that reports file identifiers, one after
+/// another.
 ///
 /// # Errors
 ///
-/// [`Malformed`] where an event is cut off, of another metadata version,
-/// or holds a record that runs past it.
+/// [`Malformed`] where an event is cut off, says a length shorter than its
+/// metadata or a metadata length that is none, is of another metadata
+/// version, carries a descriptor, or holds a record that runs past it.
 pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
     let mut events = Vec::new();
     let mut at = 0;
     while at < bytes.len() {
-        let left = bytes.len() - at;
-        let said = if left >= METADATA {
-            usize::try_from(u32::from_ne_bytes(native(bytes, at))).unwrap_or(usize::MAX)
-        } else {
-            left + 1
-        };
-        let metadata = if left >= METADATA {
-            usize::from(u16::from_ne_bytes(native(bytes, at + METADATA_LENGTH_AT)))
-        } else {
-            METADATA
-        };
-        if said > left || said < METADATA || metadata < METADATA || metadata > said {
-            return Err(Malformed::Cut { at, said, left });
+        let said = event_length(bytes, at)?;
+        let event = &bytes[at..at + said];
+        let metadata = usize::from(u16::from_ne_bytes(native(event, METADATA_LENGTH_AT)));
+        if metadata < METADATA || metadata > said {
+            return Err(Malformed::Record { at, length: said });
         }
-        let version = bytes[at + VERSION_AT];
+        let version = event[VERSION_AT];
         if version != VERSION {
             return Err(Malformed::Version {
                 at,
@@ -299,7 +308,11 @@ pub fn read(bytes: &[u8]) -> Result<Vec<Event>, Malformed> {
                 expected: VERSION,
             });
         }
-        let mask = EventFlags::from_bits_retain(u64::from_ne_bytes(native(bytes, at + MASK_AT)));
+        let descriptor = i32::from_ne_bytes(native(event, FD_AT));
+        if descriptor != libc::FAN_NOFD {
+            return Err(Malformed::Descriptor { at, descriptor });
+        }
+        let mask = EventFlags::from_bits_retain(u64::from_ne_bytes(native(event, MASK_AT)));
         let identifiers = identifiers(bytes, at + metadata, at + said)?;
         events.push(Event { mask, identifiers });
         at += said;
@@ -312,16 +325,31 @@ fn identifiers(bytes: &[u8], start: usize, end: usize) -> Result<Vec<Identifier>
     let mut identifiers = Vec::new();
     let mut at = start;
     while at < end {
-        let length = if end - at >= 4 {
-            usize::from(u16::from_ne_bytes(native(bytes, at + 2)))
-        } else {
-            0
-        };
-        if length < 4 || length > end - at {
+        let left = end - at;
+        if left < INFO_HEADER {
+            return Err(Malformed::Header {
+                at,
+                header: INFO_HEADER,
+                left,
+            });
+        }
+        let length = usize::from(u16::from_ne_bytes(native(bytes, at + INFO_LENGTH_AT)));
+        if length < INFO_HEADER || length > left {
             return Err(Malformed::Record { at, length });
         }
         let record = &bytes[at..at + length];
-        let identified = match record[0] {
+        if record[INFO_TYPE_AT] == libc::FAN_EVENT_INFO_TYPE_PIDFD {
+            // A process's descriptor the kernel opened for the reader, which
+            // no group made here asks for (`FAN_REPORT_PIDFD`): refused as
+            // the event's own descriptor is.
+            let descriptor = record
+                .get(INFO_HEADER..INFO_HEADER + 4)
+                .and_then(|bytes| bytes.try_into().ok())
+                .map(i32::from_ne_bytes)
+                .ok_or(Malformed::Record { at, length })?;
+            return Err(Malformed::Descriptor { at, descriptor });
+        }
+        let identified = match record[INFO_TYPE_AT] {
             libc::FAN_EVENT_INFO_TYPE_FID => Some(Identified::File),
             libc::FAN_EVENT_INFO_TYPE_DFID => Some(Identified::Directory),
             libc::FAN_EVENT_INFO_TYPE_DFID_NAME => Some(Identified::Entry),
@@ -345,11 +373,12 @@ fn identifier(record: &[u8], identified: Identified) -> Option<Identifier> {
         return None;
     }
     let filesystem = [
-        i32::from_ne_bytes(native(record, 4)),
-        i32::from_ne_bytes(native(record, 8)),
+        i32::from_ne_bytes(native(record, FSID_AT)),
+        i32::from_ne_bytes(native(record, FSID_AT + 4)),
     ];
-    let handle_length = usize::try_from(u32::from_ne_bytes(native(record, 12))).ok()?;
-    let kind = i32::from_ne_bytes(native(record, 16));
+    let handle_length =
+        usize::try_from(u32::from_ne_bytes(native(record, HANDLE_BYTES_AT))).ok()?;
+    let kind = i32::from_ne_bytes(native(record, HANDLE_TYPE_AT));
     let handle_end = IDENTIFIER.checked_add(handle_length)?;
     let handle = FileHandle::new(kind, record.get(IDENTIFIER..handle_end)?)?;
     let name = match identified {
@@ -377,18 +406,15 @@ mod tests {
     use proptest::prelude::{any, prop, proptest};
 
     use super::{
-        EventFlags, Identified, InitFlags, METADATA, Malformed, MarkFlags, PID_AT, VERSION,
+        EVENT_LENGTH_AT, EventFlags, FD_AT, FSID_AT, HANDLE_AT, HANDLE_BYTES_AT, HANDLE_TYPE_AT,
+        IDENTIFIER, INFO_HEADER, INFO_LENGTH_AT, INFO_TYPE_AT, Identified, InitFlags, MASK_AT,
+        METADATA, METADATA_LENGTH_AT, Malformed, MarkFlags, PID_AT, VERSION, VERSION_AT,
     };
     use crate::fs::{FileHandle, Mode, OFlags};
 
     /// The directory at `path`, opened as a mark and a handle take it.
     fn opened(path: &std::path::Path) -> OwnedFd {
-        crate::fs::open(
-            path,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .expect("opened")
+        crate::fs::open(path, OFlags::RDONLY | OFlags::DIRECTORY, Mode::empty()).expect("opened")
     }
 
     /// An identifying record as the kernel writes one, padded to four
@@ -433,17 +459,17 @@ mod tests {
     /// and name.
     type Told = (EventFlags, Vec<(Identified, Option<Vec<u8>>)>);
 
+    /// Technique: scenario (a name made, a directory made, a rename, a
+    /// removal). Oracle: observation -- the kernel's events of a real
+    /// group, each event's `fd` `FAN_NOFD` as fanotify(7) says of a group
+    /// that reports identifiers, its handles `name_to_handle_at(2)`'s and
+    /// its file system statfs(2)'s.
     #[test]
     fn a_marked_directory_tells_a_name_made_renamed_and_removed_by_its_handle() {
         let directory = tempfile::tempdir().expect("a directory");
-        let fanotify = super::init(
-            InitFlags::CLOEXEC
-                | InitFlags::NONBLOCK
-                | InitFlags::REPORT_DIR_FID
-                | InitFlags::REPORT_NAME,
-            OFlags::RDONLY | OFlags::CLOEXEC,
-        )
-        .expect("a group, unprivileged");
+        let fanotify =
+            super::init(InitFlags::NONBLOCK | InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME)
+                .expect("a group, unprivileged");
         let marked = opened(directory.path());
         super::mark(
             &fanotify,
@@ -468,6 +494,19 @@ mod tests {
         .expect("renamed");
         std::fs::remove_file(directory.path().join("renamed")).expect("removed");
         let length = crate::io::read(&fanotify, &mut buffer).expect("told");
+        // Each event the kernel wrote, walked by its own length, carries no
+        // descriptor: the group reports identifiers.
+        let mut at = 0;
+        while at < length {
+            let field = |offset: usize| -> [u8; 4] {
+                buffer[at + offset..at + offset + 4]
+                    .try_into()
+                    .expect("four bytes")
+            };
+            assert_eq!(i32::from_ne_bytes(field(FD_AT)), libc::FAN_NOFD, "{at}");
+            at += usize::try_from(u32::from_ne_bytes(field(0))).expect("small");
+        }
+        assert_eq!(at, length);
         let events = super::read(&buffer[..length]).expect("events");
         let (handle, _) = FileHandle::of(&marked).expect("a handle");
         // The file system is named as statfs(2) names it.
@@ -516,14 +555,14 @@ mod tests {
         );
     }
 
+    /// Technique: partition (run as root, run by a person). Oracle:
+    /// specification -- `fanotify_mark(2)`: `FAN_MARK_FILESYSTEM` needs
+    /// `CAP_SYS_ADMIN`, `EPERM` without it.
     #[test]
     fn a_file_system_s_mark_is_refused_without_the_capability() {
         let directory = tempfile::tempdir().expect("a directory");
-        let fanotify = super::init(
-            InitFlags::CLOEXEC | InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME,
-            OFlags::RDONLY | OFlags::CLOEXEC,
-        )
-        .expect("a group");
+        let fanotify =
+            super::init(InitFlags::REPORT_DIR_FID | InitFlags::REPORT_NAME).expect("a group");
         let refused = super::mark(
             &fanotify,
             MarkFlags::ADD | MarkFlags::FILESYSTEM,
@@ -535,15 +574,17 @@ mod tests {
         assert_eq!(refused, if root { Ok(()) } else { Err(Errno::PERM) });
     }
 
+    /// Technique: partition (each flag). Oracle: specification -- the
+    /// numbers of include/uapi/linux/fanotify.h of Linux 6.12.
     #[test]
     fn every_flag_is_the_kernel_s_bit_for_it() {
         // linux-raw-sys generates no fanotify(7) constants, so the C
         // library's are held to the numbers of the kernel's own header,
         // include/uapi/linux/fanotify.h of Linux 6.12.
         for (ours, theirs) in [
-            (InitFlags::CLOEXEC.bits(), 0x0000_0001),
+            (libc::FAN_CLOEXEC, 0x0000_0001),
             (InitFlags::NONBLOCK.bits(), 0x0000_0002),
-            (InitFlags::REPORT_FID.bits(), 0x0000_0200),
+            (libc::FAN_REPORT_FID, 0x0000_0200),
             (InitFlags::REPORT_DIR_FID.bits(), 0x0000_0400),
             (InitFlags::REPORT_NAME.bits(), 0x0000_0800),
             (InitFlags::REPORT_TARGET_FID.bits(), 0x0000_1000),
@@ -579,23 +620,124 @@ mod tests {
         ] {
             assert_eq!(ours, theirs);
         }
-        assert_eq!(
-            METADATA,
-            std::mem::size_of::<libc::fanotify_event_metadata>()
-        );
         assert_eq!(VERSION, libc::FANOTIFY_METADATA_VERSION);
+        assert_eq!(libc::FAN_NOFD, -1);
     }
 
+    /// Technique: exhaustive (every set of the named flags) and partition
+    /// (bits no flag names: all of them, and `FAN_REPORT_PIDFD`, which
+    /// would add a descriptor to every event). Oracle: specification --
+    /// `fanotify_init(2)`: with `FAN_REPORT_FID` an event names its file by a
+    /// handle and its `fd` is `FAN_NOFD`, the mode that carries none; and
+    /// `FAN_CLOEXEC`, which no flag of the set can leave out.
+    #[test]
+    fn every_group_is_asked_to_report_file_identifiers_whatever_it_is_given() {
+        let named: Vec<InitFlags> = InitFlags::all().iter().collect();
+        assert_eq!(named.len(), 4);
+        for set in 0..1_u32 << named.len() {
+            let flags = named
+                .iter()
+                .enumerate()
+                .filter(|&(index, _)| set & (1 << index) != 0)
+                .fold(InitFlags::empty(), |flags, (_, &flag)| flags | flag);
+            assert_eq!(
+                super::requested(flags),
+                flags.bits() | libc::FAN_REPORT_FID | libc::FAN_CLOEXEC,
+                "{flags:?}"
+            );
+        }
+        for unnamed in [u32::MAX, libc::FAN_REPORT_PIDFD] {
+            let flags = InitFlags::from_bits_retain(unnamed);
+            assert_eq!(
+                super::requested(flags),
+                (InitFlags::all().bits() & unnamed) | libc::FAN_REPORT_FID | libc::FAN_CLOEXEC,
+                "{unnamed:#x}"
+            );
+        }
+    }
+
+    /// Technique: partition (each field the reader reads). Oracle:
+    /// reference -- the C library's declarations of `struct
+    /// fanotify_event_metadata`, `struct fanotify_event_info_header`,
+    /// `struct fanotify_event_info_fid` and `struct file_handle`, and the
+    /// offsets of include/uapi/linux/fanotify.h they follow (linux-raw-sys
+    /// generates none of fanotify's).
+    #[test]
+    fn the_offsets_read_are_the_kernel_s_fanotify_structures() {
+        use std::mem::{offset_of, size_of};
+
+        use libc::{
+            fanotify_event_info_fid, fanotify_event_info_header, fanotify_event_metadata,
+            file_handle,
+        };
+
+        assert_eq!(size_of::<fanotify_event_metadata>(), METADATA);
+        for (ours, theirs, kernel) in [
+            (
+                EVENT_LENGTH_AT,
+                offset_of!(fanotify_event_metadata, event_len),
+                0,
+            ),
+            (VERSION_AT, offset_of!(fanotify_event_metadata, vers), 4),
+            (
+                VERSION_AT + 1,
+                offset_of!(fanotify_event_metadata, reserved),
+                5,
+            ),
+            (
+                METADATA_LENGTH_AT,
+                offset_of!(fanotify_event_metadata, metadata_len),
+                6,
+            ),
+            (MASK_AT, offset_of!(fanotify_event_metadata, mask), 8),
+            (FD_AT, offset_of!(fanotify_event_metadata, fd), 16),
+            (PID_AT, offset_of!(fanotify_event_metadata, pid), 20),
+            (INFO_HEADER, size_of::<fanotify_event_info_header>(), 4),
+            (
+                INFO_TYPE_AT,
+                offset_of!(fanotify_event_info_header, info_type),
+                0,
+            ),
+            (
+                INFO_LENGTH_AT,
+                offset_of!(fanotify_event_info_header, len),
+                2,
+            ),
+            (FSID_AT, offset_of!(fanotify_event_info_fid, fsid), 4),
+            (HANDLE_AT, offset_of!(fanotify_event_info_fid, handle), 12),
+            (
+                HANDLE_BYTES_AT - HANDLE_AT,
+                offset_of!(file_handle, handle_bytes),
+                0,
+            ),
+            (
+                HANDLE_TYPE_AT - HANDLE_AT,
+                offset_of!(file_handle, handle_type),
+                4,
+            ),
+            (IDENTIFIER - HANDLE_AT, offset_of!(file_handle, f_handle), 8),
+        ] {
+            assert_eq!((ours, theirs), (kernel, kernel));
+        }
+    }
+
+    /// Technique: partition (each kind of identifying record, one of
+    /// another kind, one that carries a descriptor, an event without
+    /// records, no bytes). Oracle: specification -- fanotify(7)'s
+    /// information records, `FAN_EVENT_INFO_TYPE_*`, and
+    /// `struct fanotify_event_info_error` and `_pidfd` of the UAPI header.
     #[test]
     fn an_event_s_records_are_read_and_one_of_another_kind_is_passed_over() {
-        let mut pidfd = vec![libc::FAN_EVENT_INFO_TYPE_PIDFD, 0, 8, 0];
-        pidfd.extend(5_i32.to_ne_bytes());
+        // `FAN_EVENT_INFO_TYPE_ERROR`: the header, an error and a count.
+        let mut error = vec![libc::FAN_EVENT_INFO_TYPE_ERROR, 0, 12, 0];
+        error.extend(5_i32.to_ne_bytes());
+        error.extend(1_u32.to_ne_bytes());
         let bytes = [
             event(
                 EventFlags::RENAME,
                 &[
                     record(libc::FAN_EVENT_INFO_TYPE_OLD_DFID_NAME, b"one!", Some(b"a")),
-                    pidfd,
+                    error,
                     record(
                         libc::FAN_EVENT_INFO_TYPE_NEW_DFID_NAME,
                         b"two!",
@@ -632,8 +774,31 @@ mod tests {
         assert_eq!(created[0].name, None);
         assert_eq!(created[1].identified, Identified::File);
         assert_eq!(super::read(&[]), Ok(Vec::new()));
+        // A process's descriptor, which no group made here asks for, and
+        // one cut before its number.
+        let mut pidfd = vec![libc::FAN_EVENT_INFO_TYPE_PIDFD, 0, 8, 0];
+        pidfd.extend(5_i32.to_ne_bytes());
+        assert_eq!(
+            super::read(&event(EventFlags::CREATE, &[pidfd])),
+            Err(Malformed::Descriptor {
+                at: METADATA,
+                descriptor: 5
+            })
+        );
+        let cut = vec![libc::FAN_EVENT_INFO_TYPE_PIDFD, 0, 4, 0];
+        assert_eq!(
+            super::read(&event(EventFlags::CREATE, &[cut])),
+            Err(Malformed::Record {
+                at: METADATA,
+                length: 4
+            })
+        );
     }
 
+    /// Technique: metamorphic (clearing the processes changes nothing else
+    /// the reader reads) and boundary (cut in the metadata, cut after it).
+    /// Oracle: relation, and specification -- fanotify(7)'s
+    /// `struct fanotify_event_metadata`, `pid` at its byte 20.
     #[test]
     fn events_passed_on_say_no_process() {
         let first = event(
@@ -658,42 +823,72 @@ mod tests {
         let whole = bytes.len();
         assert_eq!(
             super::without_pids(&mut bytes[..whole - 1]),
-            Err(Malformed::Cut {
+            Err(Malformed::Header {
                 at: second,
-                said: METADATA,
+                header: METADATA,
                 left: METADATA - 1
             })
         );
-        assert!(matches!(
-            super::without_pids(&mut bytes[..3]),
-            Err(Malformed::Cut { at: 0, .. })
-        ));
+        assert_eq!(
+            super::without_pids(&mut bytes[..=second]),
+            Err(Malformed::Header {
+                at: second,
+                header: METADATA,
+                left: 1
+            })
+        );
+        assert_eq!(
+            super::without_pids(&mut bytes[..second - 1]),
+            Err(Malformed::Cut {
+                at: 0,
+                said: second,
+                left: second - 1
+            })
+        );
         assert_eq!(super::without_pids(&mut []), Ok(()));
     }
 
-    #[test]
-    fn bytes_that_are_no_events_are_refused_where_they_stop_being_one() {
-        let whole = event(
+    /// An event of one entry's record, as the kernel writes one.
+    fn entry_event() -> Vec<u8> {
+        event(
             EventFlags::CREATE,
             &[record(
                 libc::FAN_EVENT_INFO_TYPE_DFID_NAME,
                 b"handle",
                 Some(b"name"),
             )],
-        );
-        // Cut short, by any number of bytes.
+        )
+    }
+
+    /// Technique: partition (every way bytes stop being an event's
+    /// metadata) and boundary (every length the event is cut to). Oracle:
+    /// specification -- fanotify(7): `event_len` is the length of the
+    /// event, metadata and records, `metadata_len` that of the metadata,
+    /// `vers` `FANOTIFY_METADATA_VERSION`, and `fd` `FAN_NOFD` in a group
+    /// that reports identifiers.
+    #[test]
+    fn bytes_that_are_no_events_are_refused_where_they_stop_being_one() {
+        let whole = entry_event();
+        // Cut short, by any number of bytes: in its metadata, or after.
         for cut in 1..whole.len() {
-            assert!(
-                matches!(
-                    super::read(&whole[..cut]),
-                    Err(Malformed::Cut { at: 0, .. } | Malformed::Record { .. })
-                ),
-                "{cut}"
-            );
+            let expected = if cut < METADATA {
+                Malformed::Header {
+                    at: 0,
+                    header: METADATA,
+                    left: cut,
+                }
+            } else {
+                Malformed::Cut {
+                    at: 0,
+                    said: whole.len(),
+                    left: cut,
+                }
+            };
+            assert_eq!(super::read(&whole[..cut]), Err(expected), "{cut}");
         }
         // Another version.
         let mut versioned = whole.clone();
-        versioned[4] = 2;
+        versioned[VERSION_AT] = 2;
         assert_eq!(
             super::read(&versioned),
             Err(Malformed::Version {
@@ -702,14 +897,53 @@ mod tests {
                 expected: VERSION
             })
         );
-        // A metadata length shorter than the metadata, and longer than the
-        // event.
-        let mut short = whole.clone();
-        short[6..8].copy_from_slice(&8_u16.to_ne_bytes());
-        assert!(matches!(super::read(&short), Err(Malformed::Cut { .. })));
-        let mut long = whole.clone();
-        long[6..8].copy_from_slice(&u16::MAX.to_ne_bytes());
-        assert!(matches!(super::read(&long), Err(Malformed::Cut { .. })));
+        // A descriptor, which an event of a group that reports identifiers
+        // never carries.
+        let mut opened = whole.clone();
+        opened[FD_AT..FD_AT + 4].copy_from_slice(&5_i32.to_ne_bytes());
+        assert_eq!(
+            super::read(&opened),
+            Err(Malformed::Descriptor {
+                at: 0,
+                descriptor: 5
+            })
+        );
+        // An event length shorter than the metadata, and a metadata length
+        // shorter than the metadata and longer than the event.
+        let mut under = whole.clone();
+        under[EVENT_LENGTH_AT..EVENT_LENGTH_AT + 4]
+            .copy_from_slice(&u32::try_from(METADATA - 1).expect("small").to_ne_bytes());
+        assert_eq!(
+            super::read(&under),
+            Err(Malformed::Record {
+                at: 0,
+                length: METADATA - 1
+            })
+        );
+        for metadata in [8, u16::MAX] {
+            let mut said = whole.clone();
+            said[METADATA_LENGTH_AT..METADATA_LENGTH_AT + 2]
+                .copy_from_slice(&metadata.to_ne_bytes());
+            assert_eq!(
+                super::read(&said),
+                Err(Malformed::Record {
+                    at: 0,
+                    length: whole.len()
+                }),
+                "{metadata}"
+            );
+        }
+    }
+
+    /// Technique: partition (every way bytes stop being an identifying
+    /// record) and boundary (a record's header cut, a handle one longer
+    /// than any). Oracle: specification -- fanotify(7): each information
+    /// record's header says its length, `struct fanotify_event_info_fid`
+    /// holds a `struct file_handle` of at most `MAX_HANDLE_SZ` bytes, and
+    /// an entry's name ends with a NUL.
+    #[test]
+    fn records_that_are_no_identifiers_are_refused_where_they_stop_being_one() {
+        let whole = entry_event();
         // A record whose length runs past its event, or is under its
         // header.
         let mut past = whole.clone();
@@ -728,14 +962,21 @@ mod tests {
         );
         assert_eq!(
             super::read(&stub),
-            Err(Malformed::Record {
+            Err(Malformed::Header {
                 at: METADATA,
-                length: 0
+                header: INFO_HEADER,
+                left: 2
             })
         );
-        let mut under = whole.clone();
-        under[METADATA + 2..METADATA + 4].copy_from_slice(&2_u16.to_ne_bytes());
-        assert!(matches!(super::read(&under), Err(Malformed::Record { .. })));
+        let mut headerless = whole.clone();
+        headerless[METADATA + 2..METADATA + 4].copy_from_slice(&2_u16.to_ne_bytes());
+        assert_eq!(
+            super::read(&headerless),
+            Err(Malformed::Record {
+                at: METADATA,
+                length: 2
+            })
+        );
         // A handle longer than its record, longer than any handle, and a
         // name without its NUL.
         let mut handle_past = whole.clone();
@@ -776,6 +1017,8 @@ mod tests {
 
     proptest! {
         #![proptest_config(atomos_testkit::properties::configuration())]
+        /// Technique: property (any bytes). Oracle: invariant -- no panic,
+        /// and no handle longer than `MAX_HANDLE_SZ`.
         #[test]
         fn any_bytes_are_events_or_refused_without_a_panic(
             bytes in prop::collection::vec(any::<u8>(), 0..512)
@@ -789,6 +1032,9 @@ mod tests {
             }
         }
 
+        /// Technique: property (any names). Oracle: relation -- events
+        /// written as the kernel writes them are read back as the names
+        /// written.
         #[test]
         fn events_as_the_kernel_writes_them_are_read_back(
             names in prop::collection::vec(prop::collection::vec(1_u8..=255, 1..32), 0..8)

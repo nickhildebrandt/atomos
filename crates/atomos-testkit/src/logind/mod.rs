@@ -408,7 +408,7 @@ impl Logind {
         state: State,
         fault: impl FnMut(&Message, &mut State) -> Option<Departure> + Send + 'static,
     ) -> Self {
-        let ended = atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC).expect("an eventfd");
+        let ended = atomos_syscall::event::eventfd(0, EventfdFlags::empty()).expect("an eventfd");
         let kept = Arc::new(Mutex::new(Kept {
             state,
             handed: Vec::new(),

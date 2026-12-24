@@ -310,11 +310,7 @@ fn read_whole(
 fn unlinked(path: &Path) -> Result<Option<std::fs::File>, Error> {
     use atomos_syscall::fs::{Mode, OFlags};
 
-    match atomos_syscall::fs::open(
-        path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
-        Mode::empty(),
-    ) {
+    match atomos_syscall::fs::open(path, OFlags::RDONLY | OFlags::NOFOLLOW, Mode::empty()) {
         Ok(descriptor) => Ok(Some(std::fs::File::from(descriptor))),
         Err(atomos_syscall_process::Errno::NOENT) => Ok(None),
         Err(atomos_syscall_process::Errno::LOOP) => bail!(

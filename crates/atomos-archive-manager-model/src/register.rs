@@ -340,11 +340,8 @@ fn sweep_folder(folder: &Path, token: &str, removed: &mut Vec<PathBuf>) {
 /// `folder`, open, and its entries, read through the same descriptor the
 /// names are removed through.
 fn listing(folder: &Path) -> Result<(OwnedFd, Dir), atomos_syscall_process::Errno> {
-    let opened = atomos_syscall::fs::open(
-        folder,
-        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
+    let opened =
+        atomos_syscall::fs::open(folder, OFlags::DIRECTORY | OFlags::RDONLY, Mode::empty())?;
     let entries = Dir::read_from(&opened)?;
     Ok((opened, entries))
 }

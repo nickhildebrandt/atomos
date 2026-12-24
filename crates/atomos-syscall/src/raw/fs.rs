@@ -14,7 +14,7 @@ use std::os::fd::{AsRawFd as _, BorrowedFd, OwnedFd, RawFd};
 
 use atomos_syscall_process::Errno;
 
-use super::{checked, checked_long, counted, owned, zeroed};
+use super::{checked, checked_long, counted, owned, returned, zeroed};
 
 /// `mknodat(2)`.
 pub(crate) fn mknodat(directory: RawFd, path: &CStr, mode: u32, device: u64) -> Result<(), Errno> {
@@ -206,10 +206,7 @@ pub(crate) fn fadvise(
     advice: libc::c_int,
 ) -> Result<(), Errno> {
     // SAFETY: SC-2; integers only.
-    match unsafe { libc::posix_fadvise64(file.as_raw_fd(), offset, length, advice) } {
-        0 => Ok(()),
-        number => Err(Errno::from_raw_os_error(number)),
-    }
+    returned(unsafe { libc::posix_fadvise64(file.as_raw_fd(), offset, length, advice) })
 }
 
 /// `copy_file_range(2)`, from and to the offsets given, each moved on by
@@ -418,7 +415,7 @@ pub(crate) fn inotify_add_watch(
 
 /// `fanotify_init(2)`.
 pub(crate) fn fanotify_init(flags: u32, event_flags: u32) -> Result<OwnedFd, Errno> {
-    // SAFETY: integers only; SC-5 for what it returns.
+    // SAFETY: SC-16; SC-5 for what it returns.
     owned(unsafe { libc::fanotify_init(flags, event_flags) })
 }
 

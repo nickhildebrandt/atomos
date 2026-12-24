@@ -237,7 +237,7 @@ impl Placing {
         let root = openat(
             CWD,
             &self.root,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
         )
         .map(File::from)
@@ -266,16 +266,11 @@ impl Placing {
     /// service on a machine like this one.
     fn id(&self, root: &File, database: &str, (name, what): (&str, &str)) -> Result<u32, String> {
         let path = self.root.join(database);
-        let contents = openat(
-            root,
-            database,
-            OFlags::RDONLY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map(File::from)
-        .map_err(std::io::Error::from)
-        .and_then(std::io::read_to_string)
-        .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
+        let contents = openat(root, database, OFlags::RDONLY, Mode::empty())
+            .map(File::from)
+            .map_err(std::io::Error::from)
+            .and_then(std::io::read_to_string)
+            .map_err(|error| format!("{}: {}", path.display(), said(&error)))?;
         contents
             .lines()
             .find_map(|line| {
@@ -332,7 +327,7 @@ fn into(parent: &File, name: &str) -> Result<(File, bool), Errno> {
         openat2(
             parent,
             name,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY,
             Mode::empty(),
             ResolveFlags::NO_SYMLINKS,
         )
@@ -360,7 +355,7 @@ fn linked(
     let unnamed = openat(
         directory,
         ".",
-        OFlags::TMPFILE | OFlags::WRONLY | OFlags::CLOEXEC,
+        OFlags::TMPFILE | OFlags::WRONLY,
         Mode::from_raw_mode(0o600),
     )
     .map(File::from)

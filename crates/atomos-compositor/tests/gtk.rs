@@ -578,7 +578,7 @@ impl Woken {
         listener: UnixListener,
         child: &mut Child,
     ) -> (Self, mpsc::Receiver<String>, thread::JoinHandle<()>) {
-        let said = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
+        let said = atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::empty())
             .map(File::from)
             .expect("an eventfd the client's lines are counted on");
         let (heard, reader) =

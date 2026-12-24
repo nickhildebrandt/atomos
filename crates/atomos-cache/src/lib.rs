@@ -402,8 +402,7 @@ impl Store {
             path.as_path(),
             atomos_syscall::fs::OFlags::RDONLY
                 | atomos_syscall::fs::OFlags::NOFOLLOW
-                | atomos_syscall::fs::OFlags::NONBLOCK
-                | atomos_syscall::fs::OFlags::CLOEXEC,
+                | atomos_syscall::fs::OFlags::NONBLOCK,
             atomos_syscall::fs::Mode::empty(),
         )
         .map(std::fs::File::from);

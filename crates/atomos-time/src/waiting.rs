@@ -108,13 +108,10 @@ impl Watched {
     /// systemd's far future on the machine, so that it wakes nobody but by
     /// the clock set.
     fn expiring(directory: &Path, expires: Timespec) -> Result<Self, Errno> {
-        let changes = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let changes = inotify::init(CreateFlags::NONBLOCK)?;
         let parent = directory.parent().unwrap_or(directory);
         inotify::add_watch(&changes, parent, WatchFlags::CREATE | WatchFlags::MOVED_TO)?;
-        let timer = timerfd_create(
-            TimerfdClockId::Realtime,
-            TimerfdFlags::CLOEXEC | TimerfdFlags::NONBLOCK,
-        )?;
+        let timer = timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK)?;
         let watched = Self {
             changes,
             timer,

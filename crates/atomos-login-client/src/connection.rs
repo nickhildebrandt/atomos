@@ -2,7 +2,8 @@
 
 //! A client's connection to the login daemon, `de.ts13.atomos.Login`: the
 //! socket the compositor connected and handed on at descriptor 3, the first
-//! after the standard streams, which `ATOMOS_LOGIN_SOCKET=3` names. A
+//! after the standard streams, which `ATOMOS_LOGIN_SOCKET=3` names and the
+//! program takes first in `main` (`taken`). A
 //! client never connects by itself: the daemon answers the leader of the
 //! client's session, the compositor, alone (`docs/desktop/login.md`, "Who
 //! is answered").
@@ -40,11 +41,6 @@ use serde_json::{Map, Value};
 /// The variable the compositor names the socket's number in.
 pub const VARIABLE: &str = "ATOMOS_LOGIN_SOCKET";
 
-/// The one number the variable may name: where `atomos-syscall`'s
-/// `take_inherited` takes the first descriptor a process inherited, and
-/// where the compositor places the socket.
-pub const NUMBER: &str = "3";
-
 /// The longest message read: the daemon's own longest (64 KiB), which its
 /// replies are far shorter than.
 pub const LONGEST: usize = 64 * 1024;
@@ -60,17 +56,11 @@ pub enum Error {
     /// The variable is not set: no compositor handed a connection on.
     #[error("{VARIABLE} is not set: the compositor hands the login daemon's connection on")]
     Unset,
-    /// The variable named another number than [`NUMBER`].
-    #[error("{VARIABLE}={value:?} names no descriptor the compositor hands on: it is {NUMBER}")]
-    Number {
-        /// What it said.
-        value: String,
-    },
-    /// The descriptor could not be taken.
-    #[error("the descriptor {NUMBER} could not be taken")]
-    Taken(#[source] std::io::Error),
-    /// The descriptor is no socket of the Unix domain.
-    #[error("the descriptor {NUMBER} is no Unix socket")]
+    /// What the process was handed could not be taken.
+    #[error("the compositor's connection ({VARIABLE}) could not be taken")]
+    Taken(#[source] atomos_syscall::io::Inheritance),
+    /// The socket is no socket of the Unix domain.
+    #[error("the socket {VARIABLE} names is no Unix socket")]
     Socket,
     /// The connection failed, or the daemon ended it.
     #[error("the login daemon's connection failed")]
@@ -98,38 +88,44 @@ pub enum Heard {
     Lost(Error),
 }
 
-/// The socket the variable's `value` names, taken by `take_inherited`:
-/// the descriptor becomes this process's, closed on `exec`, and is checked
-/// to be a Unix socket. Called once, before GTK opens anything.
+/// The socket the compositor handed on, which [`VARIABLE`] names: taken
+/// by `atomos_syscall::io::take_inherited`, which a program calls once,
+/// first in `main`, before GTK or anything else opens a descriptor. The
+/// descriptor is this process's, closed on `exec`, and is checked to be a
+/// Unix socket.
 ///
 /// # Errors
 ///
-/// [`Error::Number`], [`Error::Taken`] or [`Error::Socket`].
-pub fn taken(value: &str) -> Result<UnixStream, Error> {
-    if value != NUMBER {
-        return Err(Error::Number {
-            value: value.to_owned(),
-        });
-    }
-    let descriptors =
-        atomos_syscall::io::take_inherited(1).map_err(|errno| Error::Taken(errno.into()))?;
-    socket(descriptors)
+/// [`Error::Taken`] where what was handed could not be taken,
+/// [`Error::Unset`] where the variable named nothing, and
+/// [`Error::Socket`].
+pub fn handed() -> Result<UnixStream, Error> {
+    taken(atomos_syscall::io::take_inherited(&[VARIABLE]))
 }
 
-/// The one descriptor taken, where it is a socket of the Unix domain.
+/// The socket [`VARIABLE`] names out of `handed`, what the process was
+/// handed, or why there is none.
+fn taken(
+    handed: Result<atomos_syscall::io::Inherited, atomos_syscall::io::Inheritance>,
+) -> Result<UnixStream, Error> {
+    match handed {
+        Ok(mut handed) => handed.named(VARIABLE).map_or(Err(Error::Unset), socket),
+        Err(error) => Err(Error::Taken(error)),
+    }
+}
+
+/// `descriptor`, where it is a socket of the Unix domain.
 ///
 /// # Errors
 ///
-/// [`Error::Socket`] for any other descriptor, or for none or more.
-pub fn socket(descriptors: Vec<OwnedFd>) -> Result<UnixStream, Error> {
-    match <[OwnedFd; 1]>::try_from(descriptors) {
-        Ok([descriptor])
-            if atomos_syscall::net::sockopt::socket_domain(&descriptor)
-                .is_ok_and(|family| family == atomos_syscall::net::AddressFamily::UNIX) =>
-        {
-            Ok(UnixStream::from(descriptor))
-        }
-        _ => Err(Error::Socket),
+/// [`Error::Socket`] for any other descriptor, which is closed.
+pub fn socket(descriptor: OwnedFd) -> Result<UnixStream, Error> {
+    if atomos_syscall::net::sockopt::socket_domain(&descriptor)
+        .is_ok_and(|family| family == atomos_syscall::net::AddressFamily::UNIX)
+    {
+        Ok(UnixStream::from(descriptor))
+    } else {
+        Err(Error::Socket)
     }
 }
 

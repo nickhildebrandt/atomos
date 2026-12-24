@@ -456,7 +456,7 @@ impl Hand {
         let mut file = std::fs::File::from(
             atomos_syscall::fs::memfd_create(
                 "atomos-keymap-test",
-                atomos_syscall::fs::MemfdFlags::CLOEXEC,
+                atomos_syscall::fs::MemfdFlags::empty(),
             )
             .expect("a memfd"),
         );

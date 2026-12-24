@@ -165,8 +165,8 @@ pub(crate) enum Error {
     /// The kernel's hash could not be asked.
     #[error("hashing a slot's top block with the kernel's SHA-256: {why}")]
     Unhashed {
-        /// What the system said.
-        why: std::io::Error,
+        /// What the kernel said.
+        why: atomos_syscall_process::Errno,
     },
     /// A file of `depmod`'s is not of its form.
     #[error("reading {}: {why}", path.display())]

@@ -153,7 +153,7 @@ fn served() -> Result<(), Error> {
         atomos_syscall::signal::signalfd(ending, SignalfdFlags::CLOEXEC).map_err(Error::Signals)?;
     let opened = atomos_syscall::fs::open(
         home_path.as_os_str().as_bytes(),
-        OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::DIRECTORY,
         Mode::empty(),
     )
     .map_err(|source| Error::Home {

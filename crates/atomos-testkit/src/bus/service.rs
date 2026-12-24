@@ -221,8 +221,7 @@ impl Service {
         let calls = Arc::new(Mutex::new(Vec::new()));
         let (words, heard) = mpsc::channel();
         let doorbell = Arc::new(File::from(
-            atomos_syscall::event::eventfd(0, EventfdFlags::CLOEXEC | EventfdFlags::NONBLOCK)
-                .expect("an eventfd"),
+            atomos_syscall::event::eventfd(0, EventfdFlags::NONBLOCK).expect("an eventfd"),
         ));
         let outbox = Outbox {
             words,

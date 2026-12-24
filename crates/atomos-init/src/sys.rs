@@ -273,8 +273,9 @@ pub(crate) fn exec(path: &Path, name: &str) -> io::Error {
 /// Make the console this process's standard input, output and error.
 ///
 /// The kernel hands PID 1 the console only when the initramfs carries a
-/// `/dev/console` to open; without it, the three are not open at all, and a
-/// program started from here reads nothing and writes nowhere.
+/// `/dev/console` to open; without it, the standard library opened
+/// `/dev/null` at each of the three before `main`, and a program started
+/// from here reads nothing and writes nowhere.
 ///
 /// # Errors
 ///
@@ -319,9 +320,8 @@ fn map_consoles(path: &Path) -> Result<(), io::Error> {
 }
 
 /// Make the file at `path` this process's standard input, output and
-/// error: opened, copied onto all three, and kept open where it opened as
-/// one of them -- a process started with none of them open gets 0, 1 or 2
-/// for the first file it opens -- so that closing it never closes a stream.
+/// error: opened -- above the three, which are open from the program's
+/// start --, copied onto all three, and closed.
 fn as_standard_streams(path: &Path) -> Result<(), io::Error> {
     let file = std::fs::OpenOptions::new()
         .read(true)

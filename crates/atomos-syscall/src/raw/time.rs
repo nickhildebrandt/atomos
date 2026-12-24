@@ -28,7 +28,7 @@ pub(crate) fn clock_settime(clock: libc::clockid_t, time: &libc::timespec) -> Re
 
 /// `timerfd_create(2)`.
 pub(crate) fn timerfd_create(clock: libc::clockid_t, flags: i32) -> Result<OwnedFd, Errno> {
-    // SAFETY: integers only; SC-5 for what it returns.
+    // SAFETY: SC-16; SC-5 for what it returns.
     owned(unsafe { libc::timerfd_create(clock, flags) })
 }
 

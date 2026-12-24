@@ -541,7 +541,7 @@ fn each_obvious_bug_in_a_buffer_s_geometry_ends_its_client_alone() {
             DMABUF_VERSION,
             |_, _, params, _| {
                 let event =
-                    atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::CLOEXEC)
+                    atomos_syscall::event::eventfd(0, atomos_syscall::event::EventfdFlags::empty())
                         .expect("an eventfd");
                 add(params, &event, 0, (0, 64), 0);
                 params.create(16, 16, AR24, Flags::empty());

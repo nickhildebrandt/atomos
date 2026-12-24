@@ -6,34 +6,41 @@
 //! 0263) -- and the kernel's is the digest dm-verity holds the system to
 //! besides.
 
-use std::io::{self, Read as _, Write as _};
 use std::os::fd::OwnedFd;
 
-use super::{AddressFamily, SocketAddrAlg, SocketType};
+use atomos_syscall_process::Errno;
+
+use super::{AddressFamily, SendFlags, SocketAddrAlg, SocketType};
+use crate::io::retry_on_intr;
 
 /// The SHA-256 of `bytes`, as the kernel takes it.
 ///
 /// # Errors
 ///
-/// Whatever the kernel said: no such hash, or a socket it would not make.
-pub fn sha256(bytes: &[u8]) -> Result<[u8; 32], io::Error> {
-    let mut socket = std::fs::File::from(hasher("sha256")?);
-    // One write, told nothing more follows, is hashed whole and finished.
-    // Were the kernel to take part of it, the rest would start a hash of
-    // its own: a digest that names nothing, never one that names the wrong
-    // bytes.
-    socket.write_all(bytes)?;
-    let mut digest = [0u8; 32];
-    socket.read_exact(&mut digest)?;
-    Ok(digest)
+/// Whatever the kernel said: no such hash, or a socket it would not make;
+/// [`Errno::IO`] where it read back fewer bytes than a digest.
+pub fn sha256(bytes: &[u8]) -> Result<[u8; 32], Errno> {
+    let socket = hasher("sha256")?;
+    // A send told nothing more follows (no `MSG_MORE`) is hashed whole and
+    // finished: `hash_sendmsg` takes all it is handed. Were the kernel to
+    // take part of it, the rest would start a hash of its own: a digest
+    // that names nothing, never one that names the wrong bytes.
+    let mut rest = bytes;
+    while !rest.is_empty() {
+        let sent = retry_on_intr(|| super::sendmsg(&socket, rest, &[], SendFlags::empty()))?;
+        rest = rest.get(sent..).unwrap_or_default();
+    }
+    let mut digest = [0_u8; 32];
+    let read = retry_on_intr(|| crate::io::read(&socket, &mut digest))?;
+    (read == digest.len()).then_some(digest).ok_or(Errno::IO)
 }
 
 /// A socket of the kernel's crypto API bound to the hash `name`, and the
 /// one it accepts to take data on.
-fn hasher(name: &str) -> Result<OwnedFd, io::Error> {
+fn hasher(name: &str) -> Result<OwnedFd, Errno> {
     let socket = super::socket(AddressFamily::ALG, SocketType::SEQPACKET, None)?;
     super::bind(&socket, &SocketAddrAlg::new("hash", name)?)?;
-    Ok(super::accept(&socket)?)
+    super::accept(&socket)
 }
 
 #[cfg(test)]
@@ -64,9 +71,7 @@ mod tests {
         );
         // A hash the kernel has not, refused before anything is sent: the
         // crypto API knows no algorithm of the name (ENOENT).
-        let refused = hasher("no such hash").expect_err("unknown");
-        assert_eq!(refused.raw_os_error(), Some(Errno::NOENT.raw_os_error()));
-        let long = hasher(&"x".repeat(64)).expect_err("too long a name");
-        assert_eq!(long.raw_os_error(), Some(Errno::NAMETOOLONG.raw_os_error()));
+        assert_eq!(hasher("no such hash").err(), Some(Errno::NOENT));
+        assert_eq!(hasher(&"x".repeat(64)).err(), Some(Errno::NAMETOOLONG));
     }
 }

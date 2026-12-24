@@ -11,6 +11,13 @@ description = "The kernel's interface as atomos calls it: every system call atom
 [package.metadata.atomos]
 domain = "foundation"
 
+# What a process does to itself -- its descriptors, environment, signals,
+# namespaces and capabilities -- each test with a child of its own: this
+# program started again, which runs the test's part on its one thread.
+[[test]]
+harness = false
+name = "processes"
+
 [dependencies]
 # A PAM conversation's answers -- a password among them -- wiped when they
 # go, on this side of the library as on PAM's (DQ-12), and never printed
@@ -19,7 +26,8 @@ atomos-secret = { workspace = true }
 # A process's own calls -- the error number, its signals, the process
 # groups and children it ends and waits for, its mask, its terminal --
 # moved beneath this crate so that the CI's driver builds without it
-# (decision 0200); every item re-exported here.
+# (decision 0200); a caller names them there (CONTRIBUTING §5d rule 11),
+# and this crate's calls fail with its `Errno`.
 atomos-syscall-process = { workspace = true }
 # The flag sets each call takes, as rustix declares them: `|`, `contains`
 # and the bits the kernel hands back kept whole (decision 0125).
@@ -32,9 +40,16 @@ libc = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# An error said with every cause under it, as a test's part reports it
+# (CONTRIBUTING.md §5d rule 39).
+atomos-error = { workspace = true }
 # The one way a test starts a program, atomos_testkit::run::command: no
 # bus of the machine's reaches it (CONTRIBUTING.md §7).
 atomos-testkit = { workspace = true }
+# The tests a `harness = false` target lists and runs, with libtest's
+# arguments and output, each with a child on the one thread it needs
+# (decision 0104).
+libtest-mimic = { workspace = true }
 # The kernel's own constants and structures, generated from its UAPI
 # headers by bindgen: what every constant and layout of libc's this crate
 # hands the kernel is held to (decision 0125) -- the PTP clock's requests

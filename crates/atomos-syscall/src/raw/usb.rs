@@ -61,8 +61,6 @@ pub(crate) const CONTROL: libc::Ioctl = request(READ | WRITE, 0, size_of::<Contr
 pub(crate) const BULK: libc::Ioctl = request(READ | WRITE, 2, size_of::<BulkTransfer>());
 /// `USBDEVFS_SETINTERFACE`: `_IOR('U', 4, struct usbdevfs_setinterface)`.
 pub(crate) const SET_INTERFACE: libc::Ioctl = request(READ, 4, size_of::<SetInterface>());
-/// `USBDEVFS_CLAIMINTERFACE`: `_IOR('U', 15, unsigned int)`.
-pub(crate) const CLAIM_INTERFACE: libc::Ioctl = request(READ, 15, size_of::<libc::c_uint>());
 /// `USBDEVFS_RELEASEINTERFACE`: `_IOR('U', 16, unsigned int)`.
 pub(crate) const RELEASE_INTERFACE: libc::Ioctl = request(READ, 16, size_of::<libc::c_uint>());
 /// `USBDEVFS_RESET`: `_IO('U', 20)`.

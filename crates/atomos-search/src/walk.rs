@@ -29,6 +29,7 @@ use std::sync::mpsc;
 use std::sync::{Condvar, Mutex, MutexGuard, PoisonError};
 
 use atomos_syscall::fs::{AtFlags, Dir, FileType, Mode, OFlags};
+use atomos_syscall::malformed::Unreadable;
 use atomos_syscall_process::Errno;
 
 use crate::changes::Present;
@@ -100,7 +101,8 @@ enum Found {
     /// It is tagged as a cache, or another file system is mounted on it.
     Closed { handle: Option<Identity> },
     /// It could not be opened or read, and what the kernel answered; or
-    /// it was another directory than the one expected, and none.
+    /// it was another directory than the one expected, or what the kernel
+    /// wrote of it no records as it writes them, and none.
     Unlisted(Option<Errno>),
 }
 
@@ -279,14 +281,16 @@ fn listed(home: &Home, task: &Task) -> Found {
             handle,
             unsigned: tag == Tag::Unsigned,
         },
-        Err(Errno::XDEV) => Found::Closed { handle: None },
-        Err(errno) => Found::Unlisted(Some(errno)),
+        Err(Unreadable::Kernel(Errno::XDEV)) => Found::Closed { handle: None },
+        Err(Unreadable::Kernel(errno)) => Found::Unlisted(Some(errno)),
+        Err(Unreadable::Malformed(_)) => Found::Unlisted(None),
     }
 }
 
 /// The directory at `path` beneath `home` read: its names, each with
-/// whether it is a directory, its identity, and its tag.
-fn read(home: &Home, path: &[u8]) -> Result<Reading, Errno> {
+/// whether it is a directory, its identity, and its tag; what the kernel
+/// refused, or a listing that is no directory's entries, where it is not.
+fn read(home: &Home, path: &[u8]) -> Result<Reading, Unreadable> {
     let (directory, handle) = opened_with_handle(home, path)?;
     let mut names = Vec::new();
     for entry in Dir::read_from(&directory)? {
@@ -335,7 +339,7 @@ pub fn present(directory: &OwnedFd, name: &[u8]) -> Option<Present> {
     let entry = atomos_syscall::fs::openat(
         directory,
         &name,
-        OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+        OFlags::PATH | OFlags::DIRECTORY | OFlags::NOFOLLOW,
         Mode::empty(),
     );
     Some(Present::Directory(
@@ -372,7 +376,7 @@ fn first_bytes(directory: &OwnedFd) -> Result<Vec<u8>, Errno> {
     let tag = atomos_syscall::fs::openat(
         directory,
         c"CACHEDIR.TAG",
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
         Mode::empty(),
     )?;
     let mut first = vec![0_u8; 64];

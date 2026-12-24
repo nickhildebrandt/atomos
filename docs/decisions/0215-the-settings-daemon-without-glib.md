@@ -262,3 +262,18 @@ above 2 % -- the notice is replaced by the level's (critical, or low with
 its charge), so that the screen never announces a power-off that is not
 coming. The departure from GNOME's words in point 1 ("Connect power.
 The battery is almost empty.") ends with it.
+
+## Amended 2026-12-23: the connection taken as handed (the syscallsound block)
+
+Point 2's taking by the number alone -- `take_inherited_number`, late in
+the start, marking the descriptor close-on-exec under a lock -- could own
+a descriptor a library had made at the number the variable names
+(archreview-r20 H-2). The daemon now takes its connection through
+`atomos_syscall::io::take_inherited` (decision 0125's amendment of this
+day): on the process's one thread, only a socket the record of the
+program's start holds at that number on the same file, owned as a
+close-on-exec copy, the number handed closed and `WAYLAND_SOCKET`
+removed, so that nothing else owns it twice. The rest of point 2 stands:
+without a connection it serves the brightness and the battery and says
+why nothing dims, and a number that names nothing handed ends its
+start.

@@ -491,7 +491,7 @@ fn answer_on(
         if let Err(short) = heard(channel, helper, &bound) {
             return (messages, Some(short));
         }
-        let mut buffer = vec![0; LONGEST_MESSAGE + 1];
+        let mut buffer = vec![0; LONGEST_MESSAGE];
         let received = match recvmsg(channel, &mut buffer, RecvFlags::empty()) {
             Ok(received) => received,
             Err(error) => {
@@ -501,6 +501,7 @@ fn answer_on(
                 );
             }
         };
+        assert!(!received.data_cut, "a message longer than the longest");
         let message = match protocol::read(&buffer[..received.length]) {
             Ok(message) => message,
             Err(error) => {

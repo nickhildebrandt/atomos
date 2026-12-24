@@ -66,7 +66,7 @@ The stages are named as `cargo xtask ci --list` names them, or by a group: `all`
 | `libxml2-utils` | Debian 13's | tests | xmllint, libxml2's reader: the oracle of the JUnit report atomos test writes, in its unit tests and the QEMU test of a project's run, and what strips the Clocks' icons in their oracle (decision 0156) |
 | `cups-ipp-utils` | Debian 13's | tests | ipptool and its IPP suites, the oracle the IPP printer simulator and the print service are held to (decision 0249, roadmap M12.76); a test tool of the build machines alone, nothing of it in an image |
 | `cups-client` | Debian 13's | tests | lp and lpstat, libcups's own programs, which print to the print service from a container as a person's development environment does (decision 0249); a test tool of the build machines alone, nothing of it in an image |
-| `linux-libc-dev` | Debian 13's | tests | the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157) |
+| `linux-libc-dev` | Debian 13's | tests | the kernel's UAPI headers, which atomos-syscall's DRM layout tests hold its declarations to (decision 0157), and atomos-syscall-process's tests its error numbers' names |
 | `gnome-calculator` | Debian 13's | tests | GNOME Calculator, the Calculator's oracle and the measure its start-up is compared with (decision 0106) |
 | `gstreamer1.0-plugins-base` | Debian 13's | tests | Vorbis, Opus, encodebin and playbin3, which the Sound Recorder's tests record and play with (decision 0111) |
 | `gstreamer1.0-plugins-good` | Debian 13's | tests | FLAC, MP3 and level, which the Sound Recorder's tests record and measure with (decision 0111) |

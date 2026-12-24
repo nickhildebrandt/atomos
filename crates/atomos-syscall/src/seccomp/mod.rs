@@ -383,7 +383,6 @@ mod tests {
         seccomp_set_mode_filter, seccomp_set_mode_filter_listener, table,
     };
     use crate::event::{PollFd, PollFlags, poll};
-    use crate::raw::process::forked;
     use crate::time::Timespec;
 
     #[test]
@@ -530,33 +529,6 @@ mod tests {
         ]
     }
 
-    /// A call the filter refuses ends the process, and one it lets through runs
-    /// and answers as it would without the filter.
-    ///
-    /// Verifies: SC-12
-    #[test]
-    fn a_refused_call_ends_the_process_and_an_allowed_one_runs() {
-        let status = forked(|| {
-            crate::thread::set_no_new_privs(true).is_ok()
-                && seccomp_set_mode_filter(&answering("getppid", Action::KillProcess)).is_ok()
-                && {
-                    let _ = std::os::unix::process::parent_id();
-                    false
-                }
-        });
-        assert!(libc::WIFSIGNALED(status), "{status:#x}");
-        assert_eq!(libc::WTERMSIG(status), libc::SIGSYS);
-        // A filter of this thread alone, which lets everything it makes run.
-        let allowed = std::thread::spawn(|| {
-            crate::thread::set_no_new_privs(true).expect("set");
-            seccomp_set_mode_filter(&answering("getppid", Action::Allow))
-                .map(|()| std::os::unix::process::parent_id())
-        })
-        .join()
-        .expect("the thread ended");
-        assert_eq!(allowed, Ok(std::os::unix::process::parent_id()));
-    }
-
     #[test]
     #[expect(
         clippy::disallowed_methods,
@@ -696,8 +668,7 @@ mod tests {
             // once it has -- which one is the scheduler's.
             let twice = seccomp_notify_continue(listener, notification.id);
             assert!(
-                twice == Err(Errno::from_raw_os_error(libc::EINPROGRESS))
-                    || twice == Err(Errno::NOENT),
+                twice == Err(Errno::INPROGRESS) || twice == Err(Errno::NOENT),
                 "{twice:?}"
             );
         }

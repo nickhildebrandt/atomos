@@ -27,7 +27,7 @@ fn length_of<T>() -> Result<libc::socklen_t, Errno> {
 
 /// `socket(2)`.
 pub(crate) fn socket(family: i32, kind: i32, protocol: i32) -> Result<OwnedFd, Errno> {
-    // SAFETY: integers only; SC-5 for what it returns.
+    // SAFETY: SC-16; SC-5 for what it returns.
     owned(unsafe { libc::socket(family, kind, protocol) })
 }
 
@@ -208,21 +208,24 @@ pub(crate) fn sendmsg(
     counted(unsafe { libc::sendmsg(socket.as_raw_fd(), &raw const message, flags) })
 }
 
-/// What `recvmsg(2)` said: how many bytes came -- more than the buffer
-/// holds where `MSG_TRUNC` asked for a datagram's whole length -- the
-/// length of the sender's address, the control data the kernel wrote,
-/// every descriptor an `SCM_RIGHTS` message of it brought, owned, and the
-/// message's flags.
+/// What `recvmsg(2)` said: the count the kernel returned -- more than the
+/// buffer's length with `MSG_TRUNC` on a datagram it cut, clamped by the
+/// caller before it indexes (SC-3) --, the length of the sender's address,
+/// every descriptor an `SCM_RIGHTS` message of the control data brought,
+/// owned, the sender an `SCM_CREDENTIALS` message names, the moment an
+/// `SCM_TIMESTAMPNS` message says, and the message's flags.
 pub(crate) struct Received {
-    /// The bytes that came.
-    pub(crate) came: usize,
+    /// The count the kernel returned.
+    pub(crate) full_length: usize,
     /// The sender's address's length, clamped to its buffer.
     pub(crate) address: usize,
-    /// The control data, as long as the kernel wrote it.
-    pub(crate) control: Vec<u8>,
     /// The descriptors it brought, each owned once.
     pub(crate) descriptors: Vec<OwnedFd>,
-    /// The message's flags (`MSG_CTRUNC` and the like).
+    /// The sender the control data names.
+    pub(crate) credentials: Option<crate::net::sockopt::UCred>,
+    /// The moment the control data says.
+    pub(crate) time: Option<crate::time::Timespec>,
+    /// The message's flags (`MSG_TRUNC`, `MSG_CTRUNC` and the like).
     pub(crate) flags: i32,
 }
 
@@ -248,37 +251,41 @@ pub(crate) fn recvmsg(
     message.msg_control = control.as_mut_ptr().cast();
     message.msg_controllen = control.len();
     // SAFETY: SC-2; SC-3 -- the one `iovec` is the buffer and its length,
-    // the count read clamped by the caller; SC-4 -- a `msghdr` of this
-    // frame, borrowed for the call alone; SC-6 -- the address's buffer and
-    // its length, which the call sets to what it wrote, clamped below;
-    // SC-10 -- the control data a buffer of this frame and its length,
-    // which the kernel writes no further than and sets to what it wrote,
-    // clamped below.
-    let came = counted(unsafe {
+    // the count returned clamped by the caller (`net::message::recvmsg`);
+    // SC-4 -- a `msghdr` of this frame, borrowed for the call alone; SC-6 --
+    // the address's buffer and its length, which the call sets to what it
+    // wrote, clamped below; SC-10 -- the control data a buffer of this
+    // frame and its length, which the kernel writes no further than and
+    // sets to what it wrote, clamped below.
+    let full_length = counted(unsafe {
         libc::recvmsg(
             socket.as_raw_fd(),
             &raw mut message,
             flags | libc::MSG_CMSG_CLOEXEC,
         )
     })?;
-    control.truncate(message.msg_controllen.min(control.len()));
-    let descriptors = crate::net::message::rights_in(&control)
+    let written = message.msg_controllen.min(control.len());
+    let read = crate::net::message::ControlMessages::of(&control[..written]);
+    let descriptors = read
+        .numbers
         .into_iter()
         .map(|number| {
             // SAFETY: SC-10 -- a number of an `SCM_RIGHTS` message the
             // kernel wrote into this call's control data: a descriptor it
             // installed for this call, which nothing else owns, owned here
-            // once, as `rights_in` lists each number it read once.
+            // once, as `ControlMessages::of` lists each number it read
+            // once.
             unsafe { OwnedFd::from_raw_fd(number) }
         })
         .collect();
     Ok(Received {
-        came,
+        full_length,
         address: usize::try_from(message.msg_namelen)
             .unwrap_or(0)
             .min(crate::net::LONGEST),
-        control,
         descriptors,
+        credentials: read.credentials,
+        time: read.time,
         flags: message.msg_flags,
     })
 }
@@ -323,11 +330,13 @@ pub(crate) fn attach_filter(
 pub(crate) unsafe trait OptionValue: Zeroable {}
 
 // SAFETY: SC-4 -- `int`, the type of SO_REUSEADDR, SO_REUSEPORT,
+// SO_RCVBUF, SO_SNDBUF, SO_PASSCRED, SO_TYPE, SO_ACCEPTCONN, SO_PEERPIDFD,
 // SO_BROADCAST, SO_KEEPALIVE, IPV6_V6ONLY, SO_DOMAIN, IP_MULTICAST_TTL,
 // IPV6_MULTICAST_IF, IPV6_MULTICAST_HOPS, SO_TIMESTAMPNS, TCP_KEEPIDLE and
 // TCP_KEEPINTVL, and the `unsigned int` of TCP_USER_TIMEOUT, of an `int`'s
-// size: the options `net::sockopt` reads and sets as one; and of
-// SO_LOCK_FILTER, which `net::filter` sets.
+// size: the options `net::sockopt` reads and sets as one; of
+// SO_LOCK_FILTER, which `net::filter` sets; and of SO_BINDTOIFINDEX, which
+// `net::sockopt`'s tests read.
 unsafe impl OptionValue for libc::c_int {}
 // SAFETY: SC-4 -- `struct timeval`, the type of SO_RCVTIMEO and
 // SO_SNDTIMEO.

@@ -18,7 +18,11 @@
 //!   precondition of its crate, and only ones its crate defines;
 //! - every precondition is defined once, and held by a `#[test]` function
 //!   of its crate -- a unit test or an integration test -- whose
-//!   documentation says `Verifies:` with its id;
+//!   documentation says `Verifies:` with its id; or by a function a
+//!   `harness = false` target of the crate runs as a test, named as the
+//!   `body` of a `Test { name, body }` entry in its file, which libtest
+//!   attributes cannot mark (atomos-syscall's `processes`, libtest-mimic on
+//!   its main thread);
 //! - a `Verifies:` naming an id of the crate's precondition kinds names one
 //!   that is defined;
 //! - a test's `Verifies:` line is a paragraph of its own, as everywhere a
@@ -164,17 +168,81 @@ fn comments<'a>(path: &'a str, text: &str) -> Vec<Comment<'a>> {
 }
 
 /// The ids every `#[test]` function of a file says it holds, each with
-/// the function's name.
-struct Holders<'a> {
+/// the function's name; and those of each function the file's entries of a
+/// `harness = false` target run (`Test { name, body }`).
+struct Holders<'a, 'ast> {
     /// The file's path.
     path: &'a str,
     /// Each id, and the tests that hold it.
     held: BTreeMap<String, Vec<String>>,
     /// Each `Verifies:` line written inside the paragraph before it.
     found: Vec<Finding>,
+    /// The functions the file's `Test` entries name as their `body`.
+    bodies: BTreeSet<String>,
+    /// The functions of the file no attribute marks a test, which an entry
+    /// may name.
+    unmarked: Vec<&'ast syn::ItemFn>,
 }
 
-impl<'ast> Visit<'ast> for Holders<'_> {
+impl Holders<'_, '_> {
+    /// `function`'s `Verifies:` ids held by it, and each line of them
+    /// written inside the paragraph before it found.
+    fn hold(&mut self, function: &syn::ItemFn) {
+        let (said, joined) = holds(&function.attrs);
+        for attribute in joined {
+            let (line, column) = place(attribute.pound_token.span);
+            self.found.push(finding(
+                self.path,
+                line,
+                column,
+                format!(
+                    "the Verifies: line of {} goes on the paragraph before it, which \
+                     rustdoc reads it into: write a blank `///` line before it, so that \
+                     the trace line is a paragraph of its own (decision 0259, in flight)",
+                    function.sig.ident
+                ),
+            ));
+        }
+        for said in said {
+            self.held
+                .entry(said)
+                .or_default()
+                .push(function.sig.ident.to_string());
+        }
+    }
+
+    /// The functions the file's entries run, held as its tests are.
+    fn entries_held(&mut self) {
+        for function in std::mem::take(&mut self.unmarked) {
+            if self.bodies.contains(&function.sig.ident.to_string()) {
+                self.hold(function);
+            }
+        }
+    }
+}
+
+impl<'ast> Visit<'ast> for Holders<'_, 'ast> {
+    fn visit_expr_struct(&mut self, entry: &'ast syn::ExprStruct) {
+        let is_entry = entry
+            .path
+            .segments
+            .last()
+            .is_some_and(|segment| segment.ident == "Test");
+        if is_entry {
+            for field in &entry.fields {
+                let is_body =
+                    matches!(&field.member, syn::Member::Named(member) if member == "body");
+                if is_body
+                    && let syn::Expr::Path(body) = &field.expr
+                    && let Some(segment) = body.path.segments.last()
+                {
+                    self.bodies.insert(segment.ident.to_string());
+                }
+            }
+        }
+        syn::visit::visit_expr_struct(self, entry);
+    }
+
     fn visit_item_fn(&mut self, function: &'ast syn::ItemFn) {
         let is_test = function.attrs.iter().any(|attribute| {
             attribute
@@ -189,27 +257,9 @@ impl<'ast> Visit<'ast> for Holders<'_> {
             .iter()
             .any(|attribute| attribute.path().is_ident("ignore"));
         if is_test && !ignored {
-            let (said, joined) = holds(&function.attrs);
-            for attribute in joined {
-                let (line, column) = place(attribute.pound_token.span);
-                self.found.push(finding(
-                    self.path,
-                    line,
-                    column,
-                    format!(
-                        "the Verifies: line of {} goes on the paragraph before it, which \
-                         rustdoc reads it into: write a blank `///` line before it, so that \
-                         the trace line is a paragraph of its own (decision 0259, in flight)",
-                        function.sig.ident
-                    ),
-                ));
-            }
-            for said in said {
-                self.held
-                    .entry(said)
-                    .or_default()
-                    .push(function.sig.ident.to_string());
-            }
+            self.hold(function);
+        } else if !is_test {
+            self.unmarked.push(function);
         }
         syn::visit::visit_item_fn(self, function);
     }
@@ -349,8 +399,11 @@ fn tests<'a>(tree: &'a Tree, crates: &mut BTreeMap<&str, Crate<'a>>, found: &mut
             path,
             held: BTreeMap::new(),
             found: Vec::new(),
+            bodies: BTreeSet::new(),
+            unmarked: Vec::new(),
         };
         holders.visit_file(&file);
+        holders.entries_held();
         found.append(&mut holders.found);
         for (said, tests) in holders.held {
             read.holders
@@ -613,6 +666,23 @@ pub(crate) const RULE: Rule = Rule {
             links: &[],
         },
         Case {
+            name: "a precondition only a function no entry of a harness runs holds",
+            files: &[
+                (
+                    "crates/atomos-a/src/raw.rs",
+                    "//! - **AB-1** A string is a CStr.\n",
+                ),
+                (
+                    "crates/atomos-a/tests/own/main.rs",
+                    "const TESTS: &[Test] = &[\n    Test { name: \"other\", body: other },\n    \
+                     Test { name: \"closure\", body: || Ok(()) },\n];\n\
+                     const PARTS: &[Part] = &[Part { name: \"a\", body: a_string_ends }];\n\
+                     /// Verifies: AB-1\nfn a_string_ends() {}\nfn other() {}\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
             name: "a precondition only an ignored test holds",
             files: &[
                 (
@@ -711,6 +781,21 @@ pub(crate) const RULE: Rule = Rule {
                 (
                     UNPINNED,
                     "# The unpinned.\n\natomos-a\tAB-1\tdecision 0286\tuntil: 2027-03-01\trow: M0.180\ta device no machine has\n",
+                ),
+            ],
+            links: &[],
+        },
+        Case {
+            name: "a precondition a harness = false target's entry runs a test of",
+            files: &[
+                (
+                    "crates/atomos-a/src/raw.rs",
+                    "//! - **AB-1** A string is a CStr.\n",
+                ),
+                (
+                    "crates/atomos-a/tests/own/io.rs",
+                    "pub(crate) const TESTS: &[Test] = &[\n    Test { name: \"a\", body: a_string_ends },\n\
+                     ];\n/// A string ends.\n///\n/// Verifies: AB-1\nfn a_string_ends() -> Result<(), Failed> {\n    Ok(())\n}\n",
                 ),
             ],
             links: &[],
