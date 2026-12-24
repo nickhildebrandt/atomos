@@ -279,15 +279,6 @@ msgstr "Corispondence dome di _peraulis interiis"
 msgid "Clear Entry"
 msgstr "_Nete vôs"
 
-msgid "Open a Document"
-msgstr "Vierç un document"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Cree un gnûf document (Ctrl+N) o vierç un esistent (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Gnûf file vueit"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Menù principâl"
 
 msgid "Document Properties"
 msgstr "Proprietâts dal document"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Vierç un document"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Cree un gnûf document (Ctrl+N) o vierç un esistent (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Gnûf file vueit"
 
 msgid "_New Window"
 msgstr "_Gnûf Barcon"

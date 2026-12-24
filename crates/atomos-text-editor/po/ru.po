@@ -279,15 +279,6 @@ msgstr "Искать только слово _целиком"
 msgid "Clear Entry"
 msgstr "Очистить запись"
 
-msgid "Open a Document"
-msgstr "Открыть документ"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Создайте новый документ (Ctrl+N) или откройте существующий (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Создать пустой файл"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Главное меню"
 
 msgid "Document Properties"
 msgstr "Свойства документа"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Открыть документ"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Создайте новый документ (Ctrl+N) или откройте существующий (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Создать пустой файл"
 
 msgid "_New Window"
 msgstr "_Создать окно"

@@ -8,7 +8,7 @@ use adw::prelude::*;
 use adw::subclass::prelude::*;
 
 use super::Window;
-use crate::settings::View;
+use crate::settings::{View, keys};
 
 /// What one of the window's actions does.
 type Command = fn(&Window);
@@ -68,24 +68,16 @@ pub(super) fn add(window: &Window) {
         .build();
         window.add_action(&action);
     }
-    let split_view = &window.imp().split_view;
-    let action = gio::SimpleAction::new_stateful("show-history", None, &true.to_variant());
-    action.connect_change_state(glib::clone!(
+    // The pane's own action, its state whether the pane is shown, enabled
+    // where the view has a pane; the settings keep the person's choice
+    // beside the tabs, read as the window opens and written whenever the
+    // person shows or hides the pane there (`Window::keep_history_choice`).
+    let pane = &window.imp().history_pane;
+    pane.set_open_beside(window.settings().boolean(keys::SHOW_HISTORY));
+    pane.connect_open_beside_notify(glib::clone!(
         #[weak]
         window,
-        move |_, state| {
-            window.show_history(state.and_then(glib::Variant::get).unwrap_or_default());
-        }
+        move |pane| window.keep_history_choice(pane.open_beside())
     ));
-    split_view
-        .bind_property("show-sidebar", &action, "state")
-        .transform_to(|_, shown: bool| Some(shown.to_variant()))
-        .sync_create()
-        .build();
-    window
-        .bind_property("view", &action, "enabled")
-        .transform_to(|_, view: View| Some(view != View::Conversion))
-        .sync_create()
-        .build();
-    window.add_action(&action);
+    window.add_action(&pane.action("show-history"));
 }
