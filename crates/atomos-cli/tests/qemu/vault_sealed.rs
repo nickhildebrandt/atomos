@@ -17,8 +17,8 @@ use atomos_testkit::timeout::Timeout;
 
 use crate::acceptance::booted::{reported_at, tail};
 use crate::acceptance::slots::{
-    Sealed, Started, after_the_last, held_with_the_updater, sealed_by_its_tpm, starting,
-    the_firmware, until_said, writes_said,
+    Sealed, Started, after_the_last, held_with_the_updater, said_whole, sealed_by_its_tpm,
+    starting, the_firmware, writes_said,
 };
 
 /// What `atomos-init` says of a full seal it hands on.
@@ -63,7 +63,7 @@ fn a_vault_its_tpm_opens_is_sealed_at_the_first_start_and_opens_each_version_aft
     // before sysinit.target, nothing asked and no credential the keyring
     // opens it by, sealed again in full -- into the directory Setup made,
     // which the unit that makes one leaves -- and the TPM's mark left.
-    until_said(&machine, STAGED_BY_THE_STAND_IN, Timeout::Boot.duration());
+    said_whole(&machine, STAGED_BY_THE_STAND_IN, Timeout::Boot.duration());
     // Staged, and started again: the start after is its daemon's first, by
     // index -- the stand-in runs before `sysinit.target` and its success
     // starts the reboot, which ends every start queued behind it, the

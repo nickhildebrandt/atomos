@@ -90,9 +90,9 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
             );
         }
         every_claim_it_makes_about_itself(&answered, &[], 20);
-        let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+        let keys = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
         // And no key of another kind: the machine has the one.
-        let others = host_keys_at(port, "rsa,ecdsa", Timeout::Boot.duration());
+        let others = host_keys_at(&machine, port, "rsa,ecdsa", Timeout::Boot.duration());
         machine
             .power_off(Timeout::Boot.duration())
             .unwrap_or_else(|why| panic!("{why}"));
@@ -149,7 +149,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
     let at = workspace();
     let (mut machine, port, _) = a_machine_to_log_in_to(&at);
     let root = at.join("keys/ssh-root");
-    let key = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    let key = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
     assert_eq!(key.len(), 1, "one Ed25519 host key: {key:?}");
     for act in [
         "systemctl kill --signal=SIGKILL atomos-ssh-host-key-agent.service",
@@ -157,7 +157,7 @@ fn the_host_key_agent_restarted_or_ended_takes_sshd_with_it_and_signs_again() {
     ] {
         let after = agent_and_sshd_after(port, &root, act);
         assert_eq!(after, "agent anew ssh anew active", "{act}");
-        let signed = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+        let signed = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
         assert_eq!(signed, key, "not signed with the same key after: {act}");
     }
     let again = plain(&machine.ask_again(Timeout::Scenario.duration()));

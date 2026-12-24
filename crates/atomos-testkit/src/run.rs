@@ -1300,18 +1300,36 @@ mod tests {
         // before its `Drop` does: the kernel kills the program. It ends
         // once setpriv has become the program, and so has asked for the
         // signal: a thread gone before that is the window M0.116 closes.
+        // That it has is the program's own word, a line on its standard
+        // output, which only the program setpriv became can say.
         let child = std::thread::spawn(|| {
-            let child = orphanless("/usr/bin/sleep")
-                .arg("600")
+            let mut child = orphanless("/bin/sh")
+                .args(["-c", "echo running; exec sleep 600"])
+                .stdout(std::process::Stdio::piped())
                 .spawn()
                 .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-            let named = Path::new("/proc").join(child.id().to_string()).join("comm");
+            let said = child.stdout.take().expect("its standard output");
             let deadline = Instant::now() + Timeout::Answer.duration();
-            while std::fs::read_to_string(&named).ok().as_deref() != Some("sleep\n") {
-                assert!(Instant::now() < deadline, "setpriv never became sleep");
-                #[expect(clippy::disallowed_methods, reason = "debt (ci/pauses.tsv): a poll of the child's name until setpriv has executed sleep; the event is the program's own word on a pipe once it runs")]
-                std::thread::sleep(Duration::from_millis(1));
-            }
+            let readable = crate::polled::within(deadline, |left| {
+                atomos_syscall::event::poll(
+                    &mut [atomos_syscall::event::PollFd::new(
+                        &said,
+                        atomos_syscall::event::PollFlags::IN,
+                    )],
+                    Some(left),
+                )
+            })
+            .expect("its word waited for");
+            assert_eq!(
+                readable,
+                1,
+                "the program said nothing within {:?}",
+                Timeout::Answer
+            );
+            let mut word = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(said), &mut word)
+                .expect("its word");
+            assert_eq!(word, "running\n", "setpriv became the program");
             child
         })
         .join()

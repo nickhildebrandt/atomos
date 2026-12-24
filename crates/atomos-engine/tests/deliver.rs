@@ -2399,29 +2399,34 @@ impl SoftwareTpm {
         tpm
     }
 
+    /// Its command and control sockets are bound and listening before it
+    /// starts -- the test's own, handed to it as its standard input and
+    /// output (`--server` and `--ctrl` with `fd=`, swtpm(8)) -- so that a
+    /// client's connection waits in their queues until swtpm takes it, and
+    /// nothing waits for swtpm to listen. Its path is the TCTI's: the
+    /// command socket's, and the control socket's beside it with `.ctrl`.
     fn started(directory: &std::path::Path) -> Self {
         let state = directory.join("state");
         std::fs::create_dir_all(&state).expect("a directory");
         let socket = directory.join("tpm");
+        // Each socket's mode set, not left to the umask: its owner's alone,
+        // as the clients are this test's.
+        let listening = |path: &std::path::Path| {
+            use std::os::unix::fs::PermissionsExt as _;
+            let socket =
+                std::os::unix::net::UnixListener::bind(path).expect("a socket of the test's own");
+            std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600))
+                .expect("its mode set");
+            std::process::Stdio::from(std::os::fd::OwnedFd::from(socket))
+        };
         let emulator = atomos_testkit::run::orphanless("/usr/bin/swtpm")
             .args(["socket", "--tpm2", "--flags", "not-need-init,startup-clear"])
             .arg(format!("--tpmstate=dir={}", state.display()))
-            .arg(format!("--server=type=unixio,path={}", socket.display()))
-            .arg(format!("--ctrl=type=unixio,path={}.ctrl", socket.display()))
+            .args(["--server=type=unixio,fd=0", "--ctrl=type=unixio,fd=1"])
+            .stdin(listening(&socket))
+            .stdout(listening(&socket.with_extension("ctrl")))
             .spawn()
             .expect("swtpm starts");
-        let until = std::time::Instant::now() + atomos_testkit::timeout::Timeout::Start.duration();
-        while !atomos_testkit::accepting::accepts(&socket) {
-            assert!(std::time::Instant::now() < until, "swtpm did not listen");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): swtpm's command and control sockets, asked of \
-                          the kernel every 20 ms until they accept; the event it should wait on \
-                          instead: sockets the test binds and listens on itself and hands swtpm by \
-                          descriptor (`--server` and `--ctrl` with `fd=`), which then need no wait"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(20));
-        }
         Self {
             emulator,
             device: format!("swtpm:path={}", socket.display()),

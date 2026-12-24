@@ -59,21 +59,29 @@ const IDENTIFIER: &str = "SYSLOG_IDENTIFIER";
 /// The program the shipper says its own lines as.
 const SHIPPER: &str = "atomos-node";
 
-/// When, after the receiver went away, the machine's cable is pulled for
-/// [`PULLED`]: a line NetworkManager writes while the receiver is away.
-const PULLED_AFTER: Duration = Duration::from_secs(10);
-
-/// How long the cable stays pulled.
-const PULLED: Duration = Duration::from_secs(3);
-
-/// How long the receiver stays away after the cable is plugged in again:
-/// forty seconds away in all, for the shipper to ask it several times, its
-/// backoff doubling from a second.
-const AWAY_AFTER: Duration = Duration::from_secs(27);
-
 /// What tells the guest's clock from the host's at either end of the
 /// outage: the guest's is its hypervisor's.
 const MARGIN: Duration = Duration::from_secs(5);
+
+/// When, after the receiver went away, the machine's cable is pulled: twice
+/// [`MARGIN`], so that what NetworkManager writes of it is told written
+/// while the receiver was away -- past the margin after it went -- however
+/// the guest's clock is off the host's within the margin.
+const PULLED_AFTER: Duration = Duration::from_secs(2 * MARGIN.as_secs());
+
+/// How long the receiver stays away in all: forty seconds, for the shipper
+/// to ask it several times, its backoff doubling from a second.
+const AWAY: Duration = Duration::from_secs(40);
+
+/// How long the cable stays pulled: a while for the guest to see its card's
+/// carrier go, of which it says nothing the journal carries to the console
+/// -- NetworkManager says it at its debug level alone, `carrier: link
+/// disconnected (deferring action for ...)`.
+const PULLED: Duration = Duration::from_secs(3);
+
+/// What NetworkManager says, at its info level, which the journal carries
+/// to the console, as a card's carrier comes back: once it had seen it go.
+const CARRIER_BACK: &str = "carrier: link connected";
 
 /// The shipping machine's one card, in the slot its file names: on QEMU's
 /// user network `network`, where the host is the receiver -- and a port of
@@ -215,23 +223,33 @@ fn built_shipping(at: &Path, port: u16, security: Option<u16>) -> Built {
     }
 }
 
-/// Every request `received` answered with 200, read as the shipper wrote
-/// it, in the order it took them.
-fn requests(received: &Received) -> Vec<Request> {
-    received
-        .bodies()
+/// Every request of `bodies` -- as a receiver kept them, with the status
+/// each was answered -- answered with 200, read as the shipper wrote it, in
+/// the order they were taken.
+fn requests_in(bodies: &[(u16, Vec<u8>)]) -> Vec<Request> {
+    bodies
         .iter()
         .filter(|(status, _)| *status == 200)
         .map(|(_, body)| otlp::request::read(body).expect("a request the shipper wrote"))
         .collect()
 }
 
-/// Every record `received` took, in order.
-fn records(received: &Received) -> Vec<Record> {
-    requests(received)
+/// Every request `received` answered with 200 ([`requests_in`]).
+fn requests(received: &Received) -> Vec<Request> {
+    requests_in(&received.bodies())
+}
+
+/// Every record of the requests of `bodies` ([`requests_in`]), in order.
+fn records_in(bodies: &[(u16, Vec<u8>)]) -> Vec<Record> {
+    requests_in(bodies)
         .into_iter()
         .flat_map(|request| request.records)
         .collect()
+}
+
+/// Every record `received` took, in order.
+fn records(received: &Received) -> Vec<Record> {
+    records_in(&received.bodies())
 }
 
 /// The text of `record`'s attribute `key`, where it has one.
@@ -339,9 +357,10 @@ pub(crate) fn every_request_names_the_machine(received: &Received) {
     }
 }
 
-/// Waits until `enough` holds of what `received` took, or `patience` is
-/// over, and fails with what `machine` said then: what it took, and how
-/// long the wait was.
+/// Waits until `enough` holds of what `received` took -- looked at again
+/// each time it takes another request ([`Received::taken_within`]) -- or
+/// `patience` is over, and fails with what `machine` said then: what it
+/// took, and how long the wait was.
 pub(crate) fn taken_until(
     received: &Received,
     machine: &Machine,
@@ -350,22 +369,19 @@ pub(crate) fn taken_until(
 ) -> (Vec<Record>, Duration) {
     let started = Instant::now();
     loop {
-        let records = records(received);
+        let bodies = received.bodies();
+        let records = records_in(&bodies);
         if enough(&records) {
             return (records, started.elapsed());
         }
+        let left = patience.saturating_sub(started.elapsed());
         assert!(
-            started.elapsed() < patience,
+            received.taken_within(bodies.len() + 1, left) > bodies.len(),
             "{what} within {patience:?}: {} records taken, {} connections refused\n{}",
             records.len(),
             received.refused(),
             tail(&plain(&machine.said()))
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): what the receiver took, until it is enough, read again every half second; the event it should wait on instead: the receiver's own word of each request it takes, a condition variable atomos_testkit::received signals as it records one"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
     }
 }
 
@@ -387,6 +403,17 @@ pub(crate) fn refused_within(
     started.elapsed()
 }
 
+/// Waits until a whole line `machine` said after the first `from` bytes
+/// holds `text` -- looked at as QEMU writes its serial line -- within
+/// `patience`, and fails saying `what` was waited for, and what it said
+/// since.
+fn awaited_after(machine: &Machine, from: usize, (what, text): (&str, &str), patience: Timeout) {
+    let _ = machine.waiting_for(what, patience.duration(), |said| {
+        said.get(said.floor_char_boundary(from)..)
+            .is_some_and(|since| plain(since).contains(text))
+    });
+}
+
 /// The receiver `received` away, `machine` writing on
 /// meanwhile -- its cable pulled and plugged in again, which
 /// NetworkManager says, and the shipper's own warning -- and back on its
@@ -399,25 +426,43 @@ pub(crate) fn away_and_back(
     machine: &Machine,
     taken: usize,
 ) -> (Duration, Duration) {
+    let from = machine.said().len();
     let away_at = SystemTime::now();
     received.away();
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): ten seconds with the receiver away before the cable is pulled, for the shipper to be refused and warn while it is away; the event it should wait on instead: the receiver's refusal of the shipper's connection and the shipper's warning after it -- a condition variable atomos_testkit::received signals as it records a refusal, and the serial log's IN_MODIFY"
+        reason = "the subject is the time: the clocks' margin -- a line the machine writes is told written while the receiver was away only past MARGIN after it went by the guest's clock, which is off the host's within MARGIN -- so the cable is pulled twice that after"
     )]
     std::thread::sleep(PULLED_AFTER);
     machine.cable(0, false).expect("the cable pulled");
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): three seconds with the cable out, for NetworkManager to say the carrier is lost; the event it should wait on instead: NetworkManager's carrier-lost line on the serial console, the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
+        reason = "the subject is the time: the cable stays pulled PULLED, long enough for the guest to see its card's carrier go -- which NetworkManager says at its debug level alone, neither kept by the journal nor carried to the console; its coming back is waited for below"
     )]
     std::thread::sleep(PULLED);
+    let plugged = machine.said().len();
     machine.cable(0, true).expect("the cable plugged in again");
+    awaited_after(
+        machine,
+        plugged,
+        ("NetworkManager's word of the carrier back", CARRIER_BACK),
+        Timeout::Start,
+    );
+    // The shipper, given what NetworkManager wrote to send, refused by the
+    // port nobody listens on, and warning of it: once, as the receiver
+    // stops taking the journal -- whether it asked before the cable was
+    // pulled or after it was back.
+    awaited_after(
+        machine,
+        from,
+        ("the shipper's warning", WAITED),
+        Timeout::Boot,
+    );
     #[expect(
         clippy::disallowed_methods,
-        reason = "debt (ci/pauses.tsv): twenty-seven seconds more with the receiver away, for the shipper to ask it several times, its backoff doubling from a second; the event it should wait on instead: the receiver's count of refused connections reaching those asks, a condition variable atomos_testkit::received signals as it records each"
+        reason = "a product's pacing: the receiver away forty seconds in all, the time the shipper's backoff, doubling from a second, takes to ask it again some five times; the shipper says its warning once, not each ask (atomos-node's program.rs), and nothing listens on the port to count one -- a receiver away is one the kernel refuses connections to"
     )]
-    std::thread::sleep(AWAY_AFTER);
+    std::thread::sleep(AWAY.saturating_sub(away_at.elapsed().unwrap_or_default()));
     let back_at = SystemTime::now();
     received.back();
     let (after, caught_up) = taken_until(
@@ -554,19 +599,16 @@ pub(crate) fn as_the_journal_holds(
     port: u16,
     key: &Path,
 ) -> (usize, usize) {
-    let until = Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("root", port, key, "true").0 {
-        assert!(
-            Instant::now() < until,
-            "root could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): root's login over ssh, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    // sshd ready as the machine says it -- its unit's READY=1 -- and then
+    // root's login asked once.
+    awaited_after(
+        machine,
+        0,
+        ("sshd's start", "Started ssh.service"),
+        Timeout::Start,
+    );
+    let (logged_in, why) = logged_in_as("root", port, key, "true");
+    assert!(logged_in, "root could not log in once sshd started: {why}");
     let records = records(received);
     let mut taken: BTreeMap<String, usize> = BTreeMap::new();
     let mut highest: BTreeMap<String, u64> = BTreeMap::new();

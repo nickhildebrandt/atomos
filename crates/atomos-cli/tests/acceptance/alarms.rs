@@ -26,12 +26,13 @@ use std::time::Duration;
 
 use atomos_config::schema::desktop::{ALARMS_BUS_NAME, ALARMS_UNIT};
 use atomos_qemu::machine;
+use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{Machine, asked, booted_from, plain};
 use atomos_testkit::timeout::Timeout;
 
 use super::booted::{every_claim_it_makes_about_itself, it_handed_over, reported_at, tail};
 use super::building::{built_with_its_desktop, enrolled_firmware, started_from};
-use super::desktop::its_hardware;
+use super::desktop::{after, asked_as_said, its_hardware, line_said_after, logins_open};
 use super::kept::with_ssh_forwarded;
 use super::login::{BOUNDED_CONFIGURATION, EXAMPLE_KEY, logged_in_as, ssh_as, written_as};
 use super::vm::{changed_in_its_project, looked_up_by_nobody};
@@ -70,42 +71,42 @@ impl Drop for Desktop {
 impl Desktop {
     /// What `script` says, run by `user`; the test fails where it fails.
     fn run(&self, user: &str, script: &str) -> String {
-        let key = if user == "root" {
-            &self.root
-        } else {
-            &self.key
-        };
-        let (ran, said) = logged_in_as(user, self.port, key, script);
+        let (ran, said) = logged_in_as(user, self.port, self.key_of(user), script);
         assert!(ran, "{user}: {script}:\n{said}");
         said
     }
 
-    /// Waits until `ada` logs in again, within `patience`: after a resume.
-    pub(crate) fn reachable(&self, patience: Duration) {
-        let until = std::time::Instant::now() + patience;
-        while !logged_in_as("ada", self.port, &self.key, "true").0 {
-            assert!(
-                std::time::Instant::now() < until,
-                "nobody logs in:\n{}",
-                tail(&plain(&self.machine.said()))
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): ada's login over ssh after a resume, asked again every second; the event it should wait on instead: the guest's word that it is back, the kernel's `PM: suspend exit` on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        }
+    /// Waits until the machine is back from its sleep, as its kernel says
+    /// on the console after its first `since` bytes ([`RESUMED`]), within
+    /// `patience`; then `ada` logs in once.
+    pub(crate) fn reachable(&self, since: usize, patience: Duration) {
+        let _ = self
+            .machine
+            .waiting_for("that it is back from its sleep", patience, |said| {
+                after(said, since).contains(RESUMED)
+            });
+        let (ran, said) = logged_in_as("ada", self.port, &self.key, "true");
+        assert!(
+            ran,
+            "nobody logs in after the resume: {said}\n{}",
+            tail(&plain(&self.machine.said()))
+        );
     }
 
-    /// `ssh` to `user`, `ada` or root, with `script` to run: its bytes in
-    /// and out are the caller's, unread as text.
+    /// `ssh` to `user` -- root by root's key, anyone else by `ada`'s --
+    /// with `script` to run: its bytes in and out are the caller's, unread
+    /// as text.
     fn ssh_as(&self, user: &str, script: &str) -> Command {
-        let key = if user == "root" {
+        ssh_as(user, self.port, self.key_of(user), script)
+    }
+
+    /// The key `user` logs in by: root by root's, anyone else by `ada`'s.
+    fn key_of(&self, user: &str) -> &Path {
+        if user == "root" {
             &self.root
         } else {
             &self.key
-        };
-        ssh_as(user, self.port, key, script)
+        }
     }
 
     /// `script` started by `user` over a login of its own, its standard
@@ -159,30 +160,35 @@ impl Desktop {
         ))
     }
 
+    /// The boot's journal lines `selected` selects, as [`Self::journal`]
+    /// says them, from the boot's first on and then as journald writes
+    /// them, for `within`: one `journalctl --follow` of root's, over one
+    /// SSH session, which the guest ends itself once `within` passed --
+    /// killing SSH here would leave it following there.
+    pub(crate) fn followed(&self, selected: &str, within: Duration) -> Followed {
+        Followed::started(
+            &format!("the journal of {selected}"),
+            self.ssh_as(
+                "root",
+                &format!(
+                    "exec timeout {} journalctl -b -q --no-pager -o short-unix --follow \
+                     --lines=all {selected}",
+                    within.as_secs().saturating_add(1)
+                ),
+            ),
+        )
+    }
+
     /// The first journal line of `selected` that `matches`, waited for
-    /// within `patience`.
+    /// within `patience` as journald writes it ([`Self::followed`]).
     pub(crate) fn line_of(
         &self,
         selected: &str,
         matches: impl Fn(&str) -> bool,
         patience: Duration,
     ) -> String {
-        let until = std::time::Instant::now() + patience;
-        loop {
-            let said = self.journal(selected);
-            if let Some(line) = said.lines().find(|line| matches(line)) {
-                return line.to_owned();
-            }
-            assert!(
-                std::time::Instant::now() < until,
-                "no such line of {selected}:\n{said}"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a journal line of the selection, the journal read again over ssh every second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
-            )]
-            std::thread::sleep(Duration::from_secs(1));
-        }
+        self.followed(selected, patience)
+            .line(&format!("a line of {selected}"), patience, matches)
     }
 
     /// The guest's wall clock and boot clock, read at one moment, in
@@ -256,19 +262,13 @@ pub(crate) fn a_desktop_with(
     let answered = reported_at(&machine, 0, Timeout::Boot.duration());
     it_handed_over(&plain(&machine.said()));
     every_claim_it_makes_about_itself(&answered, &[], 20);
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in_as("ada", port, &key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "nobody could log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    logins_open(&machine);
+    let (ran, said) = logged_in_as("ada", port, &key, "true");
+    assert!(
+        ran,
+        "nobody could log in, logins open: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
     let session = atomos_testkit::run::command("ssh")
         .args(["-q", "-n", "-i"])
         .arg(&key)
@@ -296,25 +296,25 @@ pub(crate) fn a_desktop_with(
         session,
     };
     // Her session there: logind says she is logged in, which is what the
-    // broker asks of it.
-    let until = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        let state = desktop.as_root("loginctl show-user ada -p State --value || true");
-        if matches!(state.trim(), "online" | "active") {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < until,
-            "ada's session is {state}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): logind's state of ada's user, online or active, asked again over ssh every second; the event it should wait on instead: logind's UserNew signal for her, or her user's PropertiesChanged, on the system bus, watched by one `busctl monitor` over a single ssh session"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    // broker asks of it -- asked again as logind says it made a session of
+    // hers.
+    let mut state = String::new();
+    let logged_in = asked_as_said(
+        &desktop.machine,
+        std::time::Instant::now() + Timeout::Answer.duration(),
+        || {
+            state = desktop.as_root("loginctl show-user ada -p State --value || true");
+            matches!(state.trim(), "online" | "active").then_some(())
+        },
+        |line| line.contains("]: New session ") && line.contains(" of user ada"),
+    );
+    assert!(logged_in.is_some(), "ada's session is {state}");
     desktop
 }
+
+/// What the kernel says once it is back from a sleep (`kernel/power/suspend.c`,
+/// `pm_suspend`, at the info level the console carries).
+const RESUMED: &str = "PM: suspend exit";
 
 /// QMP's timestamp of an event's line, in seconds of the host's wall
 /// clock: `{"timestamp": {"seconds": 1, "microseconds": 2}, ...}`.
@@ -376,8 +376,13 @@ fn clocks_state(desktop: &Desktop) -> String {
 /// of the session's follows -- and the person's bus watched for the
 /// notification a timer rings with: the alarm service stopped first, so
 /// that the name it takes when the timer starts it is in the capture, and
-/// the watch known to see the bus before anything is asked.
+/// the watch known to see the bus before anything is asked. The bus says
+/// on the console that the watch's connection became a monitor
+/// (`BecomeMonitor`, the D-Bus specification; dbus-daemon's own line), and
+/// the watch says each message it sees in its journal, which the console
+/// carries: a `GetId` asked once it watches is seen.
 fn clocks_closed_and_bus_watched(desktop: &Desktop) {
+    let from = desktop.machine.said().len();
     desktop.as_ada(&format!(
         "systemctl --user stop '{}' {ALARMS_UNIT} && systemd-run --user -q --unit={WATCHED} \
          busctl --user monitor --json=short",
@@ -388,24 +393,18 @@ fn clocks_closed_and_bus_watched(desktop: &Desktop) {
         "inactive",
         "the Clocks are not closed"
     );
-    let until = std::time::Instant::now() + Timeout::Answer.duration();
-    loop {
-        desktop.as_ada("busctl --user call org.freedesktop.DBus / org.freedesktop.DBus GetId");
-        let watched = desktop.journal(&format!("_SYSTEMD_USER_UNIT={WATCHED}.service"));
-        if watched.contains("\"member\":\"GetId\"") {
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < until,
-            "the bus is not watched:\n{}",
-            tail(&watched)
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the bus monitor attached, proven by a GetId it saw in its journal, the call made and the journal read again every second; the event it should wait on instead: the bus's NameOwnerChanged that releases the monitor's unique name as BecomeMonitor takes its connection (the D-Bus specification), watched over one ssh session, after which GetId is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
-    }
+    let said = |what: &str, holds: &dyn Fn(&str) -> bool| {
+        line_said_after(&desktop.machine, from, Timeout::Answer.duration(), holds)
+            .unwrap_or_else(|said| panic!("{what}: the bus is not watched:\n{}", tail(&said)))
+    };
+    let monitor = said("the bus said no monitor", &|line| {
+        line.contains("busctl --user monitor") && line.contains("became a monitor")
+    });
+    println!("{monitor}");
+    desktop.as_ada("busctl --user call org.freedesktop.DBus / org.freedesktop.DBus GetId");
+    said("the watch saw no GetId", &|line| {
+        line.contains(" busctl[") && line.contains("\"member\":\"GetId\"")
+    });
 }
 
 /// The unique name that took `name` on the bus last, as busctl's JSON
@@ -540,6 +539,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     // Suspended to memory, with QMP listening first: an event nobody
     // listened for is gone.
     let mut qmp = desktop.machine.monitor().expect("QMP");
+    let before_the_sleep = desktop.machine.said().len();
     desktop.as_root("systemd-run -q --no-block --on-active=2 systemctl suspend");
     let suspended = qmp
         .awaited("SUSPEND", Timeout::Answer.duration())
@@ -567,7 +567,7 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
 
     // Back, and the timer ends: the broker's wake spent, the guest's word
     // that it returned, and the timer stopped once its 90 seconds are over.
-    desktop.reachable(Timeout::Boot.duration());
+    desktop.reachable(before_the_sleep, Timeout::Boot.duration());
     let returned = desktop.line_of(
         "-t systemd-sleep",
         |line| line.contains("returned from sleep"),
@@ -590,23 +590,20 @@ pub(crate) fn a_timer_wakes_the_machine(desktop: &Desktop) {
     {
         println!("{MEASURED} kernel {line}");
     }
-    let until = std::time::Instant::now() + Timeout::Scenario.duration();
-    loop {
-        let timers = desktop.as_ada(&format!("{CALL} Get"));
-        if !timers.contains("\"running\"") {
-            println!("{MEASURED} ended {timers:?}");
-            break;
-        }
-        assert!(
-            std::time::Instant::now() < until,
-            "the timer never ended: {timers}"
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the timer's end, the alarm service's Get asked again every half second; the event it should wait on instead: the service's Changed signal on ada's session bus with the timer no longer running, which the test's bus monitor already records, its journal followed over one ssh session"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    }
+    // Asked again as the alarm service says a change: its `Changed` signal,
+    // which the bus's watch says in its journal, on the console.
+    let mut timers = String::new();
+    let ended = asked_as_said(
+        &desktop.machine,
+        std::time::Instant::now() + Timeout::Scenario.duration(),
+        || {
+            timers = desktop.as_ada(&format!("{CALL} Get"));
+            (!timers.contains("\"running\"")).then_some(())
+        },
+        |line| line.contains("\"member\":\"Changed\""),
+    );
+    assert!(ended.is_some(), "the timer never ended: {timers}");
+    println!("{MEASURED} ended {timers:?}");
     let ended = desktop.clocks();
     println!("{MEASURED} ended wall={:.6} boot={:.6}", ended.0, ended.1);
     rung_with_the_clocks_closed(desktop);
@@ -648,18 +645,19 @@ pub(crate) fn only_the_service_asks(desktop: &Desktop) {
             .filter(|line| line.contains("asks to wake the machine at "))
             .count()
     };
+    // The broker's second wake held, as journald writes it.
+    let mut broker = desktop.followed("-u atomos-wake", Timeout::Answer.duration());
     let until = std::time::Instant::now() + Timeout::Answer.duration();
-    while held() < 2 {
+    for nth in ["first", "second"] {
+        let asked = broker.until(until, |line| line.contains("asks to wake the machine at "));
         assert!(
-            std::time::Instant::now() < until,
-            "the second wake was not held"
+            asked.is_some(),
+            "the {nth} wake was not held: {:?}\n{}",
+            broker.heard(),
+            broker.errors()
         );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the wake broker's second `asks to wake the machine at` line, its journal read again over ssh every second; the event it should wait on instead: the line as journald writes it, followed by one `journalctl --follow` over a single ssh session whose output is read until the line"
-        )]
-        std::thread::sleep(Duration::from_secs(1));
     }
+    drop(broker);
     // What the service itself was held, before it stops and the impostor
     // starts: nothing more is held after.
     let before = held();

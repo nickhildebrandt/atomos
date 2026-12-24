@@ -215,9 +215,7 @@ use acceptance::building::{
     flagship_staged, listed_on, on_its_floor, output, shipped, signed_as_built, signing_keys,
     started_from, wire,
 };
-use acceptance::kept::{
-    host_keys_at, kept_in_its_project, said_times, vault_secret, with_ssh_forwarded,
-};
+use acceptance::kept::{host_keys_at, kept_in_its_project, vault_secret, with_ssh_forwarded};
 use acceptance::kiosk::{
     ELSEWHERE, IN_ITS_LANGUAGE, ON_ITS_KEYBOARD, PAGE, REFUSED_A_DEVICE, SECURE, Secure,
     it_goes_only_where_it_may, kiosk_configuration, nothing_of_it_is_an_x_server, on_the_screen,
@@ -237,7 +235,7 @@ use acceptance::projects::{
 use acceptance::rights::{
     RETIRED_PRINCIPAL, admitted_to_diagnose, refused_by_key, refused_through_a_relay,
 };
-use acceptance::slots::{on_the_esp, until_said};
+use acceptance::slots::{on_the_esp, said_whole};
 use acceptance::threats::refused_and_let_through;
 use acceptance::variants::{VARIANTS_AT_ONCE, booted, to_boot};
 use acceptance::vaulted::{PASSPHRASE, RADIO_CONFIGURATION, admitted, atomos_typed};
@@ -424,7 +422,7 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
     // the daemon's among them (it starts after `multi-user.target`), so the
     // staged start's daemon never begins, and nothing it could have said is
     // read as the start after's.
-    until_said(
+    said_whole(
         &machine,
         atomos_engine::deliver::SETUP_STAGED,
         Timeout::Boot.duration(),

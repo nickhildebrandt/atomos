@@ -1428,22 +1428,26 @@ mod tests {
         // A shell that started a process of its own and waits for it: both
         // ended by the one stop, the shell's child as the kernel listed it.
         let mut shell = crate::run::command("sh")
-            .args(["-c", "sleep 60 & wait"])
+            .args(["-c", "sleep 60 & echo started; wait"])
+            .stdout(Stdio::piped())
             .spawn()
             .expect("sh runs");
-        let until = std::time::Instant::now() + Timeout::Answer.duration();
-        let started = loop {
-            let started = crate::processes::descendants(shell.id());
-            if !started.is_empty() {
-                break started;
-            }
-            assert!(std::time::Instant::now() < until, "sh started nothing");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of the shell's children until it has started one; the event is the child's own word, a line on a pipe it inherits"
-            )]
-            std::thread::sleep(Duration::from_millis(10));
-        };
+        // The shell's word once its child is forked, a line on the pipe:
+        // read on a thread of its own, so that the wait has its bound.
+        let said = shell.stdout.take().expect("its standard output");
+        let (heard, word) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut line = String::new();
+            let read = std::io::BufRead::read_line(&mut std::io::BufReader::new(said), &mut line);
+            let _ = heard.send(read.map(|_| line));
+        });
+        let line = word
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("sh's word within Timeout::Answer")
+            .expect("what sh said, read");
+        assert_eq!(line, "started\n", "sh started its child");
+        let started = crate::processes::descendants(shell.id());
+        assert!(!started.is_empty(), "sh started nothing");
         assert!(stop(shell.id()));
         let _ = shell.wait();
         for pid in started {

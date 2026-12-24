@@ -10,6 +10,8 @@
 //! usual harness.
 
 mod common;
+#[path = "sandbox/held.rs"]
+mod held;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
@@ -195,7 +197,7 @@ const TESTS: &[(&str, Test)] = &[
     (
         "a run during which the layer below the programs changed keeps nothing, naming the \
          change",
-        the_layer_below_changed,
+        held::the_layer_below_changed,
     ),
     (
         "the programs see their own processes and nothing of the machine's",
@@ -1205,7 +1207,7 @@ fn in_order(work: &Path) {
 /// since no command line carries them, a word the way in once could not --
 /// the marks the parts are told apart by -- is carried as any other.
 fn on_no_command_line(work: &Path) {
-    let seen = seen_while_held(work, &carried_in(work));
+    let seen = held::seen_while_held(work, &held::carried_in(work));
     assert!(
         seen.carrying.is_empty(),
         "a part of the sandbox carries a word of the command: {:?}",
@@ -1221,8 +1223,8 @@ fn on_no_command_line(work: &Path) {
 /// does carry the word -- in the path of its directory, which is on each
 /// one's command line -- each of the five is found carrying it.
 fn a_command_line_that_carries_is_found(work: &Path) {
-    let carried = carried_in(work);
-    let seen = seen_while_held(&work.join(&carried), &carried);
+    let carried = held::carried_in(work);
+    let seen = held::seen_while_held(&work.join(&carried), &carried);
     assert_eq!(seen.parts, 5, "{:?}", seen.carrying);
     assert_eq!(seen.carrying.len(), 5, "{:?}", seen.carrying);
 }
@@ -1302,193 +1304,6 @@ fn stopped_before_its_namespace(work: &Path) {
         if helper.ends_with("refusing") {
             assert!(refusal.contains("it said: no warden here"), "{refusal}");
         }
-    }
-}
-
-/// The word [`on_no_command_line`] looks for, before what makes it this
-/// run's.
-const CARRIED: &str = "a-word-no-command-line-of-the-sandbox-carries";
-
-/// The word a run in `work` carries: [`CARRIED`] and the name of the run's
-/// own directory, which no other run in the same temporary directory has
-/// while this one runs, and a run in another only by a chance of one in
-/// 62^6 -- a second guard, behind finding the program by descent, against
-/// taking a program another run holds for this one's. Each part's command
-/// line names the directory, never [`CARRIED`] before it: the word stays
-/// one no part carries but where its directory is made to.
-fn carried_in(work: &Path) -> String {
-    let name = work.file_name().expect("a directory of its own");
-    format!("{CARRIED}-{}", name.to_string_lossy())
-}
-
-/// The name, in the programs' tree, of the pipe the program is held at.
-const HELD: &str = "/held";
-
-/// What was seen of the sandbox's processes while its program was held.
-struct Seen {
-    /// The parts of the sandbox running then.
-    parts: usize,
-    /// The command line of each part that carried the word, then or before.
-    carrying: Vec<Vec<String>>,
-}
-
-/// Every process this test started read while a program carrying `carried`
-/// runs in a sandbox in `work`.
-///
-/// Held, not timed: the program makes a pipe in its tree and waits to read
-/// a line from it, and the line is written from out here only once every
-/// process has been read -- so each part of the sandbox, which starts before
-/// the program and ends after it, is running while it is read, however
-/// loaded the machine. It is found among the processes this test started
-/// ([`atomos_testkit::processes`]), never among the machine's, where
-/// another run of this test holds a program of its own: by the word it
-/// carries, and its pipe through its root in `/proc`, as any process of the
-/// person building's can be.
-fn seen_while_held(work: &Path, carried: &str) -> Seen {
-    let sandbox = sandbox_in(work);
-    let directory = work.display().to_string();
-    let running = std::sync::atomic::AtomicBool::new(true);
-    std::thread::scope(|scope| {
-        let watching = scope.spawn(|| hold(&directory, carried, &running, &|| {}));
-        let ran = sandbox.ran(
-            with_a_shell(),
-            &[vec![
-                "/usr/bin/busybox".to_owned(),
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("mkfifo {HELD} && read -r go < {HELD} && rm {HELD} && echo \"$1\" > /said"),
-                carried.to_owned(),
-                ";;".to_owned(),
-            ]],
-            &path_only(),
-        );
-        running.store(false, std::sync::atomic::Ordering::Release);
-        let watched = watching.join();
-        // How the run ended says most, then why the watcher failed, if it did.
-        let tree = ran.unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let seen = watched.unwrap_or_else(|failed| std::panic::resume_unwind(failed));
-        assert_eq!(
-            tree.read("/said"),
-            Some(b";;\n".as_slice()),
-            "the mark, carried as any other word"
-        );
-        seen
-    })
-}
-
-/// Read every process this test started until the program carrying
-/// `carried` is held at its pipe, then once more, do `while_held`, and let
-/// it go.
-///
-/// A program not yet there, or not yet at its pipe, is asked for again: the
-/// program cannot end before this lets it, so nothing here waits against a
-/// clock. A watcher that fails lets the program go too, as its end of the
-/// pipe closes. A run that ends without the program having been held is a
-/// failure, said by the run or by the missing pipe's having been read.
-fn hold(
-    directory: &str,
-    carried: &str,
-    running: &std::sync::atomic::AtomicBool,
-    while_held: &dyn Fn(),
-) -> Seen {
-    use std::io::Write as _;
-
-    let mut carrying = Vec::new();
-    let mut read = |processes: Vec<(u32, Vec<String>)>| {
-        let (mut parts, mut program) = (0, None);
-        for (process, words) in processes {
-            let ours = words.get(1).map(String::as_str) == Some(SENTINEL)
-                && words.get(2).is_some_and(|at| at.starts_with(directory));
-            if ours {
-                parts += 1;
-                if words.iter().any(|word| word.contains(carried)) && !carrying.contains(&words) {
-                    carrying.push(words);
-                }
-            } else if words.iter().any(|word| word == carried) {
-                program = Some(process);
-            }
-        }
-        (parts, program)
-    };
-    while running.load(std::sync::atomic::Ordering::Acquire) {
-        if let (_, Some(program)) = read(processes()) {
-            match atomos_syscall::fs::open(
-                format!("/proc/{program}/root{HELD}"),
-                atomos_syscall::fs::OFlags::WRONLY
-                    | atomos_syscall::fs::OFlags::NONBLOCK
-                    | atomos_syscall::fs::OFlags::CLOEXEC,
-                atomos_syscall::fs::Mode::empty(),
-            ) {
-                Ok(pipe) => {
-                    let (parts, still) = read(processes());
-                    assert_eq!(still, Some(program), "the program, held, is running");
-                    while_held();
-                    std::fs::File::from(pipe)
-                        .write_all(b"go\n")
-                        .expect("the program let go");
-                    return Seen { parts, carrying };
-                }
-                // Not made yet, or nobody reading it yet.
-                Err(atomos_syscall_process::Errno::NOENT | atomos_syscall_process::Errno::NXIO) => {
-                }
-                Err(error) => panic!("the program's pipe: {}", atomos_error::said(&error)),
-            }
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the sandboxed program's held pipe, opened, looked \
-                      for among the run's processes every 10 ms; the event it should wait on \
-                      instead: the program's word that it holds, carried out of the sandbox on a \
-                      pipe the test reads"
-        )]
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    panic!("the run ended without its program having been held");
-}
-
-/// A run during which the layer below the programs changed keeps nothing,
-/// and says the first name that changed (M15.6). What the
-/// programs did is trusted only where the layer they ran on stayed as it
-/// was. Technique: state transition -- a file laid in the tree on disk
-/// while the program is held mid-run. Oracle: the tree on disk before and
-/// after the run, which the test changed by one name.
-fn the_layer_below_changed(work: &Path) {
-    let sandbox = sandbox_in(work);
-    let own = directories(work);
-    assert_eq!(own.len(), 1, "a sandbox makes one directory");
-    let laid = own[0].join("root").join("base").join("laid-from-outside");
-    let carried = carried_in(work);
-    let directory = work.display().to_string();
-    let running = std::sync::atomic::AtomicBool::new(true);
-    let ran = std::thread::scope(|scope| {
-        let watching = scope.spawn(|| {
-            hold(&directory, &carried, &running, &|| {
-                std::fs::write(&laid, b"not the image's").expect("laid below the programs");
-            })
-        });
-        let ran = sandbox.ran(
-            with_a_shell(),
-            &[vec![
-                "/usr/bin/busybox".to_owned(),
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("mkfifo {HELD} && read -r go < {HELD} && touch /made"),
-                carried.clone(),
-            ]],
-            &path_only(),
-        );
-        running.store(false, std::sync::atomic::Ordering::Release);
-        watching
-            .join()
-            .unwrap_or_else(|failed| std::panic::resume_unwind(failed));
-        ran
-    });
-    match ran {
-        Err(sandbox::Error::LowerLayerChanged { difference }) => {
-            assert!(difference.contains("laid-from-outside"), "{difference}");
-        }
-        Err(other) => panic!("another failure: {}", atomos_error::said(&other)),
-        Ok(_) => panic!("a run whose layer below changed was kept"),
     }
 }
 

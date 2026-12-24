@@ -44,7 +44,9 @@ const ADMITTED_DISK: u64 = 24 << 30;
 /// reported before and after, and both disks released: installed onto
 /// `/dev/vdc` and `/dev/vdd`, the control that the command writes a disk it
 /// admits. The device links udev would make under `/dev/block` made by
-/// hand, as nothing else here would.
+/// hand, as nothing else here would. The disks and their partitions are
+/// there once `insmod` of their driver returns, as the guest of
+/// `tests/qemu.rs` says.
 fn admitted_guest() -> String {
     r#"#!/bin/busybox sh
 B=/bin/busybox
@@ -53,10 +55,6 @@ $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 for module in virtio_blk fat vfat nls_cp437 nls_ascii nls_utf8; do
     $B insmod /modules/$module.ko.xz
-done
-n=0
-while { [ ! -b /dev/vdb ] || [ ! -b /dev/vdc1 ] || [ ! -b /dev/vdd ]; } && [ $n -lt 100 ]; do
-    $B usleep 100000; n=$((n + 1))
 done
 $B mkdir -p /dev/block /cache /theirs
 for device in /sys/class/block/*; do

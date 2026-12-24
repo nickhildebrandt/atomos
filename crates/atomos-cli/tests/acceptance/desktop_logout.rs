@@ -32,7 +32,8 @@ use atomos_testkit::timeout::Timeout;
 
 use super::booted::tail;
 use super::desktop::{
-    PASSAGE, SERVING, app_units, as_ada, first_screen_that, quoted, the_session_s_apps_run,
+    PASSAGE, SERVING, app_units, as_ada, asked_as_said, first_screen_that, quoted,
+    the_session_s_apps_run,
 };
 use super::pooled::as_root;
 
@@ -551,43 +552,46 @@ fn logged_out_and_in(machine: &Machine, port: u16, (key, root): (&Path, &Path)) 
         .next()
         .and_then(|line| line.trim().parse().ok())
         .unwrap_or_else(|| panic!("the machine's clock was not read: {asked}"));
-    let deadline = Instant::now() + Timeout::Boot.duration();
-    let second = loop {
-        let serving = plain(&machine.said()).matches(SERVING).count();
-        if let Some(now) = in_front(port, root)
-            && now.invocation != first.invocation
-            && now.id != first.id
-            && serving > served
-        {
-            break now;
-        }
-        if Instant::now() >= deadline {
-            let compositor = journal(port, root, &cursor, &format!("_PID={}", first.leader));
-            let unit = journal(
-                port,
-                root,
-                &cursor,
-                &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
-            );
-            let stage = if unit.contains("Main process exited") {
-                String::from("the compositor logged out of exited, and no session came again")
-            } else {
-                format!(
-                    "the compositor logged out of still waited for {}",
-                    waiting_for(&compositor)
-                )
-            };
-            panic!(
-                "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{}",
-                tail(&plain(&machine.said()))
-            );
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's login again asked over ssh every 500 ms; the event it should wait on instead: logind's line of her new session, watched on the serial console as said_times waits"
-        )]
-        std::thread::sleep(Duration::from_millis(500));
-    };
+    // Asked again as the guest says more of her session: logind a new one
+    // of hers, a compositor that it serves and that it revealed what it
+    // serves -- by those words, as its name on the console is the
+    // program's its unit starts it through.
+    let second = asked_as_said(
+        machine,
+        Instant::now() + Timeout::Boot.duration(),
+        || {
+            let serving = plain(&machine.said()).matches(SERVING).count();
+            in_front(port, root).filter(|now| {
+                now.invocation != first.invocation && now.id != first.id && serving > served
+            })
+        },
+        |line| {
+            (line.contains("]: New session ") && line.contains(" of user ada"))
+                || line.contains(SERVING)
+                || line.contains(PASSAGE)
+        },
+    )
+    .unwrap_or_else(|| {
+        let compositor = journal(port, root, &cursor, &format!("_PID={}", first.leader));
+        let unit = journal(
+            port,
+            root,
+            &cursor,
+            &format!("_PID=1 UNIT={UNIT} INVOCATION_ID={}", first.invocation),
+        );
+        let stage = if unit.contains("Main process exited") {
+            String::from("the compositor logged out of exited, and no session came again")
+        } else {
+            format!(
+                "the compositor logged out of still waited for {}",
+                waiting_for(&compositor)
+            )
+        };
+        panic!(
+            "ada was not logged in again: {stage}\n{compositor}\n{unit}\n{}",
+            tail(&plain(&machine.said()))
+        );
+    });
     println!("{READ} the session logged in to again: {second:?}");
     as_root(port, root, &format!("systemd-analyze log-level {level}"));
     as_ada(

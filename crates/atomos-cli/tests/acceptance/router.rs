@@ -7,6 +7,7 @@
 use std::path::{Path, PathBuf};
 
 use atomos_qemu::machine::{self, Handed, Network};
+use atomos_syscall::fs::inotify::WatchFlags;
 use atomos_testkit::qemu::{
     Machine, asked, booted_from, card, credential, described, failing, plain,
 };
@@ -130,20 +131,33 @@ pub(crate) fn router_client_and_world_built(
         let router = all.spawn(|| router_building(router_at, &project, &settings));
         // The root is the router build's first step after reading: within
         // the time a program takes to start, or the build ended without it.
-        let root = project.join("atomos.project.keys/ca-root.crt");
-        let began = std::time::Instant::now();
-        while !root.is_file() {
-            assert!(
-                !router.is_finished() && began.elapsed() < Timeout::Start.duration(),
-                "the router's build made no root at {}",
-                root.display()
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): the router build's root certificate, made as its first step, looked for every tenth of a second; the event it should wait on instead: its name made in the project's keys directory, told by inotify's IN_MOVED_TO or IN_CLOSE_WRITE on the directory"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
+        // Its name looked for as the kernel says one is made in the keys'
+        // directory -- the directory itself first, where the build makes it.
+        // A build that ends without it is told at the bound: a thread's end
+        // is no change of a directory.
+        let keys = project.join("atomos.project.keys");
+        let root = keys.join("ca-root.crt");
+        let deadline = std::time::Instant::now() + Timeout::Start.duration();
+        let made = |path: &Path| {
+            let directory = path.parent().expect("a name in a directory");
+            atomos_testkit::watched::until(
+                directory,
+                WatchFlags::CREATE | WatchFlags::MOVED_TO | WatchFlags::CLOSE_WRITE,
+                deadline.saturating_duration_since(std::time::Instant::now()),
+                || path.exists() || router.is_finished(),
+            )
+        };
+        assert!(
+            made(&keys) && made(&root) && root.is_file(),
+            "the router's build made no root at {} within {:?}{}",
+            root.display(),
+            Timeout::Start.duration(),
+            if router.is_finished() {
+                ", and ended"
+            } else {
+                ""
+            }
+        );
         built(
             client_at,
             &project.join("client.atomos.yaml").display().to_string(),

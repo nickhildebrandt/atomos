@@ -272,7 +272,7 @@ fn started_and_asked(
     ));
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&answered, failing);
-    let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    let keys = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
         .args([

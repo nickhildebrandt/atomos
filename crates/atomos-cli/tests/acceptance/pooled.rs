@@ -8,8 +8,10 @@
 //! programs (Q-557).
 
 use std::path::{Path, PathBuf};
+use std::time::Duration;
 
 use atomos_qemu::machine;
+use atomos_testkit::followed::Followed;
 use atomos_testkit::qemu::{
     Machine, asked, booted_from, card, credential, described, enclosing, plain,
 };
@@ -516,39 +518,63 @@ pub(crate) fn as_root(port: u16, root: &Path, script: &str) -> String {
     said
 }
 
+/// The first line `command` says, run by `user` on the machine reached
+/// through `port` with `key` over one SSH session and followed as it says
+/// each ([`Followed`]), that `holds` holds of, within `within`; and fails
+/// saying `what` was waited for, and all it said. For a program that goes
+/// on saying -- `journalctl --follow`, a monitor of a bus or a sound server
+/// -- whose line is the event waited for, never asked again after a pause.
+/// The command is ended on the machine at the same bound, by coreutils'
+/// `timeout`: sshd signals no command of a session without a terminal as
+/// the session goes, so that one stopped here would otherwise run on until
+/// it next writes. SSH's options are [`logged_in_as`]'s.
+pub(crate) fn line_followed_as(
+    (user, port, key): (&str, u16, &Path),
+    command: &str,
+    (what, within): (&str, Duration),
+    holds: impl FnMut(&str) -> bool,
+) -> String {
+    let mut ssh = atomos_testkit::run::command("ssh");
+    ssh.args(["-q", "-i"]).arg(key).args([
+        "-o",
+        "StrictHostKeyChecking=no",
+        "-o",
+        "UserKnownHostsFile=/dev/null",
+        "-o",
+        "BatchMode=yes",
+        "-o",
+        "ConnectTimeout=10",
+        "-p",
+        &port.to_string(),
+        &format!("{user}@127.0.0.1"),
+        &format!("exec timeout {} {command}", within.as_secs().max(1)),
+    ]);
+    Followed::started(&format!("{user}'s `{command}` over SSH"), ssh).line(what, within, holds)
+}
+
+/// What `journalctl` is told to read the lines `atomos-claim` wrote to the
+/// journal kept on the pool by, beside what it is told to do.
+const FROM_THE_POOL: &str =
+    "journalctl --directory=/var/log/journal --quiet --output=cat --identifier=atomos-claim";
+
 /// What the machine reached through `port` as root by `root`'s key reads
 /// of the lines `atomos-claim` wrote to the journal kept on its pool.
 fn read_from_the_pool(port: u16, root: &Path) -> String {
-    as_root(
-        port,
-        root,
-        "journalctl --directory=/var/log/journal --quiet --output=cat --identifier=atomos-claim",
-    )
+    as_root(port, root, FROM_THE_POOL)
 }
 
 /// Waits, within [`Timeout::Start`], until the journal kept on the pool of
 /// the machine reached through `port` holds `line` -- journald reads a
-/// program's stream after the program has gone on -- and fails naming what
-/// it read last.
+/// program's stream after the program has gone on -- followed from its
+/// first line as `journalctl --follow` says each, and fails naming all it
+/// said.
 fn kept_on_the_pool(port: u16, root: &Path, line: &str) {
-    let deadline = std::time::Instant::now() + Timeout::Start.duration();
-    loop {
-        let read = read_from_the_pool(port, root);
-        if read.lines().any(|kept| kept == line) {
-            return;
-        }
-        assert!(
-            std::time::Instant::now() < deadline,
-            "the journal on the pool does not hold {line:?} within {:?}:\n{read}",
-            Timeout::Start.duration()
-        );
-        // A pause between reads, the time journald takes to read a stream.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): the pool's journal read every second until it holds the line; the event it should wait on instead: the line, followed as journalctl --follow says it"
-        )]
-        std::thread::sleep(std::time::Duration::from_secs(1));
-    }
+    line_followed_as(
+        ("root", port, root),
+        &format!("{FROM_THE_POOL} --lines=all --follow"),
+        (&format!("{line:?} on the pool"), Timeout::Start.duration()),
+        |kept| kept == line,
+    );
 }
 
 /// The pooled machine built in `at`: its journal kept on the pool, in the

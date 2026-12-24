@@ -1860,6 +1860,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/evidence.rs | minor | M0.268 | a QEMU test's phases and what its machines said, kept whether it passed or failed |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
+| crates/atomos-testkit/src/followed.rs | minor | CONTRIBUTING §5d | a program a test follows line by line as it says them |
 | crates/atomos-testkit/src/golden.rs | critical | CONTRIBUTING §5d; M0.242 | the one reading of `ATOMOS_BLESS`; a misread blesses a golden where a test must compare, and the test passes what it should fail |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |

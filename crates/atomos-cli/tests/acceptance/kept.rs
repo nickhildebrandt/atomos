@@ -99,38 +99,102 @@ pub(crate) fn with_ssh_forwarded(boot: impl Fn(Network) -> Machine) -> (Machine,
     .expect("QEMU forwards a port of its own to the machine's sshd")
 }
 
-/// The host keys of `kinds` the sshd behind `port` answers with, as a client
-/// that has never seen it is told: what `ssh-keyscan` prints, the kind and
-/// the key, once it answers at all.
-pub(crate) fn host_keys_at(port: u16, kinds: &str, patience: Duration) -> Vec<String> {
-    let until = std::time::Instant::now() + patience;
-    loop {
-        let scanned = atomos_testkit::run::command("ssh-keyscan")
-            .args(["-T", "5", "-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
-            .output()
-            .expect("ssh-keyscan runs; the effect stage checks that it is installed");
-        let said = String::from_utf8_lossy(&scanned.stdout);
-        let keys: Vec<String> = said
-            .lines()
-            .filter(|line| !line.starts_with('#'))
-            .filter_map(|line| line.split_once(' ').map(|(_, key)| key.to_owned()))
-            .collect();
-        // The server's banner, as a comment: it answered, with or without a
-        // key of those kinds.
-        let answered = said
-            .lines()
-            .any(|line| line.starts_with('#') && line.contains(" SSH-2.0-"));
-        if answered || !keys.is_empty() || std::time::Instant::now() > until {
-            return keys;
-        }
-        // Thirty new connections a minute is what the firewall lets a client
-        // make; a scan every three seconds stays well under it.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): sshd's answer to ssh-keyscan, scanned again every three seconds to stay under the firewall's thirty connections a minute; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which one scan is made"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
+/// What systemd says on the console once sshd is ready: `ssh.service`'s
+/// `READY=1`, which sshd sends once it listens (a boot's console says
+/// `sshd[471]: Server listening on 0.0.0.0 port 22.` before it). A client
+/// asked after it reaches sshd through QEMU's user network, whose own TCP
+/// stack sends the guest the connection's SYN again until the guest
+/// answers -- within ssh's `ConnectTimeout` of ten seconds, where the guest
+/// takes its address a tenth of a second after sshd started (a boot's
+/// console: `Started ssh.service` at 3.879 s, the lease at 3.961 s).
+pub(crate) const SSHD_STARTED: &str = "Started ssh.service";
+
+/// What systemd says on the console once every user but root may log in:
+/// `systemd-user-sessions.service` has removed `/run/nologin`
+/// (systemd-user-sessions.service(8)).
+pub(crate) const LOGINS_PERMITTED: &str = "Finished systemd-user-sessions.service";
+
+/// Waits until what `machine` said on its console, escape sequences taken
+/// out, `holds` -- the guest's journal is there, at info and louder, as a
+/// test image's kernel line forwards it
+/// (`systemd.journald.forward_to_console=1`) -- looked at again each time
+/// QEMU writes to the console's log, and at its end; and answers what it
+/// said. Fails within `patience`, saying that `what` was not said, with
+/// the console's end.
+pub(crate) fn said_when(
+    machine: &Machine,
+    what: &str,
+    patience: Duration,
+    holds: impl Fn(&str) -> bool,
+) -> String {
+    plain(&machine.waiting_for(what, patience, |said| holds(&plain(said))))
+}
+
+/// Waits until `machine` has said every one of `lines` on its console
+/// ([`said_when`]), and answers what it said.
+pub(crate) fn said_on_the_console(machine: &Machine, lines: &[&str], patience: Duration) -> String {
+    said_when(machine, &format!("{lines:?}"), patience, |said| {
+        lines.iter().all(|line| said.contains(line))
+    })
+}
+
+/// How many times `machine`'s console said `line`, escape sequences taken
+/// out: what a wait for it once more counts from.
+pub(crate) fn times_said(machine: &Machine, line: &str) -> usize {
+    plain(&machine.said()).matches(line).count()
+}
+
+/// Waits until `machine` says `line` once more than the `before` times it
+/// had ([`Machine::until_said`]), within `patience`; fails saying `what`
+/// did not happen, with the console's end.
+pub(crate) fn said_again(
+    machine: &Machine,
+    line: &str,
+    before: usize,
+    patience: Duration,
+    what: &str,
+) {
+    if let Err(unheard) = machine.try_until_said(line, before + 1, patience) {
+        panic!("{what}: {}", unheard.told(&format!("{line:?} again")));
     }
+}
+
+/// The host keys of `kinds` the sshd of `machine` behind `port` answers
+/// with, as a client that has never seen it is told: what `ssh-keyscan`
+/// prints, the kind and the key -- scanned once, after the machine said
+/// sshd is ready ([`SSHD_STARTED`]), which is waited for within
+/// `patience`. Fails where sshd does not answer the scan. Its boot's word
+/// is all it waits for: a caller that started sshd again since has waited
+/// for it to be active itself ([`agent_and_sshd_after`]).
+pub(crate) fn host_keys_at(
+    machine: &Machine,
+    port: u16,
+    kinds: &str,
+    patience: Duration,
+) -> Vec<String> {
+    said_on_the_console(machine, &[SSHD_STARTED], patience);
+    let scanned = atomos_testkit::run::command("ssh-keyscan")
+        .args(["-T", &Timeout::Answer.duration().as_secs().to_string()])
+        .args(["-t", kinds, "-p", &port.to_string(), "127.0.0.1"])
+        .output()
+        .expect("ssh-keyscan runs; the effect stage checks that it is installed");
+    let said = String::from_utf8_lossy(&scanned.stdout);
+    let keys: Vec<String> = said
+        .lines()
+        .filter(|line| !line.starts_with('#'))
+        .filter_map(|line| line.split_once(' ').map(|(_, key)| key.to_owned()))
+        .collect();
+    // The server's banner, as a comment: it answered, with or without a
+    // key of those kinds.
+    let answered = said
+        .lines()
+        .any(|line| line.starts_with('#') && line.contains(" SSH-2.0-"));
+    assert!(
+        answered || !keys.is_empty(),
+        "sshd did not answer ssh-keyscan once it was ready: {said}{}",
+        String::from_utf8_lossy(&scanned.stderr)
+    );
+    keys
 }
 
 /// The machine ID `atomos-init` says it put in place, and whether it made it
@@ -150,28 +214,6 @@ pub(crate) fn machine_id(said: &str) -> (String, bool) {
         });
     let (id, how) = line.split_once(", ").expect("the ID, and where it is kept");
     (id.to_owned(), how.starts_with("made now"))
-}
-
-/// Waits until `text` has been said `times` times, or `patience` is over,
-/// and answers what was said by then.
-pub(crate) fn said_times(
-    machine: &Machine,
-    text: &str,
-    times: usize,
-    patience: Duration,
-) -> String {
-    let until = std::time::Instant::now() + patience;
-    loop {
-        let said = plain(&machine.said());
-        if said.matches(text).count() >= times || std::time::Instant::now() > until {
-            return said;
-        }
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): a text said a number of times on the serial console, the console's log read again every quarter second; the event it should wait on instead: the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once"
-        )]
-        std::thread::sleep(Duration::from_millis(250));
-    }
 }
 
 /// The host key agent's unit.

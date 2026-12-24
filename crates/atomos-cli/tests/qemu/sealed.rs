@@ -291,7 +291,7 @@ fn booted_sealing(
     ));
     it_handed_over(&said);
     acceptance::booted::failed_as_told(&answered, failing);
-    let keys = host_keys_at(port, "ed25519", Timeout::Boot.duration());
+    let keys = host_keys_at(&machine, port, "ed25519", Timeout::Boot.duration());
     machine
         .power_off(Timeout::Boot.duration())
         .unwrap_or_else(|why| panic!("{why}"));

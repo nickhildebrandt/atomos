@@ -333,7 +333,9 @@ mod tests {
     use std::collections::BTreeMap;
     use std::os::unix::fs::MetadataExt;
     use std::path::Path;
-    use std::time::Duration;
+    use std::time::{Duration, Instant};
+
+    use atomos_syscall::fs::inotify::WatchFlags;
 
     use super::{Assessed, Tables, assessed, kea_serves, missing, run, tables_of};
     use crate::program::{Context, Kernel};
@@ -693,14 +695,17 @@ mod tests {
         let kea = std::fs::metadata(&context.kea).expect("Kea's state").uid();
         sockets(&context, &[]);
         let packets = context.packets.clone();
+        // Kea's socket is made late: once the assessment's first look has
+        // found none, its read of the list of packet sockets ended, as
+        // inotify says (`IN_CLOSE_NOWRITE`, inotify(7)).
+        let looked = atomos_testkit::watched::Watch::on(&packets, WatchFlags::CLOSE_NOWRITE)
+            .expect("the list of packet sockets is there");
         let late = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): Kea's socket is made late, after the first look \
-                          found none; the event it should wait on instead: the assessment's first read \
-                          of the list of packet sockets, which inotify's IN_CLOSE_NOWRITE says"
-            )]
-            std::thread::sleep(Duration::from_millis(300));
+            let patience = atomos_testkit::timeout::Timeout::Answer.duration();
+            assert!(
+                looked.awaited(Instant::now() + patience),
+                "the assessment did not read the list of packet sockets within {patience:?}"
+            );
             std::fs::write(
                 &packets,
                 format!("header\nffff8a0b4c1d2e00 3 3 0003 3 1 0 {kea} 4711\n"),

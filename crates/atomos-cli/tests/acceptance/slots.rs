@@ -378,20 +378,16 @@ impl Drop for Publishing {
     }
 }
 
-/// What `machine` said once it said `marker`, within `patience`: that it
-/// did is asserted.
-pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) -> String {
-    let said = plain(
+/// What `machine` said, its whole lines as words ([`plain`]), once a whole
+/// line held `marker`, within `patience`; the wait fails where it ends
+/// without it. Whole lines, unlike [`Machine::until_said`], which counts
+/// the line left open too.
+pub(crate) fn said_whole(machine: &Machine, marker: &str, patience: Duration) -> String {
+    plain(
         &machine.waiting_for(&format!("{marker:?}"), patience, |said| {
             plain(said).contains(marker)
         }),
-    );
-    assert!(
-        said.contains(marker),
-        "never said {marker:?}:\n{}",
-        tail(&said)
-    );
-    said
+    )
 }
 
 /// How many times the console says a pushed version was written.

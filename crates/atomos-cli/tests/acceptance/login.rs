@@ -6,7 +6,6 @@ use std::io::{BufRead, BufReader, Read};
 use std::num::NonZeroU64;
 use std::path::{Path, PathBuf};
 use std::process::{Child, ChildStdin, Command, ExitStatus, Stdio};
-use std::time::Duration;
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, asked, booted_from, card, described, plain};
@@ -16,7 +15,7 @@ use super::booted::{
     every_claim_it_makes_about_itself, it_handed_over, reported, reported_at, tail,
 };
 use super::building::{build_from, enrolled_firmware, its_raw_disk, on_its_floor, started_from};
-use super::kept::with_ssh_forwarded;
+use super::kept::{LOGINS_PERMITTED, SSHD_STARTED, said_on_the_console, with_ssh_forwarded};
 use super::vm::changed_in_its_project;
 use crate::common::fixtures::edited;
 
@@ -362,19 +361,18 @@ pub(crate) fn a_machine_of_its_project_to_log_in_to(
     }
     every_claim_it_makes_about_itself(&answered, &[], 20);
 
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !logged_in(port, &key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "nobody could log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): ada's first login over ssh after the boot, asked again every three seconds; the event it should wait on instead: systemd-user-sessions' start, which lifts /run/nologin for every user but root, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once), after which the login is asked once"
-        )]
-        std::thread::sleep(Duration::from_secs(3));
-    }
+    // Asked once sshd listens and logins are let in, as the machine says.
+    said_on_the_console(
+        &machine,
+        &[SSHD_STARTED, LOGINS_PERMITTED],
+        Timeout::Boot.duration(),
+    );
+    let (ada, said) = logged_in(port, &key, "true");
+    assert!(
+        ada,
+        "ada could not log in: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
     // And root, by the key its build made it (Q-178), kept in the keys
     // directory the build was given.
     let (root, said) = logged_in_as("root", port, &at.join("keys/ssh-root"), "id -u");

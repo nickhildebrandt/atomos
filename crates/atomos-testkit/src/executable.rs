@@ -53,7 +53,7 @@ use std::os::unix::fs::MetadataExt as _;
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
 
-use atomos_syscall_process::locked::{Locked, Untaken};
+use atomos_syscall_process::locked::Locked;
 use atomos_syscall_process::replacement::{Existing, Name, moved};
 
 /// The writer: GNU coreutils' `install`, where Debian installs it, so that
@@ -246,11 +246,17 @@ const WAITED: std::time::Duration = crate::timeout::Timeout::Start.duration();
 /// none where its directory was taken away meanwhile, the lock then no file
 /// there.
 ///
+/// The lock is waited for by `flock(2)` itself, the kernel waking the
+/// waiter as the holder lets go -- never looked at again after a pause
+/// (§5d rule 44) -- on a thread of its own, so that the wait has its
+/// bound: a waiter still blocked at the bound is left to its `flock`, and
+/// lets go at once whatever it takes later, since nobody receives it.
+///
 /// # Panics
 ///
 /// If it is not held within `waited`, or cannot be.
 fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
-    let mut lock = match std::fs::OpenOptions::new()
+    let lock = match std::fs::OpenOptions::new()
         .create(true)
         .truncate(false)
         .write(true)
@@ -259,28 +265,28 @@ fn held(path: &Path, how: Held, waited: std::time::Duration) -> Option<Locked> {
         Err(error) if error.kind() == std::io::ErrorKind::NotFound => return None,
         opened => opened.expect("the lock of a copy's directory"),
     };
-    let began = std::time::Instant::now();
-    let lock = loop {
-        match match how {
-            Held::Alone => Locked::try_exclusive(lock),
-            Held::Shared => Locked::try_shared(lock),
-        } {
-            Ok(held) => break held,
-            Err(Untaken::Held(again)) if began.elapsed() < waited => {
-                lock = again;
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "debt (ci/pauses.tsv): a poll of the lock; the event would be flock(2) waiting for it, ended at the bound by a timer's signal"
-                )]
-                std::thread::sleep(std::time::Duration::from_millis(10));
-            }
-            Err(error) => panic!(
+    let (tell, heard) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let _ = tell.send(match how {
+            Held::Alone => Locked::exclusive(lock),
+            Held::Shared => Locked::shared(lock),
+        });
+    });
+    let lock = heard
+        .recv_timeout(waited)
+        .unwrap_or_else(|_| {
+            Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                "the lock is held by another",
+            ))
+        })
+        .unwrap_or_else(|error| {
+            panic!(
                 "{} not held {how:?} within {waited:?}: {}",
                 path.display(),
                 atomos_error::said(&error)
-            ),
-        }
-    };
+            )
+        });
     is_at(lock.file(), path).then_some(lock)
 }
 
@@ -733,12 +739,13 @@ mod tests {
     /// and some.
     const PROCESSES: usize = 24;
 
-    /// Once the file `go` is in `stage`: the copy of `stage/source/atomos`
-    /// asked for -- a copy of another build first, by one process in four
-    /// -- and started again and again until every other process has asked
-    /// for it too, the file it holds still the one under the copy's name
-    /// each time; then its path, its file and how often it was started,
-    /// written to a file of the process's own there.
+    /// Once told to go -- its standard input ended, a pipe whose writing
+    /// end the test closes for every process at once: the copy of
+    /// `stage/source/atomos` asked for -- a copy of another build first, by
+    /// one process in four -- and started again and again until every other
+    /// process has asked for it too, the file it holds still the one under
+    /// the copy's name each time; then its path, its file and how often it
+    /// was started, written to a file of the process's own in `stage`.
     fn asked_in(stage: Option<std::path::PathBuf>) {
         let Some(stage) = stage else {
             return;
@@ -748,14 +755,21 @@ mod tests {
             .parse()
             .expect("a number");
         let until = Instant::now() + Timeout::Start.duration();
-        while !stage.join("go").exists() {
-            assert!(Instant::now() < until, "never told to go");
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll for the file that tells a process to go; the event is a byte on a pipe it inherits"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(1));
-        }
+        // Told to go by the pipe's end (`pipe(7)`: readable at its end, as
+        // the last writer closes it), waited for in `poll(2)` -- no inotify
+        // instance for each of the processes, which share a small limit.
+        let input = std::io::stdin();
+        let told = crate::polled::within(until, |left| {
+            atomos_syscall::event::poll(
+                &mut [atomos_syscall::event::PollFd::new(
+                    &input,
+                    atomos_syscall::event::PollFlags::IN,
+                )],
+                Some(left),
+            )
+        })
+        .expect("the word to go waited for");
+        assert_eq!(told, 1, "never told to go within {:?}", Timeout::Start);
         let under = stage.join("under");
         if round.is_multiple_of(4) {
             drop(alone(&stage.join("earlier/atomos"), &under));
@@ -822,6 +836,9 @@ mod tests {
             std::fs::create_dir(stage.path().join(build)).expect("made");
             program(&stage.path().join(build), "atomos", said);
         }
+        // The word to go: one pipe, its reading end every asker's standard
+        // input, its writing end this test's alone (closed on `exec`).
+        let (waiting, go) = std::io::pipe().expect("a pipe");
         let askers: Vec<std::process::Child> = (0..PROCESSES)
             .map(|round| {
                 crate::run::command(std::env::current_exe().expect("this test"))
@@ -832,13 +849,16 @@ mod tests {
                     ])
                     .env(ASKER, stage.path())
                     .env(ROUND, round.to_string())
+                    .stdin(waiting.try_clone().expect("the pipe's reading end"))
                     .stdout(Stdio::piped())
                     .stderr(Stdio::piped())
                     .spawn()
                     .expect("an asker")
             })
             .collect();
-        std::fs::write(stage.path().join("go"), b"").expect("written");
+        drop(waiting);
+        // Closed: every asker's input ends at once.
+        drop(go);
         for asker in askers {
             let ended = asker.wait_with_output().expect("ended");
             assert!(

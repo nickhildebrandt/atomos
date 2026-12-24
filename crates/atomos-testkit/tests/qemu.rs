@@ -747,6 +747,15 @@ fn root_filesystem(big: &[u8]) -> Vec<u8> {
 /// failure could be either. `atomos-init` has its own test below. The
 /// squashfs is read from slot A of the disk the machine started from, the
 /// second partition, as its system is.
+///
+/// The disk's partitions are there once `insmod` of its driver returns,
+/// with nothing to wait for: the kernel loads a module, runs its init --
+/// which binds the driver to the disk, probed there and then, as
+/// `virtio_blk` asks for no asynchronous probe -- and only then returns;
+/// the probe adds the disk, which scans its partitions as it is added
+/// (`device_add_disk`), and each device's node is made by devtmpfs while
+/// the device is added, before that returns (`devtmpfs_create_node` waits
+/// for it).
 const GUEST: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
@@ -754,8 +763,6 @@ $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
 $B insmod /modules/squashfs.ko.xz
 $B insmod /modules/overlay.ko.xz
-n=0
-while [ ! -b /dev/vda2 ] && [ $n -lt 100 ]; do $B usleep 100000; n=$((n + 1)); done
 $B mkdir -p /mnt/lower /mnt/upper /mnt/merged
 $B mount -t squashfs -o ro /dev/vda2 /mnt/lower && echo 'PROBE mounted'
 echo "PROBE hostname $($B cat /mnt/lower/etc/hostname)"
@@ -1604,14 +1611,14 @@ fn boot_expecting_failure(at: &Path, until: &[&str]) -> String {
 /// It reports what the kernel sees of the disk it was started from: the
 /// partitions on it, by number, which is the claim the disk makes. The disk's
 /// driver is loaded here like any hardware's; nothing needed it to boot, since
-/// this guest is its initrd alone.
+/// this guest is its initrd alone. The disk and its partitions are in sysfs
+/// once `insmod` returns, as [`GUEST`] says.
 const DISK_GUEST: &str = r#"#!/bin/busybox sh
 B=/bin/busybox
 $B mount -t proc proc /proc
 $B mount -t sysfs sys /sys
 $B mount -t devtmpfs dev /dev
 $B insmod /modules/virtio_blk.ko.xz
-$B sleep 1
 echo "PROBE started from the disk"
 echo "PROBE partitions $($B ls /sys/block/vda | $B grep -c '^vda[0-9]')"
 echo "PROBE esp $($B cat /sys/block/vda/vda1/size)"

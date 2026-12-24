@@ -22,6 +22,7 @@ use super::building::{
     Starting, around, built, created_on_its_member, enrolled_firmware, installer_written,
     listed_on, output, shipped, signed_as_built, signing_keys,
 };
+use super::kept::{SSHD_STARTED, said_on_the_console};
 
 /// The virtual machine example.
 pub(crate) const VM_CONFIGURATION: &str = "../../examples/ci/runner.atomos.yaml";
@@ -300,22 +301,18 @@ pub(crate) fn broken_again(
     broke_as_it_should_on(&said, &machine.answered(), untrue, unbreakable);
 }
 
-/// Wait until root logs in to `machine` at `port` by `key`: once sshd
-/// answers, within a boot's patience.
+/// Root logs in to `machine` at `port` by `key`, asked once the machine
+/// said sshd is ready ([`SSHD_STARTED`]), which is waited for within a
+/// boot's patience; root, whom `/run/nologin` never keeps out, waits for
+/// nothing else.
 pub(crate) fn root_logs_in(machine: &Machine, port: u16, key: &Path) {
-    let until = std::time::Instant::now() + Timeout::Boot.duration();
-    while !super::login::logged_in_as("root", port, key, "true").0 {
-        assert!(
-            std::time::Instant::now() < until,
-            "root could not log in:\n{}",
-            tail(&plain(&machine.said()))
-        );
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "debt (ci/pauses.tsv): root's login over ssh, asked again every three seconds; the event it should wait on instead: sshd's readiness as the guest says it -- `Started ssh.service`, its unit's READY=1, on the serial console (the serial log's growth, told by inotify's IN_MODIFY on the file QEMU writes the console to, each growth read once) -- after which the login is asked once"
-        )]
-        std::thread::sleep(std::time::Duration::from_secs(3));
-    }
+    said_on_the_console(machine, &[SSHD_STARTED], Timeout::Boot.duration());
+    let (root, said) = super::login::logged_in_as("root", port, key, "true");
+    assert!(
+        root,
+        "root could not log in: {said}\n{}",
+        tail(&plain(&machine.said()))
+    );
 }
 
 /// The common name of the certificate at `path`, as `openssl` reads it.

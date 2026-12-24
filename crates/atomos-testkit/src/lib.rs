@@ -62,7 +62,9 @@
 //! And what a program a test started has [`told`] it through a named pipe,
 //! the write the event the test waits for; and a state of the file system
 //! [`watched`] for, looked at again as the kernel says its directory
-//! changed.
+//! changed, and a file another process writes, read again as the kernel
+//! says it grew. And a program a test follows line by line as it says
+//! them, each line the event a wait wakes on: [`followed`].
 //! And the one way a property test draws a float from a range, an integer
 //! scaled onto it, never proptest's own sampler, which fails now and then:
 //! [`floats`].
@@ -95,6 +97,7 @@ pub mod elf;
 pub mod evidence;
 pub mod executable;
 pub mod floats;
+pub mod followed;
 pub mod golden;
 pub mod heard;
 pub mod hosted;
