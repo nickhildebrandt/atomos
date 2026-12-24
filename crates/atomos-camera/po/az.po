@@ -148,6 +148,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Ramal Rəhimov"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ümumi"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Qısayolları göstər"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "\"Yardım\"ı göstər"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Əsas menyu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tənzimləmələri aç"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Pəncərəni bağla"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Vərəqəni bağla"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Çıx"
+
 msgid "_Preferences"
 msgstr "_Tənzimləmələr"
 
@@ -314,37 +349,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ümumi"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Qısayolları göstər"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Əsas menyu"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Tənzimləmələri aç"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Pəncərəni bağla"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Çıx"
 
 msgctxt "shortcut window"
 msgid "Camera"

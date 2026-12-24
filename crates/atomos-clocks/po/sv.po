@@ -539,6 +539,41 @@ msgstr ""
 "Skicka synpunkter på översättningen till\n"
 "."
 
+msgid "Print version information and exit"
+msgstr "Skriv ut versionsinformation och avsluta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Öppna meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -647,9 +682,6 @@ msgstr "Klockor för världstider, alarm, stoppur och en timer"
 
 msgid "_About Clocks"
 msgstr "_Om Klockor"
-
-msgid "Print version information and exit"
-msgstr "Skriv ut versionsinformation och avsluta"
 
 msgid "Edit Timer"
 msgstr ""
@@ -799,30 +831,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Allmänt"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Öppna meny"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avsluta"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

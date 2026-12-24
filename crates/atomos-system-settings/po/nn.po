@@ -378,6 +378,41 @@ msgstr "Tastatursnarvegar"
 msgid "translator-credits"
 msgstr "Omsetjarar: Bjørn Mørkedal"
 
+msgid "Print version information and exit"
+msgstr "Vis versjonsnummer"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastatursnarvegar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjelp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovudmeny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis innstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Lukk vindauget"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Lukk fane"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avslutt"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -484,9 +519,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_Om Innstillingar"
 
-msgid "Display version number"
-msgstr "Vis versjonsnummer"
-
 msgid "List possible panel names and exit"
 msgstr "List opp moglege panelnamn og avslutt"
 
@@ -504,10 +536,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Panel"
 
@@ -516,28 +544,12 @@ msgid "Search"
 msgstr "Søk"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Avslutt"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Vis hjelp"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Tastatursnarvegar"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Gå tilbake til førre panel"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Avbryt søk"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

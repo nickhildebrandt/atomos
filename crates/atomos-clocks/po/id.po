@@ -531,6 +531,41 @@ msgstr ""
 "Bonaventura Aditya Perdana, 2012.\n"
 "Kukuh Syafaat, 2017, 2019-2024."
 
+msgid "Print version information and exit"
+msgstr "Menampilkan informasi versi dan keluar"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Umum"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pintasan Papan Tik"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Tampilkan Bantuan"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Buka Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Tampilkan Preferensi"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Tutup Jendela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Tutup Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Keluar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -635,9 +670,6 @@ msgstr "Jam untuk waktu dunia, alarm, stopwatch dan pewaktu"
 
 msgid "_About Clocks"
 msgstr "Tent_ang Jam"
-
-msgid "Print version information and exit"
-msgstr "Menampilkan informasi versi dan keluar"
 
 msgid "Edit Timer"
 msgstr ""
@@ -781,30 +813,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Umum"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Tampilkan Bantuan"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Buka Menu"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Pintasan Papan Tik"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Keluar"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

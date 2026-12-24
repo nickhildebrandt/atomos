@@ -213,6 +213,41 @@ msgstr ""
 "রুণা ভট্টাচার্য্য\n"
 " (অঙ্কুর প্রকল্পের তরফ থেকে)"
 
+msgid "Print version information and exit"
+msgstr "সংস্করণ প্রদর্শন করা হবে"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "কি-বোর্ড শর্টকাট"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr ""
+
 msgid "_Preferences"
 msgstr ""
 
@@ -351,9 +386,6 @@ msgstr "সম্মতি জিজ্ঞাসা বিনা উদ্দি
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "কর্ম সমাপ্তির সূচনা প্রদানের জন্য সূচনাপ্রদান ব্যবস্থা ব্যবহার করুন"
-
-msgid "Show version"
-msgstr "সংস্করণ প্রদর্শন করা হবে"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -649,26 +681,6 @@ msgstr "আর্কাইভ খুলুন (_O)"
 
 msgid "Archive not found"
 msgstr "আর্কাইভ পাওয়া যায়নি"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

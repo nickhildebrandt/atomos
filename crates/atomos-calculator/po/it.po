@@ -1980,6 +1980,41 @@ msgstr ""
 "Davide Ferracin\n"
 "Salvatore Cocuzza"
 
+msgid "Print version information and exit"
+msgstr "Mostra la versione del rilascio"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Apre il menù"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce dall'applicazione"
+
 msgid "_Preferences"
 msgstr "_Preferenze"
 
@@ -2129,9 +2164,6 @@ msgstr "Risolve l'equazione data"
 msgid "Start with given equation"
 msgstr "Inizia con l'equazione data"
 
-msgid "Show release version"
-msgstr "Mostra la versione del rilascio"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Unità angolari: %s"
@@ -2209,19 +2241,11 @@ msgid "Defined Variables"
 msgstr "Variabili definite"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Generali"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Apre una nuova finestra"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2235,26 +2259,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Esce dall'applicazione"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Apre il menù"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Mostra le preferenze"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Scorciatoie da tastiera"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

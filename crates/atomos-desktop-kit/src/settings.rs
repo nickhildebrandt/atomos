@@ -3,7 +3,15 @@
 //! An app's GSettings, opened through a schema source that is asked first.
 //! `g_settings_new` aborts the process where the schema is not installed --
 //! a crash nobody could report -- so no app calls it: a missing schema is an
-//! error the app says, and a test hands the source its fixture compiled.
+//! error the kit says as the app is launched (`program::application`), and
+//! a test hands the source its fixture compiled.
+//!
+//! A key a window shows as a stateful action -- a menu's check or radio
+//! item, a switch -- is the window's [`action`], never the settings' own
+//! (`g_settings_create_action`), whose handler outlives the window.
+
+use adw::prelude::*;
+use atomos_journal::Priority;
 
 /// Why an app's settings could not be opened.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -94,4 +102,68 @@ fn schema(
         });
     }
     Ok(schema)
+}
+
+/// The stateful action of `settings`' `key`, a boolean or any other type,
+/// added to `window` under the key's name: its state is the key's value; a
+/// boolean's activation turns it, any other's sets it to the parameter, and
+/// a change of state asked of it writes the key -- a write the backend
+/// refuses is said to the journal, and the state stays the key's -- and it
+/// is enabled while the key can be written. It follows the key while
+/// `window` lives, and lets go of the settings as `window` is disposed.
+///
+/// Not the settings' own action (`g_settings_create_action`): that one
+/// follows the key by a handler that outlives its window, so that the key
+/// changed after the window ended -- by another window, by the preferences
+/// -- told an action group that was gone (a segmentation fault in
+/// `g_action_group_action_state_changed`, seen in the Camera).
+pub fn action(
+    window: &impl IsA<gtk::ApplicationWindow>,
+    settings: &gio::Settings,
+    key: &'static str,
+) -> gio::SimpleAction {
+    let value = settings.value(key);
+    let boolean = value.is::<bool>();
+    let action = gio::SimpleAction::new_stateful(key, (!boolean).then_some(value.type_()), &value);
+    action.connect_activate(glib::clone!(
+        #[weak]
+        settings,
+        move |action, parameter| {
+            let wanted = match parameter {
+                Some(parameter) => parameter.clone(),
+                None => (!settings.boolean(key)).to_variant(),
+            };
+            action.change_state(&wanted);
+        }
+    ));
+    action.connect_change_state(glib::clone!(
+        #[weak]
+        settings,
+        move |action, wanted| {
+            if let Some(wanted) = wanted {
+                crate::journal::failed_if(
+                    settings.set_value(key, wanted),
+                    Priority::Warning,
+                    "a setting could not be written",
+                );
+                action.set_state(&settings.value(key));
+            }
+        }
+    ));
+    // The action follows the key while its window lives: the handler
+    // watches the window, so GObject disconnects it as the window is
+    // disposed, and a change after that reaches no action of a window gone.
+    let follow = glib::closure_local!(
+        #[strong]
+        action,
+        move |settings: gio::Settings, key: &str| action.set_state(&settings.value(key))
+    );
+    window.as_ref().watch_closure(&follow);
+    settings.connect_closure(&format!("changed::{key}"), false, follow);
+    // A key the administrator locked is no choice: the action is enabled
+    // only while the key can be written, as the settings' own action is,
+    // by GSettings' own binding, which ends with the action.
+    settings.bind_writable(key, &action, "enabled", false);
+    window.as_ref().add_action(&action);
+    action
 }

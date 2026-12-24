@@ -204,6 +204,41 @@ msgstr ""
 "Piotr Drąg, 2013-2020\n"
 "Aviary.pl, 2013-2020"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla informacje o wersji i kończy działanie"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Skróty klawiszowe"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otwarcie menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie karty"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -361,13 +396,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ogólne"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Nagrywanie"
@@ -383,30 +411,6 @@ msgstr "Odtworzenie/wstrzymanie/wznowienie"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Usunięcie"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Otwarcie menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Skróty klawiszowe"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Zakończenie działania"
 
 msgctxt "shortcut window"
 msgid "Recording"

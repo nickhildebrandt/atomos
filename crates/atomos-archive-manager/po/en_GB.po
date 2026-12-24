@@ -219,6 +219,41 @@ msgstr ""
 "Zander Brown\n"
 "Andi Chandler"
 
+msgid "Print version information and exit"
+msgstr "Show version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Keyboard shortcuts"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Show help"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Main Menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Show Preferences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Close window"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Close Tab"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quit"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -357,9 +392,6 @@ msgstr "Create destination folder without asking confirmation"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Use the notification system to notify the operation completion"
-
-msgid "Show version"
-msgstr "Show version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -664,26 +696,6 @@ msgstr "_Open the Archive"
 
 msgid "Archive not found"
 msgstr "Archive not found"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Show help"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Keyboard shortcuts"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Close window"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Quit"
 
 msgctxt "shortcut window"
 msgid "Archive"

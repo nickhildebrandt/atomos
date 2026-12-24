@@ -288,6 +288,41 @@ msgstr ""
 "  Bone Pyae Sone https://launchpad.net/~bonepyaesone\n"
 "  Pyae Sone https://launchpad.net/~gipsyhnh"
 
+msgid "Print version information and exit"
+msgstr "ထုတ်လုပ်သော ဗားရှင်းကို ပြပါ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ကီးဘုတ် အမြန်ခလုတ်"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "အကူအညီပြရန်"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ပင်မမီနူး"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ထွက်ရန်"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -396,9 +431,6 @@ msgstr ""
 
 msgid "_About Document Scanner"
 msgstr ""
-
-msgid "Show release version"
-msgstr "ထုတ်လုပ်သော ဗားရှင်းကို ပြပါ"
 
 msgid "Searching for Scanners…"
 msgstr ""
@@ -530,10 +562,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr ""
 
@@ -543,26 +571,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Document Management"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"
@@ -607,10 +615,6 @@ msgstr ""
 
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
 msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!

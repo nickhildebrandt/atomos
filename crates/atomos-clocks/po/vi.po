@@ -527,6 +527,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Nhóm Việt hóa GNOME"
 
+msgid "Print version information and exit"
+msgstr "In thông tin phiên bản và thoát"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Chung"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Phím tắt bàn phím"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hiển thị trợ giúp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Trình đơn chính"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Đóng thanh"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Thoát"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -631,9 +666,6 @@ msgstr "Đồng hồ thế giới, kèm báo thức, đồng hồ bấm giờ v�
 
 msgid "_About Clocks"
 msgstr "_Giới thiệu Đồng hồ"
-
-msgid "Print version information and exit"
-msgstr "In thông tin phiên bản và thoát"
 
 msgid "Edit Timer"
 msgstr ""
@@ -777,30 +809,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Chung"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Thoát"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

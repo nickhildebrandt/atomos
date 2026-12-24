@@ -301,6 +301,41 @@ msgstr ""
 "  Marek Černocký <marek@manet.cz>\n"
 "  Dagobert Janota <janotadag@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Zobrazit verzi vydání"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Obecné"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klávesové zkratky"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Zobrazit nápovědu"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Otevřít nabídku"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Zobrazit předvolby"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zavřít okno"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zavřít kartu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ukončit"
+
 msgid "_Preferences"
 msgstr "_Předvolby"
 
@@ -413,9 +448,6 @@ msgstr "Udělejte si digitální kopie svých fotografií a dokumentů"
 
 msgid "_About Document Scanner"
 msgstr "O _aplikaci Skenování dokumentů"
-
-msgid "Show release version"
-msgstr "Zobrazit verzi vydání"
 
 msgid "Searching for Scanners…"
 msgstr "Vyhledávají se skenery…"
@@ -547,10 +579,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Obecné"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skenování"
 
@@ -561,26 +589,6 @@ msgstr "Úpravy dokumentu"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Správa dokumentů"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Zobrazit nápovědu"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Otevřít nabídku"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Zobrazit předvolby"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Klávesové zkratky"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ukončit"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -625,10 +633,6 @@ msgstr "Začít nový dokument"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Uložit naskenovaný dokument"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

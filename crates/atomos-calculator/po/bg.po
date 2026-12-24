@@ -1983,6 +1983,41 @@ msgstr ""
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Показване на версията"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Извеждане на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отваряне на менюто"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозореца"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr "_Настройки"
 
@@ -2132,9 +2167,6 @@ msgstr "Решаване на уравнение"
 msgid "Start with given equation"
 msgstr "Започване с даденото уравнение"
 
-msgid "Show release version"
-msgstr "Показване на версията"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Мерна единица за ъгъл: %s"
@@ -2212,19 +2244,11 @@ msgid "Defined Variables"
 msgstr "Дефинирани променливи"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Общи"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Отваряне на нов прозорец"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2238,26 +2262,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Спиране на програмата"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Извеждане на помощта"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Отваряне на менюто"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Настройки"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Клавишни комбинации"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

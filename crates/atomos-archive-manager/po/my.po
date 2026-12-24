@@ -210,6 +210,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "ဘာသာပြန်သူများ-"
 
+msgid "Print version information and exit"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ကီးဘုတ် အမြန်ခလုတ်"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "အကူအညီပြရန်"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "ပင်မမီနူး"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ထွက်ရန်"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -343,9 +378,6 @@ msgid "Create destination folder without asking confirmation"
 msgstr "အတည်ပြုမှုမေးမြန်းခြင်းမရှိပဲနဲ့ ရည်ရွယ်ထားတဲ့ဖိုင်တွဲကိုတည်ဆောက်ပါ"
 
 msgid "Use the notification system to notify the operation completion"
-msgstr ""
-
-msgid "Show version"
 msgstr ""
 
 #. Translators: %s is the name of an archive, such as photos.zip.
@@ -639,26 +671,6 @@ msgid "_Open the Archive"
 msgstr "_O ဖိုင်ထုပ်ကိုဖွင့်ပါ"
 
 msgid "Archive not found"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
 msgstr ""
 
 msgctxt "shortcut window"

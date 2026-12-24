@@ -289,6 +289,41 @@ msgstr ""
 "\n"
 "…e un ringraziamento ai precedenti traduttori da Rosetta."
 
+msgid "Print version information and exit"
+msgstr "Mostra la versione del rilascio"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generali"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scorciatoie da tastiera"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra l'aiuto"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Apre il menù"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra le preferenze"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Chiude la finestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Chiude la scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Esce"
+
 msgid "_Preferences"
 msgstr "Preferen_ze"
 
@@ -397,9 +432,6 @@ msgstr "Creare una copia digitale delle proprie foto e documenti"
 
 msgid "_About Document Scanner"
 msgstr "_Informazioni su Acquisizione documenti"
-
-msgid "Show release version"
-msgstr "Mostra la versione del rilascio"
 
 msgid "Searching for Scanners…"
 msgstr "Ricerca degli scanner…"
@@ -531,10 +563,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Generali"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Acquisizione"
 
@@ -545,26 +573,6 @@ msgstr "Modifiche al documento"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Gestione del documento"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Mostra l'aiuto"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Apre il menù"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Mostra le preferenze"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Scorciatoie da tastiera"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Esce"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -609,10 +617,6 @@ msgstr "Avvia un nuovo documento"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Salva il documento acquisito"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

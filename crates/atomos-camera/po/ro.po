@@ -150,6 +150,41 @@ msgstr ""
 "Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>\n"
 "Antonio Marin"
 
+msgid "Print version information and exit"
+msgstr "Afișează informații despre versiune și închide"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Arată scurtăturile"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opțiuni"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Deschide preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
 msgid "_Preferences"
 msgstr "_Preferințe"
 
@@ -320,37 +355,6 @@ msgstr ""
 
 msgid "The camera portal could not be reached: there is no session bus"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
-
-msgctxt "shortcut window"
-msgid "Show Shortcuts"
-msgstr "Arată scurtăturile"
-
-msgctxt "shortcut window"
-msgid "Main Menu"
-msgstr "Opțiuni"
-
-msgctxt "Shortcut window description"
-msgid "Open Preferences"
-msgstr "Deschide preferințele"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr "Închide fereastra"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Închide"
 
 msgctxt "shortcut window"
 msgid "Camera"

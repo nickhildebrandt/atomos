@@ -200,6 +200,41 @@ msgstr ""
 "Enrico Nicoletto\n"
 "Rafael Fontenelle"
 
+msgid "Print version information and exit"
+msgstr "Exibe informações da versão e sai"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Abre o menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra as preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar aba"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,13 +388,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Geral"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Gravação"
@@ -375,30 +403,6 @@ msgstr "Reproduz / Pausa / Continua"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Exclui"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Abre o menu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Atalhos de teclado"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Sai"
 
 msgctxt "shortcut window"
 msgid "Recording"

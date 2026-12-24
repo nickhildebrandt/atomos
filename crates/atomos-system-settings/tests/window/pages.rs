@@ -661,7 +661,7 @@ fn keyboard_translated() {
     };
     std::fs::write(messages.join("xkeyboard-config.mo"), catalogue.mo())
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    atomos_system_settings::application::translate_from(directory.path());
+    atomos_system_settings::application::layouts_from(directory.path());
     let sources = scratch("sources-");
     let window = window_on(nowhere(sources.path()));
     let page = fed(&window, Panel::Keyboard);
@@ -672,7 +672,7 @@ fn keyboard_translated() {
     });
     assert!(texts(&page).iter().any(|text| text == "English (USA)"));
     window.destroy();
-    atomos_system_settings::application::translate_from(std::path::Path::new(
+    atomos_system_settings::application::layouts_from(std::path::Path::new(
         atomos_desktop_kit::program::LOCALE_DIRECTORY,
     ));
 }

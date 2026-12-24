@@ -216,6 +216,41 @@ msgstr ""
 "Priit Laes <plaes plaes org>, 2010, 2011.\n"
 "Mattias Põldaru <mahfiaz gmail com>, 2010."
 
+msgid "Print version information and exit"
+msgstr "Versiooni näitamine"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Kiirklahvid"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lõpeta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -354,9 +389,6 @@ msgstr "Sihtkataloogi loomine kinnitust küsimata"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Teatesüsteemi kasutamine operatsioonide lõpetamisest teatamiseks"
-
-msgid "Show version"
-msgstr "Versiooni näitamine"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -652,26 +684,6 @@ msgstr "_Ava arhiiv"
 
 msgid "Archive not found"
 msgstr "Arhiivi ei leitud."
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -286,6 +286,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "თემური დოღონაძე"
 
+msgid "Print version information and exit"
+msgstr "ვერსიის ჩვენება"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ძირითადი"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "კლავიატურის მალსახმობები"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "დახმარების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "მენიუს გახსნა"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "პარამეტრების ჩვენება"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ფანჯრის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ჩანართის დახურვა"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "გასვლა"
+
 msgid "_Preferences"
 msgstr "გამართვა"
 
@@ -394,9 +429,6 @@ msgstr "შექმენით თქვენი სურათების�
 
 msgid "_About Document Scanner"
 msgstr "დოკუმენტების სკანერის _შესახებ"
-
-msgid "Show release version"
-msgstr "ვერსიის ჩვენება"
 
 msgid "Searching for Scanners…"
 msgstr "სკანერების ძებნა…"
@@ -528,10 +560,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "ძირითადი"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "სკანირება"
 
@@ -542,26 +570,6 @@ msgstr "დოკუმენტის ცვლილება"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "დოკუმენტის მართვა"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "დახმარების ჩვენება"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "მენიუს გახსნა"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "პარამეტრების ჩვენება"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "კლავიატურის მალსახმობები"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "გასვლა"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -606,10 +614,6 @@ msgstr "ახალი დოკუმენტის დაწყება"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "სკანირებული დოკუმენტის შენახვა"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

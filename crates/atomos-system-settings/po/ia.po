@@ -377,6 +377,41 @@ msgstr "Vias breve de claviero"
 msgid "translator-credits"
 msgstr ""
 
+msgid "Print version information and exit"
+msgstr "Monstrar numero de version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "General"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Vias breve de claviero"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Monstrar adjuta"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Clauder fenestra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Clauder scheda"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitar"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -483,9 +518,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "_A proposito de Parametros"
 
-msgid "Display version number"
-msgstr "Monstrar numero de version"
-
 msgid "List possible panel names and exit"
 msgstr ""
 
@@ -503,10 +535,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "General"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Pannellos"
 
@@ -515,28 +543,12 @@ msgid "Search"
 msgstr "Cercar"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitar"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Monstrar adjuta"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Vias breve de claviero"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr ""
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancellar recerca"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

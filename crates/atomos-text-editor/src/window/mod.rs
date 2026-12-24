@@ -173,6 +173,7 @@ impl Window {
         let imp = self.imp();
         atomos_desktop_kit::motion::content(&imp.stack);
         atomos_desktop_kit::motion::instant(&imp.open_button_stack);
+        actions::main_menu_key(self);
         let popover = imp.open_popover();
         popover.connect_local(
             "recent-activated",

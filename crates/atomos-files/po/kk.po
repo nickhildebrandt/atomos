@@ -142,6 +142,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov <baurthefirst@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "Бағдарлама нұсқасын көрсету."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Жарлықтар"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Басты мәзір"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені немесе бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr "Ба_птаулар"
 
@@ -243,9 +278,6 @@ msgstr "Файлдарға қол жеткізу және оларды ретт�
 
 msgid "_About Files"
 msgstr "Files тур_алы"
-
-msgid "Show the version of the program."
-msgstr "Бағдарлама нұсқасын көрсету."
 
 msgid "[URI…]"
 msgstr "[URI…]"
@@ -444,10 +476,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Қолданба"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Әрекеттер"
 
@@ -570,26 +598,6 @@ msgstr "Ағымдағы бумадан іздеу"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Жаңа терезе"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Терезені немесе бетті жабу"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Жарлықтар"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Шығу"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Файл аттарында “/” болмауы тиіс"

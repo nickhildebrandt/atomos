@@ -154,6 +154,41 @@ msgstr ""
 "Научете повече за нас на <a href='https://fsa-bg.org/project/gtp'>уеб сайта</a> ни.\n"
 "Докладвайте за грешки в превода в <a href='https://fsa-bg.org/project/gtp/newticket'>съответния раздел</a>."
 
+msgid "Print version information and exit"
+msgstr "Показване на версията на програмата."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общи"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Клавишни комбинации"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показване на помощта"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Основно меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Настройки"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затваряне на прозорец или подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затваряне на подпрозорец"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Спиране на програмата"
+
 msgid "_Preferences"
 msgstr "_Настройки"
 
@@ -259,9 +294,6 @@ msgstr "Достъп и управление на файлове"
 
 msgid "_About Files"
 msgstr "_Относно"
-
-msgid "Show the version of the program."
-msgstr "Показване на версията на програмата."
 
 msgid "[URI…]"
 msgstr "[АДРЕС…]"
@@ -468,10 +500,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Програма"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Действия"
 
@@ -594,26 +622,6 @@ msgstr "Търсене в текущата папка"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Нов прозорец"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Затваряне на прозорец или подпрозорец"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Клавишни комбинации"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Показване на помощта"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Спиране на програмата"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Името на файл не може да съдържа „/“"

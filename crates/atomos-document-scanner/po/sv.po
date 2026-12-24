@@ -299,6 +299,41 @@ msgstr ""
 "  Teodor Jönsson https://launchpad.net/~teodor-jonsson-sogeti-deactivatedaccount\n"
 "  Luna Jernberg https://launchpad.net/~bittin"
 
+msgid "Print version information and exit"
+msgstr "Visa utgåvans version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allmänt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tangentbordsgenvägar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Visa hjälp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Öppna meny"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Visa inställningar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Stäng fönster"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Stäng flik"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Avsluta"
+
 msgid "_Preferences"
 msgstr "_Inställningar"
 
@@ -407,9 +442,6 @@ msgstr "Gör en digital kopia av dina foton och dokument"
 
 msgid "_About Document Scanner"
 msgstr "_Om Dokumentbildläsare"
-
-msgid "Show release version"
-msgstr "Visa utgåvans version"
 
 msgid "Searching for Scanners…"
 msgstr "Söker efter bildläsare…"
@@ -541,10 +573,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Allmänt"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skanning"
 
@@ -555,26 +583,6 @@ msgstr "Dokumentändring"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Dokumenthantering"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Visa hjälp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Öppna meny"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Visa inställningar"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Tangentbordsgenvägar"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Avsluta"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -619,10 +627,6 @@ msgstr "Starta nytt dokument"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Spara inläst dokument"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

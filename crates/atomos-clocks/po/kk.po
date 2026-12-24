@@ -527,6 +527,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+msgid "Print version information and exit"
+msgstr "Нұсқа ақпаратын шығару және шығу"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Мәзірді ашу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Шығу"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -631,9 +666,6 @@ msgstr "Дүниежүзілік уақыттары үшін сағаттар, �
 
 msgid "_About Clocks"
 msgstr "Сағаттар қолданбасы тур_алы"
-
-msgid "Print version information and exit"
-msgstr "Нұсқа ақпаратын шығару және шығу"
 
 msgid "Edit Timer"
 msgstr ""
@@ -777,30 +809,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Жалпы"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Мәзірді ашу"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Пернетақта жарлықтары"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Шығу"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"
