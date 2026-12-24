@@ -43,6 +43,9 @@ atomos-config = { workspace = true }
 # The digest a laid-out environment is named by: the policy's (decision
 # 0074).
 atomos-cryptography = { workspace = true }
+# Each app's desktop entry read and written back with its translations
+# merged in, by the one reader of the format (decision 0342).
+atomos-desktop-entry = { workspace = true }
 # The oracles' packages (decision 0077): resolved, pinned in a lock list,
 # fetched and checked by the engine as a build's are, from the archive the
 # package module describes, and unpacked by its reader of Debian packages;
