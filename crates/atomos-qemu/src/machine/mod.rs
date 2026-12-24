@@ -172,6 +172,12 @@ pub const SERIAL_NUMBER_LENGTH: usize = 20;
 /// (docs/boot/testd.md, "Asked on its line").
 pub const TESTD_PORT: &str = atomos_namespace::reverse_domain!("testd");
 
+/// The name of the port of a machine under test its journal leaves it by,
+/// as it is written (docs/boot/testd.md, "Its journal, as it is written"):
+/// a file the harness keeps where the test fails, every start's entries in
+/// it, written by QEMU however the test or the machine ends.
+pub const JOURNAL_PORT: &str = atomos_namespace::reverse_domain!("journal");
+
 /// The name of the port of a prober beside a machine on the virtual clock
 /// that it reads the world's time on (docs/boot/testd.md, "The world's
 /// clock"): the time of the machine's own clock, which the harness reads
@@ -873,13 +879,37 @@ impl Credential {
 }
 
 /// A virtio-serial port of a machine: `/dev/virtio-ports/<name>` inside it,
-/// a socket QEMU listens on outside.
+/// and outside its other end.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Port {
     /// Its name.
     pub name: String,
-    /// The socket.
-    pub socket: PathBuf,
+    /// Its end outside the machine.
+    pub end: End,
+}
+
+/// The end of a port outside the machine.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum End {
+    /// A socket QEMU listens on, which a program here connects to: a line
+    /// both ways, which the machine waits on while nobody is connected.
+    Socket(PathBuf),
+    /// A file QEMU appends what the machine writes on the port to, from its
+    /// every start, made where it is not: a line out of the machine alone,
+    /// which never waits for a reader, and whose file holds what was
+    /// written up to the moment the machine or QEMU ended, however that was.
+    File(PathBuf),
+}
+
+impl Port {
+    /// Its socket, where its end is one.
+    #[must_use]
+    pub fn socket(&self) -> Option<&Path> {
+        match &self.end {
+            End::Socket(socket) => Some(socket),
+            End::File(_) => None,
+        }
+    }
 }
 
 /// A machine's screen. Nothing of it is shown on this host: what a person
@@ -964,10 +994,10 @@ mod tests {
     use super::arguments::quoted;
     use super::{
         Accelerator, BLOCK, Bus, Capture, Card, Credential, DISPLAY_SLOT, Device, Disk, Display,
-        Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
-        LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot, SATA_PORTS,
-        SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT, USB_PORTS, Written,
-        bench_table,
+        End, Error, Extension, FIRST_SLOT, Format, Forward, Handed, HardwareAddress, Identity,
+        JOURNAL_PORT, LAST_SLOT, Machine, Moment, Network, Place, Port, Processor, Reboot,
+        SATA_PORTS, SERIAL_NUMBER_LENGTH, Serial, SerialNumber, Sound, Start, TESTD_PORT,
+        USB_PORTS, Written, bench_table,
     };
     use crate::tpm::Tpm;
 
@@ -1161,7 +1191,7 @@ mod tests {
             },
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
-                socket: PathBuf::from("/run/m/testd.sock"),
+                end: End::Socket(PathBuf::from("/run/m/testd.sock")),
             }],
             disks: vec![disk("/run/m/disk.raw", Bus::Virtio)],
             cards: vec![card("52:54:00:00:00:01", None)],
@@ -1791,11 +1821,17 @@ mod tests {
             ports: vec![
                 Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: PathBuf::from("/run/m/m,1/asked.sock"),
+                    end: End::Socket(PathBuf::from("/run/m/m,1/asked.sock")),
                 },
                 Port {
                     name: "de.ts13.atomos.other".to_owned(),
-                    socket: PathBuf::from("/run/m/other.sock"),
+                    end: End::Socket(PathBuf::from("/run/m/other.sock")),
+                },
+                // A line out of it alone, into a file of its directory's
+                // that every start adds to.
+                Port {
+                    name: JOURNAL_PORT.to_owned(),
+                    end: End::File(PathBuf::from("/run/m/m,1/journal.export")),
                 },
             ],
             identity: Identity::Bench {
@@ -1814,7 +1850,9 @@ mod tests {
              socket,id=port0,path=m,,1/asked.sock,server=on,wait=off -device \
              virtserialport,chardev=port0,name=de.ts13.atomos.testd -chardev \
              socket,id=port1,path=other.sock,server=on,wait=off -device \
-             virtserialport,chardev=port1,name=de.ts13.atomos.other -device i6300esb,addr=0x1d \
+             virtserialport,chardev=port1,name=de.ts13.atomos.other -chardev \
+             file,id=port2,path=/run/m/m,,1/journal.export,append=on -device \
+             virtserialport,chardev=port2,name=de.ts13.atomos.journal -device i6300esb,addr=0x1d \
              -device VGA,addr=0x01"
         ));
         // A virtio GPU in the same slot, by its own device.
@@ -1826,10 +1864,20 @@ mod tests {
         assert!(told(&virtio).ends_with("-device virtio-vga,addr=0x01"));
         // A port found by its name, and none by another.
         assert_eq!(
-            machine.port(TESTD_PORT).map(|port| port.socket.clone()),
+            machine
+                .port(TESTD_PORT)
+                .and_then(Port::socket)
+                .map(Path::to_path_buf),
             Some(PathBuf::from("/run/m/m,1/asked.sock"))
         );
         assert_eq!(machine.port("de.ts13.atomos.none"), None);
+        // The journal's port is a file's, and no socket's.
+        assert_eq!(
+            machine
+                .port(JOURNAL_PORT)
+                .map(|port| (port.socket(), &port.end)),
+            Some((None, &End::File(PathBuf::from("/run/m/m,1/journal.export"))))
+        );
     }
 
     #[test]
@@ -1837,7 +1885,7 @@ mod tests {
         let bench = Machine {
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
-                socket: PathBuf::from("/run/m/asked.sock"),
+                end: End::Socket(PathBuf::from("/run/m/asked.sock")),
             }],
             identity: Identity::Bench {
                 table: PathBuf::from("/run/m/bios.smbios"),
@@ -1972,7 +2020,7 @@ mod tests {
                 cards: cards(every),
                 ports: vec![Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: PathBuf::from("/run/m/asked.sock"),
+                    end: End::Socket(PathBuf::from("/run/m/asked.sock")),
                 }],
                 ..bare()
             },
@@ -2024,7 +2072,7 @@ mod tests {
             ],
             ports: vec![Port {
                 name: TESTD_PORT.to_owned(),
-                socket: PathBuf::from("/run/m/port.sock"),
+                end: End::Socket(PathBuf::from("/run/m/port.sock")),
             }],
             ..bare()
         };
@@ -2297,7 +2345,14 @@ mod tests {
             Machine {
                 ports: vec![Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: odd.clone(),
+                    end: End::Socket(odd.clone()),
+                }],
+                ..bare()
+            },
+            Machine {
+                ports: vec![Port {
+                    name: JOURNAL_PORT.to_owned(),
+                    end: End::File(odd.clone()),
                 }],
                 ..bare()
             },
@@ -2370,7 +2425,7 @@ mod tests {
             Machine {
                 ports: vec![Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: elsewhere.clone(),
+                    end: End::Socket(elsewhere.clone()),
                 }],
                 ..bare()
             },
@@ -2572,7 +2627,7 @@ mod tests {
             ports: (0..ports)
                 .map(|_| Port {
                     name: TESTD_PORT.to_owned(),
-                    socket: named.join("port.sock"),
+                    end: End::Socket(named.join("port.sock")),
                 })
                 .collect(),
             display: Display::for_screen(screen),

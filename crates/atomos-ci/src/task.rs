@@ -45,6 +45,10 @@
 //! - `cargo xtask shares <shares> <run>` -- the measured machines' records
 //!   read off their shares into a coverage run, each whole
 //!   ([`crate::shares`]), which the coverage stage's machines start;
+//! - `cargo xtask withhold <from> <to>` -- the file `from` written to `to`
+//!   with every secret withheld by the one redaction of evidence
+//!   (`atomos_secret_patterns::withheld`), which the effect stage's runner
+//!   keeps a failed test's output through;
 //! - `cargo xtask setup [--check] [--for <stage>[,...]]` -- the host's
 //!   tools, from `ci/tools.tsv`, of the stages named or of every stage
 //!   ([`crate::tools`]);
@@ -163,6 +167,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
         "adopted" => crate::adopted::main(rest),
         "conservation" => conservation(rest),
         "shares" => shares(rest),
+        "withhold" => withhold(rest),
         "setup" => setup(rest),
         "fold" => crate::fold::task(rest),
         "bless" => crate::bless::task(rest),
@@ -237,6 +242,8 @@ fn usage() -> String {
          \x20 shares <shares> <run>\n\
          \x20                    the measured machines' records read off their shares into a coverage\n\
          \x20                    run, each whole, an empty one too, and each share removed\n\
+         \x20 withhold <from> <to>\n\
+         \x20                    <from> written to <to> with every secret withheld, as evidence is\n\
          \x20 setup [--check] [--for <stage>[,...]]\n\
          \x20                    the host's tools, as ci/tools.tsv lists them: those of the stages\n\
          \x20                    or groups named (all, compile, workspace, tests), or of every stage\n\
@@ -1993,6 +2000,33 @@ fn conservation(arguments: &[String]) -> ExitCode {
     }
 }
 
+/// `cargo xtask withhold`: the file it names first written to the second
+/// with every secret withheld ([`withheld_into`]); nothing said where it
+/// was, why not where it was not.
+fn withhold(arguments: &[String]) -> ExitCode {
+    let [from, to] = arguments else {
+        usage_error("withhold takes the file to read and the file to write");
+        return ExitCode::from(USAGE);
+    };
+    match withheld_into(Path::new(from), Path::new(to)) {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => failed(&Output::new(false), &atomos_error::said(&error)),
+    }
+}
+
+/// The file `from` written to `to` as the one redaction of evidence reads
+/// it (`atomos_secret_patterns::withheld`): what the secrets scan finds
+/// `<withheld>`. As a log it is judged by its text alone, wherever it lies.
+///
+/// # Errors
+///
+/// [`Error::Unread`] where `from` cannot be read, [`Error::Unmade`] where
+/// `to` cannot be written, each naming its path.
+fn withheld_into(from: &Path, to: &Path) -> Result<(), Error> {
+    let bytes = std::fs::read(from).map_err(unread(from))?;
+    std::fs::write(to, atomos_secret_patterns::withheld("output.log", &bytes)).map_err(unmade(to))
+}
+
 /// `cargo xtask shares`: how many records it read, or why it could not.
 fn shares(arguments: &[String]) -> ExitCode {
     let [shares, run] = arguments else {
@@ -2086,13 +2120,41 @@ mod tests {
 
     use super::{
         Command, Error, Misused, NO_BUS, failures_of, fix, fixed, outcome_said, read_command,
-        read_setup, summarised, summary_of,
+        read_setup, summarised, summary_of, withheld_into,
     };
     use crate::machine::Machine;
     use crate::model::{Stage, Tier};
     use crate::plan::{self, Asked, GIB};
     use crate::run::{Done, Outcome};
     use crate::times::Said;
+
+    #[test]
+    fn a_file_withheld_keeps_its_text_without_the_secrets_the_scan_finds() {
+        // Technique: equivalence classes of a file (a secret in it, none,
+        // none to read). Oracle: the redaction of evidence itself, and the
+        // path said where nothing could be read.
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let (from, to) = (directory.path().join("said"), directory.path().join("kept"));
+        let token = ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat();
+        std::fs::write(&from, format!("| a table |\nit printed {token}\n")).expect("written");
+        withheld_into(&from, &to).expect("withheld");
+        assert_eq!(
+            std::fs::read_to_string(&to).expect("kept"),
+            "| a table |\nit printed <withheld>\n"
+        );
+        std::fs::write(&from, "nothing to withhold\n").expect("written");
+        withheld_into(&from, &to).expect("withheld");
+        assert_eq!(
+            std::fs::read_to_string(&to).expect("kept"),
+            "nothing to withhold\n"
+        );
+        let missing = directory.path().join("missing");
+        let why = atomos_error::said(&withheld_into(&missing, &to).expect_err("nothing to read"));
+        assert!(
+            why.starts_with(&format!("{} could not be read: ", missing.display())),
+            "{why}"
+        );
+    }
 
     #[test]
     fn the_driver_closes_both_buses_at_the_testkit_s_own_closed_address() {

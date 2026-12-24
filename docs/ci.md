@@ -484,13 +484,42 @@ consoles too only after a red one. It holds
   those of the machines `atomos test` starts, which it copies where every
   program the test runs is told (`ATOMOS_TEST_CONSOLES`,
   [the command's](../manual/src/concepts/how-a-machine-is-tested.md#the-machines-consoles)), passed or failed;
+- `journals/<n>-<name>.gz`, of a test that failed: every machine's journal
+  as it wrote it, gzip, in journald's export format (`journalctl
+  --output=export`, every field of every entry, every start of the machine
+  that reached its file systems one after the other) -- written by the
+  machine through a port of its own as it ran, into its own workspace
+  ([the test daemon's](boot/testd.md#its-journal-as-it-is-written)), so
+  that what a machine said before it hung, or before the test or the run
+  was stopped, is there; the harness's machines' and those of every `atomos
+  test` the test ran, one it kept in its run and copied beside its consoles
+  kept once. An entry a stop cut short keeps its whole fields, and the next
+  start's entries after it are read whole. A test that passed keeps none;
+- `output.log` and `ended`, of a test that failed: what it said -- its
+  panic, and every table its claims were said in -- every secret withheld
+  by the one redaction (the driver's `withhold`), and how it came out, its
+  status, seconds and the most memory it held in mebibytes, as the effect
+  stage ran it (`ONE_ACCEPTANCE_TEST` in `ci/legacy.sh`);
 - `left-out`: what did not fit, and why, or that no console was found.
 
 A record keeps at most 16 MiB, a console its first mebibyte and its last
-fifteen; the driver takes a run's records away after a week, the harness
-its own outside a run after a week. Every file passes the one redaction of
-evidence, `atomos_secret_patterns::withheld`: what the secrets
-scan finds is `<withheld>`.
+fifteen; a failed test's journals are held to no figure of the record's,
+but a run's together where the gate brings them home: 2 GiB, the oldest
+journals cut first, and said. The driver takes a run's records away after a
+week, the harness its own outside a run after a week. Every file of a
+record passes the one redaction of evidence,
+`atomos_secret_patterns::withheld`: what the secrets scan finds is
+`<withheld>`; and every line of at least eight characters the test typed
+into a program or on a machine's console -- a vault's passphrase -- is
+withheld from every file the harness writes, wherever it stands. A journal
+is withheld from entry by entry, since journald keeps every line a program
+writes as an entry of its own: an entry with nothing to withhold is kept
+byte for byte; one the scan or a typed line finds something in is written
+again with each value withheld from, and whole where the scan still finds
+something; and every entry of a private key's armour, from its first line
+to its last, is withheld whole -- the entries of the program that opened
+it, until it closes or the boot ends -- each but journald's own address
+of it, its cursor, times and boot, which no program writes.
 
 The effect stage hands the judge each run's records and keeps each test's
 phases beside its time (`phases-<crate>-<program>.tsv`, a row a phase,
