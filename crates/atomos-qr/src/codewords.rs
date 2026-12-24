@@ -63,66 +63,75 @@ fn is_alignment_module(version: u8, row: usize, column: usize) -> bool {
     }
 }
 
-/// The codewords of `matrix`, a symbol of `version` with the data mask
-/// `mask`: its encoding region read in the order the standard places it,
-/// eight modules a codeword, the remainder bits left over.
-pub(crate) fn read(matrix: &Matrix, version: u8, mask: u8, count: usize) -> Vec<u8> {
-    let side = matrix.side();
-    let mut codewords = Vec::with_capacity(count);
-    let mut current: u8 = 0;
-    let mut bits = 0;
-    let mut take = |row: usize, column: usize| {
-        if is_function_module(version, row, column) || codewords.len() == count {
-            return;
-        }
-        let dark = matrix.is_dark(row, column) != is_masked(mask, row, column);
-        current = (current << 1) | u8::from(dark);
-        bits += 1;
-        if bits == 8 {
-            codewords.push(current);
-            (current, bits) = (0, 0);
-        }
-    };
-    let (mut row, mut column) = (side - 1, side - 1);
-    let mut upward = true;
-    while column > 0 {
-        // The vertical timing pattern takes a column of its own.
-        if column == 6 {
-            column -= 1;
-        }
-        take(row, column);
-        take(row, column - 1);
-        match (upward, row) {
-            (true, 0) => (column, upward) = (column.saturating_sub(2), false),
-            (false, last) if last == side - 1 => {
-                (column, upward) = (column.saturating_sub(2), true);
-            }
-            (true, _) => row -= 1,
-            (false, _) => row += 1,
-        }
-    }
-    codewords
+/// The modules of a symbol of `version` that hold its codewords and
+/// remainder bits, in the order the standard places them (section 7.7.3):
+/// two columns at a time from the bottom right, upward and downward in
+/// turn, the right module of a row before the left, the vertical timing
+/// pattern's column passed over, and every function module. The reader
+/// reads its codewords along it, and the writer draws them.
+pub(crate) fn placement(version: u8) -> impl Iterator<Item = (usize, usize)> {
+    let side = versions::side(version);
+    (0..side / 2)
+        .flat_map(move |pair| {
+            // The right column of the pair; left of the vertical timing
+            // pattern, one column further left. A side is odd, so the
+            // last pair's right column is 2, taken as 1.
+            let right = side - 1 - 2 * pair;
+            let right = if right <= 6 { right - 1 } else { right };
+            (0..side).flat_map(move |step| {
+                let row = if pair % 2 == 0 { side - 1 - step } else { step };
+                [(row, right), (row, right - 1)]
+            })
+        })
+        .filter(move |&(row, column)| !is_function_module(version, row, column))
 }
 
-/// The data codewords of a symbol of `version` at `format`, `codewords`
-/// its codewords in the order read: the blocks taken apart -- every
-/// block's first data codeword, then every block's second, and so on, the
-/// long blocks' last after the short blocks ran out, then their error
-/// correction codewords alike -- each corrected, and their data put end
-/// to end.
+/// The codewords of `matrix`, a symbol of `version` with the data mask
+/// `mask`: its encoding region read in the order the standard places it,
+/// eight modules a codeword, at most `count`, the remainder bits left
+/// over.
+pub(crate) fn read(matrix: &Matrix, version: u8, mask: u8, count: usize) -> Vec<u8> {
+    let bits: Vec<bool> = placement(version)
+        .take(count * 8)
+        .map(|(row, column)| matrix.is_dark(row, column) != is_masked(mask, row, column))
+        .collect();
+    bits.as_chunks::<8>()
+        .0
+        .iter()
+        .map(|byte| {
+            byte.iter()
+                .fold(0, |value, bit| (value << 1) | u8::from(*bit))
+        })
+        .collect()
+}
+
+/// The data codewords of a symbol, `version` and `held` its number and
+/// version, at `format`, `codewords` its codewords in the order read: the
+/// blocks taken apart -- every block's first data codeword, then every
+/// block's second, and so on, the long blocks' last after the short blocks
+/// ran out, then their error correction codewords alike -- each corrected
+/// within the version's capacity at its level, and their data put end to
+/// end; with the number of codewords corrected in all blocks.
 ///
 /// # Errors
 ///
 /// [`Error::Uncorrectable`] where a block holds more errors than it
 /// corrects.
-pub(crate) fn data(held: &Version, format: Format, codewords: &[u8]) -> Result<Vec<u8>, Error> {
-    let short = held.blocks(format.ecc);
-    let long_blocks = held.long_blocks(format.ecc);
+pub(crate) fn data(
+    held: &Version,
+    version: u8,
+    format: Format,
+    codewords: &[u8],
+) -> Result<Corrected, Error> {
+    let capacity = versions::correction_capacity(version, format.level).ok_or(Error::Format)?;
+    let short = held.blocks(format.level);
+    let long_blocks = held.long_blocks(format.level);
     let blocks = short.short_count + long_blocks;
     let parity = short.parity();
     let parity_start = short.data * blocks + long_blocks;
     let codeword = |place: usize| codewords.get(place).copied().unwrap_or(0);
-    let mut data = Vec::with_capacity(held.data_codewords(format.ecc));
+    let mut data = Vec::with_capacity(held.data_codewords(format.level));
+    let mut corrected = 0;
     for block_index in 0..blocks {
         let is_long = block_index >= short.short_count;
         let data_length = short.data + usize::from(is_long);
@@ -136,20 +145,29 @@ pub(crate) fn data(held: &Version, format: Format, codewords: &[u8]) -> Result<V
         }
         block
             .extend((0..parity).map(|place| codeword(parity_start + place * blocks + block_index)));
-        reed_solomon::corrected(&mut block, parity)?;
+        corrected += reed_solomon::corrected(&mut block, parity, capacity)?;
         data.extend_from_slice(&block[..data_length]);
     }
-    Ok(data)
+    Ok(Corrected { data, corrected })
+}
+
+/// A symbol's data codewords, corrected.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Corrected {
+    /// The data codewords of every block, end to end.
+    pub(crate) data: Vec<u8>,
+    /// How many codewords of all blocks were in error and corrected.
+    pub(crate) corrected: usize,
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{data, is_alignment_module, is_function_module, is_masked, read};
+    use super::{Corrected, data, is_alignment_module, is_function_module, is_masked, read};
+    use crate::encode::parity;
     use crate::format::Format;
     use crate::matrix::Matrix;
-    use crate::reed_solomon::tests::parity_of;
     use crate::versions;
-    use crate::{EccLevel, Error};
+    use crate::{Error, ErrorCorrectionLevel};
 
     /// The mask's pattern over the top left seven by seven modules, as
     /// table 10 draws it: `1` inverted.
@@ -169,6 +187,7 @@ mod tests {
             .collect()
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn each_data_mask_inverts_the_modules_of_table_ten() {
         assert_eq!(pattern(0)[..2], ["1010101", "0101010"]);
@@ -187,6 +206,7 @@ mod tests {
         assert_eq!(pattern(7)[..3], ["1010101", "0001110", "1000111"]);
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_encoding_region_holds_the_codewords_and_the_remainder_bits() {
         // ISO/IEC 18004:2015 table 1: the remainder bits of each version.
@@ -213,6 +233,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_alignment_patterns_skip_the_finder_corners() {
         // Version 7: centres 6, 22 and 38; none at (6, 6), (6, 38) or
@@ -233,6 +254,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_codewords_are_read_in_two_columns_up_and_down() {
         // A version 1 symbol, mask 1, dark wherever the mask is: the
@@ -255,13 +277,14 @@ mod tests {
         assert_eq!(read_back.len(), 26, "no more than the version's codewords");
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn interleaved_blocks_are_taken_apart_and_corrected() {
         // Version 5 at Q: two short blocks of 15 data codewords and two
         // long of 16, each with 18 error correction codewords.
         let held = versions::version(5).expect("version 5");
         let format = Format {
-            ecc: EccLevel::Quartile,
+            level: ErrorCorrectionLevel::Quartile,
             mask: 0,
         };
         let lengths = [15, 15, 16, 16];
@@ -274,7 +297,7 @@ mod tests {
                     .collect()
             })
             .collect();
-        let parities: Vec<Vec<u8>> = blocks.iter().map(|block| parity_of(block, 18)).collect();
+        let parities: Vec<Vec<u8>> = blocks.iter().map(|block| parity(block, 18)).collect();
         let mut interleaved = Vec::new();
         for place in 0..16 {
             interleaved.extend(blocks.iter().filter_map(|block| block.get(place)));
@@ -284,7 +307,13 @@ mod tests {
         }
         assert_eq!(interleaved.len(), held.codewords);
         let expected: Vec<u8> = blocks.concat();
-        assert_eq!(data(held, format, &interleaved), Ok(expected.clone()));
+        assert_eq!(
+            data(held, 5, format, &interleaved),
+            Ok(Corrected {
+                data: expected.clone(),
+                corrected: 0
+            })
+        );
         // Eighteen error correction codewords correct nine errors in the
         // last long block, and not ten.
         let mut damaged = interleaved.clone();
@@ -292,35 +321,44 @@ mod tests {
             damaged[place * 4 + 3] ^= 0xFF;
         }
         assert_eq!(
-            data(held, format, &damaged),
-            Ok(expected),
+            data(held, 5, format, &damaged),
+            Ok(Corrected {
+                data: expected,
+                corrected: 9
+            }),
             "nine errors are corrected"
         );
         damaged[9 * 4 + 3] ^= 0xFF;
-        assert_eq!(data(held, format, &damaged), Err(Error::Uncorrectable));
+        assert_eq!(data(held, 5, format, &damaged), Err(Error::Uncorrectable));
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn every_version_and_level_takes_apart_exactly_its_codewords() {
         for version in 1..=versions::HIGHEST {
             let held = versions::version(version).expect("a version");
-            for ecc in [
-                EccLevel::Low,
-                EccLevel::Medium,
-                EccLevel::Quartile,
-                EccLevel::High,
+            for level in [
+                ErrorCorrectionLevel::Low,
+                ErrorCorrectionLevel::Medium,
+                ErrorCorrectionLevel::Quartile,
+                ErrorCorrectionLevel::High,
             ] {
-                let short = held.blocks(ecc);
-                let blocks = short.short_count + held.long_blocks(ecc);
+                let short = held.blocks(level);
+                let blocks = short.short_count + held.long_blocks(level);
                 // Every block of nought data and parity is a codeword.
-                let taken = data(held, Format { ecc, mask: 0 }, &vec![0; held.codewords]);
-                assert_eq!(
-                    taken.map(|data| data.len()),
-                    Ok(held.data_codewords(ecc)),
-                    "version {version} at {ecc}"
+                let taken = data(
+                    held,
+                    version,
+                    Format { level, mask: 0 },
+                    &vec![0; held.codewords],
                 );
                 assert_eq!(
-                    short.parity() * blocks + held.data_codewords(ecc),
+                    taken.map(|taken| taken.data.len()),
+                    Ok(held.data_codewords(level)),
+                    "version {version} at {level}"
+                );
+                assert_eq!(
+                    short.parity() * blocks + held.data_codewords(level),
                     held.codewords
                 );
             }

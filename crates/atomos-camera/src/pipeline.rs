@@ -15,7 +15,7 @@
 //!     tee. ! queue ! atomoscameradmadrm ! converter ! gtk4paintablesink      the viewfinder
 //!     tee. ! queue ! [vapostproc] ! videoconvert ! videoflip ! vp9enc ! webmmux   a video
 //!     microphone ! audioconvert ! opusenc ! webmmux                              its sound, where it records any
-//!     tee. ! valve ! queue ! videorate ! [vapostproc] ! videoconvert ! GRAY8 ! fakesink   QR codes
+//!     tee. ! valve ! queue ! videorate ! [vapostproc] ! videoconvert ! videoscale ! GRAY8 ! fakesink   QR codes
 //! ```
 //!
 //! - **The mode** the camera is held to is the model's choice
@@ -87,7 +87,14 @@
 //!   at most [`READINGS`] frames a second are read -- the others dropped by
 //!   `videorate` before any work is done on them, their download from the
 //!   graphics processor among it ([`downloader`]) --, as a person holds a
-//!   code up for seconds. Each code read is said as [`Happened::Code`].
+//!   code up for seconds; and a frame is read no larger than
+//!   [`LONGEST_SIDE_READ`] a side, `videoscale` keeping its aspect. A
+//!   frame's rows are read at the stride and from the offset its video
+//!   meta says, or its caps where it has none. Each code read is said as
+//!   [`Happened::Code`], its text converted from the character sets it
+//!   designates ([`crate::codes::text`]); why a frame or a code went
+//!   unread is said in the journal, once for each kind of reason while
+//!   the stream runs ([`crate::codes::Reasons`]).
 //!
 //! What happens on the streaming threads -- a recording's end, a failure --
 //! reaches the window through the pipeline's bus, which GLib's main
@@ -107,7 +114,9 @@ use atomos_camera_model::profile::{self, Picture, Video, VideoFormat};
 use atomos_journal::Priority;
 use gstreamer::prelude::*;
 use gstreamer_base::prelude::*;
+use gstreamer_video::prelude::*;
 
+use crate::codes::{self, Reasons, Unread};
 use crate::dmadrm::{self, DmaDrm};
 use crate::gallery::Capture;
 
@@ -115,18 +124,39 @@ use crate::gallery::Capture;
 /// stream has reached it: the file is finished.
 const RECORDED: &str = "atomos-camera-recorded";
 
-/// The name of the message the codes' branch posts for each code it read,
-/// its payload in the field [`PAYLOAD`].
+/// The name of the message the codes' branch posts for each code it read
+/// ([`Read::structure`]).
 pub const CODE: &str = "atomos-camera-code";
 
-/// The field of a [`CODE`] message that holds the code's bytes.
-pub const PAYLOAD: &str = "payload";
+/// The field of a [`CODE`] message that holds the code's text.
+pub const TEXT: &str = "text";
+
+/// The field of a [`CODE`] message that holds, for a code that is one
+/// part of a message cut into several, its place among them, from nought.
+pub const PART_INDEX: &str = "part-index";
+
+/// The field of a [`CODE`] message that holds, for a code that is one
+/// part of a message cut into several, how many parts there are.
+pub const PART_TOTAL: &str = "part-total";
+
+/// The field of a [`CODE`] message that holds, for a code that is one
+/// part of a message cut into several, the whole message's parity.
+pub const PART_PARITY: &str = "part-parity";
 
 /// The name of the codes' branch's sink.
 pub const CODES: &str = "codes";
 
 /// The most frames a second the codes' branch reads.
 pub const READINGS: i32 = 5;
+
+/// The longest side of a frame the codes' branch reads, in pixels: a
+/// camera's larger frames are scaled down to it, their aspect kept.
+/// Measurement 0331: a 1080p frame is read whole -- scaled down to 1280 by
+/// 720, four of the corpus's forty codes of 3 and 3.5 pixels a module were
+/// lost, none at full size --, in about 10 ms; a 4K frame halved to it
+/// still reads a version-7 code of 9 pixels a module, in 9 to 11 ms rather
+/// than 32 to 46 ms at full size.
+pub const LONGEST_SIDE_READ: i32 = 1920;
 
 /// The caps feature of a texture of the graphics processor's, as
 /// `GStreamer`'s GL hands one over.
@@ -228,12 +258,60 @@ pub enum Happened {
     Recorded(Capture),
     /// A video failed, at its path; what was written of it is kept.
     Unrecorded(PathBuf, glib::Error),
-    /// A QR code was read: its payload.
-    Code(Vec<u8>),
+    /// A QR code was read.
+    Code(Read),
     /// The camera's stream failed.
     Failed(glib::Error),
     /// The camera's stream failed in the decoder of its JPEG frames.
     Undecoded(glib::Error),
+}
+
+/// A QR code read, as the codes' branch hands it to the window: its text,
+/// converted to UTF-8 ([`crate::codes::text`]), and which part it is of a
+/// message cut into several, where it is one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Read {
+    /// Its text.
+    pub text: String,
+    /// Its place among the parts of a message cut into several.
+    pub part: Option<atomos_qr::Part>,
+}
+
+impl Read {
+    /// The structure of its [`CODE`] message: the text in [`TEXT`], and a
+    /// part's place, total and parity in [`PART_INDEX`], [`PART_TOTAL`]
+    /// and [`PART_PARITY`].
+    #[must_use]
+    pub fn structure(&self) -> gstreamer::Structure {
+        let mut structure = gstreamer::Structure::builder(CODE)
+            .field(TEXT, self.text.as_str())
+            .build();
+        if let Some(part) = self.part {
+            structure.set(PART_INDEX, part.index);
+            structure.set(PART_TOTAL, part.total);
+            structure.set(PART_PARITY, part.parity);
+        }
+        structure
+    }
+
+    /// The code `structure`, a [`CODE`] message's, holds: none where it has
+    /// no text, or a part's fields not all three.
+    #[must_use]
+    pub fn of(structure: &gstreamer::StructureRef) -> Option<Self> {
+        let text = structure.get::<String>(TEXT).ok()?;
+        let [index, total, parity] =
+            [PART_INDEX, PART_TOTAL, PART_PARITY].map(|name| structure.get_optional::<u8>(name));
+        let part = match (index, total, parity) {
+            (Ok(None), Ok(None), Ok(None)) => None,
+            (Ok(Some(index)), Ok(Some(total)), Ok(Some(parity))) => Some(atomos_qr::Part {
+                index,
+                total,
+                parity,
+            }),
+            _ => return None,
+        };
+        Some(Self { text, part })
+    }
 }
 
 /// The camera's last frame, kept for a picture while the camera runs.
@@ -402,7 +480,11 @@ impl Pipeline {
         refusing(&decoding);
         let fed = fed(choice, &decoding);
         let viewfinder = Viewfinder::built(&pipeline, &tee, &fed, converters)?;
-        let codes = codes_branch(&fed)?;
+        // Why frames or codes went unread, said once for each kind in the
+        // pipeline's stream: a pipeline is played once, and a camera
+        // started again is a pipeline of its own, with reasons of its own.
+        let reasons = Arc::new(Mutex::new(Reasons::default()));
+        let codes = codes_branch(&fed, &reasons)?;
         pipeline.add_many(&codes)?;
         gstreamer::Element::link_many(std::iter::once(&tee).chain(&codes))?;
         let valve = codes
@@ -876,11 +958,8 @@ impl Pipeline {
             (gstreamer::MessageView::Application(_), None)
                 if named(CODE) && !self.retired.get() =>
             {
-                let payload = message
-                    .structure()
-                    .and_then(|structure| structure.get::<glib::Bytes>(PAYLOAD).ok());
-                if let Some(payload) = payload {
-                    (self.said)(Happened::Code(payload.to_vec()));
+                if let Some(read) = message.structure().and_then(Read::of) {
+                    (self.said)(Happened::Code(read));
                 }
             }
             (gstreamer::MessageView::Application(application), Some(written))
@@ -1005,11 +1084,19 @@ fn branch(
 /// and drops the rest; at most [`READINGS`] frames a second; the
 /// [`downloader`] where the frames lie in another memory than the
 /// system's, behind the valve and the rate, so that no frame is brought to
-/// system memory but one read; the frame's luminance; and a sink,
+/// system memory but one read; the frame's luminance, scaled down to
+/// [`LONGEST_SIDE_READ`] a side where it is larger -- a caps filter that
+/// bounds each side and holds the pixels square, which `videoscale`
+/// fixates to the largest size within the bounds that keeps the frame's
+/// aspect, and passes a frame within them untouched; and a sink,
 /// [`CODES`], that hands each frame to [`read_frame`] on the queue's
-/// thread. The camera is never asked to negotiate again by it: the caps
-/// filter drops every such request ([`Pipeline::new`]).
-fn codes_branch(fed: &gstreamer::CapsRef) -> Result<Vec<gstreamer::Element>, Error> {
+/// thread, saying why a frame or a code went unread to `reasons`. The
+/// camera is never asked to negotiate again by it: the caps filter drops
+/// every such request ([`Pipeline::new`]).
+fn codes_branch(
+    fed: &gstreamer::CapsRef,
+    reasons: &Arc<Mutex<Reasons>>,
+) -> Result<Vec<gstreamer::Element>, Error> {
     let valve = gstreamer::ElementFactory::make("valve")
         .property("drop", true)
         .property_from_str("drop-mode", "forward-sticky-events")
@@ -1029,11 +1116,16 @@ fn codes_branch(fed: &gstreamer::CapsRef) -> Result<Vec<gstreamer::Element>, Err
         branch.push(gstreamer::ElementFactory::make(name).build()?);
     }
     let convert = gstreamer::ElementFactory::make("videoconvert").build()?;
+    let scale = gstreamer::ElementFactory::make("videoscale").build()?;
+    let side = gstreamer::IntRange::new(1, LONGEST_SIDE_READ);
     let luminance = gstreamer::ElementFactory::make("capsfilter")
         .property(
             "caps",
             gstreamer::Caps::builder("video/x-raw")
                 .field("format", "GRAY8")
+                .field("width", side)
+                .field("height", side)
+                .field("pixel-aspect-ratio", gstreamer::Fraction::new(1, 1))
                 .build(),
         )
         .build()?;
@@ -1043,18 +1135,19 @@ fn codes_branch(fed: &gstreamer::CapsRef) -> Result<Vec<gstreamer::Element>, Err
         .property("sync", false)
         .property("async", false)
         .build()?;
-    sink.connect("handoff", false, |values| {
-        handed(values);
+    let said = Arc::clone(reasons);
+    sink.connect("handoff", false, move |values| {
+        handed(values, &said);
         None
     });
-    branch.extend([convert, luminance, sink]);
+    branch.extend([convert, scale, luminance, sink]);
     Ok(branch)
 }
 
 /// What the codes' sink hands over with each frame, its `handoff`: the
 /// sink, the frame and the pad it arrived at, each read where it is
-/// there.
-pub fn handed(values: &[glib::Value]) {
+/// there; why a frame or a code went unread is said to `reasons`.
+pub fn handed(values: &[glib::Value], reasons: &Mutex<Reasons>) {
     let sink = values
         .first()
         .and_then(|value| value.get::<gstreamer::Element>().ok());
@@ -1065,41 +1158,113 @@ pub fn handed(values: &[glib::Value]) {
         .get(2)
         .and_then(|value| value.get::<gstreamer::Pad>().ok());
     if let (Some(sink), Some(buffer), Some(pad)) = (sink, buffer, pad) {
-        read_frame(&sink, &buffer, &pad);
+        read_frame(&sink, &buffer, &pad, reasons);
     }
 }
 
-/// Reads the QR codes in `buffer`, a frame of luminance alone arriving at
-/// `sink`'s `pad`, and posts each one read on `sink`'s bus. A frame that
-/// cannot be read as the pad's caps say is passed over.
-fn read_frame(sink: &gstreamer::Element, buffer: &gstreamer::BufferRef, pad: &gstreamer::Pad) {
-    let size = pad.current_caps().and_then(|caps| {
-        let structure = caps.structure(0)?;
-        let width = usize::try_from(structure.get::<i32>("width").ok()?).ok()?;
-        let height = usize::try_from(structure.get::<i32>("height").ok()?).ok()?;
-        Some((width, height))
-    });
-    let (Some((width, height)), Ok(map)) = (size, buffer.map_readable()) else {
-        return;
+/// Reads the QR codes in `buffer`, a frame arriving at `sink`'s `pad`,
+/// and posts each one read on `sink`'s bus ([`Read::structure`]); a frame
+/// that cannot be read, a code found and not read and one whose text does
+/// not convert are said to `reasons`.
+fn read_frame(
+    sink: &gstreamer::Element,
+    buffer: &gstreamer::BufferRef,
+    pad: &gstreamer::Pad,
+    reasons: &Mutex<Reasons>,
+) {
+    let say = |unread: &Unread| {
+        reasons
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .say(unread);
     };
-    // GStreamer's rows of GRAY8 start at multiples of four bytes. The
-    // frame is always `videoconvert`'s own, in system memory: the tee
-    // carries the camera's or its decoder's format, which is never GRAY8,
-    // so no frame with rows of another stride passes through it.
-    let stride = width.next_multiple_of(4);
-    let Ok(image) = atomos_qr::Grey::new(width, height, stride, map.as_slice()) else {
-        return;
+    let codes = match codes_of(buffer, pad.current_caps()) {
+        Ok(codes) => codes,
+        Err(unread) => {
+            say(&unread);
+            return;
+        }
     };
-    for code in atomos_qr::read(&image).into_iter().flatten() {
-        let found = gstreamer::Structure::builder(CODE)
-            .field(PAYLOAD, glib::Bytes::from_owned(code.payload))
-            .build();
-        let _ = sink.post_message(
-            gstreamer::message::Application::builder(found)
-                .src(sink)
-                .build(),
-        );
+    for code in codes {
+        let read = code.map_err(Unread::Code).and_then(|code| {
+            Ok(Read {
+                text: codes::text(&code.payload)?,
+                part: code.part,
+            })
+        });
+        match read {
+            Ok(read) => {
+                let _ = sink.post_message(
+                    gstreamer::message::Application::builder(read.structure())
+                        .src(sink)
+                        .build(),
+                );
+            }
+            Err(unread) => say(&unread),
+        }
     }
+}
+
+/// Every QR code found in `buffer`, a frame under `caps`, each read or why
+/// it was not. The frame's luminance is its first plane -- a frame of
+/// `GRAY8` has no other --, its rows at the stride and from the offset the
+/// frame's video meta says, or its caps where it has none
+/// (`gst_video_frame_map`).
+///
+/// # Errors
+///
+/// [`Unread::Uncapped`] without caps of a video frame,
+/// [`Unread::Unmapped`] where the buffer is not the frame they say or its
+/// rows at its stride are more bytes than a plane is mapped as, and
+/// [`Unread::Refused`] for a frame the reader does not take -- one whose
+/// rows run upwards, a negative stride, among them, as shorter than a
+/// row. The stride is checked before the plane is mapped: `GStreamer`'s
+/// binding takes a plane's length as its stride times its rows in 32 bits
+/// (`plane_buffer_info`), which a negative stride or one past them
+/// overflows.
+fn codes_of(
+    buffer: &gstreamer::BufferRef,
+    caps: Option<gstreamer::Caps>,
+) -> Result<Vec<Result<atomos_qr::Code, atomos_qr::Error>>, Unread> {
+    let caps = caps
+        .ok_or_else(|| {
+            glib::BoolError::new("the frame has no caps", file!(), module_path!(), line!())
+        })
+        .map_err(Unread::Uncapped)?;
+    let info = gstreamer_video::VideoInfo::from_caps(&caps).map_err(Unread::Uncapped)?;
+    let frame = gstreamer_video::VideoFrameRef::from_buffer_ref_readable(buffer, &info)
+        .map_err(Unread::Unmapped)?;
+    let side = |pixels: u32| usize::try_from(pixels).unwrap_or(usize::MAX);
+    let width = side(frame.width());
+    let stride = frame.plane_stride().first().copied().unwrap_or(0);
+    // A negative stride, rows running upwards, is read as none: shorter
+    // than any row.
+    let bytes = usize::try_from(stride).unwrap_or(0);
+    if bytes < width {
+        return Err(Unread::Refused(atomos_qr::Refused::StrideShorterThanRow {
+            stride: bytes,
+            width,
+        }));
+    }
+    let rows = frame.plane_height(0);
+    if u32::try_from(stride)
+        .ok()
+        .and_then(|stride| stride.checked_mul(rows))
+        .is_none()
+    {
+        return Err(Unread::Unmapped(glib::BoolError::new(
+            format!(
+                "{rows} rows at a stride of {stride} bytes are more bytes than a plane is mapped as"
+            ),
+            file!(),
+            module_path!(),
+            line!(),
+        )));
+    }
+    let pixels = frame.plane_data(0).map_err(Unread::Unmapped)?;
+    let image = atomos_qr::Grey::new(width, side(frame.height()), bytes, pixels)
+        .map_err(Unread::Refused)?;
+    Ok(atomos_qr::read(&image))
 }
 
 /// The encoder of a picture as `picture` says: a JPEG's quality and
@@ -1561,12 +1726,16 @@ mod tests {
     use atomos_camera_model::orientation::{Orientation, Rotation};
     use atomos_camera_model::path::{self as way, CONVERTERS, Drawing, Memory, Shown, Unit};
     use atomos_journal::Priority;
+    use atomos_qr::{CharacterSet, Segment};
     use gstreamer::prelude::*;
 
     use super::{
-        Error, Kept, captured, codes_branch, conversion, decoder, downloader, drawn, linked, made,
+        CODE, Error, Kept, LONGEST_SIDE_READ, PART_INDEX, PART_PARITY, PART_TOTAL, Read, TEXT,
+        captured, codes_branch, codes_of, conversion, decoder, downloader, drawn, linked, made,
         needs_parser, orient, priority, shown,
     };
+    use crate::codes::tests::{drawn as picture, symbol};
+    use crate::codes::{Reasons, Unread};
 
     /// The caps `written` in `GStreamer`'s own notation.
     fn caps(written: &str) -> gstreamer::Caps {
@@ -1703,6 +1872,8 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition. Oracle: specification.
+    ///
     /// The codes' branch reads frames in system memory as they come, and
     /// brings the graphics processor's to it behind its valve and its
     /// rate alone, by VA's post-processor, which only a machine with a VA
@@ -1715,7 +1886,8 @@ mod tests {
                 .filter_map(|element| element.factory().map(|factory| factory.name().to_string()))
                 .collect()
         };
-        let plain = codes_branch(&caps("video/x-raw, format=(string)YUY2"))
+        let reasons = Arc::new(Mutex::new(Reasons::default()));
+        let plain = codes_branch(&caps("video/x-raw, format=(string)YUY2"), &reasons)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(
             names(&plain),
@@ -1724,6 +1896,7 @@ mod tests {
                 "queue",
                 "videorate",
                 "videoconvert",
+                "videoscale",
                 "capsfilter",
                 "fakesink"
             ]
@@ -1731,7 +1904,7 @@ mod tests {
         assert!(plain[0].property::<bool>("drop"));
         let decoded = caps("video/x-raw(memory:VAMemory), format=(string)NV12");
         match (
-            codes_branch(&decoded),
+            codes_branch(&decoded, &reasons),
             gstreamer::ElementFactory::find("vapostproc"),
         ) {
             (Ok(elements), Some(_)) => {
@@ -1743,6 +1916,7 @@ mod tests {
                         "videorate",
                         "vapostproc",
                         "videoconvert",
+                        "videoscale",
                         "capsfilter",
                         "fakesink"
                     ]
@@ -1751,6 +1925,298 @@ mod tests {
             (Err(Error::Built(_)), None) => {}
             (result, factory) => panic!("{result:?} with vapostproc {factory:?}"),
         }
+    }
+
+    /// Verifies: REQ-QR-12, REQ-QR-6. Technique: partition. Oracle: relation.
+    ///
+    /// A code's message carries its text and its part whole, through its
+    /// structure and back; one without its text, or with a part's fields
+    /// not all three of their type, is no code.
+    #[test]
+    fn a_code_s_message_carries_its_text_and_its_part_whole() {
+        let _ = caps("video/x-raw");
+        let part = atomos_qr::Part {
+            index: 15,
+            total: 16,
+            parity: 0xff,
+        };
+        for read in [
+            Read {
+                text: "WIFI:T:WPA;S:atomos;P:camera;;".to_owned(),
+                part: None,
+            },
+            Read {
+                text: "\u{70b9}\u{fffd}".to_owned(),
+                part: Some(part),
+            },
+        ] {
+            let structure = read.structure();
+            assert_eq!(structure.name(), CODE);
+            assert_eq!(Read::of(&structure), Some(read));
+        }
+        assert_eq!(Read::of(&gstreamer::Structure::new_empty(CODE)), None);
+        let partial = gstreamer::Structure::builder(CODE)
+            .field(TEXT, "a")
+            .field(PART_INDEX, 1_u8)
+            .build();
+        assert_eq!(Read::of(&partial), None);
+        let mistyped = gstreamer::Structure::builder(CODE)
+            .field(TEXT, "a")
+            .field(PART_INDEX, 1_u32)
+            .field(PART_TOTAL, 2_u8)
+            .field(PART_PARITY, 0_u8)
+            .build();
+        assert_eq!(Read::of(&mistyped), None);
+    }
+
+    /// The caps of a frame of `GRAY8`, `width` by `height`.
+    fn grey(width: usize, height: usize) -> gstreamer::Caps {
+        caps(&format!(
+            "video/x-raw, format=(string)GRAY8, width=(int){width}, height=(int){height}, \
+             framerate=(fraction)5/1, pixel-aspect-ratio=(fraction)1/1"
+        ))
+    }
+
+    /// The link the tests' codes hold.
+    const LINK: &str = "https://example.org/atomos";
+
+    /// Verifies: REQ-QR-4. Technique: partition. Oracle: specification.
+    ///
+    /// A frame's rows are read at the stride and from the offset its video
+    /// meta says -- rows padded far beyond the stride its caps give, two
+    /// rows of them before its first --; the same bytes read by the caps
+    /// alone do not hold the code.
+    #[test]
+    fn a_frame_is_read_at_the_stride_and_offset_its_video_meta_says() {
+        let _ = caps("video/x-raw");
+        let link = symbol(&[Segment::bytes(LINK.as_bytes())]);
+        let side = (link.side() + 8) * 3;
+        let stride = side + 61;
+        let offset = 2 * stride;
+        let mut pixels = vec![0_u8; offset + stride * side];
+        picture(&link, 3, &mut pixels, offset, stride, 0);
+        let number = |value: usize| {
+            u32::try_from(value).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+        };
+        let signed =
+            i32::try_from(stride).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut meta = gstreamer::Buffer::from_mut_slice(pixels.clone());
+        gstreamer_video::VideoMeta::add_full(
+            meta.make_mut(),
+            gstreamer_video::VideoFrameFlags::empty(),
+            gstreamer_video::VideoFormat::Gray8,
+            number(side),
+            number(side),
+            &[offset],
+            &[signed],
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let read = |buffer: &gstreamer::Buffer| -> Vec<String> {
+            codes_of(buffer, Some(grey(side, side)))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)))
+                .into_iter()
+                .flatten()
+                .map(|code| String::from_utf8_lossy(&code.payload.bytes()).into_owned())
+                .collect()
+        };
+        assert_eq!(read(&meta), [LINK]);
+        assert_eq!(
+            read(&gstreamer::Buffer::from_mut_slice(pixels)),
+            Vec::<String>::new()
+        );
+    }
+
+    /// Verifies: REQ-QR-11, REQ-QR-2. Technique: boundary. Oracle: specification.
+    ///
+    /// A frame without caps, under caps of no video, smaller than its caps
+    /// say, or longer than the reader takes is said why, each by its
+    /// reason; one at the reader's bound is read.
+    #[test]
+    fn a_frame_that_cannot_be_read_says_why() {
+        let _ = caps("video/x-raw");
+        let blank = |size: usize| gstreamer::Buffer::from_mut_slice(vec![255_u8; size]);
+        assert!(matches!(
+            codes_of(&blank(16), None),
+            Err(Unread::Uncapped(_))
+        ));
+        let sound = caps(
+            "audio/x-raw, format=(string)S16LE, rate=(int)48000, channels=(int)2, \
+             layout=(string)interleaved",
+        );
+        assert!(matches!(
+            codes_of(&blank(16), Some(sound)),
+            Err(Unread::Uncapped(_))
+        ));
+        assert!(matches!(
+            codes_of(&blank(4), Some(grey(64, 64))),
+            Err(Unread::Unmapped(_))
+        ));
+        let longest = atomos_qr::LONGEST_SIDE;
+        assert!(matches!(
+            codes_of(&blank(longest + 4), Some(grey(longest + 1, 1))),
+            Err(Unread::Refused(atomos_qr::Refused::TooLarge { width, height: 1, .. })) if width == longest + 1
+        ));
+        assert!(matches!(
+            codes_of(&blank(longest), Some(grey(longest, 1))),
+            Ok(codes) if codes.is_empty()
+        ));
+    }
+
+    /// Verifies: REQ-QR-2, REQ-QR-11. Technique: boundary. Oracle: specification.
+    ///
+    /// A frame whose video meta gives a stride shorter than its row --
+    /// one byte short, nought, or negative, its rows running upwards -- is
+    /// refused as the reader refuses it, saying the stride read and the
+    /// row, before its plane is mapped; one whose rows at its stride are
+    /// more bytes than a plane is mapped as is not mapped; a stride of the
+    /// row's width exactly is read.
+    #[test]
+    fn a_frame_whose_stride_is_shorter_than_its_row_is_refused_before_it_is_mapped() {
+        let _ = caps("video/x-raw");
+        let (width, height) = (64_usize, 4_usize);
+        // A frame of `rows` rows of `width` white pixels, its video meta
+        // saying `stride`.
+        let read = |stride: i32, rows: usize| {
+            let rows_u32 = u32::try_from(rows)
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let mut frame = gstreamer::Buffer::from_mut_slice(vec![255_u8; width * rows]);
+            gstreamer_video::VideoMeta::add_full(
+                frame.make_mut(),
+                gstreamer_video::VideoFrameFlags::empty(),
+                gstreamer_video::VideoFormat::Gray8,
+                64,
+                rows_u32,
+                &[0],
+                &[stride],
+            )
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            codes_of(&frame, Some(grey(width, rows)))
+        };
+        for (stride, read_as) in [(63, 63), (0, 0), (-64, 0), (-1, 0), (i32::MIN, 0)] {
+            assert!(
+                matches!(
+                    read(stride, height),
+                    Err(Unread::Refused(atomos_qr::Refused::StrideShorterThanRow { stride, width: 64 }))
+                        if stride == read_as
+                ),
+                "a stride of {stride}"
+            );
+        }
+        // 4096 rows at 2^20 bytes are 2^32 bytes, one past what 32 bits
+        // count.
+        assert!(matches!(read(1 << 20, 4096), Err(Unread::Unmapped(_))));
+        assert!(matches!(read(64, height), Ok(codes) if codes.is_empty()));
+    }
+
+    /// Verifies: REQ-QR-4, REQ-QR-11, REQ-QR-12. Technique: scenario. Oracle: specification.
+    ///
+    /// The codes' branch reads a frame of 3840 by 2160 scaled down to
+    /// [`LONGEST_SIDE_READ`] a side, its aspect kept: the code of a link in
+    /// it is posted as its text, and the code beside it whose text does
+    /// not convert from its character set is said, and not posted.
+    #[test]
+    fn a_large_frame_is_read_scaled_down_and_a_code_not_shown_says_why() {
+        let _ = caps("video/x-raw");
+        let (width, height) = (3840, 2160);
+        let mut pixels = vec![255_u8; width * height];
+        let link = symbol(&[Segment::bytes(LINK.as_bytes())]);
+        let foreign = symbol(&[
+            Segment::eci(CharacterSet::Ascii),
+            Segment::bytes(&[0xe9, 0x41]),
+        ]);
+        let first = picture(&link, 40, &mut pixels, 200 * width, width, 200);
+        picture(&foreign, 40, &mut pixels, 200 * width, width, 400 + first);
+        let reasons = Arc::new(Mutex::new(Reasons::default()));
+        let branch = codes_branch(&caps("video/x-raw, format=(string)GRAY8"), &reasons)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        branch[0].set_property("drop", false);
+        let camera = gstreamer::ElementFactory::make("appsrc")
+            .property("caps", grey(width, height))
+            .property_from_str("format", "time")
+            .build()
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let pipeline = gstreamer::Pipeline::new();
+        pipeline
+            .add_many(std::iter::once(&camera).chain(&branch))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        gstreamer::Element::link_many(std::iter::once(&camera).chain(&branch))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        pipeline
+            .set_state(gstreamer::State::Playing)
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut frame = gstreamer::Buffer::from_mut_slice(pixels);
+        frame.make_mut().set_pts(gstreamer::ClockTime::ZERO);
+        let pushed = camera.emit_by_name::<gstreamer::FlowReturn>("push-buffer", &[&frame]);
+        assert_eq!(pushed, gstreamer::FlowReturn::Ok);
+        let _ = camera.emit_by_name::<gstreamer::FlowReturn>("end-of-stream", &[]);
+        // Every code posted before the stream's end.
+        let bus = pipeline
+            .bus()
+            .unwrap_or_else(|| panic!("a pipeline has a bus"));
+        let mut reads = Vec::new();
+        let ended = loop {
+            let message = bus.timed_pop_filtered(
+                gstreamer::ClockTime::from_seconds(60),
+                &[
+                    gstreamer::MessageType::Application,
+                    gstreamer::MessageType::Eos,
+                    gstreamer::MessageType::Error,
+                ],
+            );
+            let read = message
+                .as_ref()
+                .and_then(|message| message.structure())
+                .and_then(Read::of);
+            match read {
+                Some(read) => reads.push(read),
+                None => break message,
+            }
+        };
+        let received = branch
+            .last()
+            .and_then(|sink| sink.static_pad("sink"))
+            .and_then(|pad| pad.current_caps());
+        let _ = pipeline.set_state(gstreamer::State::Null);
+        assert_eq!(
+            ended.as_ref().map(|message| message.type_()),
+            Some(gstreamer::MessageType::Eos),
+            "{ended:?}"
+        );
+        assert_eq!(
+            reads,
+            [Read {
+                text: LINK.to_owned(),
+                part: None
+            }]
+        );
+        let size = received
+            .as_ref()
+            .and_then(|caps| caps.structure(0))
+            .map(|structure| {
+                (
+                    structure.get::<i32>("width").ok(),
+                    structure.get::<i32>("height").ok(),
+                )
+            });
+        // 16 by 9, as the camera's frame.
+        assert_eq!(
+            size,
+            Some((Some(LONGEST_SIDE_READ), Some(LONGEST_SIDE_READ * 9 / 16)))
+        );
+        // The code that did not convert was said: its reason is said already.
+        let source = glib::convert(&[0xe9, 0x41], "UTF-8", CharacterSet::Ascii.word())
+            .expect_err("0xE9 is no ASCII");
+        let unconverted = Unread::Unconverted {
+            character_set: CharacterSet::Ascii,
+            source,
+        };
+        assert_eq!(
+            reasons
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner)
+                .say(&unconverted),
+            None
+        );
     }
 
     /// VA-API's decoder of JPEG (its sink template in `GStreamer` 1.26)
@@ -2062,6 +2528,8 @@ mod tests {
         (times[times.len() / 2], untouched)
     }
 
+    /// Verifies: R22.7. Technique: scenario. Oracle: specification.
+    ///
     /// The frame budget of the processor's way, the worst the viewfinder
     /// takes: a USB camera's 1080 lines of YUY2 converted to `BGRx` in
     /// less than a frame's period at 30 frames a second, so that the
@@ -2079,6 +2547,8 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.18. Technique: partition. Oracle: observation.
+    ///
     /// A format the sink takes passes the way untouched: no conversion,
     /// and a fraction of the converted way's time.
     #[test]
@@ -2092,6 +2562,8 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.18. Technique: partition. Oracle: observation.
+    ///
     /// A camera's DMA-BUF, offered as `DMA_DRM`, passes the viewfinder's
     /// `videoconvert` untouched to a sink that takes it: the conversion in
     /// the way is none where GTK imports the DMA-BUF.

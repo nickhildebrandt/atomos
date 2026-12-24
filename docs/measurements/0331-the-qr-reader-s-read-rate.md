@@ -1,0 +1,309 @@
+# 0331 -- The QR reader's read rate and time per frame
+
+**Date:** 2026-12-24
+**Question:** How many symbols does `atomos-qr` read of a seeded corpus of
+degraded symbols and of real photographs, how long does a frame take, and
+which of the changes weighed for block qrsound (archreview-r24 R24-4,
+archreview-r31, archreview-r42) raise it -- without one wrong payload?
+**Answer:** With the changes taken, the reader reads **296 of the 340
+degraded symbols** (from 213 with the grouping and threshold it was adopted
+with; libzbar 0.23 reads 301, the light-on-dark ones not at all) and
+**184 of the 236 judged readings of real photographs** (from 155; libzbar
+160), and **reads no symbol as another payload** in either. Its threshold
+is ZXing's block threshold, and where that reads no symbol, the midpoint
+of the same blocks' darkest and lightest pixel: the two in turn read 27
+more symbols than the block threshold alone, under strong noise, in
+perspective, at 2.3 and 4.6 pixels a module and turned. Finder patterns
+with rounded corners read 16 of 20 at a radius of one module and none at
+two. A version-7 code in a 4K frame reads in 32 to 46 ms, the frame
+halved to 1920 by 1080 in 9 to 11 ms (on a quiet VM); reduced to 1280 by
+720, a 1080p frame loses three of twenty codes of three pixels a module,
+so the Camera reads frames of at most 1920 pixels a side. A 1920 by 1080
+frame of nothing takes 32 to 55 ms, read four times; the 4K frame of 32
+finder patterns that took 222 ms takes 374 to 490 ms (738 on a busy VM),
+bounded by one search budget a reading, and drawn at half the size in
+1920 by 1080, 186 to 213 ms (361).
+
+Measured on the Azure build VMs (atomos-build5, -8, -10, -11, -12, -15,
+-19; 64 vCPU, shared with other runs; `cargo test --release`, one thread a
+test) through `vm-run.sh`, block qrsound's tree of 2026-12-24 between
+03:40 and 05:20, the thresholds, quirc's grouping and libzbar between
+10:25 and 10:50 (the counts the same in debug builds, the corpus being
+deterministic). The corpora and their tests are the measurement's
+instruments: `crates/atomos-qr/tests/corpus.rs` (seeded, every condition's
+symbols written by the crate's encoder, decision 0333) and
+`crates/atomos-qr/tests/photographs.rs` (ZXing's black-box sets qrcode-2
+and qrcode-5 and rqrr's own pictures, each read upright and turned by 90,
+180 and 270 degrees, their provenance in
+`tests/fixtures/photographs/manifest.tsv`). Each variant below was the tree
+with one change undone or made, run once; the corpus is deterministic, so
+one run is the measurement.
+
+## The seeded corpus
+
+Twenty symbols -- versions 1, 2, 5, 7 and 10 at each level, filled with
+text -- drawn at three pixels a module, each pixel the mean of sixteen
+samples, in seventeen conditions and three of rounded finder patterns.
+Read, of 20; no condition read a wrong payload in any variant.
+
+| Condition | Row threshold, one grouping pass | Two passes, no estimate | Two passes, estimate kept | Block threshold | The search bounded, a group read, three alignment candidates, a third pass |
+| --- | --- | --- | --- | --- | --- |
+| clean | 20 | 20 | 20 | 20 | 20 |
+| turned 7 degrees | 9 | 13 | 13 | 14 | 14 |
+| turned 30 degrees | 14 | 16 | 16 | 17 | 17 |
+| turned 45 degrees | 7 | 9 | 9 | 7 | 8 |
+| perspective 0.1 | 8 | 8 | 8 | 8 | 8 |
+| perspective 0.2 | 0 | 4 | 4 | 5 | 5 |
+| blur 0.5 px | 15 | 20 | 20 | 20 | 20 |
+| blur 1 px | 6 | 9 | 9 | 19 | 20 |
+| noise 30 | 5 | 10 | 11 | 20 | 20 |
+| noise 60 | 0 | 4 | 4 | 11 | 12 |
+| salt 2 % | 14 | 14 | 14 | 14 | 14 |
+| scale 2.3 px | 17 | 18 | 18 | 13 | 15 |
+| scale 4.6 px | 19 | 20 | 20 | 17 | 17 |
+| inverted | 20 | 20 | 20 | 20 | 20 |
+| mirrored | 20 | 20 | 20 | 20 | 20 |
+| quiet zone 1 | 20 | 20 | 20 | 20 | 20 |
+| quiet zone 0, clutter beyond | 19 | 15 | 19 | 19 | 19 |
+| **all, of 340** | **213** | **240** | **245** | **264** | **269** |
+| rounded finders, radius 1 module | | | | | 16 |
+| rounded finders, radius 2 modules | | | | | 0 |
+| rounded finders, circles (3.5) | | | | | 0 |
+
+The first column already holds the reader's other changes of the block
+(Reed-Solomon to the standard's bound, the light-on-dark pass, groups
+taken by their format); "inverted" reads 20 only by that pass -- the
+adopted reader found no finder pattern in a negative. The last column is
+the grouping taken; the threshold taken with it follows below (296).
+
+- **The second grouping pass** (rqrr's pull request 58: patterns no group
+  took, grouped again with their distances within three quarters of each
+  other rather than a quarter) reads 27 more (213 to 240).
+  archreview-r24 found the cause on an instrumented copy: a finder
+  pattern's corner one pixel off, extrapolated through its homography
+  thirty modules out, makes a true pair lopsided by 0.39.
+- **The alignment pattern's estimate kept** where the search finds none,
+  as quirc keeps it (archreview-r42 B), reads 5 more (240 to 245), in the
+  cluttered quiet zone (15 to 19) and noise; it costs nothing elsewhere.
+- **A group taken only where both copies of its format information read
+  alike**, rather than one: 245 against 246 -- the same within one symbol
+  (turned 30 degrees 16 against 18, blur 1 px 9 against 8). One copy
+  holds "a format" for 56 per cent of random 15-bit words (32 codewords,
+  576 words within three bits of each); two that agree, for about 1 per
+  cent. Two are taken: a false group in a sheet of codes takes no pattern
+  from a true one by chance (archreview-r42 A: a 3 by 3 sheet of version-1
+  codes read 0 of 9 before, 8 of 9 now, the bound of 8 symbols).
+- **The block threshold** (ZXing's `HybridBinarizer`: blocks of eight
+  pixels, a block's black point its mean where its spread exceeds 24, a
+  pixel held to the mean of the 5 by 5 blocks around it) in place of the
+  moving average along each row (quirc's, rqrr's): 264 against 245, much
+  better under blur and noise, worse at 2.3 and 4.6 pixels a module and
+  turned 45 degrees. With blocks of four pixels: 263 (scale 2.3 px 10). A
+  margin of 13 grey levels below the row's average in place of 5 per cent:
+  248. A pixel black at its block's threshold too (ZXing's `<=`): 263.
+- **The search bounded a frame, a group taken where it reads, and the
+  alignment pattern's candidates** (the last column; archreview-r31 F and
+  the block's own review). In each reading of a frame -- one threshold,
+  one reflectance, at most four -- the alignment spirals and the timing
+  lines each take at most the frame's pixels, and at most 32 homographies
+  are refined, each place of a group's alignment pattern refined only
+  where the places before it gave no grid the pass takes: the bound lifted
+  to 100 000, the corpus reads the same, so no symbol of it is lost to it.
+  One budget for all four readings would starve the later ones, which
+  read what the first did not. In the first two passes a group is taken
+  only where its symbol reads -- its codewords corrected, its data
+  decoded --, not only where its two format copies agree: `decode_qr_symbol`
+  found a version-30 symbol at two pixels a module whose data held a
+  finder-like shape twenty pixels from its top right pattern, and the
+  pair with that shape, as even as the true one and nearer, held two
+  agreeing copies by chance and took the true symbol's patterns. A third
+  pass takes, for the patterns left, a grid whose format reads in one
+  copy, so that a symbol past its correction, or with one copy covered, is
+  found and said. A group is located once and its grids kept for the
+  later passes; each grid is set on one of up to three regions of a
+  module's size the alignment search finds, nearest the estimate first,
+  and then on the estimate itself -- at two or three pixels a module the
+  nearest region is often a dark module of the data. The corpus reads 264
+  with one region and the estimate, 268 with two, **269 with three**
+  (taken). The adopted reader had found the second region only by
+  accident: a group refused in one pass was located again in the next,
+  its first region taken by itself. A pixel of two blocks is dark where
+  either finds it so, as ZXing sets it. Two variants weighed and **not
+  taken**: giving back the region a refused group took (turned 45 degrees
+  7, scale 2.3 px 12, scale 4.6 px 16), and one grid a group, judged again
+  in later passes (264).
+- **Rounded finder patterns** (some phones' Wi-Fi sharing codes; rqrr's
+  issue 45): the ring and the stone drawn with corners rounded by the
+  radius. A radius of one module reads 16 of 20; two modules and circles
+  read none -- the finder's corners, taken as the ring's outermost pixels
+  (quirc's), are not the square's where the corners are round. Recorded
+  as found; reading them needs corners fitted to the ring's edges rather
+  than taken from its extremes, a change of its own.
+- **quirc's best-pair grouping** (0de34fb, 2020): each pattern grouped
+  only with its one most even pair of neighbours, `|1 - h / v|` at most
+  2.5, and the grid taken where its format reads, in place of the passes
+  above (on the block threshold): 267 against 269 (turned 7 degrees 13,
+  perspective 0.2 4), and of the photographs 174 against 184 (rqrr's
+  `full` set 2 of 12 against 11, qrcode-5 one fewer). Not taken.
+- **The version from the finder patterns' distance** (quirc's 064ebd5)
+  in place of counting the timing pattern's transitions: 208 with quirc's
+  corner distances, and fewer still with the centres through each
+  pattern's homography (16 of 20 clean, 0 of 20 blurred by 1 px), against
+  245 -- not taken; the timing count stays.
+
+## The threshold, and libzbar
+
+archreview-r31 C asked for the threshold anchored to the local midpoint
+(rqrr's issue 57: quirc's "a pixel 5 per cent below the moving mean"
+falls below the midpoint where the window reaches into a dark
+surround). The block threshold has the same mean at its heart, so two
+midpoints were measured on it, alone and as the fallback where the block
+threshold reads no symbol in a reading, each on the grouping taken above:
+
+- **block midrange**: a block's black point the midpoint of its darkest
+  and lightest pixel in place of its mean, a pixel held to the mean of the
+  5 by 5 blocks' points as before;
+- **midpoint**: a pixel held to the midpoint of the darkest and the
+  lightest pixel of the 5 by 5 blocks around its own, where their spread
+  exceeds 24, and to the block threshold where it does not.
+
+libzbar is Debian's 0.23.93 (`libzbar0t64`), an independent reader, given
+the same 8-bit images (through `ctypes`, QR codes alone enabled); it turns
+no image light on dark.
+
+| Condition | Block threshold | Block midrange | Midpoint | Block, then block midrange | **Taken: block, then midpoint** | libzbar |
+| --- | --- | --- | --- | --- | --- | --- |
+| clean | 20 | 20 | 20 | 20 | 20 | 20 |
+| turned 7 degrees | 14 | 16 | 16 | 16 | 16 | 20 |
+| turned 30 degrees | 17 | 18 | 18 | 18 | 18 | 20 |
+| turned 45 degrees | 8 | 8 | 8 | 8 | 8 | 16 |
+| perspective 0.1 | 8 | 12 | 12 | 12 | 12 | 20 |
+| perspective 0.2 | 5 | 8 | 8 | 9 | 9 | 15 |
+| blur 0.5 px | 20 | 20 | 20 | 20 | 20 | 20 |
+| blur 1 px | 20 | 12 | 15 | 20 | 20 | 20 |
+| noise 30 | 20 | 20 | 20 | 20 | 20 | 20 |
+| noise 60 | 12 | 19 | 20 | 19 | 20 | 11 |
+| salt 2 % | 14 | 14 | 14 | 14 | 14 | 19 |
+| scale 2.3 px | 15 | 14 | 20 | 15 | 20 | 20 |
+| scale 4.6 px | 17 | 19 | 20 | 20 | 20 | 20 |
+| inverted | 20 | 20 | 20 | 20 | 20 | 0 |
+| mirrored | 20 | 20 | 20 | 20 | 20 | 20 |
+| quiet zone 1 | 20 | 20 | 20 | 20 | 20 | 20 |
+| quiet zone 0, clutter beyond | 19 | 19 | 19 | 19 | 19 | 20 |
+| **all, of 340** | **269** | **279** | **290** | **290** | **296** | **301** |
+| rounded finders, radius 1 module | 16 | 16 | 16 | 16 | 16 | 20 |
+| rounded finders, radius 2 modules | 0 | 0 | 0 | 0 | 0 | 20 |
+| rounded finders, circles (3.5) | 0 | 0 | 0 | 0 | 0 | 20 |
+| photographs, of 236 judged (below) | 184 | 187 | 181 | 187 | 184 | 160 |
+| **all, of 576** | **453** | **466** | **471** | **477** | **480** | **461** |
+
+No variant read a wrong payload, nor did libzbar. The midpoint alone
+reads more than the block threshold turned by 7 and 30 degrees, in
+perspective, under strong noise and at both scales, as many turned 45
+degrees, but loses five symbols blurred by a pixel and four readings of
+qrcode-2; the block
+threshold with the midpoint as its fallback reads, condition by
+condition, what either reads alone, and **is taken: 296 of 340, 480 of
+the 576 together**, the most. Of the photographs it reads what the block
+threshold reads; it misses one reading the midpoint alone makes, rqrr's
+`gogh.jpg` turned 270 degrees, where the block threshold reads two of
+its three codes, so the fallback is not tried. Its cost is
+time where nothing reads: the frame is read four times rather than two
+(below). libzbar reads more at 45 degrees, in strong perspective, under
+salt and every rounded finder pattern, fewer under strong noise, and no
+negative.
+
+## The photographs
+
+ZXing's own floors for these sets are, upright and turned: qrcode-2 32,
+30, 31, 31 of 35; qrcode-5 19, 19, 19, 19 of 19 (its
+`QRCodeBlackBox2TestCase` and `QRCodeBlackBox5TestCase`, commit
+5c99cfa). Read, upright / 90 / 180 / 270 degrees:
+
+| Set | Row threshold | Block threshold | The search bounded, a group read, a third pass | Block midrange | Midpoint | Block, then block midrange | **Taken: block, then midpoint** | libzbar |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| rqrr `full` (3 codes in 3 pictures, judged as rqrr's tests do) | 3 3 3 3 | 3 3 3 2 | 3 3 3 2 | 3 3 3 3 | 3 3 3 3 | 3 3 3 2 | 3 3 3 2 | 3 3 3 3 |
+| rqrr `errors` (2 must read nothing; 3 only without a panic, not counted) | 2 2 2 2 | 2 2 2 2 | 2 2 2 2 | 2 2 2 2 | 2 2 2 2 | 2 2 2 2 | 2 2 2 2 | 2 2 2 2 |
+| ZXing qrcode-2 (35) | 20 21 19 21 | 23 21 23 22 | 25 23 25 24 | 25 24 25 25 | 24 22 24 23 | 26 24 25 25 | 25 23 25 24 | 20 20 20 20 |
+| ZXing qrcode-5 (19) | 13 11 16 14 | 16 16 18 17 | 16 16 19 17 | 16 16 19 17 | 16 16 19 17 | 16 16 19 17 | 16 16 19 17 | 15 15 15 15 |
+| **all, of 236 judged** | **155** | **175** | **184** | **187** | **181** | **187** | **184** | **160** |
+| time to read a set (ms), qrcode-2 / qrcode-5, upright | 144 / 159 | 62 / 62 (131 / 118 on a busier VM) | 67 / 118 | 76 / 132 | 85 / 119 | 95 / 261 | 101 / 207 | |
+
+No picture read as another payload. libzbar converts each text itself;
+ten of qrcode-2's, at every turn, came out unlike ZXing's -- Shift JIS
+taken for another character set, a half-width katakana run widened --,
+counted neither read nor wrong. Five of qrcode-2 hold full Shift JIS
+text, which the test cannot judge without a character table (counted
+apart); `33.png` uses the GB 2312 Hanzi mode (indicator 1101), which the
+reader refuses as an unknown mode; `34.png` and `35.png` (99 pixels a
+side), which neither threshold read with the grouping of the first
+columns, read with the grouping taken (the manifest's margins). The block
+threshold loses `gogh.jpg` turned 270 degrees, two of its three codes
+read, and is taken for the 20 it gains.
+
+## Symbols whose rows run in one colour
+
+The encoder made to take each mask over data of nought -- versions 2, 7,
+10, 20, 24, 31 and 40, each level, each mask, at two and three pixels a
+module: 448 symbols, whose masks 1, 5 and 6 leave whole rows dark. With the
+threshold along rows: 352 read clean, 58 read only by correcting codewords
+(up to 484 in a version-40 symbol), 38 not at all -- a row of one colour
+is its own average. With the block threshold: 448 clean. An encoder's
+choice by the penalty rules avoids such rows, so real symbols seldom hold
+them; `decode_qr_symbol` makes them, and found it.
+
+## Time per frame
+
+| Frame | Row threshold | Block threshold | The search bounded, a group read, a third pass | Midpoint | **Taken: block, then midpoint** |
+| --- | --- | --- | --- | --- | --- |
+| 3840 by 2160, a version-7 code at 9 pixels a module | 75 ms | 65-73 ms | 34-44 ms | 34-40 ms | 32-46 ms (64 busy) |
+| the same, reduced three times a side to 1280 by 720 | 10.5 ms | 8-12.5 ms | | | |
+| the same, halved to 1920 by 1080 | | | 9-11.5 ms | 9-10 ms | 9-11 ms (17 busy) |
+| 3840 by 2160 of nothing (all readings) | 143 ms | 90-129 ms | 59-70 ms | 61-63 ms | 114-166 ms (223 busy) |
+| 1920 by 1080 of nothing (all readings) | | | | | 32-55 ms |
+| archreview-r31's 4K frame of 32 finder patterns on a checkerboard of two-pixel cells | 222 ms (its run, loaded VM) | | 199-240 ms; no payload, 3 groups said past correction | 202-267 ms | 374-490 ms (738 busy); no payload, 3 groups said |
+| the same at half the size in 1920 by 1080, cells of one pixel | | | | | 186-213 ms (361 busy) |
+
+A frame where no symbol reads is read four times -- by the block
+threshold and the midpoint, dark on light and then light on dark --
+also where a reading found groups it could not read, so that a refusal
+of three finder-like shapes does not hide a negative code or one the
+midpoint reads. The column of the search bounded is three runs on
+atomos-build5 at 06:13, the midpoint and the taken columns three and four
+on atomos-build19 between 10:30 and 10:50 ("busy": two later runs there
+while other lanes' work ran, twice as slow), one thread a test; the frames
+are the corpus test's own (`tests/corpus.rs`). The Camera reads at most
+1920 pixels a side at five readings a second, 200 ms each: a frame of
+nothing takes a sixth to a quarter of that, the lattice of finder
+patterns, made to cost the most, about all of it -- on a busy machine
+more, and the Camera then reads fewer frames a second, none of them
+wrong. Groups whose format reads only in one copy are said with their
+reason: the lattice frame's three are refusals, not payloads. Before both
+reflectances were read there, the lattice frame took 122 to 146 ms.
+
+## The side the Camera reads
+
+The corpus's twenty symbols at the sizes a 1080p camera sees a code held
+up at, each in a frame of 1920 by 1080, read whole and reduced to 1280 by
+720 by the mean of each area (three halves a side):
+
+| Pixels a module at 1080p | Read at 1920 by 1080 | Read at 1280 by 720, block threshold | Read at 1280 by 720, taken |
+| --- | --- | --- | --- |
+| 3 | 20 | 15 | 17 |
+| 3.5 | 20 | 15 | 19 |
+| 4.5 | 20 | 20 | 20 |
+
+A 1080p frame is read whole: the Camera's bound is 1920 pixels a side,
+a 4K frame halved to it (11 ms), at its five readings a second. The
+midpoint keeps most of what the reduction loses, not all.
+
+## Reed-Solomon
+
+Not a rate but a bound, held by property tests over every block shape of
+the standard (`reed_solomon` tests, REQ-QR-1): every word within t of a
+codeword corrected to it; every word from t + 1 to d - t - 1 refused; every
+correction accepted within t of the word received. archreview-r24 measured
+a random 1-L block "corrected" at 4.1e-6 by the adopted decoder (82 in 20
+million, at distances 3 and 4 where t is 2) and archreview-r31 13 in 20
+million 2-L blocks at distance 5 (t is 4); at the standard's bound both
+fall to the rate of words within t of some codeword, about 3e-10 for 1-L.

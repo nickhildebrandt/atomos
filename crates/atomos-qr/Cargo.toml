@@ -14,8 +14,14 @@ thiserror = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# PNG decoded as atomos decodes it: the corpus of photographs
+# (tests/photographs.rs).
+png = { workspace = true }
 # The field's axioms and the readers held to any input (§7).
 proptest = { workspace = true }
+# JPEG decoded as atomos decodes it: the corpus of photographs
+# (tests/photographs.rs).
+zune-jpeg = { workspace = true }
 
 [lints]
 workspace = true

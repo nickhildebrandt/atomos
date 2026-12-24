@@ -1779,8 +1779,10 @@ name = "atomos-qr"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "png",
  "proptest",
  "thiserror",
+ "zune-jpeg",
 ]
 
 [[package]]

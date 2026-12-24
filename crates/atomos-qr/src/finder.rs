@@ -327,6 +327,7 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_row_crossing_one_to_one_to_three_to_one_to_one_is_said_at_its_end() {
         let found = crossings(&[0, 1, 0, 1, 1, 1, 0, 1, 0]);
@@ -343,6 +344,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_crossing_at_the_row_s_start_and_two_in_a_row_are_said() {
         let found = crossings(&[1, 0, 1, 1, 1, 0, 1, 0, 1, 1, 1, 0, 1, 0]);
@@ -369,6 +371,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn runs_within_three_quarters_of_a_module_still_cross() {
         // Runs of 3, 2, 6, 1 and 2 pixels: a module of two.
@@ -386,6 +389,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn runs_out_of_ratio_or_too_few_do_not_cross() {
         assert!(
@@ -399,6 +403,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_drawn_finder_pattern_is_found_with_its_corners_and_centre() {
         let mut rows = vec![vec![b'.'; 9]; 9];
@@ -429,6 +434,7 @@ mod tests {
         );
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_finder_pattern_at_the_image_s_right_edge_is_found() {
         let mut rows = vec![vec![b'.'; 8]; 7];
@@ -440,6 +446,7 @@ mod tests {
         assert_eq!(located(&mut drawn(&text)).len(), 1);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_stone_joined_to_its_ring_is_no_finder() {
         let joined = drawn(&[
@@ -456,6 +463,7 @@ mod tests {
         assert_eq!(located(&mut joined.clone()), []);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_stone_out_of_proportion_to_its_ring_is_no_finder() {
         // A ring with a tail of 81 pixels: a stone of nine is less than a
@@ -483,6 +491,7 @@ mod tests {
         assert_eq!(located(&mut open.clone()), []);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_left_side_that_is_another_region_is_no_finder() {
         // The row crosses 1:1:3:1:1, but the left run is a region of its
@@ -491,6 +500,7 @@ mod tests {
         assert_eq!(located(&mut raster.clone()), []);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn no_more_than_the_most_finder_patterns_are_found() {
         let (across, down) = (6, 6);
@@ -507,6 +517,7 @@ mod tests {
         assert_eq!(located(&mut drawn(&text)).len(), MOST);
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn corners_whose_centre_falls_outside_the_image_make_no_pattern() {
         let corners = [
@@ -519,6 +530,7 @@ mod tests {
         assert!(FinderPattern::of_corners(corners, 4, 4).is_none());
     }
 
+    /// Verifies: REQ-QR-4. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_farthest_and_the_extreme_pixels_of_a_cup_are_its_corners() {
         let mut cup = drawn(&["#.#", "#.#", "###"]);

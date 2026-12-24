@@ -58,6 +58,7 @@ impl Matrix {
 mod tests {
     use super::Matrix;
 
+    /// Verifies: REQ-QR-3. Technique: partition. Oracle: specification.
     #[test]
     fn a_module_is_read_by_row_and_column_and_light_outside() {
         let matrix = Matrix::new(2, vec![true, false, false, false]);
@@ -69,6 +70,7 @@ mod tests {
         assert!(!matrix.is_dark(usize::MAX, 0));
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition. Oracle: specification.
     #[test]
     fn the_transpose_swaps_rows_and_columns() {
         let matrix = Matrix::new(2, vec![false, true, false, false]);

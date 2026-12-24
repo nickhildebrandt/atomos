@@ -8,13 +8,13 @@
 
 use std::fmt;
 
-use crate::Point;
+use crate::payload::{Part, Payload};
 use crate::versions;
 
 /// The error correction level of a symbol (ISO/IEC 18004:2015 section
 /// 5.3.8): how many of its codewords are spent on correcting the others.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub enum EccLevel {
+pub enum ErrorCorrectionLevel {
     /// L: about seven per cent of the codewords recoverable.
     Low,
     /// M: about fifteen per cent.
@@ -25,7 +25,7 @@ pub enum EccLevel {
     High,
 }
 
-impl EccLevel {
+impl ErrorCorrectionLevel {
     /// The level the two bits of the format information name (table 12):
     /// `01` L, `00` M, `11` Q, `10` H.
     pub(crate) fn of_bits(bits: u8) -> Self {
@@ -59,7 +59,7 @@ impl EccLevel {
 
     /// The letter the standard names the level by.
     #[must_use]
-    pub fn word(self) -> &'static str {
+    pub(crate) fn word(self) -> &'static str {
         match self {
             Self::Low => "L",
             Self::Medium => "M",
@@ -69,7 +69,7 @@ impl EccLevel {
     }
 }
 
-impl fmt::Display for EccLevel {
+impl fmt::Display for ErrorCorrectionLevel {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str(self.word())
     }
@@ -78,29 +78,26 @@ impl fmt::Display for EccLevel {
 /// A symbol read: its payload and what it says of itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Code {
-    /// The bytes its segments decode to, in their order: the digits and
-    /// letters of a numeric and an alphanumeric segment as ASCII, a byte
-    /// segment's bytes as they are, a kanji segment's characters as their
-    /// two bytes of Shift JIS. A payload is text in the character set
-    /// [`Code::eci`] names, and where it names none, as ISO/IEC 18004
-    /// leaves it, in ISO/IEC 8859-1 or, as most encoders write it, UTF-8.
-    pub payload: Vec<u8>,
-    /// The first Extended Channel Interpretation the data names, where it
-    /// names one: 26 is UTF-8, 3 ISO/IEC 8859-1, 20 Shift JIS.
-    pub eci: Option<u32>,
+    /// Its segments' bytes, in runs of one character set each.
+    pub payload: Payload,
+    /// Which part of a message cut into several it is, where its data
+    /// begins with a structured append header.
+    pub part: Option<Part>,
     /// Its version, from 1 to 40: `17 + 4 * version` modules a side.
     pub version: u8,
     /// Its error correction level.
-    pub ecc: EccLevel,
+    pub level: ErrorCorrectionLevel,
     /// The data mask its encoder chose, from 0 to 7 (section 7.8.2).
     pub mask: u8,
     /// Whether it was read from its mirror image: a symbol printed or seen
     /// from behind, which the standard does not define and readers take.
     pub mirrored: bool,
-    /// Its corners in the image, its quiet zone left out, clockwise from
-    /// the corner of the finder pattern opposite no other: top left, top
-    /// right, bottom right and bottom left of the symbol as it is read.
-    pub corners: [Point; 4],
+    /// Whether it was read light on dark, its reflectance reversed (section
+    /// 6.2): a symbol shown on a dark screen or printed in negative.
+    pub inverted: bool,
+    /// How many of its codewords were in error and corrected: nought for a
+    /// symbol read clean, up to its blocks' capacity -- the margin left.
+    pub corrected_codewords: usize,
 }
 
 /// The most bytes a symbol of `version` at `level` decodes to, or `None`
@@ -108,7 +105,7 @@ pub struct Code {
 /// segment, the densest of the modes, three digits in ten bits -- the
 /// numeric capacity of the standard's table 7.
 #[must_use]
-pub fn capacity(version: u8, level: EccLevel) -> Option<usize> {
+pub fn capacity(version: u8, level: ErrorCorrectionLevel) -> Option<usize> {
     let held = versions::version(version)?;
     let count_bits = match version {
         1..=9 => 10,
@@ -126,32 +123,43 @@ pub fn capacity(version: u8, level: EccLevel) -> Option<usize> {
 
 #[cfg(test)]
 mod tests {
-    use super::{EccLevel, capacity};
+    use super::{ErrorCorrectionLevel, capacity};
 
-    const LEVELS: [EccLevel; 4] = [
-        EccLevel::Low,
-        EccLevel::Medium,
-        EccLevel::Quartile,
-        EccLevel::High,
+    const LEVELS: [ErrorCorrectionLevel; 4] = [
+        ErrorCorrectionLevel::Low,
+        ErrorCorrectionLevel::Medium,
+        ErrorCorrectionLevel::Quartile,
+        ErrorCorrectionLevel::High,
     ];
 
+    /// Verifies: REQ-QR-3. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_level_is_named_by_its_letter() {
         let words: Vec<String> = LEVELS.iter().map(ToString::to_string).collect();
         assert_eq!(words, ["L", "M", "Q", "H"]);
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_level_and_its_two_format_bits_name_each_other() {
         for level in LEVELS {
-            assert_eq!(EccLevel::of_bits(level.bits()), level);
+            assert_eq!(ErrorCorrectionLevel::of_bits(level.bits()), level);
         }
-        assert_eq!(EccLevel::of_bits(0b01), EccLevel::Low, "table 12: 01 is L");
-        assert_eq!(EccLevel::of_bits(0b10), EccLevel::High, "table 12: 10 is H");
+        assert_eq!(
+            ErrorCorrectionLevel::of_bits(0b01),
+            ErrorCorrectionLevel::Low,
+            "table 12: 01 is L"
+        );
+        assert_eq!(
+            ErrorCorrectionLevel::of_bits(0b10),
+            ErrorCorrectionLevel::High,
+            "table 12: 10 is H"
+        );
         let places: Vec<usize> = LEVELS.iter().map(|level| level.index()).collect();
         assert_eq!(places, [0, 1, 2, 3]);
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_capacity_is_the_numeric_capacity_of_table_seven() {
         // ISO/IEC 18004:2015 table 7, numeric characters.
@@ -172,9 +180,10 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn no_version_outside_one_to_forty_has_a_capacity() {
-        assert_eq!(capacity(0, EccLevel::Low), None);
-        assert_eq!(capacity(41, EccLevel::High), None);
+        assert_eq!(capacity(0, ErrorCorrectionLevel::Low), None);
+        assert_eq!(capacity(41, ErrorCorrectionLevel::High), None);
     }
 }

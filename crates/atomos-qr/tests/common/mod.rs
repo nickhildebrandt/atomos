@@ -44,6 +44,19 @@ impl Symbol {
         Self { side, rows }
     }
 
+    /// The symbol the crate's one encoder wrote.
+    pub(crate) fn of(written: &atomos_qr::Symbol) -> Self {
+        let side = written.side();
+        let rows = (0..side)
+            .map(|row| {
+                (0..side)
+                    .map(|column| written.is_dark(row, column))
+                    .collect()
+            })
+            .collect();
+        Self { side, rows }
+    }
+
     /// The symbol mirrored about its main diagonal, as seen from behind.
     pub(crate) fn transposed(&self) -> Self {
         let rows = (0..self.side)
@@ -181,7 +194,7 @@ pub(crate) fn rendered(
     clippy::cast_precision_loss,
     reason = "sides and places of a few hundred"
 )]
-fn real(count: usize) -> f64 {
+pub(crate) fn real(count: usize) -> f64 {
     count as f64
 }
 
@@ -239,4 +252,69 @@ pub(crate) fn upright(symbol: &Symbol, module: usize) -> (usize, Vec<u8>) {
         corners: [(0.0, 0.0), (edge, 0.0), (edge, edge), (0.0, edge)],
     };
     (size, rendered(size, size, size, &[placed]))
+}
+
+/// `pixels`, `width` by `height` without padding, blurred by a Gaussian of
+/// standard deviation `sigma` pixels: a camera's lens out of focus. The
+/// kernel reaches three deviations each way, run along the rows and then
+/// the columns, the image's edge repeated beyond it.
+pub(crate) fn blurred(pixels: &mut [u8], width: usize, height: usize, sigma: f64) {
+    let reach = whole((3.0 * sigma).ceil()).max(1);
+    // Each tap: how far before the pixel (negative) or after it, and its
+    // weight.
+    let taps: Vec<(bool, usize, f64)> = (0..=2 * reach)
+        .map(|index| {
+            let (before, distance) = if index < reach {
+                (true, reach - index)
+            } else {
+                (false, index - reach)
+            };
+            let along = real(distance);
+            (
+                before,
+                distance,
+                (-(along * along) / (2.0 * sigma * sigma)).exp(),
+            )
+        })
+        .collect();
+    let total: f64 = taps.iter().map(|(.., weight)| weight).sum();
+    let near = |place: usize, before: bool, distance: usize, length: usize| {
+        if before {
+            place.saturating_sub(distance)
+        } else {
+            (place + distance).min(length - 1)
+        }
+    };
+    let pass = |source: &[u8], along_rows: bool| -> Vec<u8> {
+        let mut out = vec![0_u8; source.len()];
+        for y in 0..height {
+            for x in 0..width {
+                let mut sum = 0.0;
+                for (before, distance, weight) in &taps {
+                    let (sx, sy) = if along_rows {
+                        (near(x, *before, *distance, width), y)
+                    } else {
+                        (x, near(y, *before, *distance, height))
+                    };
+                    sum += f64::from(source[sy * width + sx]) * weight;
+                }
+                out[y * width + x] = byte(sum / total);
+            }
+        }
+        out
+    };
+    let rows = pass(pixels, true);
+    let both = pass(&rows, false);
+    pixels.copy_from_slice(&both);
+}
+
+/// A coordinate or a count as a whole number of pixels, rounded down:
+/// every one here is small and not negative.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_sign_loss,
+    reason = "sides and places of a few thousand pixels, never negative"
+)]
+pub(crate) fn whole(value: f64) -> usize {
+    value.max(0.0) as usize
 }

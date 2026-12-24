@@ -29,8 +29,112 @@ pub(crate) struct Location {
     /// The homography from its modules -- `(0, 0)` the outer corner of the
     /// top left module -- to the image.
     pub(crate) homography: Homography,
-    /// Its corners in the image, clockwise from the top left.
-    pub(crate) corners: [Point; 4],
+}
+
+/// The most homographies of one image refined, and grids sampled through
+/// them -- one for each place of a group's alignment pattern tried, a
+/// place tried only where the ones before it gave no grid that holds what
+/// the pass asks --: a refinement evaluates the version's patterns 81
+/// times, at most about 1.2 million points for version 40, whatever the
+/// image's size. Lifted to 100 000, the corpus of measurement 0331 reads
+/// the same.
+pub(crate) const MOST_REFINEMENTS: u32 = 32;
+
+/// What the search for symbols may still do in one reading of an image --
+/// one threshold, one reflectance, of at most four (`crate::read`) --,
+/// shared by every group tried, so that the work of a frame is linear in
+/// its size however many groups its finder patterns make (quirc's
+/// CVE-2026-110596 was the alignment search unbounded): as many places the
+/// alignment spirals visit as it has pixels, as many pixels the timing
+/// lines cross again, and [`MOST_REFINEMENTS`] refinements, each of a cost
+/// bounded by the highest version's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) struct SearchBudget {
+    /// The spirals' places left.
+    left: u64,
+    /// The spirals' places visited.
+    spent: u64,
+    /// The timing lines' pixels left.
+    line_pixels: u64,
+    /// The refinements left.
+    refinements: u32,
+}
+
+impl SearchBudget {
+    /// The budget of `raster`: its pixels for the spirals and its pixels
+    /// for the lines, and [`MOST_REFINEMENTS`].
+    pub(crate) fn of(raster: &Raster) -> Self {
+        let pixels = u64::try_from(raster.width() * raster.height()).unwrap_or(u64::MAX);
+        Self {
+            left: pixels,
+            spent: 0,
+            line_pixels: pixels,
+            refinements: MOST_REFINEMENTS,
+        }
+    }
+
+    /// Takes one place of a spiral; `false` where none is left.
+    fn take(&mut self) -> bool {
+        if self.left == 0 {
+            return false;
+        }
+        self.left -= 1;
+        self.spent += 1;
+        true
+    }
+
+    /// Takes one pixel of a timing line; `false` where none is left.
+    fn take_line_pixel(&mut self) -> bool {
+        let Some(left) = self.line_pixels.checked_sub(1) else {
+            return false;
+        };
+        self.line_pixels = left;
+        true
+    }
+
+    /// Whether a refinement is left.
+    pub(crate) fn has_refinement(self) -> bool {
+        self.refinements > 0
+    }
+
+    /// Takes one refinement; `false` where none is left.
+    fn take_refinement(&mut self) -> bool {
+        let Some(left) = self.refinements.checked_sub(1) else {
+            return false;
+        };
+        self.refinements = left;
+        true
+    }
+
+    /// The places visited so far.
+    #[cfg(test)]
+    pub(crate) fn spent(self) -> u64 {
+        self.spent
+    }
+
+    /// The refinements left.
+    #[cfg(test)]
+    pub(crate) fn refinements_left(self) -> u32 {
+        self.refinements
+    }
+
+    /// A budget of `left` places of the spirals, as many pixels of the
+    /// lines, and `refinements` refinements.
+    #[cfg(test)]
+    pub(crate) fn with(left: u64, refinements: u32) -> Self {
+        Self {
+            left,
+            spent: 0,
+            line_pixels: left,
+            refinements,
+        }
+    }
+
+    /// The pixels of the lines left.
+    #[cfg(test)]
+    pub(crate) fn line_pixels_left(self) -> u64 {
+        self.line_pixels
+    }
 }
 
 impl Location {
@@ -72,13 +176,74 @@ fn is_dark(raster: &Raster, (x, y): (usize, usize)) -> bool {
     raster.pixel(x, y) != Pixel::White
 }
 
-/// The symbol the finder patterns `group` make -- the one below the
-/// corner, the corner, the one beside it -- or `None` where they make
-/// none: its version measured along its timing patterns, its alignment
-/// pattern found where the version has one, and the homography set on the
-/// four and refined. An alignment pattern found is painted
-/// [`Pixel::Alignment`], so that no other symbol takes it.
-pub(crate) fn located(raster: &mut Raster, group: &[FinderPattern; 3]) -> Option<Location> {
+/// Where the symbol the finder patterns `group` make -- the one below the
+/// corner, the corner, the one beside it -- may lie, before any
+/// homography is refined: its version measured along its timing patterns,
+/// and the places its alignment pattern may be. Each place is a region of
+/// a module's size the search finds where the version has one, within
+/// what is left of `budget` -- at most [`ALIGNMENT_CANDIDATES`], the
+/// nearest its estimated place first --, and then that place itself, as
+/// quirc keeps it where none is found. An alignment pattern found is
+/// painted [`Pixel::Alignment`], so that no other symbol takes it.
+#[derive(Debug, Clone, PartialEq)]
+pub(crate) struct Placement {
+    /// Its version, from 1 to 40, as its timing patterns measure it.
+    version: u8,
+    /// The outer corners of the patterns at the corner, beside it and
+    /// below it.
+    corners: [Point; 3],
+    /// The places of its alignment pattern, in the order they are tried.
+    alignments: Vec<Point>,
+}
+
+impl Placement {
+    /// How many places of its alignment pattern it has.
+    pub(crate) fn places(&self) -> usize {
+        self.alignments.len()
+    }
+
+    /// The symbol with its alignment pattern at the place `place`: the
+    /// homography set on the four and refined, a refinement taken from
+    /// `budget`. `None` where none is left, where `place` is none of its
+    /// places, and where the four make no homography.
+    pub(crate) fn located(
+        &self,
+        raster: &Raster,
+        place: usize,
+        budget: &mut SearchBudget,
+    ) -> Option<Location> {
+        let alignment = *self.alignments.get(place)?;
+        if !budget.take_refinement() {
+            return None;
+        }
+        let span = f64::from(versions::side_u16(self.version) - 7);
+        let [corner, beside, below] = self.corners;
+        let initial = Homography::fitted(&[corner, beside, alignment, below], span, span)?;
+        Some(Location {
+            version: self.version,
+            homography: refined(raster, initial, self.version),
+        })
+    }
+}
+
+/// How many regions of a module's size the alignment search takes as the
+/// alignment pattern, the nearest the estimate first: at two or three
+/// pixels a module the nearest is often a dark module of the data, and
+/// the next the pattern (measurement 0331, by the block threshold alone:
+/// the corpus reads 269 of 340 with three, 268 with two, 264 with one).
+const ALIGNMENT_CANDIDATES: usize = 3;
+
+/// The [`Placement`] of the symbol the finder patterns `group` make;
+/// `None` where they make none, and where no refinement is left in
+/// `budget` to locate it by.
+pub(crate) fn placed(
+    raster: &mut Raster,
+    group: &[FinderPattern; 3],
+    budget: &mut SearchBudget,
+) -> Option<Placement> {
+    if !budget.has_refinement() {
+        return None;
+    }
     let [mut first, corner, mut last] = *group;
     // The hypotenuse from the first to the last; the corner must lie to
     // its left, so that the three run clockwise.
@@ -101,49 +266,38 @@ pub(crate) fn located(raster: &mut Raster, group: &[FinderPattern; 3]) -> Option
         rotated(corner, origin, direction)?,
         rotated(last, origin, direction)?,
     ];
-    let version = measured_version(raster, &group)?;
+    let version = measured_version(raster, &group, budget)?;
     // The alignment pattern's place, estimated where the outer edges of
     // the first and the last pattern meet.
-    let mut alignment = intersection(
+    let estimate = intersection(
         group[0].corners[0],
         group[0].corners[1],
         group[2].corners[0],
         group[2].corners[3],
     )?;
-    if version > 1 {
-        let seed = alignment_pattern(raster, alignment, &group[0], &group[2])?;
-        let (x, y) = seed.pixel(raster.width(), raster.height())?;
+    let mut found = Vec::new();
+    while version > 1
+        && found.len() < ALIGNMENT_CANDIDATES
+        && let Some(seed) = alignment_pattern(raster, estimate, &group[0], &group[2], budget)
+        && let Some((x, y)) = seed.pixel(raster.width(), raster.height())
+    {
         let (seed_x, seed_y) = seed.wide();
         let leftmost = LeftMost {
             direction,
             best: seed,
             score: -direction.1 * seed_x + direction.0 * seed_y,
         };
-        alignment = raster.repainted(x, y, Pixel::Alignment, leftmost).best;
+        found.push(raster.repainted(x, y, Pixel::Alignment, leftmost).best);
     }
-    let span = f64::from(versions::side_u16(version) - 7);
-    let initial = Homography::fitted(
-        &[
+    found.push(estimate);
+    Some(Placement {
+        version,
+        corners: [
             group[1].corners[0],
             group[2].corners[0],
-            alignment,
             group[0].corners[0],
         ],
-        span,
-        span,
-    )?;
-    let homography = refined(raster, initial, version);
-    let side = f64::from(versions::side_u16(version));
-    let corners = [
-        homography.image_of(0.0, 0.0)?,
-        homography.image_of(side, 0.0)?,
-        homography.image_of(side, side)?,
-        homography.image_of(0.0, side)?,
-    ];
-    Some(Location {
-        version,
-        homography,
-        corners,
+        alignments: found,
     })
 }
 
@@ -176,9 +330,15 @@ fn rotated(
 /// The version the timing patterns between the three finder patterns
 /// measure: the light and dark modules along the line between the
 /// corner's inner ring and each other's counted, and the larger count
-/// taken to the nearest version. `None` where a line's end lies outside
-/// the image or the count is no version's.
-fn measured_version(raster: &Raster, group: &[FinderPattern; 3]) -> Option<u8> {
+/// taken to the nearest version, each pixel crossed taken from `budget`'s
+/// pixels of the lines.
+/// `None` where a line's end lies outside the image, the budget runs out
+/// or the count is no version's.
+fn measured_version(
+    raster: &Raster,
+    group: &[FinderPattern; 3],
+    budget: &mut SearchBudget,
+) -> Option<u8> {
     let (width, height) = (raster.width(), raster.height());
     let below = group[0].homography.image_of(6.5, 0.5)?;
     let corner = group[1].homography.image_of(6.5, 6.5)?;
@@ -186,7 +346,8 @@ fn measured_version(raster: &Raster, group: &[FinderPattern; 3]) -> Option<u8> {
     for end in [below, corner, beside] {
         end.pixel(width, height)?;
     }
-    let count = transitions(raster, corner, beside).max(transitions(raster, corner, below));
+    let count = transitions(raster, corner, beside, budget)?
+        .max(transitions(raster, corner, below, budget)?);
     // The timing pattern of a symbol of side s crosses s - 13 changes; the
     // version is the nearest whole one below.
     let version = u8::try_from(count.checked_sub(2)? / 4).ok()?;
@@ -195,11 +356,21 @@ fn measured_version(raster: &Raster, group: &[FinderPattern; 3]) -> Option<u8> {
         .then_some(version)
 }
 
-/// How often the pixel changes along the line from `from` to `to`.
-fn transitions(raster: &Raster, from: Point, to: Point) -> usize {
+/// How often the pixel changes along the line from `from` to `to`, each
+/// pixel taken from `budget`'s pixels of the lines; `None` where they run
+/// out.
+fn transitions(
+    raster: &Raster,
+    from: Point,
+    to: Point,
+    budget: &mut SearchBudget,
+) -> Option<usize> {
     let mut count = 0;
     let mut previous = None;
     for (x, y) in DigitalLine::new(from, to) {
+        if !budget.take_line_pixel() {
+            return None;
+        }
         let pixel = raster.pixel(
             usize::try_from(x).unwrap_or(usize::MAX),
             usize::try_from(y).unwrap_or(usize::MAX),
@@ -209,20 +380,22 @@ fn transitions(raster: &Raster, from: Point, to: Point) -> usize {
         }
         previous = Some(pixel);
     }
-    count
+    Some(count)
 }
 
 /// The alignment pattern nearest the estimate `seed`: a spiral out from
 /// it to the first unclaimed dark region about a module's size -- between
 /// half and twice the area a module of the two finder patterns has there
-/// -- no farther than ten modules. `None` where there is none, and where a
-/// module would cover more than a hundredth of the image, which no symbol
-/// with an alignment pattern seen whole has.
+/// -- no farther than ten modules, each place visited taken from
+/// `budget`. `None` where there is none, where the budget runs out, and
+/// where a module would cover more than a hundredth of the image, which no
+/// symbol with an alignment pattern seen whole has.
 fn alignment_pattern(
     raster: &mut Raster,
     seed: Point,
     below: &FinderPattern,
     beside: &FinderPattern,
+    budget: &mut SearchBudget,
 ) -> Option<Point> {
     let (u, v) = below.homography.preimage_of(seed);
     let down = below.homography.image_of(u, v + 1.0)?;
@@ -247,6 +420,9 @@ fn alignment_pattern(
     while step * step < area * 100 {
         let (towards_x, towards_y) = [(1, 0), (0, -1), (-1, 0), (0, 1)][direction];
         for _ in 0..step {
+            if !budget.take() {
+                return None;
+            }
             if let Some(found) = alignment_region(raster, x, y, area) {
                 return Some(found);
             }
@@ -403,9 +579,12 @@ fn cell(raster: &Raster, homography: &Homography, x: i32, y: i32) -> i64 {
 #[cfg(test)]
 mod tests {
     use super::{
-        LeftMost, alignment_pattern, cell, clamped, located, measured_version, rotated, transitions,
+        LeftMost, MOST_REFINEMENTS, SearchBudget, alignment_pattern, cell, clamped,
+        measured_version, placed, rotated, transitions,
     };
-    use crate::finder::FinderPattern;
+    use crate::ErrorCorrectionLevel;
+    use crate::encode::{Segment, encode};
+    use crate::finder::{self, FinderPattern};
     use crate::geometry::{Homography, Point};
     use crate::raster::{Pixel, Raster, Unobserved};
 
@@ -419,6 +598,72 @@ mod tests {
         FinderPattern::of_corners(corners, 1000, 1000).expect("an upright square")
     }
 
+    /// A version-2 symbol -- one alignment pattern -- of four pixels a
+    /// module with a quiet zone of four, and its finder patterns in the
+    /// order [`located`] takes them: below the corner, the corner, beside
+    /// it.
+    fn version_2() -> (Raster, [FinderPattern; 3]) {
+        let symbol = encode(
+            &[Segment::bytes(b"An alignment pattern")],
+            ErrorCorrectionLevel::Medium,
+            None,
+        )
+        .expect("twenty bytes fit version 2-M");
+        assert_eq!(symbol.version(), 2);
+        let side = (symbol.side() + 8) * 4;
+        let mut raster = Raster::new(side, side, |x, y| {
+            let (column, row) = ((x / 4).wrapping_sub(4), (y / 4).wrapping_sub(4));
+            column < symbol.side() && row < symbol.side() && symbol.is_dark(row, column)
+        });
+        let patterns = finder::located(&mut raster);
+        let [first, second, third] = patterns[..] else {
+            panic!("three finder patterns, not {}", patterns.len());
+        };
+        let mut sorted = [first, second, third];
+        sorted.sort_by_key(|pattern| (pattern.centre.x + pattern.centre.y, pattern.centre.x));
+        // The corner nearest the origin, then the one below it (the
+        // smaller x of the other two), then the one beside it.
+        let [corner, below, beside] = sorted;
+        (raster, [below, corner, beside])
+    }
+
+    /// Verifies: REQ-QR-7. Technique: boundary. Oracle: invariant (a
+    /// group is placed only with a refinement left, and each place of its
+    /// alignment pattern refined only with one of the reading's budget).
+    #[test]
+    fn a_group_is_located_only_with_a_refinement_left() {
+        let (mut raster, group) = version_2();
+        let pixels = u64::try_from(raster.width() * raster.height()).expect("a count");
+        let mut none = SearchBudget::with(pixels, 0);
+        assert_eq!(placed(&mut raster, &group, &mut none), None, "no search");
+        assert_eq!(none.spent(), 0, "no place of a spiral visited");
+        let mut one = SearchBudget::with(pixels, 1);
+        let placement = placed(&mut raster, &group, &mut one).expect("the symbol is placed");
+        assert!(
+            placement.places() >= 2,
+            "the pattern found and the estimate"
+        );
+        let location = placement
+            .located(&raster, 0, &mut one)
+            .expect("located at the pattern found");
+        assert_eq!(location.version, 2);
+        assert_eq!(one.refinements_left(), 0);
+        assert_eq!(placement.located(&raster, 1, &mut one), None, "none left");
+        let mut more = SearchBudget::with(pixels, 2);
+        assert!(placement.located(&raster, 1, &mut more).is_some());
+        assert_eq!(
+            placement.located(&raster, placement.places(), &mut more),
+            None,
+            "no such place"
+        );
+        assert_eq!(
+            SearchBudget::of(&raster).refinements_left(),
+            MOST_REFINEMENTS,
+            "a reading starts with {MOST_REFINEMENTS}"
+        );
+    }
+
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_pattern_is_turned_to_its_corner_outermost_from_the_hypotenuse() {
         // The hypotenuse of an upright symbol runs from below the corner,
@@ -436,45 +681,72 @@ mod tests {
         assert_eq!(turned.centre, pattern.centre);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn transitions_count_the_changes_along_a_line() {
         let row = ".#.#..##.";
         let raster = Raster::new(row.len(), 1, |x, _| row.as_bytes()[x] == b'#');
-        assert_eq!(transitions(&raster, Point::new(0, 0), Point::new(8, 0)), 6);
-        assert_eq!(transitions(&raster, Point::new(8, 0), Point::new(8, 0)), 0);
+        let mut budget = SearchBudget::with(100, 0);
+        let mut count = |from, to| transitions(&raster, from, to, &mut budget);
+        assert_eq!(count(Point::new(0, 0), Point::new(8, 0)), Some(6));
+        assert_eq!(count(Point::new(8, 0), Point::new(8, 0)), Some(0));
         assert_eq!(
-            transitions(&raster, Point::new(-2, 0), Point::new(0, 0)),
-            0,
+            count(Point::new(-2, 0), Point::new(0, 0)),
+            Some(0),
             "outside is white"
         );
     }
 
+    /// Verifies: REQ-QR-7. Technique: boundary. Oracle: invariant (each
+    /// pixel a line crosses is one place of the reading's budget).
+    #[test]
+    fn a_timing_line_takes_a_place_a_pixel_and_stops_where_none_is_left() {
+        let row = ".#.#..##.";
+        let raster = Raster::new(row.len(), 1, |x, _| row.as_bytes()[x] == b'#');
+        let (from, to) = (Point::new(0, 0), Point::new(8, 0));
+        let mut exact = SearchBudget::with(9, 0);
+        assert_eq!(transitions(&raster, from, to, &mut exact), Some(6));
+        assert_eq!(exact.line_pixels_left(), 0, "nine pixels from 0 to 8");
+        assert_eq!(exact.spent(), 0, "no place of a spiral");
+        let mut short = SearchBudget::with(8, 0);
+        assert_eq!(transitions(&raster, from, to, &mut short), None);
+    }
+
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_timing_line_ending_outside_the_image_measures_no_version() {
         let raster = Raster::new(5, 5, |_, _| false);
         let group = [upright(0, 0, 7), upright(0, 0, 7), upright(0, 0, 7)];
         assert_eq!(
-            measured_version(&raster, &group),
+            measured_version(&raster, &group, &mut SearchBudget::of(&raster)),
             None,
             "the corner's inner ring is outside"
         );
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_count_too_small_or_too_large_measures_no_version() {
         let blank = Raster::new(100, 100, |_, _| false);
         let group = [upright(0, 20, 7), upright(0, 0, 7), upright(20, 0, 7)];
-        assert_eq!(measured_version(&blank, &group), None, "no change at all");
+        let mut budget = SearchBudget::of(&blank);
+        assert_eq!(
+            measured_version(&blank, &group, &mut budget),
+            None,
+            "no change at all"
+        );
         // A checkerboard of single pixels: 11 changes between the inner
         // rings at (7, 7) and (18, 7), version 2 -- and 794, beyond
         // version 40.
         let striped = Raster::new(1000, 1000, |x, y| (x + y) % 2 == 0);
+        let mut budget = SearchBudget::of(&striped);
         let near = [upright(0, 17, 7), upright(0, 0, 7), upright(17, 0, 7)];
-        assert_eq!(measured_version(&striped, &near), Some(2));
+        assert_eq!(measured_version(&striped, &near, &mut budget), Some(2));
         let far = [upright(0, 800, 7), upright(0, 0, 7), upright(800, 0, 7)];
-        assert_eq!(measured_version(&striped, &far), None);
+        assert_eq!(measured_version(&striped, &far, &mut budget), None);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_spiral_finds_a_region_of_a_module_s_size_and_passes_others() {
         // Modules of four pixels; the seed at (40, 40) on a dark region of
@@ -485,10 +757,49 @@ mod tests {
         });
         let below = upright(0, 50, 14);
         let beside = upright(50, 0, 14);
-        let found = alignment_pattern(&mut raster, Point::new(40, 40), &below, &beside);
+        let mut budget = SearchBudget::of(&raster);
+        let found = alignment_pattern(
+            &mut raster,
+            Point::new(40, 40),
+            &below,
+            &beside,
+            &mut budget,
+        );
         assert_eq!(found, Some(Point::new(42, 41)));
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
+    #[test]
+    fn the_spiral_stops_where_the_reading_s_budget_is_spent() {
+        // The region of the test above, a dozen places into the spiral:
+        // found within a hundred places, not within five.
+        let draw = |x: usize, y: usize| {
+            (x, y) == (40, 40) || ((42..44).contains(&x) && (40..42).contains(&y))
+        };
+        let below = upright(0, 50, 14);
+        let beside = upright(50, 0, 14);
+        let mut raster = Raster::new(100, 100, draw);
+        let mut short = SearchBudget::with(5, 0);
+        assert_eq!(
+            alignment_pattern(&mut raster, Point::new(40, 40), &below, &beside, &mut short),
+            None
+        );
+        assert_eq!(short.spent(), 5);
+        let mut raster = Raster::new(100, 100, draw);
+        let mut enough = SearchBudget::with(100, 0);
+        assert_eq!(
+            alignment_pattern(
+                &mut raster,
+                Point::new(40, 40),
+                &below,
+                &beside,
+                &mut enough
+            ),
+            Some(Point::new(42, 41))
+        );
+    }
+
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_spiral_passes_a_claimed_region_and_gives_up_past_ten_modules() {
         let mut raster = Raster::new(100, 100, |x, y| {
@@ -497,24 +808,40 @@ mod tests {
         raster.repainted(40, 40, Pixel::Alignment, Unobserved);
         let below = upright(0, 50, 14);
         let beside = upright(50, 0, 14);
+        let mut budget = SearchBudget::of(&raster);
         assert_eq!(
-            alignment_pattern(&mut raster, Point::new(40, 40), &below, &beside),
+            alignment_pattern(
+                &mut raster,
+                Point::new(40, 40),
+                &below,
+                &beside,
+                &mut budget
+            ),
             None
         );
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_module_too_large_for_the_image_has_no_alignment_pattern() {
         let mut raster = Raster::new(100, 100, |_, _| true);
         // Modules of eleven pixels: 121 pixels, more than a hundredth.
         let below = upright(0, 50, 77);
         let beside = upright(50, 0, 77);
+        let mut budget = SearchBudget::of(&raster);
         assert_eq!(
-            alignment_pattern(&mut raster, Point::new(40, 40), &below, &beside),
+            alignment_pattern(
+                &mut raster,
+                Point::new(40, 40),
+                &below,
+                &beside,
+                &mut budget
+            ),
             None
         );
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn the_leftmost_pixel_of_an_area_is_the_farthest_left_of_the_line() {
         let mut raster = Raster::new(5, 5, |x, y| (1..4).contains(&x) && (1..4).contains(&y));
@@ -533,6 +860,7 @@ mod tests {
         assert_eq!(found.best, Point::new(3, 1));
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_place_is_held_to_the_image_s_edge() {
         let raster = Raster::new(10, 20, |_, _| false);
@@ -540,6 +868,7 @@ mod tests {
         assert_eq!(clamped(&raster, Point::new(3, 4)), (3, 4));
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn patterns_without_a_symbol_between_them_locate_none() {
         let mut raster = Raster::new(200, 200, |_, _| false);
@@ -548,9 +877,11 @@ mod tests {
             upright(10, 10, 14),
             upright(100, 10, 14),
         ];
-        assert_eq!(located(&mut raster, &group), None);
+        let mut budget = SearchBudget::of(&raster);
+        assert_eq!(placed(&mut raster, &group, &mut budget), None);
     }
 
+    /// Verifies: REQ-QR-4, REQ-QR-7. Technique: partition, boundary. Oracle: specification.
     #[test]
     fn a_module_s_agreement_counts_its_nine_points_inside_the_image() {
         // Modules of two pixels; the first module dark.

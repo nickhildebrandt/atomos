@@ -16,7 +16,7 @@
 //! within three bits: both codes are at least seven bits apart, so no word
 //! is within three of two codewords.
 
-use crate::EccLevel;
+use crate::ErrorCorrectionLevel;
 use crate::matrix::Matrix;
 use crate::versions;
 
@@ -42,7 +42,7 @@ pub(crate) const FIRST_WITH_VERSION: u8 = 7;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) struct Format {
     /// The error correction level.
-    pub(crate) ecc: EccLevel,
+    pub(crate) level: ErrorCorrectionLevel,
     /// The data mask, from 0 to 7.
     pub(crate) mask: u8,
 }
@@ -64,7 +64,7 @@ fn remainder(data: u32, generator: u32, degree: u32) -> u32 {
 
 /// The format information's codeword of `format`, masked as written.
 pub(crate) fn format_codeword(format: Format) -> u32 {
-    let data = (u32::from(format.ecc.bits()) << 3) | u32::from(format.mask & 0b111);
+    let data = (u32::from(format.level.bits()) << 3) | u32::from(format.mask & 0b111);
     ((data << 10) | remainder(data, FORMAT_GENERATOR, 10)) ^ FORMAT_MASK
 }
 
@@ -77,12 +77,20 @@ pub(crate) fn version_codeword(version: u8) -> u32 {
 /// The format whose codeword is within three bits of `word`, the fifteen
 /// bits read.
 pub(crate) fn corrected_format(word: u32) -> Option<Format> {
+    nearest_format(word).map(|(format, _)| format)
+}
+
+/// The format whose codeword is within three bits of `word`, and how many
+/// bits it differs by. The codewords lie at least seven bits apart, so at
+/// most one is that near.
+fn nearest_format(word: u32) -> Option<(Format, u32)> {
     (0..32_u8)
         .map(|data| Format {
-            ecc: EccLevel::of_bits(data >> 3),
+            level: ErrorCorrectionLevel::of_bits(data >> 3),
             mask: data & 0b111,
         })
-        .find(|format| (format_codeword(*format) ^ word).count_ones() <= CORRECTABLE)
+        .map(|format| (format, (format_codeword(format) ^ word).count_ones()))
+        .find(|(_, distance)| *distance <= CORRECTABLE)
 }
 
 /// The version from 7 to 40 whose codeword is within three bits of
@@ -92,32 +100,65 @@ pub(crate) fn corrected_version(word: u32) -> Option<u8> {
         .find(|version| (version_codeword(*version) ^ word).count_ones() <= CORRECTABLE)
 }
 
-/// The format of `matrix`, read from the copy around the top left finder
-/// pattern and, where that is beyond correction, from the copy split
-/// between the other two.
-pub(crate) fn format(matrix: &Matrix) -> Option<Format> {
-    // Bit i of the first copy, least significant first: down column 8,
-    // past the timing pattern, then left along row 8.
+/// Where the bits of the two copies of the format information lie in a
+/// symbol of `side` modules a side (section 7.9.1, figure 25), each bit's
+/// row and column, the least significant bit first: the first copy down
+/// column 8 past the timing pattern, then left along row 8; the second
+/// along row 8 from the right edge, then up column 8 from the bottom.
+pub(crate) fn format_places(side: usize) -> [[(usize, usize); 15]; 2] {
     const COLUMNS: [usize; 15] = [8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0];
     const ROWS: [usize; 15] = [0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8];
-    let first = COLUMNS
+    let first = std::array::from_fn(|bit| (ROWS[bit], COLUMNS[bit]));
+    let second = std::array::from_fn(|bit| {
+        if bit < 8 {
+            (8, side.saturating_sub(1 + bit))
+        } else {
+            ((side + bit).saturating_sub(15), 8)
+        }
+    });
+    [first, second]
+}
+
+/// Where the bits of the two blocks of version information lie in a
+/// symbol of `side` modules a side (section 7.10, figure 27), the least
+/// significant bit first: bit i in row i / 3 and column side - 11 + i % 3
+/// of the block beside the top right finder pattern, and the transpose in
+/// the block above the bottom left one.
+pub(crate) fn version_places(side: usize) -> [[(usize, usize); 18]; 2] {
+    let above_left = side.saturating_sub(11);
+    let first = std::array::from_fn(|bit| (bit / 3, above_left + bit % 3));
+    [first, first.map(|(row, column)| (column, row))]
+}
+
+/// The word the modules of `matrix` at `places` spell, the first place
+/// its least significant bit.
+fn word(matrix: &Matrix, places: &[(usize, usize)]) -> u32 {
+    places
         .iter()
-        .zip(ROWS)
-        .enumerate()
-        .fold(0, |word, (bit, (column, row))| {
-            word | (u32::from(matrix.is_dark(row, *column)) << bit)
-        });
-    corrected_format(first).or_else(|| {
-        // The second copy, most significant first: up column 8 from the
-        // bottom, then along row 8 to the right edge.
-        let side = matrix.side();
-        let up = (0..7).map(|offset| (side - 1 - offset, 8));
-        let along = (0..8).map(|offset| (8, side - 8 + offset));
-        let second = up.chain(along).fold(0, |word, (row, column)| {
-            (word << 1) | u32::from(matrix.is_dark(row, column))
-        });
-        corrected_format(second)
-    })
+        .zip(0..)
+        .fold(0, |word, ((row, column), bit)| {
+            word | (u32::from(matrix.is_dark(*row, *column)) << bit)
+        })
+}
+
+/// The formats `matrix` may have, read from its two copies -- the one
+/// around the top left finder pattern, the one split between the other
+/// two --, each within correction: the copy nearer a format's codeword
+/// first, the first copy where both are as near, and the other copy's
+/// where it reads another; none where neither is within correction. A
+/// copy sampled amiss may lie nearer another codeword than the true copy
+/// lies to its own, so the reader tries both.
+pub(crate) fn formats(matrix: &Matrix) -> Vec<Format> {
+    let [first, second] = format_places(matrix.side());
+    let mut read: Vec<(Format, u32)> = [first, second]
+        .iter()
+        .filter_map(|places| nearest_format(word(matrix, places)))
+        .collect();
+    // A stable sort: the nearer copy first, the first where both are as
+    // near.
+    read.sort_by_key(|(_, distance)| *distance);
+    read.dedup_by_key(|(format, _)| *format);
+    read.into_iter().map(|(format, _)| format).collect()
 }
 
 /// The version the version information of `matrix` names, read from the
@@ -125,51 +166,39 @@ pub(crate) fn format(matrix: &Matrix) -> Option<Format> {
 /// correction, from the block above the bottom left one; `None` where
 /// neither reads.
 pub(crate) fn version(matrix: &Matrix) -> Option<u8> {
-    let side = matrix.side();
-    let above_left = side.checked_sub(11)?;
-    // Bit i lies in row i / 3 and column side - 11 + i % 3 of the one
-    // block, the other the transpose.
-    let word = |transposed: bool| {
-        (0..18).fold(0, |word, bit: usize| {
-            let (row, column) = (bit / 3, above_left + bit % 3);
-            let dark = if transposed {
-                matrix.is_dark(column, row)
-            } else {
-                matrix.is_dark(row, column)
-            };
-            word | (u32::from(dark) << bit)
-        })
-    };
-    corrected_version(word(false)).or_else(|| corrected_version(word(true)))
+    let [first, second] = version_places(matrix.side());
+    corrected_version(word(matrix, &first)).or_else(|| corrected_version(word(matrix, &second)))
 }
 
 #[cfg(test)]
 mod tests {
     use super::{
-        FIRST_WITH_VERSION, Format, corrected_format, corrected_version, format, format_codeword,
-        version, version_codeword,
+        FIRST_WITH_VERSION, Format, corrected_format, corrected_version, format_codeword,
+        format_places, formats, version, version_codeword, version_places,
     };
-    use crate::EccLevel;
+    use crate::ErrorCorrectionLevel;
     use crate::matrix::Matrix;
     use crate::versions;
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_format_codewords_are_those_of_annex_c() {
         // ISO/IEC 18004:2015 annex C: L with mask 0 is 111011111000100,
         // and M with mask 0, whose five bits are all nought, the mask
         // itself.
         let low = Format {
-            ecc: EccLevel::Low,
+            level: ErrorCorrectionLevel::Low,
             mask: 0,
         };
         assert_eq!(format_codeword(low), 0b111_0111_1100_0100);
         let medium = Format {
-            ecc: EccLevel::Medium,
+            level: ErrorCorrectionLevel::Medium,
             mask: 0,
         };
         assert_eq!(format_codeword(medium), 0b101_0100_0001_0010);
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_version_codewords_are_those_of_annex_d() {
         // Table D.1: versions 7, 21 and 40.
@@ -178,11 +207,12 @@ mod tests {
         assert_eq!(version_codeword(40), 0x28C69);
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn every_format_reads_back_with_up_to_three_bits_wrong() {
         for data in 0..32_u8 {
             let written = Format {
-                ecc: EccLevel::of_bits(data >> 3),
+                level: ErrorCorrectionLevel::of_bits(data >> 3),
                 mask: data & 7,
             };
             let codeword = format_codeword(written);
@@ -195,18 +225,19 @@ mod tests {
         }
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn a_format_four_bits_from_any_codeword_is_unreadable() {
         // Four bits off the codeword of L with mask 0; the nearest other
         // codewords are farther still.
         let word = format_codeword(Format {
-            ecc: EccLevel::Low,
+            level: ErrorCorrectionLevel::Low,
             mask: 0,
         }) ^ 0b000_0000_0000_1111;
         let nearest = (0..32_u8)
             .map(|data| {
                 (format_codeword(Format {
-                    ecc: EccLevel::of_bits(data >> 3),
+                    level: ErrorCorrectionLevel::of_bits(data >> 3),
                     mask: data & 7,
                 }) ^ word)
                     .count_ones()
@@ -216,6 +247,7 @@ mod tests {
         assert_eq!(corrected_format(word), None);
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn every_version_reads_back_with_up_to_three_bits_wrong_and_not_with_four() {
         for number in FIRST_WITH_VERSION..=versions::HIGHEST {
@@ -242,35 +274,32 @@ mod tests {
         let mut modules = vec![false; side * side];
         let mut set = |row: usize, column: usize, dark: bool| modules[row * side + column] = dark;
         let word = format_codeword(written);
-        let columns = [8, 8, 8, 8, 8, 8, 8, 8, 7, 5, 4, 3, 2, 1, 0];
-        let rows = [0, 1, 2, 3, 4, 5, 7, 8, 8, 8, 8, 8, 8, 8, 8];
+        let [first, second] = format_places(side);
         for bit in 0..15 {
             let dark = word & (1 << bit) != 0;
-            set(rows[bit], columns[bit], dark != (spoil && bit < 4));
-            let place = if bit < 8 {
-                (8, side - 1 - bit)
-            } else {
-                (side - 15 + bit, 8)
-            };
-            set(place.0, place.1, dark);
+            set(first[bit].0, first[bit].1, dark != (spoil && bit < 4));
+            set(second[bit].0, second[bit].1, dark);
         }
         if number >= FIRST_WITH_VERSION {
             let word = version_codeword(number);
+            let [first, second] = version_places(side);
             for bit in 0..18 {
                 let dark = word & (1 << bit) != 0;
-                set(bit / 3, side - 11 + bit % 3, dark != (spoil && bit < 4));
-                set(side - 11 + bit % 3, bit / 3, dark);
+                set(first[bit].0, first[bit].1, dark != (spoil && bit < 4));
+                set(second[bit].0, second[bit].1, dark);
             }
         }
         Matrix::new(side, modules)
     }
 
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_format_is_read_from_either_copy() {
         let expected = Format {
-            ecc: EccLevel::Quartile,
+            level: ErrorCorrectionLevel::Quartile,
             mask: 3,
         };
+        let format = |matrix: &Matrix| formats(matrix).first().copied();
         assert_eq!(format(&written(1, expected, false)), Some(expected));
         assert_eq!(
             format(&written(1, expected, true)),
@@ -280,10 +309,48 @@ mod tests {
         assert_eq!(format(&Matrix::new(21, vec![true; 21 * 21])), None);
     }
 
+    /// Verifies: REQ-QR-3, REQ-QR-4. Technique: partition. Oracle:
+    /// specification (ISO/IEC 18004:2015 7.9.2: the codeword nearest the
+    /// bits read).
+    #[test]
+    fn of_two_copies_the_one_nearer_a_codeword_is_tried_first() {
+        let expected = Format {
+            level: ErrorCorrectionLevel::High,
+            mask: 6,
+        };
+        let other = Format {
+            level: ErrorCorrectionLevel::Low,
+            mask: 1,
+        };
+        // The first copy three bits from another format -- within its
+        // correction --, the second exact; then the first one bit off and
+        // the second three.
+        let side = 21;
+        let matrix = |first: u32, second: u32| {
+            let mut modules = vec![false; side * side];
+            let [first_places, second_places] = format_places(side);
+            for (places, word) in [(first_places, first), (second_places, second)] {
+                for (bit, (row, column)) in places.iter().enumerate() {
+                    modules[row * side + column] = word & (1 << bit) != 0;
+                }
+            }
+            Matrix::new(side, modules)
+        };
+        let (word, wrong) = (format_codeword(expected), format_codeword(other));
+        assert_eq!(formats(&matrix(wrong ^ 0b111, word)), [expected, other]);
+        assert_eq!(formats(&matrix(word ^ 1, wrong ^ 0b111)), [expected, other]);
+        assert_eq!(
+            formats(&matrix(word, word ^ 0b11)),
+            [expected],
+            "one format, once"
+        );
+    }
+
+    /// Verifies: REQ-QR-3. Technique: partition, exhaustive. Oracle: specification.
     #[test]
     fn the_version_is_read_from_either_block() {
         let any = Format {
-            ecc: EccLevel::Low,
+            level: ErrorCorrectionLevel::Low,
             mask: 0,
         };
         assert_eq!(version(&written(7, any, false)), Some(7));
@@ -298,5 +365,25 @@ mod tests {
             "no version information below 7"
         );
         assert_eq!(version(&Matrix::new(5, Vec::new())), None, "no room for it");
+    }
+
+    /// Verifies: REQ-QR-9. Technique: boundary. Oracle: specification.
+    #[test]
+    fn the_information_lies_where_figures_twenty_five_and_twenty_seven_put_it() {
+        // Version 1, 21 modules a side: the first copy's bits 0, 6, 7, 8
+        // and 14 at the ends of its two arms and around the corner, the
+        // second's 0 and 7 along row 8 and 8 and 14 up column 8, just
+        // below the dark module at (13, 8).
+        let [first, second] = format_places(21);
+        let ends = [0, 5, 6, 7, 8, 14].map(|bit| first[bit]);
+        assert_eq!(ends, [(0, 8), (5, 8), (7, 8), (8, 8), (8, 7), (8, 0)]);
+        let ends = [0, 7, 8, 14].map(|bit| second[bit]);
+        assert_eq!(ends, [(8, 20), (8, 13), (14, 8), (20, 8)]);
+        // Version 7, 45 modules a side: bit 0 at the top right block's
+        // top left, bit 17 at its bottom right; the other block the
+        // transpose.
+        let [first, second] = version_places(45);
+        assert_eq!((first[0], first[2], first[17]), ((0, 34), (0, 36), (5, 36)));
+        assert_eq!((second[0], second[17]), ((34, 0), (36, 5)));
     }
 }
