@@ -57,6 +57,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-tsv | yes | no -- one reader over a text, held by its unit and property tests and by its callers' integration tests: the rules' over the repository's lists, the driver's over its tables, the product's over theirs | yes | yes |
 | atomos-oscal | no -- one reader of one document, every refusal and every control's place held through its public function by its integration tests | yes | yes | yes |
 | atomos-compliance | yes | yes | no -- its rows are constants, each property held over every row exhaustively; the pin's reader is held over arbitrary bytes by its fuzz target | yes |
+| atomos-git-configuration | yes | yes | yes | yes |
 | atomos-kiosk-options | no -- every function held through its public interface, by the tests of `tests/`, as the configuration and the compositor use it | yes | yes | yes |
 | atomos-kubernetes | yes | yes | yes | yes |
 | atomos-cargo | yes | no -- it reads text it is handed and the files it is named; its unit tests read the resolved features and the workspace's configuration of Cargo's, and atomos-epoch's, the driver's -- the deps stage holds a tree's configurations to it -- and the repository's processor rule (atomos-conformance) holds the workspace's to it in every stage 1 | yes | yes |

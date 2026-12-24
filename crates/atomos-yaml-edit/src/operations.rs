@@ -1211,12 +1211,16 @@ impl Editing<'_> {
 
     /// [`Operation::Comment`].
     fn comment(&self, site: &Site<'_>, path: &Path, text: &str) -> Result<Planned, Error> {
-        if text.chars().any(render::escaped) {
-            return Err(unwritable(
-                path,
-                "a comment is one line, of no character written only escaped: no control \
-                 character, no separator, no byte order mark",
-            ));
+        if let Some((place, character)) = text
+            .chars()
+            .enumerate()
+            .find(|(_, character)| atomos_yaml::write::escaped(*character))
+        {
+            return Err(Error::Unescapable {
+                path: path.to_string(),
+                character,
+                place: place + 1,
+            });
         }
         let at = match site.parent() {
             Some(step) if !step.node.is_flow() => step.child(step.index).0,

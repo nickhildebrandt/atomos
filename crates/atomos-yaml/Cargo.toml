@@ -51,6 +51,10 @@ atomos-json = { workspace = true }
 # beside the test (§5d rule 51).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
+# Unicode's own tables of the general categories and of
+# Default_Ignorable_Code_Point, the oracle the writer's class of characters
+# written only escaped is held to, character by character (tests/write.rs).
+regex = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 
 [lints]

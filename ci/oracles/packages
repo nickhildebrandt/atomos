@@ -214,3 +214,7 @@ libde265-examples
 wavpack
 mkvtoolnix
 mediainfo
+# Git, which reads the configuration atomos-git-configuration reads and
+# atomos-cli's `init --sign-commits` writes: what it takes a file's
+# assignments to be, and the signing key it reads back (decision 0101).
+git

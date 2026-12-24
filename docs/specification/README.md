@@ -1505,6 +1505,7 @@ at the rates that measurement assumes.
 | crates/atomos-giac/src/input.rs | critical | REQ-DEP-246 | it implements critical requirements |
 | crates/atomos-giac/src/lib.rs | critical | REQ-DEP-245 | it implements critical requirements |
 | crates/atomos-giac/src/raw.rs | major | [0204](../decisions/0204-giac-through-caseval-in-a-helper-process.md) | a module of a crate with critical code, at its crate's level |
+| crates/atomos-git-configuration/ | major | [0101](../decisions/0101-the-configuration-editor.md); [0126](../decisions/0126-atomos-yaml.md) | the one reader of Git's configuration, by Git's own grammar, which `--sign-commits` judges and writes by; a misread says a repository signs where it does not, visibly |
 | crates/atomos-graph/ | major | [0159](../decisions/0159-the-dependency-model-s-engine.md) | the one dependency model's engine and its analyses |
 | crates/atomos-graph/src/canonical.rs | critical | [0159](../decisions/0159-the-dependency-model-s-engine.md); Q-358 | a graph's one stable form, which a plan is signed by the digest of; two graphs with one form let a signed plan be swapped |
 | crates/atomos-graph/src/closure.rs | critical | [0159](../decisions/0159-the-dependency-model-s-engine.md); M3.108 | what a node reaches and why, which a module's cache epoch and a change's effect are read from; a node missed serves a stale result |
@@ -3385,6 +3386,7 @@ at the rates that measurement assumes.
 | crates/atomos-yaml/src/resolution.rs | major | [0126](../decisions/0126-atomos-yaml.md) | what a plain scalar is; a fault reads a word as another kind, refused at the build |
 | crates/atomos-yaml/src/spanned.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a value with its place; a fault names another place |
 | crates/atomos-yaml/src/tree.rs | major | [0126](../decisions/0126-atomos-yaml.md) | a text's nodes with their places; a fault refuses or misreads a text, visibly |
+| crates/atomos-yaml/src/write.rs | major | [0126](../decisions/0126-atomos-yaml.md) | the one writer of a double-quoted scalar and a literal block, every character a person cannot see as it is written escaped; a fault writes a value that reads back as another, or shows a person another text than a program reads |
 | crates/atomos-zfs-model/ | major | [0054](../decisions/0054-zfs-the-one-filesystem.md) | what crosses into ZFS's libraries and back, without them; the modules that read the kernel's and libzfs's bytes or lay a pool out are critical and named below |
 | crates/atomos-zfs-model/src/answer.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-13; REQ-ZFS-14; REQ-ZFS-20 | reads what libzfs and libzfs_core answer -- a property's number, a batch's failures, a dataset's user properties, the pool's record of its datasets among them -- so a misread takes a refused call for done, a generation for another's or a dataset made for one never made |
 | crates/atomos-zfs-model/src/bookmarks.rs | critical | [0054](../decisions/0054-zfs-the-one-filesystem.md); REQ-ZFS-13 | reads a dataset's bookmarks, so a misread starts an incremental from a GUID the receiver does not hold |

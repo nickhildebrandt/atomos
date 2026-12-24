@@ -24,6 +24,11 @@
 //! - [`excerpt`], the line a refusal is about as a refusal shows it: every
 //!   value masked, the keys, the indentation and the punctuation as written.
 //!
+//! And one writer of the forms only a writer chooses: [`write`](mod@write),
+//! text as a double-quoted scalar or a literal block, every character a
+//! person could not see as it is written escaped -- what the configuration
+//! editor and the settings file write their text with.
+//!
 //! **The subset.** Block and flow collections, plain, single- and
 //! double-quoted scalars on one line, literal block scalars (`|`), and
 //! comments. Left out, each refused where it begins with what to write
@@ -53,6 +58,7 @@ pub mod near;
 mod resolution;
 mod spanned;
 mod tree;
+pub mod write;
 
 use serde::Deserialize;
 

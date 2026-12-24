@@ -23,13 +23,11 @@
 //! and used again, and a file that is not a key stops the build instead of
 //! being replaced ([`atomos_engine::material::Error::NotAKey`]).
 
-use std::io::Write as _;
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Error, bail};
 use atomos_engine::material::{Given, Material, Want};
 use atomos_secret::SecretString;
-use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
 /// Where a configuration's material is kept when nobody says otherwise.
 #[must_use]
@@ -325,8 +323,8 @@ pub(crate) fn secure_boot_made(directory: &Path, project: &str) -> Result<bool, 
 /// one: two commands at once -- two `atomos init`s, an `atomos key create
 /// secure-boot-db` beside one -- lay one pair, and the one that finds it
 /// laid reads both halves and holds them to each other, never one of each.
-/// Each half is laid by rule 52's one way ([`replace`],
-/// [`Existing::Refused`]): never over a file that is there. A stop between
+/// Each half is laid by rule 52's one way ([`keep_file`], by
+/// `atomos_yaml_edit::created`): never over a file that is there. A stop between
 /// the two leaves half a pair, which the next command says
 /// ([`half_a_pair`]). Whether the pair was laid; `made` is called only
 /// where it is. The directory is held to what every directory of keys is
@@ -782,8 +780,12 @@ pub(crate) fn ready(directory: &Path, wanted: &[Want]) -> Result<(), Error> {
         return Ok(());
     }
     make(directory)?;
-    let probe = directory.join(format!(".atomos-probe-{}", std::process::id()));
-    std::fs::write(&probe, b"")
+    // Made by the one way every key is made, so that what that needs -- the
+    // directory written to, the user's key that seals the names beside a
+    // file -- is proved now, not after the image is built.
+    let name = format!(".atomos-probe-{}", std::process::id());
+    let probe = directory.join(&name);
+    write(directory, &name, b"", 0o600)
         .with_context(|| format!("{} cannot be written to", directory.display()))?;
     std::fs::remove_file(&probe).with_context(|| format!("removing {}", probe.display()))
 }
@@ -845,27 +847,18 @@ pub(crate) fn make(directory: &Path) -> Result<(), Error> {
 
 /// One file `file` in `directory`, at the mode it must have, and only if it
 /// is not there -- whole or not at all, and on the disk once it is said
-/// written ([`replace`], [`Existing::Refused`]).
-///
-/// What is there is never replaced, so two builds at once cannot both keep
-/// a key -- the second answers that it was not written, and reads the
+/// written, by the one way atomos makes a file
+/// (`atomos_yaml_edit::created`): written beside it, synced, and renamed
+/// into place without replacing anything, so two builds at once cannot both
+/// keep a key -- the second answers that it was not written, and reads the
 /// first's -- and nobody reads a key half written, nor does a crash leave
-/// an empty one. The directory is synced before this returns: the image
-/// that trusts the key is put in place right after, and a crash between
-/// the two must not keep the image and lose the key's name. Answers whether
-/// it was written.
+/// an empty one. Then the directory is synced: the image that trusts the
+/// key is put in place right after, and a crash between the two must not
+/// keep the image and lose the key's name. Answers whether it was written.
 fn write(directory: &Path, file: &str, contents: &[u8], mode: u32) -> Result<bool, Error> {
     let path = directory.join(file);
-    match replace(
-        &path,
-        Attributes::mode(mode),
-        Existing::Refused,
-        |mut written| written.write_all(contents),
-    ) {
-        Ok(()) => Ok(true),
-        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
-        Err(error) => Err(error).with_context(|| format!("writing {}", path.display())),
-    }
+    atomos_yaml_edit::created(&path, contents, mode)
+        .with_context(|| format!("writing {}", path.display()))
 }
 
 /// `directory` synced: the names in it on the disk, as the files are.
@@ -1215,9 +1208,10 @@ pub(crate) mod tests {
 
     #[test]
     fn a_file_is_kept_whole_beside_nothing_of_its_making_or_not_at_all() {
-        // Written beside its place and linked into it: what is there is the
-        // whole file, nothing of the writing is left beside it, and a name
-        // that cannot be had leaves nothing either.
+        // Written beside its place and renamed into it, never over what is
+        // there: what is there is the whole file, nothing of the writing is
+        // left beside it, and a name that cannot be had leaves nothing
+        // either.
         let directory = Directory::new("whole");
         assert!(super::keep_file(&directory.path, "kept", "all of it\n", 0o600).expect("kept"));
         assert!(!super::keep_file(&directory.path, "kept", "another\n", 0o600).expect("kept"));
@@ -1245,7 +1239,7 @@ pub(crate) mod tests {
         );
         assert_eq!(mode(&directory.path.join("replaced")), 0o644);
         // A name longer than a directory holds: refused naming it, nothing
-        // left -- the file beside it has a short name of its own.
+        // left.
         let long = "k".repeat(256);
         let said = format!(
             "{:#}",

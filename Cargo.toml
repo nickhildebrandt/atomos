@@ -361,6 +361,7 @@ members = [
     "crates/atomos-web-model",
     "crates/atomos-tree-walk",
     "crates/atomos-search-interface",
+    "crates/atomos-git-configuration",
 ]
 # The fuzz targets build with AFL's instrumentation, which the rest of the tree
 # must not inherit. They are a project of their own, built plain by the replay
@@ -865,6 +866,7 @@ atomos-toolchain-file = { path = "crates/atomos-toolchain-file", version = "0.1.
 atomos-attestation = { path = "crates/atomos-attestation", version = "0.1.0" }
 atomos-intake = { path = "crates/atomos-intake", version = "0.1.0" }
 atomos-tsv = { path = "crates/atomos-tsv", version = "0.1.0" }
+atomos-git-configuration = { path = "crates/atomos-git-configuration", version = "0.1.0" }
 atomos-removal = { path = "crates/atomos-removal", version = "0.1.0" }
 atomos-replication = { path = "crates/atomos-replication", version = "0.1.0" }
 atomos-report-oracles = { path = "crates/atomos-report-oracles", version = "0.1.0" }
