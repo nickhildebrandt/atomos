@@ -742,7 +742,7 @@ fn hostile() -> impl Strategy<Value = String> {
 proptest! {
     // More than the tier's count: the value put in is the one input from
     // outside the file, and a case is read in memory.
-    #![proptest_config(ProptestConfig::with_cases(512))]
+    #![proptest_config(atomos_testkit::properties::with_cases(512))]
 
     /// T1/T2/T3: whatever a value holds, the file read with it put in has
     /// the shape the file has -- every whole value the value, every text

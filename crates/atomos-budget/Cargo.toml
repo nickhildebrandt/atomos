@@ -12,6 +12,9 @@ description = "The one budget of a document's work (decision 0254): bytes and wo
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # Reservation sequences that never draw past a budget, and threads that
 # keep the sum (section 7).
 proptest = { workspace = true }

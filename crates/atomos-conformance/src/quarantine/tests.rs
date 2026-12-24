@@ -208,6 +208,7 @@ fn a_list_that_is_no_quarantine_says_each_place_that_does_not_read() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Property: any text as the quarantine is read without a panic -- its
     /// entries, or each place that does not read, by a line of the text.
     /// Verifies: C-QUARANTINE-1

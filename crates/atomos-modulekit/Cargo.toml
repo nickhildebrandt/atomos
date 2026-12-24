@@ -28,6 +28,9 @@ atomos-config = { features = ["recommended"], workspace = true }
 # An error a test reports, said with every cause under it
 # (§5d rule 39).
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The migrations' rules over generated declarations (CONTRIBUTING §7);
 # a module's name, and the closure of a machine's modules, held to their
 # grammar and to a plain fixed point over any registry (§7, §5d rule 41);

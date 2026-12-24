@@ -1617,6 +1617,7 @@ fn walk(object: &Object<'_>) -> usize {
 const ALPHABET: &[u8] = b"[]<>()/{}%\\ \n\r\t0123456789.+-#RnulltrefasobjendstreamID";
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-PDF-9. Technique: property-based (invariant).
     /// Oracle: invariant (any bytes read without a panic, and whatever
     /// reads nests no deeper than the default bound).

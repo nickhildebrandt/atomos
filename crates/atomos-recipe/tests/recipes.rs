@@ -210,6 +210,7 @@ fn the_line_s_keys_are_each_recipe_s_own_and_stable() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Requirement: a recipe's key changes with every input -- source,
     /// switch, environment, baseline, build profile, epoch (brief) -- and
     /// with nothing that makes no other bytes: the watch, a citation, the

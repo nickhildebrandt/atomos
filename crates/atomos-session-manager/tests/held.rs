@@ -44,6 +44,7 @@ fn holder(index: usize) -> String {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: R23.15. Technique: property. Oracle: invariant.
     #[test]
     fn what_is_held_is_what_was_asked_and_not_given_back(steps in prop::collection::vec(step(), 0..80)) {

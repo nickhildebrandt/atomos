@@ -406,6 +406,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn what_is_kept_never_takes_the_machine_whole(memory in 0_u64..(1 << 44), tasks in 0_u64..(1 << 23)) {
             let kept = reserved(Machine { memory, tasks });

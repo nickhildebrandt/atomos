@@ -305,7 +305,7 @@ mod tests {
         // Each case holds a whole bill to CycloneDX's schema, the dearest
         // check of the crate's tests: 32 machines of up to 24 parts each
         // reach every kind many times over within the tier's time.
-        #![proptest_config(ProptestConfig::with_cases(32))]
+        #![proptest_config(atomos_testkit::properties::with_cases(32))]
 
         /// Requirement: M17.3 -- every machine's bill is CycloneDX, and a
         /// value that is not UTF-8 is carried in the record's form, never
