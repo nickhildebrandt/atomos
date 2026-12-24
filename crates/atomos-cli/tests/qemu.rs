@@ -555,6 +555,34 @@ fn a_session_s_processes_live_in_logind_s_scope() {
     ));
 }
 
+/// The radio built as `atomos build` builds it, and not booted: the one
+/// image the harness builds whose packages lay the WLAN's supplicant hooks
+/// and ALSA's rule, and so the witness of both on the closed list
+/// ([`acceptance::makeshifts::WITNESSES`]). `atomos test`, which builds it for
+/// the WLAN's test, keeps no record of its build once the test passes.
+#[test]
+fn the_radio_s_image_holds_what_its_packages_lay_of_the_list() {
+    let at = workspace();
+    let configuration = changed_in_its_project(&at, RADIO_CONFIGURATION, |fixture| fixture);
+    let named = configuration.as_os_str();
+    admitted(named);
+    atomos_typed(
+        &[
+            "vault".as_ref(),
+            "set".as_ref(),
+            named,
+            "shop-wifi".as_ref(),
+        ],
+        &[PASSPHRASE, "the shop floor's passphrase"],
+    );
+    built_answering(
+        &at,
+        &configuration.display().to_string(),
+        (false, None),
+        &[PASSPHRASE],
+    );
+}
+
 #[test]
 fn a_machine_joins_its_wlan_through_an_access_point_the_test_stands_for() {
     // The radio fixture as `atomos test` tests it: its WLAN's access point

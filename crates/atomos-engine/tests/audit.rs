@@ -737,7 +737,7 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
             matches!(
                 audit::every_makeshift_is_listed(
                     &starting(&[("site.service", &format!("[Service]\n{line}\n"))]),
-                    &std::collections::BTreeSet::new()
+                    &atomos_engine::makeshift::Declared::default()
                 ),
                 Err(audit::Carries::Makeshift { count: 1, .. })
             ),

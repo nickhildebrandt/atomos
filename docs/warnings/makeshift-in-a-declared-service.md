@@ -29,5 +29,12 @@ refusing it.
 Start the program itself, with its arguments, as the service's command, and
 give it what it needs through the unit's own settings -- its user, its
 directories, its credentials -- rather than through a shell around it. A
-script the service starts belongs in `/usr/local/bin`, where the build
-finds it only through the service.
+script the service starts is the person's own where only the project's
+services start it. In a directory of commands (`/usr/local/bin`,
+`/usr/local/sbin` and the system's own), the build reads a script only where
+something starts it, so one nothing starts is not read there. Anywhere else
+-- `/usr/local/libexec`, `/opt` -- the build reads every script, and one
+there is the person's only where the project also lays it (`files:`); laid
+there and started by nothing, it is a script as any other, and the build is
+refused. Started by a unit of atomos's too, it is atomos's wherever it lies,
+and the build is refused.

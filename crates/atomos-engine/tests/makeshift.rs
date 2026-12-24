@@ -73,7 +73,7 @@ fn audited(path: &str, text: &str) -> (BTreeSet<Kind>, bool) {
     let image = Rootfs::seeded(entries).expect("a tree the image can hold");
     let mut kinds = BTreeSet::new();
     let mut started = false;
-    for one in found(&image, &BTreeSet::new()) {
+    for one in found(&image, &atomos_engine::makeshift::Declared::default()) {
         if one.finding.path == "usr/bin/true" {
             started = true;
         } else {

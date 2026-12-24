@@ -117,6 +117,29 @@ impl Record {
     pub fn carried_by(&self) -> String {
         self.carriers.join(", ")
     }
+
+    /// Whether atomos writes it rather than a package bringing it: every
+    /// place one only atomos writes -- its own units, programs and
+    /// configuration, and a file it lays into another program's directory
+    /// under its own name (`90-atomos-`). What atomos writes, the
+    /// repository's configurations hold before any package is installed;
+    /// what a package brings, only a built image holds.
+    #[must_use]
+    pub fn atomos_s_own(&self) -> bool {
+        self.places.iter().all(|place| {
+            [
+                "etc/systemd/system/atomos-",
+                "usr/lib/atomos/",
+                "etc/atomos/",
+            ]
+            .iter()
+            .any(|own| place.starts_with(own))
+                || place
+                    .rsplit('/')
+                    .next()
+                    .is_some_and(|name| name.starts_with("90-atomos-"))
+        })
+    }
 }
 
 /// The programs that run a script handed to them: the shells, and the
@@ -1203,7 +1226,7 @@ mod tests {
     //! patterns' definition on [`Record::places`]).
 
     use super::{
-        Error, Finding, Kind, LATEST, Makeshift, admitted, an_interpreter, matches,
+        Error, Finding, Kind, LATEST, Makeshift, Record, admitted, an_interpreter, matches,
         runs_an_interpreter,
     };
 
@@ -1411,10 +1434,54 @@ mod tests {
             "usr/lib/pm-utils/sleep.d/61_other",
             "usr/lib/udev/rules.d/90-alsa-other.rules",
             "usr/share/bug/libvdpau-va-gl1",
+            "usr/share/bug/libvdpau1/presubj",
         ] {
             assert_eq!(covered(neighbour, Kind::Script), None, "{neighbour}");
             assert_eq!(covered(neighbour, Kind::Interpreted), None, "{neighbour}");
         }
+    }
+
+    /// A member is atomos's own when every place is one only atomos writes,
+    /// and a package's as soon as one place is not (technique: equivalence
+    /// partitioning -- each of the four own prefixes, a place beside each,
+    /// and a member mixing both; oracle: [`Record::atomos_s_own`]'s
+    /// definition).
+    #[test]
+    fn a_member_is_atomos_s_own_only_where_every_place_is_atomos_s() {
+        let of = |places: &'static [&'static str]| Record {
+            places,
+            kinds: &[Kind::Script],
+            what: "a member",
+            until: LATEST,
+            carriers: &["M4.129"],
+        };
+        let owns: [&'static [&'static str]; 4] = [
+            &["etc/systemd/system/atomos-update-clock.service"],
+            &["usr/lib/atomos/atomos-pools"],
+            &["etc/atomos/backup.toml"],
+            &["usr/lib/udev/rules.d/90-atomos-pools.rules"],
+        ];
+        for own in owns {
+            assert!(of(own).atomos_s_own(), "{own:?}");
+        }
+        let brought: [&'static [&'static str]; 4] = [
+            &["etc/systemd/system/zfs-zed.service"],
+            &["usr/lib/atomosx/helper"],
+            &["etc/atomosx/helper"],
+            &["usr/lib/udev/rules.d/90-alsa-restore.rules"],
+        ];
+        for brought in brought {
+            assert!(!of(brought).atomos_s_own(), "{brought:?}");
+        }
+        assert!(
+            !of(&[
+                "usr/lib/atomos/atomos-pools",
+                "usr/lib/udev/rules.d/90-zfs.rules"
+            ])
+            .atomos_s_own()
+        );
+        assert!(Makeshift::Vault.record().atomos_s_own());
+        assert!(!Makeshift::AlsaRestore.record().atomos_s_own());
     }
 
     #[test]

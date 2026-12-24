@@ -19,6 +19,7 @@ pub(crate) mod kept;
 pub(crate) mod kiosk;
 pub(crate) mod kiosk_session;
 pub(crate) mod login;
+pub(crate) mod makeshifts;
 pub(crate) mod manual;
 pub(crate) mod media;
 pub(crate) mod mirrored;

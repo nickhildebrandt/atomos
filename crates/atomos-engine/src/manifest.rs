@@ -83,6 +83,11 @@ pub struct Manifest {
     /// the record and no configuration, holds a machine to as the installer
     /// does (decisions 0099, 0154).
     pub hardware_warnings: atomos_config::requirements::Acknowledged,
+    /// The members of the closed list of makeshifts it still ships, by
+    /// their names, in the list's order (the owner's hard rule of
+    /// 2026-12-23, `atomos_config::makeshift`): what is left to remove, as
+    /// the build's summary says it.
+    pub makeshifts: Vec<String>,
 }
 
 /// A warning the build raised.
@@ -403,6 +408,7 @@ impl Manifest {
             warnings: Vec::new(),
             requirements: needed(config, uki),
             hardware_warnings: atomos_config::requirements::acknowledged(config),
+            makeshifts: Vec::new(),
         }
     }
 

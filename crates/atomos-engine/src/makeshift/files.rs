@@ -192,6 +192,79 @@ pub(super) fn key_commands(text: &str) -> Vec<(String, Vec<String>)> {
         .collect()
 }
 
+/// Each `Include` line of sshd's configuration, with the files it names as
+/// the tree keys them (`sshd_config(5)`: a path without its root is in
+/// `/etc/ssh`), each a pattern whose `*` in its last part stands for any
+/// run of characters but `/`; `None` for a pattern of another of glob(7)'s
+/// wildcards, a `*` in a directory, a quote or a token, which this reading
+/// does not resolve.
+pub(super) fn sshd_includes(text: &str) -> Vec<(String, Option<Vec<String>>)> {
+    text.lines()
+        .map(str::trim)
+        .filter_map(|line| {
+            let (keyword, rest) = line.split_once([' ', '\t', '='])?;
+            keyword.eq_ignore_ascii_case("Include").then(|| {
+                let named: Option<Vec<String>> = rest
+                    .trim_start_matches([' ', '\t', '='])
+                    .split_whitespace()
+                    .map(|named| {
+                        let directory = named
+                            .rsplit_once('/')
+                            .map_or("", |(directory, _)| directory);
+                        (!named.contains(['?', '[', '"', '\'', '%', '$', '~'])
+                            && !directory.contains('*'))
+                        .then(|| {
+                            named
+                                .strip_prefix('/')
+                                .map_or_else(|| format!("etc/ssh/{named}"), str::to_owned)
+                        })
+                    })
+                    .collect();
+                (line.to_owned(), named)
+            })
+        })
+        .collect()
+}
+
+/// The options of `sshd(8)` that take a value, by their letters.
+const SSHD_VALUED: &str = "CEbcfghkopu";
+
+/// What sshd's `arguments` hand it: the configuration files it reads
+/// instead of its own (`-f`), and the settings given on the command line
+/// (`-o`), each as written -- read as `getopt` reads them, options joined
+/// in one word and a value attached to its letter or the next word, up to
+/// `--`.
+pub(super) fn sshd_arguments(arguments: &[String]) -> (Vec<String>, Vec<String>) {
+    let (mut files, mut settings) = (Vec::new(), Vec::new());
+    let mut words = arguments.iter();
+    while let Some(word) = words.next() {
+        let Some(letters) = word.strip_prefix('-').filter(|letters| !letters.is_empty()) else {
+            break;
+        };
+        if letters == "-" {
+            break;
+        }
+        for (at, letter) in letters.char_indices() {
+            if !SSHD_VALUED.contains(letter) {
+                continue;
+            }
+            let attached = &letters[at + letter.len_utf8()..];
+            let value = if attached.is_empty() {
+                words.next().cloned().unwrap_or_default()
+            } else {
+                attached.to_owned()
+            };
+            match letter {
+                'f' => files.push(value),
+                'o' => settings.push(value),
+                _ => {}
+            }
+            break;
+        }
+    }
+    (files, settings)
+}
+
 /// Whether `path` is a file sshd runs with `/bin/sh` at a login: the
 /// system's `sshrc`, or an account's `~/.ssh/rc`.
 pub(super) fn an_sshrc(path: &str) -> bool {

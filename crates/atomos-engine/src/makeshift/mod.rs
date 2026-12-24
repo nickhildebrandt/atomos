@@ -27,6 +27,7 @@
 //! never passed by.
 
 mod files;
+mod sshd;
 mod udev;
 mod unit;
 
@@ -34,6 +35,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use atomos_config::makeshift::handed;
 use atomos_config::makeshift::{Finding, Kind, Makeshift, an_interpreter};
+use atomos_config::schema::FileCopy;
 use atomos_config::schema::services::Service;
 use atomos_config::warnings::{self, Warning};
 use atomos_config::wrapped::{DEPTH, MOVING, Wrapped, wrapped};
@@ -41,8 +43,8 @@ use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 use files::{
     a_bus_configuration, a_file_of_keys, a_modprobe_file, a_pam_stack, an_exec_file,
-    an_sshd_configuration, an_sshrc, exec_lines, field_codes, forced_commands, key_commands,
-    key_file_value, keyed_commands, login_shells, modprobe_commands, pam_programs, service_helpers,
+    an_sshd_configuration, an_sshrc, exec_lines, field_codes, key_file_value, keyed_commands,
+    login_shells, modprobe_commands, pam_programs, service_helpers,
 };
 use udev::{a_udev_rule, udev_programs, udev_words};
 use unit::{Unit, UnitCommand, a_unit, unit_commands, unit_lines};
@@ -192,25 +194,63 @@ impl Audited {
     }
 }
 
-/// The units of the services a project declares (`services:`), each by the
-/// path the build writes it at: the only units whose findings are the
-/// person's own. Taken from the configuration, never from a file's text,
-/// which anybody's unit could copy.
-#[must_use]
-pub fn declared_units(services: &[Service]) -> BTreeSet<String> {
-    services
-        .iter()
-        .map(|service| format!("etc/systemd/system/{}.service", service.name.value))
-        .collect()
+/// What a project declares that the audit holds as the person's own,
+/// taken from the configuration, never from a file's text, which anybody's
+/// unit could copy.
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub struct Declared {
+    /// The units of the services it declares (`services:`), each by the
+    /// path the build writes it at: the only units whose findings are the
+    /// person's own.
+    pub units: BTreeSet<String>,
+    /// What its `files:` lays, each by its path in the image: a file, or a
+    /// tree's directory ending in `/`. A script there that only the units
+    /// of `units` start is the person's own too (the coordinator's ruling
+    /// of 2026-12-24, 3 a).
+    pub laid: BTreeSet<String>,
+}
+
+impl Declared {
+    /// What the project with `services` and `files` declares.
+    #[must_use]
+    pub fn of(services: &[Service], files: &[FileCopy]) -> Self {
+        Self {
+            units: services
+                .iter()
+                .map(|service| format!("etc/systemd/system/{}.service", service.name.value))
+                .collect(),
+            laid: files
+                .iter()
+                .map(|file| {
+                    // A path the configuration takes is absolute and
+                    // normalised: no slash at its end.
+                    let to = file.to.value.trim_start_matches('/');
+                    if file.is_recursive() {
+                        format!("{to}/")
+                    } else {
+                        to.to_owned()
+                    }
+                })
+                .collect(),
+        }
+    }
+
+    /// Whether the project's `files:` lays the file at `path`.
+    fn lays(&self, path: &str) -> bool {
+        self.laid.contains(path)
+            || self
+                .laid
+                .iter()
+                .any(|laid| laid.ends_with('/') && path.starts_with(laid.as_str()))
+    }
 }
 
 /// Every makeshift `image` holds, judged against the closed list, with
-/// `declared` the units of the services the project declares
-/// ([`declared_units`]). A finding in a link is the finding of the file the
-/// link names, another name for it: the member that covers that file covers
-/// it, and removes it with the file.
+/// `declared` what the project declares ([`Declared`]). A finding in a link
+/// is the finding of the file the link names, another name for it: the
+/// member that covers that file covers it, and removes it with the file.
 #[must_use]
-pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Audited {
+pub fn audited(image: &Rootfs, declared: &Declared) -> Audited {
     let mut audited = Audited::default();
     for Found {
         finding,
@@ -236,10 +276,10 @@ pub fn audited(image: &Rootfs, declared: &BTreeSet<String>) -> Audited {
 }
 
 /// Every makeshift `image` holds, in the order of the files that carry
-/// them, one finding a file and a kind; `declared` the units of the
-/// services the project declares ([`declared_units`]).
+/// them, one finding a file and a kind; `declared` what the project
+/// declares ([`Declared`]).
 #[must_use]
-pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
+pub fn found(image: &Rootfs, declared: &Declared) -> Vec<Found> {
     let entries = image.entries();
     let files = files(entries);
     let elsewhere = Elsewhere::of(&files);
@@ -258,17 +298,22 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
         // commands a person types, and so is every link on the way from one
         // to it: another name for that command. A file reached through a
         // linked directory is read by its readers alone; its first line is
-        // its own path's.
+        // its own path's. One the project's `files:` lays waits for what
+        // starts it: only the project's services, and it is the person's.
         if !file.through_a_directory
             && !in_a_command_directory(path)
             && !commanded.contains(path)
             && let Some(line) = interpreter_line(mode(entries, &file.at), file.bytes)
         {
-            found.add(path, Kind::Script, line);
+            if declared.lays(path) {
+                found.laid.insert(path.to_owned(), line);
+            } else {
+                found.add(path, Kind::Script, line);
+            }
         }
         let text = String::from_utf8_lossy(file.bytes);
         if a_unit(path) {
-            found.declaring = declared.contains(path);
+            found.declaring = declared.units.contains(path);
             let unit = Unit::of(path, &file.at);
             let lookup = elsewhere.lookup(&unit);
             for line in unit_lines(&text) {
@@ -292,13 +337,7 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
                 found.started(entries, (path, &line), &command, searched);
             }
         } else if an_sshd_configuration(path) {
-            for line in forced_commands(&text) {
-                found.add(path, Kind::Interpreted, line);
-            }
-            for (line, command) in key_commands(&text) {
-                let searched = (Searched::Absolute, &Lookup::default());
-                found.started(entries, (path, &line), &command, searched);
-            }
+            found.sshd_configuration(entries, path, &text);
         } else if an_sshrc(path) {
             found.add(
                 path,
@@ -347,6 +386,8 @@ pub fn found(image: &Rootfs, declared: &BTreeSet<String>) -> Vec<Found> {
             }
         }
     }
+    sshd::sshd_configurations(&mut found, entries, &files);
+    found.laid_unstarted();
     found.all.into_values().collect()
 }
 
@@ -783,6 +824,13 @@ struct Findings {
     /// Whether the file read now is a unit of a service the project
     /// declares.
     declaring: bool,
+    /// The configurations of sshd's named beyond its own, each a pattern
+    /// as [`atomos_config::makeshift::matches`] reads it, and whether only
+    /// the units of services the project declares named it.
+    sshd: BTreeMap<String, bool>,
+    /// The scripts the project's `files:` lays, each with its first line:
+    /// judged by what starts them.
+    laid: BTreeMap<String, String>,
 }
 
 /// A unit read: its path, the unit it is of, and where its programs are
@@ -908,6 +956,9 @@ impl Findings {
         {
             return self.add(path, Kind::Interpreted, line.to_owned());
         }
+        if named == "sshd" || name == "sshd" {
+            self.sshd_started(entries, (path, line), arguments);
+        }
         if let Some((at, bytes)) = &found {
             self.script_at(at, bytes);
             // execvp, and GLib's spawning after it, hand a file that is
@@ -947,6 +998,18 @@ impl Findings {
                 unreadable(self);
             }
             Wrapped::Not | Wrapped::Nothing => {}
+        }
+    }
+
+    /// Each script the project lays that nothing started: no service's, it
+    /// is judged as any script is.
+    fn laid_unstarted(&mut self) {
+        for (path, line) in std::mem::take(&mut self.laid) {
+            if !self.all.contains_key(&(path.clone(), Kind::Script)) {
+                self.reading = (path.clone(), None);
+                self.declaring = false;
+                self.add(&path, Kind::Script, line);
+            }
         }
     }
 
@@ -1163,7 +1226,7 @@ mod tests {
     use super::udev::{udev_keys, udev_lines};
     use super::unit::{read_lines, unit_word};
     use super::{
-        Error, Found, UNKNOWN, Unit, audited, declared_units, found, udev_words, unit_commands,
+        Declared, Error, Found, UNKNOWN, Unit, audited, found, udev_words, unit_commands,
         unit_lines, words,
     };
 
@@ -1173,13 +1236,13 @@ mod tests {
     /// A tree of the programs every test's lines name -- a shell, `env`,
     /// `busybox`, a binary -- and `files`, each a path, its mode and its
     /// text.
-    fn tree(files: &[(&str, u32, &str)]) -> Rootfs {
+    pub(super) fn tree(files: &[(&str, u32, &str)]) -> Rootfs {
         linked(files, &[])
     }
 
     /// [`tree`], with `links`, each a path and what it is: `/x` or `x` a
     /// symbolic link, `=x` a hard link to the file `x`.
-    fn linked(files: &[(&str, u32, &str)], links: &[(&str, &str)]) -> Rootfs {
+    pub(super) fn linked(files: &[(&str, u32, &str)], links: &[(&str, &str)]) -> Rootfs {
         let mut entries = BTreeMap::new();
         for program in [
             "usr/bin/dash",
@@ -1229,24 +1292,24 @@ mod tests {
     }
 
     /// What `files` hold: each finding's file and kind.
-    fn kinds(files: &[(&str, u32, &str)]) -> Vec<(String, Kind)> {
+    pub(super) fn kinds(files: &[(&str, u32, &str)]) -> Vec<(String, Kind)> {
         kinds_of(&tree(files))
     }
 
-    fn kinds_of(image: &Rootfs) -> Vec<(String, Kind)> {
-        found(image, &BTreeSet::new())
+    pub(super) fn kinds_of(image: &Rootfs) -> Vec<(String, Kind)> {
+        found(image, &Declared::default())
             .into_iter()
             .map(|Found { finding, .. }| (finding.path, finding.kind))
             .collect()
     }
 
-    fn one(path: &str, kind: Kind) -> Vec<(String, Kind)> {
+    pub(super) fn one(path: &str, kind: Kind) -> Vec<(String, Kind)> {
         vec![(path.to_owned(), kind)]
     }
 
-    const UNIT: &str = "etc/systemd/system/a.service";
+    pub(super) const UNIT: &str = "etc/systemd/system/a.service";
 
-    fn unit(line: &str) -> String {
+    pub(super) fn unit(line: &str) -> String {
         format!("[Service]\n{line}\n")
     }
 
@@ -1530,6 +1593,75 @@ mod tests {
     }
 
     #[test]
+    fn a_script_the_project_lays_that_only_its_services_start_is_the_person_s() {
+        // Technique: equivalence partitioning over who starts a script the
+        // project's `files:` lays -- only its services, another unit too,
+        // nothing -- and over a file laid alone and one of a tree; oracle:
+        // the coordinator's ruling of 2026-12-24 (3 a), and the warning's
+        // page, docs/warnings/makeshift-in-a-declared-service.md.
+        let config = atomos_config::recommended::alone(
+            "gw.atomos.yaml",
+            "gw",
+            "services:\n  - name: mine\n    command: [/usr/local/libexec/mine]\nfiles:\n  - from: \
+             mine\n    to: /usr/local/libexec/mine\n  - from: tools\n    to: /opt/tools\n    \
+             recursive: true\n    dot_files: false\n",
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let declared = Declared::of(&config.services, &config.files);
+        assert_eq!(
+            declared.laid,
+            BTreeSet::from(["opt/tools/".to_owned(), "usr/local/libexec/mine".to_owned()])
+        );
+        let mine = "etc/systemd/system/mine.service";
+        let other = "etc/systemd/system/other.service";
+        let starting = |program: &str| format!("[Service]\nExecStart={program}\n");
+        let said = |files: &[(&str, u32, &str)]| {
+            let audited = audited(&tree(files), &declared);
+            let paths = |findings: &[Finding]| {
+                findings
+                    .iter()
+                    .map(|finding| finding.path.clone())
+                    .collect::<Vec<_>>()
+            };
+            (paths(&audited.declared), paths(&audited.unlisted))
+        };
+        for script in ["usr/local/libexec/mine", "opt/tools/bin/run"] {
+            let started = starting(&format!("/{script}"));
+            // Only the project's service starts it: the person's, a warning.
+            assert_eq!(
+                said(&[(mine, 0o644, &started), (script, 0o755, "#!/bin/sh\n")]),
+                (vec![script.to_owned()], vec![]),
+                "{script}"
+            );
+            // Another unit starts it too: atomos's, refused.
+            assert_eq!(
+                said(&[
+                    (mine, 0o644, &started),
+                    (other, 0o644, &started),
+                    (script, 0o755, "#!/bin/sh\n"),
+                ]),
+                (vec![], vec![script.to_owned()]),
+                "{script}"
+            );
+            // Nothing starts it: a script as any other, refused.
+            assert_eq!(
+                said(&[(script, 0o755, "#!/bin/sh\n")]),
+                (vec![], vec![script.to_owned()]),
+                "{script}"
+            );
+        }
+        // The same script the project does not lay: refused, as before.
+        let elsewhere = "usr/libexec/mine";
+        assert_eq!(
+            said(&[
+                (mine, 0o644, &starting("/usr/libexec/mine")),
+                (elsewhere, 0o755, "#!/bin/sh\n"),
+            ]),
+            (vec![], vec![elsewhere.to_owned()])
+        );
+    }
+
+    #[test]
     fn the_project_s_own_service_is_said_by_its_path_and_only_the_list_s_members_pass() {
         let shell = "[Unit]\n[Service]\nX-AtomosOperatorService=mine\nExecStart=/bin/sh -c true\n";
         let image = tree(&[
@@ -1549,7 +1681,7 @@ mod tests {
             "services:\n  - name: mine\n    command: [/usr/bin/true]\n",
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        let audited = audited(&image, &declared_units(&config.services));
+        let audited = audited(&image, &Declared::of(&config.services, &config.files));
         assert_eq!(audited.members(), [Makeshift::Sensors]);
         assert_eq!(
             audited
@@ -2322,7 +2454,7 @@ mod tests {
                 ("usr/lib/x/hook", "/usr/share/x/hook"),
             ],
         );
-        let audited = audited(&image, &BTreeSet::new());
+        let audited = audited(&image, &Declared::default());
         // The link to a listed script is listed with it; a link on the way
         // from a person's command to its file is that command; a link to an
         // unlisted script is as unlisted as the script.
@@ -2615,7 +2747,7 @@ mod tests {
                 "/usr/lib/systemd/system/a.service.d",
             )],
         );
-        let through = found(&image, &BTreeSet::new());
+        let through = found(&image, &Declared::default());
         let linked_in = through
             .iter()
             .find(|found| found.finding.path == "etc/systemd/system/sshd.service.d/x.conf")

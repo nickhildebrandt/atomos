@@ -274,6 +274,23 @@ fn checkout_built(
         "{}: the build failed:\n{said}",
         project.display()
     );
+    // Each machine's record, beside its image, held to the makeshifts its
+    // image witnesses -- the Desktop handed to every build here.
+    for entry in std::fs::read_dir(project).expect("the project") {
+        let path = entry.expect("an entry").path();
+        let Some(machine) = path
+            .file_name()
+            .and_then(|name| name.to_str())
+            .and_then(|name| name.strip_suffix(".manifest.json"))
+        else {
+            continue;
+        };
+        crate::acceptance::makeshifts::the_record_holds_what_its_image_witnesses(
+            &std::fs::read_to_string(&path).expect("the record"),
+            &format!("{machine}.atomos.yaml"),
+            true,
+        );
+    }
     said
 }
 

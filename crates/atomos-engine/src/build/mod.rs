@@ -836,7 +836,7 @@ fn held(
         (&bootable, &system.verity.verity),
         files.clone(),
         &release,
-        (packages, tooling, laid),
+        (packages, tooling, laid, &makeshifts),
     );
 
     Ok(Built {
@@ -1062,10 +1062,11 @@ fn the_record(
     uki: (&[u8], &atomos_image::verity::Verity),
     outputs: Vec<manifest::Output>,
     release: &str,
-    (packages, tooling, laid): (
+    (packages, tooling, laid, makeshifts): (
         Vec<manifest::Package>,
         manifest::Tooling,
         Vec<manifest::Laid>,
+        &[atomos_config::makeshift::Makeshift],
     ),
 ) -> Manifest {
     Manifest {
@@ -1109,6 +1110,10 @@ fn the_record(
                 subject: said.warning.subject.clone(),
                 acknowledged: said.because.clone(),
             })
+            .collect(),
+        makeshifts: makeshifts
+            .iter()
+            .map(|member| format!("{member:?}"))
             .collect(),
         ..Manifest::of(config, (moment, version), uki, outputs)
     }
@@ -1198,7 +1203,7 @@ fn makeshifts(
     config: &Config,
     assembled: &mut Assembled,
 ) -> Result<Vec<atomos_config::makeshift::Makeshift>, Error> {
-    let declared = crate::makeshift::declared_units(&config.services);
+    let declared = crate::makeshift::Declared::of(&config.services, &config.files);
     let audited = audit::every_makeshift_is_listed(&assembled.rootfs, &declared)?;
     assembled.warnings.extend(audited.warnings());
     Ok(audited.members())

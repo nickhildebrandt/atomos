@@ -260,6 +260,7 @@ fn record() -> atomos_engine::manifest::Manifest {
             hardware_warnings: atomos_config::requirements::Acknowledged {
                 reasons: std::collections::BTreeMap::new(),
             },
+            makeshifts: Vec::new(),
         }
     }
 }

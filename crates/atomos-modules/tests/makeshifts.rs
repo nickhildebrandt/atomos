@@ -9,8 +9,9 @@
 //! member of atomos's own writing is written by one of them: a member
 //! nothing writes any more is taken off the list in the commit that stopped
 //! writing it. The router pair's members, refused before their build until
-//! the VRRP engine is, are built as the pair's own tests build them. The members a package brings are held to the built images
-//! of stage 3, where the packages are.
+//! the VRRP engine is, are built as the pair's own tests build them. The
+//! members a package brings are held to the images the QEMU harness builds,
+//! where the packages are (atomos-cli's `acceptance::makeshifts`).
 //!
 //! Verifies: the owner's hard rule of 2026-12-23 (CONTRIBUTING §3).
 //! Technique: exhaustive over the repository's configurations. Oracle:
@@ -33,25 +34,6 @@ const REFERENCE: [&str; 4] = [
     "vaulted/vaulted.atomos.yaml",
     "bounded/bounded.atomos.yaml",
 ];
-
-/// Whether `member` is of atomos's own writing: every place it covers one
-/// only atomos writes -- its own units, programs and configuration, and a
-/// file it lays into another program's directory under its own name.
-fn atomos_s_own(member: Makeshift) -> bool {
-    member.record().places.iter().all(|place| {
-        [
-            "etc/systemd/system/atomos-",
-            "usr/lib/atomos/",
-            "etc/atomos/",
-        ]
-        .iter()
-        .any(|own| place.starts_with(own))
-            || place
-                .rsplit('/')
-                .next()
-                .is_some_and(|name| name.starts_with("90-atomos-"))
-    })
-}
 
 /// An OpenSSH public key, for every half of the backup's keys the build
 /// reads from beside the project, which no configuration of the repository
@@ -128,7 +110,7 @@ fn what_atomos_writes_is_all_listed_and_every_member_of_its_own_is_written() {
         .into_iter()
         .chain(pair)
     {
-        let declared = atomos_engine::makeshift::declared_units(&config.services);
+        let declared = atomos_engine::makeshift::Declared::of(&config.services, &config.files);
         let image = match tree_of(&from, &keyed(config)) {
             Ok(image) => image,
             Err(why) => {
@@ -164,7 +146,7 @@ fn what_atomos_writes_is_all_listed_and_every_member_of_its_own_is_written() {
     let unwritten: Vec<Makeshift> = Makeshift::ALL
         .iter()
         .copied()
-        .filter(|member| atomos_s_own(*member) && !held.contains(member))
+        .filter(|member| member.record().atomos_s_own() && !held.contains(member))
         .collect();
     assert!(
         unwritten.is_empty(),

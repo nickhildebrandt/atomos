@@ -284,7 +284,7 @@ pub(crate) fn built_answering(
     built_by(
         atomos_build(at, configuration, settings),
         (at, configuration),
-        test,
+        (test, false),
         passphrase_typed(configuration, typed),
     )
 }
@@ -315,7 +315,7 @@ pub(crate) fn built_with_its_desktop(at: &Path, configuration: &str) -> Vec<u8> 
     built_by(
         build,
         (at, configuration),
-        true,
+        (true, true),
         passphrase_typed(configuration, &[]),
     )
 }
@@ -337,7 +337,7 @@ pub(crate) fn build_for_with_its_compositor(
     built_by(
         build,
         (at, configuration),
-        true,
+        (true, true),
         passphrase_typed(configuration, &[]),
     )
 }
@@ -364,7 +364,7 @@ pub(crate) fn built_as(at: &Path, configuration: &str, version: &str) -> Vec<u8>
     built_by(
         build,
         (at, configuration),
-        false,
+        (false, false),
         passphrase_typed(configuration, &[]),
     )
 }
@@ -415,14 +415,20 @@ fn takes_updates(source: &Path) -> bool {
 }
 
 /// What `build`, an `atomos build` of `configuration` into `at`, made:
-/// with `typed` on its standard input, held to its record, and `test` as
-/// [`built`] says. A virtual machine's disk written from it by the
+/// with `typed` on its standard input, held to its record -- the makeshifts
+/// its image witnesses among them, `desktop` whether the atomos Desktop was
+/// handed to it ([`super::makeshifts`]) -- and `test` as [`built`] says. A virtual machine's disk written from it by the
 /// installer, as its operator writes it ([`installer_written`], decision
 /// 0141): the one raw image every hypervisor imports, `image.img`
 /// ([`its_raw_disk`]), which a test of it starts from beneath an overlay of
 /// its own ([`started_from`]) -- never read into memory, a disk of
 /// gibibytes.
-fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &[&str]) -> Vec<u8> {
+fn built_by(
+    build: Run,
+    (at, configuration): (&Path, &str),
+    (test, desktop): (bool, bool),
+    typed: &[&str],
+) -> Vec<u8> {
     let out = answering(build, typed)
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -439,6 +445,7 @@ fn built_by(build: Run, (at, configuration): (&Path, &str), test: bool, typed: &
         .expect("the record is beside the image");
     every_file_is_the_one_the_record_names(&record, at, &said);
     the_record_is_of_this_build(&record, &said);
+    super::makeshifts::the_record_holds_what_its_image_witnesses(&record, configuration, desktop);
     let sbom = std::fs::read_to_string(at.join("image.cdx.json"))
         .expect("the bill of materials is beside the image");
     the_sbom_is_the_records(&sbom, &record, at);

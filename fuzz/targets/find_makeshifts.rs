@@ -25,23 +25,23 @@
 //! continued past a comment, a unit looked up elsewhere, and lookups a
 //! `PATH`, a hidden path, `xargs`' input and another root move.
 
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::sync::LazyLock;
 
 use atomos_config::makeshift::Makeshift;
-use atomos_engine::makeshift::{audited, declared_units, found};
+use atomos_engine::makeshift::{Declared, audited, found};
 use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
 
 /// The units of the services the fuzzed machine declares: one,
 /// `fuzzed`, read once from its configuration.
-static DECLARED: LazyLock<BTreeSet<String>> = LazyLock::new(|| {
+static DECLARED: LazyLock<Declared> = LazyLock::new(|| {
     let config = atomos_config::recommended::alone(
         "fuzz.atomos.yaml",
         "fuzz",
         "services:\n  - name: fuzzed\n    command: [/usr/bin/true]\n",
     )
     .expect("the fuzzed machine's configuration reads");
-    declared_units(&config.services)
+    Declared::of(&config.services, &config.files)
 });
 
 /// Where the input's files are written, in order, each with its mode.

@@ -106,6 +106,8 @@ struct Whole {
     _requirements: IgnoredAny,
     #[serde(rename = "hardware_warnings")]
     _hardware_warnings: IgnoredAny,
+    #[serde(rename = "makeshifts")]
+    _makeshifts: IgnoredAny,
 }
 
 impl From<Whole> for Recorded {
