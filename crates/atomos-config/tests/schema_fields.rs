@@ -199,6 +199,7 @@ const REFUSED_WORDS: &[&str] = &[
     "allowed_from",
     "expose",
     "account",
+    "teams",
 ];
 
 /// The beginnings of a flag named negatively or by its switch, where the
@@ -260,6 +261,12 @@ fn every_key_is_a_word_of_the_rules() {
 fn a_key_short_of_the_rules_words_is_found_with_its_reason() {
     for (path, finding) in [
         ("firewall.routes.from", None),
+        // What a role grants is its permissions (Q-475 as changed), and a
+        // profile a word of its own (Q-487's service profiles): neither is
+        // a role's other name, and both stay words a key may take.
+        ("roles.permissions", None),
+        ("services.profiles", None),
+        ("roles.teams", Some("teams is a word the rules name")),
         ("dns.servers.v6", None),
         ("firewall.routes.src", Some("src is a word the rules name")),
         (
