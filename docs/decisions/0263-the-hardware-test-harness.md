@@ -457,3 +457,51 @@ owner's word.
   made, or a trace that lost events, leaves the resume unsplit and says
   why. The trace's lines are read by `atomos-frametrace`'s one reader of
   tracefs's format (`line`), which the frame trace reads by too.
+
+## Amended 2026-12-24: the media claims, a second program
+
+Block conversionlaptop, roadmap [M22.224](../planning/roadmap.md): the
+conversion plan (convertdesign §10 item 6 and §11) needs
+the test laptop's answer to what no build machine has -- the graphics
+card's encoders against the processor's, the size estimator's error and
+time with GStreamer's own elements rather than FFmpeg's, HDR phone videos
+and the card's tone mapping, and the compositor's frames while a 4K
+software encode runs (R22.12). Those claims build GStreamer graphs, and
+the harness links the C library alone (a test holds it to that), so that
+a machine is asked its plain claims with nothing loaded it does not need.
+
+**A second program, not a second harness.** `atomos-media-harness` is
+built on a build machine as the first is, copied by `cargo xtask
+hardware run` beside it -- `/run/atomos-hardware-harness/
+atomos-media-harness` -- and started the same way, as a transient unit of
+root's. It answers with the first program's record, journal entry and
+statuses, by the first program's own library (`atomos-hardware-harness`
+is its dependency), so that the controller, the trend and the dashboard
+read both alike; the overview of its `encode-fluidity` claim is the
+first program's `overview` claim run in it. The controller tells the two
+apart by the claim: `encoding`, `hdr` and `encode-fluidity` go to the
+media program, which reads its clips from `--corpus <directory of the
+machine's>` -- `sdr/` and `hdr/` beneath it -- and is given four hours
+where `--within` says nothing. The clips are never part of the
+repository: the open movies are fetched by whoever runs the claim, and a
+phone's videos are a person's own.
+
+**The graphs are built in the program,** each element by its factory
+name, as the catalogue names them (convertdesign §8.2 and §8.3) --
+never a launch line parsed -- and each run's processor time is the
+scheduler's count, its energy RAPL's package counter; a figure that
+cannot be read is left out and said, never recorded as 0. It links
+`gstreamer` and `gstreamer-video`, which CONTRIBUTING §14 keeps to the
+desktop's crates and the bindings: this program, which no image ships and
+which runs no future of its own, is the one exception, named there and in
+the owner table's reason.
+
+**XPSNR is the quality measure** (convertdesign §11): GStreamer has no
+VMAF element in Debian 13, and its `avvideocompare` says SSIM and PSNR
+alone. The program computes XPSNR itself, written from the published
+papers alone (the ITU Journal paper of 2020 and the JVET documents it
+cites) without reading any implementation: FFmpeg's `vf_xpsnr.c` is
+LGPL and this crate Apache-2.0, so no line comes from it. FFmpeg 7.1.6's
+printed figures are the test oracle only -- data, not code -- matched to
+four places on six geometries; where the papers leave a point open or
+the figures depart from them, the module's documentation names each.

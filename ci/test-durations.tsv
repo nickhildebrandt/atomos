@@ -588,6 +588,8 @@ crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeo
 crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	the phase of each injected motion, a test's input
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
+crates/atomos-media-harness/tests/claims.rs	Duration::from_secs(0)	the limit an encode just started cannot end within, the error's subject
+crates/atomos-media-harness/tests/claims.rs	Duration::from_secs(1)	the limit a window of a file without video is held to: its demuxer gives no pad to link, so the error's subject
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(25)	until: 2027-01-31	row: M0.162	GDBus's default call timeout, which a launcher's Open waits by (decision 0239): the measured start of an app by the bus must answer within it
 crates/atomos-ci/tests/release.rs	Duration::from_millis(300)	until: 2027-01-31	row: M0.162	the lane's patience with a signer that is not there, which the test asks it to give up and say so
 crates/atomos-ci/tests/release.rs	Duration::from_secs(1)	until: 2027-01-31	row: M0.162	a release build's deadline, which the test's build sleeps past to be ended

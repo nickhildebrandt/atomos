@@ -179,6 +179,7 @@ members = [
     "crates/atomos-dns",
     "crates/atomos-unbound-control",
     "crates/atomos-hardware-harness",
+    "crates/atomos-media-harness",
     "crates/atomos-qr",
     "crates/atomos-microphones",
     "crates/atomos-cargo-configuration",
