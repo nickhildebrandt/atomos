@@ -293,3 +293,43 @@ library no memory and reads or sets only the calling thread's own state of
 EGL, and a handle it returns is only compared with one this module made.
 The test `egl_s_error_and_current_context_are_each_thread_s_own_gr_16`
 holds it. The list is GR-1 to GR-17.
+
+## Amendment of 2026-12-23: GR-18, a buffer object made alone
+
+The pointer's buffers on a cursor plane (decision 0289) are GBM buffer
+objects made alone, not locked from a surface: `gbm_bo_create`, linear and
+for scanout, written by the processor through `gbm_bo_map` and
+`gbm_bo_unmap`, destroyed by `gbm_bo_destroy`. They were made through the
+`gbm` crate until the graphics crate's own calls replaced it; the block
+inputlatency2 moved them onto `raw.rs`, beside its present GBM calls, under
+a precondition of their own, **GR-18**:
+
+- the object is made in ARGB8888 alone, the one format of four bytes a
+  pixel the mapping's arithmetic below is of: the module's maker takes no
+  format, so no caller can make an object whose mapping is shorter than
+  the slice it would be handed;
+- the object is held by a type of the module that keeps the GBM device it
+  is made on alive and destroys the object once, when dropped;
+- it is mapped only by one function, `write_mapped`, which maps it whole,
+  for reading and writing -- so the mapping holds the object's content
+  and no byte of it is uninitialised --, hands the caller a slice of
+  exactly the bytes its rows cover at the stride GBM gave, refuses a
+  stride shorter than a row, and unmaps it once after the caller's one
+  closure, also where it unwinds; it is the module's fourth function of two
+  calls, as GR-18 is the pair's;
+- the object is borrowed mutably for the whole mapping, so it is never
+  mapped twice at once nor destroyed while mapped, and no slice outlives
+  the call;
+- every accessor of a buffer object -- width, height, stride, GEM handle,
+  DMA-BUF -- takes a borrowed object only this module makes, of a locked
+  buffer or of an object made alone, so both kinds are asked through one
+  function each.
+
+The format and the arithmetic of the slice's length are held by
+`an_object_is_made_in_the_one_format_its_mapping_counts_gr_18` and
+`a_mapping_is_handed_on_as_exactly_its_rows_at_their_stride_gr_18`, which
+every build machine runs; the object's life on a device, step by step, by
+`a_cursor_buffer_s_life_from_its_making_to_its_destruction_gr_18`, which
+needs a render node, and in the desktop machine on a virtio GPU, whose
+cursor plane shows the buffers (`ci/coverage-machines.tsv`). The list is
+GR-1 to GR-18.
