@@ -567,11 +567,18 @@ impl<S: Source> Reader<S> {
         // read once, so that what is read of an object is its size. One
         // that says it is shorter than its header is as many of its bytes
         // as it says, which the format's checks refuse.
-        let mut bytes = first.to_vec();
-        bytes.resize(usize::try_from(size).unwrap_or(0), 0);
-        let rest = bytes.get_mut(first.len()..).unwrap_or_default();
+        let size = usize::try_from(size).unwrap_or(0);
+        // Zeroed as it is allocated, not byte by byte as `Vec::resize`
+        // writes them: an object may say up to LARGEST bytes where the file
+        // holds far fewer, and Rust 1.101's `resize` checks each byte it
+        // writes in a build with debug assertions -- five times slower on
+        // read_journal_entries's largest seed, in the instrumented build the
+        // fuzz stage measures.
+        let mut bytes = vec![0; size.max(first.len())];
+        let (prefix, rest) = bytes.split_at_mut(first.len());
+        prefix.copy_from_slice(&first);
         let held = read_at(&self.source, rest, offset + OBJECT_HEADER)?;
-        bytes.truncate(first.len() + held);
+        bytes.truncate(size.min(first.len() + held));
         Ok(bytes)
     }
 }
@@ -1254,6 +1261,17 @@ mod tests {
                  the file"
             )
         );
+        // An entry asked for past the end the file had when it was opened:
+        // said as beyond it, and never read there.
+        let beyond = (ARCHIVED.len() as u64).next_multiple_of(8);
+        let file = counted(ARCHIVED);
+        let said = atomos_error::said(&file.field(beyond, "MESSAGE").expect_err("beyond"));
+        assert!(
+            said.ends_with("an object beyond the end of the file"),
+            "{said}"
+        );
+        let reads = file.source().reads.borrow();
+        assert!(reads.iter().all(|&at| at < beyond), "{reads:?}");
     }
 
     #[test]
