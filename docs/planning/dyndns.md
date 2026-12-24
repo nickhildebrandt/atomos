@@ -22,9 +22,9 @@ reached (§13) — and how it is built, step by step.
    change, or from `address_from` every `every`; an update when it differs from
    the last one made; dyndns2 over HTTPS as its provider documents it — the
    return codes that say stop, and the ones that say wait; RFC 2136 as a DNS
-   UPDATE signed with TSIG (HMAC-SHA256), over DNS over TLS (RFC 7858; over
-   TCP until the amendment of 2026-12-23 to decision 0038), to the server the
-   block names, the zone found as `nsupdate` finds it. The last address it knows is
+   UPDATE signed with TSIG (HMAC-SHA256), over DNS over TLS (RFC 7858; over TCP
+   until the amendment of 2026-12-23 to decision 0038), to the server the block
+   names, the zone found as `nsupdate` finds it. The last address it knows is
    kept, and what it could not do is said, never guessed past. *Built*
    ([decision 0038](../decisions/0038-the-dyndns-program.md)).
 3. **The module**: the program's unit, confined as every unit is, with the
