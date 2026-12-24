@@ -14,6 +14,8 @@ use super::{Parts, firmware, image_with_the_shipped_init, reported};
 
 #[test]
 fn a_usb_stick_s_drivers_are_carried_with_what_they_need_and_the_devices_they_are_for() {
+    // The workspace first, so that the fetch is in the test's record.
+    let _at = workspace();
     let parts = Parts::fetched();
     let drivers = initramfs_modules(&parts);
     let listed = |name: &str| {
@@ -71,8 +73,8 @@ fn logged_at(said: &str, text: &str) -> f64 {
 
 #[test]
 fn atomos_init_finds_its_slot_on_a_usb_stick_as_soon_as_the_kernel_announces_its_disk() {
-    let parts = Parts::fetched();
     let at = workspace();
+    let parts = Parts::fetched();
     let disk = image_with_the_shipped_init(&parts, &at);
     // The machine started from a USB stick, as from an installation medium:
     // the firmware reads it, and the kernel counts its disk only once its

@@ -420,7 +420,8 @@ mod tests {
     #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
     fn the_clock_is_waited_for_again_only_where_it_was_set_as_the_claim_began() {
         let waiting = || Process {
-            group: "atomos-update-raise.service",
+            unit: "atomos-update-raise.service",
+            group: "/system.slice/atomos-update-raise.service",
             pid: 41,
             comm: "atomos-time",
             sets: NONE,
