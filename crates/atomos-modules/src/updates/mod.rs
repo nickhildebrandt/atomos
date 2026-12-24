@@ -53,9 +53,9 @@
 
 use atomos_config::schema::Config;
 use atomos_config::schema::update::{
-    ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVE_ACCOUNT, RECEIVER,
-    RECEIVER_KEY, RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES,
-    TRIAL_GENERATOR, TRIAL_WINDOW,
+    ADMINISTRATORS, BRAKE, FLOOR, ON_TRIAL, PROGRAM, Published, RECEIVER, RECEIVER_KEY,
+    RECEIVER_TABLE, RECOVERY, RESCUED_ON_TRIAL, SETTINGS, SLOT_RULES, TRIAL_GENERATOR,
+    TRIAL_WINDOW,
 };
 use atomos_config::schema::vault::receiver_entry;
 use atomos_modulekit::build::Build;
@@ -236,7 +236,10 @@ impl Module for Updates {
             ),
         ];
         if let Some(entry) = step.inputs.get("receiver") {
-            account::install(build.image, &Account::service(RECEIVE_ACCOUNT))?;
+            account::install(
+                build.image,
+                &Account::service(&atomos_config::accounts::UPDATE_RECEIVER),
+            )?;
             give_the_key(build.image, entry)?;
         }
         for (path, contents, because) in files.into_iter().chain(recovery) {
