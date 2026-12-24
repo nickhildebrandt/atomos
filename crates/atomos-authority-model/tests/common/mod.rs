@@ -7,6 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_authority_model::action::Implicit;
 use atomos_authority_model::rights::Ordinary;
 use atomos_authority_model::table::{Sources, Table, compile};
 
@@ -69,6 +70,38 @@ pub(crate) fn borrowed(files: &[(String, Vec<u8>)]) -> Vec<(&str, &[u8])> {
         .iter()
         .map(|(name, bytes)| (name.as_str(), bytes.as_slice()))
         .collect()
+}
+
+/// An action a test declares: its identifier, its implicit
+/// authorisations for no local session, an inactive and the active one,
+/// and the actions it implies.
+pub(crate) type Declared<'a> = (&'a str, [Implicit; 3], &'a [&'a str]);
+
+/// An actions' file declaring `actions`, as polkit's DTD writes one.
+#[must_use]
+pub(crate) fn declared(actions: &[Declared<'_>]) -> String {
+    let written: Vec<String> = actions
+        .iter()
+        .map(|(identifier, [any, inactive, active], implies)| {
+            let imply = if implies.is_empty() {
+                String::new()
+            } else {
+                format!(
+                    "<annotate key=\"org.freedesktop.policykit.imply\">{}</annotate>",
+                    implies.join(" ")
+                )
+            };
+            format!(
+                "<action id=\"{identifier}\"><description>d</description><message>m</message>\
+                 <defaults><allow_any>{}</allow_any><allow_inactive>{}</allow_inactive>\
+                 <allow_active>{}</allow_active></defaults>{imply}</action>",
+                any.word(),
+                inactive.word(),
+                active.word()
+            )
+        })
+        .collect();
+    format!("<policyconfig>{}</policyconfig>", written.concat())
 }
 
 /// The image's persons: `ada`, `bob` and `carol`.
