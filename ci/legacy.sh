@@ -5823,6 +5823,43 @@ stage_effect() {
     # own. Built as a release ships them, with ci/release-flags.sh's flags:
     # the release step takes these very bytes.
     release_built "L3-L4 tests" || return
+    # And the programs no image carries yet that a machine's test runs
+    # (ci/release-flags.sh's release_tested_programs, the table's set
+    # `tested`): built as they would ship, with the release's flags, in a
+    # cargo run of their own after the release's, so that the programs a
+    # release ships keep the features cargo unified for them, and their
+    # bytes; the release step never asks for these, and no package carries
+    # them. A test takes one only through the table (atomos_programs::
+    # for_machines), which names a program built for no test.
+    local tested package profile
+    local -A by_profile=()
+    if ! tested="$(release_tested_programs)"; then
+        fail "L3-L4 tests: the programs a machine's test runs could not be read from crates/atomos-programs/programs.tsv"
+        return
+    fi
+    while read -r package profile; do
+        [ -n "$package" ] && by_profile[$profile]+=" -p $package"
+    done <<<"$tested"
+    for profile in "${!by_profile[@]}"; do
+        # shellcheck disable=SC2086 # the -p arguments, one word each
+        if ! cargo_step "the programs no image carries that a machine's test runs, as they would ship:${by_profile[$profile]//-p /}" cargo \
+             cargo build --quiet "${RELEASE_CONFIG[@]}" ${by_profile[$profile]} --profile "$profile"; then
+            return
+        fi
+    done
+    # And the crates each of them is built from, beside the release's
+    # (release_lay's crates): what `atomos` names beneath a program it lays
+    # into an image, which a machine's test lays them into too.
+    local named="" packages=()
+    while read -r package profile; do
+        [ -n "$package" ] || continue
+        named+="${named:+ }$package=$package"
+        packages+=("$package")
+    done <<<"$tested"
+    if [ ${#packages[@]} -gt 0 ] && ! crates_listed "$REPO_ROOT" "$REPO_ROOT/target/release/crates" "$named" "${packages[@]}"; then
+        fail "L3-L4 tests: the crates of the programs a machine's test runs could not be listed beside them (above)"
+        return
+    fi
 
     # One of these builds a whole image before it boots it, so it needs the
     # archive the packages come from. A machine that cannot reach it gets a
