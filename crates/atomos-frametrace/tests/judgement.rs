@@ -8,6 +8,7 @@ use atomos_frametrace::batch::{self, Finding, Policy};
 use atomos_frametrace::compositor::{self, Disagreement, Presented, Record};
 use atomos_frametrace::frames::{self, Refused};
 use atomos_frametrace::latency;
+use atomos_frametrace::line::LATEST_NS;
 use atomos_frametrace::marker::Input;
 use atomos_frametrace::run::{self, Idle, Invalidity, Run, Settings, Unmet, Verdict};
 use atomos_frametrace::scene::{CURSOR, FIRST, PERIOD_US, PRIMARY, Scene};
@@ -1028,7 +1029,7 @@ fn times_at_the_edge_of_what_a_trace_holds_are_measured_without_overflow() {
     let batch = batch::judged(&[run], Policy::Gated, Some(i64::from(u32::MAX) * 1000));
     assert!(batch.is_infrastructure_failure());
     let motion = latency::measured(&trace, Input::Motion).expect("one output");
-    assert_eq!(motion.samples_ns, [trace::LATEST_NS - 3_000]);
+    assert_eq!(motion.samples_ns, [LATEST_NS - 3_000]);
     let key = latency::measured(&trace, Input::Key).expect("one output");
     assert_eq!(key.samples_ns, motion.samples_ns);
     let output = frames::output(&trace).expect("one output");
