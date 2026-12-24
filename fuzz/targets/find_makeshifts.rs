@@ -126,7 +126,18 @@ fn exercise(data: &[u8]) {
     // The fuzzed service is the project's own; the drop-in over sshd's is
     // not, whatever its text says.
     let declared = &*DECLARED;
-    let every = found(&image, declared);
+    let every = match found(&image, declared) {
+        Ok(every) => every,
+        // A path round the tree's links ends the reading, said alike by both.
+        Err(error) => {
+            assert_eq!(
+                audited(&image, declared).err(),
+                Some(error),
+                "a loop the judging said otherwise"
+            );
+            return;
+        }
+    };
     // A finding is at a file of the tree, or at the place a linked
     // directory gives one.
     let entries = image.entries();
@@ -146,7 +157,7 @@ fn exercise(data: &[u8]) {
             one.finding
         );
     }
-    let judged = audited(&image, declared);
+    let judged = audited(&image, declared).expect("as found read the tree");
     for (member, finding) in &judged.listed {
         assert_eq!(
             Makeshift::covering(finding),

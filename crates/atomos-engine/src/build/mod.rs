@@ -1597,6 +1597,7 @@ fn assembled(
         .chain(unchecked(&plan, &report, &supply.upstream))
         .chain(crate::disabled::notices(config, &plan, registry, &rootfs)?)
         .chain(left)
+        .chain(crate::bootstrap::implied(&report.implied))
         .collect();
 
     Ok(Assembled {

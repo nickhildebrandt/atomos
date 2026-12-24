@@ -369,6 +369,13 @@ dpkg installs it, and every package after it, as debootstrap does:
 
 1. **The essential packages' files are laid** into the empty tree by the
    extractor, so that dpkg, the shell and the C library are there to run.
+   Each path goes through the links laid before it, as the kernel walks
+   them, and a directory on the way that no package has named yet is made;
+   one made below a link that names nothing yet is said, with the package,
+   the path and the link
+   ([`directory-made-for-a-link`](../warnings/directory-made-for-a-link.md)).
+   A path that goes round the links, or names itself by a `.` or `..`, is
+   refused with the package.
 2. **One `dpkg --install --force-depends`** of the essential packages, in
    the order of their pre-dependencies: their scripts run, and dpkg's
    database names them.
@@ -545,6 +552,12 @@ Debian's semantics and from dpkg's own records, read before dpkg goes:
    tooling whole (5 above). No unit of atomos's runs it: no machine makes a
    snakeoil pair at all ([apt](../modules/apt.md), the cryptography standard
    of 2026-12-13).
+
+Every path these steps read -- a list's, a unit's, a script's, an
+interpreter's -- is read through the image's links as the kernel walks it
+on the machine (`Rootfs::resolve`). One that goes round them, past the forty
+links Linux follows, refuses the step with the links named; one below a
+directory the image does not have names nothing.
 
 The record still names every package dpkg installed, the tooling among
 them: it is the build's lock list, and `--from-record` lays the same root
