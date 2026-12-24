@@ -1049,6 +1049,7 @@ mod tests {
     const POOL: Place = Place {
         name: "pool",
         layout: Layout::Files { ending: ".deb" },
+        retained: false,
     };
 
     /// A cache of the one place [`POOL`], in a directory of the test's own.
