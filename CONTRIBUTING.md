@@ -5849,6 +5849,31 @@ where their writer marks them.
   in foreign encodings with M22.350, and the black-box form of the
   archives `atomos-archive` reads from other writers with M22.351 -- each
   a debt until its row is done.
+- **A program that runs for days keeps nothing of the work it repeats**
+  (the owner, 2026-12-24, D-20261224-0557-3). Each long-running program --
+  a daemon, a service of a person's session, the compositor, the shell's
+  components, every app -- is held, for each unit of its work (a request,
+  a connection, a reconnect, a reload, a window opened and closed, a page
+  shown, a device plugged), by a test of `atomos_testkit::retained`: the
+  program as it ships, started under Valgrind's memcheck, the work done a
+  warm-up's worth -- eight times at the least -- and then in three rounds
+  each twice as long as the one before, the whole heap searched after
+  each. A place of its heap that grows in every round fails the test,
+  named by the stack that allocated it, and so does a descriptor or a
+  thread counted more at every checkpoint; the heap's slope in bytes a
+  repetition is said beside the verdict, and a heap that grew with the
+  work in every round with no place kept is named with the places that
+  grew most, a
+  finding the tests hold empty (roadmap M0.308). A slope, never one
+  figure, is judged, and memcheck sees every
+  allocation of the process -- Rust's, GLib's and GTK's, Mesa's -- so the
+  one instrument serves every program. A leak found is mended at its
+  cause, with the test that fails before the mend; one in a library of
+  Debian's is named with its upstream report and the way atomos keeps
+  from it. The suite runs with the crate's tests in the feature tier;
+  the long soaks of M22.32 add what memcheck cannot see -- growth driven
+  by time, the allocator's retention and the process's size, kernel and
+  GPU memory, real hardware -- over hours of the whole session.
 
 ### The accuracy statement
 

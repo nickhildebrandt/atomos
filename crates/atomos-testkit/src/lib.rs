@@ -89,6 +89,10 @@
 //! them in its checkout, wherever they lie.
 //! And a network [`card`] of a test's own namespace, waited for until a
 //! frame sent out of it leaves it, and the cards a test makes there.
+//! And what a program keeps of work it repeats -- its heap's places that
+//! grow with every repetition, each named by the stack that allocated it,
+//! and its descriptors and threads -- under Valgrind's memcheck:
+//! [`retained`].
 //!
 //! Level 1 is never proof on its own. Everything exposing a port, a user or a file
 //! is proven at level 3 or 4 against a running system (§7).
@@ -132,6 +136,7 @@ pub mod properties;
 pub mod published;
 pub mod qemu;
 pub mod received;
+pub mod retained;
 pub mod run;
 pub mod said_lines;
 pub mod screen;
