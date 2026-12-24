@@ -19,8 +19,8 @@ use atomos_journal::message::keyring::{KEYRING_DIAL_LET, KEYRING_NETWORK_SECRET_
 use atomos_network_plan::{pppoe_port, pppoe_vlan};
 
 use super::{
-    Breaker, Check, Expectation, Level, Origin, Outcome, Why, answers, as_nmcli_prints, quoted,
-    taking_the_voter, unreachable,
+    Addressed, Breaker, Check, Expectation, Level, LinkLayer, Origin, Outcome, Why, answers,
+    as_nmcli_prints, quoted, taking_the_voter, unreachable,
 };
 use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
@@ -720,15 +720,10 @@ fn up(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectati
     let address = match network.address.value {
         // The session's device and its address are the PPPoE claims'.
         Addressing::Pppoe => return Vec::new(),
-        Addressing::Dhcp => {
-            format!("ip -4 -o address show dev '{name}' scope global | grep -q ' inet '")
-        }
-        // As the kernel writes it, which is the one way the schema takes it,
-        // with the space after it, so that 10.0.0.1/2 cannot pass on
-        // 10.0.0.1/24.
-        Addressing::Fixed(address) => {
-            format!("ip -4 -o address show dev '{name}' | grep -qF ' inet {address} '")
-        }
+        Addressing::Dhcp => Addressed::Global,
+        // As the kernel says it, which is the one way the schema takes it:
+        // 10.0.0.1/2 is not 10.0.0.1/24.
+        Addressing::Fixed(address) => Addressed::Exactly(address.to_string()),
     };
     let breaker = match subsystem {
         Subsystem::NetworkManager => Breaker::Commands {
@@ -755,12 +750,10 @@ fn up(config: &Config, network: &Network, subsystem: Subsystem) -> Vec<Expectati
         id: format!("networks:up/{name}"),
         level: Level::Three,
         origin: Origin::placed("networks.address", &network.address),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!("ip -o link show dev '{name}' | grep -q LOWER_UP && {address}"),
-            ],
+        check: Check::LinkHeld {
+            interface: name.clone(),
+            layer: LinkLayer::Carrier,
+            address,
         },
     }]
 }
@@ -948,20 +941,8 @@ fn role_claims(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:serves_nothing/{name}"),
             level: Level::Three,
             origin,
-            // A yes or no, which a pipeline that ends in a failing grep
-            // cannot give as an output: awk's exit says whether Kea serves
-            // at all, and on the network's interface not.
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -o link show dev '{name}' > /dev/null && ss -H -0 -p | awk \
-                         '/\"kea-dhcp4\"/ {{ serving = 1; for (i = 1; i <= NF; i++) if ($i == \
-                         \"*:{name}\") found = 1 }} END {{ if (!serving) print \"Kea serves on \
-                         no interface\"; exit !serving || found }}'"
-                    ),
-                ],
+            check: Check::KeaServesNot {
+                interface: name.clone(),
             },
         }],
         (Role::Provider | Role::Consumer, _) => Vec::new(),
@@ -1190,15 +1171,10 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
         id: format!("networks:pppoe_session/{name}"),
         level: Level::Three,
         origin: origin.clone(),
-        check: Check::CommandSucceeds {
-            argv: vec![
-                "sh".to_owned(),
-                "-c".to_owned(),
-                format!(
-                    "ip -o link show dev '{name}' | grep -q 'link/ppp' && \
-                     ip -4 -o address show dev '{name}' scope global | grep -q ' inet '"
-                ),
-            ],
+        check: Check::LinkHeld {
+            interface: name.clone(),
+            layer: LinkLayer::Session,
+            address: Addressed::Global,
         },
     }];
     if let Some(over) = runs_over(config, network) {
@@ -1212,15 +1188,10 @@ fn session(config: &Config, network: &Network) -> Vec<Expectation> {
             id: format!("networks:pppoe_runs_over/{name}"),
             level: Level::Three,
             origin,
-            check: Check::CommandSucceeds {
-                argv: vec![
-                    "sh".to_owned(),
-                    "-c".to_owned(),
-                    format!(
-                        "ip -o link show dev '{over}' | grep -q LOWER_UP && \
-                         ! ip -o address show dev '{over}' | grep -q inet"
-                    ),
-                ],
+            check: Check::LinkHeld {
+                interface: over,
+                layer: LinkLayer::Carrier,
+                address: Addressed::Nothing,
             },
         });
     }
