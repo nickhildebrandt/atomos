@@ -11,15 +11,18 @@
 //! fixture; the oracle is the specification -- which round each fixture
 //! fails in, and how it is named.
 
+mod common;
+
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
+use atomos_ci::base::Baseless;
 use atomos_ci::control_groups::Hierarchy;
 use atomos_ci::flakes::bound::{Bound, Listed};
 use atomos_ci::flakes::groups::Starving;
 use atomos_ci::flakes::rounds::{Failure, Setting, Unit, rounds};
-use atomos_ci::flakes::{Scope, scope};
+use atomos_ci::flakes::{Error, Scope, scope};
 use atomos_ci::model::Tier;
 use atomos_testkit::run::{Kept, Run};
 use atomos_testkit::timeout::Timeout;
@@ -814,13 +817,13 @@ fn detached_checkout() -> tempfile::TempDir {
     directory
 }
 
-/// Verifies: REQ-CI-655, REQ-CI-656 (archreview-r41 R41-4). Technique: scenario over
-/// a checkout without `main` or `develop`. Oracle: specification -- the
-/// release tier's scope is every crate, asked of no branch; another
-/// tier's is the crates the change since the driver's base touches, the
-/// last commit's where no branch is there to part from; a change no
-/// crate holds repeats nothing; a base that names no commit is refused,
-/// naming it.
+/// Verifies: REQ-CI-655, REQ-CI-656, REQ-CI-654 (archreview-r41 R41-4).
+/// Technique: scenario over a checkout without `main` or `develop`.
+/// Oracle: specification -- the release tier's scope is every crate,
+/// asked of no branch; another tier's is the crates the change since the
+/// driver's base touches, said with the base; a change no crate holds
+/// repeats nothing; a base named that is no commit, and none named where
+/// no `develop` is there to part from, are refused, saying why.
 #[test]
 fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
     let directory = detached_checkout();
@@ -831,9 +834,21 @@ fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
             .map(|(scope, _)| scope),
         Some(Scope::Every)
     );
-    let (changed, why) = scope(root, Tier::Feature, None).expect("a scope");
+    let undeveloped = scope(root, Tier::Feature, None).expect_err("no develop");
+    assert!(matches!(
+        undeveloped,
+        Error::Baseless(Baseless::Undeveloped)
+    ));
+    let (changed, why) = scope(root, Tier::Feature, Some("HEAD~1")).expect("a scope");
     assert_eq!(changed, Scope::Crates(vec!["atomos-beta".to_owned()]));
-    assert_eq!(why, "the crates changed since HEAD~1: atomos-beta");
+    let parent = common::commit_of(root, "HEAD~1");
+    assert_eq!(
+        why,
+        format!(
+            "the crates changed since the base ({parent}, HEAD~1 as ATOMOS_AFFECTED_BASE names \
+             it): atomos-beta"
+        )
+    );
     let (every, _) = scope(root, Tier::Feature, Some("HEAD~1~1")).expect("a scope");
     assert_eq!(
         every,
@@ -842,14 +857,19 @@ fn a_checkout_without_main_has_its_scope_and_a_missing_base_is_named() {
     let missing = scope(root, Tier::Feature, Some("main")).expect_err("no main");
     assert_eq!(
         atomos_error::said(&missing),
-        "the base main names no commit in this checkout: name one that exists in ATOMOS_AFFECTED_BASE"
+        "the change has no base to compare with: ATOMOS_AFFECTED_BASE names main, which is no \
+         commit of the repository"
     );
     std::fs::write(root.join("ci/list.tsv"), "a row\n").expect("written");
     let (nothing, why) = scope(root, Tier::Commit, Some("HEAD")).expect("a scope");
     assert_eq!(nothing, Scope::Nothing);
+    let head = common::commit_of(root, "HEAD");
     assert_eq!(
         why,
-        "nothing changed since HEAD is a crate's own: stage 3 repeats every test"
+        format!(
+            "nothing changed since the base ({head}, HEAD as ATOMOS_AFFECTED_BASE names it) is a \
+             crate's own: stage 3 repeats every test"
+        )
     );
     // An untracked file of a crate is the crate's change.
     std::fs::write(root.join("crates/atomos-alpha/src/new.rs"), "").expect("written");
@@ -968,7 +988,8 @@ fn the_job_repeats_the_tests_of_the_crates_a_change_touches() {
     let (status, log) = job(root, "1", "2");
     assert_eq!(status, Some(0), "{log}");
     assert!(
-        log.contains("flakes: the crates changed since HEAD: atomos-alpha"),
+        log.contains("flakes: the crates changed since the base (")
+            && log.contains(", HEAD as ATOMOS_AFFECTED_BASE names it): atomos-alpha"),
         "{log}"
     );
     assert!(log.contains("flakes: 1 programs, "), "{log}");
@@ -1103,7 +1124,7 @@ fn the_job_names_what_kept_it_from_its_rounds() {
     assert_eq!(status, Some(0), "{log}");
     assert!(
         log.contains(
-            "flakes: nothing changed since HEAD is a crate's own: stage 3 repeats every test"
+            ", HEAD as ATOMOS_AFFECTED_BASE names it) is a crate's own: stage 3 repeats every test"
         ),
         "{log}"
     );

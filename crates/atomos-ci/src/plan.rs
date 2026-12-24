@@ -233,6 +233,34 @@ impl Job {
         format!("{}/{}", self.stage, self.name)
     }
 
+    /// Whether it compares the tree with the change's base
+    /// ([`crate::base`]) in a run of `tier`: the rules over a change, and in
+    /// the commit tier every set of rules one of which judges file by file,
+    /// reading the files the change touched; the block's commit messages,
+    /// the secrets scan, the generated bindings, the tests of what is on its
+    /// way out, the affected tests, and the judging of the stages that run
+    /// the workspace's tests, which honours the quarantine as the base holds
+    /// it.
+    #[must_use]
+    pub fn compares(&self, tier: Tier) -> bool {
+        match &self.work {
+            Work::Rules(set) => {
+                *set == Set::Lint
+                    || (tier == Tier::Commit
+                        && atomos_conformance::of(*set).iter().any(|rule| {
+                            matches!(rule.reach, atomos_conformance::Reach::File { .. })
+                        }))
+            }
+            Work::Commits { arguments } => arguments.is_empty(),
+            Work::Secrets | Work::Binding | Work::Obsolete => true,
+            Work::Legacy { .. } => matches!(
+                self.stage,
+                Stage::Affected | Stage::Mechanism | Stage::Coverage
+            ),
+            _ => false,
+        }
+    }
+
     /// What the job does, as a person reads it in the plan: the variables
     /// the driver hands it itself before it.
     #[must_use]
@@ -1190,6 +1218,63 @@ mod tests {
                 arguments: vec!["one".to_owned()]
             }
         );
+    }
+
+    /// Verifies: REQ-CI-654. Technique: exhaustive over every stage's
+    /// jobs, in the release tier and the commit tier. Oracle: specification
+    /// -- the jobs that compare the tree with the change's base are the
+    /// ones `crate::base` names, in the commit tier with them every set of
+    /// rules that reads the files a change touched, and the commit stage
+    /// handed a message's file, the hook's, compares with none.
+    #[test]
+    fn the_jobs_that_compare_with_the_change_s_base_are_known() {
+        let compares = |tier: Tier| {
+            Stage::ALL
+                .into_iter()
+                .flat_map(|stage| jobs_of(stage, tier, &machine(8, 16), Vec::new(), "named"))
+                .filter(|job| job.compares(tier))
+                .map(|job| job.id())
+                .collect::<std::collections::BTreeSet<String>>()
+        };
+        let release = [
+            "affected/legacy",
+            "commit/messages",
+            "contract/obsolete",
+            "coverage/legacy",
+            "deps/binding",
+            "lint/rules",
+            "mechanism/legacy",
+            "secrets/scan",
+        ];
+        assert_eq!(
+            compares(Tier::Release)
+                .iter()
+                .map(String::as_str)
+                .collect::<Vec<_>>(),
+            release
+        );
+        let by_file: Vec<String> = [Set::Unsafe, Set::Docs]
+            .into_iter()
+            .filter(|set| {
+                atomos_conformance::of(*set)
+                    .iter()
+                    .any(|rule| matches!(rule.reach, atomos_conformance::Reach::File { .. }))
+            })
+            .map(|set| format!("{set:?}").to_lowercase() + "/rules")
+            .collect();
+        assert!(by_file.contains(&"unsafe/rules".to_owned()), "{by_file:?}");
+        let mut commit: std::collections::BTreeSet<String> =
+            release.iter().map(|id| (*id).to_owned()).collect();
+        commit.extend(by_file);
+        assert_eq!(compares(Tier::Commit), commit);
+        let hook = jobs_of(
+            Stage::Commit,
+            Tier::Commit,
+            &machine(8, 16),
+            vec!["message".to_owned()],
+            "named",
+        );
+        assert!(!hook.is_empty() && hook.iter().all(|job| !job.compares(Tier::Commit)));
     }
 
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.

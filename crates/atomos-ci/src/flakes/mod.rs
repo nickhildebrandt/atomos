@@ -11,7 +11,7 @@
 //!
 //! - **Stage 2 (and a named run)**: the test programs of the crates the
 //!   change touches itself -- a file of `crates/<crate>/` changed since the
-//!   base the driver gives every stage ([`crate::repository::base`],
+//!   base the driver gives every stage ([`crate::base::resolved`],
 //!   `ATOMOS_AFFECTED_BASE`), or not tracked yet -- each round under the
 //!   next row, [`CHANGE_ROUNDS`] rounds, one a row, within
 //!   [`CHANGE_BUDGET`]. Not their dependents', which the `affected` stage
@@ -32,8 +32,8 @@
 //!   which no change's scope names. So it repeats them all, and the budget
 //!   says how often.
 //!
-//! A base that names no commit is an error that names it. Nothing here
-//! asks a branch by its name.
+//! A change without a base is an error that says why and how to give one
+//! ([`crate::base::Baseless`]). Nothing here asks a branch by its name.
 //!
 //! **What fails the stage**: a test that failed in any round, named once
 //! with every round it failed in, that round's conditions, and the most
@@ -172,18 +172,9 @@ pub fn main(arguments: &[String]) -> ExitCode {
 /// Why the stage could not run.
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
-    /// The driver's base could not be worked out.
-    #[error("the base the change is measured from could not be worked out")]
-    Base(#[source] crate::repository::Error),
-    /// The base names no commit of the checkout.
-    #[error(
-        "the base {base} names no commit in this checkout: name one that exists in {}",
-        crate::repository::BASE
-    )]
-    NoCommit {
-        /// The base.
-        base: String,
-    },
+    /// The change has no base to compare with.
+    #[error("the change has no base to compare with")]
+    Baseless(#[from] crate::base::Baseless),
     /// Git could not be asked.
     #[error("git {arguments} could not be asked")]
     Git {
@@ -313,7 +304,7 @@ pub enum Scope {
 ///
 /// # Errors
 ///
-/// [`Error::NoCommit`] where the base names no commit, and what Git met
+/// [`Error::Baseless`] where the change has no base, and what Git met
 /// saying what changed.
 pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, String), Error> {
     if tier == Tier::Release {
@@ -322,22 +313,8 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
             "the release tier repeats every crate's tests".to_owned(),
         ));
     }
-    let base = crate::repository::base(root, named).map_err(Error::Base)?;
-    let commit = git(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{base}^{{commit}}"),
-        ],
-    )
-    .ok()
-    .filter(|said| !said.trim().is_empty());
-    if commit.is_none() {
-        return Err(Error::NoCommit { base });
-    }
-    let mut changed = git(root, &["diff", "--name-only", &base, "--"])?;
+    let base = crate::base::resolved(root, named)?;
+    let mut changed = git(root, &["diff", "--name-only", base.compared(), "--"])?;
     changed.push_str(&git(root, &["ls-files", "--others", "--exclude-standard"])?);
     let crates: BTreeSet<String> = changed
         .lines()
@@ -348,11 +325,17 @@ pub fn scope(root: &Path, tier: Tier, named: Option<&str>) -> Result<(Scope, Str
     Ok(if crates.is_empty() {
         (
             Scope::Nothing,
-            format!("nothing changed since {base} is a crate's own: stage 3 repeats every test"),
+            format!(
+                "nothing changed since the base ({base}) is a crate's own: stage 3 repeats every \
+                 test"
+            ),
         )
     } else {
         let named: Vec<String> = crates.into_iter().collect();
-        let said = format!("the crates changed since {base}: {}", named.join(" "));
+        let said = format!(
+            "the crates changed since the base ({base}): {}",
+            named.join(" ")
+        );
         (Scope::Crates(named), said)
     })
 }
@@ -791,6 +774,9 @@ fn concluded(ran: Result<Outcome, Error>, say: &mut dyn FnMut(&str)) -> Outcome 
         Err(error) => {
             let why = format!("flakes: {}", atomos_error::said(&error));
             say(&format!("  FAIL  {why}"));
+            if let Error::Baseless(baseless) = &error {
+                say(&format!("        \u{2192} {}", baseless.remedy()));
+            }
             Outcome::Failed(why)
         }
     }
@@ -1009,7 +995,8 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
     let kept = kept_added(&kept_at, &units, &ran.under, today)?;
     ended?;
     let weekly = Weekly::of(&kept, &units, today, scope == Scope::Every);
-    let entries = crate::verdict::program::entries(root, within.base.as_deref());
+    let read = crate::verdict::program::entries(root, within.base.as_deref());
+    let entries = honoured(read, say);
     Ok(judged(
         &ran,
         &setting,
@@ -1017,6 +1004,23 @@ fn ran(root: &Path, within: &Within, say: &mut dyn FnMut(&str)) -> Result<Outcom
         &weekly,
         say,
     ))
+}
+
+/// The quarantine's rows the run honours, as its one reader read them
+/// ([`crate::verdict::program::entries`]); none where a reason kept them
+/// all from it -- each failure then judged strictly -- and that reason
+/// said, as the judging of a job's tests says it.
+fn honoured(
+    read: Result<Vec<Entry>, crate::verdict::program::Unhonoured>,
+    say: &mut dyn FnMut(&str),
+) -> Vec<Entry> {
+    read.unwrap_or_else(|unhonoured| {
+        say(&format!(
+            "flakes: the quarantine honoured no row, each failure judged strictly: {}",
+            unhonoured.reported()
+        ));
+        Vec::new()
+    })
 }
 
 /// What the rounds of `setting` are, as a run says them before they begin.
@@ -2138,15 +2142,44 @@ mod tests {
             concluded(Err(Error::Ran(rounds::Error::Interrupted(15))), &mut say),
             Outcome::Cancelled
         );
-        let failed = concluded(
-            Err(Error::NoCommit {
-                base: "main".to_owned(),
-            }),
-            &mut say,
-        );
-        let why = "flakes: the base main names no commit in this checkout: name one that exists in ATOMOS_AFFECTED_BASE";
+        let baseless = crate::base::Baseless::Unknown("main".to_owned());
+        let remedy = baseless.remedy();
+        let failed = concluded(Err(Error::Baseless(baseless)), &mut say);
+        let why = "flakes: the change has no base to compare with: ATOMOS_AFFECTED_BASE names main, \
+                   which is no commit of the repository";
         assert_eq!(failed, Outcome::Failed(why.to_owned()));
-        assert_eq!(said, [format!("  FAIL  {why}")]);
+        assert_eq!(
+            said,
+            [
+                format!("  FAIL  {why}"),
+                format!("        \u{2192} {remedy}")
+            ]
+        );
+    }
+
+    /// Verifies: REQ-CI-654. Technique: partition over what the
+    /// quarantine's reader answered. Oracle: specification -- the rows
+    /// read are honoured; where a reason kept them all from the run, none
+    /// is, and the reason is said.
+    #[test]
+    fn the_quarantine_honours_its_rows_or_says_why_it_honours_none() {
+        let mut said = Vec::new();
+        let read = super::honoured(Ok(Vec::new()), &mut |line: &str| {
+            said.push(line.to_owned());
+        });
+        assert!(read.is_empty() && said.is_empty());
+        let baseless = crate::base::Baseless::Undeveloped;
+        let why = baseless.reported();
+        let read = super::honoured(Err(baseless.into()), &mut |line: &str| {
+            said.push(line.to_owned());
+        });
+        assert_eq!(read, Vec::new());
+        assert_eq!(
+            said,
+            [format!(
+                "flakes: the quarantine honoured no row, each failure judged strictly: {why}"
+            )]
+        );
     }
 
     /// Verifies: REQ-CI-656, REQ-CI-659. Technique: fault injection, a
