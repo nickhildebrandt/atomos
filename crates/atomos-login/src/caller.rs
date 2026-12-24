@@ -204,7 +204,7 @@ mod tests {
         }]
     }
 
-    /// Verifies: REQ-PEER-1. Technique: partition. Oracle: specification.
+    /// Verifies: REQ-PERM-168. Technique: partition. Oracle: specification.
     ///
     /// The login daemon's rules admit root, the login screen's unit and
     /// the desktop's leader, each answered as its own caller.
