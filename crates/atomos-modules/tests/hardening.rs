@@ -25,6 +25,11 @@ fn consumer() -> atomos_config::schema::Config {
     )
 }
 
+/// A machine whose configuration installs udisks.
+fn with_udisks() -> atomos_config::schema::Config {
+    common::alone(WITH_UDISKS)
+}
+
 /// A machine that runs a network.
 fn provider() -> atomos_config::schema::Config {
     common::on(
@@ -275,7 +280,9 @@ fn every_setting_the_expectations_claim_is_a_setting_something_writes() {
     // a sentence in a document.
     use atomos_config::expectations::Check;
 
-    for config in [consumer(), provider()] {
+    let machines: [fn() -> atomos_config::schema::Config; 3] = [consumer, provider, with_udisks];
+    for machine in machines {
+        let config = machine();
         let image = common::build_config(&config, &Nothing);
         let settings = text(&image, "/etc/sysctl.d/90-atomos.conf");
 
@@ -604,6 +611,30 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
         "{}",
         atomos_error::said(&error)
     );
+
+    // And one that says whether the machine forwards, and not whether
+    // udisks is there to read its mount options.
+    let Err(error) = atomos_modules::hardening::Hardening.run(
+        &Step::new(
+            atomos_modules::hardening::ID,
+            "harden the kernel",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("forwards", "false"),
+        &mut Build {
+            image: &mut image,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) else {
+        panic!("a step with no udisks answer should be refused");
+    };
+    assert!(
+        error.to_string().contains("udisks answer"),
+        "{}",
+        atomos_error::said(&error)
+    );
 }
 
 #[test]
@@ -620,7 +651,8 @@ fn a_tree_that_refuses_the_write_says_which_file() {
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         )
-        .with("forwards", "false"),
+        .with("forwards", "false")
+        .with("udisks", "false"),
         &mut Build {
             image: &mut blocked,
             sources: &common::nothing_to_read(),
@@ -634,6 +666,48 @@ fn a_tree_that_refuses_the_write_says_which_file() {
         error.to_string().contains("sysctl.d"),
         "{}",
         atomos_error::said(&error)
+    );
+}
+
+#[test]
+fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    // Where the mask of systemd's ssh generator goes, a directory: the step
+    // names the generator and why it is masked, never masks half.
+    let mut image = common::image();
+    image
+        .directory(
+            "/etc/systemd/system-generators/systemd-ssh-generator",
+            0o755,
+            atomos_modulekit::rootfs::Owner::ROOT,
+        )
+        .expect("a directory");
+    let Err(error) = atomos_modules::hardening::Hardening.run(
+        &Step::new(
+            atomos_modules::hardening::ID,
+            "harden the kernel",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("forwards", "false")
+        .with("udisks", "false"),
+        &mut Build {
+            image: &mut image,
+            sources: &common::nothing_to_read(),
+            sandbox: &common::sandboxes::Nothing,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) else {
+        panic!("a link cannot replace a directory");
+    };
+    let said = atomos_error::said(&error);
+    assert!(
+        said.contains(
+            "masking /etc/systemd/system-generators/systemd-ssh-generator, which binds sshd to \
+             vsock and local sockets the ssh block does not declare"
+        ),
+        "{said}"
     );
 }
 
@@ -780,11 +854,39 @@ fn allowed(allow: &[String], option: &str) -> bool {
     })
 }
 
+/// A machine whose configuration installs udisks.
+const WITH_UDISKS: &str = "packages:\n  - udisks2\n";
+
+#[test]
+fn udisks_s_mount_options_are_laid_where_its_package_is_declared_and_nowhere_else() {
+    // The file goes with its one reader: a machine whose `packages` name
+    // udisks gets it whole, and one that installs no udisks carries no file
+    // only udisks reads (decision 0203). The claim follows the same
+    // declaration, so each machine's image holds what its claims say.
+    let path = atomos_config::expectations::UDISKS_MOUNT_OPTIONS;
+    for (source, laid) in [
+        ("", false),
+        ("packages:\n  - vim\n", false),
+        (WITH_UDISKS, true),
+        ("packages:\n  - vim\n  - udisks2\n", true),
+    ] {
+        let config = common::alone(source);
+        let image = common::build_config(&config, &Nothing);
+        assert_eq!(image.exists(path), laid, "{source:?}");
+        let claimed = expectations::derive(&config)
+            .into_iter()
+            .any(|claim| claim.id == "hardening:filesystems/udisks_udf_read_only");
+        assert_eq!(claimed, laid, "{source:?}");
+        // The directory udisks's package makes is not made for it either.
+        assert_eq!(image.exists("/etc/udisks2"), laid, "{source:?}");
+    }
+}
+
 #[test]
 fn udf_is_mounted_read_only_and_every_written_filesystem_keeps_rw() {
     // The text the claim holds the machine to, as it is laid.
     let laid = text(
-        &build("", &Nothing),
+        &build(WITH_UDISKS, &Nothing),
         atomos_config::expectations::UDISKS_MOUNT_OPTIONS,
     );
     assert_eq!(laid, atomos_config::expectations::udisks_mount_options());

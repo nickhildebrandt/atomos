@@ -37,7 +37,8 @@ use crate::schema::networks::Role;
 use helpers::{confined_helpers, helper_layers};
 
 pub use media::{
-    GRAPHICS_DEVICE_RULES, UDF_SIGNATURES, UDISKS_MOUNT_OPTIONS, graphics_device_rules,
+    GRAPHICS_DEVICE_RULES, POLKIT_PACKAGE, UDF_SIGNATURES, UDISKS_BESIDE_POLKIT,
+    UDISKS_MOUNT_OPTIONS, UDISKS_PACKAGE, graphics_device_rules, udisks_declared,
     udisks_mount_options,
 };
 
@@ -2277,6 +2278,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         .concat(),
     );
 
+    out.extend(udisks_udf_read_only(config));
     out.extend(confinement(config));
     out.extend(resolver_s_own_unit(config));
     every_unit_held(config, &mut out);
@@ -2539,7 +2541,7 @@ fn modules() -> Vec<Expectation> {
         },
     });
     out.extend(module_tree());
-    out.extend(filesystems());
+    out.push(udf_read_only());
     out.push(graphics_device());
     out
 }
@@ -2562,41 +2564,45 @@ fn graphics_device() -> Expectation {
 }
 
 /// UDF, which no machine blocks, mounted read-only alone (Q-636): by the
-/// kernel, which refuses a read-only medium read and written, and by
-/// udisks, which a person mounts through and which is told so.
-fn filesystems() -> Vec<Expectation> {
-    vec![
-        Expectation {
-            // UDF refused for a moment, and the driver the claim's own mount
-            // loaded taken out: by a `blacklist` line of the breaker's own,
-            // since the kernel's list is read only as it boots. The mount
-            // asks the kernel for `fs-udf`, an alias, which kmod resolves to
-            // no module while the line stands -- no program runs for it.
-            breaker: Breaker::Commands {
-                breaks: format!(
-                    "printf 'blacklist udf\\n' > {UDF_BLOCKED} && \
-                     {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
-                ),
-                mends: format!("rm {UDF_BLOCKED}"),
-            },
-            id: "hardening:filesystems/udf_read_only".to_owned(),
-            level: Level::Three,
-            origin: Origin::defaulted("hardening"),
-            check: Check::UdfMountedReadOnly {
-                directory: "/run".to_owned(),
-            },
+/// kernel, which refuses a read-only medium read and written. udisks, where
+/// a machine has it, is told so too ([`udisks_udf_read_only`]).
+fn udf_read_only() -> Expectation {
+    Expectation {
+        // UDF refused for a moment, and the driver the claim's own mount
+        // loaded taken out: by a `blacklist` line of the breaker's own,
+        // since the kernel's list is read only as it boots. The mount
+        // asks the kernel for `fs-udf`, an alias, which kmod resolves to
+        // no module while the line stands -- no program runs for it.
+        breaker: Breaker::Commands {
+            breaks: format!(
+                "printf 'blacklist udf\\n' > {UDF_BLOCKED} && \
+                 {{ /usr/sbin/rmmod udf 2>/dev/null || true; }}"
+            ),
+            mends: format!("rm {UDF_BLOCKED}"),
         },
-        Expectation {
-            breaker: Breaker::OfItsKind,
-            id: "hardening:filesystems/udisks_udf_read_only".to_owned(),
-            level: Level::Two,
-            origin: Origin::defaulted("hardening"),
-            check: Check::FileEquals {
-                path: UDISKS_MOUNT_OPTIONS.to_owned(),
-                content: udisks_mount_options().trim().to_owned(),
-            },
+        id: "hardening:filesystems/udf_read_only".to_owned(),
+        level: Level::Three,
+        origin: Origin::defaulted("hardening"),
+        check: Check::UdfMountedReadOnly {
+            directory: "/run".to_owned(),
         },
-    ]
+    }
+}
+
+/// udisks told to mount UDF read-only alone, where the configuration
+/// installs it ([`udisks_declared`]): the whole file, so that a line allowing `rw`
+/// again anywhere in it fails the claim.
+fn udisks_udf_read_only(config: &Config) -> Option<Expectation> {
+    udisks_declared(config).map(|package| Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "hardening:filesystems/udisks_udf_read_only".to_owned(),
+        level: Level::Two,
+        origin: Origin::declared("packages", package.defined.line()),
+        check: Check::FileEquals {
+            path: UDISKS_MOUNT_OPTIONS.to_owned(),
+            content: udisks_mount_options().trim().to_owned(),
+        },
+    })
 }
 
 /// What the running kernel's module tree holds, asked of the machine: no
