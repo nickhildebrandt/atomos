@@ -1960,7 +1960,7 @@ mod tests {
         use atomos_config::error::Location;
         use atomos_modulekit::build::Build;
         use atomos_modulekit::module::Module;
-        use atomos_modulekit::packages::{Chosen, Packages};
+        use atomos_modulekit::packages::{Chosen, Packages, Variant};
         use atomos_modulekit::rootfs::Rootfs;
         use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox, Wanted};
         use atomos_modulekit::sources::Sources;
@@ -1986,7 +1986,7 @@ mod tests {
         struct Index;
 
         impl Packages for Index {
-            fn root(&self) -> Result<atomos_modulekit::packages::Root, Refusal> {
+            fn root(&self, _: Variant) -> Result<atomos_modulekit::packages::Root, Refusal> {
                 Ok(atomos_modulekit::packages::Root {
                     essential: vec![package("base-files")],
                     rest: Vec::new(),
