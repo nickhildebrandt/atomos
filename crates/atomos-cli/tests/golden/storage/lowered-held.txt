@@ -1,0 +1,16 @@
+exit: 1
+--- standard output
+--- standard error
+Validate ./box.atomos.yaml · 6 steps
+ ✓ [1/6] Read configuration and resolve variables                                              [..] s
+   [2/6] Check schema and coherence                                               failed after [..] s
+error[finding-not-acknowledged]: ./box.atomos.yaml: warning[pool-redundancy-lowered] holds the build until it is acknowledged
+                                   --> ./box.atomos.yaml, line 6, pools.survives
+                                    = the pool "data" survives 1 of its 4 disks (pools.survives, line 6), as RAIDZ1 of 4, where the table says 2 on rotational disks (RAIDZ2), 1 on solid-state disks (two mirrors): one failure more than it survives loses every dataset on it -- and the risk analysis requires it to be redundant: its dataset db holds a database
+                                    = severity: medium -- what is at stake on the machine, against its project's scale
+                                    = mend it -- docs/warnings/pool-redundancy-lowered.md says how -- or acknowledge it in the machine's file, with why it is right anyway:
+                                        acknowledge:
+                                          - warning: pool-redundancy-lowered
+                                            subject: data
+                                            digest: ed6d0b75df3d3d1f2e6a873fe4b44c80bf22ee38272a3f7489729741b43fabad
+                                            because: <why it is right anyway>

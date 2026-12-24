@@ -566,7 +566,7 @@ mod tests {
         // A pool: the place on it, a dataset of its own.
         let pooled = config(
             "",
-            "target: vm\npools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "target: vm\npools:\n  - name: data\n    disks: 1\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n",
         );
         assert_eq!(pooled.state_places(), [&CLOCK]);
@@ -584,7 +584,7 @@ mod tests {
                       https://telemetry.office.example.com:4318\n";
         let shipping = "target: vm\nvault:\n  unlock: passphrase\n";
         let pooled = format!(
-            "{shipping}pools:\n  - name: data\n    disks: 1\n    mirrored: false\n    \
+            "{shipping}pools:\n  - name: data\n    disks: 1\n    \
              capacity: 8GiB\n    datasets:\n      - name: srv\n        path: /srv\n"
         );
         let config = |blocks: &str, source: &str| {

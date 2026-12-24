@@ -1654,7 +1654,7 @@ mod tests {
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+             datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
         assert_eq!(shipped(&pooled), [service(&atomos_programs::POOLS, 0o700)]);
@@ -1803,7 +1803,7 @@ mod tests {
             "gw.atomos.yaml",
             "gw",
             "pools:\n  - name: data\n    disks: 1\n    \
-             mirrored: false\n    datasets:\n      - name: srv\n        path: /srv\n",
+             datasets:\n      - name: srv\n        path: /srv\n",
         )
         .expect("parses");
         let missing = [

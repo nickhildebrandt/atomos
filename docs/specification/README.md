@@ -998,6 +998,7 @@ at the rates that measurement assumes.
 | crates/atomos-hardware/src/judged.rs | major | Q-318; [0099](../decisions/0099-hardware-requirements-per-image.md); REQ-UPDATE-147 | the one comparison of requirements with hardware; a wrong verdict refuses or admits an installation, said |
 | crates/atomos-hardware/src/level.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md); M0.77 | the x86-64 level a processor offers; a wrong verdict is said before a start |
 | crates/atomos-hardware/src/lib.rs | major | [0099](../decisions/0099-hardware-requirements-per-image.md) | the crate's surface |
+| crates/atomos-hardware/src/redundancy.rs | major | Q-507; Q-509; [0100](../decisions/0100-no-implicit-choices.md) | how many disks a pool survives by the table, and the layout that keeps it; a wrong row is said in `validate`'s decisions as the pool's redundancy, visibly, and the installation's plan reads it again |
 | crates/atomos-hardware/src/requirements.rs | major | Q-289; Q-343 | what an image needs at its minimum and recommended level |
 | crates/atomos-hardware/src/sysfs.rs | major | Q-318 | one reader for each kind of the kernel's sysfs files |
 | crates/atomos-hardware/src/transport.rs | critical | Q-370 | whether a disk is fixed or removable, which the pools' check of their members and the installer read; a stick taken for a fixed disk is made a pool member and its data lost |
