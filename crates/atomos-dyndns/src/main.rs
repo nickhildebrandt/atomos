@@ -32,7 +32,7 @@ use std::time::{Duration, Instant, SystemTime};
 use atomos_cryptography::base64;
 use atomos_dyndns::dyndns2::{self, Outcome};
 use atomos_dyndns::settings::{self, Keeping, Settings, Source};
-use atomos_dyndns::{address, tsig, update};
+use atomos_dyndns::{address, service, tsig, update};
 use atomos_journal::Priority;
 use atomos_secret::{SecretString, credential};
 
@@ -95,7 +95,7 @@ enum Error {
     },
     /// The address could not be had from where it is asked.
     #[error(transparent)]
-    Asked(#[from] address::Error),
+    Asked(#[from] service::Error),
     /// A server that is none.
     #[error("{server:?} is no server")]
     Serverless {
@@ -411,7 +411,7 @@ fn learn(source: &Source, agent: &ureq::Agent) -> Result<Option<Ipv4Addr>, Error
                 name: name.clone(),
                 why,
             }),
-        Source::Asked { url, .. } => Ok(Some(address::asked(agent, url)?)),
+        Source::Asked { url, .. } => Ok(Some(service::asked(agent, url)?)),
     }
 }
 
@@ -500,31 +500,64 @@ impl Keeper {
                 key,
                 zone,
             } => {
-                let zone = if let Some(zone) = zone {
-                    zone.clone()
-                } else {
-                    let found = update::zone_of(server, client, domain, id()?)
-                        .map_err(|why| Error::Unkept { why })?;
-                    say!(Priority::Info, "{domain} is in the zone {found}");
-                    zone.insert(found).clone()
-                };
-                match update::send(
-                    server,
-                    client,
-                    key,
-                    (&zone, domain),
-                    address,
-                    (id()?, now()),
-                ) {
-                    Ok(()) => Ok(Outcome::Kept),
-                    Err(update::Error::Refused(why)) => Ok(Outcome::Stop(why)),
-                    Err(update::Error::Unbelieved(tsig::Unbelieved::Refused(why))) => {
-                        Ok(Outcome::Stop(why))
+                // A zone kept from an earlier update that the server says
+                // the domain is not in any more is learned once again, and
+                // the update sent to it: only NOTZONE from a zone just
+                // learned stops the keeping.
+                let mut learned_now = zone.is_none();
+                loop {
+                    let current = if let Some(current) = zone {
+                        current.clone()
+                    } else {
+                        let found =
+                            match update::zone_of(server, client, key, domain, (id()?, now())) {
+                                Ok(found) => found,
+                                Err(why) => return judged(Err(why)),
+                            };
+                        say!(Priority::Info, "{domain} is in the zone {found}");
+                        zone.insert(found).clone()
+                    };
+                    match update::send(
+                        server,
+                        client,
+                        key,
+                        (&current, domain),
+                        address,
+                        (id()?, now()),
+                    ) {
+                        Err(update::Error::NotZone) if !learned_now => {
+                            say!(
+                                Priority::Info,
+                                "{domain} is not in the zone {current} any more; its zone is \
+                                 asked for again"
+                            );
+                            *zone = None;
+                            learned_now = true;
+                        }
+                        sent => return judged(sent),
                     }
-                    Err(why) => Err(Error::Unkept { why }),
                 }
             }
         }
+    }
+}
+
+/// What an update's or a zone's question's end means for the keeping: done;
+/// stopped where only somebody changing the key, the zone or the server
+/// mends it; asked again after [`dyndns2::LATER`] where the server said
+/// what this client does not know; asked again a minute later otherwise.
+fn judged(sent: Result<(), update::Error>) -> Result<Outcome, Error> {
+    match sent {
+        Ok(()) => Ok(Outcome::Kept),
+        Err(
+            update::Error::Refused(why) | update::Error::Unbelieved(tsig::Unbelieved::Refused(why)),
+        ) => Ok(Outcome::Stop(why)),
+        Err(update::Error::NotZone) => Ok(Outcome::Stop(update::NOT_ZONE)),
+        Err(update::Error::Unknown(_)) => Ok(Outcome::Later(
+            dyndns2::LATER,
+            "the server answered with an error this client does not know",
+        )),
+        Err(why) => Err(Error::Unkept { why }),
     }
 }
 
@@ -879,14 +912,16 @@ mod tests {
         );
     }
 
+    /// What a zone's primary answers a message with: the answer, signed or
+    /// not.
+    type Answering = fn(&[u8]) -> Vec<u8>;
+
     /// A zone's primary on the loopback by `localhost`, over TLS under a
     /// certificate of its own: each message it is asked, on a connection
-    /// each, answered with what `answer` makes of it -- and its certificate,
-    /// the one root a client of it is to trust.
-    fn primary(
-        answers: Vec<fn(&atomos_dns::message::Message) -> atomos_dns::message::Message>,
-    ) -> (u16, String, std::thread::JoinHandle<()>) {
-        use std::io::{Read as _, Write as _};
+    /// each, answered with what its answering makes of it -- and its
+    /// certificate, the one root a client of it is to trust.
+    fn primary(answers: Vec<Answering>) -> (u16, String, std::thread::JoinHandle<()>) {
+        use std::io::Read as _;
 
         let server =
             atomos_cryptography::tls::Server::self_certified("localhost").expect("a certificate");
@@ -917,22 +952,186 @@ mod tests {
                         atomos_testkit::timeout::Timeout::Answer.duration(),
                     ))
                     .expect("the client's TLS");
-                let mut length = [0u8; 2];
-                stream.read_exact(&mut length).expect("a length");
-                let mut asked = vec![0u8; usize::from(u16::from_be_bytes(length))];
-                stream.read_exact(&mut asked).expect("a message");
-                let answered = answer(&atomos_dns::message::read(&asked).expect("a message"))
-                    .bytes()
-                    .expect("an answer");
-                let length = u16::try_from(answered.len()).expect("short");
-                stream
-                    .write_all(&[&length.to_be_bytes()[..], &answered].concat())
-                    .expect("answered");
+                let asked = atomos_dns::tcp::read(&mut stream)
+                    .expect("a message")
+                    .expect("one before the end");
+                atomos_dns::tcp::write(&mut stream, &answer(&asked)).expect("answered");
                 let mut rest = Vec::new();
                 let _ = stream.read_to_end(&mut rest);
             }
         });
         (port, certificate, serving)
+    }
+
+    /// The key the keepers below sign with, and their primary answers with.
+    const SECRET: [u8; 32] = [7u8; 32];
+
+    /// `answer` to the signed message `asked`, signed as RFC 8945 section
+    /// 5.3 has a server sign one: with the request's key, over its MAC, the
+    /// answer and the signature's variables.
+    fn signed(asked: &[u8], answer: &atomos_dns::message::Message) -> Vec<u8> {
+        let request = atomos_dns::tsig::read(asked)
+            .expect("a message")
+            .expect("signed");
+        let unsigned = answer.bytes().expect("an answer");
+        let mut signature = atomos_dns::tsig::Signature {
+            mac: Vec::new(),
+            original_id: answer.id,
+            ..request.signature.clone()
+        };
+        signature.mac = atomos_cryptography::mac::Key::new(&atomos_secret::bytes(&SECRET))
+            .expect("a key")
+            .sign(
+                &atomos_dns::tsig::covered(
+                    Some(&request.signature.mac),
+                    &unsigned,
+                    &request.key,
+                    &signature,
+                )
+                .expect("covered"),
+            )
+            .expect("signed");
+        atomos_dns::tsig::signed(&unsigned, &request.key, &signature).expect("a signed answer")
+    }
+
+    /// The message `asked` is, unsigned: its question and the update it
+    /// carries.
+    fn read(asked: &[u8]) -> atomos_dns::message::Message {
+        let unsigned = atomos_dns::tsig::read(asked)
+            .expect("a message")
+            .expect("signed")
+            .unsigned;
+        atomos_dns::message::read(&unsigned).expect("a message")
+    }
+
+    /// The answer to `asked` with `rcode`, and nothing else in it.
+    fn answered(asked: &[u8], rcode: u8) -> atomos_dns::message::Message {
+        use atomos_dns::message::{Flag, Message};
+
+        let asked = read(asked);
+        Message {
+            id: asked.id,
+            flags: asked.flags.with(Flag::Response, true).with_rcode(rcode),
+            questions: asked.questions,
+            ..Message::default()
+        }
+    }
+
+    /// The SOA of `example.com`, in the authority section of the answer to
+    /// `asked`, the question for a name within the zone.
+    fn soa(asked: &[u8]) -> atomos_dns::message::Message {
+        use atomos_dns::message::{CLASS_IN, Data, Record, TYPE_SOA};
+
+        assert_eq!(
+            read(asked).questions.first().map(|question| question.kind),
+            Some(TYPE_SOA),
+            "the zone's question"
+        );
+        let zone: atomos_dns::name::Name = "example.com".parse().expect("a name");
+        atomos_dns::message::Message {
+            authorities: vec![Record {
+                name: zone.clone(),
+                class: CLASS_IN,
+                ttl: 3600,
+                data: Data::StartOfAuthority {
+                    primary: zone.clone(),
+                    mailbox: zone,
+                    serial: 1,
+                    refresh: 3600,
+                    retry: 600,
+                    expire: 86400,
+                    minimum: 60,
+                },
+            }],
+            ..answered(asked, 0)
+        }
+    }
+
+    /// The zone's SOA, signed.
+    fn signed_soa(asked: &[u8]) -> Vec<u8> {
+        signed(asked, &soa(asked))
+    }
+
+    /// The zone's SOA, unsigned: anybody's.
+    fn unsigned_soa(asked: &[u8]) -> Vec<u8> {
+        soa(asked).bytes().expect("an answer")
+    }
+
+    /// The update asked, answered: done, signed.
+    fn done(asked: &[u8]) -> Vec<u8> {
+        assert_eq!(
+            read(asked).flags.opcode(),
+            atomos_dns::message::OPCODE_UPDATE,
+            "an update"
+        );
+        signed(asked, &answered(asked, atomos_dns::message::RCODE_NOERROR))
+    }
+
+    /// The update asked, answered NOTZONE, signed.
+    fn not_zone(asked: &[u8]) -> Vec<u8> {
+        signed(asked, &answered(asked, atomos_dns::message::RCODE_NOTZONE))
+    }
+
+    /// The update asked, answered REFUSED, signed.
+    fn refused(asked: &[u8]) -> Vec<u8> {
+        signed(asked, &answered(asked, atomos_dns::message::RCODE_REFUSED))
+    }
+
+    /// The update asked, answered with RCODE 15, which IANA has assigned
+    /// nothing: a code this client does not know, signed.
+    fn unknown(asked: &[u8]) -> Vec<u8> {
+        signed(asked, &answered(asked, 15))
+    }
+
+    /// The update asked, answered done but unsigned.
+    fn unsigned_done(asked: &[u8]) -> Vec<u8> {
+        answered(asked, atomos_dns::message::RCODE_NOERROR)
+            .bytes()
+            .expect("an answer")
+    }
+
+    /// A keeper for the primary on `port`, which `certificate` proves,
+    /// keeping `zone` where it knows one already.
+    fn keeper(port: u16, certificate: &str, zone: Option<&str>) -> Keeper {
+        Keeper::Rfc2136 {
+            server: atomos_dyndns::update::Server {
+                host: "localhost".to_owned(),
+                port,
+            },
+            client: atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
+                .expect("a client"),
+            key: atomos_dyndns::tsig::Key::new(
+                "office-update.example.net",
+                &atomos_secret::bytes(&SECRET),
+            )
+            .expect("a key"),
+            zone: zone.map(str::to_owned),
+        }
+    }
+
+    /// The zone `keeper` keeps.
+    fn zone(keeper: &Keeper) -> Option<&str> {
+        match keeper {
+            Keeper::Rfc2136 { zone, .. } => zone.as_deref(),
+            Keeper::Dyndns2 { .. } => None,
+        }
+    }
+
+    /// `keeper` keeping the domain's address against a primary answering
+    /// `answers` in turn: what came of it, and the zone it keeps after.
+    fn kept(
+        zone_before: Option<&str>,
+        answers: Vec<Answering>,
+    ) -> (Result<Outcome, Error>, Option<String>) {
+        let (port, certificate, serving) = primary(answers);
+        let mut keeper = keeper(port, &certificate, zone_before);
+        let outcome = keeper.keep(
+            "office.example.com",
+            Ipv4Addr::new(203, 0, 113, 7),
+            &super::agent(),
+        );
+        serving.join().expect("served");
+        (outcome, zone(&keeper).map(str::to_owned))
     }
 
     /// An RFC 2136 keeper as the program makes it from its settings: the
@@ -1002,71 +1201,102 @@ mod tests {
         assert_eq!(rootless.to_string(), "the key's name is the root");
     }
 
-    /// The keeper over TLS: the zone found once, by the SOA the primary
-    /// answers with, and kept for the updates after it; an update answered
-    /// unsigned not believed, and said as the update the record was not
-    /// kept by (equivalence classes: the zone unknown, then known; an answer
-    /// nobody signed).
+    /// The keeper over TLS (state transitions of the zone it keeps, RFC
+    /// 2136 section 4 and RFC 8945; the oracle is the RFCs' rule that only
+    /// a signed answer is believed and the primary's answers in turn): the
+    /// zone learned once from a signed SOA and kept, so the next update asks
+    /// no question first.
     #[test]
-    fn an_rfc2136_keeper_finds_the_zone_once_and_believes_no_unsigned_answer() {
-        use atomos_dns::message::{CLASS_IN, Data, Flag, Message, Record};
+    fn an_rfc2136_keeper_learns_its_zone_from_a_signed_answer_and_keeps_it() {
+        let (outcome, zone) = kept(None, vec![signed_soa, done]);
+        assert!(matches!(outcome, Ok(Outcome::Kept)), "{outcome:?}");
+        assert_eq!(zone.as_deref(), Some("example.com"));
+        // Known now: the update alone, the primary asked once.
+        let (outcome, zone) = kept(Some("example.com"), vec![done]);
+        assert!(matches!(outcome, Ok(Outcome::Kept)), "{outcome:?}");
+        assert_eq!(zone.as_deref(), Some("example.com"));
+    }
 
-        fn soa(asked: &Message) -> Message {
-            let zone: atomos_dns::name::Name = "example.com".parse().expect("a name");
-            Message {
-                id: asked.id,
-                flags: asked.flags.with(Flag::Response, true),
-                questions: asked.questions.clone(),
-                authorities: vec![Record {
-                    name: zone.clone(),
-                    class: CLASS_IN,
-                    ttl: 3600,
-                    data: Data::StartOfAuthority {
-                        primary: zone.clone(),
-                        mailbox: zone,
-                        serial: 1,
-                        refresh: 3600,
-                        retry: 600,
-                        expire: 86400,
-                        minimum: 60,
-                    },
-                }],
-                ..Message::default()
-            }
-        }
-        fn unsigned(asked: &Message) -> Message {
-            Message {
-                id: asked.id,
-                flags: asked.flags.with(Flag::Response, true),
-                questions: asked.questions.clone(),
-                ..Message::default()
-            }
-        }
-        let (port, certificate, serving) = primary(vec![soa, unsigned]);
-        let mut keeper = Keeper::Rfc2136 {
-            server: atomos_dyndns::update::Server {
-                host: "localhost".to_owned(),
-                port,
-            },
-            client: atomos_cryptography::tls::Client::trusting_only(certificate.as_bytes())
-                .expect("a client"),
-            key: atomos_dyndns::tsig::Key::new(
-                "office-update.example.net",
-                &atomos_secret::bytes(&[7u8; 32]),
-            )
-            .expect("a key"),
-            zone: None,
+    /// An unsigned SOA names no zone, and an update answered unsigned is not
+    /// believed: each said as what the record was not kept by, the zone not
+    /// taken (equivalence class: answers nobody signed).
+    #[test]
+    fn an_rfc2136_keeper_believes_no_unsigned_answer() {
+        let (outcome, zone) = kept(None, vec![unsigned_soa]);
+        let Err(error) = outcome else {
+            panic!("a zone believed that nobody signed");
         };
-        let agent = super::agent();
-        let kept = keeper.keep("office.example.com", Ipv4Addr::new(203, 0, 113, 7), &agent);
-        serving.join().expect("served");
-        let Err(error) = kept else {
+        assert_eq!(atomos_error::said(&error), "the answer is not signed");
+        assert_eq!(zone, None, "no zone taken from it");
+
+        let (outcome, zone) = kept(Some("example.com"), vec![unsigned_done]);
+        let Err(error) = outcome else {
             panic!("an update believed that nobody signed");
         };
         assert_eq!(atomos_error::said(&error), "the answer is not signed");
+        assert_eq!(zone.as_deref(), Some("example.com"));
+    }
+
+    /// NOTZONE for a zone kept from before: the zone forgotten, learned once
+    /// more and the update sent to it -- kept where the server takes it
+    /// there, stopped where it says NOTZONE again (state transition: known
+    /// zone, NOTZONE, relearned, NOERROR or NOTZONE).
+    #[test]
+    fn notzone_for_a_kept_zone_learns_the_zone_once_more_before_it_stops() {
+        let (outcome, zone) = kept(Some("example.org"), vec![not_zone, signed_soa, done]);
+        assert!(matches!(outcome, Ok(Outcome::Kept)), "{outcome:?}");
+        assert_eq!(
+            zone.as_deref(),
+            Some("example.com"),
+            "the zone learned anew"
+        );
+
+        let (outcome, zone) = kept(Some("example.org"), vec![not_zone, signed_soa, not_zone]);
         assert!(
-            matches!(&keeper, Keeper::Rfc2136 { zone: Some(zone), .. } if zone == "example.com"),
-            "the zone kept for the next update"
+            matches!(outcome, Ok(Outcome::Stop(why)) if why == atomos_dyndns::update::NOT_ZONE),
+            "{outcome:?}"
+        );
+        assert_eq!(zone.as_deref(), Some("example.com"));
+    }
+
+    /// NOTZONE for a zone just learned stops at once: learning it again
+    /// would ask the same server the same question (the primary answers two
+    /// messages and no third).
+    #[test]
+    fn notzone_for_a_zone_just_learned_stops_the_keeping() {
+        let (outcome, _) = kept(None, vec![signed_soa, not_zone]);
+        assert!(
+            matches!(outcome, Ok(Outcome::Stop(why)) if why == atomos_dyndns::update::NOT_ZONE),
+            "{outcome:?}"
+        );
+    }
+
+    /// A signed REFUSED stops the keeping, said with what mends it: only
+    /// somebody changing the key's grant (equivalence class: refusals a
+    /// person mends, RFC 2136 section 2.2).
+    #[test]
+    fn a_signed_refusal_stops_the_keeping() {
+        let (outcome, zone) = kept(Some("example.com"), vec![refused]);
+        assert!(
+            matches!(outcome, Ok(Outcome::Stop(why)) if why.starts_with("REFUSED")),
+            "{outcome:?}"
+        );
+        assert_eq!(zone.as_deref(), Some("example.com"));
+    }
+
+    /// An error code no update is answered with is no reason to stop: the
+    /// update is asked again after dyndns2's wait for an answer it does not
+    /// know (equivalence class: RCODEs outside RFC 2136 section 2.2).
+    #[test]
+    fn an_answer_this_client_does_not_know_is_asked_again_later() {
+        let (outcome, _) = kept(Some("example.com"), vec![unknown]);
+        assert!(
+            matches!(
+                outcome,
+                Ok(Outcome::Later(wait, why))
+                    if wait == atomos_dyndns::dyndns2::LATER && why.contains("does not know")
+            ),
+            "{outcome:?}"
         );
     }
 
