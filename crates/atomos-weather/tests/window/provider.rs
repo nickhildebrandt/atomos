@@ -37,6 +37,10 @@ pub(crate) fn provider_tests() -> Vec<Test> {
             at_the_application_s_path,
         ),
         test("unreadable_places_answer_failed", unreadable),
+        test(
+            "the_provider_answers_from_the_settings_it_is_handed",
+            handed,
+        ),
     ]
 }
 
@@ -406,7 +410,7 @@ fn served_once() {
         &connection,
         &application,
         &crate::sources(),
-        Places::system(),
+        Places::of(&crate::launched()),
     );
     assert!(again.is_err(), "the object is served already");
     assert!(
@@ -414,66 +418,93 @@ fn served_once() {
             Some(&connection),
             &application,
             &crate::sources(),
-            Places::system()
+            Places::of(&crate::launched())
         )
         .is_none(),
         "the object is served already"
     );
     assert!(
-        search_provider::registered(None, &application, &crate::sources(), Places::system())
-            .is_none(),
+        search_provider::registered(
+            None,
+            &application,
+            &crate::sources(),
+            Places::of(&crate::launched())
+        )
+        .is_none(),
         "no bus, no provider"
     );
 }
 
-/// A provider whose settings could not be opened, or whose table of places
-/// does not read, answers a search with D-Bus's `Failed`, saying which.
+/// A provider whose table of places does not read answers a search with
+/// D-Bus's `Failed`, saying so.
 fn unreadable() {
     let application = registered();
     let shell = shell();
-    let missing = atomos_desktop_kit::settings::open("de.ts13.atomos.Nowhere")
-        .err()
-        .unwrap_or_else(|| panic!("a schema nobody installed opened"));
-    let cases = [
-        (
-            Places {
-                settings: Err(missing.clone()),
-                table: atomos_weather::places::table,
-            },
-            said(&missing),
-        ),
-        (
-            Places {
-                settings: Ok(crate::fresh_settings()),
-                table: || None,
-            },
-            UNREAD.to_owned(),
-        ),
-    ];
-    for (places, why) in cases {
-        // Served on a connection of its own: the application's serves the
-        // provider of the program's places already.
-        let own = self::shell();
-        let registration = search_provider::register(&own, &application, &crate::sources(), places)
+    let places = Places {
+        settings: crate::launched(),
+        table: || None,
+    };
+    // Served on a connection of its own: the application's serves the
+    // provider of the program's places already.
+    let own = self::shell();
+    let registration = search_provider::register(&own, &application, &crate::sources(), places)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let destination = own
+        .unique_name()
+        .unwrap_or_else(|| panic!("a connection without a name"));
+    let terms = vec!["oslo".to_owned()];
+    let error = called(
+        &shell,
+        &destination,
+        "GetInitialResultSet",
+        &(terms,).to_variant(),
+    )
+    .err()
+    .unwrap_or_else(|| panic!("a search answered without its places"));
+    assert!(error.matches(gio::DBusError::Failed), "{}", said(&error));
+    assert!(error.message().contains(UNREAD), "{}", error.message());
+    own.unregister_object(registration)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let _ = own.close_sync(gio::Cancellable::NONE);
+    let _ = shell.close_sync(gio::Cancellable::NONE);
+}
+
+/// A provider answers from the settings it is handed -- the launch's, here
+/// of a memory backend of the test's own, which keeps Bergen alone -- not
+/// from settings it opens anew. Technique: a state of its own; oracle: the
+/// one place those settings keep.
+fn handed() {
+    let application = registered();
+    let shell = shell();
+    let settings = gio::Settings::with_backend(
+        atomos_weather::settings::SCHEMA,
+        &gio::memory_settings_backend_new(),
+    );
+    settings
+        .set_strv(atomos_weather::settings::keys::PLACES, ["NO/Bergen"])
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    // No current location among the results: the places kept alone.
+    settings
+        .set_boolean(atomos_weather::settings::keys::AUTOMATIC_LOCATION, false)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let own = self::shell();
+    let registration =
+        search_provider::register(&own, &application, &crate::sources(), Places::of(&settings))
             .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let destination = own
-            .unique_name()
-            .unwrap_or_else(|| panic!("a connection without a name"));
-        let terms = vec!["oslo".to_owned()];
-        let error = called(
-            &shell,
-            &destination,
-            "GetInitialResultSet",
-            &(terms,).to_variant(),
-        )
-        .err()
-        .unwrap_or_else(|| panic!("a search answered without its places"));
-        assert!(error.matches(gio::DBusError::Failed), "{}", said(&error));
-        assert!(error.message().contains(&why), "{}", error.message());
-        own.unregister_object(registration)
-            .unwrap_or_else(|error| panic!("{}", said(&error)));
-        let _ = own.close_sync(gio::Cancellable::NONE);
-    }
+    let destination = own
+        .unique_name()
+        .unwrap_or_else(|| panic!("a connection without a name"));
+    let found = called(
+        &shell,
+        &destination,
+        "GetInitialResultSet",
+        &(vec!["norway".to_owned()],).to_variant(),
+    )
+    .unwrap_or_else(|error| panic!("{}", said(&error)));
+    assert_eq!(strings(&found), vec!["place:NO/Bergen".to_owned()]);
+    own.unregister_object(registration)
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    let _ = own.close_sync(gio::Cancellable::NONE);
     let _ = shell.close_sync(gio::Cancellable::NONE);
 }
 

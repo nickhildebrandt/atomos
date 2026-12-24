@@ -37,8 +37,6 @@ pub const SUMMARY: Message = Message::new("Access and organize files");
 /// The primary menu's item that shows the about dialog.
 pub const ABOUT: Message = Message::new("_About Files");
 
-/// The option `--version`.
-pub const OPTION_VERSION: Message = Message::new("Show the version of the program.");
 /// What the command line takes beside its options.
 pub const OPTION_URIS: Message = Message::new("[URI…]");
 
@@ -167,8 +165,6 @@ pub const DELETING_COUNTED: Message = Message::counted("Deleting %'d file", "Del
 /// What is said where an operation's work ended unexpectedly (R12.2).
 pub const WORK_FAILED: Message = Message::new("The operation could not be finished.");
 
-/// The section of the shortcuts dialog of the app's own keys.
-pub const SECTION_APP: Message = Message::in_context(SHORTCUTS, "App");
 /// The section of the shortcuts dialog of actions on files.
 pub const SECTION_ACTIONS: Message = Message::in_context(SHORTCUTS, "Actions");
 /// The section of the shortcuts dialog of the view.
@@ -233,17 +229,6 @@ pub const SHORTCUT_TILDE: Message =
 pub const SHORTCUT_SEARCH: Message = Message::in_context(SHORTCUTS, "Search Current Folder");
 /// A new window.
 pub const SHORTCUT_NEW_WINDOW: Message = Message::in_context(SHORTCUTS, "New Window");
-/// Closing the window.
-pub const SHORTCUT_CLOSE: Message = Message::in_context(SHORTCUTS, "Close Window or Tab");
-/// The shortcuts dialog.
-pub const SHORTCUT_SHORTCUTS: Message = Message::in_context(SHORTCUTS, "Shortcuts");
-/// Help.
-pub const SHORTCUT_HELP: Message = Message::in_context(SHORTCUTS, "Show Help");
-/// Quitting.
-pub const SHORTCUT_QUIT: Message = Message::in_context(SHORTCUTS, "Quit");
-/// The primary menu, a title the port adds: upstream's dialog lists no
-/// key for it.
-pub const SHORTCUT_MENU: Message = Message::in_context(SHORTCUTS, "Main Menu");
 
 /// Every message of the program's own code, for the template.
 #[must_use]
@@ -257,7 +242,6 @@ fn places() -> Vec<Message> {
         FILES,
         SUMMARY,
         ABOUT,
-        OPTION_VERSION,
         OPTION_URIS,
         HOME,
         HOME_TOOLTIP,
@@ -333,7 +317,6 @@ fn work() -> Vec<Message> {
 /// The shortcuts dialog's sections and titles.
 fn shortcuts() -> Vec<Message> {
     vec![
-        SECTION_APP,
         SECTION_ACTIONS,
         SECTION_VIEW,
         SECTION_SELECT,
@@ -365,11 +348,6 @@ fn shortcuts() -> Vec<Message> {
         SHORTCUT_TILDE,
         SHORTCUT_SEARCH,
         SHORTCUT_NEW_WINDOW,
-        SHORTCUT_CLOSE,
-        SHORTCUT_SHORTCUTS,
-        SHORTCUT_HELP,
-        SHORTCUT_QUIT,
-        SHORTCUT_MENU,
     ]
 }
 

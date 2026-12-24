@@ -1970,6 +1970,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Baurzhan Muftakhidinov"
 
+msgid "Print version information and exit"
+msgstr "Шығарылым нұсқасын көрсету"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Жалпы"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пернетақта жарлықтары"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Көмекті көрсету"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Мәзірді ашу"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Баптауларды көрсету"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Терезені жабу"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Бетті жабу"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Бағдарламадан шығу"
+
 msgid "_Preferences"
 msgstr "Ба_птаулар"
 
@@ -2115,9 +2150,6 @@ msgstr "Берілген теңдеуді шешу"
 msgid "Start with given equation"
 msgstr "Берілген теңдеуден бастау"
 
-msgid "Show release version"
-msgstr "Шығарылым нұсқасын көрсету"
-
 #. Translators: %s is the name of the angle unit, such as Degrees.
 msgid "Angle Unit: %s"
 msgstr "Бұрыш бірлігі: %s"
@@ -2194,19 +2226,11 @@ msgid "Defined Variables"
 msgstr "Анықталған айнымалылар"
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Жалпы"
-
-msgctxt "shortcuts dialog"
 msgid "Open a New Window"
 msgstr "Жаңа терезені ашу"
 
 msgctxt "shortcuts dialog"
 msgid "Open a New Tab"
-msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Close Current Tab"
 msgstr ""
 
 msgctxt "shortcuts dialog"
@@ -2220,26 +2244,6 @@ msgstr ""
 msgctxt "shortcuts dialog"
 msgid "Switch to the Previous Tab"
 msgstr ""
-
-msgctxt "shortcuts dialog"
-msgid "Quit the Application"
-msgstr "Бағдарламадан шығу"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Көмекті көрсету"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Мәзірді ашу"
-
-msgctxt "shortcuts dialog"
-msgid "Show Preferences"
-msgstr "Баптауларды көрсету"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Пернетақта жарлықтары"
 
 msgctxt "shortcuts dialog"
 msgid "Show History"

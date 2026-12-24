@@ -9,12 +9,13 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 
 use adw::prelude::*;
+use atomos_desktop_kit::shortcuts;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::{accessibility, picture};
+use atomos_desktop_testkit::{accessibility, picture, window_state};
 use atomos_document_scanner::application;
-use atomos_document_scanner::keys;
 use atomos_document_scanner::messages;
 use atomos_document_scanner::page_item::PageItem;
+use atomos_document_scanner::scanning::Scanning;
 use atomos_document_scanner::settings::{SCHEMA, keys as setting};
 use atomos_document_scanner::window::Window;
 
@@ -46,6 +47,14 @@ pub(crate) fn application_tests() -> Vec<Test> {
         ),
         Test::new("the_command_line_without_settings_fails", without_settings),
         Test::new("the_application_opens_one_window_and_quits", runs),
+        Test::new(
+            "the_main_window_opens_at_the_size_the_last_one_closed_at",
+            reopened,
+        ),
+        Test::new(
+            "a_setting_s_action_follows_its_key_in_the_next_window_after_one_closed",
+            setting_followed,
+        ),
         Test::ignored(
             "the_compiled_schema_fixture_is_glib_s",
             "an oracle: needs glib-compile-schemas, and the mechanism stage runs it",
@@ -118,7 +127,7 @@ fn shortcuts() {
     let tree = accessibility::tree(&dialog);
     accessibility::compare(&tree, &golden("shortcuts", "tree.txt"))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    for row in &keys::TABLE {
+    for row in &shortcuts::table(&application::PROGRAM) {
         let first = row
             .keys
             .first()
@@ -172,7 +181,7 @@ fn pages_of(window: &Window) -> usize {
 /// does what its action does, pressed as GTK delivers it.
 fn keys_pressed() {
     let application = registered();
-    for row in &keys::TABLE {
+    for row in &shortcuts::table(&application::PROGRAM) {
         let Some(action) = row.action else {
             continue;
         };
@@ -259,6 +268,53 @@ fn program(arguments: &[&str], schemas: Option<&Path>) -> std::process::Output {
     .unwrap_or_else(|error| panic!("{}", said(&error)))
 }
 
+/// A window closed at a size leaves it in the settings, and the window
+/// opened next opens at it (the rulebook, R23.13): the kit's, through the
+/// Document Scanner's own window.
+fn reopened() {
+    let application = registered();
+    let service = ScanService::serving(Script::no_scanner());
+    let settings = super::fresh_settings();
+    assert_eq!(
+        window_state::reopened(&application, &settings, || {
+            Window::new(&application, &settings, Scanning::at(service.socket())).upcast()
+        }),
+        Vec::<String>::new()
+    );
+    super::fresh_settings();
+}
+
+/// A setting's action follows its key in the window opened after one
+/// closed: the key written once the first window is gone reaches the next
+/// window's action, and the application runs on (camerafeatures' M22.181,
+/// a handler the settings' own action left behind).
+fn setting_followed() {
+    let service = ScanService::serving(Script::no_scanner());
+    let settings = super::fresh_settings();
+    let first = opened_with(&service, &settings);
+    first.close();
+    first.destroy();
+    settings
+        .set_string(setting::DOCUMENT_TYPE, "text")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    let second = opened_with(&service, &settings);
+    assert_eq!(
+        second.action_state(setting::DOCUMENT_TYPE),
+        Some("text".to_variant())
+    );
+    settings
+        .set_string(setting::DOCUMENT_TYPE, "photo")
+        .unwrap_or_else(|error| panic!("{}", said(&error)));
+    drained();
+    assert_eq!(
+        second.action_state(setting::DOCUMENT_TYPE),
+        Some("photo".to_variant())
+    );
+    second.destroy();
+    super::fresh_settings();
+}
+
 /// `--version` prints the program's name and version, and opens nothing.
 fn version() {
     let output = program(&["--version"], None);
@@ -303,7 +359,7 @@ fn without_settings() {
 
 /// A directory the C library cannot take leaves the messages as written.
 fn refused_translations() {
-    application::translate_from(Path::new("in\0valid"));
+    application::PROGRAM.translate_from(Path::new("in\0valid"));
     assert_eq!(
         messages::translated(messages::DOCUMENT_SCANNER),
         "Document Scanner"

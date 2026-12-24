@@ -383,6 +383,41 @@ msgstr ""
 "Yuri Myasoedov <ymyasoedov@yandex.ru>, 2014-2016.\n"
 "Aleksandr Melman <alexmelman88@gmail.com>, 2022-2023"
 
+msgid "Print version information and exit"
+msgstr "Показать информацию о версии и выйти"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Общие"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Комбинации клавиш"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Показать справку"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Главное меню"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Показать параметры"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Закрыть окно"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Закрыть вкладку"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Закрыть"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -500,26 +535,8 @@ msgstr "_О приложении"
 msgid "Weather;Forecast;"
 msgstr "Погода;Прогноз;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
-msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
 msgstr ""
 
 msgid "The forecast service is not running, and no forecast can be shown"

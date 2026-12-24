@@ -65,7 +65,7 @@ fn main() -> ExitCode {
     // opens is made with.
     tests.extend(actions::action_tests());
     Harness::new(tests)
-        .language(atomos_files::application::translate_from)
+        .language(|directory| atomos_files::application::PROGRAM.translate_from(directory))
         .schemas(fixture("settings"))
         .data(concat!(env!("CARGO_MANIFEST_DIR"), "/data"))
         // The apps whose file actions the menus offer (decision 0329).

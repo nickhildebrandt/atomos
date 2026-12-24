@@ -100,7 +100,7 @@ pub fn run() -> ExitCode {
     let socket = std::env::var(connection::VARIABLE)
         .map_err(|_| connection::Error::Unset)
         .and_then(|value| connection::taken(&value));
-    translate_from(Path::new(LOCALE_DIRECTORY));
+    translation::bind_or_warn(DOMAIN, Path::new(LOCALE_DIRECTORY));
     match socket {
         Ok(socket) => serve(machine(), socket, ended_by_signal()),
         Err(error) => {
@@ -129,19 +129,6 @@ pub fn ended_by_signal() -> impl Future<Output = ()> {
             Poll::Pending
         }
     })
-}
-
-/// Binds the greeter's messages to the catalogues under `directory`. Where
-/// the binding is refused, the journal says so and the messages stay
-/// English.
-pub fn translate_from(directory: &Path) {
-    if let Err(error) = translation::bind(DOMAIN, directory) {
-        journal::failed(
-            Priority::Warning,
-            "the translations could not be bound",
-            &error,
-        );
-    }
 }
 
 /// The greeter's look on every display: gnome-shell's login screen is

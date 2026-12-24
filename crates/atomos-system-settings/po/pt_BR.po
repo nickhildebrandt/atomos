@@ -412,6 +412,41 @@ msgstr ""
 "  kahue https://launchpad.net/~kahuemm\n"
 "  millemiglia https://launchpad.net/~dnieper650"
 
+msgid "Print version information and exit"
+msgstr "Exibir número da versão"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Geral"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Atalhos de teclado"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Mostra a ajuda"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu principal"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Mostra as preferências"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fecha a janela"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fechar aba"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Sai"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -518,9 +553,6 @@ msgstr ""
 msgid "_About Settings"
 msgstr "Sobre o Configur_ações"
 
-msgid "Display version number"
-msgstr "Exibir número da versão"
-
 msgid "List possible panel names and exit"
 msgstr "Lista possíveis nomes de painéis e sai"
 
@@ -538,10 +570,6 @@ msgid "The setting could not be changed"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "General"
-msgstr "Geral"
-
-msgctxt "shortcuts dialog"
 msgid "Panels"
 msgstr "Painéis"
 
@@ -550,28 +578,12 @@ msgid "Search"
 msgstr "Pesquisa"
 
 msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Sai"
-
-msgctxt "shortcuts dialog"
-msgid "Show help"
-msgstr "Mostra a ajuda"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard shortcuts"
-msgstr "Atalhos de teclado"
-
-msgctxt "shortcuts dialog"
 msgid "Go back to previous panel"
 msgstr "Vai para o painel anterior"
 
 msgctxt "shortcuts dialog"
 msgid "Cancel search"
 msgstr "Cancela pesquisa"
-
-msgctxt "shortcuts dialog"
-msgid "Close window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "Preferences;Settings;"

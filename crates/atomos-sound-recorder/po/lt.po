@@ -204,6 +204,41 @@ msgstr ""
 "Išvertė:\n"
 "Aurimas Černius"
 
+msgid "Print version information and exit"
+msgstr "Atspausdinti versijos informaciją ir išeiti"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Esmė"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klaviatūros trumpiniai"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Rodyti žinyną"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Atverti meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Rodyti nuostatas"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Užverti langą"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Užverti kortelę"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Išeiti"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -361,13 +396,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Esmė"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Įrašyti"
@@ -383,30 +411,6 @@ msgstr "Groti / pristabdyti / tęsti"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Ištrinti"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Atverti meniu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Klaviatūros trumpiniai"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Išeiti"
 
 msgctxt "shortcut window"
 msgid "Recording"

@@ -222,6 +222,41 @@ msgstr ""
 "Websted\n"
 "E-mail"
 
+msgid "Print version information and exit"
+msgstr "Vis version"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generelt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastaturgenveje"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Vis hjælp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hovedmenu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Vis indstillinger"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Luk vindue"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Luk faneblad"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Afslut"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -360,9 +395,6 @@ msgstr "Opret destinationsmappe uden at spørge om bekræftelse"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Brug påmindelsessystemet til at underette om fuldførelse af handling"
-
-msgid "Show version"
-msgstr "Vis version"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -667,26 +699,6 @@ msgstr "_Åbn arkivet"
 
 msgid "Archive not found"
 msgstr "Arkiv ikke fundet"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generelt"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Vis hjælp"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Tastaturgenveje"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Luk vindue"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Afslut"
 
 msgctxt "shortcut window"
 msgid "Archive"

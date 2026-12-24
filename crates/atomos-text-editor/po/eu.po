@@ -345,6 +345,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "translator-credits"
 
+msgid "Print version information and exit"
+msgstr "Erakutsi bertsioaren informazioa eta irten"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Orokorra"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Erakutsi laster-teklak"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Erakutsi laguntza"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu nagusia"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Erakutsi hobespenak"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Itxi leihoa"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Itxi dokumentua"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Irten"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -565,9 +600,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Erakutsi bertsioaren informazioa eta irten"
-
 msgid "Reset Zoom"
 msgstr "Berrezarri zooma"
 
@@ -695,10 +727,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Itxi dokumentua"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Kopiatu dena arbelean"
 
@@ -761,10 +789,6 @@ msgstr "Bilatu dokumentua izenaren arabera"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Bilatu/ordeztu"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Orokorra"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -843,10 +867,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Berregin aurreko komandoa"
 
@@ -893,18 +913,6 @@ msgstr "Hautatu uneko lerroa"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Hautapenak"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Erakutsi laguntza"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Erakutsi laster-teklak"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Erakutsi hobespenak"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

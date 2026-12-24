@@ -215,6 +215,41 @@ msgstr ""
 "रविशंकर श्रीवास्तव\n"
 "Scrambled777"
 
+msgid "Print version information and exit"
+msgstr "संस्करण दिखायें"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "सामान्य"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "कीबोर्ड शॉर्टकट"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "सहायता दिखाएं"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "मुख्य मेनू"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "खिड़की बंद करें"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "टैब बंद करें"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "छोड़ें"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -353,9 +388,6 @@ msgstr "पुष्टिकरण पूछे बिना गंतव्य
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "अभियान पूरा होने की सूचना देने के लिए अधिसूचना प्रणाली का उपयोग करें"
-
-msgid "Show version"
-msgstr "संस्करण दिखायें"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -660,26 +692,6 @@ msgstr "पुरालेख खोलें (_O)"
 
 msgid "Archive not found"
 msgstr "पुरालेख नहीं मिला"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "सामान्य"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "सहायता दिखाएं"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "कीबोर्ड शॉर्टकट"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "खिड़की बंद करें"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "छोड़ें"
 
 msgctxt "shortcut window"
 msgid "Archive"

@@ -205,6 +205,41 @@ msgstr ""
 "Florentina Mușat <florentina [dot] musat [dot] 28 [at] gmail [dot] com>, 2019-2020\n"
 "Daniel Șerbănescu <daniel [at] serbanescu [dot] dk>, 2019-2021"
 
+msgid "Print version information and exit"
+msgstr "Afișează informații despre versiune și închide"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături de tastatură"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Arată ajutorul"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Deschide meniu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Arată preferințele"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ieșire"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -362,13 +397,6 @@ msgstr ""
 msgid "The recording could not be played"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Generale"
-
 msgctxt "shortcut window"
 msgid "Record"
 msgstr "Înregistrează"
@@ -384,30 +412,6 @@ msgstr "Redă / Suspendă / Reia"
 msgctxt "shortcut window"
 msgid "Delete"
 msgstr "Șterge"
-
-msgctxt "shortcut window"
-msgid "Open menu"
-msgstr "Deschide meniu"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Scurtături de tastatură"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Ieșire"
 
 msgctxt "shortcut window"
 msgid "Recording"

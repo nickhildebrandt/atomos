@@ -381,6 +381,41 @@ msgstr ""
 "Tirifto\n"
 "Carmen Bianca BAKKER <carmen@carmenbianca.eu>"
 
+msgid "Print version information and exit"
+msgstr "Eligi versian informon kaj ĉesi"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ĝenerala"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Klavkombinoj"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Montri helpon"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ĉefa menuo"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Montri agordojn"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermi fenestron"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermi langeton"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Ĉesi"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -494,27 +529,9 @@ msgstr "_Pri Vetero"
 msgid "Weather;Forecast;"
 msgstr "Vetero;Prognozo;"
 
-msgid "Print version information and exit"
-msgstr ""
-
 #. Translators: shown in the about dialog's legal notices; %s is the address of the licence's text on the computer. Keep the link's markup.
 msgid "Weather data from MET Norway (the Norwegian Meteorological Institute), licensed under the <a href=\"%s\">Creative Commons Attribution 4.0 International</a> licence."
 msgstr ""
-
-msgid "General"
-msgstr ""
-
-msgid "Show Help"
-msgstr ""
-
-msgid "Open Menu"
-msgstr ""
-
-msgid "Close Window"
-msgstr ""
-
-msgid "Quit"
-msgstr "Ĉesi"
 
 msgid "The forecast service is not running, and no forecast can be shown"
 msgstr ""

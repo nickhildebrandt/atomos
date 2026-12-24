@@ -529,6 +529,41 @@ msgstr ""
 "غەيرەت ت.كەنجى\n"
 "ئابدۇقادىر ئابلىز"
 
+msgid "Print version information and exit"
+msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ئادەتتىكى"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ھەرپتاختا تېزلەتمىسى"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ياردەمنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "تىزىملىك ئاچ"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "مايىللىقنى كۆرسەت"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "كۆزنەك ياپ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "بەتكۈچ ياپ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "چېكىن"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -633,9 +668,6 @@ msgstr "دۇنيا ۋاقىتلىرى، قوڭغۇراقلىق سائەت، ۋا
 
 msgid "_About Clocks"
 msgstr "سائەت ھەققىدە(_A)"
-
-msgid "Print version information and exit"
-msgstr "نەشر ئۇچۇرىنى بېسىپ چېكىنىدۇ"
 
 msgid "Edit Timer"
 msgstr ""
@@ -779,30 +811,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "ئادەتتىكى"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ياردەمنى كۆرسەت"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "تىزىملىك ئاچ"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "ھەرپتاختا تېزلەتمىسى"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "چېكىن"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

@@ -23,9 +23,6 @@ use std::path::PathBuf;
 use adw::prelude::*;
 use adw::subclass::prelude::*;
 use atomos_console_model::status::{Indicator, Status};
-use atomos_desktop_kit::journal;
-use atomos_desktop_kit::window_state;
-use atomos_journal::Priority;
 
 use crate::messages::{self, counted, translated};
 use crate::tab::Tab;
@@ -209,7 +206,6 @@ impl Window {
         );
         self.zoom_level();
         self.follow_selected();
-        remembered(self, &settings);
     }
 
     /// The primary menu: its zoom row.
@@ -274,12 +270,6 @@ impl Window {
                 }
                 window.follow_selected();
             }
-        ));
-        imp.tab_overview.connect_create_tab(glib::clone!(
-            #[weak(rename_to = window)]
-            self,
-            #[upgrade_or_panic]
-            move |_| window.overview_tab()
         ));
     }
 
@@ -552,20 +542,6 @@ fn follow_page(page: &adw::TabPage, tab: &Tab) {
     ));
 }
 
-/// Gives `window` the size and maximised state it had when it last closed,
-/// and has them written when it closes (the kit's `window_state`, R23.13).
-/// A schema without their keys is said in the journal, and the window
-/// keeps its template's size.
-pub fn remembered(window: &impl IsA<gtk::Window>, settings: &gio::Settings) {
-    if let Err(error) = window_state::remember(window, settings) {
-        journal::failed(
-            Priority::Error,
-            "the window's size cannot be remembered",
-            &error,
-        );
-    }
-}
-
 /// Asks over `window` whether to close what runs `running`, with
 /// `heading` and `body`; whether the person chose to close.
 async fn ask(
@@ -603,4 +579,15 @@ async fn ask(
     }
     dialog.set_extra_child(Some(&list));
     dialog.choose_future(Some(window)).await == "close"
+}
+
+#[gtk::template_callbacks]
+impl Window {
+    /// The tab the overview's New Tab asks for (its `create-tab`, bound
+    /// in the window's template with the window as its object, so that no
+    /// closure holds the window: R6.4).
+    #[template_callback]
+    fn overview_tab_created(&self, _overview: &adw::TabOverview) -> adw::TabPage {
+        self.overview_tab()
+    }
 }

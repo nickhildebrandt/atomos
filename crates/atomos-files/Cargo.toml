@@ -60,8 +60,6 @@ atomos-programs = { workspace = true }
 atomos-shell-interface = { workspace = true }
 # A file action's declaration and what a menu offers of it.
 atomos-shell-model = { workspace = true }
-# The version and commit `--version` prints (decision 0068).
-atomos-version = { workspace = true }
 gio = { workspace = true }
 # A desktop entry's `DBusActivatable` key, which GIO reads for the app a
 # file opens in (decision 0238).

@@ -532,6 +532,41 @@ msgstr ""
 msgid "translator-credits"
 msgstr "Sveinn í Felli,"
 
+msgid "Print version information and exit"
+msgstr "Birta upplýsingar um útgáfu og hætta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Almennt"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Flýtilyklar"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Birta hjálp"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Opna valmynd"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Birta kjörstillingar"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Hætta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -640,9 +675,6 @@ msgstr "Klukkur á ýmsum stöðum, vekjaraklukkur, skeiðklukka og niðurteljar
 
 msgid "_About Clocks"
 msgstr "_Um klukkuforritið"
-
-msgid "Print version information and exit"
-msgstr "Birta upplýsingar um útgáfu og hætta"
 
 msgid "Edit Timer"
 msgstr ""
@@ -792,30 +824,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Almennt"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Birta hjálp"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Opna valmynd"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Flýtilyklar"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Hætta"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

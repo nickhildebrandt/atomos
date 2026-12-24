@@ -403,6 +403,41 @@ msgstr ""
 "Daniel Șerbănescu\n"
 "Antonio Marin"
 
+msgid "Print version information and exit"
+msgstr "Afișează informații despre versiune și închide"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Generale"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Scurtături"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Ajutor"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Deschide opțiunile"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Preferințe"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Închide fereastra"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Închide fila"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Închide"
+
 msgid "_Preferences"
 msgstr "_Preferințe"
 
@@ -508,9 +543,6 @@ msgstr "Vizualizează procesele în curs și monitorizează starea sistemului"
 
 msgid "_About System Monitor"
 msgstr "_Despre Monitor de sistem"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Arată fila Procese"
@@ -695,34 +727,6 @@ msgstr "Arată procesele"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Arată sistemele de fișiere"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Aplicație"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Deschide opțiunile"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Preferințe"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Scurtături"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Ajutor"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Închide fereastra"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Închide"
 
 msgid "Today %l∶%M %p"
 msgstr "Azi %H:%M"

@@ -349,6 +349,41 @@ msgstr ""
 "Daniel <wbcwknvstb@proton.me>, 2026\n"
 "Victoria Niedzielska <victorian@gnome.org>, 2026"
 
+msgid "Print version information and exit"
+msgstr "Wyświetla informację o wersji i kończy działanie"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ogólne"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Wyświetlenie skrótów klawiszowych"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Wyświetlenie pomocy"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Menu główne"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Wyświetlenie preferencji"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Zamknięcie okna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Zamknięcie dokumentu"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Zakończenie działania"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -574,9 +609,6 @@ msgstr ""
 msgid "Print settings not kept"
 msgstr ""
 
-msgid "Print version information and exit"
-msgstr "Wyświetla informację o wersji i kończy działanie"
-
 msgid "Reset Zoom"
 msgstr "Przywróć domyślne powiększenie"
 
@@ -704,10 +736,6 @@ msgid "Browse to open folder"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Close document"
-msgstr "Zamknięcie dokumentu"
-
-msgctxt "shortcut window"
 msgid "Copy all to clipboard"
 msgstr "Skopiowanie wszystkiego do schowka"
 
@@ -770,10 +798,6 @@ msgstr "Wyszukanie dokumentu według nazwy"
 msgctxt "shortcut window"
 msgid "Find/Replace"
 msgstr "Wyszukiwanie/zastępowanie"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ogólne"
 
 msgctxt "shortcut window"
 msgid "Go to line"
@@ -852,10 +876,6 @@ msgid "Print"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "Quit"
-msgstr ""
-
-msgctxt "shortcut window"
 msgid "Redo previous command"
 msgstr "Ponowienie poprzedniego polecenia"
 
@@ -902,18 +922,6 @@ msgstr "Zaznaczenie bieżącego wiersza"
 msgctxt "shortcut window"
 msgid "Selections"
 msgstr "Zaznaczanie"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Wyświetlenie pomocy"
-
-msgctxt "shortcut window"
-msgid "Show keyboard shortcuts"
-msgstr "Wyświetlenie skrótów klawiszowych"
-
-msgctxt "shortcut window"
-msgid "Show preferences"
-msgstr "Wyświetlenie preferencji"
 
 msgctxt "shortcut window"
 msgid "Toggle folder pane"

@@ -406,6 +406,41 @@ msgstr ""
 "Марко Костић\n"
 "Превод на српски језик"
 
+msgid "Print version information and exit"
+msgstr "Исписује податке о издању и излази"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Опште"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Пречице тастатуре"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Помоћ"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Отвори мени"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Поставке"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Затвори прозор"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Затвори језичак"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Изађи"
+
 msgid "_Preferences"
 msgstr "_Поставке"
 
@@ -519,9 +554,6 @@ msgstr "Прегледајте текуће процесе и пратите с�
 
 msgid "_About System Monitor"
 msgstr "О пр_аћењу система"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Прикажи језичак процеса"
@@ -706,34 +738,6 @@ msgstr "Пребаци на процесе"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Пребаци на системе датотека"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Програм"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Отвори мени"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Поставке"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Пречице тастатуре"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Помоћ"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Затвори прозор"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Изађи"
 
 msgid "Today %l∶%M %p"
 msgstr "Данас у %l∶%M %p"

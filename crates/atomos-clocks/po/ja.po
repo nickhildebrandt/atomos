@@ -537,6 +537,41 @@ msgstr ""
 "Kusano Takayuki https://bsky.app/profile/tkusano.jp\n"
 "Makoto Sakaguchi"
 
+msgid "Print version information and exit"
+msgstr "バージョン情報を表示して終了する"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "全般"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "キーボードショートカットを表示する"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "ヘルプを表示する"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "メニューを開く"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "設定を表示する"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ウィンドウを閉じる"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "タブを閉じる"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "終了する"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -641,9 +676,6 @@ msgstr "世界時計、アラーム、ストップウォッチ、およびタイ
 
 msgid "_About Clocks"
 msgstr "“時計”について(_A)"
-
-msgid "Print version information and exit"
-msgstr "バージョン情報を表示して終了する"
 
 msgid "Edit Timer"
 msgstr ""
@@ -787,30 +819,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "全般"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "ヘルプを表示する"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "メニューを開く"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "キーボードショートカットを表示する"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "終了する"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

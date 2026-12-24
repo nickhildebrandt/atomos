@@ -148,6 +148,41 @@ msgstr ""
 "Aefgh Threenine <aefgh39622@gmail.com>\n"
 "Atirut Wattanamongkol <atirut.wattanamongkol@gmail.com>"
 
+msgid "Print version information and exit"
+msgstr "แสดงรุ่นของโปรแกรม"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "ทั่วไป"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "ปุ่มลัด"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "แสดงวิธีใช้"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "เมนูหลัก"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "แสดงค่าปรับแต่ง"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "ปิดหน้าต่างหรือแท็บ"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "ปิดแท็บ"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "ออก"
+
 msgid "_Preferences"
 msgstr "_ปรับแต่ง"
 
@@ -249,9 +284,6 @@ msgstr "เข้าถึงและจัดระเบียบไฟล์
 
 msgid "_About Files"
 msgstr "เ_กี่ยวกับ “ไฟล์”"
-
-msgid "Show the version of the program."
-msgstr "แสดงรุ่นของโปรแกรม"
 
 msgid "[URI…]"
 msgstr "[URI...]"
@@ -450,10 +482,6 @@ msgid "Could not run “%s”"
 msgstr ""
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "แอป"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "การกระทำ"
 
@@ -576,26 +604,6 @@ msgstr "ค้นหาในโฟลเดอร์ปัจจุบัน"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "หน้าต่างใหม่"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "ปิดหน้าต่างหรือแท็บ"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "ปุ่มลัด"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "แสดงวิธีใช้"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "ออก"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "ชื่อไฟล์ต้องไม่มี “/”"

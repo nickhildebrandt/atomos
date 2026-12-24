@@ -534,6 +534,41 @@ msgstr ""
 "Arlewatyerre Tuhoro-Bell\n"
 "Te Rōpū Whakamāori GNOME https://gitlab.gnome.org/Teams/Translation/mi"
 
+msgid "Print version information and exit"
+msgstr "Tā i ngā mōhiohio putanga, ka puta"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Ahuwhānui"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Ngā Pokatata Papapātuhi"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Whakaatu Āwhina"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Tahua Matua"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr ""
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Kati Matapihi"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Kati Ripa"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Whakamutu"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -642,9 +677,6 @@ msgstr ""
 
 msgid "_About Clocks"
 msgstr ""
-
-msgid "Print version information and exit"
-msgstr "Tā i ngā mōhiohio putanga, ka puta"
 
 msgid "Edit Timer"
 msgstr ""
@@ -794,30 +826,6 @@ msgstr ""
 
 msgid "The laps could not be written"
 msgstr ""
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Ahuwhānui"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Ngā Pokatata Papapātuhi"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Whakamutu"
 
 msgctxt "shortcut window"
 msgid "Go to the Next Section"

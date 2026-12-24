@@ -406,6 +406,41 @@ msgstr ""
 "Lucas Cialdella\n"
 "Lucien Ouoba"
 
+msgid "Print version information and exit"
+msgstr "Afficher les informations de version et quitter"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Général"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Raccourcis clavier"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Aide"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Ouvrir le menu"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Préférences"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Fermer la fenêtre"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Fermer l’onglet"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Quitter"
+
 msgid "_Preferences"
 msgstr "_Préférences"
 
@@ -511,9 +546,6 @@ msgstr "Afficher les processus en cours et surveiller l’état du système"
 
 msgid "_About System Monitor"
 msgstr "À _propos de Moniteur système"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "Afficher l’onglet Processus"
@@ -698,34 +730,6 @@ msgstr "Basculer vers Processus"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "Basculer vers les Systèmes de fichiers"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Application"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "Ouvrir le menu"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "Préférences"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "Raccourcis clavier"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "Aide"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "Fermer la fenêtre"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Quitter"
 
 msgid "Today %l∶%M %p"
 msgstr "Aujourd’hui %H:%M"

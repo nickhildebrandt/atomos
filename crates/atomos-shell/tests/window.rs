@@ -71,7 +71,12 @@ fn main() -> ExitCode {
     tests.extend(quick_settings::quick_settings_tests());
     tests.extend(keep_awake::keep_awake_tests());
     Harness::new(tests)
-        .language(atomos_shell::application::translate_from)
+        .language(|directory| {
+            atomos_desktop_kit::translation::bind_or_warn(
+                atomos_shell::messages::DOMAIN,
+                directory,
+            );
+        })
         .schemas(fixture("settings"))
         .data(fixture("data"))
         .run()

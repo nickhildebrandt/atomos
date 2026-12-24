@@ -156,6 +156,41 @@ msgstr ""
 "Philipp Kiemle <philipp.kiemle@gmail.com>\n"
 "Jürgen Benvenuti <gastornis@posteo.org>"
 
+msgid "Print version information and exit"
+msgstr "Die Versionsnummer des Programms anzeigen."
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Allgemein"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Tastenkürzel"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Hilfe anzeigen"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Hauptmenü"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Einstellungen anzeigen"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Reiter oder Fenster schließen"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Reiter schließen"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Beenden"
+
 msgid "_Preferences"
 msgstr "_Einstellungen"
 
@@ -261,9 +296,6 @@ msgstr "Auf Dateien zugreifen und diese organisieren"
 
 msgid "_About Files"
 msgstr "_Info zu Dateien"
-
-msgid "Show the version of the program."
-msgstr "Die Versionsnummer des Programms anzeigen."
 
 msgid "[URI…]"
 msgstr "[ADRESSE …]"
@@ -470,10 +502,6 @@ msgid "Could not run “%s”"
 msgstr "„%s“ konnte nicht ausgeführt werden"
 
 msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "Anwendung"
-
-msgctxt "shortcuts dialog"
 msgid "Actions"
 msgstr "Aktionen"
 
@@ -596,26 +624,6 @@ msgstr "Suche im derzeitigen Ordner und in Unterordnern"
 msgctxt "shortcuts dialog"
 msgid "New Window"
 msgstr "Neues Fenster"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window or Tab"
-msgstr "Reiter oder Fenster schließen"
-
-msgctxt "shortcuts dialog"
-msgid "Shortcuts"
-msgstr "Tastenkürzel"
-
-msgctxt "shortcuts dialog"
-msgid "Show Help"
-msgstr "Hilfe anzeigen"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "Beenden"
-
-msgctxt "shortcuts dialog"
-msgid "Main Menu"
-msgstr ""
 
 msgid "File names cannot contain “/”"
 msgstr "Dateinamen dürfen kein »/« enthalten"

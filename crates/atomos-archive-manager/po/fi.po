@@ -214,6 +214,41 @@ msgstr ""
 "Ilkka Tuohela , 2005-2009\n"
 "Pauli Virtanen, 2003-2004"
 
+msgid "Print version information and exit"
+msgstr "Näytä versio"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Päävalikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr ""
 
@@ -352,9 +387,6 @@ msgstr "Luo kohdekansio kysymättä"
 
 msgid "Use the notification system to notify the operation completion"
 msgstr "Käytä ilmoitusjärjestelmää toimenpiteiden valmistumisesta ilmoittamiseen"
-
-msgid "Show version"
-msgstr "Näytä versio"
 
 #. Translators: %s is the name of an archive, such as photos.zip.
 msgid "Loading “%s”"
@@ -659,26 +691,6 @@ msgstr "_Avaa arkisto"
 
 msgid "Archive not found"
 msgstr "Arkistoa ei löydy"
-
-msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
-
-msgctxt "shortcut window"
-msgid "Show help"
-msgstr "Näytä ohje"
-
-msgctxt "shortcut window"
-msgid "Keyboard shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Close window"
-msgstr "Sulje ikkuna"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgctxt "shortcut window"
 msgid "Archive"

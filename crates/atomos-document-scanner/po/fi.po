@@ -300,6 +300,41 @@ msgstr ""
 "  Timo Jyrinki https://launchpad.net/~timo-jyrinki\n"
 "  Ville Pilvio https://launchpad.net/~vpilvio"
 
+msgid "Print version information and exit"
+msgstr "Näytä julkaisuversio"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "Yleiset"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "Pikanäppäimet"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "Näytä ohje"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "Avaa valikko"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "Näytä asetukset"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "Sulje ikkuna"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "Sulje välilehti"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "Lopeta"
+
 msgid "_Preferences"
 msgstr "_Asetukset"
 
@@ -408,9 +443,6 @@ msgstr "Tee digitaalinen kopio kuvista ja asiakirjoista"
 
 msgid "_About Document Scanner"
 msgstr "_Tietoja - Asiakirjaskanneri"
-
-msgid "Show release version"
-msgstr "Näytä julkaisuversio"
 
 msgid "Searching for Scanners…"
 msgstr "Etsitään skannereita…"
@@ -542,10 +574,6 @@ msgid "C_onfirm"
 msgstr ""
 
 msgctxt "shortcut window"
-msgid "General"
-msgstr "Yleiset"
-
-msgctxt "shortcut window"
 msgid "Scanning"
 msgstr "Skannaa"
 
@@ -556,26 +584,6 @@ msgstr "Asiakirjan muokkaus"
 msgctxt "shortcut window"
 msgid "Document Management"
 msgstr "Asiakirjan hallinta"
-
-msgctxt "shortcut window"
-msgid "Show Help"
-msgstr "Näytä ohje"
-
-msgctxt "shortcut window"
-msgid "Open Menu"
-msgstr "Avaa valikko"
-
-msgctxt "shortcut window"
-msgid "Show Preferences"
-msgstr "Näytä asetukset"
-
-msgctxt "shortcut window"
-msgid "Keyboard Shortcuts"
-msgstr "Pikanäppäimet"
-
-msgctxt "shortcut window"
-msgid "Quit"
-msgstr "Lopeta"
 
 msgctxt "shortcut window"
 msgid "Scan a Single Page"
@@ -620,10 +628,6 @@ msgstr "Aloita uusi asiakirja"
 msgctxt "shortcut window"
 msgid "Save Scanned Document"
 msgstr "Tallenna skannattu asiakirja"
-
-msgctxt "shortcut window"
-msgid "Close Window"
-msgstr ""
 
 #. Translators: Search terms to find this application. Do NOT translate or localize the semicolons! The list MUST also end with a semicolon!
 msgid "scan;scanner;flatbed;adf;"

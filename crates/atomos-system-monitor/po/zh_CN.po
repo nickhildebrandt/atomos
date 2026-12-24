@@ -404,6 +404,41 @@ msgstr ""
 "lumingzh, 2023-2026\n"
 "Luke Na, 2026."
 
+msgid "Print version information and exit"
+msgstr "打印版本信息并退出"
+
+msgctxt "shortcut window"
+msgid "General"
+msgstr "常规"
+
+msgctxt "shortcut window"
+msgid "Keyboard Shortcuts"
+msgstr "键盘快捷键"
+
+msgctxt "shortcut window"
+msgid "Show Help"
+msgstr "帮助"
+
+msgctxt "shortcut window"
+msgid "Main Menu"
+msgstr "打开菜单"
+
+msgctxt "shortcut window"
+msgid "Show Preferences"
+msgstr "首选项"
+
+msgctxt "shortcut window"
+msgid "Close Window"
+msgstr "关闭窗口"
+
+msgctxt "shortcut window"
+msgid "Close Tab"
+msgstr "关闭标签页"
+
+msgctxt "shortcut window"
+msgid "Quit"
+msgstr "退出"
+
 msgid "_Preferences"
 msgstr "首选项(_P)"
 
@@ -505,9 +540,6 @@ msgstr "查看当前进程及监视系统状态"
 
 msgid "_About System Monitor"
 msgstr "关于系统监视器(_A)"
-
-msgid "Print version information and exit"
-msgstr ""
 
 msgid "Show the Processes tab"
 msgstr "显示进程标签页"
@@ -692,34 +724,6 @@ msgstr "切换至进程"
 msgctxt "shortcuts dialog"
 msgid "Switch to File Systems"
 msgstr "切换至文件系统"
-
-msgctxt "shortcuts dialog"
-msgid "App"
-msgstr "应用"
-
-msgctxt "shortcuts dialog"
-msgid "Open Menu"
-msgstr "打开菜单"
-
-msgctxt "shortcuts dialog"
-msgid "Preferences"
-msgstr "首选项"
-
-msgctxt "shortcuts dialog"
-msgid "Keyboard Shortcuts"
-msgstr "键盘快捷键"
-
-msgctxt "shortcuts dialog"
-msgid "Help"
-msgstr "帮助"
-
-msgctxt "shortcuts dialog"
-msgid "Close Window"
-msgstr "关闭窗口"
-
-msgctxt "shortcuts dialog"
-msgid "Quit"
-msgstr "退出"
 
 msgid "Today %l∶%M %p"
 msgstr "今天 %H:%M"
