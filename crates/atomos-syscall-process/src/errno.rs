@@ -83,6 +83,9 @@ impl Errno {
     /// `EPROTO`: the protocol failed -- a connection broken before it was
     /// accepted.
     pub const PROTO: Self = Self(libc::EPROTO);
+    /// `EPROTOTYPE`: a socket of another type than the one asked for --
+    /// found, and allowed to the caller, before the type was compared.
+    pub const PROTOTYPE: Self = Self(libc::EPROTOTYPE);
     /// `EPIPE`: the other end of a pipe or a socket is gone.
     pub const PIPE: Self = Self(libc::EPIPE);
     /// `ERANGE`: a buffer too small for the answer.
