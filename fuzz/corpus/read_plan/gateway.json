@@ -38,12 +38,24 @@
     },
     {
       "name": "office",
-      "kind": "wireless",
+      "kind": {
+        "wireless": {
+          "card": {
+            "permanent_address": "a4:bb:6d:00:1f:09"
+          }
+        }
+      },
       "master": null
     },
     {
       "name": "private",
-      "kind": "ethernet",
+      "kind": {
+        "ethernet": {
+          "card": {
+            "path": "pci-0000:03:00.0"
+          }
+        }
+      },
       "master": null
     }
   ],
@@ -68,6 +80,5 @@
       "passphrase": "office-wlan"
     }
   ],
-  "vrrp": [],
-  "vetoes": []
+  "vrrp": []
 }

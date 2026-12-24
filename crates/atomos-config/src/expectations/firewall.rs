@@ -29,6 +29,7 @@ use super::{
     setting_written,
 };
 use crate::filtering::{RECEIVE_BUFFER_ASKED, WINDOW_SCALE};
+use crate::machine::{NETWORK_MANAGER_UNIT, Subsystem};
 use crate::schema::Config;
 use crate::schema::firewall::{
     Connections, Port, Protocol, RULESET_FILE, RULESET_UNIT, Rated, Route, Way,
@@ -110,7 +111,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         });
     }
     if !config.networks.is_empty() {
-        out.push(before_the_network());
+        out.push(before_the_network(config));
     }
     out
 }
@@ -973,14 +974,20 @@ fn answering(config: &Config) -> Vec<Expectation> {
 }
 
 /// That the networks come up after the ruleset is loaded, and not at all
-/// when it fails to load: NetworkManager requires the firewall's unit and
-/// starts after it, as systemd reads the two (measurement 0043).
+/// when it fails to load: what brings them up -- NetworkManager, or the
+/// atomos Network Manager where it owns the links (decision 0338) --
+/// requires the firewall's unit and starts after it, as systemd reads the
+/// two (measurement 0043).
 ///
 /// Verifies: STD-SEC-77 (the firewall's half: nothing on the machine is
 /// reached before its ruleset is loaded -- every service waits for the
 /// network, not each for the ruleset), class P.
-fn before_the_network() -> Expectation {
-    let ordered = ordered();
+fn before_the_network(config: &Config) -> Expectation {
+    let network = match Subsystem::of(config) {
+        Subsystem::NetworkManager => BACKEND_UNIT,
+        Subsystem::AtomosNetworkManager => NETWORK_MANAGER_UNIT,
+    };
+    let ordered = ordered(network);
     Expectation {
         // The firewall module's ordering of the network after the ruleset,
         // set aside.
@@ -1001,7 +1008,7 @@ fn before_the_network() -> Expectation {
                 "-c".to_owned(),
                 format!(
                     "for property in Requires After; do systemctl show --property=$property \
-                     --value {BACKEND_UNIT} | tr ' ' '\\n' | grep -qx {RULESET_UNIT} || exit 1; \
+                     --value {network} | tr ' ' '\\n' | grep -qx {RULESET_UNIT} || exit 1; \
                      done"
                 ),
             ],
@@ -1451,7 +1458,10 @@ fn within_the_subnet(config: &Config) -> Vec<Expectation> {
                     origin: origin.clone(),
                     check: Check::CommandOutputContains {
                         argv: nft_ruleset(),
-                        needle: accepted(format!("ip6 saddr {}", atomos_ip_address::IPV6_LINK_LOCAL)),
+                        needle: accepted(format!(
+                            "ip6 saddr {}",
+                            atomos_ip_address::IPV6_LINK_LOCAL
+                        )),
                     },
                 });
             }
@@ -1623,9 +1633,10 @@ fn reached_apart(config: &Config) -> Vec<Expectation> {
 /// without it (`atomos-modules`), which a breaker sets aside.
 pub const BACKEND_AFTER_RULESET: &str = "20-atomos-firewall";
 
-/// Where [`BACKEND_AFTER_RULESET`] is, as systemd reads it.
-fn ordered() -> String {
-    format!("/etc/systemd/system/{BACKEND_UNIT}.d/{BACKEND_AFTER_RULESET}.conf")
+/// Where [`BACKEND_AFTER_RULESET`] is for `network`, the unit that brings
+/// the networks up, as systemd reads it.
+fn ordered(network: &str) -> String {
+    format!("/etc/systemd/system/{network}.d/{BACKEND_AFTER_RULESET}.conf")
 }
 
 /// Where a breaker keeps atomos's own table of the ruleset while it is
