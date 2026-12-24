@@ -763,3 +763,19 @@ the same filling made the overview grow from 309 to 447 MiB above. They
 are not mended here: whether each program of the desktop that draws in
 software keeps itself off huge pages, or the image's `max_ptes_none` is
 lowered for all, is a choice for the image as a whole.
+## Amended 2026-12-24 (netimage): the network under the preview
+
+Under the atomos Network Manager's preview ([decision
+0338](../decisions/0338-the-network-manager-s-preview-is-a-parameter-of-the-test-world.md))
+the network that must survive is the service that owns the links,
+`atomos-network-manager.service`, never NetworkManager, which such an
+image does not carry. It was measured once on 2026-12-24 in the preview
+router's QEMU run on atomos-build13 (run
+`atomos-netimage-qemu-20261224T140552-2653950`, the fixture
+`data/machines/previewed`: a fixed way out and a LAN it serves, every
+claim of the image held), read by an operator test of that run alone:
+its unit's `memory.peak` 3,272,704 bytes (3.1 MiB), `memory.current`
+3,006,464 (`anon` 340 KiB, `file` 2.3 MiB, `kernel` 252 KiB), its
+process's `VmHWM` 3,996 kB. By this measurement's rule it is kept
+**4 MiB**. A router with more links, leases and sessions holds more:
+roadmap M21.52 measures it beside NetworkManager before the switch.
