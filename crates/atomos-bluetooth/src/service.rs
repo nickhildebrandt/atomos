@@ -24,12 +24,15 @@
 //! `atomos-peer` (decision 0216): its user, and the unit of the person's
 //! service manager its process runs in. What could bond a device --
 //! `Pair`, `MakeVisible` and `Answer` -- is Settings' alone ([`SETTINGS`]),
-//! told by `atomos_peer::unit`, the one reader of an app's unit: another
-//! process of the person's, the shell's quick settings and a terminal's
-//! shell among them, switches the radio, searches, connects, disconnects,
-//! forgets and hides, and is refused the rest (`PermissionDenied`). An app
-//! other than Settings, and a unit in the apps' slice that is no app's
-//! own, is not served at all: an app uses Bluetooth only once the person
+//! in its own unit as the image installs it, told by `atomos_peer::unit`,
+//! the one reader of an app's unit, through the one reader of it that
+//! grants (`Placement::granted`): another process of the person's, the
+//! shell's quick settings and a terminal's shell among them, switches the
+//! radio, searches, connects, disconnects, forgets and hides, and is
+//! refused the rest (`PermissionDenied`). An app other than Settings, and
+//! a unit in the apps' slice that is no app's own -- a scope a process of
+//! the person's named after Settings among them, as a name grants nothing
+//! --, is not served at all: an app uses Bluetooth only once the person
 //! allows it (decision 0274), which no service asks yet. Within one user
 //! the unit is a hurdle, not a boundary: a process of the person's may
 //! move itself into Settings' group while Settings runs, and then pair --
@@ -106,8 +109,9 @@ pub const BEHIND: usize = 1024 * 1024;
 pub const CALLS: usize = 16;
 
 /// Settings' app ID, the desktop file ID its own unit is named by
-/// (decision 0239): the app whose processes may pair, told by
-/// `atomos_peer::unit`, the one reader of an app's unit.
+/// (decision 0239): the app whose processes may pair in that unit, told by
+/// `atomos_peer::unit`, the one reader of an app's unit
+/// (`Placement::granted`).
 pub const SETTINGS: &str = "de.ts13.atomos.SystemSettings";
 
 /// Who may call, and what.
@@ -504,7 +508,8 @@ enum Rejection {
     /// asks yet (roadmap M22.174), so none does.
     #[error("{0} is an app, and an app uses Bluetooth only once the person allows it")]
     App(String),
-    /// Its process is in the apps' slice, and in no app's own unit there.
+    /// Its process is in the apps' slice, and in no app's own unit there --
+    /// one bearing an app's name, Settings' among them, too.
     #[error("its unit is no app's own")]
     NoApp(#[source] atomos_peer::unit::Error),
     /// As many connections as are served are held already.
@@ -514,7 +519,9 @@ enum Rejection {
 
 /// What `caller` may do: rejected where it is not the person, or where
 /// its process is an app's other than Settings, or in the apps' slice and
-/// no app's own unit; else whether it is Settings, which alone may pair,
+/// no app's own unit as the image installs it -- a scope bearing Settings'
+/// name among them ([`atomos_peer::unit::Placement::granted`], the one
+/// reader that grants); else whether it is Settings, which alone may pair,
 /// and, where its unit could not be read -- the process ended meanwhile,
 /// its group no unit's --, why: such a caller may do all but pair.
 fn standing(
@@ -532,10 +539,10 @@ fn standing(
     match judged
         .verdict()
         .as_ref()
-        .map(atomos_peer::unit::Placement::app)
+        .map(atomos_peer::unit::Placement::granted)
     {
-        Some(Ok(Some(app))) if app.as_str() == askers.pairing => Ok((true, None)),
-        Some(Ok(Some(app))) => Err(Rejection::App(app.to_string())),
+        Some(Ok(Some(own))) if own.app().as_str() == askers.pairing => Ok((true, None)),
+        Some(Ok(Some(own))) => Err(Rejection::App(own.app().to_string())),
         Some(Err(error)) => Err(Rejection::NoApp(error)),
         Some(Ok(None)) | None => Ok((false, None)),
     }
