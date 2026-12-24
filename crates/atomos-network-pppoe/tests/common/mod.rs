@@ -286,9 +286,9 @@ impl Harness {
             identifier,
             &data,
         );
-        let mut request = options::write(5, b"ATOM");
+        let mut request = option_written(5, b"ATOM");
         if let Some(method) = method {
-            request.extend(options::write(3, method));
+            request.extend(option_written(3, method));
         }
         self.control(
             ppp::protocol::LCP,
@@ -355,6 +355,15 @@ pub(crate) fn termination(from: Address, session: u16) -> Vec<u8> {
     from_concentrator(from, Code::Termination, session, &[])
 }
 
+/// The configuration option `kind` with `value`, as the codec writes it: a
+/// value of the test's own, which fits an option.
+pub(crate) fn option_written(kind: u8, value: &[u8]) -> Vec<u8> {
+    options::write(
+        kind,
+        options::Value::new(value).expect("a value that fits an option"),
+    )
+}
+
 /// CHAP with MD5, PAP, MS-CHAPv1, MS-CHAPv2 and EAP as LCP names them.
 pub(crate) const CHAP_MD5: &[u8] = &[0xc2, 0x23, 0x05];
 pub(crate) const PAP_METHOD: &[u8] = &[0xc0, 0x23];
@@ -364,7 +373,7 @@ pub(crate) const EAP_METHOD: &[u8] = &[0xc2, 0x27];
 
 /// The concentrator's request: its magic number and `more`.
 pub(crate) fn concentrator_request(more: &[u8]) -> Vec<u8> {
-    [options::write(5, b"ATOM"), more.to_vec()].concat()
+    [option_written(5, b"ATOM"), more.to_vec()].concat()
 }
 
 /// Whether `duration` is `around`, spread by up to `percent` either way.
@@ -384,10 +393,7 @@ pub(crate) fn authenticated() -> Harness {
 /// A challenge of `identifier`, sent.
 pub(crate) fn challenge(harness: &mut Harness, identifier: u8) -> [u8; 16] {
     let value = [identifier; 16];
-    let data = chap::write(chap::Exchange {
-        value: &value,
-        name: b"BNG-1",
-    });
+    let data = chap::write(chap::Value::fixed(&value), chap::Name::fixed(b"BNG-1"));
     harness.control(CHAP, chap::code::CHALLENGE, identifier, &data);
     value
 }
@@ -397,9 +403,9 @@ pub(crate) fn challenge(harness: &mut Harness, identifier: u8) -> [u8; 16] {
 pub(crate) fn ipv4_up(harness: &mut Harness) {
     let (_, identifier, _) = harness.last(IPCP);
     let suggested = [
-        options::write(3, &[203, 0, 113, 2]),
-        options::write(129, &[198, 51, 100, 53]),
-        options::write(131, &[198, 51, 100, 54]),
+        option_written(3, &[203, 0, 113, 2]),
+        option_written(129, &[198, 51, 100, 53]),
+        option_written(131, &[198, 51, 100, 54]),
     ]
     .concat();
     harness.control(IPCP, code::CONFIGURE_NAK, identifier, &suggested);
@@ -410,7 +416,7 @@ pub(crate) fn ipv4_up(harness: &mut Harness) {
         IPCP,
         code::CONFIGURE_REQUEST,
         0x50,
-        &options::write(3, &[203, 0, 113, 1]),
+        &option_written(3, &[203, 0, 113, 1]),
     );
 }
 

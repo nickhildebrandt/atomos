@@ -45,7 +45,7 @@ pub(crate) const SESSION: u16 = 0x0001;
 const MAGIC: [u8; 4] = *b"ATOM";
 
 /// The name it gives itself in a CHAP challenge.
-const NAME: &[u8] = b"atomos-test";
+const NAME: &[u8; 11] = b"atomos-test";
 
 /// What the provider sends where: a frame to the machine, or an IP packet the
 /// session carried, for the world beyond.
@@ -575,7 +575,7 @@ impl Session {
             suggested
                 .iter()
                 .find(|option| option.kind == lcp::AUTHENTICATION)
-                .map(|option| Method::of(option.value))
+                .map(|option| Method::of(option.value.slice()))
         });
         let Some(suggested) = suggestion else {
             return saw(seen, "LCP Configure-Nak without the method".to_owned());
@@ -659,10 +659,7 @@ impl Session {
         let mut value = [0_u8; 16];
         // A challenge nobody could have known: a provider's are random.
         atomos_cryptography::random::public(&mut value).ok()?;
-        let data = chap::write(chap::Exchange {
-            value: &value,
-            name: NAME,
-        });
+        let data = chap::write(chap::Value::fixed(&value), chap::Name::fixed(NAME));
         let id = self.next_challenge;
         self.next_challenge = self.next_challenge.wrapping_add(1);
         let packet = control::write(chap::code::CHALLENGE, id, &data);
@@ -687,12 +684,8 @@ impl Session {
         if packet.code != pap::code::REQUEST {
             return Vec::new();
         }
-        let pap::Request {
-            account: name,
-            password,
-        } = pap::read(packet.data).unwrap_or(pap::Request {
-            account: b"",
-            password: b"",
+        let (name, password) = pap::read(packet.data).map_or((&b""[..], &b""[..]), |request| {
+            (request.account.slice(), request.password.slice())
         });
         if self.lcp.options().method() == Some(Method::Pap)
             && self.lcp.options().verifies(Method::Pap)
@@ -703,7 +696,7 @@ impl Session {
             let ack = control::write(
                 pap::code::ACK,
                 packet.identifier,
-                &pap::write_message(b"welcome"),
+                &pap::write_message(pap::Field::fixed(b"welcome")),
             );
             return self.accepted(&ack, protocol::PAP, seen, now);
         }
@@ -718,7 +711,7 @@ impl Session {
         let nak = control::write(
             pap::code::NAK,
             packet.identifier,
-            &pap::write_message(b"wrong"),
+            &pap::write_message(pap::Field::fixed(b"wrong")),
         );
         vec![Out::Machine(self.frame(protocol::PAP, &nak))]
     }
@@ -739,9 +732,8 @@ impl Session {
         if packet.code != chap::code::RESPONSE {
             return Vec::new();
         }
-        let chap::Exchange { value, name } = chap::read(packet.data).unwrap_or(chap::Exchange {
-            value: b"",
-            name: b"",
+        let (value, name) = chap::read(packet.data).map_or((&b""[..], &b""[..]), |exchange| {
+            (exchange.value.slice(), exchange.name)
         });
         let right = self
             .challenge
@@ -870,13 +862,30 @@ mod tests {
         TERMINATE_REQUEST,
     };
     use atomos_pppoe::ppp::protocol::{CHAP, IPCP, IPV4, IPV6CP, LCP, PAP};
-    use atomos_pppoe::ppp::{Method, chap, control, options as codec, pap};
+    use atomos_pppoe::ppp::{Method, chap, control, pap};
     use atomos_pppoe::{ethernet, ppp, session};
     use atomos_secret::SecretBox;
 
     use super::{MAGIC, NAME, Named, OURS, Out, Provider, SESSION};
     use crate::{BEYOND, MACHINE, PROVIDER, Proof, Refusal, Seen};
 
+    /// The crate's codec of options, as the tests write them: a value's
+    /// bytes, within an option's bounds.
+    mod codec {
+        pub(super) use atomos_pppoe::ppp::options::read;
+
+        pub(super) fn write(kind: u8, value: &[u8]) -> Vec<u8> {
+            atomos_pppoe::ppp::options::write(
+                kind,
+                atomos_pppoe::ppp::options::Value::new(value).expect("an option's value"),
+            )
+        }
+    }
+
+    /// `method`'s value, as the option that names it carries it.
+    fn value(method: Method) -> Vec<u8> {
+        method.value().borrowed().slice().to_vec()
+    }
     /// The machine's card.
     const CARD: [u8; 6] = [0x52, 0x54, 0x00, 0x00, 0x03, 0x01];
 
@@ -1067,7 +1076,7 @@ mod tests {
         codec::read(data)
             .expect("options")
             .into_iter()
-            .map(|option| (option.kind, option.value.to_vec()))
+            .map(|option| (option.kind, option.value.slice().to_vec()))
             .collect()
     }
 
@@ -1094,7 +1103,7 @@ mod tests {
 
     /// The method option asking for `method`.
     fn method(method: Method) -> Vec<u8> {
-        codec::write(3, &method.value())
+        codec::write(3, &value(method))
     }
 
     /// Verifies: REQ-PPPOE-10. Technique: state-transition. Oracle: specification.
@@ -1238,7 +1247,12 @@ mod tests {
             let refused = line.send(PAP, pap::code::REQUEST, 2, &data);
             assert_eq!(
                 refused,
-                [(PAP, pap::code::NAK, 2, pap::write_message(b"wrong"))]
+                [(
+                    PAP,
+                    pap::code::NAK,
+                    2,
+                    pap::write_message(pap::Field::fixed(b"wrong"))
+                )]
             );
         }
         // Not a request, or not one at all: nothing.
@@ -1252,7 +1266,12 @@ mod tests {
         );
         assert_eq!(
             accepted[0],
-            (PAP, pap::code::ACK, 3, pap::write_message(b"welcome"))
+            (
+                PAP,
+                pap::code::ACK,
+                3,
+                pap::write_message(pap::Field::fixed(b"welcome"))
+            )
         );
         assert_eq!(
             (accepted[1].0, accepted[1].1, options(&accepted[1].3)),
@@ -1272,7 +1291,12 @@ mod tests {
         );
         assert_eq!(
             again,
-            [(PAP, pap::code::ACK, 4, pap::write_message(b"welcome"))]
+            [(
+                PAP,
+                pap::code::ACK,
+                4,
+                pap::write_message(pap::Field::fixed(b"welcome"))
+            )]
         );
         let seen = line.seen();
         assert_eq!(
@@ -1374,8 +1398,8 @@ mod tests {
     /// A-7, decision 0145.
     #[test]
     fn a_nak_moves_the_provider_to_a_method_it_verifies_or_has_it_ask_again() {
-        let pap = Method::Pap.value();
-        let chap = Method::ChapMd5.value();
+        let pap = value(Method::Pap);
+        let chap = value(Method::ChapMd5);
         for (proof, suggested, next, said) in [
             (
                 Proof::Pap,
@@ -1445,7 +1469,7 @@ mod tests {
     /// RFC 1334.
     #[test]
     fn a_concentrator_that_insists_on_pap_asks_for_it_again_and_takes_nothing_else() {
-        let pap = Method::Pap.value();
+        let pap = value(Method::Pap);
         let mut line = Line::new(Proof::PapAlone(Refusal::Terminated));
         line.dial();
         let asked = line.begun();
@@ -1495,7 +1519,7 @@ mod tests {
         let mut sent = 1;
         loop {
             let rejected = options(&asked.3)[0].clone();
-            assert_eq!(rejected, (3, Method::Pap.value()), "{asked:?}");
+            assert_eq!(rejected, (3, value(Method::Pap)), "{asked:?}");
             let answered = line.send(
                 LCP,
                 CONFIGURE_REJECT,
@@ -1547,12 +1571,12 @@ mod tests {
         line.dial();
         let asked = line.begun();
         let again = line.send(LCP, CONFIGURE_NAK, asked.2, &method(Method::ChapMd5));
-        assert_eq!(options(&again[0].3)[0], (3, Method::Pap.value()));
+        assert_eq!(options(&again[0].3)[0], (3, value(Method::Pap)));
         let rejected = line.send(
             LCP,
             CONFIGURE_REJECT,
             again[0].2,
-            &codec::write(3, &Method::Pap.value()),
+            &codec::write(3, &value(Method::Pap)),
         );
         assert_eq!(rejected, []);
         let seen = line.seen();
@@ -1573,8 +1597,8 @@ mod tests {
     #[test]
     fn a_machine_that_agrees_to_a_method_it_must_decline_is_said_to_and_gets_nothing() {
         for (proof, value) in [
-            (Proof::MsChapV1, Method::MsChapV1.value()),
-            (Proof::EapMd5, Method::Eap.value()),
+            (Proof::MsChapV1, value(Method::MsChapV1)),
+            (Proof::EapMd5, value(Method::Eap)),
         ] {
             let mut line = Line::new(proof);
             line.dial();
@@ -1907,7 +1931,7 @@ mod tests {
         // PAP again -- what the first settled on.
         assert_eq!(line.dial(), SESSION + 1);
         let asked = line.begun();
-        assert_eq!(options(&asked.3)[0], (3, Method::Pap.value()));
+        assert_eq!(options(&asked.3)[0], (3, value(Method::Pap)));
         line.acknowledge(&asked);
         line.send(
             PAP,
@@ -1926,10 +1950,10 @@ mod tests {
         line.send(LCP, CONFIGURE_NAK, asked.2, &method(Method::ChapMd5));
         line.provider.hang_up(None);
         line.dial();
-        assert_eq!(options(&line.begun().3)[0], (3, Method::ChapMd5.value()));
+        assert_eq!(options(&line.begun().3)[0], (3, value(Method::ChapMd5)));
         line.provider.hang_up(Some(Proof::MsChapV1));
         line.dial();
-        assert_eq!(options(&line.begun().3)[0], (3, Method::MsChapV1.value()));
+        assert_eq!(options(&line.begun().3)[0], (3, value(Method::MsChapV1)));
         assert!(line.seen().contains(&"hung up session 2".to_owned()));
     }
 

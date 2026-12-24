@@ -405,6 +405,9 @@ impl<O: Options> Negotiator<O> {
             period: RESTART,
             most_terminate: MAX_TERMINATE,
             expired: false,
+            // The peer's MRU until LCP agrees one: what a PPPoE link
+            // carries, which a Code-Reject quotes no more than, less its
+            // own header (RFC 1661 section 5.6).
             peer_mru: PPPOE_MRU,
             options,
         }
@@ -928,7 +931,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
     impl Options for Scripted {
         fn request(&mut self) -> Vec<u8> {
             self.requests += 1;
-            options::write(1, &[self.requests])
+            options::write(1, options::Value::fixed(&[self.requests]))
         }
 
         fn judge(&mut self, requested: &[ConfigurationOption<'_>], refusing: bool) -> Verdict {
@@ -1013,7 +1016,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         );
         assert_eq!(negotiator.state(), State::AckReceived);
         // The peer's request, acknowledged as it came: the layer is up.
-        let theirs = options::write(9, b"v");
+        let theirs = options::write(9, options::Value::fixed(b"v"));
         let outputs = receive(
             &mut negotiator,
             &packet(code::CONFIGURE_REQUEST, 40, &theirs),
@@ -1046,7 +1049,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
     #[test]
     fn naks_turn_to_rejects_after_max_failure_and_a_reject_must_be_of_what_was_asked() {
         let (mut negotiator, (_, identifier, data)) = requesting(1);
-        let theirs = options::write(9, b"v");
+        let theirs = options::write(9, options::Value::fixed(b"v"));
         for round in 0..=MAX_FAILURE {
             let outputs = receive(
                 &mut negotiator,
@@ -1060,7 +1063,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
             assert_eq!(sent(&outputs)[0].0, expected, "round {round}");
         }
         // A Reject of an option we did not ask for is discarded.
-        let other = options::write(2, b"x");
+        let other = options::write(2, options::Value::fixed(b"x"));
         assert_eq!(
             receive(
                 &mut negotiator,
@@ -1251,7 +1254,13 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
 
     #[test]
     fn the_peer_s_first_request_after_an_expiry_brings_our_request_again_at_once() {
-        let request = || packet(code::CONFIGURE_REQUEST, 7, &options::write(9, b"v"));
+        let request = || {
+            packet(
+                code::CONFIGURE_REQUEST,
+                7,
+                &options::write(9, options::Value::fixed(b"v")),
+            )
+        };
         let mut ours = Negotiator::new(Scripted::default());
         ours.set_initial(Duration::from_millis(200));
         ours.event(Event::Open);
@@ -1264,7 +1273,11 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         let answered = sent(&receive(&mut fresh, &request()));
         assert_eq!(
             answered,
-            [(code::CONFIGURE_ACK, 7, options::write(9, b"v"))]
+            [(
+                code::CONFIGURE_ACK,
+                7,
+                options::write(9, options::Value::fixed(b"v"))
+            )]
         );
         // Request 2 lost too, the timer doubled.
         let again = ours.expired();
@@ -1292,13 +1305,21 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         assert_eq!(
             receive(
                 &mut ours,
-                &packet(code::CONFIGURE_ACK, 2, &options::write(1, &[2]))
+                &packet(
+                    code::CONFIGURE_ACK,
+                    2,
+                    &options::write(1, options::Value::fixed(&[2]))
+                )
             ),
             []
         );
         let opened = receive(
             &mut ours,
-            &packet(code::CONFIGURE_ACK, 3, &options::write(1, &[3])),
+            &packet(
+                code::CONFIGURE_ACK,
+                3,
+                &options::write(1, options::Value::fixed(&[3])),
+            ),
         );
         assert!(opened.contains(&Output::Up));
         // With the counter spent, nothing is sent early.
@@ -1317,7 +1338,13 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
 
     #[test]
     fn a_peer_that_spoke_since_the_expiry_or_answered_before_it_brings_nothing_early() {
-        let request = || packet(code::CONFIGURE_REQUEST, 7, &options::write(9, b"v"));
+        let request = || {
+            packet(
+                code::CONFIGURE_REQUEST,
+                7,
+                &options::write(9, options::Value::fixed(b"v")),
+            )
+        };
         let codes = |outputs: &[Output]| -> Vec<u8> {
             sent(outputs).iter().map(|(code, ..)| *code).collect()
         };
@@ -1362,7 +1389,11 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
             );
             receive(
                 &mut negotiator,
-                &packet(code::CONFIGURE_REQUEST, 9, &options::write(1, &[1])),
+                &packet(
+                    code::CONFIGURE_REQUEST,
+                    9,
+                    &options::write(1, options::Value::fixed(&[1])),
+                ),
             );
             assert_eq!(negotiator.state(), State::Opened);
             negotiator
@@ -1384,7 +1415,11 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         negotiator.options_mut().requests = 40;
         receive(
             &mut negotiator,
-            &packet(code::CONFIGURE_REQUEST, 10, &options::write(1, &[1])),
+            &packet(
+                code::CONFIGURE_REQUEST,
+                10,
+                &options::write(1, options::Value::fixed(&[1])),
+            ),
         );
         assert_eq!(negotiator.options().requests, 41, "asked again, from 40");
         // A word of the peer's after an expiry in Req-Sent: nothing early.
@@ -1395,7 +1430,11 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
         negotiator.heard();
         let answered = receive(
             &mut negotiator,
-            &packet(code::CONFIGURE_REQUEST, 11, &options::write(1, &[1])),
+            &packet(
+                code::CONFIGURE_REQUEST,
+                11,
+                &options::write(1, options::Value::fixed(&[1])),
+            ),
         );
         assert_eq!(codes(&answered), [code::CONFIGURE_ACK]);
         // A Nak of our request whose options do not read is none.
@@ -1412,7 +1451,11 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
 
     #[test]
     fn a_request_before_the_layer_is_up_and_a_reject_after_it_ended_change_nothing() {
-        let request = packet(code::CONFIGURE_REQUEST, 5, &options::write(1, &[1]));
+        let request = packet(
+            code::CONFIGURE_REQUEST,
+            5,
+            &options::write(1, options::Value::fixed(&[1])),
+        );
         // Initial and Starting: the table does nothing, and nothing is
         // judged.
         let mut negotiator = Negotiator::new(Scripted::default());
@@ -1458,7 +1501,7 @@ Events| Req-Sent  Ack-Rcvd  Ack-Sent    Opened
                     2 => negotiator.event(Event::Open),
                     3 => negotiator.event(Event::Close),
                     4 | 5 => negotiator.expired(),
-                    6 => receive(&mut negotiator, &packet(code::CONFIGURE_REQUEST, step, &options::write(9, b"v"))),
+                    6 => receive(&mut negotiator, &packet(code::CONFIGURE_REQUEST, step, &options::write(9, options::Value::fixed(b"v")))),
                     7 => {
                         let (identifier, data) = request.clone().unwrap_or((0, Vec::new()));
                         receive(&mut negotiator, &packet(code::CONFIGURE_ACK, identifier, &data))

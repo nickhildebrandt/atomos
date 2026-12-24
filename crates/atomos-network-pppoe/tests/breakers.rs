@@ -20,12 +20,12 @@ use atomos_pppoe::discovery::{Code, Tag, tag};
 use atomos_pppoe::ethernet;
 use atomos_pppoe::ppp::control::code;
 use atomos_pppoe::ppp::protocol::{CHAP, IPCP, LCP, PAP};
-use atomos_pppoe::ppp::{Method, chap, options, pap};
+use atomos_pppoe::ppp::{Method, chap, pap};
 
 use crate::common::{
     AC, CHAP_MD5, EAP_METHOD, HOST, Harness, MS_CHAP_V1, MS_CHAP_V2, PAP_METHOD, PASSWORD, ROGUE,
     SESSION, authenticated, challenge, concentrator_request, confirmation, ipv4_up, offer,
-    settings, spread, termination,
+    option_written, settings, spread, termination,
 };
 
 /// How `bytes` print inside a byte vector's `Debug`: what a printed action
@@ -44,7 +44,7 @@ mod reviewed {
     use super::{
         AC, Authentication, CHAP, CHAP_MD5, Code, Duration, Event, Fact, Failure, Harness, IPCP,
         LCP, Method, PAP, PAP_METHOD, Protocol, Tag, Timer, authenticated, chap, code,
-        confirmation, ipv4_up, offer, options, pap, settings, spread, tag,
+        confirmation, ipv4_up, offer, option_written, pap, settings, spread, tag,
     };
 
     #[test]
@@ -77,7 +77,7 @@ mod reviewed {
         // The negotiation goes on, and what ends the session later is what
         // it ended by: a refused password, waited out for half a minute.
         harness.control(LCP, code::CONFIGURE_ACK, ours, &data);
-        let request = [options::write(5, b"ATOM"), options::write(3, CHAP_MD5)].concat();
+        let request = [option_written(5, b"ATOM"), option_written(3, CHAP_MD5)].concat();
         harness.control(LCP, code::CONFIGURE_REQUEST, 0x40, &request);
         super::challenge(&mut harness, 0x21);
         harness.control(CHAP, chap::code::FAILURE, 0x21, b"E=691");
@@ -110,7 +110,7 @@ mod reviewed {
         };
         let before = requests(&harness);
         harness.control(LCP, code::IDENTIFICATION, 0x30, b"\0\0\0\0BNG");
-        let request = [options::write(5, b"ATOM"), options::write(3, CHAP_MD5)].concat();
+        let request = [option_written(5, b"ATOM"), option_written(3, CHAP_MD5)].concat();
         harness.control(LCP, code::CONFIGURE_REQUEST, 0x40, &request);
         assert_eq!(harness.last(LCP).0, code::CONFIGURE_ACK);
         assert_eq!(requests(&harness), before, "no request of ours early");
@@ -132,7 +132,7 @@ mod reviewed {
             LCP,
             code::CONFIGURE_NAK,
             0x99,
-            &options::write(1, &[5, 212]),
+            &option_written(1, &[5, 212]),
         );
         harness.control(IPCP, code::CONFIGURE_REJECT, 0x99, b"");
         assert_eq!(harness.facts.len(), facts, "{:?}", &harness.facts[facts..]);
@@ -148,10 +148,15 @@ mod reviewed {
         // Naked once, asked again: agreed.
         let (_, ours, data) = harness.last(LCP);
         harness.control(LCP, code::CONFIGURE_ACK, ours, &data);
-        let request = [options::write(5, b"ATOM"), options::write(3, PAP_METHOD)].concat();
+        let request = [option_written(5, b"ATOM"), option_written(3, PAP_METHOD)].concat();
         harness.control(LCP, code::CONFIGURE_REQUEST, 0x42, &request);
         let (_, identifier, _) = harness.last(PAP);
-        harness.control(PAP, pap::code::ACK, identifier, &pap::write_message(b"ok"));
+        harness.control(
+            PAP,
+            pap::code::ACK,
+            identifier,
+            &pap::write_message(pap::Field::fixed(b"ok")),
+        );
         let requests = harness.sent(PAP, 0).len();
         harness.feed(Event::Expired(Timer::Authentication));
         assert_eq!(harness.sent(PAP, 0).len(), requests);
@@ -179,10 +184,10 @@ mod reviewed {
         settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         let both = [
-            options::write(5, b"ATOM"),
-            options::write(3, PAP_METHOD),
-            options::write(3, CHAP_MD5),
-            options::write(3, PAP_METHOD),
+            option_written(5, b"ATOM"),
+            option_written(3, PAP_METHOD),
+            option_written(3, CHAP_MD5),
+            option_written(3, PAP_METHOD),
         ]
         .concat();
         harness.control(LCP, code::CONFIGURE_REQUEST, 0x43, &both);
@@ -271,8 +276,8 @@ mod reviewed_again {
     use super::{
         AC, Action, Authentication, CHAP, CHAP_MD5, Code, Duration, Event, Fact, Failure, HOST,
         Harness, LCP, Notice, PAP, PAP_METHOD, PASSWORD, SESSION, Tag, Timer, challenge, chap,
-        code, concentrator_request, confirmation, ipv4_up, offer, options, printed, settings, tag,
-        termination,
+        code, concentrator_request, confirmation, ipv4_up, offer, option_written, printed,
+        settings, tag, termination,
     };
 
     /// A session `AC` confirmed for settings that offer a larger payload,
@@ -348,7 +353,7 @@ mod reviewed_again {
         harness.control(LCP, code::CONFIGURE_ACK, identifier, &data);
         // Unacknowledged PAP, insisted on: Naked, then Rejected; the
         // concentrator asks for no method at all, and LCP opens.
-        let pap = concentrator_request(&options::write(3, PAP_METHOD));
+        let pap = concentrator_request(&option_written(3, PAP_METHOD));
         for identifier in 0..6 {
             harness.control(LCP, code::CONFIGURE_REQUEST, identifier, &pap);
         }
@@ -373,7 +378,7 @@ mod reviewed_again {
         settings.authentication = Authentication::ChapAndPap;
         let mut harness = Harness::established(settings, Some(PAP_METHOD));
         // Asked again after the Nak: agreed, LCP opens, the request goes.
-        let pap = concentrator_request(&options::write(3, PAP_METHOD));
+        let pap = concentrator_request(&option_written(3, PAP_METHOD));
         let actions = harness.control(LCP, code::CONFIGURE_REQUEST, 0x41, &pap);
         let request = actions
             .iter()
@@ -399,6 +404,18 @@ mod reviewed_again {
         // Sent again on its timer: printed as little.
         let actions = harness.feed(Event::Expired(Timer::Authentication));
         assert!(!format!("{actions:?}").contains(&printed(PASSWORD)));
+    }
+
+    #[test]
+    fn a_client_is_printed_with_its_password_withheld() {
+        // Requirement: a password is never printed (decision 0156), the
+        // client's bounded credentials included. Technique: partition (the
+        // client as made from settings); oracle: specification -- the
+        // account printed, the password's bytes nowhere.
+        let client = atomos_network_pppoe::Client::new(settings()).expect("a client");
+        let said = format!("{client:?}");
+        assert!(!said.contains(&printed(PASSWORD)), "{said}");
+        assert!(said.contains("withheld"), "{said}");
     }
 
     #[test]
@@ -467,7 +484,8 @@ mod reviewed_again {
 mod self_reviewed {
     use super::{
         AC, Authentication, Code, Duration, Event, Fact, Failure, Harness, IPCP, LCP, PAP_METHOD,
-        Tag, Timer, authenticated, code, concentrator_request, ipv4_up, options, settings, tag,
+        Tag, Timer, authenticated, code, concentrator_request, ipv4_up, option_written, settings,
+        tag,
     };
 
     #[test]
@@ -480,13 +498,13 @@ mod self_reviewed {
         // PAP beside an option that is Rejected: the Reject suggests
         // nothing, so PAP asked alone next is Naked toward CHAP.
         let both =
-            concentrator_request(&[options::write(8, &[]), options::write(3, PAP_METHOD)].concat());
+            concentrator_request(&[option_written(8, &[]), option_written(3, PAP_METHOD)].concat());
         harness.control(LCP, code::CONFIGURE_REQUEST, 1, &both);
         assert_eq!(
             harness.last(LCP),
-            (code::CONFIGURE_REJECT, 1, options::write(8, &[]))
+            (code::CONFIGURE_REJECT, 1, option_written(8, &[]))
         );
-        let pap = concentrator_request(&options::write(3, PAP_METHOD));
+        let pap = concentrator_request(&option_written(3, PAP_METHOD));
         harness.control(LCP, code::CONFIGURE_REQUEST, 2, &pap);
         assert_eq!(
             harness.last(LCP).0,
@@ -558,7 +576,7 @@ mod self_reviewed {
         let mut harness = Harness::confirmed(settings());
         let (_, identifier, data) = harness.last(LCP);
         harness.control(LCP, code::CONFIGURE_ACK, identifier, &data);
-        let pap = concentrator_request(&options::write(3, PAP_METHOD));
+        let pap = concentrator_request(&option_written(3, PAP_METHOD));
         harness.control(LCP, code::CONFIGURE_REQUEST, 1, &pap);
         assert_eq!(harness.last(LCP).0, code::CONFIGURE_NAK);
         harness.feed(Event::Renew);
@@ -575,8 +593,8 @@ mod self_reviewed {
         let mut harness = authenticated();
         let (_, identifier, _) = harness.last(IPCP);
         let suggested = [
-            options::write(3, &[203, 0, 113, 2]),
-            options::write(129, &[198, 51, 100, 53]),
+            option_written(3, &[203, 0, 113, 2]),
+            option_written(129, &[198, 51, 100, 53]),
         ]
         .concat();
         harness.control(IPCP, code::CONFIGURE_NAK, identifier, &suggested);
@@ -585,7 +603,7 @@ mod self_reviewed {
             IPCP,
             code::CONFIGURE_NAK,
             identifier,
-            &options::write(129, &[0; 4]),
+            &option_written(129, &[0; 4]),
         );
         let (_, identifier, data) = harness.last(IPCP);
         harness.control(IPCP, code::CONFIGURE_ACK, identifier, &data);
@@ -593,7 +611,7 @@ mod self_reviewed {
             IPCP,
             code::CONFIGURE_REQUEST,
             0x50,
-            &options::write(3, &[203, 0, 113, 1]),
+            &option_written(3, &[203, 0, 113, 1]),
         );
         let Some(Fact::Ipv4(agreed)) = harness.facts.last() else {
             panic!("IPv4 up: {:?}", harness.facts.last());
@@ -606,7 +624,7 @@ mod self_reviewed {
         let mut harness = Harness::confirmed(settings());
         let (_, identifier, data) = harness.last(LCP);
         harness.control(LCP, code::CONFIGURE_ACK, identifier, &data);
-        let small = concentrator_request(&options::write(1, &600_u16.to_be_bytes()));
+        let small = concentrator_request(&option_written(1, &600_u16.to_be_bytes()));
         harness.control(LCP, code::CONFIGURE_REQUEST, 1, &small);
         assert_eq!(harness.last(LCP).0, code::CONFIGURE_ACK);
         let long = vec![0x55; 1400];
@@ -623,7 +641,7 @@ mod breakers {
     use super::{
         AC, CHAP, CHAP_MD5, Code, Event, Fact, Failure, HOST, Harness, IPCP, LCP, MS_CHAP_V1,
         Method, PAP, PAP_METHOD, ROGUE, SESSION, Tag, Timer, authenticated, code,
-        concentrator_request, confirmation, ethernet, offer, options, pap, settings, tag,
+        concentrator_request, confirmation, ethernet, offer, option_written, pap, settings, tag,
         termination,
     };
 
@@ -725,24 +743,29 @@ mod breakers {
                 LCP,
                 code::CONFIGURE_REQUEST,
                 0x41,
-                &concentrator_request(&options::write(3, method)),
+                &concentrator_request(&option_written(3, method)),
             );
             let (code, _, data) = harness.last(LCP);
             assert_eq!(
                 (code, data),
-                (code::CONFIGURE_NAK, options::write(3, CHAP_MD5))
+                (code::CONFIGURE_NAK, option_written(3, CHAP_MD5))
             );
         }
         assert_eq!(harness.sent(PAP, 0), []);
         // The method agreed is CHAP: a PAP Ack, an IPCP request before the
         // CHAP Success, open nothing.
         let mut harness = super::Harness::established(settings(), Some(CHAP_MD5));
-        harness.control(PAP, pap::code::ACK, 0, &pap::write_message(b"in"));
+        harness.control(
+            PAP,
+            pap::code::ACK,
+            0,
+            &pap::write_message(pap::Field::fixed(b"in")),
+        );
         harness.control(
             IPCP,
             code::CONFIGURE_REQUEST,
             1,
-            &options::write(3, &[203, 0, 113, 1]),
+            &option_written(3, &[203, 0, 113, 1]),
         );
         harness.control(IPCP, code::CONFIGURE_ACK, 1, &[]);
         assert_eq!(harness.sent(IPCP, 0), []);
@@ -779,7 +802,7 @@ mod breakers {
                 LCP,
                 code::CONFIGURE_NAK,
                 identifier,
-                &options::write(1, &mru.to_be_bytes()),
+                &option_written(1, &mru.to_be_bytes()),
             );
         }
         while harness.fire(Timer::Restart(super::Protocol::Lcp)) {}
@@ -808,7 +831,7 @@ mod breakers {
                 LCP,
                 code::CONFIGURE_REQUEST,
                 identifier,
-                &options::write(1, &[0x10, 0]),
+                &option_written(1, &[0x10, 0]),
             );
             answers.push(harness.last(LCP).0);
         }
@@ -877,8 +900,8 @@ mod properties {
 
     use super::{
         AC, CHAP, CHAP_MD5, Code, Duration, EAP_METHOD, HOST, Harness, IPCP, LCP, MS_CHAP_V1,
-        MS_CHAP_V2, PAP, PAP_METHOD, PASSWORD, Tag, chap, code, ethernet, options, pap, printed,
-        settings, tag,
+        MS_CHAP_V2, PAP, PAP_METHOD, PASSWORD, Tag, chap, code, ethernet, option_written, pap,
+        printed, settings, tag,
     };
 
     /// The timers an event may expire.
@@ -994,26 +1017,26 @@ mod properties {
                         // The concentrator's own LCP request, asking for a
                         // method.
                         let method = METHODS[usize::from(argument) % METHODS.len()];
-                        let request = [options::write(5, b"ATOM"), options::write(3, method)].concat();
+                        let request = [option_written(5, b"ATOM"), option_written(3, method)].concat();
                         harness.control(LCP, code::CONFIGURE_REQUEST, argument, &request);
                     }
                     10 => {
                         let value = [argument; 16];
-                        let data = chap::write(chap::Exchange { value: &value, name: b"BNG" });
+                        let data = chap::write(chap::Value::fixed(&value), chap::Name::fixed(b"BNG"));
                         harness.control(CHAP, chap::code::CHALLENGE, argument, &data);
                     }
                     11 => {
                         let (answer, message) = if argument % 2 == 0 {
                             (chap::code::SUCCESS, b"ok".to_vec())
                         } else {
-                            (pap::code::ACK, pap::write_message(b"ok"))
+                            (pap::code::ACK, pap::write_message(pap::Field::fixed(b"ok")))
                         };
                         let protocol = if argument % 4 < 2 { CHAP } else { PAP };
                         harness.control(protocol, answer, argument, &message);
                     }
                     12 => {
                         // The concentrator's IPCP request, its address.
-                        let address = options::write(3, &[203, 0, 113, 1]);
+                        let address = option_written(3, &[203, 0, 113, 1]);
                         harness.control(IPCP, code::CONFIGURE_REQUEST, argument, &address);
                     }
                     13 => {
