@@ -189,10 +189,18 @@ fn a_symbolic_link_where_a_file_was_is_the_case_this_is_for() {
 fn a_path_the_module_that_wrote_it_expects_to_lose_is_left_alone() {
     // The account files are a registry rather than a configuration file: a
     // package's maintainer script adds the system account its service runs as
-    // -- as the account module says of each of the four.
+    // -- as the account module says of each of the four, and of the two of
+    // subordinate ids, which `useradd` appends to alike.
     use atomos_modulekit::module::Module as _;
     let account = atomos_modules::account::AccountModule;
-    for path in ["etc/passwd", "etc/group", "etc/shadow", "etc/gshadow"] {
+    for path in [
+        "etc/passwd",
+        "etc/group",
+        "etc/shadow",
+        "etc/gshadow",
+        "etc/subuid",
+        "etc/subgid",
+    ] {
         let mut written = Written::expecting(
             account
                 .replaceable()

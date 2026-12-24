@@ -16,7 +16,7 @@
 //! (`lockdown=integrity`, `module.sig_enforce=1`, every word the image's
 //! line hardens the kernel with).
 
-use atomos_config::expectations::{KERNEL_COMMAND_LINE, blocklist};
+use atomos_config::expectations::blocklist;
 use atomos_image::initramfs::Content as Entry;
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, described, plain, workspace};
@@ -99,7 +99,8 @@ fn a_blocked_module_is_refused_by_the_kernel_by_its_name_and_loads_where_the_lin
 
     // The image's line: every word that hardens the kernel, the
     // blocklist's among them.
-    let said = booted_with(&parts, &at.join("blocked"), KERNEL_COMMAND_LINE);
+    let line = super::hardening();
+    let said = booted_with(&parts, &at.join("blocked"), &line);
     let probe = reported(&said);
     assert_eq!(probe.get("listed"), Some(&blocklist::LISTED), "{said}");
     assert!(
@@ -124,12 +125,12 @@ fn a_blocked_module_is_refused_by_the_kernel_by_its_name_and_loads_where_the_lin
     // The breaker: the same line without the word, the switch left out.
     // The kernel lists nothing, and the same file loads -- signed, so
     // nothing but the word refused it.
-    let without: Vec<&str> = KERNEL_COMMAND_LINE
+    let without: Vec<&str> = line
         .iter()
         .copied()
         .filter(|word| *word != blocklist::WORD)
         .collect();
-    assert_eq!(without.len(), KERNEL_COMMAND_LINE.len() - 1);
+    assert_eq!(without.len(), line.len() - 1);
     let said = booted_with(&parts, &at.join("broken"), &without);
     let probe = reported(&said);
     assert_eq!(probe.get("listed"), Some(&"(null)"), "{said}");
