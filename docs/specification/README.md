@@ -595,7 +595,6 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/layers.rs | major | [0152](../decisions/0152-layer-isolation.md); [0140](../measurements/0140-what-protects-the-base.md) | the layer each unit stands in and the slice it runs in; a unit misplaced is starved or unprotected under a workload's load, visibly in the exhaustion catalogue |
 | crates/atomos-config/src/lib.rs | major | [0100](../decisions/0100-no-implicit-choices.md) | the crate's surface |
 | crates/atomos-config/src/machine.rs | major | Q-052 | a configuration bound to one machine's sockets; a fault refuses the build |
-| crates/atomos-config/src/makeshift.rs | critical | CONTRIBUTING §3; M4.148 | the closed list of what an image still ships against the owner's hard rule, which only shrinks; a member missed lets a makeshift ship unlisted |
 | crates/atomos-config/src/media.rs | major | [0220](../decisions/0220-the-media-stack-is-a-module-of-its-own.md) | where a machine plays and records media |
 | crates/atomos-config/src/memory.rs | major | Q-229 | what logins may hold of memory beside the services' reserve; a fault is a visible overload |
 | crates/atomos-config/src/near.rs | minor | CONTRIBUTING §6 | suggests the name a typo probably meant in an error, cosmetic |
@@ -631,7 +630,6 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/unbuilt.rs | critical | CONTRIBUTING §6a; REQ-UPDATE-143; REQ-UPDATE-144; REQ-LOGIN-29 | `unbuilt-receiver` decides that a class or a machine without a vault runs no receiver |
 | crates/atomos-config/src/warnings.rs | major | [0154](../decisions/0154-one-taxonomy-of-findings.md); REQ-UPDATE-141 | the catalogue of findings by identifier |
 | crates/atomos-config/src/workload/ | major | [0100](../decisions/0100-no-implicit-choices.md); M5.87 | the workloads, their stateful entries and the references between them, one model checked one way; a fault refuses a project or derives a wrong wiring, printed with the line it follows from |
-| crates/atomos-config/src/wrapped.rs | critical | CONTRIBUTING §3; M4.148 | the command a wrapper runs, read by each wrapper's own grammar; a misread hides a makeshift behind `env`, `nice` or `systemd-run` from the list |
 | crates/atomos-confinement/ | major | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); M22.3 | the confinement of the desktop's helpers that read untrusted input |
 | crates/atomos-confinement/src/launch.rs | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md); REQ-PERM-125 | starts a helper with an explicit map of descriptors; a descriptor leaked to it reaches what the helper must not |
 | crates/atomos-confinement/src/layers/ | critical | [0139](../decisions/0139-the-desktop-s-helpers-confine-themselves.md) | lays limits, no new privileges, Landlock and seccomp before the helper's work and ends it where one fails; a layer missed leaves a hostile input's exploit unconfined |
@@ -671,7 +669,6 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/listed.rs | critical | CONTRIBUTING §10; REQ-CI-42 | reads the lists of exceptions the rules use; a misread row passes what no row excepts |
 | crates/atomos-conformance/src/lists/ | critical | CONTRIBUTING §10 | the rules over the lists of ci/; a false pass lets an exception grow without the owner's grant |
 | crates/atomos-conformance/src/macros.rs | critical | CONTRIBUTING §5d; REQ-CI-53 | the rule that a macro is on its list; a false pass lets a macro through unlisted |
-| crates/atomos-conformance/src/makeshift.rs | critical | CONTRIBUTING §3; M4.148 | the rule that the list of makeshifts only shrinks; a false pass lands a makeshift |
 | crates/atomos-conformance/src/manifests.rs | critical | CONTRIBUTING §4; REQ-CI-538 | the rules over the workspace's manifests; a false pass lets the gate pass a dependency outside the rules |
 | crates/atomos-conformance/src/markers.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §9; REQ-CI-505 | the rule that no commit holds a conflict marker; a false pass lets the gate pass one |
 | crates/atomos-conformance/src/module_contract.rs | critical | Q-230; CONTRIBUTING §7 | the module contract, every module its row of tests; a false pass lets a module go untested |
@@ -883,7 +880,6 @@ at the rates that measurement assumes.
 | crates/atomos-engine/src/layer.rs | critical | CONTRIBUTING §13 | a step's result as bytes, checked against its hash where read and applied to the image; a fault silently changes the image |
 | crates/atomos-engine/src/lib.rs | major | [0055](../decisions/0055-packages-extracted-and-installed-by-dpkg.md) | the crate's surface |
 | crates/atomos-engine/src/lock.rs | critical | Q-372; REQ-SIGN-28; REQ-SIGN-30 | the lock list of every package pinned and the archive's state; a misread builds against packages other than the pinned |
-| crates/atomos-engine/src/makeshift/ | critical | CONTRIBUTING §3; M4.148 | every makeshift a finished tree holds, each kind of file read by its own reader; a file misread ships a makeshift the list does not name |
 | crates/atomos-engine/src/manifest.rs | major | CONTRIBUTING §13; Q-328 | the record of a build, what it was made of; a fault makes a build unexplainable, visibly |
 | crates/atomos-engine/src/manual.rs | major | Q-465; M12.16 | lays the atomos Manual into a desktop image |
 | crates/atomos-engine/src/material.rs | critical | CONTRIBUTING §13; [0013](../decisions/0013-generated-key-material.md); REQ-VAULT-250; REQ-VAULT-251; REQ-VAULT-252 | the private halves a build generates for the operator to keep; a lost or exposed key breaches or strands a machine |

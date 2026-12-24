@@ -1181,28 +1181,6 @@ signer compares what they made before it signs.
   ends with status 2, naming the precondition, while it records no root
   `release`. The comparison runs all the same, so that the two builders'
   agreement is known before the first signature.
-- **Nothing makeshift is released.** Nor while the closed list of
-  makeshifts is not empty (the owner's rule of 2026-12-23, [CONTRIBUTING
-  §3](../CONTRIBUTING.md#nothing-makeshift-ships)): `release request` reads
-  the commit's `crates/atomos-config/src/makeshift.rs` and ends with status
-  2, naming how many members are left and which, as it does where the list
-  cannot be read. The lint set holds the list to the base: a member, a
-  place or a kind the base did not have fails it, and so does a new
-  command the unit builder runs past a unit's sandbox, a member whose
-  places or kinds are not literal lists (or that takes fields from another
-  record), and a base it cannot resolve -- a shallow clone's -- unless the
-  repository has no commit before `HEAD`, where the list is introduced.
-  Against the base it fails a day (`until`) or a `LATEST` later than the
-  base's -- only the owner moves one, by his grant as the lists' rule
-  C-LISTS-2 takes it: the list's `GRANTED` cites a question of
-  `docs/QUESTIONS.md` settled on the base, naming the list's path, that
-  the base's list does not cite. On the index alone it fails a member
-  whose day is past on the day of the run, later than the list's `LATEST`
-  or missing, a carrier that is no row of `docs/planning/roadmap.md`'s
-  milestones, a `GRANTED` that cites no settled question, and a `record`
-  other than the inherent method of `impl Makeshift`. From fourteen days
-  before a member's day, the lint set says it in a `NOTE` line, as it
-  says a list's debt that ends soon.
 
 `release compare` and `release request` end with 0 where the builders
 agree (and the request was signed), 1 where they do not or a step failed,

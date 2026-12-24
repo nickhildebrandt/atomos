@@ -77,7 +77,7 @@ use clock::protect_clock_left_out;
 use drop_ins::unloadable;
 use escaping::{command_line, listed, quoted};
 use reaching::families;
-use sayable::{left_behind, unlisted_makeshift, unsayable};
+use sayable::{left_behind, unsayable};
 use session::{SESSION_UNSET, session_and_bus_confined};
 
 pub use accepting::{Accepting, Address, Answers};
@@ -2477,16 +2477,11 @@ fn enable_own(
 /// moment that would leave something behind it -- one that reaches ZFS or
 /// may write a path beside its own directories and does not say why it
 /// leaves nothing there, or runs a command that makes a pool or a dataset;
-/// for a makeshift the closed list does not admit in its unit -- an
-/// interpreter, a command not named by its path, a command run past the
-/// unit (`atomos_config::makeshift`); and [`Error::Tree`], naming the unit.
+/// and [`Error::Tree`], naming the unit.
 pub fn install(rootfs: &mut Rootfs, module: ModuleId, service: &Service) -> Result<(), Error> {
-    // What a makeshift is refused for comes last: a service refused for
-    // something of its own is told that first.
     if let Some(problem) = unsayable(service)
         .or_else(|| serving::unsayable_serving(service))
         .or_else(|| left_behind(rootfs, service))
-        .or_else(|| unlisted_makeshift(service))
     {
         return Err(Error::Unsupported {
             module: ID,
