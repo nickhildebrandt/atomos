@@ -23,6 +23,10 @@
 //!   that wakes the machine for it (decision 0138), the compositor the
 //!   grant of realtime scheduling (decision 0253) -- and the data each
 //!   declares, the settings schemas at [`SCHEMAS`] (roadmap M12.1).
+//! - **the scanners**: atomos's scan service, the one owner of every
+//!   scanner of the local networks, which serves the apps
+//!   `de.ts13.atomos.Scanner` at [`SCAND_SOCKET`] (decision 0224): a service
+//!   of the machine's the Desktop root takes, whatever app is chosen.
 //!
 //! Until the login screen exists (M22.17) the session opens at boot, for
 //! the block's **one** person.
@@ -111,6 +115,27 @@ pub fn carried(config: &crate::schema::Config) -> Option<Carried> {
         .map(|_| Carried::Compositor)
 }
 
+/// Whether `config`'s machine runs the scan service (decision 0224): it
+/// declares a desktop session, and the Desktop root takes the scan service
+/// (`atomos_programs::desktop`) -- which it does once the service is
+/// carried, after its reach is held to the scanners a browse found (roadmap
+/// M22.130). Its unit, its socket, its account, its kept place, the
+/// firewall's way in for a browse's answers and what is claimed of it all
+/// follow this one fact.
+#[must_use]
+pub fn scans(config: &crate::schema::Config) -> bool {
+    config.desktop.is_some() && atomos_programs::desktop().contains(&&atomos_programs::SCAND)
+}
+
+/// The scan service's unit, which its socket starts (decision 0224).
+pub const SCAND_UNIT: &str = "atomos-scand.service";
+
+/// Where the scan service's socket listens, the one place an app connects
+/// to: the program's own `serving::SOCKET`, written here again because the
+/// configuration depends on no program of the machine's, and held equal to
+/// it by the desktop module's test.
+pub const SCAND_SOCKET: &str = "/run/atomos-scand/de.ts13.atomos.Scanner";
+
 /// Where the kit's compiled settings schemas are, with the schema files
 /// they are compiled from: a directory of the atomos Desktop's own, named
 /// to GLib by `GSETTINGS_SCHEMA_DIR`, so that Debian's
@@ -192,7 +217,7 @@ pub(super) fn validate(path: &str, desktop: &Spanned<Desktop>) -> Result<(), Err
 
 #[cfg(test)]
 mod tests {
-    use super::pages_of;
+    use super::{pages_of, scans};
 
     #[test]
     fn the_pages_are_the_desktop_part_of_the_table_of_contents_and_nothing_else() {
@@ -209,5 +234,30 @@ mod tests {
             pages_of("# Summary\n\n- [Introduction](index.md)\n"),
             Vec::<String>::new()
         );
+    }
+
+    /// Requirement: the scan service runs on a machine that declares a
+    /// desktop session, where the Desktop root takes it, and on no other
+    /// -- and on none while it is not carried, until its reach is held to
+    /// the scanners a browse found (decision 0224, roadmap M22.130, the
+    /// coordinator, 2026-12-24). Technique: equivalence partitioning, a
+    /// desktop machine and one without a desktop. Oracle: the table of
+    /// programs, whose Desktop root takes a program only once it is
+    /// carried.
+    #[test]
+    fn the_scan_service_runs_where_a_desktop_takes_it_and_only_once_it_is_carried() {
+        let config = |source: &str| {
+            crate::recommended::on("domain: home.arpa\n", source).expect("the case reads")
+        };
+        let desktop = config(
+            "target: vm\nusers:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+             desktop:\n  users: [ada]\n",
+        );
+        let taken = atomos_programs::desktop().contains(&&atomos_programs::SCAND);
+        assert_eq!(taken, atomos_programs::SCAND.carried);
+        assert_eq!(scans(&desktop), taken);
+        // Not carried until block 02-scanaddress holds its reach.
+        assert!(!scans(&desktop));
+        assert!(!scans(&config("target: vm\n")));
     }
 }

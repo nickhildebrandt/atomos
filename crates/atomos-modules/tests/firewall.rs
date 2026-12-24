@@ -417,6 +417,9 @@ fn closing() -> atomos_modulekit::step::Step {
         .with("connections", "fixed")
         .with("tracking", "")
         .with("handshakes", "")
+        .with("browse_sets", "")
+        .with("browse_asked", "")
+        .with("browse_answers", "")
 }
 
 #[test]
@@ -1812,6 +1815,33 @@ fn nftables_accepts_every_ruleset_this_module_writes() {
         "an end of a link between sites",
         &rules(&common::built_assembled(common::linked_router()).image),
     );
+    nftables_accepts(
+        "a desktop machine",
+        &rules(&build(DESKTOP, &Recording::default())),
+    );
+}
+
+/// A desktop session for Ada.
+const DESKTOP: &str = "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\ndesktop:\n  \
+                       users: [ada]\n";
+
+/// Requirement: the scan service's browse is answered through the ruleset
+/// where the machine runs the service (`atomos_config::schema::desktop::scans`)
+/// and nowhere else -- so not on a desktop machine while the Desktop root
+/// does not take it, until its reach is held to the scanners a browse found
+/// -- and a machine without a desktop lets in no answer of multicast DNS
+/// (decision 0224, roadmap M22.96 and M22.130). What the browse's sets and
+/// rules are, and what they let in, is the module's own tests'. Technique:
+/// equivalence partitioning, a desktop machine and one without a desktop.
+/// Oracle: the table of programs.
+#[test]
+fn the_scan_service_s_browse_is_in_the_ruleset_where_the_machine_runs_it() {
+    let runs = atomos_config::schema::desktop::scans(&common::alone(DESKTOP));
+    assert!(!runs, "not carried until its reach is held (M22.130)");
+    let written = rules(&build(DESKTOP, &Recording::default()));
+    assert_eq!(written.contains("@scans.asked"), runs, "{written}");
+    let bare = rules(&build("", &Recording::default()));
+    assert!(!bare.contains("5353"), "{bare}");
 }
 
 #[test]

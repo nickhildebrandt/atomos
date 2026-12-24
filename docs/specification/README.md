@@ -562,6 +562,7 @@ at the rates that measurement assumes.
 | crates/atomos-config/src/expectations/hardening.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the confinement claims on every image |
 | crates/atomos-config/src/expectations/ingress.rs | critical | REQ-FIREWALL-137; REQ-FIREWALL-138; REQ-FIREWALL-142; REQ-FIREWALL-145 | claims the attached tag and that no process holds `CAP_BPF` |
 | crates/atomos-config/src/expectations/journal.rs | major | REQ-LOGIN-141 | asks a booted machine for no log file but the journal's and `wtmp.db` |
+| crates/atomos-config/src/expectations/socket_started.rs | critical | REQ-BOOT-37; REQ-PERM-126 | the claims of a unit held under a ceiling that its socket starts: its socket active and listening where it is to |
 | crates/atomos-config/src/expectations/ssh.rs | critical | REQ-LOGIN-89; REQ-LOGIN-92; REQ-LOGIN-111 | the claims asked of a booted machine |
 | crates/atomos-config/src/expectations/state.rs | critical | REQ-PERM-155 | the claim's reads and writes in a kept place, as its owner and never root |
 | crates/atomos-config/src/expectations/traffic.rs | critical | Q-144 | looks through every captured frame for plaintext; a frame missed passes an image that leaks |
@@ -780,6 +781,7 @@ at the rates that measurement assumes.
 | crates/atomos-desktop-testkit/src/translations/ | minor | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7 | compiles an app's translations for a test |
 | crates/atomos-desktop-testkit/src/warnings.rs | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): keeps every GLib, GTK and libadwaita warning a test logs so that it fails; a warning lost passes the test |
 | crates/atomos-desktop-testkit/src/widgets.rs | major | [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md); CONTRIBUTING §7 | walks a window's widgets for the rulebook's checks |
+| crates/atomos-device-simulator/ | minor | CONTRIBUTING §7; [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md) | the one device server the tests stand a scanner or a printer up with, over TCP, TLS or IPP over USB; for developers alone, no program of a release links it |
 | crates/atomos-dhcp/ | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); M21.8 | DHCPv4, ARP and link-local for a link; reads what any network sends, so at least major |
 | crates/atomos-dhcp/src/acd.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md); M21.8 | address conflict detection's state machine; a fault is a conflict missed or an address given up, visible |
 | crates/atomos-dhcp/src/arp.rs | major | [0137](../decisions/0137-dhcpv4-a-state-machine-of-atomos-s-own.md) | ARP's packets read from the network; a misread is refused |
@@ -893,6 +895,7 @@ at the rates that measurement assumes.
 | crates/atomos-epoch/src/workspace.rs | critical | CONTRIBUTING §13 | the workspace's crates as a build links them; a crate missed leaves its change out of the epoch |
 | crates/atomos-error/ | major | CONTRIBUTING §5d; [0200](../decisions/0200-the-ci-in-rust.md) | an error said whole on one line, every program's last word |
 | crates/atomos-escl/ | major | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md); M22.96 | the eSCL client of network scanners, whose documents are anybody's on the network; a fault is a refused scan |
+| crates/atomos-escl-simulator/ | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up on the device server; for developers alone, no program of a release links it |
 | crates/atomos-event-loop/ | major | [0149](../decisions/0149-the-event-loop-adopted-from-calloop.md) | the compositor's epoll loop; a fault stalls or ends the session, visibly |
 | crates/atomos-feeds/ | major | [0089](../decisions/0089-dns-threat-feeds.md); [0092](../decisions/0092-ip-reputation-and-country-narrowing.md) | fetches the threat feeds and the countries' database from the internet and loads them into the resolver and firewall |
 | crates/atomos-feeds/src/addresses.rs | critical | [0092](../decisions/0092-ip-reputation-and-country-narrowing.md); REQ-FIREWALL-99 | reads abuse.ch's address lists, each address one the internet routes; a list naming a private network would cut the machine off its own |
@@ -1722,14 +1725,11 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
 | crates/atomos-testkit/src/elf.rs | minor | CONTRIBUTING §7 | a program or library the tests lay out byte by byte |
-| crates/atomos-testkit/src/escl.rs | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |
 | crates/atomos-testkit/src/heard.rs | minor | CONTRIBUTING §7 | the log a test listens to |
 | crates/atomos-testkit/src/hosted.rs | minor | CONTRIBUTING §7 | files hosted on the loopback as a mirror |
-| crates/atomos-testkit/src/http_device.rs | minor | CONTRIBUTING §7 | a device that answers HTTP in a test's process, the scanner's and the printer's |
 | crates/atomos-testkit/src/ipp.rs | minor | CONTRIBUTING §7 | a printer in a test's process |
-| crates/atomos-testkit/src/ippusb.rs | minor | CONTRIBUTING §7 | an eSCL scanner on IPP over USB in a test's process |
 | crates/atomos-testkit/src/journal_files.rs | minor | CONTRIBUTING §7 | journald's own files for the tests |
 | crates/atomos-testkit/src/kernel_module.rs | minor | CONTRIBUTING §7 | a kernel module's ELF object for a reader's tests |
 | crates/atomos-testkit/src/lib.rs | minor | CONTRIBUTING §7 | declares the modules |

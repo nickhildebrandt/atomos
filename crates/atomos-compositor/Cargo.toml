@@ -12,10 +12,10 @@ description = "The atomos Desktop's compositor: one program for the desktop, the
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+desktop = true
 needs = ["atomos-realtime"]
 profile = "release-compositor"
 role = "service"
-session = true
 
 [dependencies]
 # logind over the system bus, atomos's own client (decision 0150): the

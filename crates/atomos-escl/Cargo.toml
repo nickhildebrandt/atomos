@@ -24,8 +24,9 @@ ureq = { workspace = true }
 [dev-dependencies]
 # An error said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
-# How long a test waits before it fails (§5d rule 35); and the eSCL
-# scanner a test stands up, over HTTP and over TLS.
+# The eSCL scanner a test stands up, over HTTP and over TLS.
+atomos-escl-simulator = { workspace = true }
+# How long a test waits before it fails (§5d rule 35).
 atomos-testkit = { workspace = true }
 # The place a refusal of the XML reader names, atomos-yaml's (the one
 # place type of every text format atomos reads).

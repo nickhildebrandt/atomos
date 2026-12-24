@@ -3,8 +3,9 @@
 //! An IPP Everywhere printer a test stands up in its own process: a
 //! [`Device`] -- its name, the formats, media, sides and colour modes it
 //! takes, its state and why, whether it takes jobs -- answering IPP over
-//! HTTP/1.1 on a port of the loopback, plainly or over TLS
-//! (`http_device`), with the [`Faults`] real printers show
+//! HTTP/1.1 on a port of the loopback, plainly or over TLS, by the one
+//! server of a simulated device (`atomos-device-simulator`, as the eSCL
+//! scanner is), with the [`Faults`] real printers show
 //! switched on as a test asks: busy before a job, an HTTP status in place
 //! of every answer, an answer to another request, an answer cut off or no
 //! IPP at all, a job aborted after it was taken, attributes it ignored and
@@ -30,8 +31,8 @@
 use std::time::Instant;
 
 use atomos_cryptography::tls::Fingerprint;
+use atomos_device_simulator::{Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request};
 
-use crate::http_device::{Answer, DeviceServer, DeviceState, Manner, Request};
 use crate::timeout::Timeout;
 
 /// The printer's path.
@@ -217,7 +218,8 @@ impl Printer {
             started: Instant::now(),
         };
         let printer = Self {
-            served: DeviceServer::start(shared, name, manner, answered),
+            served: DeviceServer::start(LOOPBACK, shared, name, manner, answered)
+                .expect("a printer of the loopback, under a certificate of its own"),
         };
         let uri = printer.uri();
         printer.served.locked().state.uri = uri;
@@ -229,7 +231,7 @@ impl Printer {
     #[must_use]
     pub fn uri(&self) -> String {
         let scheme = if self.served.is_tls() { "ipps" } else { "ipp" };
-        format!("{scheme}://localhost:{}{PATH}", self.served.port())
+        format!("{scheme}://{}{PATH}", self.served.authority())
     }
 
     /// The certificate it presents, as PEM -- the one root a client of it
@@ -253,7 +255,9 @@ impl Printer {
     ///
     /// If no key or certificate can be had.
     pub fn presenting_another(&mut self) {
-        self.served.presenting_another();
+        self.served
+            .presenting_another()
+            .expect("another certificate for the printer's name");
     }
 
     /// The code of every operation asked so far, in the order it was.
@@ -289,7 +293,7 @@ impl Printer {
     #[must_use]
     pub fn wait_jobs(&self, count: usize, within: Timeout) -> bool {
         self.served
-            .wait_until(within, |held| held.state.jobs.len() >= count)
+            .wait_until(within.duration(), |held| held.state.jobs.len() >= count)
     }
 }
 
@@ -1055,8 +1059,8 @@ mod tests {
     /// `body` posted to `path` of the plain `printer`: the answer's status
     /// line and its body.
     fn posted(printer: &Printer, path: &str, method: &str, body: &[u8]) -> (String, Vec<u8>) {
-        let stream =
-            TcpStream::connect(("127.0.0.1", printer.served.port())).expect("a connection");
+        let stream = TcpStream::connect(printer.served.address().expect("an address"))
+            .expect("a connection");
         let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
         let mut sent = format!(
             "{method} {path} HTTP/1.1\r\nContent-Type: application/ipp\r\n\

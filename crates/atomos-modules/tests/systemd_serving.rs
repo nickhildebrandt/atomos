@@ -8,7 +8,7 @@
 mod common;
 
 use atomos_modulekit::rootfs::Rootfs;
-use atomos_modules::systemd::{self, Listening, Service, Serving};
+use atomos_modules::systemd::{self, Framing, Listening, Service, Serving};
 
 use common::units::plain;
 
@@ -86,6 +86,7 @@ fn sockets_on_the_network_a_unit_cannot_say_as_given_are_refused() {
             path: "/run/thing/socket".to_owned(),
             mode: 0o666,
             owner: None,
+            framing: Framing::Records,
         }),
         ..answering_on_two_networks()
     };

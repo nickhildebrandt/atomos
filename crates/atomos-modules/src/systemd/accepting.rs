@@ -165,7 +165,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Rootfs};
 
     use super::{Accepting, Address, Answers};
-    use crate::systemd::{Listening, Output, Service, install, written_by};
+    use crate::systemd::{Framing, Listening, Output, Service, install, written_by};
 
     /// A port of the machine's, four connections at once, two from one
     /// address.
@@ -364,6 +364,7 @@ mod tests {
                 path: "/run/thing/records".to_owned(),
                 mode: 0o600,
                 owner: None,
+                framing: Framing::Records,
             }),
             ..accepting(at_a_path())
         };

@@ -9,6 +9,8 @@
 
 mod common;
 
+use std::net::{IpAddr, Ipv4Addr};
+
 use atomos_config::schema::mounts::escaped_path;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::rootfs::{Content, Rootfs};
@@ -18,6 +20,7 @@ use atomos_modules::systemd::{
     self, Backoff, Capability, Changed, Device, Directories, Exception, Kind, Limits, Mount,
     Network, Output, Recovery, Restart, Root, Service, Stopped, SystemCalls, Timer, User, Watch,
 };
+use atomos_scand::found::{Group, Prefix};
 
 use common::units::{PACKAGED_KEYGEN, directives, plain, unit_of};
 
@@ -110,6 +113,10 @@ fn a_service_that_reaches_nothing_gets_a_network_of_its_own() {
     );
 }
 
+/// A local network, `10.0.0.0/8`, and a group, multicast DNS's.
+const PRIVATE: Prefix = Prefix::new(IpAddr::V4(Ipv4Addr::new(10, 0, 0, 0)), 8);
+const MDNS: Group = Group::new(IpAddr::V4(Ipv4Addr::new(224, 0, 0, 251)));
+
 #[test]
 fn what_a_service_may_reach_decides_the_families_it_may_open() {
     for (network, families, private) in [
@@ -125,6 +132,15 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
         // A resolver: IPv4 and the local sockets, and nothing of IPv6's,
         // which every machine has off as a stack.
         (Network::Ipv4, "AF_UNIX AF_INET", false),
+        // The local networks, on the machine's own cards (decision 0224).
+        (
+            Network::Local {
+                networks: &[PRIVATE],
+                groups: &[],
+            },
+            "AF_UNIX AF_INET AF_INET6",
+            false,
+        ),
     ] {
         let rendered = directives(&unit_of(&plain().reaching(network)));
         assert_eq!(
@@ -148,6 +164,16 @@ fn what_a_service_may_reach_decides_the_families_it_may_open() {
             false,
         ),
         (Network::Ipv4, "AF_UNIX AF_INET AF_NETLINK", false),
+        // The scan service's, whose browse asks glibc the interfaces'
+        // names, which glibc asks the kernel over netlink.
+        (
+            Network::Local {
+                networks: &[PRIVATE],
+                groups: &[MDNS],
+            },
+            "AF_UNIX AF_INET AF_INET6 AF_NETLINK",
+            false,
+        ),
     ] {
         let service = Service {
             netlink: true,

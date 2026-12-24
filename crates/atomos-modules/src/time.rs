@@ -97,8 +97,8 @@ use atomos_time::program::Context;
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::{
-    self, ClockAccess, Device, Directories, Kind, Listening, Network, Restart, Service, Serving,
-    User,
+    self, ClockAccess, Device, Directories, Framing, Kind, Listening, Network, Restart, Service,
+    Serving, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -437,6 +437,7 @@ fn steerer(places: &Context) -> Service {
             path: places.socket.display().to_string(),
             mode: 0o600,
             owner: Some(ACCOUNT.to_owned()),
+            framing: Framing::Records,
         }),
         readable: vec![places.configuration.display().to_string()],
         private_devices: true,

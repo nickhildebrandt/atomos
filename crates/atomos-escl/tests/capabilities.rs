@@ -10,7 +10,7 @@ use std::fmt::Write as _;
 
 use atomos_escl::Malformed;
 use atomos_escl::capabilities::{Capabilities, Compression, Input, Mode, Unknown, read};
-use atomos_testkit::escl::Device;
+use atomos_escl_simulator::Device;
 use proptest::prelude::*;
 
 use common::{PWG, SCAN};

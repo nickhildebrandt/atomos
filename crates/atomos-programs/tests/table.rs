@@ -57,7 +57,7 @@ struct Declared {
     role: Role,
     identifier: Option<String>,
     data: Vec<Datum>,
-    session: bool,
+    desktop: bool,
     needs: Vec<String>,
     carried: bool,
     profile: String,
@@ -68,7 +68,7 @@ const FACTS: [&str; 8] = [
     "role",
     "host",
     "identifier",
-    "session",
+    "desktop",
     "needs",
     "data",
     "carried",
@@ -166,7 +166,7 @@ fn declared(package: &str, name: &str, manifest: &Manifest) -> Result<Option<Dec
         role,
         identifier: text("identifier")?,
         data,
-        session: truth("session", false)?,
+        desktop: truth("desktop", false)?,
         needs,
         carried: truth("carried", true)?,
         profile: text("profile")?.unwrap_or_else(|| "release".to_owned()),
@@ -262,13 +262,13 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
              name: {name:?},\n    package: {package:?},\n    role: Role::{role},\n    \
              path: {path:?},\n    identifier: {identifier},\n    \
              data: &[{data}],\n    \
-             session: {session},\n    needs: &[{needs}],\n    carried: {carried},\n    \
+             desktop: {desktop},\n    needs: &[{needs}],\n    carried: {carried},\n    \
              profile: {profile:?},\n}};\n",
             name = declared.name,
             package = declared.package,
             constant = constant(&declared.name),
             path = declared.role.path(&declared.name),
-            session = declared.session,
+            desktop = declared.desktop,
             needs = needs.join(", "),
             data = data.join(", "),
             carried = declared.carried,
@@ -287,14 +287,15 @@ fn written(programs: &BTreeMap<String, Declared>) -> String {
 }
 
 /// The set each program is in, by the roots that reach it, computed here
-/// from the declarations: `desktop` for the Desktop root's closure -- its
-/// session's services and its apps, with what each needs --, `beside` for
+/// from the declarations: `desktop` for the Desktop root's closure -- the
+/// services it takes (`desktop`) and its apps, with what each needs --,
+/// `beside` for
 /// every other program an image carries, which a release ships beside the
 /// command line, and `none` for one no root reaches yet.
 fn sets(programs: &BTreeMap<String, Declared>) -> BTreeMap<&str, &'static str> {
     let mut open: Vec<&str> = programs
         .values()
-        .filter(|declared| declared.carried && (declared.session || declared.role == Role::App))
+        .filter(|declared| declared.carried && (declared.desktop || declared.role == Role::App))
         .map(|declared| declared.name.as_str())
         .collect();
     let mut desktop = Vec::new();
@@ -434,7 +435,8 @@ fn every_program_lives_in_its_role_s_directory_under_its_name() {
 
 /// Requirement: the facts of every row hold together -- an app has its
 /// identifier and its entry; data named by an identifier has one; a
-/// session's service, and whatever a carried program needs, is carried; a
+/// service the Desktop root takes, and whatever a carried program needs, is
+/// carried; a
 /// carried helper is started by a carried program. Technique: invariants
 /// over every row. Oracle: the Desktop Entry Specification (an entry is
 /// named by the identifier) and the definitions of the roles.
@@ -449,7 +451,7 @@ fn the_facts_of_every_program_hold_together() {
         }
         let named = program.data.iter().any(|kind| kind.named_by_identifier());
         assert!(!named || program.identifier.is_some(), "{program:?}");
-        if program.session {
+        if program.desktop {
             assert!(program.carried, "{program:?}");
         }
         if program.carried {
@@ -515,9 +517,9 @@ fn a_declaration_that_cannot_be_a_program_s_is_refused_naming_its_package() {
             "`data` out of its order or twice",
         ),
         (
-            "role = \"app\"\nsession = \"yes\"\n",
+            "role = \"app\"\ndesktop = \"yes\"\n",
             true,
-            "`session`, which is true or false",
+            "`desktop`, which is true or false",
         ),
         (
             "role = \"app\"\nidentifier = true\n",

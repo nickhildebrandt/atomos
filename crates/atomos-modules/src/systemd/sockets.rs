@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The `.socket` unit systemd listens by for a service, written beside it:
-//! a socket of records on a path ([`Service::listening`]), the connections
+//! a socket on a path ([`Service::listening`]), the connections
 //! it accepts ([`Service::accepting`], whose unit [`super::accepting`]
 //! writes), or sockets on the network ([`Service::serving`], whose unit
 //! [`super::serving`] writes).
 
 use super::Service;
 
-/// A socket of records systemd listens on for a service
-/// ([`Service::listening`]): `SOCK_SEQPACKET`, each record kept whole and
-/// the connection the client's, bound to a path.
+/// A socket systemd listens on for a service ([`Service::listening`]),
+/// bound to a path, each connection the client's: how it frames what it
+/// carries is its [`Framing`].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Listening {
     /// Where, an absolute path under `/run`.
@@ -24,6 +24,35 @@ pub struct Listening {
     /// answers its synchronising process alone (decision 0207). Root's
     /// where none is named.
     pub owner: Option<String>,
+    /// How what it carries is framed: what the service's protocol is
+    /// spoken over.
+    pub framing: Framing,
+}
+
+/// How a socket a service listens on frames what it carries
+/// ([`Listening::framing`]): a closed list, each the socket type of
+/// unix(7) a protocol is spoken over.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Framing {
+    /// Records (`SOCK_SEQPACKET`, `ListenSequentialPacket=`): each record
+    /// kept whole, as it was sent -- for a protocol of fixed records, the
+    /// broker that wakes the machine's (decision 0138), and the time
+    /// service's steerer (decision 0207).
+    Records,
+    /// A stream of bytes (`SOCK_STREAM`, `ListenStream=`), in order and
+    /// with no boundary the socket keeps -- for a protocol that frames its
+    /// own messages: Varlink's, each ended by a NUL (decision 0136).
+    Stream,
+}
+
+impl Framing {
+    /// The directive of a socket unit that listens so (systemd.socket(5)).
+    fn directive(self) -> &'static str {
+        match self {
+            Self::Records => "ListenSequentialPacket",
+            Self::Stream => "ListenStream",
+        }
+    }
 }
 
 impl Service {
@@ -44,8 +73,8 @@ impl Service {
 }
 
 /// The `.socket` unit of a service [`Service::listening`] on `listening`:
-/// one socket of records, its directory everyone's to enter, the socket
-/// handed whole to the one process it starts.
+/// one socket, framed as `listening` says, its directory everyone's to
+/// enter, the socket handed whole to the one process it starts.
 fn socket_unit(service: &Service, listening: &Listening) -> String {
     let owned = listening.owner.as_ref().map_or_else(String::new, |owner| {
         format!("SocketUser={owner}\nSocketGroup={owner}\n")
@@ -55,7 +84,7 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          Description=The socket of: {}\n\
          \n\
          [Socket]\n\
-         ListenSequentialPacket={}\n\
+         {}={}\n\
          SocketMode={:04o}\n\
          {owned}\
          DirectoryMode=0755\n\
@@ -64,6 +93,7 @@ fn socket_unit(service: &Service, listening: &Listening) -> String {
          [Install]\n\
          WantedBy=sockets.target\n",
         service.description.replace('%', "%%"),
+        listening.framing.directive(),
         listening.path,
         listening.mode
     )

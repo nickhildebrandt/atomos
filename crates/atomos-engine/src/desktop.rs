@@ -906,7 +906,7 @@ pub(crate) mod tests {
         path: "/usr/lib/atomos/atomos-example",
         identifier: Some("de.ts13.atomos.Example"),
         data: &[Datum::Schema, Datum::Catalogue, Datum::Activation],
-        session: true,
+        desktop: true,
         needs: &[],
         carried: true,
         profile: "release",

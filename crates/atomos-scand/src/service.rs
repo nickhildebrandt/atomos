@@ -34,13 +34,28 @@
 //!   scan at once, and the scanner is told to stop its job (`DELETE`); a
 //!   page's descriptor closed ends it so when the scanner sends that page's
 //!   next bytes; an app that stops reading for longer than the reader's
-//!   patience ([`READER_PATIENCE`]) is ended so too.
+//!   patience ([`READER_PATIENCE`]) is ended so too. A job is stopped on a
+//!   thread of its own, so that neither the app's answer nor the scan's
+//!   end waits on a scanner that may not answer -- one whose network is
+//!   gone, which the connection's probes notice within ten seconds (SC-7).
+//!   The thread holds the scanner's claim until the scanner was told, so
+//!   that another scan of it is `Busy` meanwhile. Such threads are
+//!   counted, [`MOST_STOPPING`] at most -- a claim is a scanner's of a
+//!   browse that may since have been replaced, so the scanners held do not
+//!   bound them -- and a stop past them is made on the thread that asks
+//!   for it, which then waits for the scanner: the service's threads stay
+//!   within `serving::MOST_THREADS` however the browses change.
+//! - **A scanner that moved is found again** (roadmap M22.96): one that
+//!   cannot be reached where the last browse found it is looked for by a
+//!   browse at once, and asked again where it was found at another
+//!   address, before the call is refused (`Unreachable`) -- a scanner keeps
+//!   its id, its device's UUID, wherever the network puts it.
 
 use std::collections::BTreeMap;
 use std::io::Write;
 use std::net::{IpAddr, SocketAddr};
 use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
 
@@ -68,6 +83,11 @@ pub const READER_PATIENCE: Duration = Duration::from_secs(60);
 /// How much of a page goes into its pipe at once: what a pipe takes
 /// whole whenever it says it takes anything (`PIPE_BUF`).
 const PIECE: usize = 4096;
+
+/// How many threads stop jobs at once at most: one for each scanner a
+/// browse keeps ([`atomos_mdns::browse::INSTANCES_KEPT`]), as many as one
+/// browse can have scanning.
+pub const MOST_STOPPING: usize = atomos_mdns::browse::INSTANCES_KEPT;
 
 /// How the service finds scanners: a DNS-SD browse of the local network on
 /// a machine, the instances a test hands it in a test.
@@ -141,6 +161,54 @@ enum Known {
     Usb(Attached, String),
 }
 
+/// Which scanner scans for whom, shared with the threads that stop jobs:
+/// a scanner whose job is being stopped is still held.
+type Owners = Arc<Mutex<BTreeMap<String, u32>>>;
+
+/// The threads that stop jobs, counted while each runs.
+#[derive(Debug, Default)]
+struct Stopping(Arc<AtomicUsize>);
+
+/// A thread that stops a job, counted until it is dropped.
+#[derive(Debug)]
+struct Stopper(Arc<AtomicUsize>);
+
+impl Drop for Stopper {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::SeqCst);
+    }
+}
+
+impl Stopping {
+    /// One more thread that stops a job, counted -- none where
+    /// [`MOST_STOPPING`] run already.
+    fn admitted(&self) -> Option<Stopper> {
+        self.0
+            .try_update(Ordering::SeqCst, Ordering::SeqCst, |running| {
+                (running < MOST_STOPPING).then_some(running + 1)
+            })
+            .ok()
+            .map(|_| Stopper(Arc::clone(&self.0)))
+    }
+
+    /// `stop` made on a thread of its own, counted while it runs -- or, where
+    /// [`MOST_STOPPING`] run already, on the calling thread, which waits for
+    /// it: no more threads stop jobs than that, whatever asks.
+    fn run(&self, stop: impl FnOnce() + Send + 'static) {
+        match self.admitted() {
+            // A thread the machine cannot make is a panic, and the
+            // service's end, as a connection's is (`serving`).
+            Some(stopper) => {
+                std::thread::spawn(move || {
+                    let _stopper = stopper;
+                    stop();
+                });
+            }
+            None => stop(),
+        }
+    }
+}
+
 /// The service: how it finds scanners on the network, what it knows of
 /// those on USB, where it keeps their keys, the scanners found last, which
 /// scanners scan for whom, and its journal.
@@ -150,7 +218,8 @@ pub struct Service<D> {
     keys: keys::Store,
     patience: Duration,
     scanners: Mutex<BTreeMap<String, Known>>,
-    owners: Mutex<BTreeMap<String, u32>>,
+    owners: Owners,
+    stopping: Stopping,
     journal: Journal,
 }
 
@@ -409,23 +478,26 @@ impl<A: Answering> Write for Pages<'_, A> {
     }
 }
 
-/// A job on a scanner, and whether it was told to stop.
+/// A job on a scanner, whether it was told to stop, and the claim on the
+/// scanner -- which the thread that stops it takes along.
 struct Job<'a> {
     device: &'a client::Scanner,
     posted: &'a client::Job,
     scanner: &'a str,
     stopped: AtomicBool,
+    claim: Mutex<Option<Claim>>,
 }
 
-/// A claim on a scanner, let go when it is dropped.
-struct Claim<'a> {
-    owners: &'a Mutex<BTreeMap<String, u32>>,
+/// A claim on a scanner, let go when it is dropped: by the scan, or by the
+/// thread that stops its job, once the scanner was told.
+struct Claim {
+    owners: Owners,
     scanner: String,
 }
 
-impl Drop for Claim<'_> {
+impl Drop for Claim {
     fn drop(&mut self) {
-        locked(self.owners).remove(&self.scanner);
+        locked(&self.owners).remove(&self.scanner);
     }
 }
 
@@ -444,7 +516,8 @@ impl<D: Discovery> Service<D> {
             keys,
             patience: READER_PATIENCE,
             scanners: Mutex::default(),
-            owners: Mutex::default(),
+            owners: Arc::default(),
+            stopping: Stopping::default(),
             journal,
         }
     }
@@ -512,6 +585,20 @@ impl<D: Discovery> Service<D> {
         found::scanners(&instances, &|address| self.discovery.admits(address))
     }
 
+    /// The network browsed now: its scanners, kept as the scanners found
+    /// last on the network -- those on USB kept as they were.
+    fn browse(&self) -> BTreeMap<String, Scanner> {
+        let network = self.browse_network();
+        let mut kept = locked(&self.scanners);
+        kept.retain(|_, known| matches!(known, Known::Usb(..)));
+        kept.extend(
+            network
+                .iter()
+                .map(|(id, scanner)| (id.clone(), Known::Network(scanner.clone()))),
+        );
+        network
+    }
+
     /// The scanner on USB `id` as it is plugged now, kept for the calls
     /// that name it.
     fn plugged(&self, id: &str) -> Result<Known, Refusal> {
@@ -523,30 +610,61 @@ impl<D: Discovery> Service<D> {
 
     /// The scanner `id`: on the network as found last, on USB as plugged
     /// now, or found anew where it was not found before -- on the network,
-    /// else on USB.
-    fn scanner(&self, id: &str) -> Result<Known, Refusal> {
+    /// else on USB -- and whether the network was browsed for it just now.
+    fn scanner(&self, id: &str) -> Result<(Known, bool), Refusal> {
         let found = locked(&self.scanners).get(id).cloned();
         match found {
-            Some(Known::Network(scanner)) => Ok(Known::Network(scanner)),
-            Some(Known::Usb(..)) => self.plugged(id),
+            Some(Known::Network(scanner)) => Ok((Known::Network(scanner), false)),
+            Some(Known::Usb(..)) => self.plugged(id).map(|known| (known, false)),
             None => {
-                let network = self.browse_network();
-                let mut kept = locked(&self.scanners);
-                kept.extend(
-                    network
-                        .into_iter()
-                        .map(|(id, scanner)| (id, Known::Network(scanner))),
-                );
-                if let Some(known) = kept.get(id).cloned() {
-                    return Ok(known);
+                if let Some(scanner) = self.browse().remove(id) {
+                    return Ok((Known::Network(scanner), true));
                 }
-                drop(kept);
                 // Not attached either: a scanner nobody found.
-                self.plugged(id).map_err(|refusal| match refusal {
-                    Refusal::Disconnected(id) => Refusal::NoSuchScanner(id),
-                    other => other,
-                })
+                self.plugged(id)
+                    .map(|known| (known, true))
+                    .map_err(|refusal| match refusal {
+                        Refusal::Disconnected(id) => Refusal::NoSuchScanner(id),
+                        other => other,
+                    })
             }
+        }
+    }
+
+    /// What `ask` makes of the scanner `id`, found where the last browse
+    /// found it or plugged as it is now; where a scanner of the network
+    /// cannot be reached there, the network is browsed again, and a scanner
+    /// of that id found at another address -- or under the other service --
+    /// is asked there before the call is refused. A scanner a browse just
+    /// found is not browsed for again: where it was found is where the
+    /// network says it is. A scanner on USB is where its cable is, and is
+    /// never browsed for.
+    fn reached<T>(
+        &self,
+        id: &str,
+        ask: impl Fn(&Known) -> Result<T, Refusal>,
+    ) -> Result<T, Refusal> {
+        let (known, browsed) = self.scanner(id)?;
+        let answered = ask(&known);
+        let Known::Network(last) = &known else {
+            return answered;
+        };
+        let unreached = match answered {
+            Err(Refusal::Unreachable(unreached)) if !browsed => unreached,
+            answered => return answered,
+        };
+        match self.browse().remove(id) {
+            Some(moved) if moved.base() != last.base() => {
+                self.say(
+                    Priority::Info,
+                    format_args!(
+                        "the scanner {id} could not be reached at {}, and was found again at {}",
+                        last.address, moved.address
+                    ),
+                );
+                ask(&Known::Network(moved))
+            }
+            _ => Err(Refusal::Unreachable(unreached)),
         }
     }
 
@@ -641,9 +759,9 @@ impl<D: Discovery> Service<D> {
                     confirmed,
                     ..
                 }) => Refusal::KeyChanged(id.to_owned(), Shown::of(presented), confirmed.clone()),
-                _ => Refusal::Unreachable(id.to_owned()),
+                _ => self.unreached(id, error),
             },
-            client::Error::Truncated => Refusal::Unreachable(id.to_owned()),
+            client::Error::Truncated => self.unreached(id, error),
             client::Error::Condition(condition) => {
                 Refusal::Condition(id.to_owned(), condition.word())
             }
@@ -663,6 +781,17 @@ impl<D: Discovery> Service<D> {
         }
     }
 
+    /// The scanner `id` not reached, for `error`: said on the journal with
+    /// its cause -- a connection refused, one that died with its network
+    /// (`Connection timed out`), a page cut off -- and refused.
+    fn unreached(&self, id: &str, error: &client::Error) -> Refusal {
+        self.say(
+            Priority::Info,
+            format_args!("scanner {id}: {}", said(error)),
+        );
+        Refusal::Unreachable(id.to_owned())
+    }
+
     /// The capabilities of the scanner `id`, and its client: its retries'
     /// pauses waited with `patience`.
     fn capabilities(
@@ -670,13 +799,14 @@ impl<D: Discovery> Service<D> {
         id: &str,
         patience: &dyn Patience,
     ) -> Result<(client::Scanner, Capabilities), Refusal> {
-        let known = self.scanner(id)?;
-        let device = self.device(&known)?;
-        let capabilities = device
-            .capabilities(patience)
-            .map_err(|error| self.refusal(id, &error))?;
-        let quirks = atomos_escl::quirks::of(&capabilities.make_and_model);
-        Ok((device.with_quirks(quirks), capabilities))
+        self.reached(id, |known| {
+            let device = self.device(known)?;
+            let capabilities = device
+                .capabilities(patience)
+                .map_err(|error| self.refusal(id, &error))?;
+            let quirks = atomos_escl::quirks::of(&capabilities.make_and_model);
+            Ok((device.with_quirks(quirks), capabilities))
+        })
     }
 
     /// `GetCapabilities`.
@@ -713,22 +843,24 @@ impl<D: Discovery> Service<D> {
         user: u32,
         answering: &impl Answering,
     ) -> Result<Reply, Refusal> {
-        let scanner = match self.scanner(id)? {
-            Known::Network(scanner) => scanner,
-            // A scanner on USB shows no key.
-            Known::Usb(..) => return Err(Refusal::Unsupported("key")),
-        };
-        if !scanner.secure {
-            return Err(Refusal::Unencrypted(scanner.id));
-        }
         let watching = Watching {
             connection: answering.watched(),
         };
-        by_key(&scanner, Some(fingerprint))
-            .capabilities(&watching)
-            .map_err(|error| self.refusal(id, &error))?;
+        self.reached(id, |known| {
+            let scanner = match known {
+                Known::Network(scanner) => scanner,
+                // A scanner on USB shows no key.
+                Known::Usb(..) => return Err(Refusal::Unsupported("key")),
+            };
+            if !scanner.secure {
+                return Err(Refusal::Unencrypted(scanner.id.clone()));
+            }
+            by_key(scanner, Some(fingerprint))
+                .capabilities(&watching)
+                .map_err(|error| self.refusal(id, &error))
+        })?;
         self.keys
-            .confirm(&scanner.id, fingerprint)
+            .confirm(id, fingerprint)
             .map_err(|error| self.unkept(id, &error))?;
         self.say(
             Priority::Notice,
@@ -740,14 +872,14 @@ impl<D: Discovery> Service<D> {
     }
 
     /// The scanner `id` claimed for `user`.
-    fn claimed(&self, id: &str, user: u32) -> Result<Claim<'_>, Refusal> {
+    fn claimed(&self, id: &str, user: u32) -> Result<Claim, Refusal> {
         let mut owners = locked(&self.owners);
         if let Some(holder) = owners.get(id) {
             return Err(Refusal::Busy(id.to_owned(), *holder));
         }
         owners.insert(id.to_owned(), user);
         Ok(Claim {
-            owners: &self.owners,
+            owners: Arc::clone(&self.owners),
             scanner: id.to_owned(),
         })
     }
@@ -765,7 +897,7 @@ impl<D: Discovery> Service<D> {
         user: u32,
         answering: &mut impl Answering,
     ) -> Result<Reply, Refusal> {
-        let _claim = self.claimed(&asked.scanner, user)?;
+        let claim = self.claimed(&asked.scanner, user)?;
         let connection = answering.watched().try_clone_to_owned();
         let connection = connection.map_err(|error| self.unwatched(&error))?;
         let watching = Watching {
@@ -809,6 +941,7 @@ impl<D: Discovery> Service<D> {
             posted: &job,
             scanner: &asked.scanner,
             stopped: AtomicBool::new(false),
+            claim: Mutex::new(Some(claim)),
         };
         // The app's going is watched beside the pages: a scanner that holds
         // a page back is told to stop at once, which ends the page it
@@ -884,21 +1017,42 @@ impl<D: Discovery> Service<D> {
         }
     }
 
-    /// `job` stopped on the scanner, once, as far as it still answers.
+    /// `job` stopped on the scanner, once, as far as it still answers:
+    /// holding the scanner's claim until the scanner was told, so that
+    /// another scan of it is `Busy` meanwhile, and saying so once the claim
+    /// is let go -- told or not -- so that what reads the journal finds the
+    /// scanner free; on a thread of its own,
+    /// which the call that started the job does not wait for -- or, where
+    /// [`MOST_STOPPING`] such threads run already, on the calling thread,
+    /// which then waits, so that the service's threads stay within
+    /// `serving::MOST_THREADS`.
     fn stop(&self, job: &Job<'_>) {
         if job.stopped.swap(true, Ordering::AcqRel) {
             return;
         }
-        if let Err(error) = job.device.cancel(job.posted) {
-            self.say(
-                Priority::Info,
-                format_args!(
-                    "the scanner {} could not be told to stop its job: {}",
-                    job.scanner,
-                    said(&error)
+        let claim = locked(&job.claim).take();
+        let (device, posted) = (job.device.clone(), job.posted.clone());
+        let (scanner, journal) = (job.scanner.to_owned(), Arc::clone(&self.journal));
+        self.stopping.run(move || {
+            let stopped = device.cancel(&posted);
+            drop(claim);
+            let journal = &mut **locked(&journal);
+            match stopped {
+                Ok(()) => crate::serving::say(
+                    journal,
+                    Priority::Info,
+                    format_args!("the scanner {scanner} was told to stop its job"),
                 ),
-            );
-        }
+                Err(error) => crate::serving::say(
+                    journal,
+                    Priority::Info,
+                    format_args!(
+                        "the scanner {scanner} could not be told to stop its job: {}",
+                        said(&error)
+                    ),
+                ),
+            }
+        });
     }
 
     /// A scan whose app could not be watched, for want of a descriptor:
@@ -976,7 +1130,7 @@ mod tests {
     use atomos_varlink::message::Reply;
     use serde_json::json;
 
-    use super::{Answering, Pages, Refusal, Watching, hung_up};
+    use super::{Answering, MOST_STOPPING, Pages, Refusal, Stopper, Stopping, Watching, hung_up};
 
     /// An app's connection, its replies kept, and the app's end of it.
     struct Kept {
@@ -1304,7 +1458,15 @@ mod tests {
         ] {
             assert_eq!(service.refusal(id, &error), refusal);
         }
-        assert_eq!(journal.said(), "", "none is the device's failure");
+        // None is the device's failure; a scanner not reached is said with
+        // its cause, so that a network lost is told from a refusal.
+        assert_eq!(
+            journal.said(),
+            "<6>atomos-scand: scanner uuid:s: the scanner could not be reached: connection \
+             failed\n\
+             <6>atomos-scand: scanner uuid:s: the scanner's answer ended early\n"
+        );
+        let unreached = journal.said().len();
         for error in [
             Error::Answered { status: 500 },
             Error::Malformed(atomos_escl::Malformed::Location),
@@ -1315,13 +1477,9 @@ mod tests {
                 Refusal::DeviceFailed(id.to_owned())
             );
         }
-        assert_eq!(
-            journal.said().lines().count(),
-            3,
-            "each said: {}",
-            journal.said()
-        );
-        assert!(journal.said().starts_with(
+        let failed = &journal.said()[unreached..];
+        assert_eq!(failed.lines().count(), 3, "each said: {failed}");
+        assert!(failed.starts_with(
             "<4>atomos-scand: the scanner uuid:s answered as no eSCL scanner does: the scanner answered with status 500"
         ));
     }
@@ -1349,6 +1507,54 @@ mod tests {
         probe.connect(("192.0.2.1", 9)).expect("a route out");
         let own = probe.local_addr().expect("its address").ip();
         assert!(!network.admits(own), "{own}");
+    }
+
+    // Requirement: no more threads stop jobs at once than one for each
+    // scanner a browse keeps, so that the service's threads stay within
+    // `serving::MOST_THREADS` however the browses change (decision 0224,
+    // amended 2026-12-23). Technique: boundary -- a stop asked with one
+    // below the bound running, with the bound running, and one more
+    // counted past it; then one let go. Oracle: the thread each stop ran
+    // on, by its id -- its own below the bound, the caller's at it -- and
+    // the count, which never passes the bound.
+    #[test]
+    fn a_stop_past_the_bound_on_its_threads_is_made_on_the_calling_thread() {
+        let stopping = Stopping::default();
+        let mut held: Vec<Stopper> = (1..MOST_STOPPING)
+            .map(|_| stopping.admitted().expect("below the bound"))
+            .collect();
+        let here = std::thread::current().id();
+        // One below the bound running: the stop gets a thread of its own,
+        // which runs on until it is let go.
+        let (told, ran) = std::sync::mpsc::channel();
+        let (letting, gate) = std::sync::mpsc::channel::<()>();
+        stopping.run(move || {
+            told.send(std::thread::current().id()).expect("told");
+            let _ = gate.recv_timeout(Timeout::Answer.duration());
+        });
+        let own = ran
+            .recv_timeout(Timeout::Answer.duration())
+            .expect("it ran");
+        assert_ne!(own, here, "a thread of its own");
+        assert_eq!(
+            stopping.0.load(std::sync::atomic::Ordering::SeqCst),
+            MOST_STOPPING
+        );
+        // At the bound: the next is made on the calling thread, at once.
+        let (told, ran) = std::sync::mpsc::channel();
+        stopping.run(move || told.send(std::thread::current().id()).expect("told"));
+        assert_eq!(ran.try_recv(), Ok(here), "made by the caller");
+        assert_eq!(
+            stopping.0.load(std::sync::atomic::Ordering::SeqCst),
+            MOST_STOPPING
+        );
+        assert!(stopping.admitted().is_none(), "none past the bound");
+        // One let go makes room for one more thread.
+        drop(held.pop());
+        let again = stopping.admitted();
+        assert!(again.is_some(), "room again");
+        letting.send(()).expect("let go");
+        drop((held, again));
     }
 
     #[test]

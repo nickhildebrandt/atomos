@@ -309,6 +309,11 @@ crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(2)	what a timeout o
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(100)	how long a machine has been up, against which an idle time is judged: the function's subject
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(2)	how long a guest had been up when its kernel said a unit's idle time, the function's subject
 crates/atomos-syscall/src/ppp.rs	Duration::from_secs(101)	the longest idle time a machine up 100 seconds has, a second's rounding allowed: the function's subject
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(1200)	a keepalive's quiet time set, the call's subject: a fraction of a second, which the kernel keeps rounded up to whole seconds
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(1)	a keepalive's interval set and read back, and a quiet time handed to a socket that is no TCP one, the call's subject
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_micros(8_000_500)	a user timeout set, the call's subject: a fraction of a millisecond, which the kernel keeps rounded up to whole milliseconds
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_millis(8001)	what a user timeout of 8,000,500 microseconds is kept as, the call's subject: rounded up into the next millisecond
+crates/atomos-syscall/src/net/sockopt.rs	Duration::from_secs(32_768)	a keepalive's quiet time one second past the kernel's most (MAX_TCP_KEEPIDLE), the call's subject: refused
 crates/atomos-node/src/program.rs	Duration::from_secs(7)	the receiver's Retry-After handed to the code, and the wait it is to come to
 crates/atomos-node/src/program.rs	Duration::from_millis(500)	the backoff's first wait at a draw of nought, which the round is to come to
 crates/atomos-node/src/program.rs	Duration::from_millis(2)	a pace and a watchdog handed to the code under test, so that its waits are short
@@ -592,9 +597,9 @@ crates/atomos-syscall/src/usb.rs	Duration::from_millis(1)	a timeout handed to mi
 crates/atomos-syscall/src/usb.rs	Duration::from_micros(1001)	a timeout handed to milliseconds() under test, just over a millisecond, rounded up to two
 crates/atomos-syscall/src/usb.rs	Duration::from_secs(2)	a timeout handed to milliseconds() under test, whole milliseconds
 crates/atomos-syscall/src/usb.rs	Duration::from_millis(10)	a transfer's timeout handed to a call the kernel refuses at once (ENOTTY), its value no wait
-crates/atomos-testkit/src/ippusb.rs	Duration::from_millis(200)	a transfer's time to run out, the test's subject: what the transfer held is lost when it does, as usbfs loses it
-crates/atomos-testkit/src/ippusb.rs	Duration::from_millis(50)	a transfer's time to run out, the test's subject: nothing more waits, or what was held is lost
-crates/atomos-testkit/src/ippusb.rs	Duration::from_millis(10)	a transfer's time to run out, the test's subject: nothing waits after the rest was read or let go
+crates/atomos-device-simulator/src/usb.rs	Duration::from_millis(200)	a transfer's time to run out, the test's subject: what the transfer held is lost when it does, as usbfs loses it
+crates/atomos-device-simulator/src/usb.rs	Duration::from_millis(50)	a transfer's time to run out, the test's subject: nothing more waits, or what was held is lost
+crates/atomos-device-simulator/src/usb.rs	Duration::from_millis(10)	a transfer's time to run out, the test's subject: nothing waits after the rest was read or let go
 crates/atomos-usb/tests/channel.rs	Duration::from_secs(5)	the deadline handed to the channel under test, whose transfers' timeouts are made of it; the scripted pipe answers at once
 crates/atomos-usb/tests/channel.rs	Duration::from_secs(3600)	the least the channel under test hands a transfer where no deadline is named, asserted: a long bound, never none
 crates/atomos-usb/tests/channel.rs	Duration::from_millis(10 + 12)	ipp-usb's backoff after two packets of no bytes, 10 ms and a quarter more, asserted as the least the channel under test waited

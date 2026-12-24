@@ -12,8 +12,8 @@ description = "A person's own Secret Service (decision 0242): the freedesktop Se
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
 [package.metadata.atomos]
+desktop = true
 role = "service"
-session = true
 
 [dependencies]
 # The secrets sealed at rest, the encrypted transfer of the API, the keys

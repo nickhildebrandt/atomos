@@ -59,6 +59,16 @@ pub const MOST_CONNECTIONS: usize = 16;
 /// few hundred bytes.
 pub const LIMIT: usize = 64 * 1024;
 
+/// How many threads the service runs at most: its own, which accepts; for
+/// each connection it answers at once, the connection's and the one beside
+/// its scan that watches for the app's going; and those that tell a
+/// scanner to stop a job, [`crate::service::MOST_STOPPING`] -- counted
+/// while they run, a stop past them made on the thread that asks for it,
+/// one of those already counted. A count, not the scanners claimed: a
+/// stop holds a scanner of the browse its scan began in, which a later
+/// browse may have replaced, so the claims alone bound nothing.
+pub const MOST_THREADS: usize = 1 + 2 * MOST_CONNECTIONS + crate::service::MOST_STOPPING;
+
 /// How many connections one user's apps hold at once at most: a user's
 /// apps cannot crowd out another's.
 pub const MOST_PER_USER: usize = 4;

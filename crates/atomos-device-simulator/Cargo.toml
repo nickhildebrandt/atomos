@@ -1,0 +1,30 @@
+[package]
+name = "atomos-device-simulator"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped"
+
+[dependencies]
+# The TLS a device speaks: a server as the policy's server profile says one
+# speaks, under a certificate of its own, and each socket read within a
+# bound a signal does not cut short (decision 0074, §5d rule 38).
+atomos-cryptography = { workspace = true }
+# The wait for a connection by poll(2), so that a device that is stopped or
+# moved stops listening without a connection made to wake it.
+atomos-syscall = { workspace = true }
+# What a USB interface's transfer answers where it fails, as usbfs answers:
+# `ENODEV`, `EOVERFLOW`, `ETIMEDOUT` (the usb module).
+atomos-syscall-process = { workspace = true }
+# A USB interface's pipe, which the IPP-over-USB interfaces are (the usb
+# module).
+atomos-usb = { workspace = true }
+# Why a device could not be stood up, moved or given another key, each a
+# type of its own (§5d).
+thiserror = { workspace = true }
+
+[lints]
+workspace = true

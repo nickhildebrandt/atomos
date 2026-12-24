@@ -28,6 +28,8 @@ thiserror = { workspace = true }
 atomos-dns = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The eSCL scanner the service scans from.
+atomos-escl-simulator = { workspace = true }
 # The desktop's one message type, the advice's messages compared as it.
 atomos-gettext = { workspace = true }
 # The instance a browse finds, which the scan service the tests stand up
@@ -39,8 +41,7 @@ atomos-peer = { workspace = true }
 # The scan service itself, answering on a connection of the test's: the
 # client is held to the interface as the service speaks it.
 atomos-scand = { workspace = true }
-# The eSCL scanner the service scans from, and the bounds of the tests'
-# waits (§5d rule 35).
+# The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 # The directories the tests keep the service's keys and saved files in

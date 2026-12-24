@@ -32,12 +32,13 @@
 //! second after the page before arrived at the earliest, what is left of
 //! that second waited as the retries' pauses are.
 //!
-//! A known limit, said plainly: a page's body is bounded by its ten
-//! minutes in all, not by a bound on the silence between two of its
-//! bytes, so a network lost in the middle of a page is noticed when the
-//! ten minutes end, not within the ten seconds SC-7 asks for. `ureq` names
-//! no such idle bound; it needs a transport of atomos-https's own, which
-//! is roadmap M22.96's.
+//! A network lost in the middle of a page, or while its head is awaited,
+//! is noticed within ten seconds of the scanner's last word (SC-7), not
+//! when the ten minutes end: the agent `atomos_https::agent_for_device`
+//! makes watches each connection by the kernel's probes, which a scanner
+//! that is only slow answers and one whose network is gone does not
+//! (roadmap M22.96). The read then fails, and the request is
+//! [`Error::Unreachable`].
 
 use std::io::{Read as _, Write};
 use std::sync::atomic::{AtomicU32, Ordering};
@@ -85,8 +86,9 @@ pub trait Patience {
     fn wait(&self, pause: Duration) -> bool;
 }
 
-/// A scanner at one base address, asked through one agent.
-#[derive(Debug)]
+/// A scanner at one base address, asked through one agent -- which a
+/// clone shares.
+#[derive(Debug, Clone)]
 pub struct Scanner {
     agent: ureq::Agent,
     base: String,
@@ -103,6 +105,20 @@ pub struct Job {
     input: Input,
     delivered: AtomicU32,
     arrived: Mutex<Option<Instant>>,
+}
+
+impl Clone for Job {
+    /// The job as it stands: its address, its input, how many pages it
+    /// delivered and when the last arrived -- what a thread of its own
+    /// stops it by, while the one that asked for its pages has ended.
+    fn clone(&self) -> Self {
+        Self {
+            location: self.location.clone(),
+            input: self.input,
+            delivered: AtomicU32::new(self.delivered.load(Ordering::SeqCst)),
+            arrived: Mutex::new(*self.arrived.lock().unwrap_or_else(PoisonError::into_inner)),
+        }
+    }
 }
 
 impl Job {
@@ -519,8 +535,29 @@ fn received(error: ureq::Error) -> Error {
 
 #[cfg(test)]
 mod tests {
-    use super::{Error, named_host, received};
+    use super::{Error, Job, named_host, received};
     use crate::quirks::Quirks;
+
+    #[test]
+    fn a_job_cloned_is_the_job_as_it_stands() {
+        // Oracle: the clone stops the same job -- its address -- and
+        // carries what the job knew when it was taken; the original goes
+        // on counting alone.
+        let arrived = std::time::Instant::now();
+        let job = Job {
+            location: "https://192.0.2.1/eSCL/ScanJobs/7".to_owned(),
+            input: crate::capabilities::Input::Feeder,
+            delivered: std::sync::atomic::AtomicU32::new(2),
+            arrived: std::sync::Mutex::new(Some(arrived)),
+        };
+        let taken = job.clone();
+        job.delivered
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        assert_eq!(taken.location(), job.location());
+        assert_eq!(taken.input, crate::capabilities::Input::Feeder);
+        assert_eq!(taken.delivered.into_inner(), 2);
+        assert_eq!(taken.arrived.into_inner().ok().flatten(), Some(arrived));
+    }
 
     #[test]
     fn a_body_that_could_not_be_read_is_said_by_why() {

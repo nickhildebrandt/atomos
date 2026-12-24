@@ -950,6 +950,11 @@ and [decision
 which made scanning three crates: DNS-SD asked once over multicast DNS, a
 reader `atomos-reflect` shares; eSCL as a client speaks it, over the
 one HTTPS client; and the scan service, the one owner of every scanner;
+and, amended on 2026-12-23, the eSCL simulator a crate of its own: test
+code the scan's tests and the test daemon in a QEMU machine both serve
+scanners with, which neither could hold for the other -- served by the one
+server of a simulated device, `atomos-device-simulator`, which the
+testkit's IPP printer answers through too;
 and [decision 0156](docs/decisions/0156-simplification-audit-first-measured-cuts.md),
 which removed `atomos-installer`, a program that said it was not built yet
 and was never placed: the installer is atomos Setup (roadmap M8.24), and
@@ -1257,6 +1262,8 @@ can test.
 | `atomos-escl` | eSCL, the scan protocol of AirScan and Mopria, as a client speaks it (decision 0224): a scanner's capabilities and status read, a job's settings chosen and written, its pages fetched as a stream, retried, and cancelled as devices need, over the one HTTPS client |
 | `atomos-ipp` | IPP as atomos speaks it (decision 0249): one encoding of its messages for the client and the print service, a printer's description and a job read from its answers, a job held to what the printer supports, the printer asked over IPPS alone through the one HTTPS client, and the printers a DNS-SD browse found |
 | `atomos-printd` | The atomos print service (decision 0249): an IPP printer on one local socket, its caller named by the kernel and held to its print right, each job queued, retried and sent onward over IPPS alone to a printer of the device directory by the key confirmed for it, its outcome said on the journal |
+| `atomos-device-simulator` | A device of the local network simulated, as its one HTTP/1.1 server -- over TCP at an address it is given and may move from, plainly or over TLS, or over IPP over USB's in-memory interfaces -- which the eSCL scanner and the IPP printer simulators answer through (decision 0224) -- test code, never shipped |
+| `atomos-escl-simulator` | An eSCL scanner simulated, as real devices answer and fail, on the one simulated device's server: the scan's tests' and the test daemon's scanners (decision 0224) -- test code, never shipped |
 | `atomos-scand` | The atomos scan service (decision 0224): the one owner of every scanner the machine reaches, found by DNS-SD, spoken to in eSCL over TLS held to a key a person confirmed, and served to the desktop's apps over Varlink as de.ts13.atomos.Scanner, each page a descriptor streamed in bounded pieces |
 | `atomos-reflect` | mDNS and SSDP reflected one way along the firewall's allowances (decision 0284): a router's announcements heard on one network it provides re-sent into another only where that network's clients may reach what is announced, its questions passed the other way, from a table the build computes, rate-limited, by a service with no capability |
 | `atomos-usb` | USB as the scan service reaches it (roadmap M22.95): the devices attached, read from sysfs with their descriptors, a device's node opened, an interface claimed at its setting through the kernel's usbfs, and IPP over USB's interfaces chosen of a configuration, their transfers carried in whole packets and its devices' quirks as rows |
@@ -1834,8 +1841,10 @@ inherited from the workspace, each by the crate it is:
   base64 a proxy's credentials are sent in, on `ureq`, on `ureq-proto`,
   `ureq`'s own reader of a response's head, by which its transport over a
   link that never closes -- IPP over USB's interface -- knows where each
-  response ends (decision 0305), and on `thiserror`
-  for a proxy's address that does not read, and on nothing else. Both sides ask over it --
+  response ends (decision 0305), on `thiserror`
+  for a proxy's address that does not read, and on `atomos-syscall`, whose
+  socket options watch a device's connection for its network gone
+  (`SO_KEEPALIVE`, `TCP_USER_TIMEOUT`), and on nothing else. Both sides ask over it --
   `atomos-oci` and `atomos-scan` on the build machine, `atomos-dyndns` and
   `atomos-node` on the machine built -- so it carries nothing either side could not.
 - `atomos-cryptography` depends on nothing of this project but
@@ -2073,15 +2082,47 @@ inherited from the workspace, each by the crate it is:
   and the error number they fail with, and on `atomos-journal`,
   `atomos-error` and `atomos-version` as every program, and on `atomos-dns`
   for the names of the services it browses and the hosts it finds
-  (decision 0271), and on `atomos-usb` for the scanners plugged in by USB;
-  nothing depends on it but the fuzz
-  target of its calls ([decision
+  (decision 0271), and on `atomos-usb` for the scanners plugged in by USB.
+  Of the product, `atomos-modules` alone depends on it,
+  for the local networks and multicast DNS groups its unit and the
+  firewall hold its reach to (`found::LOCAL_NETWORKS`, `found::MDNS_GROUPS`,
+  typed as `found::Prefix` and `found::Group`) and the threads it may run
+  (`serving::MOST_THREADS`) -- constants and types, no process -- and on `atomos-mdns`
+  for multicast DNS's port and a browse's window and pace, which the
+  firewall keeps the browse's answers let in for: so that the unit the
+  desktop writes and the ruleset are where and what the service is; the
+  fuzz target of its calls and the client's tests read it too ([decision
   0224](docs/decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md)).
+  Where its program is, the image programs' table says
+  (`atomos_programs::SCAND`), and where its socket is, the configuration
+  (`atomos_config::schema::desktop::SCAND_SOCKET`), held equal to
+  `serving::PROGRAM` and `serving::SOCKET` by the desktop module's test.
   `atomos-usb` depends on `atomos-syscall`, whose `usb` module makes the
   usbfs calls, and on `atomos-syscall-process`, the error number they fail
   with, and on nothing else of this project: it reads the descriptors and
   carries an interface's transfers, and the HTTP over them is the
   `atomos-https` link transport's, which knows no device (roadmap M22.95).
+  `atomos-device-simulator` is a device of the local network simulated, as
+  its one HTTP/1.1 server, which every simulated device answers through: it
+  depends on `atomos-cryptography`, whose TLS server a device speaks under
+  a key of its own and whose uninterrupted socket each connection is read
+  through, on `atomos-syscall`, by whose poll(2) a device that is stopped
+  or moved stops listening, on `atomos-usb` and `atomos-syscall-process`,
+  whose pipe and error numbers its interfaces of IPP over USB are and
+  answer with as usbfs does, and on `thiserror` for why a device could not
+  be stood up. `atomos-escl-simulator` depends on it and on
+  `atomos-cryptography`, for the fingerprint of a scanner's key, alone; the
+  testkit's IPP printer (`atomos_testkit::ipp`) is served by it too. Both
+  are the world a device is, simulated (§7): test code, never shipped, and
+  no crate of the product depends on them -- the scan's and the print's
+  tests as a development dependency, and `atomos-testd`, in test images
+  alone, whose `serve-scanners` stands its scanners up behind a guest, so
+  that the service meets in QEMU the scanner it is tested against
+  in-process.
+  `atomos-testd` depends on `atomos-mdns` too, whose reader takes the
+  queries its responder answers for those scanners, and on
+  `atomos-varlink`, over which its `ask-scanner` asks the scan service as
+  an app does and takes each page's descriptor.
 - `atomos-event-loop` depends on `atomos-syscall` and
   `atomos-syscall-process` alone, and `atomos-wayland`
   and `atomos-compositor` on it: the loop waits on the kernel through
@@ -2252,7 +2293,9 @@ inherited from the workspace, each by the crate it is:
   `atomos-image` and the journal's crate, and, for the D-Bus bus of a
   test's own, `atomos-bus`, the broker it hosts, and `atomos-dbus`, its
   client, and, for the stand-in resolvers of a network of a test's own,
-  `atomos-dns`, DNS's wire format (decision 0271); the table in `ci/legacy.sh` permits those edges alone: one to
+  `atomos-dns`, DNS's wire format (decision 0271), and, for the IPP
+  printer a test stands up, `atomos-device-simulator`, the one server of a
+  simulated device (decision 0224); the table in `ci/legacy.sh` permits those edges alone: one to
   `atomos-init` is added there when it is made. The publisher a scan's tests fetch their feeds from is the harness's
   too, and links what it publishes by: `atomos-cryptography`'s TLS (decision
   0074) and `atomos-archive`'s ZIP writer, OSV's archive written by the one
@@ -2450,7 +2493,8 @@ release profile, and each one is measured before it stays.
 A single binary, linked dynamically against Debian's libraries (§3).
 **atomos's own programs are one table**, `atomos-programs`, derived from
 what each binary crate declares in `[package.metadata.atomos]` -- `role`,
-`data`, `needs`, `identifier`, `session`, `carried`, `profile`, or `host`
+`data`, `needs`, `identifier`, `desktop` (taken by the atomos Desktop
+root whatever app is chosen), `carried`, `profile`, or `host`
 for a program of the build host (the command line, `command-line`; the
 workspace's tools, `tool`) -- and never typed by hand: a binary crate that
 declares neither is refused by the table's test, and so is an installed
@@ -2906,8 +2950,9 @@ and a test of it to compare every row with the source (class T).
     oci, peer, permissions, portal, pppoe, qemu, reflect, scan, scand, secret, testkit, unbound-control. A crate with a small surface keeps its modules private behind the root: jinja,
     network-pppoe, output, provider-simulator, settings, template. A crate may
     have a module of each kind -- vault's `authority` is `pub` beside a
-    private rest, jsonpath's `iregexp` beside its query's private modules, cache's `arriving`, `collection`, `lease`, `roots` and
-    `usage` beside its store at the root -- and https, revision, tui and version are one file each.
+    private rest, jsonpath's `iregexp` beside its query's private modules, device-simulator's `usb` beside its
+    server at the root, cache's `arriving`, `collection`, `lease`, `roots` and
+    `usage` beside its store at the root -- and escl-simulator, https, revision, tui and version are one file each.
 12. **A struct's fields are all public — a record — or all private — a type
     with an invariant.**
 13. **Every item visible beyond its module** (`pub`, `pub(crate)`,

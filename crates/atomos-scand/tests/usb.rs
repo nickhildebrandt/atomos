@@ -3,10 +3,11 @@
 //! The scan service's scanners on USB end to end (decision 0305, roadmap
 //! M22.95; SC-1, SC-7, SC-8, SC-16, SC-19, SC-23): an app's calls over
 //! `de.ts13.atomos.Scanner` against the IPP-over-USB simulator of
-//! `atomos_testkit::ippusb` -- the owner's Canon `LiDE 400` on two in-memory
-//! interfaces, with its faults and the devices ipp-usb's quirks name --
-//! found as a sysfs would list them, and linked as the service links a
-//! device on a machine ([`usb::linked`]).
+//! `atomos_device_simulator::usb`, the eSCL simulator
+//! (`atomos_escl_simulator`) on it -- the owner's Canon `LiDE 400` on two
+//! in-memory interfaces, with its faults and the devices ipp-usb's quirks
+//! name -- found as a sysfs would list them, and linked as the service
+//! links a device on a machine ([`usb::linked`]).
 
 mod common;
 
@@ -17,6 +18,8 @@ use std::path::Path;
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use atomos_device_simulator::usb::{Bus, Interface, UsbFaults};
+use atomos_escl_simulator::{Device, Faults, Scanner};
 use atomos_https::Link;
 use atomos_mdns::browse::{Instance, Unasked};
 use atomos_scand::keys;
@@ -24,8 +27,6 @@ use atomos_scand::service::{Discovery, Service};
 use atomos_scand::serving;
 use atomos_scand::usb::{self, Announcements, Attached, Attachment, Listed, Machine};
 use atomos_syscall_process::Errno;
-use atomos_testkit::escl::{Device, Faults, Scanner};
-use atomos_testkit::ippusb::{self, Bus, Interface, UsbFaults};
 use atomos_testkit::timeout::Timeout;
 use atomos_usb::attached;
 use atomos_usb::descriptor::{self, Configuration, Endpoint, Setting, Transfer};
@@ -224,7 +225,8 @@ fn plug(
     faults: Faults,
     usb: UsbFaults,
 ) -> (Scanner, Arc<Bus>, Option<String>) {
-    let (scanner, bus, interfaces) = ippusb::start(device, faults, 2, usb);
+    let (bus, interfaces) = Bus::attached(2, usb);
+    let scanner = Scanner::over_usb(device, faults, &bus);
     let attached = usb::scanners(std::slice::from_ref(listed)).pop();
     let id = attached.as_ref().map(|attached| attached.id.clone());
     if let Some(attached) = attached {
@@ -656,7 +658,10 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
     let gone = Instant::now();
     drop(begun);
     drop(first);
-    assert!(lide.wait_deleted(1, Timeout::Answer), "no job cancelled");
+    assert!(
+        lide.wait_deleted(1, Timeout::Answer.duration()),
+        "no job cancelled"
+    );
     let mut second = served.connect();
     let answer = ask(
         &mut second,
@@ -670,7 +675,11 @@ fn an_app_that_goes_cancels_over_the_other_interface_and_the_scanner_is_usable_a
         "SC-8: usable again after {:?}",
         gone.elapsed()
     );
-    assert_eq!(served.said(), "");
+    // The cancel said as done, and nothing amiss.
+    assert_eq!(
+        served.said(),
+        format!("<6>atomos-scand: the scanner {id} was told to stop its job\n")
+    );
 }
 
 // Requirement: SC-19 and ipp-usb's mapping of each request to a free
@@ -736,7 +745,10 @@ fn another_app_s_question_during_a_scan_goes_over_the_scan_s_other_interface() {
     // question left free, and the page it held ends, in its chunks.
     drop(begun);
     drop(first);
-    assert!(lide.wait_deleted(1, Timeout::Answer), "no job cancelled");
+    assert!(
+        lide.wait_deleted(1, Timeout::Answer.duration()),
+        "no job cancelled"
+    );
 }
 
 // Requirement: a scanner's id names the device wherever it is plugged (SC-7:
@@ -1255,12 +1267,8 @@ fn a_claim_or_a_reset_that_fails_fails_the_links() {
     // After a plug's first call, its device is not reset again.
     let later = usb::linked::<Interface>(&hard, false, || Err(Errno::NODEV), |_| Err(Errno::BUSY));
     assert_eq!(later.err(), Some(Errno::BUSY));
-    let (_scanner, bus, interfaces) = ippusb::start(
-        Device::lide_400(),
-        Faults::default(),
-        2,
-        UsbFaults::default(),
-    );
+    let (bus, interfaces) = Bus::attached(2, UsbFaults::default());
+    let _scanner = Scanner::over_usb(Device::lide_400(), Faults::default(), &bus);
     bus.unplug();
     let mut soft = attached;
     soft.quirks.reset = atomos_usb::ippusb::quirks::Reset::Soft;

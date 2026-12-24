@@ -448,6 +448,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-device-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-usb",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
@@ -561,6 +572,14 @@ dependencies = [
  "atomos-xml",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-escl-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
 ]
 
 [[package]]
@@ -877,6 +896,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-secret",
+ "atomos-syscall",
  "thiserror",
  "ureq",
  "ureq-proto",
@@ -1804,10 +1824,12 @@ dependencies = [
  "atomos-dhcp",
  "atomos-dns",
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
+ "atomos-mdns",
  "atomos-mounts",
  "atomos-namespace",
  "atomos-ntp",
@@ -1817,6 +1839,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-varlink",
  "atomos-version",
  "hex",
  "serde_json",
@@ -1831,6 +1854,7 @@ dependencies = [
  "atomos-bus",
  "atomos-cryptography",
  "atomos-dbus",
+ "atomos-device-simulator",
  "atomos-dns",
  "atomos-error",
  "atomos-image",
@@ -1840,7 +1864,6 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-usb",
  "flate2",
  "jiff",
  "libtest-mimic",

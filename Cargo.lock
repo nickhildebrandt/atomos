@@ -866,6 +866,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-device-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-usb",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-dhcp"
 version = "0.1.0"
 dependencies = [
@@ -1025,6 +1036,7 @@ name = "atomos-escl"
 version = "0.1.0"
 dependencies = [
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-https",
  "atomos-testkit",
  "atomos-xml",
@@ -1032,6 +1044,15 @@ dependencies = [
  "proptest",
  "thiserror",
  "ureq",
+]
+
+[[package]]
+name = "atomos-escl-simulator"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-device-simulator",
+ "atomos-testkit",
 ]
 
 [[package]]
@@ -1317,8 +1338,11 @@ name = "atomos-https"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-device-simulator",
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-secret",
+ "atomos-syscall",
  "atomos-testkit",
  "atomos-usb",
  "proptest",
@@ -1694,6 +1718,7 @@ dependencies = [
  "atomos-journal",
  "atomos-kernel-modules",
  "atomos-keyring",
+ "atomos-mdns",
  "atomos-modulekit",
  "atomos-node",
  "atomos-oci",
@@ -1702,6 +1727,7 @@ dependencies = [
  "atomos-realtime",
  "atomos-reflect",
  "atomos-ruleset",
+ "atomos-scand",
  "atomos-template",
  "atomos-testkit",
  "atomos-time",
@@ -2425,9 +2451,11 @@ name = "atomos-scand"
 version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
+ "atomos-device-simulator",
  "atomos-dns",
  "atomos-error",
  "atomos-escl",
+ "atomos-escl-simulator",
  "atomos-https",
  "atomos-journal",
  "atomos-mdns",
@@ -2455,6 +2483,7 @@ dependencies = [
  "atomos-dns",
  "atomos-document-scanner-model",
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-gettext",
  "atomos-mdns",
  "atomos-namespace",
@@ -2819,11 +2848,13 @@ dependencies = [
  "atomos-dyndns",
  "atomos-engine",
  "atomos-error",
+ "atomos-escl-simulator",
  "atomos-hardware",
  "atomos-https",
  "atomos-ingress",
  "atomos-journal",
  "atomos-jsonpath",
+ "atomos-mdns",
  "atomos-modules",
  "atomos-mounts",
  "atomos-namespace",
@@ -2837,6 +2868,7 @@ dependencies = [
  "atomos-testkit",
  "atomos-time",
  "atomos-time-record",
+ "atomos-varlink",
  "atomos-version",
  "hex",
  "proptest",
@@ -2856,6 +2888,7 @@ dependencies = [
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-debian",
+ "atomos-device-simulator",
  "atomos-dns",
  "atomos-engine",
  "atomos-error",
@@ -2871,7 +2904,6 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
- "atomos-usb",
  "flate2",
  "hex",
  "jiff",

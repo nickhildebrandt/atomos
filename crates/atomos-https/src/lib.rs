@@ -11,8 +11,9 @@
 //!
 //! Both sides use it -- `atomos-oci` asking registries and the archive on the
 //! build machine, `atomos-dyndns` asking its provider on the machine built --
-//! so it depends on `atomos-cryptography`, `atomos-secret` and `ureq` alone
-//! (section 5).
+//! so it depends on `atomos-cryptography`, `atomos-secret`, `ureq` and
+//! `atomos-syscall` alone (section 5) -- the last for the socket options
+//! that watch a device's connection for its network gone.
 //!
 //! Every agent names itself as the system does, `atomos/<version>`
 //! ([`USER_AGENT`]), whoever made its configuration: the one identity
@@ -234,6 +235,7 @@ pub fn agent_through(
         finished(config),
         TcpConnector {
             through: Some(through.clone()),
+            liveness: None,
         }
         .chain(TlsConnector::default()),
         through,
@@ -325,7 +327,15 @@ fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
 /// handshake ends at the device's certificate, and the error says what it
 /// showed ([`device_refusal`]). It asks `https` addresses alone: a plain
 /// `http` one is refused before anything is sent, so that no caller
-/// reaches a device past its key by the scheme it writes.
+/// reaches a device past its key by the scheme it writes. Each connection
+/// is watched for the device's network gone, and ended within ten seconds
+/// of its last word where it is (desktop-quality SC-7), however long the
+/// request's own timeouts are: a device that is only slow answers the
+/// kernel's probes. No connection is kept idle for the next request: each
+/// is closed once its answer is read, so that no connection lies in a pool
+/// to be probed while nothing is asked of the device (decision 0224,
+/// amended 2026-12-23) -- a handshake on the local network is the price of
+/// each request, which an eSCL job's few requests pay.
 #[must_use]
 #[expect(
     clippy::disallowed_methods,
@@ -333,14 +343,28 @@ fn agent_connecting(config: Configuration, client: tls::Client) -> ureq::Agent {
 )]
 pub fn agent_for_device(config: Configuration, confirmed: Option<tls::Fingerprint>) -> ureq::Agent {
     ureq::Agent::with_parts(
-        finished(config.https_only(true)),
-        TcpConnector::default().chain(TlsConnector {
+        finished(
+            config
+                .https_only(true)
+                .max_idle_connections(0)
+                .max_idle_connections_per_host(0),
+        ),
+        device_connector().chain(TlsConnector {
             client: OnceLock::new(),
             device: Some((OnceLock::new(), confirmed)),
             servers: Servers::Others,
         }),
         Patient::default(),
     )
+}
+
+/// The TCP step of a device's agent: no proxy, each connection watched for
+/// the device's network gone ([`tcp::NEARBY`]).
+fn device_connector() -> TcpConnector {
+    TcpConnector {
+        through: None,
+        liveness: Some(tcp::NEARBY),
+    }
 }
 
 /// The refusal of a device an [`agent_for_device`] made no request to: the
@@ -608,7 +632,9 @@ mod tests {
 
     use atomos_cryptography::tls::{self, Uninterrupted};
     use atomos_testkit::timeout::Timeout;
-    use ureq::unversioned::transport::{Buffers, LazyBuffers, NextTimeout, Transport, time};
+    use ureq::unversioned::transport::{
+        Buffers, Connector as _, LazyBuffers, NextTimeout, Transport, time,
+    };
 
     use super::TlsConnector;
 
@@ -1093,10 +1119,15 @@ mod tests {
     }
 
     /// Who asks in [`exchanged_with`]: an agent of a device, which takes it
-    /// by its key, or one of atomos's own servers, which trusts its root.
+    /// by its key and keeps no connection for the next request; one of the
+    /// world's servers, which reads an end as a device's agent does but
+    /// keeps its connections for the next request -- the server taken here
+    /// by its key, as a test cannot write the machine's store; or one of
+    /// atomos's own servers, which trusts its root.
     #[derive(Debug, Clone, Copy)]
     enum Asking {
         Device,
+        World,
         Own,
     }
 
@@ -1134,6 +1165,10 @@ mod tests {
             Asking::Device => (
                 super::agent_for_device(config(), Some(confirmed)),
                 format!("https://127.0.0.1:{port}/eSCL/ScannerStatus"),
+            ),
+            Asking::World => (
+                world_keeping_connections(confirmed),
+                format!("https://127.0.0.1:{port}/"),
             ),
             Asking::Own => (
                 super::agent_trusting_only(config(), &pem).expect("an agent"),
@@ -1236,16 +1271,38 @@ mod tests {
         }
     }
 
+    /// An agent of the world's servers as [`super::agent`] makes it -- the
+    /// TCP step without a proxy, the end read by the framing, connections
+    /// kept for the next request -- but taking the server by `confirmed`.
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "atomos-https makes every ureq agent, over its own TCP step and with no proxy (CONTRIBUTING.md §5d rule 38)"
+    )]
+    fn world_keeping_connections(confirmed: tls::Fingerprint) -> ureq::Agent {
+        ureq::Agent::with_parts(
+            super::finished(config()),
+            super::TcpConnector::default().chain(TlsConnector {
+                client: OnceLock::new(),
+                device: Some((OnceLock::new(), Some(confirmed))),
+                servers: super::Servers::Others,
+            }),
+            super::Patient::default(),
+        )
+    }
+
     /// State transition over one connection: each request's response is
     /// followed from its own first byte -- after a response read whole,
     /// and after a `HEAD`'s, which has no body whatever its length says --
     /// so that a body without a length that a cut ends is incomplete (RFC
-    /// 9112 section 9.8) however the connection was used before.
+    /// 9112 section 9.8) however the connection was used before. Asked by
+    /// an agent that keeps its connections, the world's: a device's opens
+    /// one for each request (decision 0224, amended 2026-12-23).
     #[test]
     fn each_response_on_a_connection_is_followed_from_its_own_beginning() {
         let cut = |read: &Result<String, std::io::Error>| read.as_ref().is_err_and(incomplete);
         let unframed: &[u8] = b"HTTP/1.1 200 OK\r\nConnection: close\r\n\r\nhello";
-        let read = exchanged(
+        let read = exchanged_with(
+            Asking::World,
             &["GET", "GET"],
             vec![
                 b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\nhello".as_slice(),
@@ -1255,7 +1312,8 @@ mod tests {
         );
         assert_eq!(read[0].as_deref().ok(), Some("hello"), "{read:?}");
         assert!(cut(&read[1]), "{read:?}");
-        let read = exchanged(
+        let read = exchanged_with(
+            Asking::World,
             &["HEAD", "GET"],
             vec![
                 b"HTTP/1.1 200 OK\r\nContent-Length: 5\r\n\r\n".as_slice(),
@@ -1351,6 +1409,74 @@ mod tests {
             matches!(plain, ureq::Error::RequireHttpsOnly(_)),
             "{plain:?}"
         );
+    }
+
+    #[test]
+    fn a_device_s_agent_watches_its_connections_for_a_network_gone_and_no_other_does() {
+        // Oracle: SC-7 asks it of a scanner's connections alone; every
+        // other agent keeps the kernel's own (`tcp.rs` holds what each
+        // option is to the kernel's).
+        assert_eq!(super::device_connector().liveness, Some(super::tcp::NEARBY));
+        assert!(super::device_connector().through.is_none());
+        assert_eq!(super::TcpConnector::default().liveness, None);
+    }
+
+    // Requirement: a device's connection is not kept idle for the next
+    // request, where the kernel would probe it while nothing is asked
+    // (decision 0224, amended 2026-12-23). Technique: state transition --
+    // two requests in a row to a device that keeps each connection open
+    // for more. Oracle: the device's own count of the connections it took:
+    // one for each request, where an agent that pools reuses the first.
+    #[test]
+    fn a_device_s_agent_keeps_no_connection_idle_between_its_requests() {
+        let server = tls::Server::self_certified("scanner").expect("a device");
+        let confirmed = server.fingerprint();
+        let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("a port");
+        let port = listener.local_addr().expect("its address").port();
+        let device = std::thread::spawn(move || {
+            let (mut connections, mut answered) = (0, 0);
+            while answered < 2 {
+                let (socket, _) = listener.accept().expect("a connection");
+                connections += 1;
+                let socket = Uninterrupted::new(socket, Timeout::Answer.duration());
+                let Ok(stream) = server.accept(socket) else {
+                    continue;
+                };
+                let mut reader = std::io::BufReader::new(stream);
+                // Each request on the connection answered, the connection
+                // kept open for another, until the client closes it.
+                let mut line = String::new();
+                while answered < 2 && reader.read_line(&mut line).is_ok_and(|read| read > 0) {
+                    if line == "\r\n" {
+                        answered += 1;
+                        let _ = std::io::Write::write_all(
+                            reader.get_mut(),
+                            b"HTTP/1.1 200 OK\r\nContent-Length: 2\r\n\r\nok",
+                        );
+                    }
+                    line.clear();
+                }
+            }
+            connections
+        });
+        let agent = super::agent_for_device(config(), Some(confirmed));
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the agent's configuration read back, as atomos-https made it (CONTRIBUTING.md §5d rule 38)"
+        )]
+        let kept = (
+            agent.config().max_idle_connections(),
+            agent.config().max_idle_connections_per_host(),
+        );
+        assert_eq!(kept, (0, 0));
+        for _ in 0..2 {
+            let answer = agent
+                .get(&format!("https://127.0.0.1:{port}/eSCL/ScannerStatus"))
+                .call()
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            assert_eq!(answer.into_body().read_to_string().expect("read"), "ok");
+        }
+        assert_eq!(device.join().expect("the device ended"), 2);
     }
 
     #[test]
@@ -1971,6 +2097,7 @@ mod tests {
                             proxies: both(through),
                             resolver: std::sync::Arc::new(Loopback),
                         }),
+                        liveness: None,
                     },
                     TlsConnector {
                         client,

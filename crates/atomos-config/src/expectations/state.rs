@@ -31,14 +31,29 @@
 //! - `state:in_memory<path>`, on a machine without a pool: nothing is
 //!   mounted at the place, which is in the writable layer in memory over
 //!   the root, as the build says and warns. Broken by a filesystem laid over
-//!   the place.
+//!   the place, its directory made first where its service has not started
+//!   yet.
 //!
 //! The record of the last version proven, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
 
-use super::{Breaker, Check, Expectation, Level, Origin, covered, quoted};
+use super::{Breaker, Check, Expectation, Level, Origin, quoted};
 use crate::schema::Config;
 use crate::state::Place;
+
+/// The breaker of `state:in_memory<path>`: a filesystem laid over the
+/// place, and taken away again. A place whose service a socket starts is
+/// made by systemd only as the service starts (`StateDirectory=`), so the
+/// place may not be there yet when it is broken: its directory is made
+/// first, as systemd would make it, and left -- the service's start makes
+/// it its own, as it does a directory it finds.
+fn laid_over(path: &str) -> Breaker {
+    let path = quoted(path);
+    Breaker::Commands {
+        breaks: format!("mkdir -p {path} && mount -t tmpfs atomos-broken {path}"),
+        mends: format!("umount {path}"),
+    }
+}
 
 /// The witness each asking of `state:outlived<path>` writes into the place.
 const WITNESS: &str = ".atomos-outlived";
@@ -57,7 +72,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
         return places
             .into_iter()
             .map(|place| Expectation {
-                breaker: covered(place.path),
+                breaker: laid_over(place.path),
                 id: format!("state:in_memory{}", place.path),
                 level: Level::Three,
                 origin: Origin::defaulted("pools"),
