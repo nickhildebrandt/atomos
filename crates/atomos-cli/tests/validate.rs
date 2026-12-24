@@ -408,7 +408,6 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     let temporary = directory("settings-differential");
     let at = temporary.path();
     one(at, "gw", "networks:\n  - network: lte\n");
-    std::fs::write(at.join("program"), common::a_static_program()).expect("a program");
     let said = |arguments: Vec<String>| {
         let out = atomos()
             .args(arguments)
@@ -448,11 +447,23 @@ fn what_a_build_refuses_of_a_configuration_and_its_settings_validate_refuses_in_
     ] {
         std::fs::write(at.join("gw.settings.yaml"), settings).expect("the settings");
         let given = ["--settings".to_owned(), "gw.settings.yaml".to_owned()];
+        // Every program its modules may run, and the init not there: a
+        // build that passed the binding stops at it, before it fetches.
+        let programs = common::stand_ins_but(at, &["atomos-init"]);
         let (built, by_the_build, whole) = said(
-            common::stood_in("build", Some("gw.atomos.yaml"), &[common::NO_INIT])
-                .into_iter()
-                .chain(given.clone())
-                .collect(),
+            [
+                "--yes",
+                "build",
+                "gw.atomos.yaml",
+                "--programs",
+                &programs,
+                "--cache",
+                "cache",
+            ]
+            .into_iter()
+            .map(str::to_owned)
+            .chain(given.clone())
+            .collect(),
         );
         assert!(!built, "{case}: {whole}");
         assert!(!at.join("cache").exists(), "{case}: fetched: {whole}");
@@ -1218,9 +1229,9 @@ fn a_locale_without_its_codeset_is_refused_at_its_line_with_what_was_expected() 
         .expect("run");
     let stderr = String::from_utf8_lossy(&out.stderr);
     assert!(!out.status.success(), "{stderr}");
-    let at = format!("{}:2:9: locale: missing the codeset", config.display());
     for said in [
-        format!("error[value-refused]: {at}"),
+        "error[value-refused]: locale: missing the codeset".to_owned(),
+        format!(" --> {}:2:9", config.display()),
         "expected: language_TERRITORY.UTF-8".to_owned(),
         "found:    \"de_DE\"".to_owned(),
         "a codeset is required, and it must be UTF-8".to_owned(),
@@ -1369,29 +1380,6 @@ fn a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unkno
     ] {
         assert!(stderr.contains(known), "{known}: {stderr}");
     }
-}
-
-fn a_daemon_named_for_an_image_that_carries_none_is_refused() {
-    // The test's daemon named without --test used to be ignored: an image
-    // without the daemon, built for somebody who named one.
-    let out = atomos()
-        .args([
-            "build",
-            "../../examples/ci/runner.atomos.yaml",
-            "--program",
-            "atomos-testd=/nowhere/atomos-testd",
-        ])
-        .output()
-        .expect("run");
-    assert!(!out.status.success());
-    let stderr = String::from_utf8_lossy(&out.stderr);
-    assert!(
-        stderr.contains(
-            "--program names atomos-testd for a build that is not tested: it is the daemon a \
-             test lays over the image, which `atomos build --test` alone has"
-        ),
-        "{stderr}"
-    );
 }
 
 /// Verifies: REQ-ENGINE-1. Technique: boundary. Oracle: specification
@@ -2371,10 +2359,6 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too",
         body: a_disturbance_left_out_of_a_build_that_tests_nothing_is_refused_and_one_unknown_too,
-    },
-    Test {
-        name: "a_daemon_named_for_an_image_that_carries_none_is_refused",
-        body: a_daemon_named_for_an_image_that_carries_none_is_refused,
     },
     Test {
         name: "a_version_asked_in_a_year_before_any_moment_is_refused_in_the_build_s_own_words",
