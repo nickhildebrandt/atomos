@@ -2870,3 +2870,87 @@ fn the_router_s_finds_are_imported_and_its_campaigns_recorded() {
         "{said:?}"
     );
 }
+
+/// Verifies: REQ-CI-652, C-CONTINUOUS-1. Technique: scenario through the program, end to
+/// end -- `cargo xtask continuous watch` at a commit whose table holds a
+/// fresh good run of fuzzing and mutation's last good run of eleven days
+/// before; then at a revision of no commit, and with command lines out of
+/// its form, without a revision among them. Oracle: rule C-CONTINUOUS-1
+/// and the module's account of the statuses -- the old job warned of by
+/// name, status 4; 1; 3.
+#[test]
+fn the_long_running_jobs_are_watched_at_a_commit() {
+    let fixture = Fixture::new(TOOLS);
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("after 1970")
+        .as_secs();
+    // A time `seconds` before now as the table writes it, said by date(1).
+    let written = |seconds: u64| {
+        let said = Run::new("date")
+            .args([
+                "-u".to_owned(),
+                "-d".to_owned(),
+                format!("@{}", now - seconds),
+                "+%Y-%m-%dT%H:%M:%SZ".to_owned(),
+            ])
+            .output()
+            .expect("date ran");
+        assert!(said.status.success(), "{said:?}");
+        String::from_utf8_lossy(&said.stdout).trim().to_owned()
+    };
+    fixture.write(
+        "ci/continuous-jobs.tsv",
+        &format!(
+            "{}fuzzing\t{}\t0123abcd\tedit: ran its campaign\t{}\tedit: ran its campaign\n\
+             mutation\t{}\t669a2bc2\tshard 27\t{}\tshard 0: its baseline failed (Failure)\n",
+            atomos_ci::continuous::tables::jobs::HEADER,
+            written(60),
+            written(60),
+            written(11 * 86_400),
+            written(3_600),
+        ),
+    );
+    fixture.git(&["add", "."]);
+    fixture.git(&[
+        "-c",
+        "user.name=atomos",
+        "-c",
+        "user.email=",
+        "commit",
+        "-q",
+        "-m",
+        "the jobs' table",
+    ]);
+    let root = fixture.root();
+    let root = root.to_str().expect("a path in UTF-8");
+    let said = fixture.xtask(&["continuous", "watch", root, "HEAD"], &[]);
+    assert_eq!(said.code, Some(4), "{said:?}");
+    let lines: Vec<&str> = said.output.lines().collect();
+    assert_eq!(lines.len(), 2, "{said:?}");
+    assert!(
+        lines[0].starts_with("fuzzing: its last good run ended "),
+        "{said:?}"
+    );
+    assert!(
+        lines[1].starts_with(
+            "warning: mutation: no good run for 11 d 0 h, past the bound of 24 hours; "
+        ) && lines[1].ends_with(" (C-CONTINUOUS-1)"),
+        "{said:?}"
+    );
+    let said = fixture.xtask(&["continuous", "watch", root, "no-such-revision"], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("no-such-revision names no commit of the repository"),
+        "{said:?}"
+    );
+    for arguments in [
+        &["continuous", "watch"][..],
+        &["continuous", "watch", root],
+        &["continuous", "watch", root, "--all"],
+    ] {
+        let said = fixture.xtask(arguments, &[]);
+        assert_eq!(said.code, Some(3), "{arguments:?}: {said:?}");
+    }
+}

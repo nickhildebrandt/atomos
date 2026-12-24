@@ -22,11 +22,9 @@
 //!
 //! Each says in its header what it is, its kind and its columns, then a
 //! row a line, a tab between two columns. They are the interface: what
-//! reads them reads this form, and no other. Two readers are to come, and
-//! neither reads them yet: the dashboard (the coordinator's `gen.py`) and
-//! a release's `outstanding` (01-cirust7); and the rule that holds every
-//! list of `ci/` to such a header (01-standardsdebt's C-LISTS-2) has not
-//! landed either.
+//! reads them reads this form, and no other. The watch reads [`jobs`]
+//! ([`super::watch`]); two readers are to come: the dashboard (the
+//! coordinator's `gen.py`) and a release's `outstanding` (01-cirust7).
 
 pub mod crashes;
 pub mod jobs;

@@ -287,7 +287,11 @@ tests it named, how many it ran again and in how many seconds.
 The judging is a program, as every job is: the driver's own,
 `cargo xtask verdict`, started as the job's program ends, writing what the
 run reads of it -- whether the stage's log found something, and the tests
-in quarantine it said -- beside the job's log (`<job>.verdict.json`),
+in quarantine it said -- and what a reader of a red run reads of it -- the
+tests whose failure fails the job, `failed`, each by its `crate`, `program`
+and `test` (none for a program that failed naming no test): every failure
+its program lists but one judged quarantined, and nothing more of the test
+-- beside the job's log (`<job>.verdict.json`),
 held to what is left of the job's deadline and ended with its group, what
 its repetitions spend of the processor counted as the job's; a judging
 that fails, or writes no verdict that reads, fails its job.
@@ -1377,14 +1381,40 @@ another matter, as the directory is the import's own.
 - *The jobs.* Each job's last good run -- a campaign that ran its time, a
   mutation run whose baseline passed -- and its newest run, with why.
 
+**The watch.** A job whose last good run is old has stopped working,
+whatever it found, and is said so within a day (C-CONTINUOUS-1):
+
+```sh
+cargo xtask continuous watch <repository> <revision>
+```
+
+says a line a job: its last good run, when it ended and how long ago, the
+revision it tested and what it did, and the job's newest run with why; a
+job whose last good run ended more than 24 hours ago, or that has none, or
+no row, or one said to end more than an hour ahead of the clock -- a wrong
+clock, its age saying nothing -- as a warning,
+`warning: <job>: ... (C-CONTINUOUS-1)`. It reads the table at the commit
+`<revision>` names -- any name Git takes, `develop` -- by the table's one
+reader, and the table's form is its own guard: a header that is not the
+program's is warned of, and a row out of the form the program reads -- a
+newer writer's column, or a second row of one job -- is refused, so that
+a program built before the table changed never reads it unsaid. It exits
+0 where it warned of nothing, 4 where it warned, 1 where the repository,
+the commit or the table could not be read, and 3 on a usage error. It
+fails no gate: no block's change can mend a job's age, so it runs beside
+the gates, wherever the project's state is read. The jobs of times that
+keep a snapshot are not its: `cargo xtask schedule check <job>` judges
+those.
+
 **The tables.** Tracked in `ci/`, the first three written by the import
 alone, the fourth by whoever writes a regression's unit test; each with its
 kind and columns in its header, a row a line, a tab between two columns.
-They are the interface the finds are read by. Two readers are to come, and
-neither reads them yet: the dashboard (the coordinator's `gen.py`) and a
-release's `outstanding` (01-cirust7). The rule that holds every list of
-`ci/` to such a header (01-standardsdebt's C-LISTS-2) has not landed
-either; until it does, the tables' own readers refuse a row out of form.
+They are the interface the finds are read by. The watch reads
+`ci/continuous-jobs.tsv` (above); two readers are to come: the dashboard
+(the coordinator's `gen.py`) and a release's `outstanding` (01-cirust7).
+The lists' rules C-LISTS-1 and C-LISTS-2 hold the three the import writes
+as the data their program wrote, and the tables' own readers refuse a row
+out of form.
 
 | Table | Columns |
 | --- | --- |

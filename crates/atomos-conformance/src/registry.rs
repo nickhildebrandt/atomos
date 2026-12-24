@@ -39,10 +39,12 @@ use crate::{CHANGE_RULES, RULES};
 
 /// The rules a book states with an id that no check of this crate holds:
 /// decision 0264's conditions of the composition model, each by its id in
-/// its table, which `atomos-composition` holds by construction; and two of
+/// its table, which `atomos-composition` holds by construction; two of
 /// CONTRIBUTING §8's, which `atomos-cli`'s tests hold -- every command its
 /// examples, run as the pages show them (C-DOCS-2), and every build ending
-/// with what its image needs (C-DOCS-4).
+/// with what its image needs (C-DOCS-4); and the watch over the CI's
+/// long-running jobs, which `atomos-ci`'s `continuous watch` holds
+/// (C-CONTINUOUS-1).
 pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-1",
     "C-COMPOSITION-2",
@@ -54,6 +56,7 @@ pub(crate) const STATED: &[&str] = &[
     "C-COMPOSITION-8",
     "C-COMPOSITION-9",
     "C-COMPOSITION-10",
+    "C-CONTINUOUS-1",
     "C-DOCS-2",
     "C-DOCS-4",
 ];

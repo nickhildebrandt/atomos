@@ -128,8 +128,10 @@ pub fn write(states: &[State]) -> String {
 /// # Errors
 ///
 /// The first row out of the form: not six columns, a job of neither name,
-/// a good run's time, revision and what it did not all `-` or all given, a
-/// time or a revision out of its form.
+/// a job of a row before it -- the table holds one row a job, so that no
+/// reader takes one of two for the job's --, a good run's time, revision
+/// and what it did not all `-` or all given, a time or a revision out of
+/// its form.
 pub fn read(text: &str) -> Result<Vec<State>, Misread> {
     let mut states = Vec::new();
     for (line, [job, good, run, done, newest, why]) in rows::<6>(text)? {
@@ -141,6 +143,11 @@ pub fn read(text: &str) -> Result<Vec<State>, Misread> {
             .into_iter()
             .find(|known| known.word() == job)
             .ok_or_else(|| wrong("a job neither fuzzing nor mutation"))?;
+        if states.iter().any(|state: &State| state.job == job) {
+            return Err(wrong(
+                "a second row of its job, where the table holds one a job",
+            ));
+        }
         let good = match (good, run, done) {
             ("-", "-", "-") => None,
             (good, run, done) if good != "-" && run != "-" && done != "-" => Some(Good {
@@ -202,6 +209,33 @@ mod tests {
         let read = read(&text).expect("read");
         assert_eq!(read[0], states[1]);
         assert_eq!(read[1], states[0]);
+    }
+
+    /// Verifies: REQ-CI-652. Technique: equivalence partitioning of a
+    /// table's rows by their jobs: each job once, a job twice -- the older
+    /// row first, as a fold of two imports could keep them. Oracle: the
+    /// table's form, one row a job, the second row refused by its line.
+    #[test]
+    fn a_job_of_two_rows_is_refused_at_its_second() {
+        let row = |good: &str| format!("mutation\t{good}\t669a2bc2\tshard 27\t-\tw\n");
+        let once = format!(
+            "{HEADER}{}fuzzing\t-\t-\t-\t-\tw\n",
+            row("2026-12-24T12:00:00Z")
+        );
+        assert_eq!(read(&once).expect("read").len(), 2);
+        let twice = format!(
+            "{HEADER}{}{}",
+            row("2026-12-13T06:47:20Z"),
+            row("2026-12-24T12:00:00Z")
+        );
+        let misread = read(&twice).expect_err("two rows of mutation");
+        assert_eq!(
+            (misread.line, misread.why.as_str()),
+            (
+                HEADER.lines().count() + 2,
+                "a second row of its job, where the table holds one a job"
+            )
+        );
     }
 
     /// Partition of the rows out of form.
