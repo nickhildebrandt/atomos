@@ -39,7 +39,7 @@
 //! let directory = tempfile::tempdir()?;
 //! let file = fs::open(
 //!     directory.path().join("file"),
-//!     OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::CLOEXEC,
+//!     OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL,
 //!     Mode::from_raw_mode(0o600),
 //! )?;
 //! assert_eq!(fs::fstat(&file)?.st_mode & 0o777, 0o600);
@@ -56,6 +56,7 @@ pub mod event;
 pub mod fs;
 pub mod io;
 pub mod landlock;
+pub mod malformed;
 pub mod mount;
 pub mod net;
 pub mod pam;

@@ -40,8 +40,6 @@ bitflags! {
         const DIRECTORY = libc::O_DIRECTORY as u32;
         /// `O_NOFOLLOW`: a symbolic link as the last name is refused.
         const NOFOLLOW = libc::O_NOFOLLOW as u32;
-        /// `O_CLOEXEC`: closed when the process executes a program.
-        const CLOEXEC = libc::O_CLOEXEC as u32;
         /// `O_PATH`: a place in the tree, opened for nothing but naming it.
         const PATH = libc::O_PATH as u32;
         /// `O_TMPFILE`: an unnamed file in the directory named.
@@ -226,8 +224,6 @@ bitflags! {
     /// `MFD_*`: what [`memfd_create`](super::memfd_create) makes.
     #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
     pub struct MemfdFlags: u32 {
-        /// `MFD_CLOEXEC`: closed when the process executes a program.
-        const CLOEXEC = libc::MFD_CLOEXEC;
         /// `MFD_ALLOW_SEALING`: seals may be added.
         const ALLOW_SEALING = libc::MFD_ALLOW_SEALING;
         /// `MFD_HUGETLB`: in huge pages, on hugetlbfs.
@@ -315,7 +311,7 @@ mod tests {
             (OFlags::DIRECT.bits(), kernel::O_DIRECT),
             (OFlags::DIRECTORY.bits(), kernel::O_DIRECTORY),
             (OFlags::NOFOLLOW.bits(), kernel::O_NOFOLLOW),
-            (OFlags::CLOEXEC.bits(), kernel::O_CLOEXEC),
+            (libc::O_CLOEXEC.cast_unsigned(), kernel::O_CLOEXEC),
             (OFlags::PATH.bits(), kernel::O_PATH),
             (OFlags::TMPFILE.bits(), kernel::O_TMPFILE),
             (Mode::RUSR.bits(), kernel::S_IRUSR),
@@ -332,7 +328,7 @@ mod tests {
             (StatxFlags::MNT_ID.bits(), kernel::STATX_MNT_ID),
             (RenameFlags::NOREPLACE.bits(), kernel::RENAME_NOREPLACE),
             (Access::WRITE_OK.bits(), kernel::W_OK),
-            (MemfdFlags::CLOEXEC.bits(), kernel::MFD_CLOEXEC),
+            (libc::MFD_CLOEXEC, kernel::MFD_CLOEXEC),
             (MemfdFlags::ALLOW_SEALING.bits(), kernel::MFD_ALLOW_SEALING),
             (MemfdFlags::HUGETLB.bits(), kernel::MFD_HUGETLB),
             (SealFlags::SEAL.bits(), kernel::F_SEAL_SEAL),

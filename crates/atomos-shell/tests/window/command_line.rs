@@ -100,10 +100,7 @@ pub(crate) fn started_as_a_component(
             CString::new([name.as_bytes(), b"=", value.as_bytes()].concat()).expect("a variable")
         })
         .collect();
-    environment.push(
-        CString::new(format!("{}={}", connection::VARIABLE, connection::NUMBER))
-            .expect("the variable"),
-    );
+    environment.push(CString::new(format!("{}=3", connection::VARIABLE)).expect("the variable"));
     let environment: Vec<&CStr> = environment.iter().map(CString::as_c_str).collect();
     let null = std::fs::File::open("/dev/null").expect("/dev/null");
     let output = std::io::stdout();
@@ -159,16 +156,16 @@ fn a_socket_not_named_is_refused() {
     assert_eq!(code, Some(1));
     assert!(
         said.contains(
-            "ATOMOS_SHELL_SOCKET=\"none\" names no descriptor the compositor hands on: it is 3"
+            "the compositor's socket could not be taken: ATOMOS_SHELL_SOCKET=\"none\" names no descriptor a process is handed"
         ),
         "{said}"
     );
-    // A number the compositor does not place the socket at is refused,
+    // A standard stream's number is no descriptor a process is handed,
     // whatever the process holds there.
     let (code, said) = run(&["panel"], &[("ATOMOS_SHELL_SOCKET", "0")]);
     assert_eq!(code, Some(1));
     assert!(
-        said.contains("ATOMOS_SHELL_SOCKET=\"0\" names no descriptor"),
+        said.contains("ATOMOS_SHELL_SOCKET=\"0\" names no descriptor a process is handed"),
         "{said}"
     );
 }
@@ -178,7 +175,9 @@ fn a_socket_not_handed_on_is_refused() {
     let (status, said) = run_as_a_component(None);
     assert_eq!(status, ChildStatus::Exited(1), "{said}");
     assert!(
-        said.contains("atomos-shell: the descriptor 3 could not be taken: Bad file descriptor"),
+        said.contains(
+            "atomos-shell: the compositor's socket could not be taken: descriptor 3 is not open"
+        ),
         "{said}"
     );
     // A file at 3 that is no socket.
@@ -186,7 +185,9 @@ fn a_socket_not_handed_on_is_refused() {
     let (status, said) = run_as_a_component(Some(file.as_fd()));
     assert_eq!(status, ChildStatus::Exited(1), "{said}");
     assert!(
-        said.contains("atomos-shell: the descriptor 3 is no Unix socket"),
+        said.contains(
+            "atomos-shell: the compositor's socket could not be taken: ATOMOS_SHELL_SOCKET names descriptor 3, which is no socket"
+        ),
         "{said}"
     );
 }

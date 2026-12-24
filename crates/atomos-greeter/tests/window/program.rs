@@ -168,41 +168,23 @@ fn the_end_is_asked_by_a_signal() {
 }
 
 fn the_socket_is_taken() {
-    // A number other than 3 is refused before anything is taken.
-    for value in ["seven", "2", "03", ""] {
-        assert!(matches!(
-            connection::taken(value),
-            Err(connection::Error::Number { .. })
-        ));
-    }
-    // The one descriptor taken is kept where it is a Unix socket.
+    // A Unix socket is kept, and reads what its other end does.
     let (ours, theirs) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let kept = connection::socket(vec![theirs.into()])
+    let kept = connection::socket(theirs.into())
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     drop(ours);
     let mut byte = [0_u8; 1];
     assert_eq!((&kept).read(&mut byte).ok(), Some(0));
-    // Any other descriptor is refused, and closed; and so are none and
-    // two.
+    // Any other descriptor is refused, and closed.
     let file = std::fs::File::open("/dev/null")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(
-        connection::socket(vec![file.into()])
+        connection::socket(file.into())
             .map(drop)
             .map_err(|error| atomos_error::said(&error)),
-        Err("the descriptor 3 is no Unix socket".to_owned())
+        Err("the socket ATOMOS_LOGIN_SOCKET names is no Unix socket".to_owned())
     );
-    assert!(matches!(
-        connection::socket(Vec::new()),
-        Err(connection::Error::Socket)
-    ));
-    let (one, two) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(matches!(
-        connection::socket(vec![one.into(), two.into()]),
-        Err(connection::Error::Socket)
-    ));
 }
 
 /// The binary started as the compositor starts the greeter, by
@@ -234,8 +216,7 @@ fn started(socket: Option<BorrowedFd<'_>>, said: BorrowedFd<'_>, displayed: bool
         })
         .collect();
     environment.push(
-        CString::new(format!("{}={}", connection::VARIABLE, connection::NUMBER))
-            .unwrap_or_else(|error| failed(&error)),
+        CString::new(format!("{}=3", connection::VARIABLE)).unwrap_or_else(|error| failed(&error)),
     );
     let environment: Vec<&CStr> = environment.iter().map(CString::as_c_str).collect();
     let null = std::fs::File::open("/dev/null").unwrap_or_else(|error| failed(&error));
@@ -312,13 +293,14 @@ fn the_built_program_ends_saying_why() {
         said.contains(&format!("{refused}ATOMOS_LOGIN_SOCKET is not set")),
         "{said}"
     );
-    // A number the compositor does not place the connection at.
+    // A number nothing is open at.
     let (code, said) = run(Some("4"));
     assert_eq!(code, Some(i32::from(program::UNAVAILABLE)), "{said}");
     assert!(
-        said.contains(
-            "ATOMOS_LOGIN_SOCKET=\"4\" names no descriptor the compositor hands on: it is 3"
-        ),
+        said.contains(&format!(
+            "{refused}the compositor's connection (ATOMOS_LOGIN_SOCKET) could not be taken: \
+             descriptor 4 is not open"
+        )),
         "{said}"
     );
     // Named, and nothing at 3.
@@ -326,7 +308,8 @@ fn the_built_program_ends_saying_why() {
     assert_eq!(status, unavailable, "{said}");
     assert!(
         said.contains(&format!(
-            "{refused}the descriptor 3 could not be taken: Bad file descriptor"
+            "{refused}the compositor's connection (ATOMOS_LOGIN_SOCKET) could not be taken: \
+             descriptor 3 is not open"
         )),
         "{said}"
     );
@@ -336,7 +319,21 @@ fn the_built_program_ends_saying_why() {
     let (status, said) = run_started(Some(file.as_fd()), true);
     assert_eq!(status, unavailable, "{said}");
     assert!(
-        said.contains(&format!("{refused}the descriptor 3 is no Unix socket")),
+        said.contains(&format!(
+            "{refused}the compositor's connection (ATOMOS_LOGIN_SOCKET) could not be taken: \
+             ATOMOS_LOGIN_SOCKET names descriptor 3, which is no socket"
+        )),
+        "{said}"
+    );
+    // A socket at 3, of another domain than Unix's.
+    let datagrams = std::net::UdpSocket::bind("127.0.0.1:0")
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let (status, said) = run_started(Some(datagrams.as_fd()), true);
+    assert_eq!(status, unavailable, "{said}");
+    assert!(
+        said.contains(&format!(
+            "{refused}the socket ATOMOS_LOGIN_SOCKET names is no Unix socket"
+        )),
         "{said}"
     );
     // The connection, and no display to show the screen on.

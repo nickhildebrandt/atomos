@@ -249,7 +249,7 @@ mod coverage {
 
         let Ok(place) = atomos_syscall::fs::open(
             place,
-            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::RDONLY | OFlags::DIRECTORY | OFlags::NOFOLLOW,
             Mode::empty(),
         ) else {
             return;
@@ -265,11 +265,7 @@ mod coverage {
             let Ok(file) = atomos_syscall::fs::openat(
                 &place,
                 entry.file_name(),
-                OFlags::RDONLY
-                    | OFlags::NOFOLLOW
-                    | OFlags::NOCTTY
-                    | OFlags::NONBLOCK
-                    | OFlags::CLOEXEC,
+                OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NOCTTY | OFlags::NONBLOCK,
                 Mode::empty(),
             ) else {
                 continue;
@@ -1322,9 +1318,7 @@ fn named_pipe(path: &Path) -> Result<std::fs::File, std::io::Error> {
     )?;
     Ok(atomos_syscall::fs::open(
         path,
-        atomos_syscall::fs::OFlags::RDONLY
-            | atomos_syscall::fs::OFlags::NONBLOCK
-            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::RDONLY | atomos_syscall::fs::OFlags::NONBLOCK,
         atomos_syscall::fs::Mode::empty(),
     )?
     .into())
@@ -1520,9 +1514,7 @@ fn namespaces(work: &Path) -> Result<(), Error> {
     std::fs::File::from(
         atomos_syscall::fs::open(
             work.join(READY),
-            atomos_syscall::fs::OFlags::WRONLY
-                | atomos_syscall::fs::OFlags::NONBLOCK
-                | atomos_syscall::fs::OFlags::CLOEXEC,
+            atomos_syscall::fs::OFlags::WRONLY | atomos_syscall::fs::OFlags::NONBLOCK,
             atomos_syscall::fs::Mode::empty(),
         )
         .map_err(std::io::Error::from)
@@ -2217,18 +2209,14 @@ fn parent_in_the_tree<'a>(
     };
     let root = atomos_syscall::fs::open(
         merged,
-        atomos_syscall::fs::OFlags::PATH
-            | atomos_syscall::fs::OFlags::DIRECTORY
-            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::DIRECTORY,
         atomos_syscall::fs::Mode::empty(),
     )
     .map_err(io)?;
     let opened = atomos_syscall::fs::openat2(
         &root,
         if parent.is_empty() { "." } else { parent },
-        atomos_syscall::fs::OFlags::PATH
-            | atomos_syscall::fs::OFlags::DIRECTORY
-            | atomos_syscall::fs::OFlags::CLOEXEC,
+        atomos_syscall::fs::OFlags::PATH | atomos_syscall::fs::OFlags::DIRECTORY,
         atomos_syscall::fs::Mode::empty(),
         atomos_syscall::fs::ResolveFlags::IN_ROOT | atomos_syscall::fs::ResolveFlags::NO_MAGICLINKS,
     )

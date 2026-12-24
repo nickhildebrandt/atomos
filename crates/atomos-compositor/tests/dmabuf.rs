@@ -125,11 +125,8 @@ impl Dispatch<wl_buffer::WlBuffer, ()> for Shared {
 /// `pixel` (ARGB8888, as DRM counts it: its bytes blue, green, red, alpha).
 fn shared_page(pixel: u32) -> (File, OwnedFd) {
     let pages = File::from(
-        atomos_syscall::fs::memfd_create(
-            "atomos-compositor-dmabuf",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
-        )
-        .expect("a memfd"),
+        atomos_syscall::fs::memfd_create("atomos-compositor-dmabuf", MemfdFlags::ALLOW_SEALING)
+            .expect("a memfd"),
     );
     pages.set_len(4096).expect("a page");
     paint(&pages, pixel);

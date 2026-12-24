@@ -498,7 +498,7 @@ pub(crate) fn source_file(path: &Path, size: u64) -> Result<File, std::io::Error
     use atomos_syscall::fs::{Mode, OFlags};
     let file = File::from(atomos_syscall::fs::open(
         path,
-        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK | OFlags::CLOEXEC,
+        OFlags::RDONLY | OFlags::NOFOLLOW | OFlags::NONBLOCK,
         Mode::empty(),
     )?);
     let metadata = file.metadata()?;

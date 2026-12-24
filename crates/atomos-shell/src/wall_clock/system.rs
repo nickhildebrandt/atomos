@@ -42,11 +42,9 @@ pub(crate) struct Watch {
 impl Watch {
     /// Watches the wall clock and the zone for `clock`.
     pub(crate) fn start(clock: &super::WallClock) -> Result<Self, Error> {
-        let timer = atomos_syscall::time::timerfd_create(
-            TimerfdClockId::Realtime,
-            TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-        )
-        .map_err(refused)?;
+        let timer =
+            atomos_syscall::time::timerfd_create(TimerfdClockId::Realtime, TimerfdFlags::NONBLOCK)
+                .map_err(refused)?;
         let read = timer.try_clone().map_err(Error::Timer)?;
         let weak = clock.downgrade();
         let _source =

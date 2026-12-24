@@ -133,7 +133,7 @@ fn boot_in(later: Duration) -> Duration {
 /// broker's timers count, expired -- in the same run of the kernel's
 /// timers as the broker's own, armed before it for the same moment.
 fn passed(at: Duration) {
-    let timer = timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::CLOEXEC).expect("a timer");
+    let timer = timerfd_create(TimerfdClockId::Boottime, TimerfdFlags::empty()).expect("a timer");
     let setting = Itimerspec {
         it_interval: Timespec::from(Duration::ZERO),
         it_value: Timespec::from(at),

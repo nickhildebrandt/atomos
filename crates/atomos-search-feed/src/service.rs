@@ -39,7 +39,6 @@ use std::time::{Duration, Instant};
 
 use atomos_mounts::Mount;
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::fs::OFlags;
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
 use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::thread::{CapabilitySet, CapabilitySets};
@@ -198,10 +197,7 @@ fn granting(
 
 /// A notification group marking `home` and each of `datasets` by `scope`.
 fn marked(home: &OwnedFd, datasets: &[Dataset], scope: Scope) -> Result<OwnedFd, Errno> {
-    let group = fanotify::init(
-        InitFlags::CLOEXEC | InitFlags::NONBLOCK | REPORTS,
-        OFlags::RDONLY | OFlags::CLOEXEC,
-    )?;
+    let group = fanotify::init(InitFlags::NONBLOCK | REPORTS)?;
     let (flags, events) = match scope {
         Scope::FileSystem => (MarkFlags::ADD | MarkFlags::FILESYSTEM, EVENTS),
         Scope::Directory => (

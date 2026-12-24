@@ -120,7 +120,7 @@ impl FormatTable {
 fn sealed(rows: &[u8]) -> Result<File, std::io::Error> {
     let file = File::from(atomos_syscall::fs::memfd_create(
         "atomos-dmabuf-formats",
-        MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+        MemfdFlags::ALLOW_SEALING,
     )?);
     // Written at its place, so that the file's offset, which every
     // client's descriptor shares, stays at its start.

@@ -57,7 +57,7 @@ impl KeymapFile {
         let size = u32::try_from(text.len() + 1).unwrap_or(u32::MAX);
         let file = File::from(atomos_syscall::fs::memfd_create(
             "atomos-keymap",
-            MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING,
+            MemfdFlags::ALLOW_SEALING,
         )?);
         // Written at its places, so that the file's offset, which every
         // client's descriptor shares, stays at its start.

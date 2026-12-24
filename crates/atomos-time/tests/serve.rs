@@ -43,9 +43,6 @@ use atomos_time::serve::{self, CERTIFICATE, Error, Journal, KEY};
 use atomos_time::synchronise::timestamp;
 use atomos_time_record::{LeapSecond, Status};
 
-/// Set in the child this test binary starts as systemd would.
-const CHILD: &str = "ATOMOS_TIME_SERVE_HANDED";
-
 /// A writer whose bytes a test reads back: the server's journal, which
 /// tells a test waiting on it of every write.
 #[derive(Clone, Default)]
@@ -785,55 +782,26 @@ fn a_server_handed_a_stream_socket_and_no_credentials_ends_at_once() {
     );
 }
 
-/// The child: what it is handed, served -- a file, which is no socket.
-#[test]
-fn a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket() {
-    if std::env::var_os(CHILD).is_none() {
-        return;
-    }
-    let handed = serve::handed(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::process::id(),
-    );
-    println!("handed: {}", handed.as_ref().map_or(0, Vec::len));
-    let journal = Shared::default();
-    let shared = Arc::new(Journal::new(Box::new(journal.clone())));
-    let code = serve::run(handed, None, Path::new("/nonexistent"), &shared);
-    println!("ended: {}", code == ExitCode::FAILURE);
-    print!("{}", journal.said());
-}
-
 #[test]
 fn what_systemd_hands_this_process_is_taken_and_judged() {
     // The shell puts the descriptor at 3, open across the program's start,
-    // as systemd does, and is the process the program then is.
+    // as systemd does, and is the process the program then is: a file,
+    // which is no socket, taken and refused.
     let directory = tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let file = directory.path().join("handed");
     std::fs::write(&file, "").expect("a file to hand");
     let out = Run::new("sh")
         .args([
             "-c".as_ref(),
-            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" --exact \
-             a_child_handed_descriptors_takes_them_and_refuses_what_is_no_socket --nocapture \
-             --test-threads=1 3<\"$1\""
-                .as_ref(),
-            std::env::current_exe()
-                .expect("the test program")
-                .as_os_str(),
+            "LISTEN_PID=$$; export LISTEN_PID; exec \"$0\" serve /nonexistent 3<\"$1\"".as_ref(),
+            env!("CARGO_BIN_EXE_atomos-time").as_ref(),
             file.as_os_str(),
         ])
-        .env(CHILD, "1")
         .env("LISTEN_FDS", "1")
         .output()
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let said = String::from_utf8_lossy(&out.stdout);
-    assert!(
-        out.status.success(),
-        "{said}{}",
-        String::from_utf8_lossy(&out.stderr)
-    );
-    assert!(said.contains("handed: 1\nended: true\n"), "{said}");
+    let said = String::from_utf8_lossy(&out.stderr);
+    assert_eq!(out.status.code(), Some(1), "{said}");
     assert!(
         said.contains("<3>atomos-time: a socket systemd handed"),
         "{said}"

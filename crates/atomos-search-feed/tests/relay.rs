@@ -22,7 +22,6 @@ use atomos_search_feed::client::{Feed, frame};
 use atomos_search_feed::service::relay;
 use atomos_search_feed::{BATCH, EVENTS, Error, REPORTS};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::fs::OFlags;
 use atomos_syscall::fs::fanotify::{self, InitFlags, MarkFlags};
 use atomos_syscall::time::Timespec;
 use atomos_testkit::timeout::Timeout;
@@ -31,11 +30,7 @@ use common::opened;
 
 /// A group as the service's, marking the directory `directory`.
 fn group(directory: &std::path::Path) -> OwnedFd {
-    let group = fanotify::init(
-        InitFlags::CLOEXEC | InitFlags::NONBLOCK | REPORTS,
-        OFlags::RDONLY | OFlags::CLOEXEC,
-    )
-    .expect("a group");
+    let group = fanotify::init(InitFlags::NONBLOCK | REPORTS).expect("a group");
     fanotify::mark(&group, MarkFlags::ADD, EVENTS, opened(directory)).expect("marked");
     group
 }

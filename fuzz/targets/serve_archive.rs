@@ -44,7 +44,7 @@ const CHOSEN: usize = 4096;
 /// as it is handed an archive's, which no crash leaves behind -- read from
 /// its start.
 fn archive_of(data: &[u8]) -> Option<File> {
-    let mut file = File::from(memfd_create("serve_archive", MemfdFlags::CLOEXEC).ok()?);
+    let mut file = File::from(memfd_create("serve_archive", MemfdFlags::empty()).ok()?);
     file.write_all(data).ok()?;
     file.seek(SeekFrom::Start(0)).ok()?;
     Some(file)

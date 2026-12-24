@@ -4,8 +4,9 @@
 //! `fs::Dir` reads every batch the kernel hands it (§7: every parser
 //! boundary, decision 0125): records of an inode number and an offset, the
 //! record's length, the entry's type and its name ending with a NUL, each
-//! padded to eight bytes. No record is read past the bytes, and no name is
-//! longer than the bytes it was read from.
+//! padded to eight bytes. No record is read past the bytes, no name is
+//! longer than the bytes it was read from, and bytes the records read do
+//! not account for are refused.
 
 use atomos_syscall::fs::DirEntry;
 
@@ -15,7 +16,9 @@ const NAME_AT: usize = 19;
 
 /// One run: the bytes as the kernel's batch of records.
 fn exercise(data: &[u8]) {
-    let read = DirEntry::read(data);
+    let Ok(read) = DirEntry::read(data) else {
+        return;
+    };
     // Each record holds its fixed part, its name and the name's NUL.
     assert!(
         read.len() * (NAME_AT + 1) <= data.len(),
@@ -31,7 +34,7 @@ fn exercise(data: &[u8]) {
         assert_eq!(&data[at + NAME_AT..at + NAME_AT + name.len()], name);
         at += length;
     }
-    assert!(at <= data.len(), "records read past the bytes");
+    assert_eq!(at, data.len(), "bytes no record accounts for");
 }
 
 /// Under AFL — `cargo afl build` sets this — the loop is AFL's.

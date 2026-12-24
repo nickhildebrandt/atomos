@@ -116,7 +116,7 @@ fn memory() -> std::fs::File {
     std::fs::File::from(
         atomos_syscall::fs::memfd_create(
             "atomos-compositor-test",
-            atomos_syscall::fs::MemfdFlags::CLOEXEC,
+            atomos_syscall::fs::MemfdFlags::empty(),
         )
         .expect("a memfd"),
     )

@@ -46,7 +46,7 @@ pub enum Error {
     Feed(#[source] atomos_search_feed::Error),
     /// What was read is no events as the kernel writes them.
     #[error("the change feed passed on what is no events")]
-    Malformed(#[source] fanotify::Malformed),
+    Malformed(#[source] atomos_syscall::malformed::Malformed),
 }
 
 /// A person's names index, and the home it is of.

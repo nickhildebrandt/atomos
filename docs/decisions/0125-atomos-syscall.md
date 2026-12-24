@@ -357,3 +357,73 @@ that makes a system call depends on it, PID 1 among them.
   amendment brought, leave, and the compositor's udev socket is given its
   filter through `net::filter`, locked; the raw call of `SO_ATTACH_FILTER`
   stays the one it had (the standing review, R33-20).
+
+## Amended 2026-12-23: what a process inherits, recorded at its start, and the crate read again
+
+The syscallsound block read the crate adversarially (architecture reviews
+r20 R20-3, r26 R26-5, r28 R28-7), and its fix round answered the
+independent review of the block and archreview r37.
+
+1. **What a process is handed, taken once and only as handed.**
+   `io::take_inherited` replaces `take_inherited_number` and systemd's
+   own taking: one call, on the process's one thread, takes systemd's
+   `LISTEN_FDS` for this process and the sockets the variables a caller
+   names give by their numbers, each owned as a close-on-exec copy, the
+   number handed closed and its variable removed (SC-19: the environment
+   changed on the one thread). A second take, a second thread, a number
+   not open, close-on-exec or named twice is refused and nothing taken.
+   And a number is taken only where the record of the program's start
+   holds it, open on the same file (SC-20): the new `raw::start` is an
+   executable's `.preinit_array` initialiser, which glibc calls before any
+   library's constructor with the `envp` it hands `main`; it walks the
+   environment with system calls alone -- no allocation, no panic -- and
+   records, in 64 fixed entries, each number a variable names that is
+   open and not close-on-exec, with the device and inode `fstat(2)` gives.
+   So a descriptor made after the start at a number the environment names
+   -- by a library's constructor, or in `main` -- is refused wherever the
+   program calls it, where before the convention "first in `main`" was
+   all that kept it out (SC-11 says so now). A shared object's
+   initialiser array is never called; in one the record stays empty and
+   nothing is taken.
+2. **Every descriptor the crate makes is closed on exec.** `fs::open`,
+   `openat`, `openat2` (and `atomos-syscall-process`'s beneath it),
+   `event::eventfd`, `fs::memfd_create`, `time::timerfd_create`,
+   `inotify::init` and `fanotify::init` always add their `*_CLOEXEC`, as
+   `socket`, `accept` and `epoll` already did; the flag sets lose their
+   `CLOEXEC` constants, so no caller can ask for a descriptor a program
+   it starts inherits -- which `spawn::pidfd_spawn`'s map hands it alone.
+3. **What a receive says.** Every receive reports a message cut short
+   and its whole length (`Received::data_cut`, `full_length`); the
+   control buffer holds 253 descriptors, the sender's credentials and
+   the moment of receipt. `Received` says the sender's address and, where
+   the socket asked for it, that moment (`from`, `time`), all read from
+   the control data by one walk, `ControlMessages::of`; `received_at` is
+   gone (folded 2026-12-24 beside M21.7's timestamps). A
+   user the reader's namespace does not map is the kernel's overflow ids
+   (`/proc/sys/kernel/overflowuid`, `overflowgid`), which the tests read
+   and no public function does. A record of a directory, a fanotify
+   event, a DRM event or an address the kernel wrote that is no record is
+   one `Malformed`; a directory's reading yields it once and ends.
+   `fanotify::init` always asks for file identifiers.
+4. **Errors and integers.** `Errno` is made only of 1 to 4095
+   (`Errno::new`), held over every `i32`, and debugs as `EACCES (13):
+   Permission denied`. `prctl` takes one of five integer options; SC-16
+   names a call that hands the kernel no argument it reads as an address,
+   its safe function typed so that no other value reaches it.
+5. **Fewer public items.** `usb::claim_interface` (its errors are
+   `disconnect_claim`'s), `Resource::RealtimeTime` and the multicast
+   getters are gone; `SocketAddrAlg`
+   and `AddressFamily::ALG` are the crate's own, which `net::alg::sha256`
+   alone opens, and it answers an `Errno`.
+6. **Tests.** Section 5's "forked child" is gone with the helper `forked`
+   and its three `unsafe` sites, a fork of the multithreaded test binary:
+   what needs a process of its own runs in a child the `processes` test
+   program (libtest-mimic on its main thread, decision 0104) starts anew
+   through `pidfd_spawn`, with the descriptors it maps and nothing else,
+   archreview-r37's adversarial cases among its tests, and roadmap
+   M21.7's packet sockets, a socket bound to a card and the time
+   service's refused clock among them (folded 2026-12-24); C-UNSAFE-2 reads
+   such a program's tests by their `Test` entries. A message's control
+   data is walked by the fuzz target `walk_control_messages`; the offsets
+   of `linux_dirent64`, the fanotify structures and `cmsghdr` are held to
+   the kernel's headers, and `space(n)` to `CMSG_SPACE(n)`.

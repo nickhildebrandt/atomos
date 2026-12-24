@@ -98,10 +98,8 @@ pub(crate) mod tests {
     /// A memfd of `size` bytes, sealed against shrinking: what udmabuf
     /// takes.
     fn pages(size: u64) -> File {
-        let memfd = File::from(
-            fs::memfd_create("udmabuf", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-                .expect("a memfd"),
-        );
+        let memfd =
+            File::from(fs::memfd_create("udmabuf", MemfdFlags::ALLOW_SEALING).expect("a memfd"));
         memfd.set_len(size).expect("its size");
         fs::fcntl_add_seals(&memfd, SealFlags::SHRINK).expect("sealed");
         memfd
@@ -194,7 +192,7 @@ pub(crate) mod tests {
         // An eventfd is an anonymous inode, as a DMA-BUF is, and holds no
         // byte.
         let event =
-            crate::event::eventfd(0, crate::event::EventfdFlags::CLOEXEC).expect("an eventfd");
+            crate::event::eventfd(0, crate::event::EventfdFlags::empty()).expect("an eventfd");
         assert_eq!(super::length(&event), Some(0));
     }
 
@@ -209,10 +207,8 @@ pub(crate) mod tests {
             super::udmabuf_create(device(), &memfd, 4096, 8192).map(drop),
             Err(Errno::INVAL)
         );
-        let unsealed = File::from(
-            fs::memfd_create("unsealed", MemfdFlags::CLOEXEC | MemfdFlags::ALLOW_SEALING)
-                .expect("a memfd"),
-        );
+        let unsealed =
+            File::from(fs::memfd_create("unsealed", MemfdFlags::ALLOW_SEALING).expect("a memfd"));
         unsealed.set_len(4096).expect("its size");
         assert!(super::udmabuf_create(device(), &unsealed, 0, 4096).is_err());
         // A device that is no udmabuf does not know the request.

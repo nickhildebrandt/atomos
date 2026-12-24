@@ -27,6 +27,7 @@
 
 use std::collections::BTreeMap;
 use std::convert::Infallible;
+use std::os::fd::OwnedFd;
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -98,16 +99,13 @@ pub const QUIET: Duration = Duration::from_secs(60);
 /// How long a caller may take to take its reply.
 pub const SENDING: Duration = Duration::from_secs(10);
 
-/// The one socket systemd handed the process, where `pid` (`LISTEN_PID`)
-/// is the process's own, `ours`, and `count` (`LISTEN_FDS`) names one.
+/// The one socket systemd handed the process, of `listening` -- what
+/// `atomos_syscall::io::take_inherited` took --; none where it handed none
+/// or more than one.
 #[must_use]
-pub fn handed(pid: Option<&str>, count: Option<&str>, ours: u32) -> Option<UnixListener> {
-    if pid? != ours.to_string() {
-        return None;
-    }
-    let count: usize = count?.parse().ok()?;
-    let mut handed = atomos_syscall::io::take_inherited(count).ok()?;
-    (handed.len() == 1).then(|| UnixListener::from(handed.remove(0)))
+pub fn handed(listening: Vec<(String, OwnedFd)>) -> Option<UnixListener> {
+    let [(_, socket)] = <[(String, OwnedFd); 1]>::try_from(listening).ok()?;
+    Some(UnixListener::from(socket))
 }
 
 /// The program, on `listener`, with its cache in `cache` (systemd's

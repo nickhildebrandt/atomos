@@ -425,15 +425,12 @@ impl Destination {
     ///
     /// [`Error::Open`] where it cannot be opened as a folder.
     pub fn open(path: &Path) -> Result<Self, Error> {
-        let root = atomos_syscall::fs::open(
-            path,
-            OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
-            Mode::empty(),
-        )
-        .map_err(|error| Error::Open {
-            path: path.to_owned(),
-            source: error.into(),
-        })?;
+        let root =
+            atomos_syscall::fs::open(path, OFlags::DIRECTORY | OFlags::RDONLY, Mode::empty())
+                .map_err(|error| Error::Open {
+                    path: path.to_owned(),
+                    source: error.into(),
+                })?;
         Ok(Self {
             root,
             path: path.to_owned(),
@@ -558,7 +555,7 @@ impl Destination {
             atomos_syscall::fs::openat(
                 &folder,
                 name,
-                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+                OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW,
                 mode,
             )
         })?;
@@ -599,7 +596,7 @@ impl Destination {
         let opened = atomos_syscall::fs::openat2(
             &folder,
             path.last(),
-            OFlags::PATH | OFlags::NOFOLLOW | OFlags::CLOEXEC,
+            OFlags::PATH | OFlags::NOFOLLOW,
             Mode::empty(),
             RESOLVE,
         )?;
@@ -637,7 +634,7 @@ fn open_folder(folder: &OwnedFd, name: &[u8]) -> Result<OwnedFd, atomos_syscall_
     atomos_syscall::fs::openat2(
         folder,
         name,
-        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW,
+        OFlags::DIRECTORY | OFlags::RDONLY | OFlags::NOFOLLOW,
         Mode::empty(),
         RESOLVE,
     )
@@ -801,7 +798,7 @@ mod tests {
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let opened = atomos_syscall::fs::open(
             folder.path(),
-            OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
+            OFlags::DIRECTORY | OFlags::RDONLY,
             Mode::empty(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
@@ -827,7 +824,7 @@ mod tests {
         }
         let opened = atomos_syscall::fs::open(
             folder.path(),
-            OFlags::DIRECTORY | OFlags::RDONLY | OFlags::CLOEXEC,
+            OFlags::DIRECTORY | OFlags::RDONLY,
             Mode::empty(),
         )
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));

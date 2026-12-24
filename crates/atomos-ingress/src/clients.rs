@@ -314,7 +314,7 @@ impl Inotify {
     /// Where the kernel watches neither it nor the directory above it.
     pub fn on(directory: &Path) -> Result<Self, std::io::Error> {
         use atomos_syscall::fs::inotify::{self, CreateFlags, WatchFlags};
-        let descriptor = inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK)?;
+        let descriptor = inotify::init(CreateFlags::NONBLOCK)?;
         let mut watch = Self {
             descriptor,
             directory: directory.to_path_buf(),
