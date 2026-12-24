@@ -318,20 +318,21 @@ pub(crate) fn a_page_that_grows_without_end_meets_the_seat_session_s_bound(page:
     // Until the kernel killed, which it does once the page holds what the
     // seat session may: it holds without end -- unless the browser refused
     // a piece first, which is no bound of the machine's.
-    let until = Instant::now() + Timeout::Scenario.duration();
-    while !plain(&kiosk.machine.said())
-        .lines()
-        .skip(said_before)
-        .any(|line| line.contains("oom-kill:"))
-    {
-        refused_nothing(kiosk);
-        assert!(
-            Instant::now() < until,
-            "nothing was killed of a page that holds without end:\n{}",
-            tail(&plain(&kiosk.machine.said()))
-        );
-        std::thread::sleep(Duration::from_secs(2));
-    }
+    let killed = |said: &str| {
+        plain(said)
+            .lines()
+            .skip(said_before)
+            .any(|line| line.contains("oom-kill:"))
+    };
+    let said = kiosk
+        .machine
+        .waiting_for(Timeout::Scenario.duration(), |said| killed(said));
+    refused_nothing(kiosk);
+    assert!(
+        killed(&said),
+        "nothing was killed of a page that holds without end:\n{}",
+        tail(&plain(&said))
+    );
     // And the kiosk shows its page again, by the unit's own restart; what
     // was killed is read only then, a kill while the memory is given back
     // among it.
