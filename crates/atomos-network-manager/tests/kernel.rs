@@ -743,7 +743,7 @@ fn a_service_out_of_descriptors_cannot_reach_the_kernel() {
                     container: nowhere,
                     udev_queue: nowhere,
                     socket: nowhere,
-                    passwd: nowhere,
+                    accounts: nowhere,
                 },
                 (
                     &mut Told::watched(Duration::from_millis(20)),
@@ -770,6 +770,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
         cabled();
         // Shallow (§5d rule 31): the service binds its socket by its path.
         let directory = atomos_testkit::shallow::directory("network-manager").expect("a directory");
+        let no_agents = common::no_agents(directory.path());
         let path = directory.path().join("network-plan.json");
         std::fs::write(&path, gateway().json()).expect("the plan");
         // The machine runs in a container, as systemd says it.
@@ -780,7 +781,7 @@ fn the_service_makes_the_plan_and_says_it_is_ready() {
             container: &container,
             udev_queue: &directory.path().join("queue"),
             socket: &directory.path().join("socket"),
-            passwd: &directory.path().join("passwd"),
+            accounts: no_agents.socket(),
         };
         let mut told = Told::watched(Duration::from_millis(20));
         let mut journal = Vec::new();
@@ -886,6 +887,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
             // Shallow (§5d rule 31): the service binds its socket by its path.
             let directory =
                 atomos_testkit::shallow::directory("network-manager").expect("a directory");
+            let no_agents = common::no_agents(directory.path());
             let path = directory.path().join("network-plan.json");
             std::fs::write(&path, gateway().json()).expect("the plan");
             let container = directory.path().join("container");
@@ -895,7 +897,7 @@ fn a_restarted_service_takes_up_the_model_it_kept_and_its_lease() {
                 container: &container,
                 udev_queue: &directory.path().join("queue"),
                 socket: &directory.path().join("socket"),
-                passwd: &directory.path().join("passwd"),
+                accounts: no_agents.socket(),
             };
             let model = kept_with_a_lease();
             let generation = model.generation;

@@ -628,6 +628,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "flate2",
@@ -778,6 +779,7 @@ dependencies = [
  "atomos-unbound-control",
  "atomos-update",
  "atomos-usb",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-vault",
  "atomos-wake",
@@ -1029,7 +1031,6 @@ dependencies = [
 name = "atomos-login"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -1040,6 +1041,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "serde",
@@ -1112,7 +1114,6 @@ dependencies = [
 name = "atomos-network-manager"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-cryptography",
  "atomos-dbus",
  "atomos-error",
@@ -1124,6 +1125,7 @@ dependencies = [
  "atomos-secret",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-user-database",
  "atomos-varlink",
  "atomos-version",
  "hex",
@@ -1281,9 +1283,9 @@ dependencies = [
 name = "atomos-peer"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-user-database",
  "thiserror",
 ]
 
@@ -1350,9 +1352,9 @@ dependencies = [
 name = "atomos-polkit-agent-model"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-gettext",
  "atomos-secret",
+ "atomos-user-database",
  "thiserror",
 ]
 
@@ -1437,6 +1439,7 @@ dependencies = [
  "atomos-peer",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-user-database",
  "atomos-version",
  "hex",
  "thiserror",
@@ -1734,12 +1737,12 @@ dependencies = [
 name = "atomos-system-monitor-model"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-gettext",
  "atomos-matching",
  "atomos-mounts",
  "atomos-syscall",
  "atomos-syscall-process",
+ "atomos-user-database",
  "thiserror",
 ]
 
@@ -1777,7 +1780,6 @@ dependencies = [
 name = "atomos-testd"
 version = "0.1.0"
 dependencies = [
- "atomos-accounts",
  "atomos-confinement",
  "atomos-cryptography",
  "atomos-dhcp",
@@ -1796,6 +1798,7 @@ dependencies = [
  "atomos-syscall-process",
  "atomos-test-world",
  "atomos-time-record",
+ "atomos-user-database",
  "atomos-version",
  "hex",
  "serde_json",
@@ -1915,6 +1918,15 @@ version = "0.1.0"
 dependencies = [
  "atomos-syscall",
  "atomos-syscall-process",
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-user-database"
+version = "0.1.0"
+dependencies = [
+ "atomos-varlink",
+ "serde_json",
  "thiserror",
 ]
 

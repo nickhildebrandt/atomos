@@ -41,7 +41,7 @@
 //! one connection: a subscriber that falls behind is cut off, never waited
 //! for.
 
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Display;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
@@ -52,6 +52,8 @@ use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
 use atomos_network_plan::Plan;
 use atomos_syscall::event::PollFd;
+use atomos_user_database::record::Disposition;
+use atomos_user_database::{Database, WITHIN};
 use atomos_varlink::message::Reply;
 use serde_json::{Map, Value};
 
@@ -80,8 +82,9 @@ pub const UDEV_QUEUE: &str = "/run/udev/queue";
 pub const SOCKET: &str =
     atomos_namespace::varlink_socket!("atomos-network-manager", "NetworkManager");
 
-/// The machine's accounts.
-pub const PASSWD: &str = "/etc/passwd";
+/// The user database the scope table's accounts are asked of: systemd's
+/// multiplexer (decision 0317).
+pub const ACCOUNTS_DATABASE: &str = atomos_user_database::MULTIPLEXER;
 
 /// How long after udev's queue empties a card not there is waited for: a
 /// driver that loads its firmware after the probe registers its card a
@@ -675,13 +678,13 @@ pub struct Places<'a> {
     pub udev_queue: &'a Path,
     /// The model's socket.
     pub socket: &'a Path,
-    /// The accounts, for the scope table.
-    pub passwd: &'a Path,
+    /// The user database's socket, for the scope table.
+    pub accounts: &'a Path,
 }
 
 impl Places<'static> {
     /// The machine's own: [`PLAN`], [`CONTAINER`], [`UDEV_QUEUE`],
-    /// [`SOCKET`] and [`PASSWD`].
+    /// [`SOCKET`] and [`ACCOUNTS_DATABASE`].
     #[must_use]
     pub fn machine() -> Self {
         Self {
@@ -689,9 +692,55 @@ impl Places<'static> {
             container: Path::new(CONTAINER),
             udev_queue: Path::new(UDEV_QUEUE),
             socket: Path::new(SOCKET),
-            passwd: Path::new(PASSWD),
+            accounts: Path::new(ACCOUNTS_DATABASE),
         }
     }
+}
+
+/// The scope table of [`ACCOUNTS`], their uids asked of `database`.
+///
+/// An image without the table's accounts grants them nothing; nor does one
+/// whose user database does not answer, which is said, nor an account
+/// whose record systemd's rules refuse, which is said too. Every account
+/// is asked over one connection, within one deadline. Only a service account
+/// is an agent: one systemd made up for a unit (`DynamicUser=`) under an
+/// agent's name is not the agent. Accounts the image gives one uid are
+/// said, and granted nothing ([`Scopes::shared`]).
+pub fn scopes(database: &Database, journal: &mut dyn atomos_journal::Journal) -> Scopes {
+    let names = ACCOUNTS.iter().map(|(account, _)| *account);
+    let agents: BTreeMap<String, u32> = match database.users_by_name(names) {
+        Ok(listing) => {
+            if let Some(left_out) = listing.left_out() {
+                say(journal, Priority::Warning, left_out);
+            }
+            listing
+                .users
+                .into_iter()
+                .filter(|user| user.disposition == Disposition::System)
+                .map(|user| (user.name, user.uid))
+                .collect()
+        }
+        Err(error) => {
+            say(
+                journal,
+                Priority::Error,
+                format!("no agent is granted its scope: {}", said(&error)),
+            );
+            BTreeMap::new()
+        }
+    };
+    let scopes = Scopes::of(ACCOUNTS, |account| agents.get(account).copied());
+    for (uid, accounts) in scopes.shared() {
+        say(
+            journal,
+            Priority::Error,
+            format!(
+                "the accounts {} share uid {uid}: none of them is granted its scope",
+                accounts.join(", ")
+            ),
+        );
+    }
+    scopes
 }
 
 /// The plan at `path`, read; said and none where it cannot be.
@@ -843,19 +892,10 @@ pub fn serve(
     let Some(plan) = plan_at(places.plan, journal) else {
         return 1;
     };
-    // An image without the table's accounts grants them nothing.
-    let passwd = std::fs::read_to_string(places.passwd).unwrap_or_default();
-    let scopes = Scopes::of(&passwd, ACCOUNTS);
-    for (uid, accounts) in scopes.shared() {
-        say(
-            journal,
-            Priority::Error,
-            format!(
-                "the accounts {} share uid {uid}: none of them is granted its scope",
-                accounts.join(", ")
-            ),
-        );
-    }
+    let scopes = scopes(
+        &Database::at(places.accounts.to_path_buf(), WITHIN),
+        journal,
+    );
     let mut server = match Server::bind(places.socket, scopes) {
         Ok(server) => server,
         Err(error) => {

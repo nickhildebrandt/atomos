@@ -42,6 +42,7 @@
 
 #![forbid(unsafe_code)]
 
+mod account;
 mod answer;
 mod asked;
 mod breaking;
@@ -247,6 +248,16 @@ fn subcommand(arguments: &[String]) -> Option<ExitCode> {
         Some("ask-time") => asking_the_time(rest),
         // A clock of the machine's asked over NTS, as a device asks it.
         Some("ask-nts") => exited("ask-nts", nts::ask(rest)),
+        // The name and disposition the machine's user database gives a
+        // user ID, as a test asks it (decision 0317).
+        Some("account") => exited(
+            "account",
+            account::named(
+                rest,
+                &atomos_user_database::Database::machine(),
+                &mut std::io::stdout(),
+            ),
+        ),
         // What a claim's script reads the journal by: read whole, and a line
         // waited for (`journal`).
         Some("journal-cursor") => journal::cursor_verb(rest),
@@ -840,6 +851,7 @@ mod tests {
             "serve-update",
             "ask-time",
             "ask-nts",
+            "account",
             "confinement",
             "send-syn",
             "watch-segments",

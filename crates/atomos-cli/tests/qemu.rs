@@ -161,6 +161,10 @@ mod atomos_test;
 // The Management Plane's machine below its floor and on it (Q-513).
 #[path = "qemu/plane_floor.rs"]
 mod plane_floor;
+// The accounts a running machine's programs find, asked of systemd's user
+// database as `userdbctl` asks it (decision 0317).
+#[path = "qemu/user_database.rs"]
+mod user_database;
 
 use std::path::Path;
 

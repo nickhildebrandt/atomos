@@ -15,7 +15,7 @@ use atomos_network_manager::control::{ElementRequest, Fact};
 use atomos_network_manager::intended::{Hardware, Lease, Served};
 use atomos_network_manager::model::Kind;
 use atomos_network_manager::scope::{
-    ACCOUNTS, ANYONE, CONNECTIONS, QUEUE, ROOT, SUBSCRIPTIONS, Scope, Scopes, uid_of,
+    ACCOUNTS, ANYONE, CONNECTIONS, QUEUE, ROOT, SUBSCRIPTIONS, Scope, Scopes,
 };
 
 use common::{gateway, name, prefix};
@@ -64,37 +64,21 @@ fn element_of(set: &str) -> ElementRequest {
     }
 }
 
-const PASSWD: &str = "\
-root:x:0:0:root:/root:/bin/sh
-atomos-firewall:x:961:961::/:/usr/sbin/nologin
-atomos-kea-leases:x:962:962::/:/usr/sbin/nologin
-atomos-respond:x:0:0::/:/usr/sbin/nologin
-broken
-atomos-dyndns:x:not-a-number:1::/:/usr/sbin/nologin
-atomos-node:x:963:963::/:/usr/sbin/nologin
-atomos-cut:x:964
-";
-
-#[test]
-fn an_account_s_uid_is_the_third_field_of_its_line() {
-    assert_eq!(uid_of(PASSWD, "atomos-firewall"), Some(961));
-    assert_eq!(uid_of(PASSWD, "atomos-node"), Some(963));
-    assert_eq!(uid_of(PASSWD, "root"), Some(0));
-    assert_eq!(uid_of(PASSWD, "atomos-dyndns"), None, "no number");
-    assert_eq!(uid_of(PASSWD, "broken"), None, "no uid field");
-    assert_eq!(
-        uid_of(PASSWD, "atomos-cut"),
-        None,
-        "a line cut short is no entry of passwd(5)"
-    );
-    assert_eq!(uid_of(PASSWD, "atomos-time-adapter"), None, "not there");
-    assert_eq!(uid_of(PASSWD, "atomos"), None, "a prefix is no name");
-    assert_eq!(uid_of("", "root"), None);
+/// The uids of the image's accounts, as its user database answers for
+/// them: an account of uid 0 among them.
+fn uid_of(account: &str) -> Option<u32> {
+    match account {
+        "root" | "atomos-respond" => Some(0),
+        "atomos-firewall" => Some(961),
+        "atomos-kea-leases" => Some(962),
+        "atomos-node" => Some(963),
+        _ => None,
+    }
 }
 
 #[test]
 fn the_table_holds_the_accounts_the_image_has_by_their_uids() {
-    let scopes = Scopes::of(PASSWD, ACCOUNTS);
+    let scopes = Scopes::of(ACCOUNTS, uid_of);
     assert_eq!(
         scopes.scope(961),
         ("atomos-firewall".to_owned(), row("atomos-firewall"))
@@ -111,18 +95,17 @@ fn the_table_holds_the_accounts_the_image_has_by_their_uids() {
     assert_eq!(scopes.scope(0), ("root".to_owned(), ROOT));
     // Anyone else asks whether a network is configured, and nothing more.
     assert_eq!(scopes.scope(1000), ("uid 1000".to_owned(), ANYONE));
-    assert_eq!(Scopes::of("", ACCOUNTS), Scopes::default());
+    assert_eq!(Scopes::of(ACCOUNTS, |_| None), Scopes::default());
     assert_eq!(Scopes::default().scope(961), ("uid 961".to_owned(), ANYONE));
 }
 
 #[test]
 fn accounts_that_share_a_uid_are_granted_nothing() {
-    let passwd = "\
-atomos-firewall:x:961:961::/:/usr/sbin/nologin
-atomos-kea-leases:x:962:962::/:/usr/sbin/nologin
-atomos-respond:x:961:961::/:/usr/sbin/nologin
-";
-    let scopes = Scopes::of(passwd, ACCOUNTS);
+    let scopes = Scopes::of(ACCOUNTS, |account| match account {
+        "atomos-firewall" | "atomos-respond" => Some(961),
+        "atomos-kea-leases" => Some(962),
+        _ => None,
+    });
     // Whichever of them called, the uid cannot say.
     assert_eq!(scopes.scope(961), ("uid 961".to_owned(), ANYONE));
     assert!(!scopes.listed(961));
@@ -136,7 +119,7 @@ atomos-respond:x:961:961::/:/usr/sbin/nologin
         scopes.shared(),
         &[(961, vec!["atomos-firewall", "atomos-respond"])]
     );
-    assert_eq!(Scopes::of(PASSWD, ACCOUNTS).shared(), []);
+    assert_eq!(Scopes::of(ACCOUNTS, uid_of).shared(), []);
 }
 
 #[test]

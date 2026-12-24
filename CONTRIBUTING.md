@@ -1304,6 +1304,7 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-user-database` | systemd's user database, asked over Varlink through its multiplexer: a user's and a group's JSON record read and held to systemd's rules, by number, by name or all of them, each answer bounded -- the one way atomos's programs find an account |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -1445,13 +1446,14 @@ inherited from the workspace, each by the crate it is:
   GTK crates is its, and it starts no program.
 - `atomos-forecasts` depends on `atomos-https`, over which it asks MET
   Norway, on `atomos-varlink`, over which it serves the forecasts, on
-  `atomos-peer`, by which it names who connected (decision 0216) and
-  reads the persons' lines of `/etc/passwd` by its one reader of the
-  machine's accounts, on
+  `atomos-peer`, by which it names who connected (decision 0216) and by
+  whose one rule of an account's name it takes the persons it keeps
+  forecasts for, on
   `atomos-syscall`, whose descriptors systemd handed it it takes, and
   `atomos-syscall-process`, the error number they fail with, on
-  `atomos-error`, which says an error whole, on `atomos-journal` and on
-  `atomos-version`, whose line it says to
+  `atomos-error`, which says an error whole, on `atomos-user-database`,
+  which it finds the accounts it keeps forecasts for with (decision 0317),
+  on `atomos-journal` and on `atomos-version`, whose line it says to
   `--version`; of the libraries, on `flate2` over Debian's zlib, which unpacks
   MET's answer (decision 0206). It runs on a desktop machine, the one
   process with the network for the weather; nothing depends on it, and the
@@ -1556,8 +1558,8 @@ inherited from the workspace, each by the crate it is:
 - `atomos-peer` depends on `atomos-syscall`, whose `SO_PEERCRED`,
   `SO_PEERPIDFD` and `poll(2)` name the peer and tell that it is still
   there (decision 0216), on `atomos-syscall-process`, the error number
-  they fail with, and on `atomos-accounts`, the one reader of the account
-  databases (decision 0290), by which it names the account a caller is.
+  they fail with, and on `atomos-user-database`, systemd's user database
+  (decision 0317), by which it names the account a caller is.
   It reads the files that say who a process is -- its
   pidfd's information, logind's record of its person and its sessions, the
   processes of a control group, the process's own control group -- and
@@ -1646,6 +1648,17 @@ inherited from the workspace, each by the crate it is:
   holds of the text, not of the generator's meaning. `atomos-modules`
   depends on it, the `firewall` module proving the ruleset its step
   writes.
+- `atomos-user-database` depends on `atomos-varlink`, over which it asks
+  the multiplexer, and of the libraries on `serde_json`, which reads a
+  record, and `thiserror` (decision 0317). It is the one way a program
+  running on a machine finds who has an account: the System Monitor's
+  model, the login daemon, the polkit agent and its model, the network
+  manager, the forecast service and the test daemon depend on it, and
+  none reads `/etc/passwd` or `/etc/group` to find one. What a line of
+  those files says is `atomos-accounts`' (decision 0290), for the build,
+  the modules, the configuration's check and the tests of a tree. Its
+  test multiplexer is behind the feature `multiplexer`, which only the
+  tests turn on.
 - `atomos-network-manager` depends on `atomos-network-plan`, the plan it
   drives the kernel towards, on `atomos-journal` and `atomos-error`,
   through which it says what it does and tells systemd, and on
@@ -1656,14 +1669,13 @@ inherited from the workspace, each by the crate it is:
   built in, and on
   `atomos-syscall` and `atomos-syscall-process`, the socket they go over
   and its error number (decisions 0121, 0125), on `atomos-varlink`, over which it
-  serves its model (decision 0136), and on `atomos-peer`, by which it names
-  who connected (decision 0216); and, for Wi-Fi, on `atomos-dbus`, the
+  serves its model (decision 0136), on `atomos-peer`, by which it names
+  who connected (decision 0216), and on `atomos-user-database`, which it
+  finds its agents' service accounts with (decision 0317); and, for Wi-Fi, on `atomos-dbus`, the
   synchronous client it talks to `wpa_supplicant` with (decisions 0150,
   0243), on `atomos-cryptography`, whose HKDF derives a card's address on
   each network (decision 0137), and on `hex`, the SSID and the file name
-  of a person's profile in hexadecimal (decision 0245); and on
-  `atomos-accounts`, by which it reads the uids of the accounts its scopes
-  are granted to (decision 0290). It runs on the target, the one writer of
+  of a person's profile in hexadecimal (decision 0245). It runs on the target, the one writer of
   a machine's links, their addresses, routes and rules, and nothing from the
   build side reaches it.
 - `atomos-location` depends on `atomos-varlink`, over which it serves
@@ -1727,9 +1739,10 @@ inherited from the workspace, each by the crate it is:
   0290](docs/decisions/0290-one-reader-of-the-account-databases.md)): it
   reads a line of passwd(5) or group(5) as text and opens no file, so
   that the build reading an image's tree, the modules writing it, the
-  configuration's check against base-passwd, a service and the test
-  daemon on a machine, and a desktop model without a screen read the
-  same lines by one code.
+  configuration's check against base-passwd and the tests of a tree read
+  the same lines by one code. It says what a line says; who has an account
+  on a running machine is asked of `atomos-user-database` (decision 0317),
+  and no program on a machine depends on it.
 - `atomos-varlink` depends on `atomos-syscall`, the socket's messages with
   the descriptors beside them, on `atomos-syscall-process`, the error
   number they fail with (decision 0136), on `atomos-secret`, whose
@@ -2088,7 +2101,9 @@ inherited from the workspace, each by the crate it is:
   take it by its key -- `atomos-mdns` and `atomos-dns` for the browse,
   `atomos-https` and `atomos-cryptography` for the agent and the key --,
   on `atomos-peer` for who connected and the account it is,
-  `atomos-syscall` and `atomos-syscall-process` for the wait on its
+  `atomos-user-database`, the systemd user database that account is
+  asked of (decision 0317), `atomos-syscall` and `atomos-syscall-process`
+  for the wait on its
   socket, and on `atomos-journal`, `atomos-error` and `atomos-version` as
   every program; nothing depends on it but the fuzz targets of what a
   caller sends and of the directory it is handed ([decision
@@ -2246,8 +2261,8 @@ inherited from the workspace, each by the crate it is:
   `atomos-archive`, the formats it reads and writes (decision 0135), and
   the Clocks' and the Weather's on `atomos-places`, the one table of
   places they both show (decision 0206), and the System Monitor's and the
-  polkit agent's on `atomos-accounts`, the one reader of the account
-  databases' lines, by which they name a user (decision 0290), and the Clocks' on
+  polkit agent's on `atomos-user-database`, systemd's user database, by
+  which they name a user (decision 0317), and the Clocks' on
   `atomos-label-colour`, the colours a person gives what they name
   (decision 0267) --
   what the app knows without a screen, tested to every line and fuzzed --

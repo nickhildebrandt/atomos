@@ -71,6 +71,9 @@ atomos-password-policy = { workspace = true }
 atomos-syscall = { workspace = true }
 # The bounds of the tests' waits (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database the real daemon asks, served by a multiplexer of the
+# test's own (decision 0317).
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 # The scripted daemon's side of the connection: Varlink's messages read
 # and written as the daemon reads and writes them.
 atomos-varlink = { workspace = true }

@@ -6,7 +6,7 @@
 # again and fails a commit where it differs. The roots: the workspace, the
 # workspace with its tests' dependencies, and each program whose build
 # works out a cache epoch.
-inputs	1a76589dd39c6f2c
+inputs	70d57c0a9136e949
 workspace	adler2 2.0.1	-
 workspace	aho-corasick 1.1.5	perf-literal,std
 workspace	alloc-no-stdlib 3.0.0	-
@@ -190,6 +190,7 @@ workspace	atomos-tui 0.1.0	-
 workspace	atomos-unbound-control 0.1.0	-
 workspace	atomos-update 0.1.0	-
 workspace	atomos-usb 0.1.0	-
+workspace	atomos-user-database 0.1.0	-
 workspace	atomos-varlink 0.1.0	-
 workspace	atomos-vault 0.1.0	-
 workspace	atomos-version 0.1.0	-
@@ -661,6 +662,7 @@ workspace-tests	atomos-tui 0.1.0	-
 workspace-tests	atomos-unbound-control 0.1.0	-
 workspace-tests	atomos-update 0.1.0	-
 workspace-tests	atomos-usb 0.1.0	-
+workspace-tests	atomos-user-database 0.1.0	multiplexer
 workspace-tests	atomos-varlink 0.1.0	-
 workspace-tests	atomos-vault 0.1.0	-
 workspace-tests	atomos-version 0.1.0	-
@@ -1023,6 +1025,8 @@ atomos-cli	atomos-toolchain-file 0.1.0	-
 atomos-cli	atomos-tui 0.1.0	-
 atomos-cli	atomos-unbound-control 0.1.0	-
 atomos-cli	atomos-update 0.1.0	-
+atomos-cli	atomos-user-database 0.1.0	-
+atomos-cli	atomos-varlink 0.1.0	-
 atomos-cli	atomos-vault 0.1.0	-
 atomos-cli	atomos-version 0.1.0	-
 atomos-cli	atomos-wake 0.1.0	-
@@ -1076,7 +1080,7 @@ atomos-cli	scopeguard 1.2.0	-
 atomos-cli	serde 1.0.228	default,derive,serde_derive,std
 atomos-cli	serde_core 1.0.228	result,std
 atomos-cli	serde_derive 1.0.228	default
-atomos-cli	serde_json 1.0.157	default,std
+atomos-cli	serde_json 1.0.157	default,float_roundtrip,std
 atomos-cli	sharded-slab 0.1.7	-
 atomos-cli	shlex 2.0.1	default,std
 atomos-cli	strsim 0.11.1	-
@@ -1183,6 +1187,8 @@ atomos-manual-build	atomos-toolchain-file 0.1.0	-
 atomos-manual-build	atomos-tui 0.1.0	-
 atomos-manual-build	atomos-unbound-control 0.1.0	-
 atomos-manual-build	atomos-update 0.1.0	-
+atomos-manual-build	atomos-user-database 0.1.0	-
+atomos-manual-build	atomos-varlink 0.1.0	-
 atomos-manual-build	atomos-vault 0.1.0	-
 atomos-manual-build	atomos-version 0.1.0	-
 atomos-manual-build	atomos-wake 0.1.0	-
@@ -1300,7 +1306,7 @@ atomos-manual-build	scopeguard 1.2.0	-
 atomos-manual-build	serde 1.0.228	default,derive,serde_derive,std
 atomos-manual-build	serde_core 1.0.228	alloc,result,std
 atomos-manual-build	serde_derive 1.0.228	default
-atomos-manual-build	serde_json 1.0.157	default,std
+atomos-manual-build	serde_json 1.0.157	default,float_roundtrip,std
 atomos-manual-build	serde_spanned 1.1.3	alloc,serde,std
 atomos-manual-build	sha2 0.11.3	alloc,default,oid
 atomos-manual-build	sharded-slab 0.1.7	-

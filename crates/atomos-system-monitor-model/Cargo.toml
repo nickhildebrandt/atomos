@@ -9,9 +9,6 @@ rust-version.workspace = true
 description = "The System Monitor's model, without a screen: GNOME System Monitor's processes, resources and file systems ported, the kernel's files under /proc read by pure parsers and signals sent through a process's pidfd"
 
 [dependencies]
-# The accounts' lines of passwd(5), read by the one reader of them
-# (decision 0290): a process's user named.
-atomos-accounts = { workspace = true }
 # The desktop's one message type and its one printf-style filler of a
 # message's placeholders, which the program names and fills translations
 # with too: Apache-licensed and GTK-free, so the model stays free of GTK.
@@ -28,6 +25,9 @@ atomos-syscall = { workspace = true }
 # The error number a call fails with, and a process's id and signals
 # (decision 0200).
 atomos-syscall-process = { workspace = true }
+# The names of the accounts the processes run as, asked of systemd's user
+# database (decision 0317).
+atomos-user-database = { workspace = true }
 thiserror = { workspace = true }
 
 [dev-dependencies]
@@ -35,6 +35,9 @@ thiserror = { workspace = true }
 atomos-error = { workspace = true }
 # The bounds of the tests' waits for a signalled process (§5d rule 35).
 atomos-testkit = { workspace = true }
+# The user database a test's root holds, answering from the test's
+# accounts.
+atomos-user-database = { features = ["multiplexer"], workspace = true }
 proptest = { workspace = true }
 # The directories the tests lay a /proc of their own in (§5d rule 31).
 tempfile = { workspace = true }

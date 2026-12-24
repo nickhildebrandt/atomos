@@ -30,6 +30,7 @@ from ([the command line](../cli.md)).
 | `console-setup` | The console's keymap; Debian leaves it to this package | [`keyboard`](../modules/keyboard.md) |
 | `dbus` | The system bus every service talks over (Q-165) | [`bus`](../modules/bus.md) |
 | `libnss-systemd` | An account systemd makes up for a service, `DynamicUser=`, found by name while it runs; its script writes `systemd` into `/etc/nsswitch.conf` (Q-232) | [`nss`](../modules/nss.md) |
+| `systemd-userdbd` | systemd's user database's multiplexer, `/run/systemd/userdb/io.systemd.Multiplexer`, its socket enabled: every account's record -- `/etc/passwd`'s and the ones systemd makes up alike -- in JSON, which every atomos program that names an account asks rather than reading the files ([decision 0317](../decisions/0317-programs-ask-systemd-s-user-database.md)) | [`nss`](../modules/nss.md) |
 | `systemd-zram-generator` | Half the memory as compressed swap, made at every boot | [`memory`](../modules/memory.md) |
 | `libpam-systemd` | Each login a session logind knows, in a cgroup of its own under `user.slice`; its script puts atomos's profile into every login's session | [`memory`](../modules/memory.md) |
 

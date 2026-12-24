@@ -8,7 +8,7 @@
 #![forbid(unsafe_code)]
 
 use std::os::fd::AsFd as _;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::Arc;
 
@@ -18,6 +18,7 @@ use atomos_printd::jobs::PATIENCE;
 use atomos_printd::printers::Network;
 use atomos_printd::service::{LONGEST_DOCUMENT, Places, SPOOL_BUDGET, Service};
 use atomos_printd::{directory, say, serving};
+use atomos_user_database::Database;
 
 fn main() -> ExitCode {
     // Which atomos made it, its one argument `--version` (decision 0068).
@@ -93,7 +94,7 @@ fn main() -> ExitCode {
         &listener,
         serving::SOCKET,
         &service,
-        Path::new(atomos_peer::accounts::PASSWD),
+        &Database::machine(),
         serving::IDLE,
     );
     ExitCode::from(serving::ended(&ended, journal, &mut systemd))

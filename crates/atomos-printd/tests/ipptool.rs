@@ -23,7 +23,7 @@ use std::path::Path;
 use atomos_testkit::ipp::{self as simulator, Device, Faults};
 use atomos_testkit::timeout::Timeout;
 
-use common::{PAGE, QUICK, Served, on_a_socket};
+use common::{OnASocket, PAGE, QUICK, Served, alice_named, on_a_socket};
 
 /// Where CUPS keeps its test files.
 const TESTS: &str = "/usr/share/cups/ipptool";
@@ -151,10 +151,14 @@ fn ipptool_holds_the_print_service_to_rfc_8011_and_cups_s_standard_tests() {
     let simulated = simulator::Printer::start_tls(Device::office(), Faults::default(), "localhost");
     let directory = tempfile::tempdir().expect("a directory");
     let served = Served::office(&simulated, QUICK);
-    let (socket, _serving) = on_a_socket(
+    let OnASocket {
+        socket,
+        accounts: _accounts,
+        ..
+    } = on_a_socket(
         &served,
         directory.path(),
-        true,
+        alice_named(),
         Timeout::Scenario.duration(),
     );
     let uri = uri_of(&socket);
