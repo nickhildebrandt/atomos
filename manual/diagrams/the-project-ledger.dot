@@ -1,0 +1,48 @@
+// SPDX-License-Identifier: Apache-2.0
+//
+// The project ledger (manual/src/concepts/the-project-ledger.md, decision
+// 0349): an act signed as a statement, judged at its position by the
+// entries before it alone, and kept by a replica that refuses a rollback
+// and a fork.
+
+digraph "How the project ledger takes an act" {
+    subgraph cluster_administrators {
+        label="Administrators, off the machine";
+        labelloc=t;
+        act [label="An act\na version, an approval, a publication,\nan administrator admitted or removed"];
+        statement [label="A statement\nits kind's namespace, its fields,\nthe day and the checkpoint seen", class="accent"];
+        signers [label="Its signatures\nthe actor's first, then each co-signer's"];
+        recovery [label="The recovery key\nalone, where one owner is"];
+    }
+
+    subgraph cluster_replica {
+        label="The replica, beside the project's file";
+        class="atomos";
+        verify [label="Verified at its position\nby the entries before it alone", class="check"];
+        rights [label="The rights at that position\nfolded from the entries on administrators\nand the recovery key", class="store"];
+        refused [label="Refused, nothing written\na signer without the right,\nconsent not given, a day out of a key's", class="refused"];
+        ledger [label="The ledger\neach entry committed to by every checkpoint", class="store"];
+        verified [label="The checkpoint verified last", class="store"];
+        compare [label="Another's ledger\nchecked against the checkpoint kept", class="check"];
+        rollback [label="Shorter than the checkpoint\nrefused as put back", class="refused"];
+        fork [label="Not extending it\nrefused as a fork", class="refused"];
+        taken [label="Extending it\nevery new entry verified, taken", class="good"];
+    }
+
+    sync [label="Sync between replicas\nroadmap M9.40", class="planned"];
+
+    act -> statement;
+    statement -> signers [label="signed in its namespace"];
+    recovery -> signers [label="or"];
+    signers -> verify [label="appended"];
+    rights -> verify;
+    verify -> refused;
+    verify -> ledger [label="holds"];
+    ledger -> rights [label="administrators, recovery key"];
+    ledger -> verified;
+    sync -> compare [class="planned"];
+    verified -> compare;
+    compare -> rollback;
+    compare -> fork;
+    compare -> taken;
+}

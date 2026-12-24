@@ -3198,6 +3198,53 @@ the alerts first, each class's limits and counts, every plan and release --
 reading the ledger and never writing it, and `atomos-update brake metrics`
 exposes the same as OpenMetrics for monitoring.
 
+## `atomos ledger list [--project <path>]`
+
+Every act of the project ledger ([decision
+0349](decisions/0349-the-project-ledger.md)), in order: its position, the
+day it was signed on, its kind and its digest, then who signed it -- the
+actor first, then each co-signer -- an administrator by the digest of the
+entry that admitted them, never by name: no personal data is in an entry.
+The ledger is the project's replica, `atomos.project.store/` beside its
+file. Every entry is verified where it stands before anything is said, and
+nothing is written.
+
+```
+$ atomos ledger list
+The project ledger in atomos.project.store: 3 entries, each verified where it stands (decision 0349).
+0 2026-12-24 admin.admit [..]
+  by the administrator [..]
+1 2026-12-24 recovery.key [..]
+  by the administrator [..]
+2 2026-12-24 admin.admit [..]
+  by the administrator [..]
+  co-signed by the recovery key
+```
+
+## `atomos ledger verify [--project <path>]`
+
+The whole project ledger verified, and what it says of the project at its
+head: every entry held to the rights its signers had at its position, the
+four eyes its kind wants (decision 0097) and the checkpoint its actor saw;
+the ledger held to extending the checkpoint the replica verified last. Then
+its administrators -- who admitted each, at which entry, and what they hold
+-- the recovery key and the entries it signed, and the version published.
+
+```
+$ atomos ledger verify
+The project ledger in atomos.project.store holds: 3 entries, each verified where it stands, the tree's root [..] the checkpoint's, and the checkpoint the one verified last or an extension of it (decision 0349).
+Administrators: 2, owners among them: 1.
+...
+The recovery key [..] was vouched for at entry 1; it signed 1 entry, 1 of them waiting for an owner's acknowledgement.
+No version was published.
+```
+
+A ledger put back under the checkpoint the replica verified last is
+refused, and so is a fork of it -- a ledger that does not extend the one
+verified -- and an entry that does not hold, each with the position and
+reason. A project without a replica keeps no ledger yet: the
+administrators' acts move into it with roadmap M9.43.
+
 ## `atomos restore [config]`
 
 Orders a restore of a machine's pools from its site's backup hub (Q-300,

@@ -6,7 +6,16 @@ escrow is a security act under the brake);
 [0161](0161-graded-containment.md);
 [0307](0307-atomos-ledger-the-one-log-engine.md), 2026-12-23 (the brake's
 ledger onto the one log engine, its anchor's protocol
-`atomos_ledger::anchor`)
+`atomos_ledger::anchor`);
+[0349](0349-the-project-ledger.md), 2026-12-24 (the first recovery key,
+counted)
+
+> **Amended 2026-12-24** ([decision 0349](0349-the-project-ledger.md)):
+> the row "the recovery key replaced, added or removed: as an administrator
+> added" holds for a replacement. **The first recovery key is counted**: it
+> is always vouched for while one owner is, as every admission and every
+> owner made there wants the recovery key, and no recovery key exists yet
+> to give that consent.
 
 > **Amended 2026-12-20** (reconciliation R-05, R-38; Q-564, Q-585):
 > - **"The containment engine (F25)"** named below as an executor is
