@@ -49,6 +49,9 @@ atomos-error = { workspace = true }
 # the proof signs (Q-318): a leaf.
 atomos-hardware = { workspace = true }
 atomos-image = { workspace = true }
+# Where the initramfs carries the image's own command line and a test's
+# layer, written once for the build and atomos-init alike: a leaf.
+atomos-image-names = { workspace = true }
 # Where `atomos-ingress` is on the machine, which loads and attaches the
 # XDP program the ingress module compiles (decision 0086), and where that
 # program's object lies, which the record names as laid (roadmap M4.102).
@@ -64,10 +67,6 @@ atomos-secret = { workspace = true }
 atomos-syscall = { workspace = true }
 atomos-syscall-process = { workspace = true }
 atomos-template = { workspace = true }
-# A field escaped as the line the prober reads it in: the WLANs a test
-# image hands it; and the slice a test's own units run in, which the daemon
-# reads (§5d rule 28).
-atomos-test-world = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }

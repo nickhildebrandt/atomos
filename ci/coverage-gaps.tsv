@@ -40,7 +40,7 @@ crates/atomos-dyndns/src/tsig.rs	1
 crates/atomos-dyndns/src/update.rs	6
 crates/atomos-engine/src/audit.rs	1
 crates/atomos-engine/src/build/mod.rs	2
-crates/atomos-engine/src/deliver.rs	5
+crates/atomos-engine/src/deliver.rs	4
 crates/atomos-engine/src/images.rs	30
 crates/atomos-engine/src/material.rs	20
 crates/atomos-engine/src/openpgp/packet.rs	1

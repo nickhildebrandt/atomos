@@ -488,7 +488,7 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 }
 
 /// The image a test boots, made from the UKI that ships
-/// ([`atomos_engine::deliver::tested`]) and kept in the cache under that UKI's
+/// ([`atomos_test_image::tested`]) and kept in the cache under that UKI's
 /// SHA-256 -- never beside the image or in the project (Q-184): made again
 /// only when it is not there. Named by the daemon `testd` too: a newer
 /// daemon, another test image. Reached in the cache from the image file
@@ -501,10 +501,10 @@ fn disk_of(run: &Path, machine: &str) -> PathBuf {
 /// project's.
 ///
 /// With `setup`, standing in for atomos Setup at the first start, as a
-/// machine whose TPM opens its vault needs ([`TestParts::setup`]): another
-/// test image, kept under another name.
+/// machine whose TPM opens its vault needs ([`TestFitting::setup`]):
+/// another test image, kept under another name.
 ///
-/// [`TestParts::setup`]: atomos_engine::deliver::TestParts::setup
+/// [`TestFitting::setup`]: atomos_test_image::fitting::TestFitting::setup
 pub(super) fn fitted_for_a_test(
     root: &Path,
     (image, shipped): (&Path, &[u8]),
@@ -512,12 +512,11 @@ pub(super) fn fitted_for_a_test(
     setup: bool,
 ) -> Result<Vec<u8>> {
     let made = || {
-        atomos_engine::deliver::tested(
+        atomos_test_image::tested(
             shipped,
-            &testd.engine(),
-            atomos_engine::deliver::TestParts {
+            &atomos_test_image::fitting::TestFitting {
                 setup,
-                ..atomos_engine::deliver::TestParts::default()
+                ..testd.fitting()
             },
         )
         .context("making the image a test boots from the one that ships")

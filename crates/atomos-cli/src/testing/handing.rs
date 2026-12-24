@@ -461,7 +461,7 @@ pub(super) fn opened<'a>(shadow: &'a Shadow, credential: &'a Path) -> Result<qem
 /// How a machine whose vault opens `way` is handed `passphrase`: as its
 /// hypervisor hands the credential, or -- where its TPM opens the vault --
 /// as the test hands what it stands in for atomos Setup with
-/// (`atomos_engine::deliver::SETUP_CREDENTIAL`, decision 0258), each from
+/// (`atomos_test_image::fitting::SETUP_CREDENTIAL`, decision 0258), each from
 /// `credential`, a file only this user reads; or typed at its console.
 ///
 /// # Errors
@@ -474,7 +474,7 @@ pub(super) fn vault_handed<'a>(
 ) -> Result<qemu::Opened<'a>> {
     let (name, staged) = match way {
         Unlock::Hypervisor => ("atomos.vault", false),
-        Unlock::Tpm => (atomos_engine::deliver::SETUP_CREDENTIAL, true),
+        Unlock::Tpm => (atomos_test_image::fitting::SETUP_CREDENTIAL, true),
         Unlock::Passphrase => return Ok(qemu::Opened::Typed(passphrase)),
     };
     atomos_qemu::machine::Credential::kept(credential, name, passphrase.expose_secret())
@@ -1058,7 +1058,7 @@ mod tests {
         let passphrase = SecretString::from("the copy's");
         for (way, name) in [
             (Unlock::Hypervisor, "atomos.vault"),
-            (Unlock::Tpm, atomos_engine::deliver::SETUP_CREDENTIAL),
+            (Unlock::Tpm, atomos_test_image::fitting::SETUP_CREDENTIAL),
         ] {
             let credential = temporary.path().join(name);
             let handed = vault_handed(way, &passphrase, &credential).expect("handed");

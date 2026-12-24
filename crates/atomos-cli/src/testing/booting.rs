@@ -12,6 +12,7 @@ use anyhow::{Context as _, Result, anyhow, bail};
 use atomos_output::Output;
 use atomos_qemu::machine::{Capture, Card, HardwareAddress};
 use atomos_secret::SecretBox;
+use atomos_test_image::fitting::{Aired, TestFitting, stands_in_for_setup};
 
 use super::building::fitted_for_a_test;
 use super::disturbing::{Disturbance, Disturbed, Machines};
@@ -276,11 +277,11 @@ impl Boot<'_> {
     fn made(&self, shadow: Option<&Shadow>, breaking: bool) -> Result<Vec<u8>> {
         let carried = self.carried;
         let passphrases = aired(carried, shadow)?;
-        let aired: Vec<atomos_engine::deliver::Aired<'_>> = carried
+        let aired: Vec<Aired<'_>> = carried
             .radios
             .iter()
             .zip(&passphrases)
-            .map(|(aerial, passphrase)| atomos_engine::deliver::Aired {
+            .map(|(aerial, passphrase)| Aired {
                 network: &aerial.radio.network,
                 port: Some(&aerial.port),
                 ssid: &aerial.radio.ssid,
@@ -288,19 +289,19 @@ impl Boot<'_> {
                 wire: &aerial.wire,
             })
             .collect();
-        atomos_engine::deliver::tested(
+        atomos_test_image::tested(
             &carried.image.uki,
-            &self.testd.engine(),
-            atomos_engine::deliver::TestParts {
-                shadow: shadow.map(|shadow| shadow.written.as_str()),
+            &TestFitting {
+                vault: shadow.map(|shadow| shadow.written.as_str()),
                 breaking,
                 // The long run's: on the virtual clock, its periods short
                 // (Q-266).
-                short: qemu::Clock::under_test() == qemu::Clock::Virtual,
+                short_periods: qemu::Clock::under_test() == qemu::Clock::Virtual,
                 aired: &aired,
                 // Where the TPM opens the vault, the test stands in for atomos
                 // Setup, which stages it sealed (decision 0258).
-                setup: atomos_engine::deliver::stands_in_for_setup(shadow.map(|shadow| shadow.way)),
+                setup: stands_in_for_setup(shadow.map(|shadow| shadow.way)),
+                ..self.testd.fitting()
             },
         )
         .context("making the image a test boots")
@@ -483,7 +484,7 @@ impl Boot<'_> {
                     self.root,
                     (&neighbour.path, &carried.image.uki),
                     self.testd.with(&neighbour.fixtures),
-                    atomos_engine::deliver::stands_in_for_setup(carried.vault),
+                    stands_in_for_setup(carried.vault),
                 )?)?
             };
             let (disk, sector) = carried.disk(at, &neighbour.name, (&neighbour.path, &fitted))?;

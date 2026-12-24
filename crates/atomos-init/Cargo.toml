@@ -10,6 +10,10 @@ description = "PID 1 inside the built image, and an ESP read and written in plac
 
 [dependencies]
 atomos-error = { workspace = true }
+# Where the initramfs carries the image's own command line and a test's
+# layer, and the rescue shell's parameter, written once for the build, the
+# test fitting and PID 1 alike: a leaf that depends on nothing.
+atomos-image-names = { workspace = true }
 atomos-journal = { workspace = true }
 # The system calls PID 1 makes -- mount(2), finit_module(2), the
 # device-mapper's requests, the kernel's SHA-256 over AF_ALG, chroot(2),

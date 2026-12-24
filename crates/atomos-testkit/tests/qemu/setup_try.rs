@@ -2,7 +2,7 @@
 
 //! atomos Setup started while a version is on trial gives back the try its
 //! start was counted as (roadmap M8.32, storage design §9.2): one UKI laid
-//! out by the build's own `deliver::signed_for` and signed for Secure Boot,
+//! out by the build's own `deliver::laid_out` and signed for Secure Boot,
 //! started on OVMF by Debian 13's systemd-boot six times from one disk,
 //! the ESP's names and systemd-boot's variables read back by a probe the
 //! shipped init hands over to after each start -- and a seventh time as

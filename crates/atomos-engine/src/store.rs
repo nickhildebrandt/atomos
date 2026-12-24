@@ -836,7 +836,7 @@ pub const SCAN: &str = "scan";
 pub const POOL: &str = "packages/pool";
 
 /// Where under a cache the images `atomos test` boots are kept, made from
-/// the images that ship ([`crate::deliver::tested`]).
+/// the images that ship (`atomos_test_image::tested`).
 pub const TESTS: &str = "tests";
 
 /// What the test images are named with at the end.

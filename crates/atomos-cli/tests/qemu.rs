@@ -1535,12 +1535,11 @@ fn a_signed_image_boots_under_secure_boot_and_one_changed_byte_does_not() {
     // shell on its command line and a daemon that runs what it is asked
     // would start on every machine that trusts the key -- and the test's
     // key is trusted by nothing but this firmware.
-    let fitted = atomos_engine::deliver::tested(
+    let fitted = atomos_test_image::tested(
         &std::fs::read(output(&at, "efi")).expect("the UKI"),
-        &atomos_engine::deliver::Daemon::alone(
+        &atomos_test_image::fitting::TestFitting::alone(
             &std::fs::read(shipped("atomos-testd")).expect("the daemon"),
         ),
-        atomos_engine::deliver::TestParts::default(),
     )
     .unwrap_or_else(|why| panic!("the image made from it for a test: {why}"));
     around(
@@ -1877,7 +1876,7 @@ fn a_build_with_test_places_what_ships_and_then_tests_it() {
     let cmdline =
         atomos_image::uki::carried(&uki, atomos_image::uki::Section::Cmdline).expect("its cmdline");
     assert!(
-        !atomos_engine::deliver::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
+        !atomos_test_image::fitting::fitted_for_a_test(std::str::from_utf8(cmdline).expect("text")),
         "the UKI placed is the one that ships"
     );
     let layer = format!(

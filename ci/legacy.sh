@@ -1394,7 +1394,7 @@ check_dependency_direction() {
         # rule 41): a leaf. And the journal's shipper, whose certificate the
         # build issues anew from the days before its end it warns of
         # (decision 0122).
-        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
+        "atomos-cli: atomos-config atomos-engine atomos-modulekit atomos-modules atomos-cache atomos-oci atomos-image atomos-qemu atomos-vault atomos-settings atomos-output atomos-tui atomos-provider-simulator atomos-test-image atomos-mounts atomos-pools atomos-update atomos-feeds atomos-ingress atomos-node atomos-init atomos-version atomos-cryptography atomos-scan atomos-journal atomos-test-world atomos-hardware atomos-https atomos-brake atomos-removal atomos-syscall atomos-error atomos-syscall-process atomos-secret atomos-password-policy"
         # The project file lists its administrators with their keys
         # (decision 0057): read with the vault's reader of keys and
         # signatures, a leaf that reaches nothing of the build. And an error
@@ -1425,7 +1425,7 @@ check_dependency_direction() {
         # refusal names (decision 0126).
         # And the test world's names in DNSSEC's canonical order and form,
         # by DNS's one codec (decision 0271).
-        "atomos-engine: atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-test-world atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret"
+        "atomos-engine: atomos-cargo-configuration atomos-config atomos-modulekit atomos-cache atomos-oci atomos-image atomos-template atomos-journal atomos-epoch atomos-cryptography atomos-dns atomos-ingress atomos-hardware atomos-brake atomos-yaml atomos-syscall atomos-archive atomos-error atomos-syscall-process atomos-secret atomos-image-names"
         "atomos-modulekit: atomos-config atomos-graph"
         # The vulnerability scan (round 16): its feeds kept in the store every
         # build's results are, fetched over the one HTTPS client, and Debian's
@@ -1478,7 +1478,7 @@ check_dependency_direction() {
         # by the one crate of its wire format (decision 0271; 2026-12-23,
         # M0.262).
         "atomos-testkit: atomos-qemu atomos-image atomos-journal atomos-cryptography atomos-syscall atomos-error atomos-syscall-process atomos-archive atomos-secret atomos-bus atomos-dbus atomos-dns"
-        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error"
+        "atomos-init: atomos-journal atomos-version atomos-syscall atomos-error atomos-image-names"
         # The check of a pool's members (Q-370): a table's entries by PID 1's
         # own reader, what carries a disk by the one definition the
         # installer and the inventory read (atomos-hardware's leaf, decision
@@ -1517,7 +1517,7 @@ check_dependency_direction() {
         # And DNS's messages, read and written by the one codec every
         # client of the machine's speaks (decision 0271): the provider's
         # zone server and the world's resolver.
-        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer"
+        "atomos-testd: atomos-cryptography atomos-dns atomos-confinement atomos-journal atomos-mounts atomos-version atomos-test-world atomos-ingress atomos-hardware atomos-syscall atomos-dhcp atomos-error atomos-syscall-process atomos-secret atomos-peer atomos-image-names"
         # And an error made text, said with every cause under it (§5d rule
         # 39): a leaf both sides reach.
         "atomos-vault: atomos-cryptography atomos-journal atomos-error atomos-secret"
@@ -1586,6 +1586,12 @@ check_dependency_direction() {
         # protocol, the policy's randomness and MD5, and the machine's
         # description, for what a card is plugged into to reach it.
         "atomos-provider-simulator: atomos-cryptography atomos-pppoe atomos-qemu atomos-secret"
+        # The image a machine under test boots (Q-184): made from the image
+        # that ships by the test fitting, declared once, and laid out by the
+        # engine's one layout of every UKI, by atomos test and the
+        # acceptance tests alike; the test world's line and slice for its
+        # layer.
+        "atomos-test-image: atomos-config atomos-engine atomos-image atomos-image-names atomos-test-world"
         # A file format, read by the installer, by the build for a machine whose
         # wiring is known in advance, and by the target at every boot. It
         # depends on nothing: whoever may read the settings may not inherit half
@@ -1837,6 +1843,11 @@ check_dependency_direction() {
         # build dependency, and a leaf -- and says the error it stops on as
         # every program does, through atomos-error (§5d rule 39).
         "atomos-version: atomos-revision atomos-error"
+        # The test-image paths and names one side writes into an image and
+        # the other reads (archreview-r6 R6-11, r9 A-5): a leaf with no
+        # dependency, so that PID 1 links it as the build, the test fitting
+        # and the test daemon do.
+        "atomos-image-names:"
         "atomos-revision:"
         # The one place atomos's own code chooses cryptography (decision
         # 0074): a leaf every crate but PID 1 may reach, and which reaches
@@ -2543,14 +2554,18 @@ check_hardening() {
     # The unit module is a directory: its mod.rs holds the baseline, and each
     # file of it writes units.
     local writer="crates/atomos-modules/src/systemd/mod.rs" writers="crates/atomos-modules/src/systemd/"
-    # The others: the test daemon's, in a test image's own layer, which the
-    # baseline would stop from answering what it is asked; and the claims'
+    # The others: a measured image's share and the drop-in that tells every
+    # atomos unit its record (roadmap M0.101), which the delivery lays over
+    # the root of the image built to count; the test daemon's, in a test
+    # image's own layer, which the baseline would stop from answering what
+    # it is asked -- written by atomos-test-image, which took the test
+    # fitting out of the engine's delivery (roadmap M3.259); and the claims'
     # breakers, which lay a drop-in over a unit on a machine under test for a
     # moment and take it away again (Q-230), all of them written in one place
     # -- no image carries one. The keyring's units and the updater's are the
     # unit module's since 2026-12-22 (roadmap M4.103), and the build writes
     # none.
-    local excepted=("crates/atomos-engine/src/deliver.rs" "crates/atomos-config/src/expectations/mod.rs")
+    local excepted=("crates/atomos-engine/src/deliver.rs" "crates/atomos-test-image/src/layer.rs" "crates/atomos-config/src/expectations/mod.rs")
     # What the baseline is, as a reader is told: the table on the unit module's
     # page. The code is held to it and it to the code, so a directive leaves
     # the baseline only in a diff that says so on the page as well.
