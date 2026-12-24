@@ -3,7 +3,8 @@
 //! The firewall's threat feeds and countries (decision 0092): the sets the
 //! ruleset declares, the rules that drop by them, the unit that fills them
 //! -- and, asked of nftables and the kernel in network namespaces of a user
-//! namespace of the test's own, a listed address dropped both ways and
+//! namespace of the test's own, Debian's `nft` and `ip` pinned and laid over
+//! the machine's (decision 0077), a listed address dropped both ways and
 //! counted, a transaction that fails changing nothing, and a service
 //! narrowed to countries answering inside them alone, by the ruleset's own
 //! floor before the loader runs; and the month of DB-IP's the image carries
@@ -319,7 +320,7 @@ fn the_sets_are_filled_by_a_unit_with_netlink_alone_whenever_the_ruleset_is_load
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft and ip, and nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_nothing() {
     let image = forwarding(PUBLIC);
     let written = rules(&image);
@@ -358,7 +359,7 @@ fn a_listed_address_is_dropped_both_ways_and_counted_and_a_failed_load_changes_n
 }
 
 #[test]
-#[ignore = "an oracle: needs nftables, ip, nsenter, unshare and python3, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned nft and ip, and nsenter, unshare and python3, and the mechanism stage runs it"]
 fn a_service_narrowed_to_countries_answers_inside_them_alone() {
     let image = forwarding(PUBLIC);
     let written = rules(&image);

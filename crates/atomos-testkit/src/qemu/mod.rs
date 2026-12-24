@@ -1104,7 +1104,14 @@ impl Served {
     /// `program` of `tpm2-tools`, to ask it, started in its directory.
     #[must_use]
     pub fn tool(&self, program: &str) -> Command {
-        let mut tool = crate::run::command(program);
+        self.told(crate::run::command(program))
+    }
+
+    /// `tool`, a program of `tpm2-tools` -- the machine's, or the pinned
+    /// environment's an oracle asks ([`crate::run::pinned`]) -- told to
+    /// ask it, started in its directory.
+    #[must_use]
+    pub fn told(&self, mut tool: Command) -> Command {
         tool.current_dir(self.tpm.directory())
             .env("TPM2TOOLS_TCTI", self.tpm.served_by());
         tool

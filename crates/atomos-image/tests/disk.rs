@@ -8,6 +8,8 @@
 //! runs, that three tools written by other people read the result the way a
 //! firmware and a kernel would: `qemu-img` turns it back into a raw disk,
 //! `partx` finds the partitions on it, and `mtype` reads the UKI off the ESP.
+//! `partx`, `mtype` and `sfdisk` are Debian's, pinned (decision 0077);
+//! `qemu-img` stays the machine's, a hypervisor's tool.
 
 mod common;
 
@@ -621,7 +623,7 @@ fn a_system_larger_than_its_slot_is_refused_naming_both_sizes() {
 }
 
 #[test]
-#[ignore = "an oracle: needs qemu-img, partx and mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned partx and mtools, and qemu-img, and the mechanism stage runs it"]
 fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-disk-")
@@ -658,9 +660,12 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 
     let path = |p: &std::path::Path| p.display().to_string();
 
-    ran("qemu-img", &["check", &path(&qcow2)]);
     ran(
-        "qemu-img",
+        atomos_testkit::run::command("qemu-img"),
+        &["check", &path(&qcow2)],
+    );
+    ran(
+        atomos_testkit::run::command("qemu-img"),
         &[
             "convert",
             "-f",
@@ -674,7 +679,7 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
 
     let placed = disk::place(&two_pools(), Size::Bytes512);
     let listed = String::from_utf8(ran(
-        "partx",
+        atomos_testkit::run::pinned("partx"),
         &[
             "--show",
             "--noheadings",
@@ -719,13 +724,16 @@ fn the_whole_disk_reads_back_as_firmware_and_a_kernel_would() {
     // The ESP: mtools, pointed at its offset, reads systemd-boot back at the
     // fallback path and the version's UKI under `EFI/Linux/`, byte for byte.
     let esp = format!("{}@@{}", path(&raw), placed.esp.0 * 512);
-    let read = ran("mtype", &["-i", &esp, "::EFI/BOOT/BOOTX64.EFI"]);
+    let read = ran(
+        atomos_testkit::run::pinned("mtype"),
+        &["-i", &esp, "::EFI/BOOT/BOOTX64.EFI"],
+    );
     assert_eq!(
         read, b"MZ, systemd-boot",
         "the firmware would start something else"
     );
     let read = ran(
-        "mtype",
+        atomos_testkit::run::pinned("mtype"),
         &["-i", &esp, "::EFI/Linux/atomos_20261209T0130Z.efi"],
     );
     assert_eq!(read, uki, "systemd-boot would start something else");
@@ -884,7 +892,7 @@ fn what_an_installed_disk_carries_beside_its_uki_is_on_its_esp() {
 }
 
 #[test]
-#[ignore = "an oracle: needs mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mtools, and the mechanism stage runs it"]
 fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     // Q-130: an installed machine's disk carries its machine ID and the copy
     // of its settings on its ESP, beside the UKI -- read by mtools, the ID by
@@ -932,11 +940,11 @@ fn what_an_installed_disk_carries_beside_its_uki_reads_back_by_its_names() {
     }
     drop(file);
     let read = |name: &str| {
-        let out = atomos_testkit::run::command("mtype")
+        let out = atomos_testkit::run::pinned("mtype")
             .args(["-i", &path.display().to_string(), name])
             .env("MTOOLS_SKIP_CHECK", "1")
             .output()
-            .expect("mtype runs");
+            .expect("unshare runs");
         assert!(
             out.status.success(),
             "{name}: {}",
@@ -1408,7 +1416,7 @@ fn a_member_disk_and_room_beside_another_system_count_in_4096_byte_sectors() {
 }
 
 #[test]
-#[ignore = "an oracle: needs sfdisk and mtools, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sfdisk and mtools, and the mechanism stage runs it"]
 fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     // The whole disk as a raw file, laid out in 4096-byte sectors: sfdisk,
     // told the disk's sectors as the kernel tells it of a 4Kn disk, finds
@@ -1435,20 +1443,9 @@ fn sfdisk_and_mtools_read_a_boot_disk_of_4096_byte_sectors_as_a_kernel_would() {
     }
     drop(file);
     let path = raw.display().to_string();
-    let run = |program: &str, arguments: &[&str]| {
-        let out = atomos_testkit::run::command(program)
-            .args(arguments)
-            .env("MTOOLS_SKIP_CHECK", "1")
-            .output()
-            .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
-        assert!(
-            out.status.success(),
-            "{program} {arguments:?}: {}{}",
-            String::from_utf8_lossy(&out.stdout),
-            String::from_utf8_lossy(&out.stderr)
-        );
-        out.stdout
-    };
+    // Debian's sfdisk and mtools, pinned (decision 0077).
+    let run =
+        |program: &str, arguments: &[&str]| ran(atomos_testkit::run::pinned(program), arguments);
     run(
         "/usr/sbin/sfdisk",
         &["--sector-size", "4096", "--verify", &path],

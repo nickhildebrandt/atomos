@@ -1419,9 +1419,9 @@ mod tests {
         }
     }
 
-    /// The unit `file`, as `systemd-analyze security` scores it offline, in
-    /// tenths: under a root of its own, beside a stand-in for each program
-    /// it runs.
+    /// The unit `file`, as the image's `systemd-analyze security` --
+    /// Debian's, pinned (decision 0077) -- scores it offline, in tenths:
+    /// under a root of its own, beside a stand-in for each program it runs.
     fn scored(file: &str, unit: &str) -> u32 {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-keyring-unit-")
@@ -1440,13 +1440,13 @@ mod tests {
             std::fs::create_dir_all(program.parent().expect("a directory")).expect("a tree");
             std::fs::write(&program, b"").expect("the program");
         }
-        let out = atomos_testkit::run::command("systemd-analyze")
+        let out = atomos_testkit::run::pinned("systemd-analyze")
             .args(["security", "--offline=true"])
             .arg(format!("--root={}", root.display()))
             .arg(file)
             .env("LANG", "C")
             .output()
-            .expect("systemd-analyze is installed; the mechanism stage checks for it");
+            .expect("unshare runs; the mechanism stage lays the environment out");
         let said = String::from_utf8_lossy(&out.stdout);
         let level = said
             .lines()
@@ -1467,7 +1467,7 @@ mod tests {
     /// score, against [`atomos_config::expectations::KEYRING_EXPOSURE`] and
     /// `PASSWORD_AGENT_EXPOSURE`.
     #[test]
-    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
     fn systemd_analyze_scores_the_keyring_under_its_ceiling() {
         use atomos_config::expectations::KEYRING_EXPOSURE;
         let early = atomos_config::schema::vault::EARLY_UNIT;

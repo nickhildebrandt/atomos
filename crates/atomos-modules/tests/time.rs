@@ -1050,7 +1050,7 @@ fn the_places_the_claims_read_are_the_program_s_own() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
     // Decision 0207, Q-091: the steerer, the synchronising process and the
     // waiter, units of atomos's own under the baseline from the start, each
@@ -1111,14 +1111,14 @@ fn systemd_analyze_scores_the_time_service_s_units_under_their_ceilings() {
             (SERVER_UNIT, TIME_SERVER_EXPOSURE),
         ];
         for (unit, ceiling) in &measured[..if serves { 4 } else { 3 }] {
-            let out = atomos_testkit::run::command("systemd-analyze")
+            let out = atomos_testkit::run::pinned("systemd-analyze")
                 .arg("security")
                 .arg("--offline=true")
                 .arg(format!("--root={}", root.display()))
                 .arg(format!("--threshold={ceiling}"))
                 .arg(unit)
                 .output()
-                .expect("systemd-analyze runs");
+                .expect("unshare runs");
             let said = String::from_utf8_lossy(&out.stdout);
             let score = said
                 .lines()

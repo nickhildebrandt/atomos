@@ -197,7 +197,7 @@ fn what_a_drop_in_cannot_say_as_it_was_given_is_refused() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
     // The packaged unit and the drop-in side by side, where systemd looks for
     // both, and a target to load them through.
@@ -216,7 +216,7 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
     )
     .expect("the target");
 
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -225,7 +225,7 @@ fn systemd_reads_exactly_the_conditions_a_drop_in_lays_over_a_unit() {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let printed = String::from_utf8_lossy(&out.stdout);
 
     // Its conditions, as it lists them: `ConditionPathExists: !/x untested`.

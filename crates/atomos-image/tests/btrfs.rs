@@ -4,9 +4,10 @@
 //!
 //! The writer is held to be the filesystem `mkfs.btrfs --rootdir` makes, but
 //! for what the configuration decides. So each case here makes one with the
-//! real tool -- as root in a user namespace of its own, so that the
-//! directories it copies are root's, as a build's are -- reads the UUIDs it
-//! drew, has the writer make one with those UUIDs, and requires three things:
+//! real tool -- btrfs-progs, Debian's, pinned (decision 0077), as root in a
+//! user and mount namespace of its own, so that the directories it copies
+//! are root's, as a build's are -- reads the UUIDs it drew, has the writer
+//! make one with those UUIDs, and requires three things:
 //!
 //! - `btrfs check` finds nothing wrong with the writer's;
 //! - `btrfs inspect-internal dump-tree` and `dump-super` print the same for
@@ -97,14 +98,18 @@ fn scratch(name: &str) -> tempfile::TempDir {
         .expect("a directory of the test's own")
 }
 
-fn run(program: &str, args: &[&str]) -> String {
-    let out = atomos_testkit::run::command(program)
+/// What `command` wrote to its standard output, run with `args`; the test
+/// fails, saying what it said, where it refused. The machine's program
+/// (`atomos_testkit::run::command`) or the pinned one
+/// (`atomos_testkit::run::pinned`), as the caller asks.
+fn run(mut command: std::process::Command, args: &[&str]) -> String {
+    let out = command
         .args(args)
         .output()
-        .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
+        .unwrap_or_else(|error| panic!("{command:?}: {}", atomos_error::said(&error)));
     assert!(
         out.status.success(),
-        "{program} {args:?}: {}",
+        "{command:?}: {}",
         String::from_utf8_lossy(&out.stderr)
     );
     String::from_utf8(out.stdout).expect("text")
@@ -248,14 +253,18 @@ struct Reference {
     trees: String,
 }
 
-/// Make the case with the real tool, as root in a namespace of its own.
+/// Make the case with the real tool, as root in a namespace of its own whose
+/// `/usr` and `/etc` are the pinned environment's laid over the machine's.
 fn reference(case: &Case, at: &Path) -> Reference {
     let root = at.join("root");
     std::fs::create_dir_all(&root).expect("made");
     for name in &case.names {
         std::fs::create_dir(root.join(name)).expect("made");
     }
-    run("chmod", &["-R", "755", root.to_str().expect("text")]);
+    run(
+        atomos_testkit::run::command("chmod"),
+        &["-R", "755", root.to_str().expect("text")],
+    );
     // The order `mkfs.btrfs` reads the directory in is the order it numbers
     // the subvolumes: the writer is given them the same way.
     let order: Vec<String> = std::fs::read_dir(&root)
@@ -274,6 +283,11 @@ fn reference(case: &Case, at: &Path) -> Reference {
         .expect("a sparse file");
     let mut args = vec![
         "--map-root-user".to_owned(),
+        "--mount".to_owned(),
+        "sh".to_owned(),
+        "-c".to_owned(),
+        format!("{}; exec \"$@\"", atomos_testkit::oracle::laid_over()),
+        "sh".to_owned(),
         "/usr/sbin/mkfs.btrfs".to_owned(),
         "-q".to_owned(),
         "-L".to_owned(),
@@ -287,12 +301,18 @@ fn reference(case: &Case, at: &Path) -> Reference {
     }
     args.push(image.to_str().expect("text").to_owned());
     let args: Vec<&str> = args.iter().map(String::as_str).collect();
-    run("unshare", &args);
+    run(atomos_testkit::run::command("unshare"), &args);
     let text = image.to_str().expect("text");
     Reference {
         order,
-        superblock: run("btrfs", &["inspect-internal", "dump-super", "-f", text]),
-        trees: run("btrfs", &["inspect-internal", "dump-tree", text]),
+        superblock: run(
+            atomos_testkit::run::pinned("btrfs"),
+            &["inspect-internal", "dump-super", "-f", text],
+        ),
+        trees: run(
+            atomos_testkit::run::pinned("btrfs"),
+            &["inspect-internal", "dump-tree", text],
+        ),
         image,
     }
 }
@@ -372,10 +392,10 @@ fn compare(case: &Case, at: &Path) {
     let reference = reference(case, at);
     let (written, path) = our_filesystem(case, &reference, at);
     let ours_text = path.to_str().expect("text");
-    let checked = atomos_testkit::run::command("btrfs")
+    let checked = atomos_testkit::run::pinned("btrfs")
         .args(["check", "--readonly", ours_text])
         .output()
-        .expect("btrfs check runs");
+        .expect("unshare runs");
     assert!(
         checked.status.success(),
         "btrfs check: {}{}",
@@ -386,14 +406,17 @@ fn compare(case: &Case, at: &Path) {
         (
             &reference.superblock,
             run(
-                "btrfs",
+                atomos_testkit::run::pinned("btrfs"),
                 &["inspect-internal", "dump-super", "-f", ours_text],
             ),
             "dump-super",
         ),
         (
             &reference.trees,
-            run("btrfs", &["inspect-internal", "dump-tree", ours_text]),
+            run(
+                atomos_testkit::run::pinned("btrfs"),
+                &["inspect-internal", "dump-tree", ours_text],
+            ),
             "dump-tree",
         ),
     ] {
@@ -407,7 +430,7 @@ fn compare(case: &Case, at: &Path) {
 }
 
 #[test]
-#[ignore = "an oracle: needs mkfs.btrfs, btrfs and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned mkfs.btrfs and btrfs, and unshare, and the mechanism stage runs it"]
 fn mkfs_btrfs_makes_the_filesystem_the_writer_makes() {
     for (n, case) in cases().iter().enumerate() {
         let temporary = scratch(&n.to_string());

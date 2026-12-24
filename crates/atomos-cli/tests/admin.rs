@@ -251,9 +251,14 @@ fn admits(at: &Path, key: &Path, name: &str) {
     assert!(ok, "{said}");
 }
 
-/// `git <arguments>` in `at`: whether it succeeded, and what it said.
+/// `git <arguments>` in `at`: whether it succeeded, and what it said. `git`
+/// is the machine's -- no image installs it -- started by the pinned
+/// environment's `env` in a namespace of the test's own, so that the
+/// `ssh-keygen` it signs with is the image's, Debian's, pinned and laid over
+/// the machine's own (decision 0077).
 fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
-    let out = atomos_testkit::run::command("git")
+    let out = atomos_testkit::run::pinned("env")
+        .arg("git")
         .args(arguments)
         .current_dir(at)
         .env("GIT_CONFIG_NOSYSTEM", "1")
@@ -261,7 +266,7 @@ fn git(at: &Path, arguments: &[&str]) -> (bool, String) {
         .env("SSH_ASKPASS_REQUIRE", "force")
         .stdin(std::process::Stdio::null())
         .output()
-        .expect("git is installed");
+        .expect("unshare runs");
     (
         out.status.success(),
         format!(
@@ -318,7 +323,7 @@ fn one_key_is_made_for_tests_that_admit_their_administrator_all_at_once() {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn git_signs_with_the_administrator_s_key_and_the_project_s_list_verifies_it() {
     let at = Workspace::new("admin-git");
     std::fs::write(
@@ -854,7 +859,7 @@ fn admitted_in_text(project: &str) -> Administrator {
 }
 
 #[test]
-#[ignore = "an oracle: needs git and ssh-keygen, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs git and the pinned ssh-keygen and sh, and the mechanism stage runs it"]
 fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     let at = project_with("renew-git", "");
     for arguments in [
@@ -913,8 +918,8 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     );
     assert!(first.signer(&after, today()).is_err());
 
-    // The renewal in the file, verified by ssh-keygen for its own namespace
-    // and for no other.
+    // The renewal in the file, verified by the pinned ssh-keygen for its own
+    // namespace and for no other.
     let project = std::fs::read_to_string(at.join("atomos.project.yaml")).expect("the project");
     let start = project.find("    renewed:").expect("renewed");
     let mut armoured = String::new();
@@ -932,7 +937,7 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
     std::fs::write(at.join("renewal.sig"), armoured).expect("written");
     std::fs::write(at.join("statement"), after[0].statement()).expect("written");
     let check = |namespace: &str| {
-        let out = atomos_testkit::run::command("ssh-keygen")
+        let out = atomos_testkit::run::pinned("ssh-keygen")
             .args([
                 "-Y",
                 "check-novalidate",
@@ -944,7 +949,7 @@ fn git_signs_with_the_renewed_key_and_ssh_keygen_verifies_the_renewal() {
             .current_dir(&*at)
             .stdin(std::fs::File::open(at.join("statement")).expect("the statement"))
             .output()
-            .expect("ssh-keygen is installed");
+            .expect("unshare runs");
         (
             out.status.success(),
             format!(

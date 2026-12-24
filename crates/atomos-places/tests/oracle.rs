@@ -292,12 +292,14 @@ fn zdump_line(line: &str) -> Option<(Timestamp, i32)> {
 }
 
 #[test]
-#[ignore = "an oracle: needs /usr/bin/zdump, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned zdump and tzdata, and the mechanism stage runs it"]
 fn every_zone_of_the_table_changes_as_zdump_says() {
     let table = Table::embedded()
         .unwrap_or_else(|error| panic!("the table reads: {}", atomos_error::said(&error)));
     let zones: BTreeSet<&str> = table.places().iter().map(|place| place.zone).collect();
-    let output = atomos_testkit::run::command("/usr/bin/zdump")
+    // The tz database's reader and its zones, an image's: Debian's, pinned
+    // (decision 0077).
+    let output = atomos_testkit::run::pinned("/usr/bin/zdump")
         .args(["-v", "-c", "2026,2028"])
         .args(&zones)
         .env("LC_ALL", "C.UTF-8")

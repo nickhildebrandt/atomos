@@ -126,9 +126,11 @@ fn every_image_claims_it_carries_no_package_tooling_its_list_does_not_name() {
 }
 
 #[test]
-#[ignore = "an oracle: needs sh, grep and sed, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sh, grep and sed, and the mechanism stage runs it"]
 fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken() {
-    // Asked of a tree of the test's own: the claim's paths moved under it.
+    // Asked of a tree of the test's own: the claim's paths moved under it,
+    // the claim, its breaker and its mender run by the image's sh and
+    // tools, Debian's pinned (decision 0077).
     let claim = claims("")
         .into_iter()
         .find(|expectation| expectation.id == "packages:tooling_absent")
@@ -146,7 +148,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
             .replace(" /run/", &format!(" {root}/run/"))
     };
     let asked = || {
-        atomos_testkit::run::command(&argv[0])
+        atomos_testkit::run::pinned(&argv[0])
             .arg(&argv[1])
             .arg(rooted(&argv[2]))
             .status()
@@ -155,7 +157,7 @@ fn the_tooling_claim_holds_on_a_list_that_names_what_is_there_and_fails_broken()
     };
     let run = |script: &str| {
         assert!(
-            atomos_testkit::run::command("sh")
+            atomos_testkit::run::pinned("sh")
                 .args(["-c", &rooted(script)])
                 .status()
                 .expect("sh runs")

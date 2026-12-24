@@ -750,8 +750,8 @@ fn a_policy_is_signed_only_over_an_image_that_names_the_key() {
 }
 
 /// Where Debian's `systemd-boot-efi` installs the stub, which a build takes
-/// from the image it makes: the oracles below make the image on the real
-/// one, whose own `.sbat` the stub measures too.
+/// from the image it makes: the oracles below make the image on the pinned
+/// one (decision 0077), whose own `.sbat` the stub measures too.
 const DEBIAN_STUB: &str = "/usr/lib/systemd/boot/efi/linuxx64.efi.stub";
 
 /// The image a build ships, made on Debian's own stub.
@@ -760,7 +760,7 @@ fn shipped_on_debian_s_stub() -> Vec<u8> {
     image
         .write(
             "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
-            &std::fs::read(DEBIAN_STUB).expect("systemd-boot-efi's stub"),
+            &std::fs::read(atomos_testkit::oracle::path(DEBIAN_STUB)).expect("the stub"),
             0o644,
         )
         .expect("the stub");
@@ -851,7 +851,7 @@ fn systemd_measure(
         std::fs::write(&path, bytes).expect("written");
         sections.push(format!("--{option}={}", path.display()));
     }
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd-measure")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd-measure")
         .arg(verb)
         .args(sections)
         .args(["--bank=sha256", "--json=short", "--phase=:"])
@@ -866,7 +866,7 @@ fn systemd_measure(
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
 fn systemd_measure_signs_an_image_s_policy_into_the_bytes_the_build_does() {
     // RSA PKCS #1 v1.5 is deterministic: told of every section of the image
     // it knows, given the same key and the moment the stub leaves PCR 11 at,
@@ -976,7 +976,7 @@ impl SoftwareTpm {
 
     /// `pcr` extended with the SHA-256 of `event`, as a measurement is.
     fn extend(&self, pcr: u8, event: &[u8]) {
-        let out = atomos_testkit::run::command("tpm2_pcrextend")
+        let out = atomos_testkit::run::pinned("tpm2_pcrextend")
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!(
                 "{pcr}:sha256={}",
@@ -994,7 +994,7 @@ impl SoftwareTpm {
             .tempdir()
             .expect("a directory");
         let file = directory.path().join("value");
-        let out = atomos_testkit::run::command("tpm2_pcrread")
+        let out = atomos_testkit::run::pinned("tpm2_pcrread")
             .env("TPM2TOOLS_TCTI", &self.device)
             .arg(format!("sha256:{pcr}"))
             .arg("-o")
@@ -1006,10 +1006,10 @@ impl SoftwareTpm {
     }
 
     /// `systemd-creds` against this TPM, as root in a namespace of the
-    /// test's own -- which it is to be to work alone rather than ask the
-    /// system's service.
+    /// test's own, beneath the pinned environment's -- which it is to be to
+    /// work alone rather than ask the system's service.
     fn creds(&self, arguments: &[&str]) -> std::process::Output {
-        atomos_testkit::run::command("unshare")
+        atomos_testkit::run::pinned("unshare")
             .args(["-r", "systemd-creds"])
             .args(arguments)
             .arg(format!("--tpm2-device={}", self.device))
@@ -1057,7 +1057,7 @@ impl Drop for SoftwareTpm {
 }
 
 #[test]
-#[ignore = "an oracle: needs swtpm, systemd-creds, systemd-measure, tpm2_pcrextend, tpm2_pcrread, unshare and systemd-boot-efi, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs swtpm, and the pinned systemd-creds, systemd-measure, tpm2_pcrextend, tpm2_pcrread, unshare and systemd-boot-efi, and the mechanism stage runs it"]
 fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_after() {
     // Decision 0065, held to a software TPM: a secret sealed by
     // `systemd-creds` to the image's `.pcrpkey` for PCR 11 and to PCR 7 and
@@ -1155,7 +1155,7 @@ fn a_tpm_opens_what_is_sealed_to_the_policy_key_as_the_stub_leaves_it_and_never_
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-measure and systemd-boot-efi, and the mechanism stage runs it"]
 fn systemd_measure_works_out_each_profile_s_pcr_11_as_the_build_does() {
     // The system's profile and atomos Setup's, each told to systemd-measure
     // as the stub reads it started in that profile -- `.profile` among the

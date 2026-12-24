@@ -25,7 +25,7 @@
 //!
 //! [decision 0077]: ../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::path::Path;
 
 use atomos_program_manifest::AddressFamily;
@@ -64,8 +64,155 @@ pub fn laid_over_with(layers: &[&Path]) -> String {
     script(std::env::var_os(ENVIRONMENT).as_deref(), layers)
 }
 
-/// [`laid_over_with`], of the environment `named` names.
-fn script(named: Option<&OsStr>, layers: &[&Path]) -> String {
+/// The command line that runs `program` of the environment as [`words`]
+/// does, so that it dies with the thread that starts it: a daemon a test
+/// keeps while it runs, as [`crate::run::orphanless`] keeps the machine's.
+/// The environment's `setpriv` asks the kernel for that once the namespaces
+/// are made and the person mapped back, and then becomes the program -- the
+/// request made before would not survive the namespaces: the kernel forgets
+/// it once a process's capabilities shrink. [`crate::run::pinned_orphanless`]
+/// starts it.
+///
+/// # Panics
+///
+/// As [`words`].
+#[must_use]
+pub fn kept_words(program: &str) -> Vec<OsString> {
+    kept(
+        std::env::var_os(ENVIRONMENT).as_deref(),
+        program,
+        (
+            atomos_syscall::process::getuid().as_raw(),
+            atomos_syscall::process::getgid().as_raw(),
+        ),
+    )
+}
+
+/// [`kept_words`], of the environment `named` names, for
+/// the person `(user, group)`.
+fn kept(named: Option<&OsStr>, program: &str, person: (u32, u32)) -> Vec<OsString> {
+    let program = held_program(environment(named), program);
+    let mut words = pinned(named, "setpriv", person);
+    words.extend(["--pdeathsig", "KILL", "--", &program].map(OsString::from));
+    words
+}
+
+/// The command line that runs `program` of the environment as the person
+/// who runs the test, in a user and mount namespace of its own whose `/usr`
+/// and `/etc` are the environment's laid over the machine's
+/// ([`laid_over`]); a test's arguments follow it. The program an image
+/// installs is the one asked, at the version the image installs it -- and
+/// whatever it starts in turn is the environment's, where the environment
+/// holds it, and the machine's otherwise. `program` is a name the
+/// environment's `/usr/bin` or `/usr/sbin` holds, or a path beneath its
+/// root. [`crate::run::pinned`] starts it.
+///
+/// The namespace is made as its root, who alone may mount the overlays,
+/// and the program is then started in a user namespace beneath it that
+/// maps the person back to who they are: it reads and writes as the test
+/// does, and holds no privilege the test does not.
+///
+/// # Panics
+///
+/// As [`laid_over`]; and where the environment does not hold `program`:
+/// the machine's would be asked in its place, which is what the
+/// environment is there to prevent.
+#[must_use]
+pub fn words(program: &str) -> Vec<OsString> {
+    pinned(
+        std::env::var_os(ENVIRONMENT).as_deref(),
+        program,
+        (
+            atomos_syscall::process::getuid().as_raw(),
+            atomos_syscall::process::getgid().as_raw(),
+        ),
+    )
+}
+
+/// [`words`], of the environment `named` names, for the person
+/// `(user, group)`.
+fn pinned(named: Option<&OsStr>, program: &str, (user, group): (u32, u32)) -> Vec<OsString> {
+    let program = held_program(environment(named), program);
+    [
+        "unshare".to_owned(),
+        "--user".to_owned(),
+        "--map-root-user".to_owned(),
+        "--mount".to_owned(),
+        "sh".to_owned(),
+        "-c".to_owned(),
+        format!(
+            "{}; exec unshare --user --map-user={user} --map-group={group} -- \"$@\"",
+            script(named, &[])
+        ),
+        "sh".to_owned(),
+        program,
+    ]
+    .into_iter()
+    .map(OsString::from)
+    .collect()
+}
+
+/// Where the file or the directory at `path` of the environment -- an
+/// absolute path, as an image has it -- was laid out, for a test that reads
+/// it rather than starts it: the stub a build puts an image's kernel in, as
+/// the image's boot loader package installs it, or the link files the
+/// image's udev ships.
+///
+/// # Panics
+///
+/// As [`laid_over`]; and where the environment holds nothing at `path`.
+#[must_use]
+pub fn path(path: &str) -> std::path::PathBuf {
+    held(std::env::var_os(ENVIRONMENT).as_deref(), path)
+}
+
+/// [`path`], of the environment `named` names.
+fn held(named: Option<&OsStr>, path: &str) -> std::path::PathBuf {
+    let laid = Path::new(environment(named)).join(path.trim_start_matches('/'));
+    assert!(
+        path.starts_with('/') && laid.exists(),
+        "{path} is not in the environment {ENVIRONMENT} names: name its package in \
+         ci/oracles/packages, and run `cargo xtask oracles pin`"
+    );
+    laid
+}
+
+/// The absolute path of `program` in the environment laid out at `root`,
+/// which the overlay makes the environment's: the path given, beneath
+/// `/usr` -- or beneath `/bin`, `/sbin` or `/lib`, which Debian's merged
+/// `/usr` makes the same --, or the name in its `/usr/bin` or else its
+/// `/usr/sbin` -- never a
+/// name looked up on the `PATH`, which can name a directory the overlay does
+/// not cover first (`/usr/local/bin`, a person's own). Refused where the
+/// environment does not hold it.
+fn held_program(root: &str, program: &str) -> String {
+    let merged = ["/bin/", "/sbin/", "/lib/"]
+        .iter()
+        .any(|directory| program.starts_with(directory));
+    let held = if program.starts_with("/usr/") {
+        Some(program.to_owned())
+    } else if merged {
+        Some(format!("/usr{program}"))
+    } else if program.contains('/') {
+        None
+    } else {
+        ["/usr/bin", "/usr/sbin"]
+            .iter()
+            .map(|directory| format!("{directory}/{program}"))
+            .find(|path| Path::new(root).join(path.trim_start_matches('/')).is_file())
+    };
+    held.filter(|path| Path::new(root).join(path.trim_start_matches('/')).is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "{program} is not in the environment {ENVIRONMENT} names, {root}: name its \
+                 package in ci/oracles/packages, and run `cargo xtask oracles pin`"
+            )
+        })
+}
+
+/// The root of the environment `named` names: a directory that holds its
+/// `usr`, whose path an overlay's options can say.
+fn environment(named: Option<&OsStr>) -> &str {
     let root = named
         .and_then(OsStr::to_str)
         .filter(|root| Path::new(root).join("usr").is_dir())
@@ -78,6 +225,12 @@ fn script(named: Option<&OsStr>, layers: &[&Path]) -> String {
             )
         });
     sayable(&format!("{ENVIRONMENT} names"), root);
+    root
+}
+
+/// [`laid_over_with`], of the environment `named` names.
+fn script(named: Option<&OsStr>, layers: &[&Path]) -> String {
+    let root = environment(named);
     let layers: Vec<(&Path, &str)> = layers
         .iter()
         .map(|layer| {
@@ -232,7 +385,8 @@ mod tests {
     use std::path::Path;
 
     use super::{
-        AddressFamily, ENVIRONMENT, address_families, confined, laid_over, laid_over_with, script,
+        AddressFamily, ENVIRONMENT, address_families, confined, held, held_program, kept,
+        kept_words, laid_over, laid_over_with, path, pinned, script, words,
     };
 
     /// An environment laid out, as far as [`script`] looks: its `usr`.
@@ -308,6 +462,194 @@ mod tests {
         assert_eq!(
             std::panic::catch_unwind(|| laid_over_with(&[extra.path()])).ok(),
             std::panic::catch_unwind(|| script(named.as_deref(), &[extra.path()])).ok()
+        );
+    }
+
+    /// `words`, each said as a string.
+    fn plain(words: &[std::ffi::OsString]) -> Vec<String> {
+        words
+            .iter()
+            .map(|word| word.to_str().expect("a plain word").to_owned())
+            .collect()
+    }
+
+    #[test]
+    fn a_pinned_program_runs_as_its_person_over_the_environment_laid_over_the_machine_s() {
+        let laid = environment();
+        let root = laid.path().to_str().expect("a plain path");
+        for (directory, program) in [("usr/bin", "journalctl"), ("usr/sbin", "sshd")] {
+            std::fs::create_dir_all(laid.path().join(directory)).expect("made");
+            std::fs::write(laid.path().join(directory).join(program), "").expect("written");
+        }
+        std::fs::create_dir_all(laid.path().join("usr/lib/systemd")).expect("made");
+        std::fs::write(laid.path().join("usr/lib/systemd/systemd-journald"), "").expect("written");
+        let overlays = script(Some(OsStr::new(root)), &[]);
+        // A name is started by the path the environment holds it at, never
+        // looked up on a PATH whose first directories the overlay leaves
+        // the machine's.
+        for (program, path) in [
+            ("journalctl", "/usr/bin/journalctl"),
+            ("sshd", "/usr/sbin/sshd"),
+            (
+                "/usr/lib/systemd/systemd-journald",
+                "/usr/lib/systemd/systemd-journald",
+            ),
+        ] {
+            assert_eq!(
+                plain(&pinned(Some(OsStr::new(root)), program, (1000, 1001))),
+                [
+                    "unshare",
+                    "--user",
+                    "--map-root-user",
+                    "--mount",
+                    "sh",
+                    "-c",
+                    &format!(
+                        "{overlays}; exec unshare --user --map-user=1000 --map-group=1001 -- \
+                         \"$@\""
+                    ),
+                    "sh",
+                    path,
+                ],
+                "{program}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_kept_daemon_asks_to_die_with_its_test_once_it_is_the_person_again() {
+        let laid = environment();
+        let root = laid.path().to_str().expect("a plain path");
+        std::fs::create_dir_all(laid.path().join("usr/bin")).expect("made");
+        std::fs::create_dir_all(laid.path().join("usr/sbin")).expect("made");
+        std::fs::write(laid.path().join("usr/bin/setpriv"), "").expect("written");
+        std::fs::write(laid.path().join("usr/sbin/sshd"), "").expect("written");
+        let mut expected = plain(&pinned(Some(OsStr::new(root)), "setpriv", (7, 8)));
+        expected.extend(["--pdeathsig", "KILL", "--", "/usr/sbin/sshd"].map(str::to_owned));
+        assert_eq!(
+            plain(&kept(Some(OsStr::new(root)), "/usr/sbin/sshd", (7, 8))),
+            expected
+        );
+        let named = std::env::var_os(ENVIRONMENT);
+        let person = (
+            atomos_syscall::process::getuid().as_raw(),
+            atomos_syscall::process::getgid().as_raw(),
+        );
+        assert_eq!(
+            std::panic::catch_unwind(|| plain(&kept_words("sh"))).ok(),
+            std::panic::catch_unwind(|| plain(&kept(named.as_deref(), "sh", person))).ok()
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "/usr/sbin/sshd is not in the environment ATOMOS_ORACLES names")]
+    fn a_kept_daemon_the_environment_does_not_hold_is_never_the_machine_s_instead() {
+        let laid = environment();
+        std::fs::create_dir_all(laid.path().join("usr/bin")).expect("made");
+        std::fs::write(laid.path().join("usr/bin/setpriv"), "").expect("written");
+        let _ = kept(Some(laid.path().as_os_str()), "/usr/sbin/sshd", (7, 8));
+    }
+
+    #[test]
+    #[should_panic(expected = "tpm2_getcap is not in the environment ATOMOS_ORACLES names")]
+    fn a_program_the_environment_does_not_hold_is_never_the_machine_s_instead() {
+        let laid = environment();
+        let _ = pinned(Some(laid.path().as_os_str()), "tpm2_getcap", (1000, 1000));
+    }
+
+    #[test]
+    fn a_file_or_a_directory_of_the_environment_is_read_where_it_was_laid_out() {
+        let laid = environment();
+        let stub = laid
+            .path()
+            .join("usr/lib/systemd/boot/efi/linuxx64.efi.stub");
+        std::fs::create_dir_all(stub.parent().expect("its directory")).expect("made");
+        std::fs::write(&stub, "MZ").expect("written");
+        assert_eq!(
+            held(
+                Some(laid.path().as_os_str()),
+                "/usr/lib/systemd/boot/efi/linuxx64.efi.stub"
+            ),
+            stub
+        );
+        assert_eq!(
+            held(Some(laid.path().as_os_str()), "/usr/lib/systemd/boot"),
+            laid.path().join("usr/lib/systemd/boot")
+        );
+        let named = std::env::var_os(ENVIRONMENT);
+        assert_eq!(
+            std::panic::catch_unwind(|| path("/usr/bin/sh")).ok(),
+            std::panic::catch_unwind(|| held(named.as_deref(), "/usr/bin/sh")).ok()
+        );
+    }
+
+    #[test]
+    #[should_panic(
+        expected = "/usr/lib/systemd/boot/efi/linuxx64.efi.stub is not in the environment ATOMOS_ORACLES names"
+    )]
+    fn a_file_the_environment_does_not_hold_is_never_the_machine_s_instead() {
+        let laid = environment();
+        let _ = held(
+            Some(laid.path().as_os_str()),
+            "/usr/lib/systemd/boot/efi/linuxx64.efi.stub",
+        );
+    }
+
+    #[test]
+    fn a_name_in_both_of_the_environment_s_directories_is_its_usr_bin_s() {
+        let laid = environment();
+        for directory in ["usr/bin", "usr/sbin"] {
+            std::fs::create_dir_all(laid.path().join(directory)).expect("made");
+            std::fs::write(laid.path().join(directory).join("ip"), "").expect("written");
+        }
+        let root = laid.path().to_str().expect("a plain path");
+        assert_eq!(held_program(root, "ip"), "/usr/bin/ip");
+    }
+
+    #[test]
+    #[should_panic(expected = "bin/sh is not in the environment")]
+    fn a_program_is_named_by_its_name_or_its_path_beneath_usr() {
+        let laid = environment();
+        std::fs::create_dir_all(laid.path().join("usr/bin")).expect("made");
+        std::fs::write(laid.path().join("usr/bin/sh"), "").expect("written");
+        std::fs::create_dir_all(laid.path().join("opt")).expect("made");
+        std::fs::write(laid.path().join("opt/sh"), "").expect("written");
+        let root = laid.path().to_str().expect("a plain path");
+        // /bin is /usr/bin, as Debian merges them.
+        assert_eq!(held_program(root, "/bin/sh"), "/usr/bin/sh");
+        // Outside /usr the overlay does not reach: the machine's would run.
+        let outside = std::panic::catch_unwind(|| held_program(root, "/opt/sh"));
+        assert!(outside.is_err(), "/opt/sh is outside the overlay");
+        let _ = held_program(root, "bin/sh");
+    }
+
+    #[test]
+    #[should_panic(expected = "usr/bin/sh is not in the environment")]
+    fn a_file_is_named_by_its_absolute_path() {
+        let laid = environment();
+        std::fs::create_dir_all(laid.path().join("usr/bin")).expect("made");
+        std::fs::write(laid.path().join("usr/bin/sh"), "").expect("written");
+        let _ = held(Some(laid.path().as_os_str()), "usr/bin/sh");
+    }
+
+    #[test]
+    #[should_panic(expected = "ATOMOS_ORACLES names no environment laid out")]
+    fn a_pinned_program_without_the_environment_says_how_it_is_laid_out() {
+        let _ = pinned(None, "journalctl", (1000, 1000));
+    }
+
+    #[test]
+    fn the_pinned_program_is_of_the_environment_the_variable_names() {
+        let named = std::env::var_os(ENVIRONMENT);
+        let person = (
+            atomos_syscall::process::getuid().as_raw(),
+            atomos_syscall::process::getgid().as_raw(),
+        );
+        let pinned =
+            std::panic::catch_unwind(|| plain(&pinned(named.as_deref(), "sh", person))).ok();
+        assert_eq!(
+            std::panic::catch_unwind(|| plain(&words("sh"))).ok(),
+            pinned
         );
     }
 
@@ -441,5 +783,238 @@ mod tests {
     #[should_panic(expected = "the filter is \"/a b\", a path an overlay's options cannot say")]
     fn a_filter_the_script_cannot_say_is_refused() {
         let _ = confined(&["AF_UNIX"], Path::new("/a b"));
+    }
+
+    /// The lock list the environment is laid out from.
+    const LOCK: &str = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../../ci/oracles/packages.lock"
+    );
+
+    /// How a program says the version of its package.
+    #[derive(Debug, Clone, Copy)]
+    enum Said {
+        /// Whole, as the lock list pins it, its epoch aside.
+        Whole,
+        /// Its upstream release: without its epoch and its Debian revision.
+        Upstream,
+        /// Its Debian revision, after `Debian-`, as OpenSSH says it: its
+        /// upstream release is the one Debian's patches name.
+        Revision,
+    }
+
+    /// Each pinned package whose programs an oracle asks, one of its
+    /// programs, how that program is asked for its version, and how it
+    /// says it.
+    const ASKED: &[(&str, &str, &[&str], Said)] = &[
+        ("systemd", "systemd-analyze", &["--version"], Said::Whole),
+        ("libc-bin", "localedef", &["--version"], Said::Whole),
+        ("tpm2-tools", "tpm2_getcap", &["--version"], Said::Upstream),
+        ("openssh-client", "ssh", &["-V"], Said::Revision),
+        ("openssh-server", "/usr/sbin/sshd", &["-V"], Said::Revision),
+        ("kmod", "/usr/sbin/modprobe", &["--version"], Said::Upstream),
+        ("wireguard-tools", "wg", &["--version"], Said::Upstream),
+        ("iputils-ping", "ping", &["-V"], Said::Upstream),
+        ("kbd", "loadkeys", &["-V"], Said::Upstream),
+        ("bash", "bash", &["--version"], Said::Upstream),
+        ("chromium", "chromium", &["--version"], Said::Upstream),
+        (
+            "libglib2.0-bin",
+            "gsettings",
+            &["--version"],
+            Said::Upstream,
+        ),
+        ("dbus-daemon", "dbus-daemon", &["--version"], Said::Upstream),
+        ("python3.13", "python3", &["--version"], Said::Upstream),
+        // fsck.fat says its version only before it reads a volume.
+        (
+            "dosfstools",
+            "/usr/sbin/fsck.fat",
+            &["-n", "/dev/null"],
+            Said::Upstream,
+        ),
+        ("mtools", "mtype", &["--version"], Said::Upstream),
+        ("fdisk", "/usr/sbin/sfdisk", &["--version"], Said::Upstream),
+        ("btrfs-progs", "btrfs", &["--version"], Said::Upstream),
+        (
+            "cryptsetup-bin",
+            "/usr/sbin/veritysetup",
+            &["--version"],
+            Said::Upstream,
+        ),
+        ("coreutils", "ls", &["--version"], Said::Upstream),
+        ("grep", "grep", &["--version"], Said::Upstream),
+        ("sed", "sed", &["--version"], Said::Upstream),
+        ("findutils", "find", &["--version"], Said::Upstream),
+        ("util-linux", "unshare", &["--version"], Said::Upstream),
+        ("openssl", "openssl", &["version"], Said::Upstream),
+        ("iproute2", "ip", &["-V"], Said::Upstream),
+        ("nftables", "/usr/sbin/nft", &["--version"], Said::Upstream),
+    ];
+
+    /// The files of an image an oracle asks that say no version -- programs,
+    /// a module GLib loads, a link file udev reads: each read in the
+    /// namespace, where the environment's has to be the one found at its
+    /// path.
+    const UNSAID: &[&str] = &[
+        "/usr/bin/ckbcomp",
+        "/usr/sbin/update-ca-certificates",
+        "/usr/sbin/pwck",
+        "/usr/sbin/locale-gen",
+        "/usr/bin/dbus-send",
+        "/usr/lib/x86_64-linux-gnu/gio/modules/libdconfsettings.so",
+        "/usr/lib/systemd/network/99-default.link",
+        // dash, the `sh` every converted claim runs; base-files' release
+        // and base-passwd's list, which the claims of accounts read.
+        "/usr/bin/dash",
+        "/usr/lib/os-release",
+        "/usr/share/base-passwd/passwd.master",
+    ];
+
+    /// Whether `said` names `version` whole: neither a digit nor a dot
+    /// before it, and nothing after it that would make it another version
+    /// -- `4.2` is not said by `4.2.1`, `14.2` or `4.2-1`.
+    fn says(said: &str, version: &str) -> bool {
+        said.match_indices(version).any(|(at, _)| {
+            let before = said[..at].chars().next_back();
+            let after = said[at + version.len()..].chars().next();
+            !before.is_some_and(|c| c.is_ascii_digit() || c == '.')
+                && !after.is_some_and(|c| c.is_ascii_alphanumeric() || ".+~-".contains(c))
+        })
+    }
+
+    /// The version `lock` pins `package` at, as a program says it `said`.
+    fn pinned_as(lock: &str, package: &str, said: Said) -> String {
+        let version = lock
+            .lines()
+            .find_map(|line| {
+                let mut words = line.split(' ');
+                (words.next() == Some("package") && words.next() == Some(package))
+                    .then(|| words.next())
+                    .flatten()
+            })
+            .unwrap_or_else(|| panic!("{package} is not in {LOCK}"));
+        let whole = version.split_once(':').map_or(version, |(_, rest)| rest);
+        let (upstream, revision) = whole.rsplit_once('-').unwrap_or((whole, ""));
+        match said {
+            Said::Whole => whole.to_owned(),
+            Said::Upstream => upstream.to_owned(),
+            Said::Revision => format!("Debian-{revision}"),
+        }
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs the pinned environment, and the mechanism stage runs it"]
+    fn the_pinned_programs_report_the_versions_the_lock_list_pins() {
+        let lock = std::fs::read_to_string(LOCK).expect("the lock list");
+        for (package, program, arguments, form) in ASKED {
+            let out = crate::run::pinned(program)
+                .args(*arguments)
+                .output()
+                .expect("unshare runs");
+            let said = format!(
+                "{}{}",
+                String::from_utf8_lossy(&out.stdout),
+                String::from_utf8_lossy(&out.stderr)
+            );
+            let pinned = pinned_as(&lock, package, *form);
+            assert!(
+                says(&said, &pinned),
+                "{program} of {package} does not say {pinned}, the version {LOCK} pins:\n{said}"
+            );
+        }
+        // tzdata's table says the release it is of on its first line.
+        let table = std::fs::read_to_string(super::path("/usr/share/zoneinfo/tzdata.zi"))
+            .expect("laid out");
+        let pinned = pinned_as(&lock, "tzdata", Said::Upstream);
+        assert_eq!(
+            table.lines().next(),
+            Some(format!("# version {pinned}").as_str()),
+            "tzdata's table is not of {pinned}, the release {LOCK} pins"
+        );
+        for path in UNSAID {
+            let out = crate::run::pinned("cat")
+                .arg(path)
+                .output()
+                .expect("unshare runs");
+            assert!(out.status.success(), "{path}: {out:?}");
+            assert!(
+                out.stdout == std::fs::read(super::path(path)).expect("laid out"),
+                "{path} in the namespace is not the environment's"
+            );
+        }
+        // And `awk`, the alternative the lay step makes as mawk's script
+        // does: the environment's mawk, whatever the machine's names.
+        let awk = crate::run::pinned("cat")
+            .arg("/usr/bin/awk")
+            .output()
+            .expect("unshare runs");
+        assert!(
+            awk.status.success()
+                && awk.stdout == std::fs::read(super::path("/usr/bin/mawk")).expect("laid out"),
+            "awk in the namespace is not the environment's mawk"
+        );
+        // And the stub a build puts an image's kernel in, read where it was
+        // laid out: it names the systemd it was built with.
+        let stub = std::fs::read(super::path("/usr/lib/systemd/boot/efi/linuxx64.efi.stub"))
+            .expect("laid out");
+        let pinned = pinned_as(&lock, "systemd-boot-efi", Said::Whole);
+        assert!(
+            stub.windows(pinned.len())
+                .any(|window| window == pinned.as_bytes()),
+            "the stub does not name {pinned}, the version {LOCK} pins"
+        );
+    }
+
+    #[test]
+    fn a_version_is_said_whole_or_not_at_all() {
+        assert!(says("fsck.fat 4.2 (2021-01-31)", "4.2"));
+        assert!(says("btrfs-progs v6.14\n", "6.14"));
+        assert!(says("ip utility, iproute2-6.15.0, libbpf 1.5.0", "6.15.0"));
+        assert!(says(
+            "OpenSSH_10.0p2 Debian-7+deb13u4, OpenSSL",
+            "Debian-7+deb13u4"
+        ));
+        assert!(says("systemd 257 (257.9-1~deb13u1)", "257.9-1~deb13u1"));
+        assert!(says("4.2.1 and then 4.2", "4.2"));
+        for said in [
+            "4.2.1", "14.2", "4.2-1", "4.2rc1", "1.4.2", "4.2+dfsg", "4.2~rc",
+        ] {
+            assert!(!says(said, "4.2"), "{said}");
+        }
+        assert!(!says("OpenSSH_10.0p2 Debian-7+deb13u4", "Debian-7"));
+    }
+
+    #[test]
+    fn the_version_pinned_is_said_without_its_epoch_and_its_debian_revision() {
+        let lock = "package openssh-client 1:10.0p1-7 amd64 0 0 x oracles\n\
+                    package tpm2-tools 5.7-1 amd64 0 0 x oracles\n\
+                    package wireguard-tools 1.0.20210914-1.1 amd64 0 0 x oracles\n\
+                    package dns-root-data 2025080400~deb13u1 all 0 0 x oracles\n";
+        assert_eq!(pinned_as(lock, "openssh-client", Said::Upstream), "10.0p1");
+        assert_eq!(
+            pinned_as(lock, "openssh-client", Said::Revision),
+            "Debian-7"
+        );
+        assert_eq!(pinned_as(lock, "openssh-client", Said::Whole), "10.0p1-7");
+        assert_eq!(pinned_as(lock, "tpm2-tools", Said::Upstream), "5.7");
+        assert_eq!(
+            pinned_as(lock, "wireguard-tools", Said::Upstream),
+            "1.0.20210914"
+        );
+        assert_eq!(
+            pinned_as(lock, "dns-root-data", Said::Upstream),
+            "2025080400~deb13u1"
+        );
+    }
+
+    #[test]
+    #[should_panic(expected = "kbd is not in")]
+    fn a_package_the_lock_list_does_not_pin_is_said() {
+        let _ = pinned_as(
+            "package tpm2-tools 5.7-1 amd64 0 0 x oracles\n",
+            "kbd",
+            Said::Whole,
+        );
     }
 }

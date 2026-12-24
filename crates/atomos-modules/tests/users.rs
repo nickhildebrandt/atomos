@@ -239,13 +239,13 @@ fn an_account_joins_the_group_of_one_declared_after_it() {
 }
 
 /// The account files as shadow's own checkers read them (§7): `pwck` and
-/// `grpck`, read-only, in a copy of the image's `/etc` -- inside it, `-R`,
+/// `grpck`, the image's -- Debian's pinned (decision 0077) -- read-only, in a copy of the image's `/etc` -- inside it, `-R`,
 /// which a namespace of their own allows, so that a group's members are
 /// looked up among the image's accounts rather than the build machine's.
 /// A person, a service user, and the person in a group the image has: the
 /// checkers find nothing to say.
 #[test]
-#[ignore = "an oracle: needs pwck, grpck and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned pwck and grpck, and unshare, and the mechanism stage runs it"]
 fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
     // The account's own entry, the first: `ssh.users` names it too.
     let image = common::build_on(
@@ -286,8 +286,11 @@ fn shadow_s_own_checkers_find_nothing_wrong_with_the_accounts() {
                 "--mount-proc",
                 "sh",
                 "-c",
-                "/usr/sbin/pwck -r -q -R \"$1\" > /dev/null; echo \"pwck $?\"; \
-                 /usr/sbin/grpck -r -R \"$1\" > /dev/null; echo \"grpck $?\"",
+                &format!(
+                    "{}; /usr/sbin/pwck -r -q -R \"$1\" > /dev/null; echo \"pwck $?\"; \
+                     /usr/sbin/grpck -r -R \"$1\" > /dev/null; echo \"grpck $?\"",
+                    atomos_testkit::oracle::laid_over()
+                ),
                 "sh",
             ])
             .arg(root)

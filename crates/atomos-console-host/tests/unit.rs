@@ -86,7 +86,7 @@ fn the_service_runs_on_an_allow_list_of_system_calls() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
 fn systemd_analyze_scores_the_service_under_its_ceiling() {
     let root = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
     let units = root.path().join("etc/systemd/system");
@@ -98,7 +98,10 @@ fn systemd_analyze_scores_the_service_under_its_ceiling() {
     std::fs::create_dir_all(program.parent().unwrap_or(Path::new("/"))).expect("made");
     // What the unit starts need only be there: the score is the unit's.
     atomos_testkit::executable::write(&program, "#!/bin/sh\n", 0o755);
-    let output = atomos_testkit::run::Run::new("systemd-analyze")
+    // Scored by the image's systemd-analyze, Debian's pinned (decision 0077).
+    let scorer = atomos_testkit::oracle::words("systemd-analyze");
+    let output = atomos_testkit::run::Run::new(&scorer[0])
+        .args(&scorer[1..])
         .args([
             "security".to_owned(),
             "--offline=true".to_owned(),

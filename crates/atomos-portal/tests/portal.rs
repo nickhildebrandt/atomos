@@ -995,8 +995,10 @@ fn text(value: &Value) -> String {
 /// and desktop. dconf's profile is named by its path (`DCONF_PROFILE`),
 /// which GLib and the portal read alike; it names the person's database
 /// alone, as a site's lives under `/etc`, where a test writes nothing.
+/// `gsettings` and GLib's dconf back end are Debian's, as an image installs
+/// them, pinned and laid over the machine's own (decision 0077).
 #[test]
-#[ignore = "an oracle: needs gsettings, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned gsettings and its dconf back end, and unshare, and the mechanism stage runs it"]
 fn every_key_reads_as_gsettings_reads_it() {
     let home = directory();
     let config = home.path().join("config");
@@ -1030,8 +1032,10 @@ fn every_key_reads_as_gsettings_reads_it() {
         }
     }
     let mut theirs = BTreeMap::new();
+    let gsettings = atomos_testkit::oracle::words("gsettings");
     for (schema, key) in ours.keys() {
-        let out = Run::new("gsettings")
+        let out = Run::new(&gsettings[0])
+            .args(&gsettings[1..])
             .args(["get", schema.as_str(), key.as_str()])
             .env("GSETTINGS_SCHEMA_DIR", fixture("schemas"))
             .env("GSETTINGS_BACKEND", "dconf")

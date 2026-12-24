@@ -1909,12 +1909,13 @@ pub(crate) mod tests {
     }
 
     #[test]
-    #[ignore = "an oracle: needs fsck.fat and mtools, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned fsck.fat and mtools, and the mechanism stage runs it"]
     fn fsck_fat_finds_the_installed_esp_clean_and_mtools_reads_what_was_put() {
         // The laptop's ESP after an installation: fsck.fat finds nothing
         // wrong -- the information sector's free count and hint among it,
         // no lost cluster, no file on another's chain -- and mtools reads
-        // atomos's files where the firmware looks.
+        // atomos's files where the firmware looks. dosfstools and mtools are
+        // Debian's, pinned (decision 0077).
         let directory = tempfile::tempdir().expect("a directory");
         let (place, settings) = laptop(
             directory.path(),
@@ -1938,11 +1939,16 @@ pub(crate) mod tests {
         taken_out(&disk, &esp);
         let path = esp.to_string_lossy().into_owned();
         let ran = |program: &str, arguments: &[&str]| {
-            let produced = atomos_testkit::run::command(program)
+            let produced = atomos_testkit::run::pinned(program)
                 .args(arguments)
                 .env("MTOOLS_SKIP_CHECK", "1")
                 .output()
-                .unwrap_or_else(|error| panic!("{program}: {}", atomos_error::said(&error)));
+                .unwrap_or_else(|error| {
+                    panic!(
+                        "unshare could not be run for {program}: {}",
+                        atomos_error::said(&error)
+                    )
+                });
             let said = format!(
                 "{}{}",
                 String::from_utf8_lossy(&produced.stdout),

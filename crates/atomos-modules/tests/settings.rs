@@ -384,16 +384,18 @@ fn a_tree_that_refuses_the_hostname_says_which_file() {
 // --- what reads them (§7) -----------------------------------------------
 
 /// What `program` prints with `arguments` and `environment`, and whether it
-/// ran to the end.
+/// ran to the end: the image's program, Debian's pinned with the data it
+/// reads -- the zones, the keyboards, the locales -- and laid over the
+/// machine's (decision 0077).
 fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bool, String) {
-    let out = atomos_testkit::run::command(program)
+    let out = atomos_testkit::run::pinned(program)
         .args(arguments)
         .envs(environment.iter().copied())
         .env("LANG", "C")
         .output()
         .unwrap_or_else(|error| {
             panic!(
-                "{program} runs; the mechanism stage checks it is installed: {}",
+                "{program} runs; the mechanism stage lays it out: {}",
                 atomos_error::said(&error)
             )
         });
@@ -403,11 +405,11 @@ fn asked(program: &str, arguments: &[&str], environment: &[(&str, &str)]) -> (bo
     )
 }
 
-/// The C library, reading the zone the link names: the build machine's zone
-/// data at the same path, for a moment in summer and one in winter -- Berlin
-/// keeps summer time, Sao Paulo has not since 2019.
+/// The C library, reading the zone the link names: the image's zone data at
+/// the same path, for a moment in summer and one in winter -- Berlin keeps
+/// summer time, Sao Paulo has not since 2019.
 #[test]
-#[ignore = "an oracle: needs date and the build machine's zone data, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned date and zone data, and the mechanism stage runs it"]
 fn the_c_library_reads_the_zone_the_link_names() {
     let (summer, winter) = ("@1782043200", "@1768478400");
     for (zone, expected) in [
@@ -438,7 +440,7 @@ fn the_c_library_reads_the_zone_the_link_names() {
 /// table without loading it. A German keyboard has Z where an American one
 /// has Y, keycode 21: U+007A and U+0079, as ckbcomp writes them.
 #[test]
-#[ignore = "an oracle: needs ckbcomp, loadkeys and the X keyboard data, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned ckbcomp, loadkeys and X keyboard data, and the mechanism stage runs it"]
 fn the_console_compiles_the_keymap_the_file_names() {
     for (keyboard, letter) in [("de", "U+007a"), ("us", "U+0079")] {
         let rootfs = build(&format!("keyboard: {keyboard}\n"), &Nothing);
@@ -476,7 +478,7 @@ fn the_console_compiles_the_keymap_the_file_names() {
 /// library reading what it compiled for the name `locale.conf` sets: the
 /// currency of the country the locale is for.
 #[test]
-#[ignore = "an oracle: needs localedef, locale and the locale sources, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned localedef, locale and locale sources, and the mechanism stage runs it"]
 fn the_c_library_compiles_and_reads_the_locale_the_files_name() {
     for (locale, currency) in [("de_DE.UTF-8", "€"), ("pt_BR.UTF-8", "R$")] {
         let rootfs = build(&format!("locale: {locale}\n"), &Nothing);

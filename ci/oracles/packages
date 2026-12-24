@@ -61,3 +61,66 @@ systemd
 # Shell adopts.
 zsh
 fish
+# The programs of an image that its oracles ask about what the build writes
+# for them (roadmap M0.246): asked as the image runs them, never as the
+# machine that runs the tests has them installed. systemd -- journald and
+# journalctl, systemd-analyze, the manager's test mode, systemd-tmpfiles,
+# systemd-escape, varlinkctl, systemd-creds and systemd-measure -- udev's
+# link files, and the stub its boot loader package puts an image's kernel
+# in.
+systemd
+udev
+systemd-boot-efi
+# The TPM's tools the minimum version's and the sealed secrets' units run
+# (decisions 0065 and 0078).
+tpm2-tools
+# OpenSSH, the server and the client an image installs, and the key
+# tool both read keys with (decision 0268).
+openssh-client
+openssh-server
+# kmod's modprobe and modinfo; WireGuard's tools, and ping across a link;
+# ca-certificates' update-ca-certificates; and the console's keymap
+# compiler and loader: each an image's, asked about what the build writes
+# for it.
+kmod
+wireguard-tools
+iputils-ping
+ca-certificates
+console-setup
+kbd
+# Chromium, the kiosk's browser, asked where the policy a build writes lets
+# its page go (Q-153, Q-194).
+chromium
+# The clients of D-Bus besides atomos's own that an image's programs are
+# built on -- GLib's GDBus, and its GSettings over dconf, which the portal's
+# readings of a person's settings are held to -- beside systemd's busctl
+# and libdbus's dbus-send (decisions 0150, 0227 and 0228).
+libglib2.0-bin
+dconf-gsettings-backend
+# cryptsetup's veritysetup, which a slot's hash tree and parity are held to:
+# the libcryptsetup an image's systemd opens its slots with (decision 0061).
+cryptsetup-bin
+# Python, which calls the Text Editor's upstream libraries -- GLib and
+# Pango, an image's -- through ctypes, the reference its model is held to.
+python3
+# What reads and writes another system's disks where atomos meets them:
+# dosfstools, which no image ships and an oracle asks all the same (the
+# owner, 2026-12-23), and mtools; fdisk's sfdisk; and btrfs-progs, the
+# Btrfs of foreign disks (the owner, 2026-12-23).
+dosfstools
+mtools
+fdisk
+btrfs-progs
+# Named because the oracles ask them, though another package above pulls
+# each in today (decision 0077): Debian's reference broker and libdbus's
+# client, the locales locale-gen builds, the GLib and Pango the Text
+# Editor's reference calls, the awk an image's claims run, the time zones
+# and the accounts' tools the claims read.
+dbus-daemon
+dbus-bin
+locales
+libglib2.0-0t64
+libpango-1.0-0
+mawk
+tzdata
+passwd

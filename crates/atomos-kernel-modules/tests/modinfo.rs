@@ -202,12 +202,13 @@ proptest::proptest! {
 }
 
 #[test]
-#[ignore = "an oracle: needs /usr/sbin/modinfo, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned modinfo, and the mechanism stage runs it"]
 fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
     // Requirement: M15.71 -- one reader of what a module says of itself.
-    // Technique: differential; oracle: kmod's own reader, over every module
-    // the build machine's kernel has -- the same `depends`, `softdep` and
-    // `firmware`, module by module, as the build reads from the image's.
+    // Technique: differential; oracle: kmod's own reader -- the image's,
+    // Debian's pinned (decision 0077) -- over every module the build
+    // machine's kernel has: the same `depends`, `softdep` and `firmware`,
+    // module by module, as the build reads from the image's.
     use std::io::Read as _;
 
     let release = String::from_utf8(
@@ -227,7 +228,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
         .collect();
     assert!(files.len() > 1000, "{} modules", files.len());
     for batch in files.chunks(500) {
-        let out = atomos_testkit::run::command("/usr/sbin/modinfo")
+        let out = atomos_testkit::run::pinned("/usr/sbin/modinfo")
             .args(["-0", "-F", "depends"])
             .args(batch)
             .output()
@@ -269,7 +270,7 @@ fn every_module_of_the_running_kernel_is_read_as_modinfo_reads_it() {
 
 /// The values of `field` kmod's `modinfo` prints for the module `file`.
 fn modinfo_field(file: &str, field: &str) -> Vec<String> {
-    let out = atomos_testkit::run::command("/usr/sbin/modinfo")
+    let out = atomos_testkit::run::pinned("/usr/sbin/modinfo")
         .args(["-0", "-F", field, file])
         .output()
         .expect("modinfo runs");

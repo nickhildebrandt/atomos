@@ -65,7 +65,7 @@ fn a_bpf_file_system_of_its_own_is_its_owner_s_and_runs_nothing() {
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
     let temporary = tempfile::Builder::new()
         .prefix("atomos-bpf-")
@@ -82,7 +82,7 @@ fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
         "[Unit]\nWants=run-atomos\\x2dingress-bpf.mount\n",
     )
     .expect("the target");
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -91,7 +91,7 @@ fn systemd_reads_a_bpf_file_system_as_its_owner_s() {
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
         .lines()
         .filter(|line| line.contains("atomos"))

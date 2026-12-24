@@ -130,17 +130,19 @@ fn a_country_that_is_not_one_is_refused_including_a_language_code() {
 
 /// The tables in this crate are tzdata's, and still say what tzdata says.
 ///
-/// The build machine's own tzdata is the reference: a zone that moved to
-/// another country, a country that was added, or a zone or link that came or
-/// went, is found here rather than carried. `tzselect` ships with tzdata, which
-/// is how the mechanism stage knows the tables are there to ask.
+/// The tzdata an image installs is the reference -- Debian's pinned, read
+/// where it was laid out (decision 0077), never the build machine's: a zone
+/// that moved to another country, a country that was added, or a zone or
+/// link that came or went, is found here rather than carried.
 #[test]
-#[ignore = "an oracle: needs tzdata, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned tzdata, and the mechanism stage runs it"]
 fn the_tzdata_tables_are_what_tzdata_says() {
     // Every name a zone or a link of tzdata.zi has, less zone1970.tab's zones, and
     // the release it is of.
-    let source =
-        std::fs::read_to_string("/usr/share/zoneinfo/tzdata.zi").expect("the machine's tzdata");
+    let source = std::fs::read_to_string(atomos_testkit::oracle::path(
+        "/usr/share/zoneinfo/tzdata.zi",
+    ))
+    .expect("the pinned tzdata");
     let in_zone1970: Vec<&str> = include_str!("../data/zone1970.tab")
         .lines()
         .filter(|line| !line.starts_with('#'))
@@ -168,7 +170,7 @@ fn the_tzdata_tables_are_what_tzdata_says() {
             .next()
             .and_then(|line| line.strip_prefix("# version ")),
         Some(country::tzdata_release()),
-        "data/zone-names.tab names another release than the machine's"
+        "data/zone-names.tab names another release than the pinned tzdata's"
     );
 
     // The zones' table without its fourth column, the comments, whose place
@@ -185,7 +187,8 @@ fn the_tzdata_tables_are_what_tzdata_says() {
             2,
         ),
     ] {
-        let theirs = std::fs::read_to_string(theirs).expect("the machine's tzdata");
+        let theirs = std::fs::read_to_string(atomos_testkit::oracle::path(theirs))
+            .expect("the pinned tzdata");
         let rows = |text: &str| -> Vec<String> {
             text.lines()
                 .filter(|line| !line.starts_with('#') && !line.trim().is_empty())

@@ -25,7 +25,9 @@
 //!   and unpacked into a directory named by the list's own digest -- a
 //!   changed list is a new directory, an unchanged one is laid out once --
 //!   whose path is said on standard output. Nothing runs a maintainer
-//!   script: what the tests ask needs none.
+//!   script: what the tests ask needs none, but for the one alternative a
+//!   claim runs by its name, `awk`, made as mawk's own script makes it
+//!   ([`ALTERNATIVES`]).
 //!
 //! The tests lay that directory's `usr` and `etc` over the machine's in a
 //! user namespace of their own and run the programs there
@@ -58,6 +60,14 @@ pub(crate) const IMAGE: &str = "oracles";
 
 /// Where, beneath the target directory, the environment is laid out.
 pub(crate) const LAID: &str = "oracles";
+
+/// The alternatives the environment is given, as the maintainer script of
+/// the package that provides each makes it with `update-alternatives`: the
+/// name a program is run by, the link in `/etc/alternatives` it points to,
+/// and the program that link names. Only those a test runs by the name:
+/// a claim's `awk` is the image's mawk, as mawk's postinst makes it.
+pub(crate) const ALTERNATIVES: &[(&str, &str, &str)] =
+    &[("/usr/bin/awk", "/etc/alternatives/awk", "/usr/bin/mawk")];
 
 /// The most an archive's release file, index or list of imports may be.
 const LISTED_AT_MOST: u64 = 64 << 20;
@@ -121,6 +131,9 @@ pub(crate) enum Error {
     /// An earlier list's tree could not be taken away.
     #[error("an earlier list's tree could not be taken away")]
     Removed(#[source] atomos_removal::Error),
+    /// An alternative could not be made.
+    #[error("an alternative could not be made")]
+    Alternative(#[source] atomos_modulekit::rootfs::Error),
 }
 
 /// A file's path, and what failing to do something to it is.
@@ -250,6 +263,7 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     let mut tree = Rootfs::new();
     atomos_engine::bootstrap::extract(&mut tree, &packages).map_err(Error::Unpacked)?;
     drop(packages);
+    alternatives(&mut tree)?;
     if into.is_dir() {
         removed_aside(into)?;
     }
@@ -260,6 +274,25 @@ pub(crate) fn lay(lock: &Path, into: &Path, download: Download<'_>) -> Result<Pa
     moved(Name::path(&partial), Name::path(&laid), Existing::Replaced)
         .map_err(file("moving into place", &partial))?;
     Ok(laid)
+}
+
+/// Each of [`ALTERNATIVES`] whose program `tree` holds, made in it as
+/// `update-alternatives` makes it: the name a link to the link in
+/// `/etc/alternatives`, and that link to the program.
+///
+/// # Errors
+///
+/// [`Error::Alternative`]: a link cannot be made where the tree holds
+/// something else.
+fn alternatives(tree: &mut Rootfs) -> Result<(), Error> {
+    for (name, alternative, program) in ALTERNATIVES {
+        if tree.exists(program) {
+            tree.link(name, alternative).map_err(Error::Alternative)?;
+            tree.link(alternative, program)
+                .map_err(Error::Alternative)?;
+        }
+    }
+    Ok(())
 }
 
 /// Every tree beneath `into` taken away whole ([`atomos_removal::taken_away`]):
@@ -403,7 +436,7 @@ pub(crate) mod tests {
     use atomos_modulekit::step::Step;
     use atomos_modulekit::upstream::{Archive, Release, Upstream};
 
-    use super::{Error, IMAGE, LOCK, PACKAGES, fetched, lay, names, pin, written};
+    use super::{Error, IMAGE, LOCK, PACKAGES, alternatives, fetched, lay, names, pin, written};
 
     /// The test archive of these tests, signed by a key of its own (made
     /// by its `make-fixtures.sh`).
@@ -931,6 +964,51 @@ pub(crate) mod tests {
             "{}",
             atomos_error::said(&error)
         );
+    }
+
+    #[test]
+    fn awk_is_the_environment_s_mawk_as_mawk_s_script_makes_it_and_nothing_else_is_made() {
+        // Verifies: decision 0077 (the alternatives a test runs by name).
+        // Technique: equivalence classes -- the program there, absent, and
+        // something else at the name.
+        let mut tree = Rootfs::new();
+        tree.write("/usr/bin/mawk", b"mawk", 0o755)
+            .expect("written");
+        alternatives(&mut tree).expect("made");
+        let link = |tree: &Rootfs, path: &str| match tree.entry(path).map(|entry| &entry.content) {
+            Some(Content::Symlink(target)) => Some(target.clone()),
+            _ => None,
+        };
+        assert_eq!(
+            link(&tree, "/usr/bin/awk").as_deref(),
+            Some("/etc/alternatives/awk")
+        );
+        assert_eq!(
+            link(&tree, "/etc/alternatives/awk").as_deref(),
+            Some("/usr/bin/mawk")
+        );
+        // Made again over a tree that has them: the same.
+        alternatives(&mut tree).expect("made again");
+        assert_eq!(
+            link(&tree, "/etc/alternatives/awk").as_deref(),
+            Some("/usr/bin/mawk")
+        );
+
+        let mut without = Rootfs::new();
+        alternatives(&mut without).expect("nothing to make");
+        assert!(without.is_empty(), "no program, no alternative");
+
+        let mut occupied = Rootfs::new();
+        occupied
+            .write("/usr/bin/mawk", b"mawk", 0o755)
+            .expect("written");
+        occupied
+            .write("/usr/bin/awk", b"another awk", 0o755)
+            .expect("written");
+        assert!(matches!(
+            alternatives(&mut occupied),
+            Err(Error::Alternative(_))
+        ));
     }
 
     #[test]

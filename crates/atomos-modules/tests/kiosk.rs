@@ -837,26 +837,36 @@ fn answer(mut stream: Uninterrupted<std::net::TcpStream>) {
 
 /// What the browser made of each address, under `policy`, every name it
 /// looks up answered by the loopback at `port`: `blocked`, `loaded`, or the
-/// error it failed with. In a user and mount namespace of the test's own,
-/// with a file system in memory laid over `/etc/chromium`, where Debian's
-/// build reads the administrator's policies, and a home of its own, where
-/// it keeps its profile and its crash reports: nothing of the machine's own
-/// browser is touched. The policy is the build's but for one line: headless
-/// Chromium hands back the page it loaded through its developer tools,
-/// which the kiosk's policy takes away -- without them it waits for ever.
+/// error it failed with. Debian's Chromium, pinned, as the image installs
+/// it (decision 0077), in a user and mount namespace of the test's own:
+/// the environment's `/usr` and `/etc` laid over the machine's, the policy
+/// alone in `/etc/chromium/policies`, where Debian's build reads the
+/// administrator's policies, and the package's own `/etc/chromium.d` alone
+/// in its place -- a file system in memory over each, so that no policy or
+/// flag of the machine's is read -- and a home of its own, where it keeps
+/// its profile and its crash reports: nothing of the machine's own browser
+/// is asked or touched. The policy is the build's but for one line:
+/// headless Chromium hands back the page it loaded through its developer
+/// tools, which the kiosk's policy takes away -- without them it waits for
+/// ever.
 fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String> {
-    let temporary = tempfile::Builder::new()
-        .prefix("atomos-kiosk-policy-")
-        .suffix(".json")
-        .tempfile_in(env!("CARGO_TARGET_TMPDIR"))
-        .expect("a file of the test's own");
-    let file = temporary.path();
-    std::fs::write(file, policy).expect("a writable temporary directory");
+    let layer = common::oracle::scratch("atomos-kiosk-policy-");
+    let at = layer.path().join(POLICY.trim_start_matches('/'));
+    std::fs::create_dir_all(at.parent().expect("its directory")).expect("made");
+    std::fs::write(
+        &at,
+        common::oracle::without(policy, "\"DeveloperToolsAvailability\""),
+    )
+    .expect("a writable temporary directory");
     let script = format!(
         "set -u\n\
-         mount -t tmpfs tmpfs /etc/chromium\n\
-         mkdir -p /etc/chromium/policies/managed\n\
-         grep -v '\"DeveloperToolsAvailability\"' \"$0\" > /etc/chromium/policies/managed/atomos-kiosk.json\n\
+         PATH=/usr/sbin:/usr/bin:/sbin:/bin\n\
+         {laid}\n\
+         mount -t tmpfs tmpfs /etc/chromium/policies || exit 1\n\
+         mkdir /etc/chromium/policies/managed\n\
+         cp '{policy}' /etc/chromium/policies/managed/ || exit 1\n\
+         mount -t tmpfs tmpfs /etc/chromium.d || exit 1\n\
+         cp -R '{flags}/.' /etc/chromium.d/ || exit 1\n\
          home=$(mktemp -d)\n\
          export HOME=\"$home\" XDG_CONFIG_HOME=\"$home/config\" XDG_CACHE_HOME=\"$home/cache\"\n\
          for address in \"$@\"; do\n\
@@ -871,7 +881,10 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
              *) echo \"${{failed:-nothing}}\" ;;\n\
            esac\n\
          done\n\
-         rm -rf \"$home\"\n"
+         rm -rf \"$home\"\n",
+        laid = atomos_testkit::oracle::laid_over_with(&[layer.path()]),
+        policy = at.display(),
+        flags = atomos_testkit::oracle::path("/etc/chromium.d").display(),
     );
     let out = atomos_testkit::run::command("unshare")
         .args([
@@ -884,11 +897,11 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
             "sh",
             "-c",
             &script,
+            "sh",
         ])
-        .arg(file)
         .args(addresses)
         .output()
-        .expect("unshare and chromium are installed; the mechanism stage checks for them");
+        .expect("unshare runs");
     String::from_utf8(out.stdout)
         .expect("text")
         .lines()
@@ -897,7 +910,7 @@ fn asked_of_chromium(policy: &str, port: u16, addresses: &[&str]) -> Vec<String>
 }
 
 #[test]
-#[ignore = "an oracle: needs Chromium and a user namespace, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned chromium, and unshare, and the mechanism stage runs it"]
 fn chromium_goes_where_the_kiosk_s_list_says_and_nowhere_else() {
     // Q-153, Q-194: the list's precedence is Chromium's own, entry for entry,
     // but for one thing -- where an allowing and a denying entry say as much,

@@ -601,14 +601,14 @@ mod tests {
     use crate::schema::backup::{LONGEST_DAYS, calendar};
 
     #[test]
-    #[ignore = "an oracle: needs systemd-analyze, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned systemd-analyze, and the mechanism stage runs it"]
     fn systemd_analyze_calendar_reads_every_interval_as_its_claim_expects() {
         // Every interval a backup may be made at, its timer's calendar read by
-        // systemd itself: what the claim looks for in the timer is what
-        // systemd shows back.
+        // the image's systemd, Debian's pinned (decision 0077): what the claim
+        // looks for in the timer is what systemd shows back.
         for days in 1..=LONGEST_DAYS {
             let written = calendar(days);
-            let out = atomos_testkit::run::command("systemd-analyze")
+            let out = atomos_testkit::run::pinned("systemd-analyze")
                 .args(["calendar", &written])
                 .output()
                 .expect("systemd-analyze runs");

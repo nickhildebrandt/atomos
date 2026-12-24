@@ -109,9 +109,10 @@ fn a_step_that_does_not_say_the_wires_it_answers_on_is_refused() {
     );
 }
 
-/// What `wg genkey` and `wg pubkey` make: a private half and its public one.
+/// What `wg genkey` and `wg pubkey` make -- the image's `wg`, Debian's
+/// pinned (decision 0077): a private half and its public one.
 fn pair() -> (String, String) {
-    let made = atomos_testkit::run::command("wg")
+    let made = atomos_testkit::run::pinned("wg")
         .arg("genkey")
         .output()
         .expect("wg runs");
@@ -119,7 +120,7 @@ fn pair() -> (String, String) {
         .expect("a key")
         .trim()
         .to_owned();
-    let mut public = atomos_testkit::run::command("wg")
+    let mut public = atomos_testkit::run::pinned("wg")
         .arg("pubkey")
         .stdin(std::process::Stdio::piped())
         .stdout(std::process::Stdio::piped())
@@ -139,7 +140,7 @@ fn pair() -> (String, String) {
 }
 
 #[test]
-#[ignore = "an oracle: needs wg, ip, ping, nft, nsenter and unshare, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned wg, ip, ping and nft, and nsenter and unshare, and the mechanism stage runs it"]
 fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
     use std::fmt::Write as _;
 
@@ -175,8 +176,10 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
         // NetworkManager brings a tunnel up again; here, the setup does.
         let _ = write!(asked, "{}", held_broken_mended(claim, &berlin_up));
     }
+    // The image's programs, Debian's pinned (decision 0077), laid over the
+    // machine's first.
     let script = format!(
-        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\n\
+        "PATH=/usr/sbin:/usr/bin:/sbin:/bin\n{}\n{}\n\
          mount -t tmpfs tmpfs /run && ip link set lo up && \
          printf '%s\\n' '{}' > /run/key && \
          namespaced there unshare --net sleep 600 && \
@@ -185,6 +188,7 @@ fn a_link_s_claims_hold_of_two_tunnels_as_its_ends_are_and_fail_when_broken() {
          nsenter -t $there -n sh -c \"ip link set lo up && ip address add 198.51.100.20/24 dev \
          up-ham && ip link set up-ham up && printf '%s\\n' '{}' > /run/hamburg.key && \
          {hamburg_up}\" && {berlin_up} && sleep 2\n{asked}",
+        atomos_testkit::oracle::laid_over(),
         common::oracle::NAMESPACED,
         berlin.0,
         hamburg.0,
