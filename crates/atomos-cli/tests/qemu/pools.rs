@@ -8,8 +8,10 @@
 //! on the pool across a restart of journald (Q-136); and a router's kept
 //! places, its leases and its threat zones, through a reboot; and each
 //! kind of call the backup's programs make of `zfs` answered by its OpenZFS
-//! as recorded (Q-454). And, measured on demand, OpenZFS's open defects met
-//! by the loads that reproduce them (measurement 0250).
+//! as recorded (Q-454). And block cloning off, blocks cloned before still
+//! read and freed (Q-510, as amended on 2026-12-24). And, measured on
+//! demand, OpenZFS's open defects met by the loads that reproduce them
+//! (measurement 0250), and what a copy costs with cloning off (0348).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
@@ -26,10 +28,10 @@ use crate::acceptance::kept::{KEPT_CLAIMS, kept_in_its_project, vault_secret, wi
 use crate::acceptance::login::logged_in_as;
 use crate::acceptance::mirrored::a_mirror_absent_a_member_and_back;
 use crate::acceptance::pooled::{
-    answers_the_backup_s_calls_as_openzfs_was_recorded,
+    answers_the_backup_s_calls_as_openzfs_was_recorded, copies_measured,
     keeps_its_journal_on_the_pool_across_a_restart,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
-    openzfs_defects_measured,
+    openzfs_defects_measured, reads_and_frees_what_was_cloned_before_cloning_was_off,
 };
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -203,4 +205,22 @@ fn openzfs_s_open_defects_are_met_by_their_loads_on_a_machine_with_a_pool() {
     // implementation of AES-GCM costs. Every outcome is printed as
     // `MEASURED defects`, a machine a defect ended started anew.
     openzfs_defects_measured(&workspace());
+}
+
+#[test]
+fn a_machine_with_a_pool_clones_no_block_and_reads_and_frees_those_cloned_before() {
+    // The owner, 2026-12-24 14:24 (Q-510, as amended): block cloning off
+    // until OpenZFS mends its issue 19739 -- a copy shares no block -- and a
+    // pool that holds blocks cloned before reads them through a reboot and
+    // frees them.
+    reads_and_frees_what_was_cloned_before_cloning_was_off(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when OpenZFS's pin carries the fix of #19739 and block cloning may come back on, or what a copy costs is asked again (measurement 0348)"]
+fn what_a_copy_costs_with_block_cloning_on_and_off_is_measured_on_a_machine_with_a_pool() {
+    // Measurement 0348: a copy of 1, 16 and 256 MiB with cloning on and
+    // off, five rounds each, its time and the room it takes, printed as
+    // `MEASURED cloning`.
+    copies_measured(&workspace());
 }
