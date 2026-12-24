@@ -1710,10 +1710,11 @@ pub(crate) fn fell_back_unproven(machine: &Machine, named: &str) -> String {
 /// and what it said: the version on trial
 /// started three times, each start ended by the check, then the version
 /// before once, its one try; and there, no version keeping a try, the
-/// machine stays -- said by `atomos-init` and by the unit that would start
-/// it again, at the highest priority -- and starts no more within a
-/// minute after: a stable state a person is told of, never a loop of
-/// restarts (decision 0067).
+/// machine stays -- said by the trial's generator, which judges the boot
+/// since PID 1 no longer does, and by the unit that would start it again,
+/// at the highest priority -- and starts no more within a minute after,
+/// the version before the one that runs: a stable state a person is told
+/// of, never a loop of restarts (decision 0067).
 pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let (machine, [lowered, before]) = on_trial_below_the_minimum_and_the_version_before(at);
     let (lowered, before) = (lowered.as_str(), before.as_str());
@@ -1744,7 +1745,7 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
         tail(last)
     );
     for who in [
-        "atomos-init: the version is counted",
+        "atomos-trial-generator: the version is counted",
         "atomos-update: the version that runs",
     ] {
         assert!(
@@ -1761,6 +1762,15 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     assert!(
         starts(&after) == 4 && !restarted.contains("reboot: Restarting system"),
         "started again with no try left:\n{}",
+        tail(&after)
+    );
+    // And the one that runs is the version before: the last start named,
+    // so that a sentence that moves can hide no other version.
+    assert!(
+        after_the_last(&after, "atomos-init: the version is ")
+            .strip_prefix("atomos-init: the version is ")
+            .is_some_and(|named| named.starts_with(before)),
+        "the version that runs is not {before}:\n{}",
         tail(&after)
     );
 }
