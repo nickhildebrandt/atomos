@@ -200,7 +200,10 @@ mod tests {
     /// is stepped where `steps` (and never otherwise), set again once the
     /// keeper starts, and the raise's processes and the others `processes`
     /// once it is started -- none where `waits` is false.
-    /// And whether the keeper was started again at the end.
+    /// And whether the keeper was started again at the end. The claim is
+    /// run by the image's `bash`, with the image's tools, Debian's pinned
+    /// (decision 0077); the keeper, `systemctl` and the processes are the
+    /// test's own stand-ins, first on its `PATH`.
     fn asked(steps: bool, waits: bool, processes: &[Process<'_>]) -> (bool, String, bool) {
         let (held, said, kept, _) = asked_from(Clock::Set, steps, waits, processes);
         (held, said, kept)
@@ -307,9 +310,12 @@ mod tests {
             ),
             0o755,
         );
-        let ran = atomos_testkit::run::command("bash")
+        let ran = atomos_testkit::run::pinned("bash")
             .args(["-c", &rooted(at)])
-            .env("PATH", format!("{}:/usr/bin:/bin", bin.display()))
+            .env(
+                "PATH",
+                format!("{}:/usr/sbin:/usr/bin:/sbin:/bin", bin.display()),
+            )
             .output()
             .expect("bash runs");
         assert!(!unset.exists(), "the clock set again, whatever was found");
@@ -327,7 +333,7 @@ mod tests {
     /// no other unit of the updater's holds one meanwhile; a wait run with
     /// `+` fails the claim naming its process.
     #[test]
-    #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
     fn a_wait_with_no_capability_holds_and_one_holding_them_fails_naming_it() {
         let raise = "atomos-update-raise.service";
         // The raise where its layer puts it (decision 0152), a writer's
@@ -385,7 +391,7 @@ mod tests {
     /// kernel still says is set, or a raise that does not wait, fails it and
     /// says which; the keeper started again either way.
     #[test]
-    #[ignore = "an oracle: needs bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
+    #[ignore = "an oracle: needs the pinned bash, awk, cat, tr, sleep and mkdir, and the mechanism stage runs it"]
     fn a_claim_that_finds_no_wait_holds_nothing_and_says_why() {
         assert_eq!(
             asked(false, true, &[]),

@@ -762,7 +762,7 @@ fn a_holder_removed_is_told_to_rotate_the_authority_at_once_and_a_routine_rotati
 }
 
 #[test]
-#[ignore = "an oracle: needs ssh, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned ssh, and the mechanism stage runs it"]
 fn openssh_reads_the_settings_trust_writes_for_the_project_s_names_alone() {
     let at = project("oracle");
     let (ok, said) = admit(&at, HOST_KEY, &fingerprint(HOST_KEY));
@@ -778,16 +778,18 @@ fn openssh_reads_the_settings_trust_writes_for_the_project_s_names_alone() {
     assert!(ok, "{said}");
 
     // What OpenSSH's own client makes of the settings for a host: `ssh -G`
-    // reads them as a connection would, and connects nowhere.
+    // reads them as a connection would, and connects nowhere -- the client an
+    // image installs, Debian's, pinned and laid over the machine's own in a
+    // namespace of the test's own (decision 0077).
     let settled = |host: &str| -> String {
-        let produced = atomos_testkit::run::command("ssh")
+        let produced = atomos_testkit::run::pinned("ssh")
             .arg("-G")
             .arg("-F")
             .arg(at.join("ssh/config"))
             .arg(host)
             .stdin(std::process::Stdio::null())
             .output()
-            .expect("ssh is installed");
+            .expect("unshare runs");
         assert!(
             produced.status.success(),
             "{}",

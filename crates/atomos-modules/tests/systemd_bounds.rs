@@ -254,7 +254,8 @@ fn a_share_no_memory_is_or_more_kept_than_held_is_refused() {
     ]);
 }
 
-/// What systemd, in test mode, makes of each unit of `units` -- loaded by
+/// What the image's systemd, Debian's pinned (decision 0077), in test
+/// mode, makes of each unit of `units` -- loaded by
 /// its name, with the bound's drop-in laid over the unit, the name's start
 /// or the template it is of: every setting it prints of each, by the unit's
 /// name.
@@ -291,7 +292,7 @@ fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<
     )
     .expect("the target");
 
-    let out = atomos_testkit::run::command("/usr/lib/systemd/systemd")
+    let out = atomos_testkit::run::pinned("/usr/lib/systemd/systemd")
         .args([
             "--test",
             "--system",
@@ -300,7 +301,7 @@ fn as_systemd_reads(units: &[(&str, Bounded<'_>)]) -> BTreeMap<String, BTreeMap<
         ])
         .env("SYSTEMD_UNIT_PATH", directory)
         .output()
-        .expect("systemd runs in test mode");
+        .expect("unshare runs");
     let complaints: Vec<String> = String::from_utf8_lossy(&out.stderr)
         .lines()
         .filter(|line| line.contains(&*directory.to_string_lossy()))
@@ -352,7 +353,7 @@ fn holds_share(settings: &BTreeMap<String, String>, name: &str, share: u64, tota
 }
 
 #[test]
-#[ignore = "an oracle: needs systemd, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned systemd, and the mechanism stage runs it"]
 fn systemd_reads_a_slice_s_bounds_as_a_share_of_this_machine_s_memory() {
     let total = this_machine_s_memory();
     // Without a seat session: a quarter of what this machine has, and none

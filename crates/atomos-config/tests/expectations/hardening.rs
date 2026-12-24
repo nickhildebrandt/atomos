@@ -516,12 +516,13 @@ fn the_command_line_claim_asks_for_every_word_that_hardens_the_kernel() {
 }
 
 #[test]
-#[ignore = "an oracle: needs sh, tr and sed, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sh, tr and sed, and the mechanism stage runs it"]
 fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
-    // Asked of a line of the test's own in place of `/proc/cmdline`: held
-    // where it is the image's, failed where a later word takes one back, a
-    // quoted one and one spelt with `-` for `_` among them, and where one
-    // is not there -- each named; and where the line cannot be read.
+    // Asked of a line of the test's own in place of `/proc/cmdline`, by the
+    // image's sh and tools, Debian's pinned (decision 0077): held where it
+    // is the image's, failed where a later word takes one back, a quoted one
+    // and one spelt with `-` for `_` among them, and where one is not there
+    // -- each named; and where the line cannot be read.
     let expectations = claims("");
     let claim = expectations
         .iter()
@@ -541,7 +542,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     );
     let asked = |line: &str| {
         std::fs::write(&file, line).expect("written");
-        let out = atomos_testkit::run::command(&argv[0])
+        let out = atomos_testkit::run::pinned(&argv[0])
             .args(&argv[1..3])
             .arg(&file)
             .args(&argv[4..])
@@ -584,7 +585,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     assert!(!held, "{said}");
     assert_eq!(said.lines().count(), KERNEL_COMMAND_LINE.len(), "{said}");
     std::fs::remove_file(&file).expect("removed");
-    let out = atomos_testkit::run::command(&argv[0])
+    let out = atomos_testkit::run::pinned(&argv[0])
         .args(&argv[1..3])
         .arg(&file)
         .args(&argv[4..])
@@ -594,9 +595,10 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
 }
 
 #[test]
-#[ignore = "an oracle: needs sh and find, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned sh and find, and the mechanism stage runs it"]
 fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
-    // Asked of a tree of the test's own: held with none of it, and failed by
+    // Asked of a tree of the test's own, by the image's sh and find,
+    // Debian's pinned (decision 0077): held with none of it, and failed by
     // each part alone -- the key, the certificate, a link by its hash to the
     // certificate's name or its whole path, and a link left dangling where
     // the certificate was -- naming what it found.
@@ -610,7 +612,7 @@ fn the_no_snakeoil_claim_fails_where_any_of_the_pair_is() {
         .expect("a directory of the test's own");
     let root = directory.path();
     let asked = || {
-        let out = atomos_testkit::run::command(&argv[0])
+        let out = atomos_testkit::run::pinned(&argv[0])
             .args(&argv[1..4])
             .arg(root)
             .output()

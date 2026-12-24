@@ -287,7 +287,7 @@ fn departs_by_name(expanded: &str, home: &str) -> bool {
 }
 
 #[test]
-#[ignore = "an oracle: needs python3 with GLib, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned python3 and GLib, and the mechanism stage runs it"]
 fn upstream_answers_as_the_port_on_random_paths() {
     let mut runner = proptest::test_runner::TestRunner::deterministic();
     let mut pairs = Vec::new();
