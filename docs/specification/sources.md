@@ -989,7 +989,7 @@ entered by the block that adds it.
 | M0.94 | 2026-12-20 | superseded by [0156](../decisions/0156-simplification-audit-first-measured-cuts.md) | REQ-BOOT-23, REQ-BOOT-24 |
 | M0.103 | - | in force | REQ-CI-362; owed: TEST |
 | M0.102 | - | in force | owed: TEST, SEC |
-| M0.101 | - | in force | REQ-CI-419, REQ-CI-421 |
+| M0.101 | - | in force | REQ-CI-419, REQ-CI-421, REQ-CI-620, REQ-CI-621 |
 | M0.111 | - | in force | REQ-CI-504; owed: DOCS |
 | M0.112 | - | in force | owed: OBSERVE, TEST |
 | M0.100 | - | in force | REQ-CI-446, REQ-CI-447, REQ-CI-448; owed: TEST |
