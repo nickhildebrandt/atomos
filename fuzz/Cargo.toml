@@ -1150,10 +1150,6 @@ name = "drive_xdg_shell"
 path = "targets/drive_xdg_shell.rs"
 
 [[bin]]
-name = "drive_layer_shell"
-path = "targets/drive_layer_shell.rs"
-
-[[bin]]
 name = "drive_session_lock"
 path = "targets/drive_session_lock.rs"
 
@@ -1164,10 +1160,6 @@ path = "targets/drive_selections.rs"
 [[bin]]
 name = "drive_security_context"
 path = "targets/drive_security_context.rs"
-
-[[bin]]
-name = "arrange_layer_surfaces"
-path = "targets/arrange_layer_surfaces.rs"
 
 [[bin]]
 name = "drive_presentation"

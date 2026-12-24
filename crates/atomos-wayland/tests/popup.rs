@@ -23,8 +23,7 @@ const NOT_THE_TOPMOST_POPUP: u32 = 2;
 const INVALID_POPUP_PARENT: u32 = 3;
 const INVALID_POSITIONER: u32 = 5;
 
-/// `xdg_surface.error.not_constructed` and `xdg_popup.error.invalid_grab`.
-const NOT_CONSTRUCTED: u32 = 1;
+/// `xdg_popup.error.invalid_grab`.
 const INVALID_GRAB: u32 = 0;
 
 /// `xdg_surface.error.invalid_serial`.
@@ -108,15 +107,14 @@ fn a_popup_whose_role_object_is_destroyed_is_no_longer_mapped() {
 }
 
 #[test]
-fn a_popup_without_a_parent_shows_no_buffer() {
+fn a_popup_is_made_with_its_parent_as_mutter_asks() {
     let mut world = World::new();
-    let popup = world.popup(None);
-    assert_eq!(world.server.popups[0].parent(), None);
-    world.show(&popup.surface);
+    let _popup = world.popup(None);
     assert_eq!(
-        world.assert_refused("xdg_surface", NOT_CONSTRUCTED),
-        "a popup is shown only once it has a parent"
+        world.assert_refused("xdg_wm_base", INVALID_POPUP_PARENT),
+        "a popup is made with its parent: no other protocol names one"
     );
+    assert_eq!(world.server.popups.len(), 0, "no popup was made");
 }
 
 #[test]

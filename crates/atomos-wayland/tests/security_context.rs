@@ -477,7 +477,6 @@ fn a_sandboxed_client_sees_the_public_globals_alone() {
     for privileged in [
         "wp_security_context_manager_v1",
         "ext_session_lock_manager_v1",
-        "zwlr_layer_shell_v1",
     ] {
         assert!(!names.contains(&privileged), "{privileged} in {names:?}");
     }

@@ -28,7 +28,8 @@ use atomos_wayland_protocols::role::ShellRole;
 use wayland_client::Proxy as _;
 
 use common::desktop::{active, held};
-use common::world::{Guest, Window, World, background, interfaces};
+use common::globals;
+use common::world::{Guest, Window, World, background};
 
 /// The kernel's key numbers the test presses.
 const KEY_ESC: u32 = 1;
@@ -591,65 +592,39 @@ fn full_screen_and_the_bar_gone(
     );
 }
 
-/// The globals every client is shown, whatever role it was inserted in:
-/// the compositor's public ones.
-const PUBLIC_GLOBALS: [&str; 13] = [
-    "wl_compositor",
-    "wl_data_device_manager",
-    "wl_output",
-    "wl_seat",
-    "wl_shm",
-    "wl_subcompositor",
-    "wp_fractional_scale_manager_v1",
-    "wp_presentation",
-    "wp_viewporter",
-    "xdg_activation_v1",
-    "xdg_wm_base",
-    "zwp_primary_selection_device_manager_v1",
-    "zwp_text_input_manager_v3",
-];
-
 #[test]
-fn a_connection_not_inserted_as_a_component_of_the_shell_is_never_served_atomos_shell_v1() {
+fn each_connection_is_offered_exactly_the_globals_the_porting_record_lists() {
     // Security invariant, class S (the rulebook's R22.34, desktop-quality
-    // SE-16 and SE-17): the shell's protocol tells every window's
-    // application and title and lets its client raise, close and move any
-    // window, so only a connection the compositor inserted in a role the
-    // access table gives `Privilege::Shell` -- the top bar, the overview,
-    // the switcher -- is shown it. Technique: partition of every access a
-    // connection can have; oracle: the public globals and each role's
-    // privileged ones named here, independently of the access table.
+    // SE-16 and SE-17): a privileged global -- the shell's protocol, which
+    // tells every window's application and title, the lock, the sandboxes'
+    // sockets, the input method's -- is offered only to a connection the
+    // compositor inserted in a role the access table gives it, and every
+    // connection is offered the public ones. Technique: partition of every
+    // access a connection can have; oracle: the porting record's table of
+    // the globals offered, global for global and version for version,
+    // independently of the access table.
     let mut world = World::new(60_000);
-    let named = |names: &[&str]| -> Vec<String> {
-        let mut names: Vec<String> = PUBLIC_GLOBALS
-            .iter()
-            .chain(names)
-            .map(|name| (*name).to_owned())
-            .collect();
-        names.sort();
-        names
-    };
     assert_eq!(
-        interfaces(&world.told),
-        named(&[]),
-        "a public client sees exactly the public globals"
+        globals::offered(&world.told),
+        globals::offered_to(None),
+        "a public connection"
     );
     for role in ShellRole::ALL {
-        let privileged: &[&str] = match role {
-            ShellRole::Panel | ShellRole::Overview => &["zwlr_layer_shell_v1", "atomos_shell_v1"],
-            ShellRole::Switcher => &["atomos_shell_v1"],
-            ShellRole::Notifications => &["zwlr_layer_shell_v1"],
-            ShellRole::Lock => &["ext_session_lock_manager_v1"],
-            ShellRole::Greeter => &[],
-            ShellRole::Launcher => &["wp_security_context_manager_v1"],
-            ShellRole::InputMethod => &[
-                "zwp_input_method_manager_v2",
-                "zwp_virtual_keyboard_manager_v1",
-            ],
-        };
         let component = world.shell(role);
-        assert_eq!(interfaces(&component.told), named(privileged), "{role:?}");
+        assert_eq!(
+            globals::offered(&component.told),
+            globals::offered_to(Some(role)),
+            "{role:?}"
+        );
     }
+}
+
+#[test]
+fn a_public_client_that_binds_atomos_shell_v1_by_a_guessed_name_is_ended() {
+    // Security invariant, class S (R22.34, SE-16): a global a connection
+    // is not offered cannot be bound by its name, guessed -- the bind is
+    // refused as one of no global.
+    let mut world = World::new(60_000);
     let panel = world.shell(ShellRole::Panel);
     // A public client that binds it by its name, guessed, is ended as for
     // a global that does not exist.

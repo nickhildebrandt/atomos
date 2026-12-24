@@ -307,7 +307,8 @@ fn a_window_remade_keeps_its_role_and_takes_no_other() {
 #[test]
 fn a_popup_remade_as_a_window_takes_no_other_role() {
     let mut world = World::new();
-    let popup = world.popup(None);
+    let window = world.window();
+    let popup = world.popup(Some(&window.xdg_surface));
     popup.xdg_popup.destroy();
     popup.xdg_surface.destroy();
     world.pump();

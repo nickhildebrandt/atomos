@@ -20,7 +20,6 @@ use atomos_wayland_protocols::input_method::client::zwp_input_method_manager_v2:
 use atomos_wayland_protocols::role::ShellRole;
 use atomos_wayland_protocols::security_context::client::wp_security_context_manager_v1::WpSecurityContextManagerV1;
 use atomos_wayland_protocols::virtual_keyboard::client::zwp_virtual_keyboard_manager_v1::ZwpVirtualKeyboardManagerV1;
-use atomos_wayland_protocols::wlr_layer_shell::client::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 use wayland_server::Display;
 use wayland_server::backend::protocol::ProtocolError;
 
@@ -31,8 +30,7 @@ use common::client::Heard;
 const INVALID_OBJECT: u32 = 0;
 
 /// Each privileged global this crate serves, by its privilege.
-const SERVED: [(Privilege, &str); 6] = [
-    (Privilege::LayerShell, "zwlr_layer_shell_v1"),
+const SERVED: [(Privilege, &str); 5] = [
     (Privilege::SessionLock, "ext_session_lock_manager_v1"),
     (Privilege::SecurityContext, "wp_security_context_manager_v1"),
     (Privilege::InputMethod, "zwp_input_method_manager_v2"),
@@ -138,12 +136,6 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
             let mut world = world(access.as_ref());
             let queue = world.queue();
             match *interface {
-                "zwlr_layer_shell_v1" => {
-                    let _ =
-                        world
-                            .registry
-                            .bind::<ZwlrLayerShellV1, (), Heard>(*name, 1, &queue, ());
-                }
                 "ext_session_lock_manager_v1" => {
                     let _ = world.registry.bind::<ExtSessionLockManagerV1, (), Heard>(
                         *name,
@@ -190,7 +182,6 @@ fn a_privileged_global_bound_by_a_guessed_name_ends_every_client_not_given_it() 
 /// match holds -- a privilege added with no global does not compile here.
 const fn global_of(privilege: Privilege) -> &'static str {
     match privilege {
-        Privilege::LayerShell => "zwlr_layer_shell_v1",
         Privilege::SessionLock => "ext_session_lock_manager_v1",
         Privilege::SecurityContext => "wp_security_context_manager_v1",
         Privilege::InputMethod => "zwp_input_method_manager_v2",
@@ -223,7 +214,8 @@ fn a_client_s_access_and_role_are_read_from_how_it_was_inserted() {
         access::access_of(&world.client),
         Access::Shell(ShellRole::Switcher)
     );
-    assert!(!access::permits(&world.client, Privilege::LayerShell));
+    assert!(access::permits(&world.client, Privilege::Shell));
+    assert!(!access::permits(&world.client, Privilege::SessionLock));
     let sandboxed =
         World::<common::server::Server>::served_as(Access::Sandboxed(SandboxIdentity::default()));
     assert_eq!(access::role_of(&sandboxed.client), None);

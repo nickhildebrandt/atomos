@@ -24,8 +24,8 @@
 //! R22.34: a part by insertion, never by what a client says); **the focus is
 //! on one window the desktop holds, or none**; **every window shown has
 //! a number of its own**, by which `atomos_shell_v1` names it; and **every
-//! surface of a mapped window, popup or layer surface has a role**: the
-//! root its own, each beneath it a subsurface's. What the desktop changed
+//! surface of a mapped window or popup has a role**: the root its own, each
+//! beneath it a subsurface's. What the desktop changed
 //! is told to the shell's components after each dispatch, as the session
 //! tells it (`Desktop::tell_shell`: a piece where the connection has room),
 //! so that the protocol's own server -- `atomos_shell_v1` bound by a
@@ -133,7 +133,6 @@ use atomos_wayland_protocols::wayland::server::{
     wl_compositor::WlCompositor, wl_data_device_manager::WlDataDeviceManager, wl_output::WlOutput,
     wl_seat::WlSeat, wl_shm::WlShm, wl_subcompositor::WlSubcompositor,
 };
-use atomos_wayland_protocols::wlr_layer_shell::server::zwlr_layer_shell_v1::ZwlrLayerShellV1;
 use atomos_wayland_protocols::xdg_shell::server::xdg_wm_base::XdgWmBase;
 use wayland_server::backend::protocol::{AllowNull, ArgumentType, Interface, MessageDesc};
 use wayland_server::{Display, Resource as _};
@@ -228,7 +227,6 @@ fn bindable(name: &str) -> Option<&'static Interface> {
         ZwpTextInputManagerV3::interface(),
         ZwpInputMethodManagerV2::interface(),
         ZwpVirtualKeyboardManagerV1::interface(),
-        ZwlrLayerShellV1::interface(),
         ExtSessionLockManagerV1::interface(),
         AtomosShellV1::interface(),
     ]
@@ -452,13 +450,6 @@ impl Driven {
                     .iter()
                     .filter(|popup| popup.popup.is_mapped())
                     .map(|popup| (popup.popup.wl_surface(), Role::XdgPopup)),
-            )
-            .chain(
-                self.desktop
-                    .layer_surfaces()
-                    .iter()
-                    .filter(|layer| layer.is_mapped())
-                    .map(|layer| (layer.wl_surface(), Role::LayerSurface)),
             );
         for (root, role) in roots {
             for (surface, _) in compositor::surface_tree(root) {
@@ -547,7 +538,7 @@ impl Driven {
 
     /// The desktop as a client's requests change it: each window -- its
     /// place, workspace, layout, title, identifier and its surfaces'
-    /// places --, each popup and layer surface, the focus, the lock, the
+    /// places --, each popup, the focus, the lock, the
     /// overview, the switcher and the workspaces. What only time changes,
     /// an animation's progress, is left out: the target drives no clock.
     fn fingerprint(&self) -> String {
@@ -583,9 +574,6 @@ impl Driven {
                 popup.size,
                 popup.popup.is_mapped()
             );
-        }
-        for layer in desktop.layer_surfaces() {
-            let _ = writeln!(text, "layer mapped {}", layer.is_mapped());
         }
         let workspaces = desktop.workspaces();
         let _ = writeln!(
