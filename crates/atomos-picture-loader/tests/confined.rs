@@ -329,8 +329,8 @@ impl Probe {
     /// What it said, within the strictest timeout of its own time: `None`
     /// where it ended without a word.
     fn said(&mut self) -> Option<String> {
-        let bound = Bound::new(process_id(self.helper.pidfd()), Timeout::Answer);
-        match heard(&self.channel, &mut self.helper, &bound) {
+        let mut bound = Bound::new(process_id(self.helper.pidfd()), Timeout::Answer);
+        match heard(&self.channel, &mut self.helper, &mut bound) {
             Ok(()) => {}
             Err(Short::Ended { .. }) => return None,
             Err(short) => panic!("the probe said nothing: {}", atomos_error::said(&short)),
@@ -385,11 +385,11 @@ enum Short {
 
 /// What came first: something to read on `channel`, or the end of `helper`,
 /// within `bound` of the helper's own time (CONTRIBUTING.md §5d rule 35):
-/// the clock less what its first thread waited for a processor -- as
-/// strict as the clock while that thread waits on others of its own, as the
-/// work helper's waits on the bands of its resize. Its end is taken, and
-/// its processor time read before it is reaped.
-fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &Bound) -> Result<(), Short> {
+/// the clock less what any of its threads waited for a processor, so that
+/// the work helper's first thread asleep on the bands of its resize counts
+/// none of their wait. Its end is taken, and its processor time read before
+/// it is reaped.
+fn heard(channel: &UnixDatagram, helper: &mut Helper, bound: &mut Bound) -> Result<(), Short> {
     loop {
         let rest = Timespec::from(bound.rest().map_err(Short::Overran)?);
         let ended = {
@@ -448,10 +448,10 @@ fn answer_on(
     channel: &UnixDatagram,
     helper: &mut Helper,
 ) -> (Vec<(Message, usize)>, Option<Short>) {
-    let bound = Bound::new(process_id(helper.pidfd()), Timeout::Answer);
+    let mut bound = Bound::new(process_id(helper.pidfd()), Timeout::Answer);
     let mut messages = Vec::new();
     loop {
-        if let Err(short) = heard(channel, helper, &bound) {
+        if let Err(short) = heard(channel, helper, &mut bound) {
             return (messages, Some(short));
         }
         let mut buffer = vec![0; LONGEST_MESSAGE + 1];
@@ -820,9 +820,8 @@ fn a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended
     let mut silent = Probe::start(&["helper", "silent"], None);
     silent.channel.send(&request.bytes()).expect("the request");
     match answer_on(&silent.channel, &mut silent.helper) {
-        (messages, Some(Short::Overran(Overrun { wall, queued, .. })))
-            if messages.is_empty() && wall.saturating_sub(queued) >= Timeout::Answer.duration() => {
-        }
+        (messages, Some(Short::Overran(overrun)))
+            if messages.is_empty() && overrun.own() >= Timeout::Answer.duration() => {}
         other => return Err(format!("a helper that hangs: {other:?}").into()),
     }
     // A helper its filter ends before it answers: its end is the answer's,
