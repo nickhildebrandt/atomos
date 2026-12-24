@@ -34,6 +34,9 @@ atomos-image-names = { workspace = true }
 # direction alone: the build knows what runs on the target, never the other
 # way round.
 atomos-keyring = { workspace = true }
+# The baseline every unit atomos writes carries (§12), which the test's
+# hand-over of the journal carries in full (coretech-r15 Q4).
+atomos-program-manifest = { workspace = true }
 # A tunnel's profile with the test's own device let in, as the writer of
 # every profile writes a peer's group (Q-251).
 atomos-settings = { workspace = true }
