@@ -658,10 +658,21 @@ pub struct Ingredients {
     /// What `atomos-init` needs to start, as the image holds it.
     init_needs: Vec<(String, Content)>,
     /// For a measured image -- one whose `atomos-init` keeps LLVM's
-    /// coverage counters ([`crate::measured`]) -- the drivers of its share,
-    /// by their files' names, in the order they load in; none for any
-    /// other.
-    measurement: Vec<(String, Vec<u8>)>,
+    /// coverage counters ([`crate::measured`]) -- what it carries beyond
+    /// the image it was built as; nothing for any other.
+    measurement: Option<Measurement>,
+}
+
+/// What a measured image carries beyond the image it was built as
+/// ([`crate::measured`]), taken out of the image before it is packed.
+#[derive(Debug)]
+struct Measurement {
+    /// The drivers of its share, by their files' names, in the order they
+    /// load in.
+    drivers: Vec<(String, Vec<u8>)>,
+    /// What it lays over its root for systemd, the image's units read as
+    /// built ([`measurement_laid_over`]).
+    laid_over: Vec<(String, u32, Content)>,
 }
 
 impl Ingredients {
@@ -742,23 +753,25 @@ pub fn ingredients(
             Vec::new()
         },
         init_needs: needs(rootfs, init, "atomos-init")?,
-        measurement: measurement_drivers(
-            rootfs,
-            &tree,
-            version,
-            atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
-                program: "atomos-init",
-                why,
-            })?,
-        )?,
+        measurement: if atomos_image::elf::measured(init).map_err(|why| Error::Unusable {
+            program: "atomos-init",
+            why,
+        })? {
+            Some(Measurement {
+                drivers: measurement_drivers(rootfs, &tree, version)?,
+                laid_over: measurement_laid_over(rootfs),
+            })
+        } else {
+            None
+        },
     })
 }
 
 /// The drivers of a measured image's share ([`crate::measured::DRIVERS`]),
 /// by their files' names, in the order they load in, taken out of the image
-/// as its kernel's tree says: where the `init` is `measured` -- keeps
-/// LLVM's coverage counters ([`atomos_image::elf::measured`]) --, and none
-/// where it is not, as no `atomos-init` that ships is.
+/// as its kernel's tree says: of an image whose `init` keeps LLVM's
+/// coverage counters ([`atomos_image::elf::measured`]), as no
+/// `atomos-init` that ships does.
 ///
 /// # Errors
 ///
@@ -768,11 +781,7 @@ fn measurement_drivers(
     rootfs: &Rootfs,
     tree: &Tree,
     version: &str,
-    measured: bool,
 ) -> Result<Vec<(String, Vec<u8>)>, Error> {
-    if !measured {
-        return Ok(Vec::new());
-    }
     let under = format!("/{MODULES}{version}/");
     crate::measured::ordered(tree)?
         .into_iter()
@@ -1352,8 +1361,7 @@ pub fn bootable(
     testable: Testable<'_>,
     policy: &crate::pcr_policy::PolicyKey,
 ) -> Result<Vec<u8>, Error> {
-    let measured = !parts.measurement.is_empty();
-    let cmdline = cmdline(booted, measured);
+    let cmdline = cmdline(booted, parts.measurement.is_some());
 
     let mut archive = Initramfs::new();
     // First, because the early loader reads the start of the initrd.
@@ -1389,8 +1397,8 @@ pub fn bootable(
             Content::File(bytes),
         )?;
     }
-    if measured {
-        measurement(&mut archive, parts.measurement, rescue.is_some())?;
+    if let Some(measured) = parts.measurement {
+        measurement(&mut archive, measured, rescue.is_some())?;
     }
 
     let mut initrd = Vec::new();
@@ -1496,10 +1504,10 @@ pub fn signed_for(
 }
 
 /// What a measured image's initramfs carries beyond an unmeasured one's
-/// ([`crate::measured`]): the drivers of its share, `drivers`, the first
-/// program that mounts it -- a script of the rescue shell's `busybox`,
-/// which `rescued` says the initramfs carries -- and what is laid over the
-/// root for systemd's units.
+/// ([`crate::measured`]): the drivers of its share, the first program that
+/// mounts it -- a script of the rescue shell's `busybox`, which `rescued`
+/// says the initramfs carries -- and what is laid over the root for
+/// systemd's units, each of `measurement`.
 ///
 /// # Errors
 ///
@@ -1507,7 +1515,7 @@ pub fn signed_for(
 /// [`Error::Initramfs`], which the fixed paths here never meet.
 fn measurement(
     archive: &mut Initramfs,
-    drivers: Vec<(String, Vec<u8>)>,
+    Measurement { drivers, laid_over }: Measurement,
     rescued: bool,
 ) -> Result<(), Error> {
     if !rescued {
@@ -1532,23 +1540,26 @@ fn measurement(
             Content::File(bytes),
         )?;
     }
-    for (path, mode, content) in measurement_laid_over() {
+    for (path, mode, content) in laid_over {
         archive.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
     Ok(())
 }
 
-/// What a measured image lays over its root for systemd (roadmap M0.101,
-/// [`crate::measured`]), each by its path
-/// in the root, its mode and its content: the share's mount unit and its
-/// place among the local file systems, and the drop-in of every atomos
-/// unit, system and user. Each where the image's own units are, under
-/// `/usr/lib/systemd`, not the administrator's `/etc`: a measured image is
-/// the image built to count, and a judgment that trusts the image's tree
-/// alone -- the compositor's of the portal's unit, its fragment and every
-/// drop-in under `/usr` (decision 0219 point 3) -- judges its units as it
-/// judges a shipped image's.
-fn measurement_laid_over() -> Vec<(String, u32, Content)> {
+/// What a measured image lays over its root for systemd, `image`'s units
+/// read as built, each by its path in the root, its mode and its content:
+/// the share's mount unit and its place among the local file systems, the
+/// drop-in of every atomos unit, system and user, that names its record --
+/// after the share is mounted -- and the drop-in that opens the share to
+/// each system unit of atomos's in a mount namespace of its own, by its
+/// name ([`crate::measured::in_a_mount_namespace`]). Each where the image's own units are,
+/// under `/usr/lib/systemd`, not the administrator's `/etc`: a measured
+/// image is the image built to count, and a judgment that trusts the
+/// image's tree alone -- the compositor's of the portal's unit, its
+/// fragment and every drop-in under `/usr` (decision 0219 point 3) --
+/// judges its units as it judges a shipped image's.
+#[must_use]
+pub fn measurement_laid_over(image: &Rootfs) -> Vec<(String, u32, Content)> {
     let (in_the_system, mount_unit) = (crate::measured::IN_THE_SYSTEM, crate::measured::MOUNT_UNIT);
     let mount = format!(
         "# A measured machine's share (atomos, roadmap M0.101).\n\
@@ -1567,42 +1578,58 @@ fn measurement_laid_over() -> Vec<(String, u32, Content)> {
     // `%` written twice: a unit's value expands specifiers, and the record's
     // name is the runtime's to expand.
     let record = crate::measured::RECORD.replace('%', "%%");
-    let told = |sandboxed: &str| {
-        format!(
-            "# Where a measured machine's programs keep their counters (atomos, roadmap \
-             M0.101).\n\
-             [Unit]\n\
-             After={mount_unit}\n\
-             \n\
-             [Service]\n\
-             Environment=LLVM_PROFILE_FILE={in_the_system}/{record}\n\
-             {sandboxed}"
-        )
-    };
+    let told = format!(
+        "# Where a measured machine's programs keep their counters (atomos, roadmap \
+         M0.101).\n\
+         [Unit]\n\
+         After={mount_unit}\n\
+         \n\
+         [Service]\n\
+         Environment=LLVM_PROFILE_FILE={in_the_system}/{record}\n"
+    );
+    let opened = format!(
+        "# The machine's share bound into this unit's own mount namespace (atomos, roadmap \
+         M0.307).\n\
+         [Service]\n\
+         BindPaths=-{in_the_system}\n"
+    );
     let unit = format!("{MEASURED_SYSTEM_UNITS}/{mount_unit}");
-    vec![
+    let mut laid = vec![
         (unit.clone(), 0o644, Content::File(mount.into_bytes())),
         (
             format!("{MEASURED_SYSTEM_UNITS}/local-fs.target.wants/{mount_unit}"),
             0o777,
             Content::Symlink(unit),
         ),
-        (
-            format!("{MEASURED_SYSTEM_UNITS}/atomos-.service.d/atomos-measurement.conf"),
+    ];
+    for units in [MEASURED_SYSTEM_UNITS, MEASURED_USER_UNITS] {
+        laid.push((
+            format!("{units}/{MEASURED_PREFIX}.service.d/{MEASURED_TOLD}"),
             0o644,
-            Content::File(told(&format!("ReadWritePaths=-{in_the_system}\n")).into_bytes()),
-        ),
-        // A user unit is told the record alone: opening the share to a
-        // sandbox of its own would ask for a user namespace a user unit
-        // that has none may not get, and the share is open to every user
-        // (mode 1777).
-        (
-            format!("{MEASURED_USER_UNITS}/atomos-.service.d/atomos-measurement.conf"),
-            0o644,
-            Content::File(told("").into_bytes()),
-        ),
-    ]
+            Content::File(told.clone().into_bytes()),
+        ));
+    }
+    for name in crate::measured::in_a_mount_namespace(image) {
+        if name.starts_with(MEASURED_PREFIX) {
+            laid.push((
+                format!("{MEASURED_SYSTEM_UNITS}/{name}.d/{MEASURED_OPENED}"),
+                0o644,
+                Content::File(opened.clone().into_bytes()),
+            ));
+        }
+    }
+    laid
 }
+
+/// The start of the name of every unit of atomos's, which the drop-ins of
+/// [`measurement_laid_over`] reach by it.
+const MEASURED_PREFIX: &str = "atomos-";
+
+/// The drop-in that names a unit's record.
+const MEASURED_TOLD: &str = "atomos-measurement.conf";
+
+/// The drop-in that opens the share to a unit's own mount namespace.
+const MEASURED_OPENED: &str = "atomos-measurement-share.conf";
 
 /// Where a measured image's system units are: the image's own.
 const MEASURED_SYSTEM_UNITS: &str = "/usr/lib/systemd/system";
@@ -2365,7 +2392,7 @@ mod tests {
     use atomos_modulekit::rootfs::{Content, Entry};
 
     use super::{
-        Aired, Booted, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release,
+        Aired, Booted, Rootfs, SCREEN_COMMAND_LINE, cmdline, directory, followed, menu_release,
         setup_release, stands_in_for_setup,
     };
 
@@ -2502,48 +2529,6 @@ mod tests {
     }
 
     #[test]
-    fn every_atomos_unit_is_told_its_record_on_the_share_mounted_before_the_local_file_systems() {
-        let laid = super::measurement_laid_over();
-        let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
-            Some((_, 0o644, atomos_image::initramfs::Content::File(bytes))) => {
-                String::from_utf8_lossy(bytes).into_owned()
-            }
-            other => panic!("{path} laid as a file: {other:?}"),
-        };
-        let mount = text("/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount");
-        assert!(mount.contains("Where=/run/atomos-measurement\n"), "{mount}");
-        assert!(
-            mount.contains("ConditionPathExists=/dev/pmem0\n"),
-            "{mount}"
-        );
-        assert!(mount.contains("Before=local-fs.target\n"), "{mount}");
-        assert!(laid.iter().any(|(path, mode, content)| {
-            path == "/usr/lib/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
-                && *mode == 0o777
-                && matches!(content, atomos_image::initramfs::Content::Symlink(to)
-                    if to == "/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
-        }));
-        let system = text("/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf");
-        assert!(
-            system.contains(
-                "Environment=LLVM_PROFILE_FILE=/run/atomos-measurement/%%p-%%m%%c.profraw\n"
-            ),
-            "{system}"
-        );
-        assert!(
-            system.contains("ReadWritePaths=-/run/atomos-measurement\n"),
-            "{system}"
-        );
-        assert!(
-            system.contains("After=run-atomos\\x2dmeasurement.mount\n"),
-            "{system}"
-        );
-        let user = text("/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf");
-        assert!(user.contains("Environment=LLVM_PROFILE_FILE="), "{user}");
-        assert!(!user.contains("ReadWritePaths"), "{user}");
-    }
-
-    #[test]
     fn setup_s_release_has_no_sort_key_and_adds_nothing_to_the_image_s() {
         // systemd-boot sorts an entry without a sort key -- IMAGE_ID=,
         // else ID= -- after every entry with one, so Setup's never comes
@@ -2630,5 +2615,127 @@ mod tests {
             "# Written by atomos: what the system is.\nNAME=\"atomos\"\nID=atomos\n\
              PRETTY_NAME=\"atomos 0.1.0\"\nIMAGE_ID=gw01\n"
         );
+    }
+
+    /// An image's units: `(path, contents)`, each a file of root's.
+    fn image(units: &[(&str, &str)]) -> Rootfs {
+        let mut image = Rootfs::new();
+        for (path, contents) in units {
+            image
+                .put(path, Entry::file(*contents, 0o644))
+                .expect("a unit's path");
+        }
+        image
+    }
+
+    /// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
+    #[test]
+    fn the_share_is_opened_to_every_atomos_unit_with_a_mount_namespace_and_to_no_other() {
+        // One of each class: an atomos unit with a sandbox of its own, one
+        // with none -- the test daemon's case -- a template given one by a
+        // drop-in of the machine's, one whose own drop-in takes its sandbox
+        // back, and a unit of somebody else's with one.
+        let image = image(&[
+            (
+                "/usr/lib/systemd/system/atomos-guarded.service",
+                "[Service]\nExecStart=/usr/bin/true\nProtectSystem=strict\n",
+            ),
+            (
+                "/usr/lib/systemd/system/atomos-testd.service",
+                "[Service]\nExecStart=/usr/bin/true\nSlice=test.slice\n",
+            ),
+            (
+                "/usr/lib/systemd/system/atomos-each@.service",
+                "[Service]\nExecStart=/usr/bin/true\n",
+            ),
+            (
+                "/etc/systemd/system/atomos-each@.service.d/10-sandbox.conf",
+                "[Service]\nPrivateTmp=yes\n",
+            ),
+            (
+                "/usr/lib/systemd/system/atomos-opened.service",
+                "[Service]\nExecStart=/usr/bin/true\nReadOnlyPaths=/srv\n",
+            ),
+            (
+                "/usr/lib/systemd/system/atomos-opened.service.d/10-wide.conf",
+                "[Service]\nReadOnlyPaths=\n",
+            ),
+            (
+                "/usr/lib/systemd/system/systemd-guarded.service",
+                "[Service]\nExecStart=/usr/bin/true\nPrivateDevices=yes\n",
+            ),
+        ]);
+        assert_eq!(
+            crate::measured::in_a_mount_namespace(&image),
+            std::collections::BTreeSet::from([
+                "atomos-each@.service".to_owned(),
+                "atomos-guarded.service".to_owned(),
+                "systemd-guarded.service".to_owned(),
+            ])
+        );
+        let laid = super::measurement_laid_over(&image);
+        let paths: Vec<&str> = laid.iter().map(|(path, _, _)| path.as_str()).collect();
+        assert_eq!(
+            paths,
+            [
+                "/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount",
+                "/usr/lib/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount",
+                "/usr/lib/systemd/system/atomos-.service.d/atomos-measurement.conf",
+                "/usr/lib/systemd/user/atomos-.service.d/atomos-measurement.conf",
+                "/usr/lib/systemd/system/atomos-each@.service.d/atomos-measurement-share.conf",
+                "/usr/lib/systemd/system/atomos-guarded.service.d/atomos-measurement-share.conf",
+            ]
+        );
+        let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
+            Some((_, 0o644, atomos_image::initramfs::Content::File(bytes))) => {
+                String::from_utf8_lossy(bytes).into_owned()
+            }
+            other => panic!("{path} laid as a file: {other:?}"),
+        };
+        assert_eq!(
+            text("/usr/lib/systemd/system/atomos-guarded.service.d/atomos-measurement-share.conf"),
+            "# The machine's share bound into this unit's own mount namespace (atomos, roadmap \
+             M0.307).\n[Service]\nBindPaths=-/run/atomos-measurement\n"
+        );
+    }
+
+    /// Verifies: REQ-CI-620. Technique: partition. Oracle: specification.
+    #[test]
+    fn every_atomos_unit_is_told_its_record_on_the_share_mounted_before_the_local_file_systems() {
+        // What every unit is told, system and user alike, is its record and
+        // the order after the share, and nothing of its sandbox.
+        let laid = super::measurement_laid_over(&Rootfs::new());
+        let text = |path: &str| match laid.iter().find(|(at, _, _)| at == path) {
+            Some((_, 0o644, atomos_image::initramfs::Content::File(bytes))) => {
+                String::from_utf8_lossy(bytes).into_owned()
+            }
+            other => panic!("{path} laid as a file: {other:?}"),
+        };
+        let mount = text("/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount");
+        assert!(mount.contains("Where=/run/atomos-measurement\n"), "{mount}");
+        assert!(
+            mount.contains("ConditionPathExists=/dev/pmem0\n"),
+            "{mount}"
+        );
+        assert!(mount.contains("Before=local-fs.target\n"), "{mount}");
+        assert!(laid.iter().any(|(path, mode, content)| {
+            path == "/usr/lib/systemd/system/local-fs.target.wants/run-atomos\\x2dmeasurement.mount"
+                && *mode == 0o777
+                && matches!(content, atomos_image::initramfs::Content::Symlink(to)
+                    if to == "/usr/lib/systemd/system/run-atomos\\x2dmeasurement.mount")
+        }));
+        let told = "# Where a measured machine's programs keep their counters (atomos, roadmap \
+                    M0.101).\n[Unit]\nAfter=run-atomos\\x2dmeasurement.mount\n\n[Service]\n\
+                    Environment=LLVM_PROFILE_FILE=/run/atomos-measurement/%%p-%%m%%c.profraw\n";
+        for units in ["system", "user"] {
+            assert_eq!(
+                text(&format!(
+                    "/usr/lib/systemd/{units}/atomos-.service.d/atomos-measurement.conf"
+                )),
+                told,
+                "{units}"
+            );
+        }
+        assert_eq!(laid.len(), 4);
     }
 }
