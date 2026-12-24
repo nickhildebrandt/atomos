@@ -42,6 +42,8 @@ $ atomos cache show --cache cache
 │ packages/pool  nothing kept, nothing used lately, nothing the next collection takes [..]
 │ tests          nothing kept, nothing used lately, nothing the next collection takes [..]
 │ sources        nothing kept, nothing used lately, nothing the next collection takes [..]
+│ manifests      nothing kept, nothing used lately, nothing the next collection takes [..]
+│ outputs        nothing kept, nothing used lately, nothing the next collection takes [..]
 ├─ Roots ─[..]
 │ none  nothing reached: every entry goes an hour after its last use [..]
 └─[..]
