@@ -358,7 +358,7 @@ fn started_and_asked(
     } else {
         std::time::Duration::ZERO
     };
-    let keys = host_keys_at(port, "ed25519", patience);
+    let keys = host_keys_at(&machine, port, "ed25519", patience);
     let turn = acceptance::connection::admitted_by_its_firewall(port);
     let connected = atomos_testkit::run::command("ssh")
         .args(["-v", "-F", "none", "-o", "BatchMode=yes"])
