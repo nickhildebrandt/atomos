@@ -1159,6 +1159,169 @@ fn an_entry_linked_twice_is_weighed_once_and_freed_with_its_last_name() {
     );
 }
 
+/// A cache with one file of the pool under two names, `aa.deb` and
+/// `bb.deb`, both long unused, a root reaching `reached` of them: the cache,
+/// the two names, and what the file weighs.
+fn linked_pair(name: &str, reached: &[&str]) -> (Cache, PathBuf, PathBuf, u64) {
+    let cache = Cache::new(name);
+    let record = cache.record("gw.manifest.json");
+    let first = cache.file("packages/pool", "aa.deb", 8_192, long_ago(10));
+    let second = cache.path().join("packages/pool/bb.deb");
+    fs::hard_link(&first, &second).expect("linked");
+    let references: Vec<(&str, &str)> = reached
+        .iter()
+        .map(|name| ("packages/pool", *name))
+        .collect();
+    cache.register(&Anchor::File(record), &references, Registration::Replacing);
+    let each = weighed(&[&first]);
+    (cache, first, second, each)
+}
+
+#[test]
+fn a_file_linked_under_a_name_that_goes_and_one_that_stays_is_weighed_under_the_one_that_stays() {
+    // `aa.deb`, which nothing reaches, goes; `bb.deb`, which a root reaches,
+    // stays, and the file is weighed under it from the listing on -- the
+    // survey beforehand, the collection and a cap all say so. (A weight
+    // passed on to the name left when a weighed name goes is held by
+    // `a_cap_takes_every_name_of_a_file_and_frees_it_once` and
+    // `a_project_s_cap_counts_a_file_gone_once_its_other_name_is_another_project_s`.)
+    let (cache, first, second, each) = linked_pair("successor", &["bb.deb"]);
+    let survey = cache.domain().survey(&Policy::reached(None));
+    assert_eq!(
+        (survey.places[1].1.kept, survey.places[1].1.unreached),
+        (
+            Amount {
+                entries: 1,
+                bytes: each
+            },
+            Amount {
+                entries: 1,
+                bytes: 0
+            }
+        ),
+        "the file kept under bb.deb, aa.deb taken and freeing nothing"
+    );
+    let collected = cache
+        .domain()
+        .collect(&Policy::reached(None))
+        .expect("collected");
+    assert!(!first.exists() && second.exists());
+    assert_eq!(
+        (collected.unreached, collected.kept),
+        (
+            Amount {
+                entries: 1,
+                bytes: 0
+            },
+            Amount {
+                entries: 1,
+                bytes: each
+            }
+        ),
+        "a name taken, nothing freed, and the file kept under its other name"
+    );
+
+    // And a cap takes it under the name it is weighed under: no file is
+    // left in a cache weighing nothing.
+    let (cache, first, second, each) = linked_pair("successor-cap", &["bb.deb"]);
+    let collected = cache
+        .domain()
+        .collect(&Policy::reached(Some(0)))
+        .expect("collected");
+    assert!(!first.exists() && !second.exists());
+    assert_eq!(
+        (collected.unreached, collected.over_cap, collected.kept),
+        (
+            Amount {
+                entries: 1,
+                bytes: 0
+            },
+            Amount {
+                entries: 1,
+                bytes: each
+            },
+            Amount::default()
+        )
+    );
+}
+
+#[test]
+fn a_cap_takes_every_name_of_a_file_and_frees_it_once() {
+    let (cache, first, second, each) = linked_pair("both-reached", &["aa.deb", "bb.deb"]);
+    let collected = cache
+        .domain()
+        .collect(&Policy::reached(Some(0)))
+        .expect("collected");
+    assert!(!first.exists() && !second.exists());
+    assert_eq!(
+        (collected.over_cap, collected.kept),
+        (
+            Amount {
+                entries: 2,
+                bytes: each
+            },
+            Amount::default()
+        ),
+        "two names taken, the file freed with the last"
+    );
+}
+
+#[test]
+fn a_project_s_cap_counts_a_file_gone_once_its_other_name_is_another_project_s() {
+    // `aa.deb`, the office's alone and its longest unused, is one file with
+    // `bb.deb`, the lab's: taking `aa.deb` takes the file out of what the
+    // office alone reaches, which is then under its cap -- `cc.deb` stays.
+    let cache = Cache::new("successor-project");
+    let (office, lab) = (
+        cache.path().join("office/atomos.project.yaml"),
+        cache.path().join("lab/atomos.project.yaml"),
+    );
+    let first = cache.file("packages/pool", "aa.deb", 8_192, long_ago(20));
+    let second = cache.path().join("packages/pool/bb.deb");
+    fs::hard_link(&first, &second).expect("linked");
+    let other = cache.file("packages/pool", "cc.deb", 8_192, long_ago(10));
+    let how = Registration::Replacing;
+    cache.register_for(
+        &Anchor::File(cache.record("gw.manifest.json")),
+        Some(&office),
+        &[("packages/pool", "aa.deb"), ("packages/pool", "cc.deb")],
+        how,
+    );
+    cache.register_for(
+        &Anchor::File(cache.record("ap.manifest.json")),
+        Some(&lab),
+        &[("packages/pool", "bb.deb")],
+        how,
+    );
+    let each = weighed(&[&first]);
+    let collected = cache
+        .domain()
+        .collect(&Policy::reached(None).bounding(Some(Bound {
+            project: office,
+            bytes: each,
+        })))
+        .expect("collected");
+    assert!(!first.exists() && second.exists() && other.exists());
+    assert_eq!(
+        (collected.over_project, collected.project, collected.kept),
+        (
+            Amount {
+                entries: 1,
+                bytes: 0
+            },
+            Some(Amount {
+                entries: 1,
+                bytes: each
+            }),
+            Amount {
+                entries: 2,
+                bytes: 2 * each
+            }
+        ),
+        "one name taken, nothing freed, the file kept under the lab's name"
+    );
+}
+
 #[test]
 fn a_root_s_file_a_crash_left_half_written_goes_once_it_is_a_day_old() {
     let cache = Cache::new("roots-abandoned");
