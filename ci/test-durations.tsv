@@ -224,6 +224,8 @@ crates/atomos-cache/src/arriving.rs	Duration::from_hours(1)	how long ago a file 
 crates/atomos-engine/src/snapshot.rs	Duration::from_hours(1)	how long after its release file was signed a test's build runs: the subject, within the period snapshot.debian.org imports in
 crates/atomos-oci/src/fetch/controller.rs	Duration::from_secs(1)	a second of a host's clock: the subject, when transfers begin and end against the quiet and the epochs
 crates/atomos-oci/src/fetch/controller.rs	Duration::from_millis(20)	the gap between a burst's refusals on a host's clock: the subject, a burst of 80 ms that takes a host to one connection
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(3)	the pause before a lost request is asked again, the setting under test: the subject, what a request nobody answers waits in all
+crates/atomos-oci/src/fetch/mod.rs	Duration::from_secs(71)	a value the code under test answers: how long a request nobody answers is waited for by default, measurement 0082
 crates/atomos-oci/src/fetch/files.rs	Duration::from_hours(48)	how long ago a build left a partial file: the subject, older than the day after which a collection takes it
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(72)	how long ago a killed build left a lock and a partial file: the subject, older than the day after which a collection takes them
 crates/atomos-oci/tests/fetch.rs	Duration::from_hours(24)	the day after which a collection takes an arriving file: the subject, what a lock and a partial file a build holds stay younger than
