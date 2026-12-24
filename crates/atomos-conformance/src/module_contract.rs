@@ -8,7 +8,7 @@
 //! the test is there wherever the modules are, so that the contract cannot
 //! leave with a move of the file.
 
-use crate::{Case, Class, Finding, Rule, Set, Tree};
+use crate::{Case, Class, Finding, Reach, Rule, Set, Tree};
 
 /// The paragraph.
 const PARAGRAPH: &str = "Q-230 contract";
@@ -43,6 +43,7 @@ pub(crate) const RULE: Rule = Rule {
     // there; its rows are its own assertions.
     class: Class::Positive,
     set: Set::Lint,
+    reach: Reach::Tree,
     places: &[MODULES],
     check,
     breakers: &[Case {

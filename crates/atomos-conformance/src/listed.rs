@@ -143,17 +143,20 @@ impl Listed {
             .cloned()
     }
 
-    /// The findings of `rule` for every row whose key `excepted` does not
-    /// hold: a row that excepts nothing the tree breaches any more, said by
-    /// `said` from its key.
+    /// The findings of `rule` for every row of a file `tree` judges
+    /// ([`Tree::judges`]) whose key `excepted` does not hold: a row that
+    /// excepts nothing the tree breaches any more, said by `said` from its
+    /// key, whose first column is the file's path.
     pub(crate) fn unused(
         &self,
+        tree: &Tree,
         excepted: &[Vec<String>],
         rule: &'static str,
         said: impl Fn(&[String]) -> String,
     ) -> Vec<Finding> {
         self.rows
             .iter()
+            .filter(|(key, _)| key.first().is_none_or(|path| tree.judges(path)))
             .filter(|(key, _)| !excepted.contains(key))
             .map(|(key, line)| Finding {
                 path: self.path.to_owned(),
@@ -224,6 +227,7 @@ mod tests {
     fn a_row_that_excepts_nothing_any_more_is_said_at_its_line() {
         let (listed, _) = read("a.rs\tf\twhy\nb.rs\tg\twhy\n");
         let found = listed.unused(
+            &Tree::new(),
             &[vec!["a.rs".to_owned(), "f".to_owned()]],
             "\u{a7}0",
             |key| format!("{} is gone", key.join(" ")),
@@ -239,7 +243,38 @@ mod tests {
         assert!(!empty.admits(&["a.rs", "f"]));
         assert_eq!(findings, Vec::<String>::new());
         let absent = Listed::read(&Tree::new(), LIST, 1, "\u{a7}0", "x").0;
-        assert_eq!(absent.unused(&[], "\u{a7}0", |_| String::new()), []);
+        assert_eq!(
+            absent.unused(&Tree::new(), &[], "\u{a7}0", |_| String::new()),
+            []
+        );
+    }
+
+    /// Verifies: REQ-CI-42 (roadmap M0.213, step 4). Technique: equivalence
+    /// partitioning of a row's file in a change's part of the tree --
+    /// touched, untouched, taken out. Oracle: [`Tree::judges`] -- a row of a
+    /// touched file is judged, and of a file gone, and one of an untouched
+    /// file is left as the base has it.
+    #[test]
+    fn a_part_of_the_tree_judges_the_rows_of_the_files_it_holds_and_of_those_gone() {
+        let (listed, _) = read("a.rs\tf\twhy\nb.rs\tg\twhy\nc.rs\th\twhy\n");
+        let whole = ["a.rs", "b.rs"].map(str::to_owned);
+        let mut part = Tree {
+            whole: Some(std::sync::Arc::new(whole.into_iter().collect())),
+            ..Tree::new()
+        };
+        part.insert("a.rs", "");
+        let found = listed.unused(&part, &[], "\u{a7}0", |key| key.join(" "));
+        let said: Vec<String> = found
+            .iter()
+            .map(|finding| finding.message.clone())
+            .collect();
+        assert_eq!(
+            said,
+            [
+                "a.rs f: take the row out, the list only shrinks",
+                "c.rs h: take the row out, the list only shrinks"
+            ]
+        );
     }
 
     /// Verifies: REQ-CI-42. Technique: fault-injection (a key twice, a list
