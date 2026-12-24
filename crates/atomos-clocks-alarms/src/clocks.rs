@@ -522,9 +522,9 @@ mod tests {
     use std::rc::Rc;
     use std::time::Duration;
 
+    use atomos_desktop_testkit::wait::{until, until_undrained_on};
     use atomos_syscall::time::Timespec;
     use atomos_syscall_process::Errno;
-    use atomos_testkit::timeout::Timeout;
     use gio::prelude::*;
     use jiff::tz::TimeZone;
     use jiff::{SignedDuration, Timestamp};
@@ -619,21 +619,17 @@ mod tests {
         assert!(reading.moment.since_boot > Duration::ZERO);
         // The boot clock's timer, a hundredth of a second from now.
         clocks.arm(None, Some(reading.moment.since_boot + 10 * MILLISECOND));
-        let context = glib::MainContext::default();
-        let started = std::time::Instant::now();
-        while told.borrow().is_empty()
-            && started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration()
-        {
-            context.iteration(true);
-        }
+        // Each timer's expiry is a dispatch of its watch on the main
+        // context, which tells it.
+        until("the boot clock's timer to fire", || {
+            !told.borrow().is_empty()
+        });
         assert_eq!(*told.borrow(), [Fired::Time]);
         // The wall clock's, at an instant already past: it fires at once.
         clocks.arm(Some(reading.moment.wall), None);
-        while told.borrow().len() < 2
-            && started.elapsed() < atomos_testkit::timeout::Timeout::Answer.duration()
-        {
-            context.iteration(true);
-        }
+        until("the wall clock's timer to fire", || {
+            told.borrow().len() >= 2
+        });
         assert_eq!(*told.borrow(), [Fired::Time, Fired::Time]);
         // Passing and setting do nothing to the system's.
         clocks.pass(60 * SECOND);
@@ -720,21 +716,18 @@ mod tests {
                 // has said the zone: a read still waiting there when its
                 // last reference -- the reader's task, on GIO's thread --
                 // goes is dropped on that thread, which aborts the process
-                // (glib's ThreadGuard).
-                let began = std::time::Instant::now();
+                // (glib's ThreadGuard). Both are dispatches on this context:
+                // the monitor's change, and the read's future woken by its
+                // end on GIO's thread.
                 let zones_said = || {
                     told.borrow()
                         .iter()
                         .filter(|fired| **fired == Fired::Zone)
                         .count()
                 };
-                while changes.get() == 0 || zones_said() < changes.get() {
-                    assert!(
-                        began.elapsed() < Timeout::Answer.duration(),
-                        "the zone said again"
-                    );
-                    context.iteration(true);
-                }
+                until_undrained_on(&context, "the zone said again", || {
+                    changes.get() != 0 && zones_said() >= changes.get()
+                });
                 assert_eq!(zones_said(), changes.get(), "a read said the zone twice");
                 // A file that cannot be watched leaves the zone as it is.
                 let refused = glib::Error::new(gio::IOErrorEnum::NotSupported, "no monitor");

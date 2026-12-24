@@ -19,8 +19,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, picture, translations};
 
 use crate::{
-    MINUTE, act, advance, clock, descendants, fresh_settings, golden, key_pressed, looks,
-    registered, said, settled, test, until, window, window_with,
+    MINUTE, act, advance, bus_drained, clock, descendants, fresh_settings, golden, key_pressed,
+    looks, registered, said, test, until_undrained, window, window_with,
 };
 
 /// The places of the pictures' world clocks.
@@ -141,7 +141,7 @@ fn keyboard_walk() {
         let mut reached: Vec<gtk::Widget> = Vec::new();
         for _ in 0..2000 {
             tab(&window);
-            settled();
+            bus_drained();
             let Some(focused) = GtkWindowExt::focus(&window) else {
                 continue;
             };
@@ -229,7 +229,7 @@ fn faces_switched() {
     );
     assert_eq!(window.panel(), Panel::Timer, "Alt+4 shows the timers last");
     window.destroy();
-    settled();
+    bus_drained();
     let next = window_with(&clock(), &settings);
     assert_eq!(next.panel(), Panel::Timer);
     next.destroy();
@@ -291,7 +291,7 @@ fn header() {
             .unwrap_or_else(|| panic!("no dialog on {face}"));
         assert_eq!(shown.type_().name(), dialog);
         shown.force_close();
-        settled();
+        bus_drained();
     }
     window.destroy();
 }
@@ -343,9 +343,9 @@ fn escape() {
     );
     assert_eq!(window.page(), "standalone");
     assert_eq!(window.title().as_deref(), Some("Tokyo"));
-    until("the standalone page", || window.page() == "standalone");
+    until_undrained("the standalone page", || window.page() == "standalone");
     assert!(escape_taken(&window));
-    until("the main page", || window.page() == "main");
+    until_undrained("the main page", || window.page() == "main");
     assert_eq!(window.title().as_deref(), Some("Clocks"));
     // An alarm a minute from now rings, and Escape keeps its page.
     let alarm = atomos_clocks_model::alarm::Alarm::new(atomos_clocks_model::alarm::new_id(), 9, 42);
@@ -358,8 +358,8 @@ fn escape() {
     assert!(!escape_taken(&window));
     assert_eq!(window.page(), "ringing");
     registered().activate_action("stop-alarm", Some(&identifier.to_variant()));
-    settled();
-    until("the main page", || window.page() == "main");
+    bus_drained();
+    until_undrained("the main page", || window.page() == "main");
     assert!(window.is_deletable());
     window.destroy();
 }
@@ -372,14 +372,14 @@ fn size_kept() {
     let window = window_with(&clock(), &settings);
     assert_eq!(window.default_size(), (870, 690));
     window.set_default_size(720, 520);
-    settled();
+    bus_drained();
     assert_eq!(
         settings.int(window_state::WIDTH),
         -1,
         "a size is not written while the window is open"
     );
     window.close();
-    settled();
+    bus_drained();
     assert!(!window.is_visible(), "closing hides the window");
     assert_eq!(
         (
@@ -390,17 +390,17 @@ fn size_kept() {
     );
     assert!(!settings.boolean(window_state::MAXIMIZED));
     window.destroy();
-    settled();
+    bus_drained();
     let next = window_with(&clock(), &settings);
     assert_eq!(next.default_size(), (720, 520));
     next.maximize();
-    until("the window maximized", || next.is_maximized());
+    until_undrained("the window maximized", || next.is_maximized());
     next.close();
-    settled();
+    bus_drained();
     assert!(settings.boolean(window_state::MAXIMIZED));
     next.destroy();
     let maximized = window_with(&clock(), &settings);
-    until("the window maximized", || maximized.is_maximized());
+    until_undrained("the window maximized", || maximized.is_maximized());
     maximized.destroy();
 }
 
@@ -419,12 +419,12 @@ fn clock_format() {
         Some(interface.clone()),
     );
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     assert!(clock.twelve_hour());
     interface
         .set_string("clock-format", "24h")
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     assert!(!clock.twelve_hour());
     interface.reset("clock-format");
     window.destroy();
@@ -434,7 +434,7 @@ fn clock_format() {
 fn drawn_in(topic: &str) {
     let window = window_with(&clock(), &with_clocks("world"));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     let drawn = picture::rendered(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     let classes = window.css_classes();
     window.destroy();
@@ -450,11 +450,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    bus_drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    bus_drained();
     assert!(!styles.is_dark());
 }
 
@@ -475,7 +475,7 @@ fn large_text() {
     let display = gtk::gdk::Display::default().unwrap_or_else(|| panic!("no display"));
     let gtk_settings = gtk::Settings::for_display(&display);
     gtk_settings.set_gtk_xft_dpi(LARGE_TEXT_DPI);
-    settled();
+    bus_drained();
     for face in Panel::ALL {
         let window = window_with(&clock(), &with_clocks(face.word()));
         if face == Panel::World {
@@ -494,7 +494,7 @@ fn large_text() {
     // GTK's own, "-1"; it draws text a little differently after, which
     // is why this test runs last.
     gtk_settings.set_gtk_xft_dpi(-1);
-    settled();
+    bus_drained();
 }
 
 /// GTK's dots per inch, in 1024ths, of text scaled by one and a half.
@@ -531,14 +531,14 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    bus_drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     // The window follows the style while it is open.
     let window = window("world");
     assert!(window.has_css_class("high-contrast"));
     settings.reset("high-contrast");
-    settled();
+    bus_drained();
     assert!(!window.has_css_class("high-contrast"));
     window.destroy();
 }

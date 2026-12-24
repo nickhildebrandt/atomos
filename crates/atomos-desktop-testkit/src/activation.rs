@@ -30,16 +30,15 @@
 use std::cell::{Cell, RefCell};
 use std::path::Path;
 use std::rc::Rc;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
 use atomos_activation::{self as activation, ACTIVATABLE, ACTIVATE_ACTION, Request};
 use atomos_desktop_kit::program::Program;
-use atomos_testkit::timeout::Timeout;
 use gtk::gio;
 use gtk::glib;
 use gtk::prelude::*;
 
-use crate::main_loop;
+use crate::wait;
 
 /// The interface an activatable app serves (the Desktop Entry
 /// Specification, "D-Bus Activation").
@@ -461,12 +460,20 @@ pub fn answered(application: &impl IsA<gio::Application>) -> Vec<String> {
         ));
     }
     let shown = || windows().iter().any(gtk::prelude::WidgetExt::is_visible);
+    let context = glib::MainContext::default();
     if activated.is_ok() {
-        main_loop::ran_until(Instant::now() + Timeout::Answer.duration(), shown);
+        // How the wait ended is what `shown` says below, by its finding: a
+        // window found only at the bound is a window shown, which is what
+        // this check asks.
+        wait::held(
+            &context,
+            &wait::Bound::on(&context, wait::LIVENESS.duration()),
+            shown,
+        );
     }
     // What the activation left pending, dispatched until nothing is, or
     // for SETTLING at most.
-    main_loop::drained(Instant::now() + SETTLING);
+    wait::ran_out(&context, &wait::Bound::on(&context, SETTLING));
     if !shown() {
         found.push("Activate showed no window".to_owned());
     }

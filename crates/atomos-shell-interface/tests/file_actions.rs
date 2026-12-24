@@ -18,7 +18,7 @@ use std::rc::Rc;
 
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::until_unsettled as until;
+use atomos_desktop_testkit::wait::until_undrained as until;
 use atomos_shell_interface::file_actions::{self, Catalogue, Error};
 use atomos_shell_model::file_action::{
     self, Access, Declared, FOLDER, FileAction, Malformed, Offer,

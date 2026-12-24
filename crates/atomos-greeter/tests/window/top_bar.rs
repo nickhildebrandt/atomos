@@ -19,7 +19,7 @@ use atomos_greeter::window::{GROUP, HIGH_CONTRAST, Journal, LARGE_TEXT, Window};
 use atomos_journal::Priority;
 
 use crate::fakes::{Logind, Said, connection, fixed_clock, styled};
-use crate::{descendants, for_a_while, settled, until};
+use crate::{descendants, drained, ran_for, until};
 
 pub(crate) fn top_bar_tests() -> Vec<Test> {
     vec![
@@ -99,7 +99,7 @@ fn window() -> Window {
     let window = Window::new();
     window.follow_clock(fixed_clock());
     window.present();
-    settled();
+    drained();
     window
 }
 
@@ -111,11 +111,11 @@ fn larger_text_and_high_contrast_are_switched() {
         assert!(!window.has_css_class(class));
         WidgetExt::activate_action(&window, &name, None)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        settled();
+        drained();
         assert!(window.has_css_class(class), "{action} on");
         WidgetExt::activate_action(&window, &name, None)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        settled();
+        drained();
         assert!(!window.has_css_class(class), "{action} off");
     }
     window.destroy();
@@ -137,7 +137,7 @@ fn only_what_logind_allows_is_offered() {
     let said = Said::default();
     let window = offered(&said);
     until("power off is offered", || window.offers(Act::PowerOff));
-    for_a_while(Duration::from_millis(100));
+    ran_for(Duration::from_millis(100));
     assert!(!window.offers(Act::Restart));
     window.destroy();
 }
@@ -156,7 +156,7 @@ fn respond(window: &Window, label: &str) {
         .find(|button| button.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no button {label}"))
         .emit_clicked();
-    settled();
+    drained();
 }
 
 fn power_off_is_confirmed_then_asked() {
@@ -175,7 +175,7 @@ fn power_off_is_confirmed_then_asked() {
         .unwrap_or_else(|| panic!("a confirmation"));
     assert_eq!(dialog.heading().as_deref(), Some("Power Off"));
     respond(&window, "Cancel");
-    for_a_while(Duration::from_millis(100));
+    ran_for(Duration::from_millis(100));
     assert!(logind.done.borrow().is_empty());
     // Confirmed: asked, without interaction.
     WidgetExt::activate_action(&window, &format!("{GROUP}.restart"), None)
@@ -210,7 +210,7 @@ fn a_refusal_is_said_to_the_journal() {
 fn without_logind_nothing_is_offered() {
     let said = Said::default();
     let window = offered(&said);
-    for_a_while(Duration::from_millis(200));
+    ran_for(Duration::from_millis(200));
     assert!(!window.offers(Act::PowerOff) && !window.offers(Act::Restart));
     window.destroy();
     // Every act's names, as the menu and logind know them.

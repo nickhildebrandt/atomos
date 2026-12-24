@@ -16,8 +16,8 @@ use serde_json::json;
 
 use super::service::{PAPER_DPI, ScanService, Script, capabilities, listing, refusal, source};
 use super::{
-    act, alert, closed_whole, dialog_of, dismissed, enabled, first, fresh_settings, idle, labels,
-    opened, opened_with, registered, scratch, settled, text, until,
+    act, alert, closed_whole, dialog_of, dismissed, drained, enabled, first, fresh_settings, idle,
+    labels, opened, opened_with, registered, scratch, text, until,
 };
 
 /// The tests of this module.
@@ -319,7 +319,7 @@ fn lossy_banner() {
         button.tooltip_text().as_deref(),
         Some(text(messages::SCAN_MULTIPLE).as_str())
     );
-    settled();
+    drained();
     until("the banner is drawn hidden", || !banner.is_revealed());
     window.destroy();
 }
@@ -369,7 +369,7 @@ fn stale_answer() {
         service.capabilities_answered() == 2
     });
     idle(&window);
-    settled();
+    drained();
     assert_eq!(window.visible_dialog(), None);
     assert_eq!(window.settings().string(keys::SELECTED_DEVICE), "lab");
     assert!(enabled(&window, "win.scan"));

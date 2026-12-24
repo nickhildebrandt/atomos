@@ -14,7 +14,7 @@ use atomos_weather::portal::{self, Watch};
 use atomos_weather::window::{Location, Shown};
 
 use crate::service::{Answer, fake};
-use crate::{OSLO, fresh_settings, in_oslo, said, settled, test, until, window_with};
+use crate::{OSLO, drained, fresh_settings, in_oslo, said, test, until_undrained, window_with};
 
 /// The tests of the portal.
 pub(crate) fn portal_tests() -> Vec<Test> {
@@ -108,7 +108,11 @@ impl Drop for Portal {
             let _ = self.connection.unregister_object(registration);
         }
         let _ = self.connection.close_sync(gio::Cancellable::NONE);
-        settled();
+        // A drain's failure is a panic, which in a test already failing
+        // would abort the run: the close is drained only where none is.
+        if !std::thread::panicking() {
+            drained();
+        }
     }
 }
 
@@ -200,7 +204,7 @@ fn located() {
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let portal = portal(Behaviour::Locates);
     let window = window_with(&fresh_settings());
-    until("the position", || {
+    until_undrained("the position", || {
         matches!(window.location(), Location::Located(..)) && !window.busy()
     });
     assert_eq!(window.shown(), Shown::Current);
@@ -219,7 +223,7 @@ fn located() {
         latitude: f64::NAN,
         longitude: f64::NAN,
     }));
-    until("the position's forecast", || !window.busy());
+    until_undrained("the position's forecast", || !window.busy());
     assert_eq!(window.shown(), Shown::Current);
     assert_eq!(window.located_city().map(|city| city.identifier), None);
     assert_eq!(window.current_location().description(), "\u{2014}");
@@ -228,7 +232,7 @@ fn located() {
         Some("Current Location")
     );
     window.destroy();
-    settled();
+    drained();
     drop(portal);
 }
 
@@ -236,7 +240,7 @@ fn located() {
 fn refused() {
     let portal = portal(Behaviour::Refuses);
     let window = window_with(&fresh_settings());
-    until("the refusal", || window.location() == Location::Unavailable);
+    until_undrained("the refusal", || window.location() == Location::Unavailable);
     assert_eq!(window.located_city().map(|city| city.identifier), None);
     window.destroy();
     drop(portal);
@@ -247,7 +251,7 @@ fn refused() {
 fn malformed() {
     let portal = portal(Behaviour::Malformed);
     let window = window_with(&fresh_settings());
-    until("the malformed answer", || {
+    until_undrained("the malformed answer", || {
         window.location() == Location::Unavailable
     });
     window.destroy();
@@ -261,7 +265,7 @@ fn malformed() {
         noted.borrow_mut().push(update.is_ok());
     });
     drop(watch);
-    settled();
+    drained();
     assert!(said_updates.borrow().is_empty());
 }
 
@@ -408,7 +412,7 @@ fn late() {
     let other = portal::watch(&connection, "late", |_| {});
     assert_ne!(watch.token(), other.token());
     drop(other);
-    until("the session asked for", || {
+    until_undrained("the session asked for", || {
         portal
             .calls()
             .contains(&format!("CreateSession {}", watch.token()))
@@ -416,13 +420,13 @@ fn late() {
     let token = watch.token().to_owned();
     drop(watch);
     portal.release();
-    until("the late session closed", || {
+    until_undrained("the late session closed", || {
         portal
             .calls()
             .iter()
             .any(|call| call.starts_with("Close ") && call.ends_with(&token))
     });
-    settled();
+    drained();
     assert!(said_updates.borrow().is_empty());
     drop(portal);
 }
@@ -442,17 +446,17 @@ fn awaited() {
     assert_eq!(window.page_name().as_deref(), Some("place"));
     assert_eq!(window.shown(), Shown::Place(OSLO.to_owned()));
     assert_eq!(settings.string(atomos_weather::settings::keys::SHOWN), "");
-    until("the session asked for", || {
+    until_undrained("the session asked for", || {
         portal
             .calls()
             .iter()
             .any(|call| call.starts_with("CreateSession"))
     });
     portal.release();
-    until("the current location shown", || {
+    until_undrained("the current location shown", || {
         window.shown() == Shown::Current && !window.busy()
     });
     window.destroy();
-    settled();
+    drained();
     drop(portal);
 }

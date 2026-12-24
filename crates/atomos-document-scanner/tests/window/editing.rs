@@ -24,7 +24,7 @@ use super::service::{
     png_of,
 };
 use super::{
-    act, dialog_of, enabled, opened, page_views, respond, said, scanned, select, selected, settled,
+    act, dialog_of, drained, enabled, opened, page_views, respond, said, scanned, select, selected,
     text, until,
 };
 
@@ -254,7 +254,7 @@ fn drag(view: &PageView, (x, y): (f64, f64), (dx, dy): (f64, f64)) {
     gesture.emit_by_name::<()>("drag-update", &[&(dx / 2.0), &(dy / 2.0)]);
     gesture.emit_by_name::<()>("drag-update", &[&dx, &dy]);
     gesture.emit_by_name::<()>("drag-end", &[&dx, &dy]);
-    settled();
+    drained();
 }
 
 /// Where in `view` the crop's left, top, right and bottom edges are drawn.
@@ -395,7 +395,7 @@ fn dragged_page_gone() {
     gesture.emit_by_name::<()>("drag-end", &[&10.0_f64, &10.0_f64]);
     view.disconnect(handler);
     view.show(Some(&item));
-    settled();
+    drained();
     assert_eq!(said.get(), 0);
     assert!((item.crop_x() - crop).abs() < f64::EPSILON);
     assert_eq!(window.pages(), before);
@@ -421,7 +421,7 @@ fn dragged_astray() {
     view.show(Some(&stranger));
     view.emit_by_name::<()>("crop-dragged", &[&crop.0, &crop.1, &crop.2, &crop.3]);
     view.show(Some(&item));
-    settled();
+    drained();
     assert_eq!(window.pages(), before);
     window.destroy();
 }
@@ -674,7 +674,7 @@ fn factory_guarded() {
     let childless = glib::Object::new::<gtk::ListItem>();
     factory.emit_by_name::<()>("bind", &[&childless]);
     assert_eq!(childless.child(), None);
-    settled();
+    drained();
     assert_eq!(page_views(&window).len(), 1);
     window.destroy();
 }

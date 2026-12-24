@@ -19,8 +19,8 @@ use atomos_desktop_testkit::harness::Test;
 use atomos_desktop_testkit::{accessibility, conformance, layout, picture};
 
 use super::{
-    Answers, FRONT, TESTED, closed, fixture, fresh_settings, golden, opened, opened_with, part,
-    places, registered, said, scratch, settled, streaming, until,
+    Answers, FRONT, TESTED, closed, drained, fixture, fresh_settings, golden, opened, opened_with,
+    part, places, registered, said, scratch, streaming, until,
 };
 
 /// The tests of this module.
@@ -61,7 +61,7 @@ fn unlaunched() {
     let application = registered();
     let before = application.windows().len();
     application.activate();
-    settled();
+    drained();
     assert_eq!(application.windows().len(), before);
 }
 
@@ -134,7 +134,7 @@ fn disconnected() {
         Some(translated(messages::NO_SESSION_BUS).as_str())
     );
     window.destroy();
-    settled();
+    drained();
 }
 
 /// The application run as the program is: one window, which a second
@@ -150,7 +150,7 @@ fn runs() {
     let body = std::cell::RefCell::new(Some(move |application: &adw::Application| {
         let first = application.windows().len();
         application.activate();
-        settled();
+        drained();
         seen.set((first, application.windows().len()));
         application.activate_action("quit", None);
     }));
@@ -166,7 +166,7 @@ fn runs() {
     assert_eq!(windows.get(), (1, 1));
     assert!(adw::StyleManager::default().is_dark());
     adw::StyleManager::default().set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// Every key of the table is in the shortcuts dialog, as GTK names it.
@@ -204,7 +204,7 @@ fn shortcuts() {
         );
     }
     dialog.close();
-    settled();
+    drained();
     closed(&window);
 }
 

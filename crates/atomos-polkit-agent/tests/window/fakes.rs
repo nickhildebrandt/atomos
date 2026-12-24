@@ -548,12 +548,14 @@ fn converse(stream: &UnixStream, script: Script, heard: &Mutex<Vec<Heard>>) {
         });
         heard.len() - 1
     };
+    atomos_desktop_testkit::wait::announce();
     let record = |change: &dyn Fn(&mut Heard)| {
         let mut heard = heard.lock().unwrap_or_else(PoisonError::into_inner);
         change(&mut heard[index]);
+        drop(heard);
         // What a test waits for on the main context: told it, as a
         // helper's word reaches the agent there.
-        glib::MainContext::default().wakeup();
+        atomos_desktop_testkit::wait::announce();
     };
     let mut writer = stream;
     let mut say = |text: &str| {

@@ -26,7 +26,7 @@ use atomos_files_model::location::Location;
 use gio::prelude::DBusMethodCall;
 
 use super::operations::{VIEWER, apps};
-use super::{AtHome, registered, said, settled, until};
+use super::{AtHome, drained, registered, said, until};
 
 /// The tests of the search provider.
 pub(crate) fn provider_tests() -> Vec<Test> {
@@ -279,13 +279,13 @@ fn results_opened() {
     ] {
         activate(&nothing);
     }
-    settled();
+    drained();
     assert_eq!(viewer.opened().len(), 1, "nothing else opened");
     drop(viewer);
     // The viewer gone from the bus: the file is not opened, and nothing
     // fails but the journal's line.
     activate(&notes);
-    settled();
+    drained();
     // A folder opens in Files.
     let windows = |application: &adw::Application| {
         application
@@ -315,7 +315,7 @@ fn results_opened() {
     for window in windows(&application) {
         window.destroy();
     }
-    settled();
+    drained();
     let _ = shell.close_sync(gio::Cancellable::NONE);
 }
 

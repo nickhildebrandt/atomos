@@ -16,7 +16,7 @@ use atomos_polkit_agent::messages::DOMAIN;
 use atomos_polkit_agent::program::translate_from;
 use atomos_polkit_agent_model::accounts::Identity;
 
-use crate::{accessible, pictured, settled};
+use crate::{accessible, drained, pictured};
 
 pub(crate) fn dialog_tests() -> Vec<Test> {
     vec![
@@ -62,7 +62,7 @@ fn asking() -> Dialog {
     );
     dialog.show();
     dialog.show_prompt("Password", false);
-    settled();
+    drained();
     dialog
 }
 
@@ -116,7 +116,7 @@ fn the_dialog_in_german() {
     dialog.show();
     dialog.show_prompt("Passwort", false);
     dialog.show_error("Das hat leider nicht funktioniert. Bitte versuchen Sie es erneut.");
-    settled();
+    drained();
     let title = dialog.title();
     let cancel = dialog.cancel_button().label();
     pictured(&dialog, "german", "window");

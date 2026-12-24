@@ -25,7 +25,7 @@ use atomos_system_monitor_model::processes::Process as Value;
 use atomos_system_monitor_model::reader;
 
 use super::source::{CARGO, FIREFOX, FORGED, KTHREADD, MARKUP, SSHD, Scripted};
-use super::{activated, golden, labels, read, said, scripted, settled, until, window};
+use super::{activated, drained, golden, labels, read, said, scripted, until, window};
 
 /// The tests of this module.
 pub(crate) fn dialogs_tests() -> Vec<Test> {
@@ -84,7 +84,7 @@ fn select(window: &Window, pid: u32) {
         Some(&"all".to_variant()),
     )
     .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let page = window.processes_page();
     let position = page
         .rows()
@@ -93,7 +93,7 @@ fn select(window: &Window, pid: u32) {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("no process {pid}"));
     page.select(position, true);
-    settled();
+    drained();
 }
 
 /// The properties dialog shown over `window`, its details read.
@@ -120,7 +120,7 @@ fn shown_listing(window: &Window) -> ProcessListing {
 /// `name` in `topic`.
 fn drawn_and_named(window: &Window, dialog: &adw::Dialog, topic: &str, name: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, &format!("{name}.png")))
         .unwrap_or_else(|error| panic!("{name}: {}", said(&error)));
@@ -144,7 +144,7 @@ fn german_dialogs() {
         let properties = shown_properties(&window);
         drawn_and_named(&window, properties.upcast_ref(), "german", "properties");
         properties.close();
-        settled();
+        drained();
         for (action, name) in [
             ("win.memory-maps", "memory-maps"),
             ("win.open-files", "open-files"),
@@ -153,7 +153,7 @@ fn german_dialogs() {
             let listing = shown_listing(&window);
             drawn_and_named(&window, listing.upcast_ref(), "german", name);
             listing.close();
-            settled();
+            drained();
         }
         window.destroy();
     });
@@ -193,7 +193,7 @@ fn properties() {
     );
     assert_eq!(dialog.banner(), None);
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -206,7 +206,7 @@ fn properties_unknown() {
     activated(&window, "win.process-properties", None);
     let dialog = shown_properties(&window);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let shown = labels(&dialog);
     // Each value follows its heading.
     let value = |heading: &str| {
@@ -221,7 +221,7 @@ fn properties_unknown() {
     assert_eq!(value("Waiting Channel"), Some("kthreadd"), "{shown:?}");
     assert_eq!(value("Control Group"), Some("0::/"), "{shown:?}");
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -250,7 +250,7 @@ fn properties_follow() {
     dialog.show_table(&table);
     until("the details are read", || !dialog.is_reading());
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -268,7 +268,7 @@ fn properties_ended() {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     assert!(labels(&dialog).iter().any(|label| label == "1305"));
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -358,7 +358,7 @@ fn maps_held() {
     until("the maps are read", || !dialog.is_reading());
     assert_eq!(dialog.texts().len(), 3);
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -403,7 +403,7 @@ fn memory_maps() {
         .unwrap_or_else(|| panic!("no VM Size column"));
     assert_eq!(size.title().as_deref(), Some("VM Size"));
     view.sort_by_column(Some(&size), gtk::SortType::Descending);
-    settled();
+    drained();
     assert_eq!(dialog.texts()[0][0], "");
     let filename = view
         .columns()
@@ -411,11 +411,11 @@ fn memory_maps() {
         .and_downcast::<gtk::ColumnViewColumn>()
         .unwrap_or_else(|| panic!("no Filename column"));
     view.sort_by_column(Some(&filename), gtk::SortType::Ascending);
-    settled();
+    drained();
     assert_eq!(dialog.texts()[0][0], "");
     assert_eq!(dialog.texts()[2][0], "/usr/lib/x86_64-linux-gnu/libc.so.6");
     dialog.close();
-    settled();
+    drained();
     assert!(!dialog.is_timed());
     window.destroy();
 }
@@ -448,10 +448,10 @@ fn open_files() {
         .and_downcast::<gtk::ColumnViewColumn>()
         .unwrap_or_else(|| panic!("no FD column"));
     view.sort_by_column(Some(&descriptor), gtk::SortType::Descending);
-    settled();
+    drained();
     assert_eq!(dialog.texts()[0][1], "pipe");
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -478,7 +478,7 @@ fn listing_refreshed() {
     dialog.refresh();
     until("the list is read", || !dialog.is_reading());
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -498,7 +498,7 @@ fn listing_ended() {
     assert_eq!(dialog.banner().as_deref(), Some("The process has ended"));
     assert_eq!(dialog.texts().len(), 4);
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -523,7 +523,7 @@ fn refused_listing() {
             drawn_and_named(&window, dialog.upcast_ref(), "dialogs", "refused");
         }
         dialog.close();
-        settled();
+        drained();
     }
     window.destroy();
 }
@@ -549,7 +549,7 @@ fn action_enabled(window: &Window, action: &str) -> bool {
         .unwrap_or_else(|| panic!("no box in the Processes page"));
     let probe = gtk::Button::builder().action_name(action).build();
     holder.append(&probe);
-    settled();
+    drained();
     let on = probe.is_sensitive();
     holder.remove(&probe);
     on
@@ -570,7 +570,7 @@ fn enabled() {
     select(&window, FIREFOX);
     assert!(all.iter().all(|name| enabled(name)));
     window.processes_page().select(1, false);
-    settled();
+    drained();
     assert!(all.iter().all(|name| !enabled(name)));
     select(&window, SSHD);
     assert!(enabled("win.process-properties"));
@@ -607,7 +607,7 @@ fn unasked() {
     assert!(!opened(&window));
     select(&window, FIREFOX);
     window.processes_page().select(1, false);
-    settled();
+    drained();
     assert_eq!(window.processes_page().selected().len(), 2);
     assert_eq!(window.processes_page().selected_process(), None);
     assert!(!opened(&window));
@@ -629,7 +629,7 @@ fn keys() {
             .unwrap_or_else(|| panic!("{accel} opened nothing"));
         assert_eq!(dialog.title(), title);
         dialog.close();
-        settled();
+        drained();
     }
     window.destroy();
 }
@@ -644,7 +644,7 @@ fn context_menu() {
     let context = page.context();
     WidgetExt::activate_action(&page, "list.context-menu", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(!context.is_visible());
     let click = super::descendants(page.upcast_ref())
         .into_iter()
@@ -660,7 +660,7 @@ fn context_menu() {
         .next()
         .unwrap_or_else(|| panic!("no row's right click"));
     click.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &3.0_f64]);
-    settled();
+    drained();
     assert!(context.is_visible());
     let clicked = page.selected();
     assert_eq!(clicked.len(), 1);
@@ -673,18 +673,18 @@ fn context_menu() {
         .and_then(|position| u32::try_from(position).ok())
         .unwrap_or_else(|| panic!("the row clicked is not listed"));
     page.select(u32::from(position == 0), false);
-    settled();
+    drained();
     assert_eq!(page.selected().len(), 2);
     click.emit_by_name::<()>("pressed", &[&1_i32, &4.0_f64, &3.0_f64]);
-    settled();
+    drained();
     assert_eq!(page.selected().len(), 2);
     context.popdown();
     WidgetExt::activate_action(&page, "list.context-menu", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(context.is_visible());
     context.popdown();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -697,13 +697,13 @@ fn panicking_workers() {
     let properties = shown_properties(&window);
     assert_eq!(properties.banner(), None);
     properties.close();
-    settled();
+    drained();
     activated(&window, "win.memory-maps", None);
     let maps = shown_listing(&window);
     assert_eq!(maps.texts(), Vec::<Vec<String>>::new());
     assert_eq!(maps.banner(), None);
     maps.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -792,7 +792,7 @@ fn forged() {
         assert!(shown.contains(&wanted), "{wanted} in {shown:?}");
     }
     properties.close();
-    settled();
+    drained();
     activated(&window, "win.memory-maps", None);
     let maps = shown_listing(&window);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
@@ -804,6 +804,6 @@ fn forged() {
         assert!(shown.contains(&wanted), "{wanted} in {shown:?}");
     }
     maps.close();
-    settled();
+    drained();
     window.destroy();
 }

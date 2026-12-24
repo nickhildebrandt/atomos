@@ -8,7 +8,7 @@ use atomos_calculator::equation::NumberMode;
 use atomos_calculator::settings::View;
 use gtk::gdk::{Key, ModifierType};
 
-use super::{descendants, key_pressed, keyed, on, press, settled, solved, window};
+use super::{descendants, drained, key_pressed, keyed, on, press, solved, window};
 
 /// The window's equation after an action with a text target.
 fn after(window: &atomos_calculator::window::Window, action: &str, target: &str) -> String {
@@ -143,7 +143,7 @@ pub(crate) fn window_keys() {
     }
     assert!(!key_pressed(&window, Key::x, ModifierType::CONTROL_MASK));
     window.set_view(View::Basic);
-    settled();
+    drained();
     assert!(!key_pressed(&window, Key::h, ModifierType::CONTROL_MASK));
     assert_eq!(on(&window).equation().number_base(), 10);
     window.destroy();
@@ -183,7 +183,7 @@ pub(crate) fn copy_and_paste() {
         .set_content(None::<&gtk::gdk::ContentProvider>)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     equation.set_text("34");
-    settled();
+    drained();
     assert_eq!(equation.status(), "");
     WidgetExt::activate_action(&window, "win.paste", None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
@@ -193,11 +193,11 @@ pub(crate) fn copy_and_paste() {
         ("34", "The clipboard holds no text to paste")
     );
     window.set_view(View::Conversion);
-    settled();
+    drained();
     clipboard.set_text("5");
     WidgetExt::activate_action(&window, "win.paste", None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
-    settled();
+    drained();
     assert_eq!(equation.display(), "34", "the converter takes the paste");
     window.destroy();
 }
@@ -214,14 +214,14 @@ pub(crate) fn conversion_undo() {
     WidgetExt::activate_action(&window, "win.undo", None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     window.set_view(View::Conversion);
-    settled();
+    drained();
     for action in ["win.undo", "win.redo"] {
         WidgetExt::activate_action(&window, action, None)
             .unwrap_or_else(|error| panic!("{}", super::said(&error)));
         assert_eq!(equation.display(), "1+1");
     }
     window.set_view(View::Basic);
-    settled();
+    drained();
     WidgetExt::activate_action(&window, "win.redo", None)
         .unwrap_or_else(|error| panic!("{}", super::said(&error)));
     assert_eq!(equation.display(), "2");
@@ -305,12 +305,12 @@ pub(crate) fn financial_fields() {
     assert!(fields.iter().all(|field| field.text() == "0"));
     fields[0].set_text("");
     fields[0].emit_by_name::<()>("entry-activated", &[]);
-    settled();
+    drained();
     let focused = gtk::prelude::GtkWindowExt::focus(&window);
     assert!(focused.is_some_and(|widget| widget.is_ancestor(&fields[1])));
     fields[1].set_text("\u{2212}");
     fields[0].grab_focus();
-    settled();
+    drained();
     assert_eq!(fields[1].text(), "0", "a field left as a sign holds zero");
     fields[0].set_text("2");
     fields[1].set_text("4");
@@ -339,7 +339,7 @@ pub(crate) fn financial_fields() {
         .find(|button| button.label().as_deref() == Some("_Cancel"))
         .unwrap_or_else(|| panic!("no cancel button"));
     cancel.emit_clicked();
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
     assert_eq!(equation.display(), shown);
     press(
@@ -426,7 +426,7 @@ pub(crate) fn programming_more() {
     assert_eq!(equation.base_label(), "");
     press(&window, "cal.toggle-bit", Some(&(-1_i32).to_variant()));
     window.set_view(View::Basic);
-    settled();
+    drained();
     equation.set_number_base(16);
     assert_eq!(
         on(&window).programming_base(),

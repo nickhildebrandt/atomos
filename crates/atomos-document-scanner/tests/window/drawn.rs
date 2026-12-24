@@ -26,7 +26,7 @@ use super::editing::with_pages;
 use super::service::{
     PAPER_DPI, ScanService, Script, Shade, Step, capabilities, key_shown, refusal, source,
 };
-use super::{act, dialog_of, golden, idle, opened, registered, said, select, settled};
+use super::{act, dialog_of, drained, golden, idle, opened, registered, said, select};
 
 /// The tests of this module.
 pub(crate) fn drawn_tests() -> Vec<Test> {
@@ -51,7 +51,7 @@ pub(crate) fn drawn_tests() -> Vec<Test> {
 /// `window` drawn and named, compared with the goldens `name` of `topic`.
 pub(crate) fn compared(window: &Window, topic: &str, name: &str) {
     picture::presented(window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, &format!("{name}.png")))
         .unwrap_or_else(|error| panic!("{topic} {name}: {}", said(&error)));
@@ -193,7 +193,7 @@ fn german() {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     let drawn = std::panic::catch_unwind(|| {
         let service = ScanService::serving(Script::one_scanner());
@@ -205,7 +205,7 @@ fn dark() {
         window.destroy();
     });
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
     if let Err(panic) = drawn {
         std::panic::resume_unwind(panic);
     }
@@ -218,7 +218,7 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     let drawn = std::panic::catch_unwind(|| {
         let service = ScanService::serving(lossy_scanner());
@@ -231,7 +231,7 @@ fn high_contrast() {
         window.destroy();
     });
     settings.reset("high-contrast");
-    settled();
+    drained();
     if let Err(panic) = drawn {
         std::panic::resume_unwind(panic);
     }

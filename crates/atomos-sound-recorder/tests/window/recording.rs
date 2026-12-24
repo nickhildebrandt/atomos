@@ -20,8 +20,8 @@ use atomos_sound_recorder::settings::keys;
 use atomos_sound_recorder::window::Window;
 
 use super::{
-    MICROPHONE, Plugged, act, asked, drawn_and_named, fresh_settings, golden, names, no_source,
-    part, places, provider, registered, said, scratch, settled, silence, toasted, until, window,
+    MICROPHONE, Plugged, act, asked, drained, drawn_and_named, fresh_settings, golden, names,
+    no_source, part, places, provider, registered, said, scratch, silence, toasted, until, window,
     window_with,
 };
 
@@ -146,7 +146,7 @@ fn paused_kept_named() {
     page.blink();
     assert!(!page.blinking(), "asked while hidden, it does not blink");
     window.set_page("recorder");
-    settled();
+    drained();
     assert!(page.blinking(), "and blinks on as it shows");
     page.blink();
     assert!(page.blinking(), "asked again, it blinks on");
@@ -221,7 +221,7 @@ pub(crate) fn undo_clicked(window: &Window, words: &str) {
         .find(|button| button.label().as_deref() == Some("Undo"))
         .unwrap_or_else(|| panic!("no Undo button"))
         .emit_clicked();
-    settled();
+    drained();
 }
 
 /// Delete ends the recording without asking, the empty page shows again
@@ -456,7 +456,7 @@ fn inhibited_while_recording() {
         services.held() == [held.clone()]
     });
     act(&window, "recorder.pause", None);
-    settled();
+    drained();
     assert_eq!(
         services.held(),
         std::slice::from_ref(&held),

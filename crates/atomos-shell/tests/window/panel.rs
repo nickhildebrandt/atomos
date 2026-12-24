@@ -20,7 +20,7 @@ use atomos_shell_model::{Date, Weekday};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
-use crate::{looks, registered, settled, state, test, told, until};
+use crate::{drained, looks, registered, state, test, told, until_undrained};
 
 pub(crate) fn panel_tests() -> Vec<Test> {
     vec![
@@ -89,7 +89,7 @@ pub(crate) fn opened(panel: &Panel) -> DateMenu {
         .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     let button = panel.clock_button();
     button.popup();
-    settled();
+    drained();
     button
         .popover()
         .and_then(|popover| popover.child())
@@ -132,7 +132,7 @@ fn the_top_bar() {
     assert!(dots[1] > dots[0] && (dots[0] - dots[2]).abs() < f64::EPSILON);
     // The Activities button opens the overview, and shows it open.
     panel.activities().emit_clicked();
-    settled();
+    drained();
     assert_eq!(*asked.borrow(), [Request::SetOverview(true)]);
     told(&state, &mut client, vec![Event::Overview { shown: 1 }]);
     assert!(panel.activities().is_active());
@@ -147,7 +147,7 @@ fn the_top_bar() {
             active: 3,
         }],
     );
-    until("the dots moved", || {
+    until_undrained("the dots moved", || {
         (panel.dots().position() - 3.0).abs() < f64::EPSILON
     });
     // The day changes: the calendar follows, and made again only then.
@@ -258,7 +258,7 @@ fn the_system_clock_runs() {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_ne!(clock.text(), "");
     let today = clock.date();
-    until("the zone read", || {
+    until_undrained("the zone read", || {
         clock.zone() == TimeZone::try_system().unwrap_or(TimeZone::UTC)
     });
     assert!(clock.date() >= today);
@@ -267,7 +267,7 @@ fn the_system_clock_runs() {
         ..Format::default()
     });
     let before = clock.text();
-    until("a second passed", || clock.text() != before);
+    until_undrained("a second passed", || clock.text() != before);
     // A system clock is not set by a test.
     clock.set_time(Timestamp::UNIX_EPOCH);
     assert_ne!(clock.timestamp(), Timestamp::UNIX_EPOCH);
@@ -292,9 +292,9 @@ fn started() {
     interface
         .set_boolean("clock-show-seconds", true)
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    until("the seconds shown", || shown[0].clock().format().seconds);
+    until_undrained("the seconds shown", || shown[0].clock().format().seconds);
     interface.reset("clock-show-seconds");
-    until("the seconds hidden", || !shown[0].clock().format().seconds);
+    until_undrained("the seconds hidden", || !shown[0].clock().format().seconds);
     for window in shown {
         window.destroy();
     }

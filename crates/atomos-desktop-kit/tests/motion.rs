@@ -11,9 +11,6 @@
 //! curves, libadwaita's own; and the frames each transition draws, with
 //! the app's work for each, recorded and said.
 
-#[path = "common/waiting.rs"]
-mod waiting;
-
 use std::cell::{Cell, RefCell};
 use std::process::ExitCode;
 use std::rc::Rc;
@@ -23,11 +20,10 @@ use atomos_desktop_kit::motion::{
     self, DIM, DURATION, FadeOut, Move, PULSE, Pulse, Reload, Transition,
 };
 use atomos_desktop_testkit::harness::{Harness, Test};
+use atomos_desktop_testkit::wait::until_undrained;
 use atomos_desktop_testkit::{motion as recording, picture};
 use atomos_motion::Curve;
 use atomos_testkit::timeout::Timeout;
-
-use waiting::awaited;
 
 fn main() -> ExitCode {
     let tests = vec![
@@ -152,19 +148,19 @@ fn crossfade_input() {
         // The page going takes no input at once; the page coming is laid
         // out in the change's first frame, as a click comes after it.
         assert!(!one.can_target());
-        awaited("the page coming is laid out", || three.width() > 0);
+        until_undrained("the page coming is laid out", || three.width() > 0);
         assert!(stack.is_transition_running());
         assert!(reaches(&window, &three));
-        awaited("the crossfade ends", || !stack.is_transition_running());
+        until_undrained("the crossfade ends", || !stack.is_transition_running());
         assert!(one.can_target());
         // A later child going, which GTK would pick first: the click
         // reaches the earlier one coming.
         stack.set_visible_child_name("two");
         assert!(!three.can_target());
-        awaited("the page coming is laid out", || two.width() > 0);
+        until_undrained("the page coming is laid out", || two.width() > 0);
         assert!(stack.is_transition_running());
         assert!(reaches(&window, &two));
-        awaited("the crossfade ends", || !stack.is_transition_running());
+        until_undrained("the crossfade ends", || !stack.is_transition_running());
         assert!(three.can_target());
         window.destroy();
     });
@@ -185,7 +181,7 @@ fn crossfade_back() {
         stack.set_visible_child_name("two");
         assert!(two.can_target());
         assert!(!three.can_target());
-        awaited("the crossfade ends", || !stack.is_transition_running());
+        until_undrained("the crossfade ends", || !stack.is_transition_running());
         assert!(three.can_target());
         assert!(!one.can_target());
         window.destroy();
@@ -214,13 +210,13 @@ fn reload() {
         // for a frame first.
         assert!(view.opacity() < f64::EPSILON);
         assert!(view.can_target());
-        awaited("the fade ends", || {
+        until_undrained("the fade ends", || {
             (view.opacity() - 1.0).abs() < f64::EPSILON
         });
         // Played again, it starts again from nothing.
         fade.play();
         assert!(view.opacity() < f64::EPSILON);
-        awaited("the fade ends again", || {
+        until_undrained("the fade ends again", || {
             (view.opacity() - 1.0).abs() < f64::EPSILON
         });
     });
@@ -243,13 +239,13 @@ fn popover_opening() {
         menu.set_visible(false);
         menu.set_visible(true);
         assert!(menu.opacity() < f64::EPSILON, "from nothing as it opens");
-        awaited("the opening ends", || exactly(menu.opacity(), 1.0));
+        until_undrained("the opening ends", || exactly(menu.opacity(), 1.0));
         // Closed at once, and opened again from nothing.
         menu.set_visible(false);
         assert!(!menu.is_visible());
         menu.set_visible(true);
         assert!(menu.opacity() < f64::EPSILON);
-        awaited("the opening ends again", || exactly(menu.opacity(), 1.0));
+        until_undrained("the opening ends again", || exactly(menu.opacity(), 1.0));
     });
     // One that cannot be drawn yet -- in no window, as a popover before
     // its surface is mapped -- is whole, never left at nothing.
@@ -370,7 +366,7 @@ fn traced(
         let drawn = Rc::clone(&drawn);
         move |clock| drawn.borrow_mut().push((clock.frame_time(), read()))
     });
-    awaited(what, || done(&drawn.borrow()));
+    until_undrained(what, || done(&drawn.borrow()));
     clock.disconnect(painted);
     drawn.take()
 }
@@ -386,7 +382,7 @@ fn framed(widget: &impl IsA<gtk::Widget>, count: u32) {
             glib::ControlFlow::Continue
         }
     });
-    awaited("the frames are drawn", || frames.get() >= count);
+    until_undrained("the frames are drawn", || frames.get() >= count);
     tick.remove();
 }
 

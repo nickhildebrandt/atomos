@@ -25,13 +25,13 @@ use atomos_archive_manager_model::path::EntryPath;
 use atomos_desktop_kit::inhibit::Reason;
 use atomos_desktop_kit::operations::{Indicator, Operation, Operations, Scope, State};
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::ran_for;
 use atomos_desktop_testkit::session::{self, Services};
+use atomos_desktop_testkit::wait::{completed, ran_for};
 use atomos_testkit::timeout::Timeout;
 
 use super::{
-    act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, enabled, laid_out,
-    made, made_of, names, opened, part, registered, respond, said, scratch, select, settled,
+    act, activate_row, alert, close_chooser, dialog, dialog_compared, dismissed, drained, enabled,
+    laid_out, made, made_of, names, opened, part, registered, respond, said, scratch, select,
     toasted, until, until_telling, window,
 };
 
@@ -199,7 +199,7 @@ fn extracted() {
     part::<gtk::CheckButton>(&asked, "pattern_check").set_active(true);
     part::<gtk::Entry>(&asked, "pattern_entry").set_text("*.none");
     asked.chosen();
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
     // Cancelled, and closed, nothing is extracted.
     act(&window, "win.extract-files", None);
@@ -210,7 +210,7 @@ fn extracted() {
         .find(|button| button.label().as_deref() == Some("_Cancel"))
         .unwrap_or_else(|| panic!("no cancel"));
     cancel.emit_clicked();
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
     act(&window, "win.extract-files", None);
     dismissed(&window);
@@ -241,7 +241,7 @@ fn extraction_questions() {
     folder_chosen(&asked, &into);
     let location: adw::ActionRow = part(&asked, "destination_row");
     location.emit_by_name::<()>("activated", &[]);
-    settled();
+    drained();
     close_chooser();
     asked.chosen();
     respond(&window, "_Cancel");
@@ -381,20 +381,6 @@ fn extraction_failures() {
     window.destroy();
 }
 
-/// The result of an async operation of the window, run to its end.
-#[track_caller]
-fn ran<T: 'static>(future: impl std::future::Future<Output = T> + 'static) -> T {
-    let ended = std::rc::Rc::new(std::cell::RefCell::new(None));
-    let held = ended.clone();
-    glib::spawn_future_local(async move {
-        held.replace(Some(future.await));
-    });
-    until("the operation ends", || ended.borrow().is_some());
-    ended
-        .take()
-        .unwrap_or_else(|| panic!("the operation gave nothing"))
-}
-
 /// Files and folders added: into the folder shown, through the file
 /// chooser's list; into a new archive, which they make; and the failures
 /// said.
@@ -426,7 +412,7 @@ fn added() {
         close_chooser();
     }
     // A file that is not there.
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = window.clone();
         let missing = more.join("missing");
         async move { operations::add_paths(&window, vec![missing]).await }
@@ -440,12 +426,12 @@ fn added() {
         atomos_archive_manager_model::format::by_name("new.zip")
             .map_or_else(|| panic!("no zip"), |(found, _)| found.format),
     );
-    settled();
+    drained();
     assert!(window.session().pending().is_some());
     assert_eq!(window.session().path(), Some(target.clone()));
     assert!(enabled(&window, "win.add-files"));
     assert!(!enabled(&window, "win.extract-files"));
-    assert!(ran({
+    assert!(completed("the operation", {
         let window = window.clone();
         let file = more.join("added.txt");
         async move { operations::add_paths(&window, vec![file]).await }
@@ -459,7 +445,7 @@ fn added() {
         atomos_archive_manager_model::format::by_name("new.tar")
             .map_or_else(|| panic!("no tar"), |(found, _)| found.format),
     );
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = window.clone();
         let file = more.join("added.txt");
         async move { operations::add_paths(&window, vec![file]).await }
@@ -468,7 +454,7 @@ fn added() {
     respond(&window, "_Close");
     // Without an archive, nothing is added.
     let empty = window_without_archive();
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = empty.clone();
         async move { operations::add_paths(&window, Vec::new()).await }
     }));
@@ -530,7 +516,7 @@ fn deleted() {
     part::<gtk::CheckButton>(&asked, "pattern_check").set_active(true);
     part::<gtk::Entry>(&asked, "pattern_entry").set_text("*.none");
     asked.chosen();
-    settled();
+    drained();
     act(&window, "win.delete", None);
     let asked: DeleteDialog = dialog(&window);
     let cancel = super::descendants(asked.upcast_ref())
@@ -539,7 +525,7 @@ fn deleted() {
         .find(|button| button.label().as_deref() == Some("_Cancel"))
         .unwrap_or_else(|| panic!("no cancel"));
     cancel.emit_clicked();
-    settled();
+    drained();
     act(&window, "win.delete", None);
     let asked: DeleteDialog = dialog(&window);
     part::<gtk::CheckButton>(&asked, "all_check").set_active(true);
@@ -677,7 +663,7 @@ fn renamed() {
     for name in ["old.tar.gz", "README", ".hidden"] {
         std::fs::write(more.join(name), name).unwrap_or_else(|error| panic!("{}", said(&error)));
     }
-    assert!(ran({
+    assert!(completed("the operation", {
         let window = window.clone();
         let paths = ["old.tar.gz", "README", ".hidden"]
             .map(|name| more.join(name))
@@ -773,7 +759,7 @@ fn saved_as() {
             .archive()
             .is_some_and(|archive| archive.path == target)
     });
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = window.clone();
         let target = root.path().join("copy.rar");
         async move { operations::saved_as(&window, &target).await }
@@ -782,7 +768,7 @@ fn saved_as() {
     assert_eq!(heading, "Could not save the archive “copy.rar”");
     assert_eq!(body, "Archive type not supported.");
     respond(&window, "_Close");
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = window.clone();
         let target = root.path().join("missing/copy.tar");
         async move { operations::saved_as(&window, &target).await }
@@ -837,7 +823,7 @@ fn properties() {
     dialog_compared(&shown, "properties", root.path());
     let location: adw::ActionRow = part(&shown, "location_row");
     location.emit_by_name::<()>("activated", &[]);
-    settled();
+    drained();
     dismissed(&window);
     // A ZIP named otherwise is described by what it is; an empty archive
     // has no ratio; an archive gone keeps the date it was read with, not
@@ -940,7 +926,7 @@ fn members() {
     described.present(Some(&window));
     let _: Properties = dialog(&window);
     window.close();
-    settled();
+    drained();
     assert!(window.is_visible(), "the dialog closed, not the window");
     assert!(!window.session().is_closed());
     assert!(folder.exists());
@@ -1179,7 +1165,7 @@ fn toast_answered(window: &Window, label: &str) {
     action()
         .unwrap_or_else(|| panic!("no {label}"))
         .emit_clicked();
-    settled();
+    drained();
 }
 
 /// The kit's operations of the application.
@@ -1301,10 +1287,10 @@ fn stopped() {
         &[],
         &Failure::Engine(Error::Cancelled),
     );
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none(), "a cancel is no failure");
     assert!(enabled(&window, "win.delete"));
-    let panicked = ran({
+    let panicked = completed("the operation", {
         let session = session.clone();
         async move {
             session
@@ -1408,7 +1394,7 @@ fn closed_with_work() {
     assert_eq!(listed(&asked), ["writing", "failing"]);
     answer(&asked, "_Back");
     until("the question gone", || operations.asking().is_none());
-    settled();
+    drained();
     assert!(window.is_visible());
     assert!(looking.running() && writing.running());
     // Kept running: the window closes, its views stop, its writes run on,
@@ -1637,7 +1623,7 @@ fn without_archive() {
         operation(&window);
     }
     operations::extract(&window, false);
-    settled();
+    drained();
     assert!(window.visible_dialog().is_none());
     let request = Request {
         positions: Vec::new(),
@@ -1647,12 +1633,12 @@ fn without_archive() {
         replace: Replace::All,
     };
     let place = PathBuf::from(env!("CARGO_TARGET_TMPDIR"));
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = window.clone();
         let place = place.clone();
         async move { operations::extract_into(&window, request, &place, true, Scope::Write).await }
     }));
-    assert!(!ran({
+    assert!(!completed("the operation", {
         let window = window.clone();
         async move { operations::saved_as(&window, &place.join("copy.zip")).await }
     }));

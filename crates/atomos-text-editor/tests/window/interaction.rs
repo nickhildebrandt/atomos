@@ -20,7 +20,7 @@ use atomos_text_editor::application::PROGRAM;
 use atomos_text_editor::window::Window;
 
 use super::{
-    activate, descendants, golden, of_type, page, registered, said, scratch, settled, until, window,
+    activate, descendants, drained, golden, of_type, page, registered, said, scratch, until, window,
 };
 
 /// The tests of the interaction patterns.
@@ -121,7 +121,7 @@ fn preferences_elsewhere() {
         .preferences
         .unwrap_or_else(|| panic!("the Text Editor has no preferences"));
     show(other.upcast_ref());
-    settled();
+    drained();
     assert!(other.visible_dialog().is_none(), "preferences were shown");
     other.destroy();
 }
@@ -250,7 +250,7 @@ fn narrowest(window: &Window, topic: &str) {
         Vec::<String>::new(),
         "{topic}"
     );
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "narrowest.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));
@@ -264,7 +264,7 @@ fn wide(window: &Window, topic: &str) {
         Vec::<String>::new(),
         "{topic}"
     );
-    settled();
+    drained();
     let drawn = picture::rendered(window).unwrap_or_else(|error| panic!("{}", said(&error)));
     picture::compare(&drawn, &golden(topic, "wide.png"))
         .unwrap_or_else(|error| panic!("{topic}: {}", said(&error)));

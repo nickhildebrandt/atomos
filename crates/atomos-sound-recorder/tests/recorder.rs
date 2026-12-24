@@ -10,11 +10,9 @@ mod common;
 
 use std::cell::Cell;
 use std::path::Path;
-use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
-use atomos_desktop_testkit::main_loop::ran_on;
+use atomos_desktop_testkit::wait::{drained_on, ran_on, until_undrained_on};
 use atomos_microphones::choice::Unavailable;
 use atomos_microphones::{Captured, Microphones};
 use atomos_sound_recorder::devices::Devices;
@@ -48,67 +46,6 @@ fn on_context(body: impl FnOnce(&glib::MainContext)) {
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
 }
 
-/// Runs `context` until `done` holds, within an answer's bound.
-fn awaited(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        context.iteration(true);
-    }
-}
-
-/// How long a poll leaves the processor to others between two looks.
-const POLL: Duration = Duration::from_millis(5);
-
-/// Runs `context` until `done` holds, within an answer's bound, where
-/// what `done` waits for comes on a thread of the provider's, which wakes
-/// no context: it looks, runs what the context has ready, and where that
-/// was nothing leaves the processor to others for a poll's time -- a wait
-/// that only yielded took a processor of a loaded machine for as long as
-/// it waited. How often it looked.
-fn polled(context: &glib::MainContext, what: &str, done: impl Fn() -> bool) -> u128 {
-    let deadline = Instant::now() + Timeout::Answer.duration();
-    let mut looked = 0;
-    while !done() {
-        assert!(Instant::now() < deadline, "{what} did not happen in time");
-        looked += 1;
-        if !context.iteration(false) {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): what the provider's thread does, which wakes no context; the event would be that thread waking the context, which the tests' provider does not"
-            )]
-            std::thread::sleep(POLL);
-        }
-    }
-    looked
-}
-
-#[test]
-fn a_wait_for_the_provider_s_thread_leaves_the_processor_between_looks() {
-    on_context(|context| {
-        let told = Arc::new(AtomicBool::new(false));
-        let telling = Arc::clone(&told);
-        let teller = std::thread::spawn(move || {
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a thread that tells late, which the poll of a thread that wakes no context is held to; the event would be that thread waking the context, which makes the poll and this test go"
-            )]
-            std::thread::sleep(Duration::from_millis(50));
-            telling.store(true, Ordering::SeqCst);
-        });
-        let began = Instant::now();
-        let looked = polled(context, "the thread's word", || told.load(Ordering::SeqCst));
-        let elapsed = began.elapsed();
-        teller.join().unwrap_or_else(|_| panic!("the teller"));
-        // A poll's time at least between two looks, the context having
-        // nothing ready: never more looks than polls in the time waited.
-        assert!(
-            looked <= elapsed.as_millis() / POLL.as_millis() + 1,
-            "{looked} looks in {elapsed:?}: the wait took the processor"
-        );
-    });
-}
-
 /// A scratch directory under the target's.
 fn recordings_place() -> tempfile::TempDir {
     tempfile::TempDir::new_in(env!("CARGO_TARGET_TMPDIR"))
@@ -139,13 +76,13 @@ fn recorded(
         encoding(profile, Channels::Mono),
         "Recording %d",
     );
-    awaited(context, "the peaks", || counted.get() >= peaks);
+    until_undrained_on(context, "the peaks", || counted.get() >= peaks);
     recorder.disconnect(handler);
     assert!(recorder.duration() > 0, "the level says how long it runs");
     recorder.stop();
     assert_eq!(recorder.status(), Status::Finishing);
     assert!(!recorder.allows(Command::Start));
-    awaited(context, "the end of the stream", || {
+    until_undrained_on(context, "the end of the stream", || {
         recorder.status() == Status::Idle
     });
     recorder
@@ -229,7 +166,7 @@ fn every_step_of_every_profile_reaches_its_encoder() {
                         channels,
                     };
                     recorder.start(KEPT_TONE, None, place.path(), encoding, "Step %d");
-                    awaited(context, "a level", || recorder.duration() > 0);
+                    until_undrained_on(context, "a level", || recorder.duration() > 0);
                     let source = kept();
                     let pipeline = source
                         .parent()
@@ -260,7 +197,7 @@ fn every_step_of_every_profile_reaches_its_encoder() {
                         "{encoding:?}"
                     );
                     recorder.cancel();
-                    awaited(context, "the end", || recorder.status() == Status::Idle);
+                    until_undrained_on(context, "the end", || recorder.status() == Status::Idle);
                     let kept = recorder
                         .take_kept()
                         .unwrap_or_else(|| panic!("{encoding:?}: nothing kept"));
@@ -291,7 +228,7 @@ fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
         );
         assert_eq!(recorder.status(), Status::Recording);
         let made = place.path().join("Take 1.opus");
-        awaited(context, "the file", || {
+        until_undrained_on(context, "the file", || {
             made.exists() && recorder.duration() > 0
         });
         // Other tests of the process ask for the default meanwhile.
@@ -306,7 +243,7 @@ fn a_paused_recording_resumes_and_a_cancelled_one_is_kept_to_be_deleted() {
         recorder.pause();
         recorder.cancel();
         assert_eq!(recorder.status(), Status::Finishing);
-        awaited(context, "the end", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the end", || recorder.status() == Status::Idle);
         // Kept, marked discarded: the window deletes it unless undone.
         let kept = recorder
             .take_kept()
@@ -333,9 +270,9 @@ fn a_recording_stopped_before_a_sound_is_not_kept() {
         );
         // Stopped while its file is still being made.
         recorder.stop();
-        awaited(context, "the end", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the end", || recorder.status() == Status::Idle);
         assert!(recorder.take_kept().is_none());
-        awaited(context, "the file's removal", || {
+        until_undrained_on(context, "the file's removal", || {
             !place.path().join("Recording 1.flac").exists()
         });
     });
@@ -371,7 +308,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             encoding(Profile::Opus, Channels::Mono),
             "Missing %d",
         );
-        awaited(context, "the failure", || count.get() == 1);
+        until_undrained_on(context, "the failure", || count.get() == 1);
         assert!(matches!(
             recorder.take_failure(),
             Some(Error::Element {
@@ -380,7 +317,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             })
         ));
         assert_eq!(recorder.status(), Status::Idle);
-        awaited(context, "the removal", || {
+        until_undrained_on(context, "the removal", || {
             !place.path().join("Missing 1.opus").exists()
         });
         // A source that fails as it starts.
@@ -396,7 +333,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             encoding(Profile::Opus, Channels::Mono),
             "Broken %d",
         );
-        awaited(context, "the failure", || count.get() == 2);
+        until_undrained_on(context, "the failure", || count.get() == 2);
         let error = recorder
             .take_failure()
             .unwrap_or_else(|| panic!("no failure"));
@@ -417,7 +354,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             encoding(Profile::Opus, Channels::Mono),
             "R %d",
         );
-        awaited(context, "the failure", || count.get() == 3);
+        until_undrained_on(context, "the failure", || count.get() == 3);
         let error = recorder
             .take_failure()
             .unwrap_or_else(|| panic!("no failure"));
@@ -437,7 +374,7 @@ fn every_failure_is_said_and_the_recorder_goes_idle() {
             encoding(Profile::Opus, Channels::Mono),
             "a/%d",
         );
-        awaited(context, "the failure", || count.get() == 4);
+        until_undrained_on(context, "the failure", || count.get() == 4);
         assert!(matches!(recorder.take_failure(), Some(Error::Unnamed)));
     });
 }
@@ -478,7 +415,7 @@ fn listening(context: &glib::MainContext, recorder: &Recorder, place: &Path) {
         encoding(Profile::Vorbis, Channels::Stereo),
         "Heard %d",
     );
-    awaited(context, "a level", || recorder.duration() > 0);
+    until_undrained_on(context, "a level", || recorder.duration() > 0);
 }
 
 #[test]
@@ -505,11 +442,9 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
         // to resume, and the capture would begin recording.
         recorder.pause();
         assert_eq!(recorder.status(), Status::Paused);
-        awaited(context, "the capture", || CAPTURED.get());
+        until_undrained_on(context, "the capture", || CAPTURED.get());
         assert!(place.path().join("Early 1.opus").exists());
-        for _ in 0..20 {
-            context.iteration(false);
-        }
+        drained_on(context);
         assert_eq!(recorder.status(), Status::Paused);
         assert_eq!(recorder.duration(), 0, "a paused capture hears nothing");
         assert!(
@@ -517,9 +452,9 @@ fn a_command_the_state_does_not_allow_changes_nothing() {
             "the second start was refused"
         );
         recorder.resume();
-        awaited(context, "a level", || recorder.duration() > 0);
+        until_undrained_on(context, "a level", || recorder.duration() > 0);
         recorder.stop();
-        awaited(context, "the end", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the end", || recorder.status() == Status::Idle);
         assert!(recorder.take_kept().is_some());
     });
 }
@@ -536,9 +471,7 @@ fn what_the_pipeline_says_is_heard() {
                 .src(source)
                 .build()
         });
-        for _ in 0..20 {
-            context.iteration(false);
-        }
+        drained_on(context);
         assert_eq!(recorder.status(), Status::Recording);
         // An element's message of another kind is no level, and passes.
         posted(|source| {
@@ -546,9 +479,7 @@ fn what_the_pipeline_says_is_heard() {
                 .src(source)
                 .build()
         });
-        for _ in 0..20 {
-            context.iteration(false);
-        }
+        drained_on(context);
         assert_eq!(recorder.status(), Status::Recording);
         // A plugin missing ends it.
         posted(|source| {
@@ -556,7 +487,7 @@ fn what_the_pipeline_says_is_heard() {
                 .src(source)
                 .build()
         });
-        awaited(context, "the end", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the end", || recorder.status() == Status::Idle);
         assert!(matches!(
             recorder.take_failure(),
             Some(Error::Plugin { .. })
@@ -568,7 +499,7 @@ fn what_the_pipeline_says_is_heard() {
                 .src(source)
                 .build()
         });
-        awaited(context, "the end", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the end", || recorder.status() == Status::Idle);
         assert!(matches!(
             recorder.take_failure(),
             Some(Error::Stream { .. })
@@ -589,7 +520,7 @@ fn a_directory_that_takes_no_file_fails_the_start() {
             encoding(Profile::Opus, Channels::Mono),
             "Refused %d",
         );
-        awaited(context, "the failure", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the failure", || recorder.status() == Status::Idle);
         chmod(place.path(), 0o755);
         assert!(matches!(recorder.take_failure(), Some(Error::File { .. })));
     });
@@ -633,9 +564,7 @@ fn a_recorder_dropped_while_it_records_lets_the_microphone_go() {
         listening(context, &recorder, place.path());
         let source = kept();
         drop(recorder);
-        for _ in 0..20 {
-            context.iteration(false);
-        }
+        drained_on(context);
         assert_eq!(
             gstreamer::prelude::ElementExtManual::current_state(&source),
             gstreamer::State::Null,
@@ -681,10 +610,10 @@ fn a_stream_that_does_not_end_is_kept_at_its_bound() {
             encoding(Profile::Vorbis, Channels::Mono),
             "Endless %d",
         );
-        awaited(context, "a level", || recorder.duration() > 0);
+        until_undrained_on(context, "a level", || recorder.duration() > 0);
         let stopped = Instant::now();
         recorder.stop();
-        awaited(context, "the bound", || recorder.status() == Status::Idle);
+        until_undrained_on(context, "the bound", || recorder.status() == Status::Idle);
         assert!(stopped.elapsed() >= atomos_sound_recorder::recorder::FINISHING);
         assert!(recorder.take_kept().is_some(), "what was written is kept");
     });
@@ -764,7 +693,7 @@ fn the_microphones_follow_the_sound_server_or_leave_the_default() {
         });
         microphones.start(provider::NAME);
         microphones.start(provider::NAME);
-        awaited(context, "the sources", || microphones.found().len() == 6);
+        until_undrained_on(context, "the sources", || microphones.found().len() == 6);
         assert!(microphones.listed());
         let found = microphones.found();
         let channels = |name: &str| {
@@ -851,30 +780,30 @@ fn followed(
     // Unplugged, and plugged in again: each said.
     let before = changes.get();
     provider::plug(&[BUILT_IN]);
-    awaited(context, "the unplugging", || microphones.found().len() == 1);
+    until_undrained_on(context, "the unplugging", || microphones.found().len() == 1);
     assert!(changes.get() > before);
     // A monitor alone is no microphone; and nothing at all is none either.
     provider::plug(&[MONITOR]);
-    awaited(context, "the microphone unplugged", || {
+    until_undrained_on(context, "the microphone unplugged", || {
         microphones.unavailable() == Some(Unavailable::NoMicrophone)
     });
     assert_eq!(microphones.found().len(), 1, "the monitor stays listed");
     provider::plug(&[]);
-    awaited(context, "everything unplugged", || {
+    until_undrained_on(context, "everything unplugged", || {
         microphones.found().is_empty()
     });
     assert_eq!(microphones.unavailable(), Some(Unavailable::NoMicrophone));
     provider::plug(&[BUILT_IN]);
-    awaited(context, "the microphone plugged in again", || {
+    until_undrained_on(context, "the microphone plugged in again", || {
         microphones.unavailable().is_none()
     });
     provider::plug(&[BUILT_IN, HEADSET]);
-    awaited(context, "the plugging in", || {
+    until_undrained_on(context, "the plugging in", || {
         microphones.found().len() == 2
     });
     // The same list again says nothing, nor does a message of another
     // kind on the provider's bus.
-    let settled = changes.get();
+    let drained = changes.get();
     microphones.set_found(microphones.found());
     let provider_ = gstreamer::DeviceProviderFactory::by_name(provider::NAME)
         .unwrap_or_else(|| panic!("the tests' provider is registered"));
@@ -883,15 +812,13 @@ fn followed(
             gstreamer::Structure::new_empty("atomos-test"),
         ))
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    for _ in 0..20 {
-        context.iteration(false);
-    }
-    assert_eq!(changes.get(), settled);
+    drained_on(context);
+    assert_eq!(changes.get(), drained);
     microphones.stop();
     microphones.stop();
     // Started again, it lists anew.
     microphones.start(provider::NAME);
-    awaited(context, "the sources again", || {
+    until_undrained_on(context, "the sources again", || {
         microphones.found().len() == 2
     });
     microphones.stop();
@@ -921,7 +848,7 @@ fn followed(
     again.start(provider::NAME);
     again.stop();
     again.start(provider::NAME);
-    awaited(context, "the sources", || again.found().len() == 2);
+    until_undrained_on(context, "the sources", || again.found().len() == 2);
     for _ in 0..100 {
         context.iteration(false);
         #[expect(
@@ -938,7 +865,7 @@ fn followed(
     // Dropped while it follows, it lets the provider go too.
     let dropped = Microphones::new();
     dropped.start(provider::NAME);
-    awaited(context, "the sources", || dropped.found().len() == 2);
+    until_undrained_on(context, "the sources", || dropped.found().len() == 2);
     drop(dropped);
     assert!(
         !gstreamer::prelude::DeviceProviderExt::is_started(&provider_),
@@ -973,11 +900,11 @@ fn nothing_listed(context: &glib::MainContext) {
     let absent = Microphones::new();
     let absent_changes = counted(&absent);
     absent.start("atomosnosuchprovider");
-    polled(context, "the absent provider's end", || {
+    until_undrained_on(context, "the absent provider's end", || {
         absent.unavailable() == Some(Unavailable::NoSoundServer)
     });
     assert_eq!(absent_changes.get(), 1, "the absent provider said once");
-    polled(context, "the provider let go", || !provider::started());
+    until_undrained_on(context, "the provider let go", || !provider::started());
     provider::refuse(true);
     let refused = Microphones::new();
     let changes = counted(&refused);
@@ -986,7 +913,7 @@ fn nothing_listed(context: &glib::MainContext) {
     // this context: a pause before the provider may start again was
     // outrun by a loaded machine, which started it after (the flake hunt,
     // 2026-12-21). Waited for is the refusal as the microphones hold it.
-    polled(context, "the provider's refusal", || {
+    until_undrained_on(context, "the provider's refusal", || {
         refused.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -997,14 +924,14 @@ fn nothing_listed(context: &glib::MainContext) {
     refused.start(provider::NAME);
     assert_eq!(refused.unavailable(), None, "pending again");
     assert_eq!(changes.get(), 2, "the reason's end said");
-    awaited(context, "the sources", || refused.found().len() == 1);
+    until_undrained_on(context, "the sources", || refused.found().len() == 1);
     refused.stop();
     let refused_again = Microphones::new();
     let again_changes = counted(&refused_again);
     provider::refuse(true);
     let asked = provider::starts();
     refused_again.start(provider::NAME);
-    polled(context, "the provider's second refusal", || {
+    until_undrained_on(context, "the provider's second refusal", || {
         refused_again.unavailable() == Some(Unavailable::NoSoundServer)
     });
     provider::refuse(false);
@@ -1042,7 +969,7 @@ fn refusal_after_the_stop(context: &glib::MainContext) {
     stopped.stop();
     // The start holds the microphones until it comes back from its
     // thread: then the test's is the only reference.
-    polled(context, "the refused start's return", || {
+    until_undrained_on(context, "the refused start's return", || {
         stopped.ref_count() == 1
     });
     provider::refuse(false);

@@ -10,6 +10,7 @@ use std::collections::HashMap;
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
+use atomos_desktop_testkit::wait;
 use atomos_weather::forecasts::Method;
 use atomos_weather::search_provider::{
     self, Activate, Call, INTERFACE, INTROSPECTION, Initial, Launch, Metas, OBJECT, Places,
@@ -21,7 +22,7 @@ use gio::prelude::DBusMethodCall;
 use serde_json::json;
 
 use crate::service::{Answer, fake};
-use crate::{OSLO, in_oslo, registered, said, settled, test, until};
+use crate::{OSLO, drained, in_oslo, registered, said, test, until_undrained};
 
 /// The tests of the search provider.
 pub(crate) fn provider_tests() -> Vec<Test> {
@@ -85,7 +86,7 @@ fn called(
             kept.replace(Some(result));
         },
     );
-    until(&format!("the answer to {method}"), || {
+    until_undrained(&format!("the answer to {method}"), || {
         answer.borrow().is_some()
     });
     answer.take().unwrap_or_else(|| panic!("no answer"))
@@ -99,23 +100,18 @@ fn strings(answer: &glib::Variant) -> Vec<String> {
     )
 }
 
-/// Runs the main context until the forecast service has been asked
-/// nothing new for a fifth of a second -- the date menu's own asking
-/// (`Held`), which a change of the places or of the current location sets
-/// off, done -- and then forgets what it was asked, so that what follows
-/// is the search's alone.
+/// Runs the main context in windows of a fifth of a second until one
+/// passes in which the forecast service was asked nothing new -- the date
+/// menu's own asking (`Held`), which a change of the places or of the
+/// current location sets off, done: the date menu says no end of it
+/// (M0.394) -- and then forgets what it was asked, so that what follows is
+/// the search's alone.
 fn quiet() {
-    let within =
-        atomos_testkit::own_time::Within::new(atomos_testkit::timeout::Timeout::Answer.duration());
-    loop {
-        let seen = fake().seen().len();
-        atomos_desktop_testkit::main_loop::ran_for(std::time::Duration::from_millis(200));
-        settled();
-        if fake().seen().len() == seen {
-            break;
-        }
-        assert!(!within.passed(), "the date menu kept asking");
-    }
+    wait::until_quiet(
+        "the date menu's asking done",
+        std::time::Duration::from_millis(200),
+        || fake().seen().len(),
+    );
     fake().answer(Answer::CURRENT, Answer::CURRENT);
 }
 
@@ -209,16 +205,32 @@ fn metas() {
         .unwrap_or_else(|| panic!("not (aa{{sv}})"));
     assert!(!metas[0].contains_key("description"));
     assert_eq!(fake().seen(), vec!["de.ts13.atomos.Forecasts.Held"]);
-    // A silent service is waited for no longer than the deadline.
+    // A silent service is waited for until the deadline, which ends the
+    // call by its cause (§5d rule 45, the third kind): the service never
+    // answers, so nothing but the deadline ends it -- not before it, which
+    // load only lengthens -- and the place is named without a forecast. (A
+    // count of the calls would race the fake's thread, which nothing it
+    // answers orders after the deadline.)
     fake().answer(Answer::CURRENT, Answer::Silent);
     let began = std::time::Instant::now();
-    let _ = asked(
+    let answer = asked(
         &shell,
         "GetResultMetas",
         &(vec![format!("place:{OSLO}")],).to_variant(),
     );
-    // The deadline, and room for a loaded machine's scheduling.
-    assert!(began.elapsed() < Method::Held.deadline() * 20);
+    let waited = began.elapsed();
+    assert!(
+        waited >= Method::Held.deadline(),
+        "the call ended after {waited:?}, before its deadline"
+    );
+    let (metas,) = answer
+        .get::<(Vec<HashMap<String, glib::Variant>>,)>()
+        .unwrap_or_else(|| panic!("not (aa{{sv}})"));
+    assert_eq!(metas[0]["name"].str(), Some("Oslo"));
+    assert!(
+        !metas[0].contains_key("description"),
+        "a place whose forecast never came is described"
+    );
     fake().answer(Answer::CURRENT, Answer::CURRENT);
     let _ = shell.close_sync(gio::Cancellable::NONE);
 }
@@ -233,7 +245,7 @@ fn activated() {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    drained();
     // The window the shell's activation shows: the command line has opened
     // none in the tests' application.
     let _opened = crate::window_with(&settings);
@@ -248,7 +260,7 @@ fn activated() {
         .into_iter()
         .find_map(|window| window.downcast::<Window>().ok())
         .unwrap_or_else(|| panic!("no window"));
-    until("Bergen's forecast", || {
+    until_undrained("Bergen's forecast", || {
         window.shown() == Shown::Place("NO/Bergen".to_owned()) && !window.busy()
     });
     let _ = asked(
@@ -257,7 +269,7 @@ fn activated() {
         &(vec!["tromso"], 0_u32).to_variant(),
     );
     let popover = window.popover();
-    until("the search", || popover.is_visible());
+    until_undrained("the search", || popover.is_visible());
     assert_eq!(popover.entry().text(), "tromso");
     popover.popdown();
     // The current location, not known, is named but not described.
@@ -278,7 +290,7 @@ fn activated() {
         latitude: 59.95,
         longitude: 10.8,
     }));
-    until("the current location's forecast", || !window.busy());
+    until_undrained("the current location's forecast", || !window.busy());
     assert!(matches!(window.location(), Location::Located(..)));
     quiet();
     assert_eq!(meta(&shell).as_deref(), Some("Oslo"));
@@ -297,9 +309,9 @@ fn activated() {
         "ActivateResult",
         &("current", vec!["weather"], 0_u32).to_variant(),
     );
-    until("the current location", || window.shown() == Shown::Current);
+    until_undrained("the current location", || window.shown() == Shown::Current);
     application.activate_action("show-place", Some(&"rubbish".to_variant()));
-    settled();
+    drained();
     assert_eq!(window.shown(), Shown::Current);
     window.destroy();
     let _ = shell.close_sync(gio::Cancellable::NONE);

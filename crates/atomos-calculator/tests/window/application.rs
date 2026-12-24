@@ -5,7 +5,9 @@
 //! its translations or the manual fail it.
 
 use std::cell::{Cell, RefCell};
+use std::os::unix::process::ExitStatusExt as _;
 use std::path::Path;
+use std::process::ExitStatus;
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -14,10 +16,10 @@ use atomos_calculator::application::{self, PROGRAM};
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::View;
 use atomos_calculator::window::Window;
-use atomos_desktop_testkit::{activation, main_loop, picture};
+use atomos_desktop_testkit::{activation, picture, wait};
 use atomos_testkit::timeout::Timeout;
 
-use super::{golden, on, registered, said, settled, window};
+use super::{drained, golden, on, registered, said, window};
 
 /// What a run saw of its windows.
 #[derive(Debug, Default)]
@@ -107,7 +109,7 @@ pub(crate) fn before_the_command_line() {
     assert_eq!(application.windows().len(), 0);
     application.activate();
     application.activate_action("new-window", None);
-    settled();
+    drained();
     assert_eq!(application.windows().len(), 0);
 }
 
@@ -130,18 +132,18 @@ pub(crate) fn runs() {
                 .unwrap_or_else(|| panic!("no window"));
             held.borrow_mut().first = Some((window.view(), on(&window).equation().display()));
             application.activate();
-            settled();
+            drained();
             held.borrow_mut().tabs = window.sheets().len();
             application.activate_action("new-window", None);
-            settled();
+            drained();
             held.borrow_mut().windows = windows(application).len();
             let kept_alive = application.hold();
             for window in windows(application) {
                 window.close();
             }
-            settled();
+            drained();
             application.activate();
-            settled();
+            drained();
             held.borrow_mut().reopened = windows(application).len();
             drop(kept_alive);
             let first = application
@@ -149,9 +151,9 @@ pub(crate) fn runs() {
                 .and_downcast::<Window>()
                 .unwrap_or_else(|| panic!("no window"));
             application.activate_action("new-window", None);
-            settled();
+            drained();
             first.show_preferences();
-            settled();
+            drained();
             let preferences = first
                 .visible_dialog()
                 .unwrap_or_else(|| panic!("no preferences"));
@@ -164,7 +166,7 @@ pub(crate) fn runs() {
             preferences
                 .activate_action("app.quit", None)
                 .unwrap_or_else(|error| panic!("{}", said(&error)));
-            settled();
+            drained();
         },
     );
     assert_eq!(code, glib::ExitCode::SUCCESS);
@@ -193,7 +195,7 @@ pub(crate) fn quit_over_preferences() {
     assert!(application.windows().is_empty(), "windows left");
     let window = window(View::Basic);
     application.activate_action("preferences", None);
-    settled();
+    drained();
     let preferences = window
         .visible_dialog()
         .and_downcast::<atomos_calculator::preferences::Preferences>()
@@ -201,7 +203,7 @@ pub(crate) fn quit_over_preferences() {
     preferences
         .activate_action("app.quit", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(!preferences.is_mapped(), "the preferences are open");
     assert!(
         application.windows().is_empty(),
@@ -244,9 +246,9 @@ pub(crate) fn unwritable() {
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
     WidgetExt::activate_action(&window, "win.show-history", None)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window.close();
-    settled();
+    drained();
 }
 
 /// The basic window, drawn in a style, compared with its golden.
@@ -264,11 +266,11 @@ fn drawn_in(topic: &str) {
 pub(crate) fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
     assert!(!styles.is_dark());
 }
 
@@ -279,14 +281,14 @@ pub(crate) fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(
         adw::StyleManager::default().is_high_contrast(),
         "libadwaita follows the desktop's setting"
     );
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// The program run as the bus starts it, without arguments -- started as
@@ -296,14 +298,23 @@ pub(crate) fn high_contrast() {
 /// opens no files -- and `ActivateAction` of `quit` ends it (decision
 /// 0239).
 pub(crate) fn answers_a_launcher() {
-    let child = RefCell::new(Started(
+    let child = Started(
         atomos_testkit::run::command(env!("CARGO_BIN_EXE_atomos-calculator"))
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
             .spawn()
             .unwrap_or_else(|error| panic!("{}", said(&error))),
-    ));
-    let running = || matches!(child.borrow_mut().0.try_wait(), Ok(None));
+    );
+    // The program's end, said on the main context by GLib's watch of the
+    // child, which reaps it and keeps its wait status: a program that ends
+    // before it takes its name ends the wait for the name, and is said by
+    // how it ended.
+    let status = Rc::new(Cell::new(None));
+    let pid = i32::try_from(child.0.id()).unwrap_or_else(|error| panic!("{}", said(&error)));
+    let _watch = glib::child_watch_add_local(glib::Pid(pid), {
+        let status = Rc::clone(&status);
+        move |_, waited| status.set(Some(ExitStatus::from_raw(waited)))
+    });
     let bus = gio::bus_get_sync(gio::BusType::Session, gio::Cancellable::NONE)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
     let owned = || {
@@ -320,10 +331,10 @@ pub(crate) fn answers_a_launcher() {
         )
         .is_ok_and(|answer| answer.get::<(bool,)>() == Some((true,)))
     };
-    // The name taken is told by the bus's own signal, which the watch
-    // dispatches on the main context.
+    // The bus says when the name is taken: its watcher's `appeared`, on
+    // the main context.
     let appeared = Rc::new(Cell::new(false));
-    let watch = gio::bus_watch_name_on_connection(
+    let watcher = gio::bus_watch_name_on_connection(
         &bus,
         PROGRAM.identifier,
         gio::BusNameWatcherFlags::NONE,
@@ -331,13 +342,15 @@ pub(crate) fn answers_a_launcher() {
             let appeared = Rc::clone(&appeared);
             move |_, _, _| appeared.set(true)
         },
-        |_, _| (),
+        |_, _| {},
     );
-    main_loop::until_within("the program's name taken", Timeout::Start, || {
-        appeared.get()
-    });
-    gio::bus_unwatch_name(watch);
-    assert!(owned(), "the program took no name; running: {}", running());
+    let took = wait::waited(Timeout::Start, || appeared.get() || status.get().is_some());
+    gio::bus_unwatch_name(watcher);
+    assert!(
+        took.is_ok() && appeared.get() && owned(),
+        "the program took no name ({took:?}); its end: {:?}",
+        status.get()
+    );
     let asked = |request, token| {
         activation::ask(PROGRAM.identifier, request, token).map_err(|error| said(&error))
     };
@@ -355,17 +368,9 @@ pub(crate) fn answers_a_launcher() {
         parameter: None,
     };
     assert_eq!(asked(quit, None), Ok(()));
-    assert!(
-        atomos_testkit::run::ended(&child.borrow().0, Timeout::Answer)
-            .unwrap_or_else(|error| panic!("{}", said(&error))),
-        "the program did not quit"
-    );
-    let status = child
-        .borrow_mut()
-        .0
-        .wait()
-        .unwrap_or_else(|error| panic!("{}", said(&error)));
-    assert_eq!(status.code(), Some(0), "{status:?}");
+    wait::until("the program's end", || status.get().is_some());
+    let ended = status.get();
+    assert_eq!(ended.and_then(|ended| ended.code()), Some(0), "{ended:?}");
 }
 
 /// A program the test started, killed and reaped where the test ends

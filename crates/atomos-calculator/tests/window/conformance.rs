@@ -17,7 +17,7 @@ use atomos_calculator::settings::{self, NumberFormat, View, keys as setting};
 use atomos_desktop_kit::{help, program};
 use atomos_desktop_testkit::{conformance, layout, picture, translations};
 
-use super::{descendants, golden, on, registered, said, settled, window};
+use super::{descendants, drained, golden, on, registered, said, window};
 
 /// The smallest window of every view is the kit's, 360 by 294: the window
 /// asks for no more in any view, and at that size nothing is drawn beyond
@@ -164,7 +164,7 @@ pub(crate) fn about() {
         "the icon theme finds the Calculator's icon"
     );
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -176,12 +176,12 @@ pub(crate) fn preferences_elsewhere() {
         .unwrap_or_else(|| panic!("the Calculator has preferences"));
     let other = adw::ApplicationWindow::new(&registered());
     shown(other.upcast_ref());
-    settled();
+    drained();
     assert!(other.visible_dialog().is_none());
     other.destroy();
     let window = window(View::Basic);
     shown(window.upcast_ref());
-    settled();
+    drained();
     assert!(
         window
             .visible_dialog()
@@ -196,7 +196,7 @@ pub(crate) fn preferences_elsewhere() {
 pub(crate) fn result_format() {
     let window = window(View::Basic);
     registered().activate_action("preferences", None);
-    settled();
+    drained();
     let dialog = window
         .visible_dialog()
         .unwrap_or_else(|| panic!("no preferences"));
@@ -239,7 +239,7 @@ pub(crate) fn result_format() {
     );
     settings.reset(setting::NUMBER_FORMAT);
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -255,7 +255,7 @@ pub(crate) fn result_format_german() {
     application::translate_from(compiled.path());
     let window = window(View::Basic);
     window.show_preferences();
-    settled();
+    drained();
     let dialog = window
         .visible_dialog()
         .unwrap_or_else(|| panic!("no preferences"));
@@ -271,7 +271,7 @@ pub(crate) fn result_format_german() {
         .map(|format| without_access_key(&format))
         .collect();
     dialog.close();
-    settled();
+    drained();
     window.destroy();
     application::translate_from(Path::new(program::LOCALE_DIRECTORY));
     assert_eq!(title, "Ergebnisformat");

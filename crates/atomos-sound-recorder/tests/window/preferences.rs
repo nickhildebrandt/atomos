@@ -7,7 +7,7 @@
 
 use adw::prelude::*;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::ran_for;
+use atomos_desktop_testkit::wait::ran_for;
 use atomos_microphones::Microphones;
 use atomos_microphones::choice::Unavailable;
 use atomos_sound_recorder::devices::Devices;
@@ -18,8 +18,8 @@ use atomos_sound_recorder::window::Window;
 
 use super::recording::{finished, started};
 use super::{
-    DAY, Plugged, act, asked, descendants, file, fresh_settings, kept_tone, made, names, no_source,
-    places, posted, provider, row, said, scratch, settled, silence, three, unreadable, until,
+    DAY, Plugged, act, asked, descendants, drained, file, fresh_settings, kept_tone, made, names,
+    no_source, places, posted, provider, row, said, scratch, silence, three, unreadable, until,
     window, window_with,
 };
 
@@ -64,7 +64,7 @@ const MONITOR: Plugged = Plugged {
 /// The preferences shown over `window`, as the menu shows them.
 fn preferences_shown(window: &Window) -> Preferences {
     super::registered().activate_action("preferences", None);
-    settled();
+    drained();
     window
         .visible_dialog()
         .and_downcast::<Preferences>()
@@ -106,7 +106,7 @@ fn microphones_offered() {
         (HEADSET.name.to_owned(), HEADSET.description.to_owned())
     );
     row.set_selected(2);
-    settled();
+    drained();
     assert_eq!(
         settings.get::<(String, String)>(keys::MICROPHONE),
         (HEADSET.name.to_owned(), HEADSET.description.to_owned())
@@ -115,7 +115,7 @@ fn microphones_offered() {
     until("the headset is unplugged", || {
         window.microphones().found().len() == 1
     });
-    settled();
+    drained();
     assert_eq!(
         microphone_labels(&preferences),
         [
@@ -126,7 +126,7 @@ fn microphones_offered() {
     );
     assert_eq!(row.selected(), 2, "the choice stays");
     row.set_selected(0);
-    settled();
+    drained();
     assert_eq!(
         settings.get::<(String, String)>(keys::MICROPHONE),
         (String::new(), String::new())
@@ -136,7 +136,7 @@ fn microphones_offered() {
         ["System Default", "Built-in Audio"]
     );
     row.set_selected(1);
-    settled();
+    drained();
     assert_eq!(
         settings.get::<(String, String)>(keys::MICROPHONE),
         (BUILT_IN.name.to_owned(), BUILT_IN.description.to_owned())
@@ -144,15 +144,15 @@ fn microphones_offered() {
     settings
         .set(keys::MICROPHONE, ("", ""))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(row.selected(), 0, "the default chosen elsewhere shows");
     settings
         .set(keys::MICROPHONE, (BUILT_IN.name, BUILT_IN.description))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(row.selected(), 1, "a change from elsewhere shows");
     preferences.close();
-    settled();
+    drained();
     fresh_settings();
     window.destroy();
 }
@@ -180,7 +180,7 @@ fn unanswered() {
     // The tests' provider starts again, for the tests after this one.
     provider::refuse(false);
     preferences.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -222,7 +222,7 @@ fn metered() {
             .src(source)
             .build()
     });
-    settled();
+    drained();
     assert!(
         preferences.measuring(),
         "what it says beside a level stops nothing"
@@ -234,7 +234,7 @@ fn metered() {
     // Another microphone plugged in: the one measured goes on.
     provider::plug(&[BUILT_IN, HEADSET]);
     until("the headset is found", || microphones.found().len() == 2);
-    settled();
+    drained();
     assert_eq!(asked(), [], "the meter is not started again");
     assert!(preferences.measuring());
     assert!(
@@ -242,13 +242,13 @@ fn metered() {
         "the dialog follows them while it lives"
     );
     preferences.close();
-    settled();
+    drained();
     assert!(!preferences.measuring(), "it stops as the dialog closes");
     assert!(preferences.level().value() <= 0.0);
     // Gone, it leaves nothing on the window's settings and microphones.
     let gone = preferences.downgrade();
     drop(preferences);
-    settled();
+    drained();
     assert!(gone.upgrade().is_none(), "the dialog is let go");
     assert!(
         !listened(&microphones, &window.settings()),
@@ -267,7 +267,7 @@ fn metered() {
         ran_for(std::time::Duration::from_millis(250));
         assert!(!refused.measuring());
         refused.close();
-        settled();
+        drained();
     }
     microphones.stop();
     fresh_settings();
@@ -328,14 +328,14 @@ fn relocated() {
     assert!(!preferences.reset_button().is_visible());
     // The chooser, GTK's own without a portal: dismissed, nothing changes.
     super::part::<gtk::Button>(&preferences, "choose_folder").emit_clicked();
-    settled();
+    drained();
     let chooser = gtk::Window::list_toplevels()
         .into_iter()
         .filter_map(|toplevel| toplevel.downcast::<gtk::Window>().ok())
         .find(|toplevel| toplevel.title().as_deref() == Some("Recordings Folder"))
         .unwrap_or_else(|| panic!("no folder chooser"));
     chooser.close();
-    settled();
+    drained();
     preferences.folder_chosen(Err(glib::Error::new(
         gtk::DialogError::Dismissed,
         "dismissed",
@@ -367,7 +367,7 @@ fn relocated() {
     assert_eq!(names(&window), ["Elsewhere"], "undone where it was");
     assert!(file(&places, "Lecture").exists());
     preferences.close();
-    settled();
+    drained();
     // A recording made while the folder changes is kept in its own.
     started(&window);
     settings
@@ -381,16 +381,16 @@ fn relocated() {
     until("the list is the first folder's", || {
         names(&window).len() == 3
     });
-    settled();
+    drained();
     assert!(elsewhere.path().join("Recording 1.opus").exists());
     assert_eq!(names(&window), ["Interview", "Lecture", "Recording 1"]);
     let preferences = preferences_shown(&window);
     preferences.reset_button().emit_clicked();
-    settled();
+    drained();
     assert_eq!(settings.string(keys::RECORDINGS_FOLDER), "");
     assert!(!preferences.reset_button().is_visible());
     preferences.close();
-    settled();
+    drained();
     fresh_settings();
     window.destroy();
 }

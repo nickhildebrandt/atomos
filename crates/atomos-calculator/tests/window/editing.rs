@@ -11,8 +11,9 @@ use atomos_calculator::names::Names;
 use atomos_calculator::session::Session;
 use atomos_calculator::settings::{View, keys as setting};
 use atomos_calculator::window::Window;
+use atomos_desktop_testkit::wait::until_undrained;
 
-use super::{keyed, on, press, said, settled, solved, window};
+use super::{drained, keyed, on, press, said, solved, window};
 
 /// The display's text selected from `start` to `end`, the cursor at `end`.
 fn selected(equation: &atomos_calculator::equation::Equation, start: i32, end: i32) {
@@ -45,7 +46,7 @@ pub(crate) fn selections() {
     let buffer = equation.buffer();
     let (mut start, mut end) = (buffer.iter_at_offset(1), buffer.iter_at_offset(2));
     assert!(buffer.delete_interactive(&mut start, &mut end, true));
-    settled();
+    drained();
     assert_eq!(equation.display(), "46");
     window.destroy();
 }
@@ -126,8 +127,8 @@ pub(crate) fn calculating() {
     assert!(equation.in_solve());
     equation.solve();
     equation.factorise();
-    // Only until it is said: what is pending after is the solve itself.
-    atomos_desktop_testkit::main_loop::until_unsettled("the progress said", || {
+    // Cleared as the progress is said, nothing dispatched after it.
+    until_undrained("the progress is said", || {
         equation.status() == "Calculating"
     });
     equation.clear();

@@ -14,7 +14,7 @@ use atomos_weather::application;
 use atomos_weather::window::Window;
 
 use crate::service::{Answer, fake};
-use crate::{fresh_settings, registered, said, settled, test};
+use crate::{drained, fresh_settings, registered, said, test};
 
 /// The tests of the application.
 pub(crate) fn application_tests() -> Vec<Test> {
@@ -50,7 +50,7 @@ fn alone() -> adw::Application {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    drained();
     application
 }
 
@@ -70,7 +70,7 @@ fn before_the_command_line() {
     application.activate();
     application.activate_action("show-place", Some(&"current".to_variant()));
     application.activate_action("show-search", Some(&"oslo".to_variant()));
-    settled();
+    drained();
     assert_eq!(windows(&application), Vec::<Window>::new());
 }
 
@@ -84,7 +84,7 @@ fn runs() {
     let held = seen.clone();
     let body = RefCell::new(Some(move |application: &adw::Application| {
         application.activate();
-        settled();
+        drained();
         held.replace(Some(windows(application).len()));
         application.activate_action("quit", None);
     }));
@@ -105,7 +105,7 @@ fn runs() {
     for window in application.windows() {
         window.destroy();
     }
-    settled();
+    drained();
 }
 
 /// Icons that do not register leave the window without them.
