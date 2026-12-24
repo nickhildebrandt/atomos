@@ -849,11 +849,13 @@ mod tests {
         assert_eq!(events(&commit, &left), Vec::<String>::new());
     }
 
-    /// Verifies: REQ-CI-617. Technique: equivalence partitioning over the
-    /// tiers. Oracle: specification -- the variable each job that runs
-    /// tests is handed holds a `--skip` and a name a line, and a run that
-    /// leaves out nothing reads nothing: a run of the commit tier needs no
-    /// repository the list could be read from, a feature run does.
+    /// Verifies: REQ-CI-617, REQ-CI-638. Technique: equivalence partitioning
+    /// over the tiers. Oracle: specification -- the variable each job that runs
+    /// tests is handed holds a `--skip` and a name a line, the rows' variable
+    /// each left-out test by its row, which the coverage stage's pass of each
+    /// row runs, and a run that leaves out nothing reads nothing: a run of the
+    /// commit tier needs no repository the list could be read from, a feature
+    /// run does.
     #[test]
     fn a_run_hands_its_skips_and_one_that_runs_no_test_reads_no_list() {
         let (commit, feature, left) = (of(Tier::Commit), of(Tier::Feature), two_left());
