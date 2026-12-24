@@ -58,6 +58,15 @@
 //! (decision 0274), which [`Unit::installed`], the one judgement of a unit
 //! the image installed, tells.
 //!
+//! **Only the app's own unit is granted, by type.** [`Placement::app`] is
+//! the app asked only this time: what a service holds a process to, or
+//! asks the person about and remembers nothing of. What grants an app
+//! something -- Settings' pairing -- takes an [`Installed`] app, which
+//! only [`Placement::granted`] makes, and only for the app's own unit,
+//! the one the image installs ([`app_unit`]): a scope, an instance or a
+//! launcher's unit bearing the app's name is refused there, so that no
+//! service can grant by a name a person's process chose.
+//!
 //! **A terminal's shell is the host.** The Console's host service starts
 //! each shell as a unit of its own in the apps' slice, as GNOME Terminal
 //! does, named [`TERMINAL_PREFIX`] and 32 hexadecimal digits: a program
@@ -346,6 +355,19 @@ pub enum Error {
     /// outside the apps' slice.
     #[error("{0} is in the apps' slice or named as an app's unit, and is no app's own unit there")]
     NoApp(String),
+    /// A unit in the apps' slice named as an app's that is not the app's
+    /// own unit, the one the image installs ([`Placement::granted`]): the
+    /// app asked only this time, never granted.
+    #[error(
+        "{unit} bears the name of the app {app} and is not its own unit, the one the image \
+         installs: the app asked only this time, granted nothing"
+    )]
+    NotInstalled {
+        /// The unit, after its slices.
+        unit: String,
+        /// The app it is named as.
+        app: AppId,
+    },
     /// An app's ID that is no D-Bus well-known name ([`AppId`]).
     #[error(
         "{0:?} is no app's ID: two or more elements of ASCII letters, digits, `_` and `-`, \
@@ -364,6 +386,21 @@ pub struct Placement {
     pub slices: Vec<String>,
     /// The unit, as `app-org.gnome.Calculator.service`.
     pub unit: String,
+}
+
+/// An app in its own unit, the one the image installs ([`app_unit`]):
+/// what a service grants an app something by. Made only by
+/// [`Placement::granted`], so that no service grants an app asked only this
+/// time ([`Placement::app`]) what the app was granted.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Installed(AppId);
+
+impl Installed {
+    /// The app.
+    #[must_use]
+    pub fn app(&self) -> &AppId {
+        &self.0
+    }
 }
 
 impl Placement {
@@ -386,7 +423,9 @@ impl Placement {
     /// The app whose unit this is -- a unit [`app_named`] reads as the app's,
     /// directly in [`APP_SLICE`], its app ID an [`AppId`] --: its ID; `None`
     /// for a terminal's shell ([`is_terminal`]) and for a unit outside the
-    /// apps' slice that is named as no app's.
+    /// apps' slice that is named as no app's. The app asked only this time
+    /// (decision 0274): what the process is held to, never what grants it
+    /// anything ([`Placement::granted`]).
     ///
     /// # Errors
     ///
@@ -402,11 +441,43 @@ impl Placement {
             .filter(|_| self.slices == [APP_SLICE])
             .and_then(|id| id.parse().ok())
             .map(Some)
-            .ok_or_else(|| {
-                let mut path: Vec<&str> = self.slices.iter().map(String::as_str).collect();
-                path.push(&self.unit);
-                Error::NoApp(path.join("/"))
-            })
+            .ok_or_else(|| Error::NoApp(self.path()))
+    }
+
+    /// The app whose own unit this is, as the image installs it -- its
+    /// name the one [`app_unit`] names the app's by, directly in
+    /// [`APP_SLICE`] --: what a service grants something by; `None` where
+    /// [`Placement::app`] says none. A scope is made only at a call, and an
+    /// instance's or a launcher's name any transient unit may take, so
+    /// either bears whatever name the person's process chose; systemd makes
+    /// no transient unit of a name it loaded a unit file of
+    /// (`unit_is_pristine`), so the app's own unit's name is the image's
+    /// while the image installs the app. A unit file or a drop-in of the
+    /// person's own of that name is told by the manager's description
+    /// alone ([`Unit::installed`]); within one user the group is a hurdle
+    /// all the same, which a process may join while the app runs (decision
+    /// 0216).
+    ///
+    /// # Errors
+    ///
+    /// [`Error::NotInstalled`] for a unit named as an app's in the apps'
+    /// slice that is not the app's own, and as [`Placement::app`]'s.
+    pub fn granted(&self) -> Result<Option<Installed>, Error> {
+        match self.app()? {
+            Some(app) if self.unit == app_unit(app.as_str()) => Ok(Some(Installed(app))),
+            Some(app) => Err(Error::NotInstalled {
+                unit: self.path(),
+                app,
+            }),
+            None => Ok(None),
+        }
+    }
+
+    /// The slices and the unit, joined by `/`, as an error says them.
+    fn path(&self) -> String {
+        let mut path: Vec<&str> = self.slices.iter().map(String::as_str).collect();
+        path.push(&self.unit);
+        path.join("/")
     }
 }
 
@@ -681,7 +752,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        APP_SLICE, AppId, Error, Placement, TERMINAL_PREFIX, Unit, app_named, app_unit,
+        APP_SLICE, AppId, Error, Installed, Placement, TERMINAL_PREFIX, Unit, app_named, app_unit,
         app_unit_for, group, is_terminal, is_xdg_app_id, read,
     };
 
@@ -1263,6 +1334,73 @@ mod tests {
         );
     }
 
+    /// Verifies: R22.35. Technique: partition. Oracle: specification --
+    /// decision 0274 as the coordinator ruled it: only the app's own unit,
+    /// the one the image installs (`app-<AppID>.service`), is granted; a
+    /// scope, an instance or a launcher's unit bearing the app's name is
+    /// the app asked only this time, and refused where it would be granted.
+    #[test]
+    fn only_an_app_s_own_unit_is_granted_and_a_unit_bearing_its_name_is_not() {
+        for (unit, app) in [
+            (
+                "app-de.ts13.atomos.SystemSettings.service",
+                "de.ts13.atomos.SystemSettings",
+            ),
+            (
+                "app-org.example.Sound\\x2dRecorder.service",
+                "org.example.Sound-Recorder",
+            ),
+        ] {
+            let granted = placed(&["app.slice"], unit).granted();
+            assert_eq!(granted, Ok(Some(Installed(id(app)))), "{unit}");
+            assert_eq!(
+                granted.ok().flatten().map(|own| own.app().clone()),
+                Some(id(app))
+            );
+        }
+        for (unit, app) in [
+            (
+                "app-de.ts13.atomos.SystemSettings-4711.scope",
+                "de.ts13.atomos.SystemSettings",
+            ),
+            ("app-gnome-org.x-12.scope", "org.x"),
+            ("app-org.x@1.service", "org.x"),
+            ("app-gnome-org.x.service", "org.x"),
+            // An escape of a letter names the app, and is no name the image
+            // gives its unit.
+            ("app-org.\\x41pp.service", "org.App"),
+        ] {
+            let placement = placed(&["app.slice"], unit);
+            assert_eq!(placement.app(), Ok(Some(id(app))), "{unit}");
+            assert_eq!(
+                placement.granted(),
+                Err(Error::NotInstalled {
+                    unit: format!("app.slice/{unit}"),
+                    app: id(app),
+                }),
+                "{unit}"
+            );
+        }
+        // The host is granted as no app, and what is refused as an app is
+        // refused as one granted too.
+        let shell = format!("{TERMINAL_PREFIX}{}.service", "0a".repeat(16));
+        assert_eq!(placed(&["app.slice"], &shell).granted(), Ok(None));
+        assert_eq!(placed(&["session.slice"], "a.service").granted(), Ok(None));
+        assert_eq!(
+            placed(&["session.slice"], "app-org.x.service").granted(),
+            Err(Error::NoApp("session.slice/app-org.x.service".to_owned()))
+        );
+        assert_eq!(
+            Error::NotInstalled {
+                unit: "app.slice/app-org.x-1.scope".to_owned(),
+                app: id("org.x"),
+            }
+            .to_string(),
+            "app.slice/app-org.x-1.scope bears the name of the app org.x and is not its own \
+             unit, the one the image installs: the app asked only this time, granted nothing"
+        );
+    }
+
     #[test]
     fn a_group_of_the_manager_that_is_no_unit_s_is_refused() {
         for path in [
@@ -1476,6 +1614,32 @@ mod tests {
                 }
                 Ok(None) => prop_assert!(false, "{placement:?} read as the host"),
                 Err(error) => prop_assert!(matches!(error, Error::NoApp(_))),
+            }
+        }
+
+        /// Verifies: R22.35. Technique: property. Oracle: invariant -- an
+        /// app is granted only in the unit the image names its own by, and
+        /// wherever it is the app asked only this time and in no other unit
+        /// (decision 0274).
+        #[test]
+        fn an_app_is_granted_only_in_its_own_unit(
+            slices in proptest::collection::vec("[a-z-]{1,8}\\.slice", 0..2),
+            unit in "(app-)?([a-z]{1,4}-)?[a-z.@\\\\x2d-]{0,12}(-[0-9]{1,4})?\\.(service|scope)",
+        ) {
+            let mut placement = placed(&["app.slice"], &unit);
+            placement.slices.extend(slices);
+            match (placement.app(), placement.granted()) {
+                (Ok(Some(app)), Ok(Some(own))) => {
+                    prop_assert_eq!(own.app(), &app);
+                    prop_assert_eq!(&unit, &app_unit(app.as_str()));
+                }
+                (Ok(Some(app)), Err(Error::NotInstalled { app: named, .. })) => {
+                    prop_assert_eq!(&named, &app);
+                    prop_assert_ne!(&unit, &app_unit(app.as_str()));
+                }
+                (Ok(None), Ok(None)) => {}
+                (Err(asked), Err(granted)) => prop_assert_eq!(asked, granted),
+                (asked, granted) => prop_assert!(false, "{asked:?} {granted:?}"),
             }
         }
 
