@@ -32,7 +32,7 @@
 //! its own has ended; what is judged is the process that has the number
 //! when the request arrives.
 
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use atomos_peer::unit;
 use atomos_peer::{Roots, SessionKind};
@@ -133,7 +133,7 @@ impl Session {
     /// [`Sessionless`] where the process is in no open session of
     /// [`KIND`].
     pub fn of(places: &Places, uid: u32, pid: u32) -> Result<Self, Sessionless> {
-        let found = atomos_peer::judged_session_process(uid, pid, &places.peer, &[KIND])
+        let found = atomos_peer::judged_session_process(uid, pid, &places.peer, KIND)
             .map_err(Sessionless)?;
         Ok(Self { id: found.id, uid })
     }
@@ -163,29 +163,14 @@ impl Session {
             std::fs::read_to_string(&path).map_err(|source| Foreign::Unreadable { pid, source })?;
         let group = unit::group(&text).map_err(|source| Foreign::Unplaced { pid, source })?;
         // In a session's scope, the process is that session's; in its
-        // person's manager, the display session's (sd_uid_get_display(3)).
-        let ours = match group.session(self.uid) {
-            Some(id) => id == self.id,
-            None => {
-                group
-                    .manager(self.uid)
-                    .map_err(|source| Foreign::Unitless { pid, source })?
-                    .is_some()
-                    && self.displayed(&places.peer.users)
-            }
-        };
-        if ours {
+        // person's manager, the display session's (sd_uid_get_display(3)):
+        // atomos-peer's one placement, as polkitd makes it.
+        let session = atomos_peer::admission::placed_session(&group, self.uid, &places.peer.users)
+            .map_err(|source| Foreign::Unitless { pid, source })?;
+        if session.as_deref() == Some(self.id.as_str()) {
             Ok(())
         } else {
             Err(Foreign::Elsewhere { pid })
         }
-    }
-
-    /// Whether this session is its person's display session, as logind's
-    /// record of the person under `users` says: one it cannot read says
-    /// none.
-    fn displayed(&self, users: &Path) -> bool {
-        std::fs::read_to_string(users.join(self.uid.to_string()))
-            .is_ok_and(|text| atomos_peer::logind::display(&text) == Some(self.id.as_str()))
     }
 }
