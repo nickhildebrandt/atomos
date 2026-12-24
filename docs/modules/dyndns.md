@@ -17,7 +17,12 @@ outbound requests and answers nothing
   trust store (RFC 8310's strict profile). Nothing leaves the machine in the
   clear (STD-SEC-59): TSIG makes the update the key's, TLS keeps it and the
   question before it private. The zone is found as `nsupdate` finds it, by
-  asking the server, over the same TLS, for the domain's SOA. A primary that
+  asking the server, over the same TLS, for the domain's SOA -- the question
+  signed with the same key and the answer believed only where the key signed
+  it, so that nobody between names the zone an update goes to. The zone is
+  kept for the updates after it; where the server answers one of them
+  NOTZONE, the zone is asked for once more and the update sent there, and
+  only NOTZONE for a zone just asked for stops the keeping. A primary that
   speaks no TLS is told nothing: the program says so, and what the server
   needs -- BIND takes updates over TLS with a `tls` block and `listen-on port
   853 tls`.
@@ -138,11 +143,11 @@ request and its return codes, which say whether to go on, wait or stop.
 | For | Decision | Why |
 | --- | --- | --- |
 | Security | The secret a credential the keyring gives the unit | No file on the machine holds it, and no other unit can ask for it |
-| Security | An answer believed only when signed over the request | An unsigned "refused" is as much anybody's as an unsigned "done" |
+| Security | An answer believed only when signed over the request, the zone's SOA as much as the update's | An unsigned "refused" is as much anybody's as an unsigned "done", and an unsigned SOA would send every update after it to a zone of the forger's choosing |
 | Security | RFC 2136 over DNS over TLS alone (RFC 7858), the primary proved by its name, and no setting for the clear | TSIG makes an update the key's but says it in the clear -- the domain, the address, the key's name and the question that finds the zone -- and nothing leaves the machine in the clear (STD-SEC-59); BIND 9.18 and later take updates over TLS |
 | Security | A message id from the system's randomness | Nobody between can make an answer that matches |
 | Stability | Updated only when the address changed, and at most once a minute | A provider counts repeated updates as abuse and blocks the name; a link that flaps would otherwise be an update each time |
-| Stability | Stop on the answers that need a person; wait on the ones that need time | Asking again does not mend a wrong password, and makes `abuse` likelier |
+| Stability | Stop on the answers that need a person; wait on the ones that need time, and on an answer the client does not know | Asking again does not mend a wrong password, and makes `abuse` likelier; an answer not understood is no proof that only a person mends it |
 | Speed | Woken by the kernel's announcement, not a poll | A new address is noticed when it is there; the interface is asked again every ten minutes besides, for an announcement missed |
 | Speed | A 2.0 MB static program, one process, no interpreter: 1.3 MiB resident, no processor time and no wakeup at rest ([measurement 0044](../measurements/0044-dyndns.md)) | What one request every few minutes costs |
 
