@@ -8,7 +8,7 @@
 //! the real key in it ships.
 
 use atomos_engine::audit;
-use atomos_modulekit::rootfs::{Entry, Owner, Rootfs};
+use atomos_modulekit::rootfs::{Entry, Owner, Rootfs, Unresolvable};
 
 /// A tree with one file in it.
 fn holding(path: &str, contents: &str) -> Rootfs {
@@ -753,6 +753,40 @@ fn a_service_that_starts_what_the_image_does_not_have_is_refused() {
         ]),
         None
     );
+}
+
+/// Verifies: REQ-ENGINE-5. Technique: partition. Oracle: specification.
+#[test]
+fn a_service_that_starts_a_program_round_the_image_s_links_is_refused_naming_them() {
+    // By its path, and by its name in a directory systemd searches.
+    for line in ["ExecStart=/usr/bin/round", "ExecStart=round"] {
+        let mut tree = starting(&[("round.service", &format!("[Service]\n{line}\n"))]);
+        tree.link("/usr/bin/round", "/usr/bin/round")
+            .expect("a link to itself");
+        let Err(audit::Carries::Unresolvable { unit, program, why }) = audit::fit_to_ship(&tree)
+        else {
+            panic!("{line}: not refused for the links");
+        };
+        assert_eq!(unit, "/etc/systemd/system/round.service");
+        assert_eq!(program, line.trim_start_matches("ExecStart="));
+        assert!(
+            matches!(why.as_ref(), Unresolvable::Loop { links, .. } if links.len() == 41),
+            "{why:?}"
+        );
+        let said = atomos_error::said(why.as_ref());
+        assert!(said.contains("/usr/bin/round -> /usr/bin/round"), "{said}");
+        // The rule that reads the tree for makeshifts meets the same loop,
+        // and says it alike.
+        let Err(audit::Carries::MakeshiftUnresolvable { why }) =
+            audit::every_makeshift_is_listed(&tree, &std::collections::BTreeSet::new())
+        else {
+            panic!("{line}: the makeshifts read past the loop");
+        };
+        assert!(
+            matches!(why.as_ref(), Unresolvable::Loop { links, .. } if links.len() == 41),
+            "{why:?}"
+        );
+    }
 }
 
 /// A tree whose accounts are root and `messagebus` (100, group 101), with

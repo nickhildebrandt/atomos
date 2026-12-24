@@ -415,6 +415,17 @@ pub enum Error {
         /// The library, by the name the program gives it.
         library: String,
     },
+    /// A path a program needs a library at goes round the environment's
+    /// symbolic links: a fault of whatever laid them, said rather than
+    /// answered for another file.
+    #[error("the loader or a library {program} needs, in the environment it was built in")]
+    Unresolvable {
+        /// Which program.
+        program: &'static str,
+        /// Why, naming the path and the links.
+        #[source]
+        why: atomos_modulekit::rootfs::Unresolvable,
+    },
     /// A stage went past its limit.
     #[error(transparent)]
     Overran(Box<crate::watchdog::Overran>),
@@ -716,6 +727,9 @@ fn taken(environment: &Rootfs) -> Result<Vec<Program>, Error> {
                         program: name,
                         library,
                     },
+                    crate::deliver::Unmet::Unresolvable(why) => {
+                        Error::Unresolvable { program: name, why }
+                    }
                 })?
                 .into_iter()
                 .map(|(path, _)| format!("/{path}"))
@@ -932,7 +946,7 @@ pub(crate) fn tarball(
 mod tests {
     use std::collections::BTreeMap;
 
-    use atomos_modulekit::rootfs::{Content, Entry, Rootfs};
+    use atomos_modulekit::rootfs::{Content, Entry, Rootfs, Unresolvable};
     use atomos_modulekit::sandbox::{Grant, Refusal, Sandbox};
 
     use super::{
@@ -1680,6 +1694,37 @@ mod tests {
                 "/lib64/ld-linux-x86-64.so.2",
                 "/usr/lib/x86_64-linux-gnu/ld-linux-x86-64.so.2",
             ]
+        );
+    }
+
+    /// Verifies: REQ-ENGINE-5. Technique: partition. Oracle: specification.
+    #[test]
+    fn a_program_s_loader_round_the_environment_s_links_is_refused_naming_them() {
+        let mut environment = Rootfs::new();
+        environment.link("/lib64", "lib64").expect("linked");
+        let shipped = super::shipped();
+        for program in &shipped {
+            environment
+                .write(
+                    &format!("{OUT}/{program}"),
+                    &needing("/lib64/ld-linux-x86-64.so.2"),
+                    0o755,
+                )
+                .expect("written");
+        }
+        let Err(Error::Unresolvable { program, why }) = taken(&environment).map(|_| ()) else {
+            panic!("taken as it stands");
+        };
+        assert_eq!(program, shipped[0]);
+        let Unresolvable::Loop { path, links } = why else {
+            panic!("{why:?}");
+        };
+        assert_eq!(path, "/lib64/ld-linux-x86-64.so.2");
+        assert_eq!(links.len(), 41);
+        assert!(
+            links
+                .iter()
+                .all(|(key, target)| key == "lib64" && target == "lib64")
         );
     }
 

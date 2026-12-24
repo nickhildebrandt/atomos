@@ -297,6 +297,32 @@ pub enum Carries {
         why: &'static str,
     },
 
+    /// A service whose program's path goes round the image's symbolic
+    /// links: a fault of whatever laid them, said rather than answered for
+    /// another file.
+    #[error("{unit:?} in the finished image starts {program}")]
+    Unresolvable {
+        /// The unit, or the drop-in, as the image keys it.
+        unit: String,
+        /// The program, as the unit names it.
+        program: String,
+        /// Why, naming the path and the links: boxed, as the rarest of
+        /// what an audit answers is no reason to make every answer larger.
+        #[source]
+        why: Box<atomos_modulekit::rootfs::Unresolvable>,
+    },
+
+    /// A path the makeshifts' readers follow that goes round the image's
+    /// symbolic links: a fault of whatever laid them, said rather than read
+    /// as no file.
+    #[error("reading the finished image for makeshifts")]
+    MakeshiftUnresolvable {
+        /// Why, naming the path and the links: boxed, as
+        /// [`Self::Unresolvable`]'s.
+        #[source]
+        why: Box<atomos_modulekit::rootfs::Unresolvable>,
+    },
+
     /// A file that belongs to an id the image gives nobody.
     #[error(
         "{path:?} in the finished image belongs to {what} {id}, which the image's /etc/{table} \
@@ -584,12 +610,15 @@ pub fn every_credential_after_its_giver(image: &Rootfs) -> Result<(), Carries> {
 ///
 /// # Errors
 ///
-/// [`Carries::Makeshift`], naming every one no member covers.
+/// [`Carries::Makeshift`], naming every one no member covers;
+/// [`Carries::MakeshiftUnresolvable`] where a path its readers follow goes
+/// round the image's links.
 pub fn every_makeshift_is_listed(
     image: &Rootfs,
     declared: &std::collections::BTreeSet<String>,
 ) -> Result<Audited, Carries> {
-    let audited = crate::makeshift::audited(image, declared);
+    let audited = crate::makeshift::audited(image, declared)
+        .map_err(|why| Carries::MakeshiftUnresolvable { why: Box::new(why) })?;
     if audited.unlisted.is_empty() {
         return Ok(audited);
     }
@@ -942,15 +971,23 @@ fn every_service_starts_what_the_image_has(image: &Rootfs) -> Result<(), Carries
             .filter_map(started)
         {
             let found = if program.starts_with('/') {
-                crate::deliver::followed(entries, program)
+                crate::deliver::file(image, program)
             } else {
-                SEARCHED.iter().find_map(|directory| {
-                    crate::deliver::followed(entries, &format!("{directory}/{program}"))
-                })
+                SEARCHED
+                    .iter()
+                    .find_map(|directory| {
+                        crate::deliver::file(image, &format!("{directory}/{program}")).transpose()
+                    })
+                    .transpose()
             };
+            let found = found.map_err(|why| Carries::Unresolvable {
+                unit: format!("/{path}"),
+                program: program.to_owned(),
+                why: Box::new(why),
+            })?;
             let why = match found {
                 None => "which the image does not have",
-                Some((at, ..)) if entries.get(&at).is_some_and(|it| it.mode & 0o111 == 0) => {
+                Some((at, _)) if entries.get(&at.key).is_some_and(|it| it.mode & 0o111 == 0) => {
                     "which is not executable"
                 }
                 Some(_) => continue,
