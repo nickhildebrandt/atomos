@@ -34,8 +34,8 @@ cargo xtask deadlines <history> <tier> <floor> <unmeasured> <counted>  # the dea
 cargo xtask deadlines --replay <history>...  # stage histories replayed against the deadlines of the jobs
 cargo xtask suites list          # every test in its suite and the stages that run it
 cargo xtask suites network atomos-modules  # a suite's targets, as the stages run them
-cargo xtask release build main <builds>       # a release built anew, listed and attested
-cargo xtask release compare <first> <second>  # two builders' releases compared byte for byte
+cargo xtask release build --environment changed main <builds>  # a rebuild, listed and attested
+cargo xtask release compare <first> <second>  # two builds of a commit compared byte for byte
 cargo xtask adopted check .      # adopted code's record, as the deps stage judges it
 cargo xtask conservation <run> <lcov> <tools> # a coverage run's profiles evaluated alone
 cargo xtask shares <shares> <run>             # the machines' records read off their shares
@@ -1046,114 +1046,122 @@ the listed files come back; `cargo xtask bless --verify
 target/bless/written.tsv` then holds each where it arrived to its object,
 and a file the list took away to being gone.
 
-## A release, signed only where an independent rebuild agrees
+## A release, built once and signed as tested
 
-*(Decision 0115, 2026-12-18; built 2026-12-22, roadmap M2.14, M2.8,
-M2.10.)* A signature of the release key says that the files it covers are
-atomos at a commit. A builder alone cannot make that true: a build machine
-in a shared cloud is read and written by more than the project, and one
-changed -- or only corrupted -- would be signed, its provenance written by
-the same machine. Reproducible builds turn the claim into something a
-second machine can check: the same source, build environment and
-instructions give bit-for-bit identical artefacts, as the [Reproducible
-Builds project](https://reproducible-builds.org/docs/definition/) defines
-it. So two builders in two trust domains build the same commit, and the
-signer compares what they made before it signs.
+*(Decision 0115, 2026-12-18, as amended 2026-12-24 by the owner's word
+D-20261224-0010; built 2026-12-22, roadmap M2.14, M2.8, M2.10.)* A
+signature of the release key says that the files it covers are atomos at
+a commit, as stage 3 tested them. A release is built once: the programs
+stage 3 built for its own tests are packaged, nothing is compiled for the
+release, and no second build is a condition of the signature -- the owner,
+2026-12-24 00:10: "Ja, doppelter Bau streichen, auf alle Faelle. Sowas
+machen wir nicht mehr. Generell." ("Yes, strike the double build, by all
+means. We don't do that any more. In general.") The builds stay bit for
+bit repeatable, as the [Reproducible Builds
+project](https://reproducible-builds.org/docs/definition/) defines it.
+atomos's repeatability test is the release tier's package check: a second
+package of the same commit, made in a second checkout on the same machine,
+the same bytes (`ci/package-check.sh`; the coordinator, 2026-12-24 09:30);
+no other build runs for a comparison's sake (06:15). The comparison of the
+release's bytes with a build CI made of the same commit for its own tests
+is not built: `release compare` is its tool, and no CI build writes the
+list and statement it takes yet.
 
 ```text
-  release VM (Azure), after a         router's VM (the owner's hardware)
-  green stage 3: release build        release build --environment
-  --environment reference             changed main
-  --tested-by <run> <commit>          (everything compiled anew)
-  (stage 3's tested programs)
-        |  <commit>/: artefacts,              |  <commit>/: artefacts,
-        |  SHA256SUMS, provenance.json        |  SHA256SUMS, provenance.json
-        +----------------+   +----------------+
-                         v   v
-              test laptop: release request          (the lane's account)
-                compare byte for byte; on a difference name the first
-                artefact and keep the refusal; check both statements;
-                hold until the release set is a root
-                         |  /var/lib/atomos-release-sign/request
-                         v
-              test laptop: release sign             (its own unit)
-                the TPM opens the key for it alone; compares again;
-                writes CHECKS.txt; signs it and SHA256SUMS with both
-                halves, or says why not
+  release VM, after a green stage 3:
+    release build --environment reference --tested-by <run> <commit>
+    (stage 3's tested programs packaged, nothing compiled)
+        |  <commit>/: artefacts, SHA256SUMS, provenance.json
+        v
+  signing machine: release request <commit> <build> (the lane's account)
+    the statement checked against the commit and the list;
+    held until the release set is a root
+        |  /var/lib/atomos-release-sign/request
+        v
+  signing machine: release sign                     (its own unit)
+    the key opened for it alone; checks again;
+    writes CHECKS.txt; signs it and SHA256SUMS with both
+    halves, or says why not
 
-  on a refusal, release VM: atomos-release-evidence@<commit>
-    the named artefact of both builds compared by diffoscope, bounded;
-    the refused build kept out of the rotation until the report is there
+  the repeatability test, the release tier's package stage:
+    ci/package-check.sh: a second package of the commit, in a second
+    checkout on the same machine; the two the same bytes
+
+  not built, run by no job until a CI build writes its inputs:
+    release compare [--evidence <directory>] <release build> <CI's build>
 ```
 
-- **What is signed is what stage 3 tested, and an independent rebuild
-  made too** (0115 §1). On the release VM, `release build --environment
-  reference --tested-by <run>` packages the programs stage-3 run `<run>`
-  built and tested, in stage 3's own checkout and target directory, and
-  names that run in its statement, with the commit's own
-  `ci/release-package.sh` and no `--compile`: the script refuses where
-  cargo would compile anything, and `release build` refuses a checkout
-  that holds another commit. On the router's VM, `--environment changed`
-  clones the commit into a directory of its own and compiles everything
-  anew into a target directory of its own (`--compile`). Each lists every
-  file it made in `SHA256SUMS` -- one form: a line
-  an artefact, its SHA-256, two spaces and its name, the names in byte
-  order -- and says what it built in `provenance.json`, an in-toto
-  statement of SLSA provenance v1: the commit, the version, the lock
-  list's SHA-256, the toolchain, its surroundings and its builder. The
-  version is the commit's -- the workspace's, a nightly of the commit's
-  day in UTC -- so that two builders on either side of midnight build the
-  same release.
-- **The surroundings changed on purpose** (Q-328). The two builds differ
-  in machine, account, paths and time already; the rebuild changes, beside
-  that, what reaches the build and one machine can change without root:
-  the file mask (`077`) the checkout is made under, and so its files'
-  modes, half the cores, the home and the user's name, and the paths of
-  the checkout and the target directory. The zone, the locale and the
-  mask of what the build writes are not varied: `ci/release-package.sh`
-  fixes them itself (`LC_ALL=C.UTF-8`, `TZ=UTC`, `umask 022`), so a
-  dependence on them is out of the comparison's reach, and the statement
-  names only what was varied. Neither build inherits the caller's compiler
-  flags or wrappers (`RUSTFLAGS`, `RUSTC_WRAPPER` and their kin), and both
-  are given the commit's time as `SOURCE_DATE_EPOCH`. Whatever a build
-  takes in from what was varied, the comparison finds. The files a build
-  leaves are readable by all (`0644`), whatever mask it was built under.
-- **The comparison is of bytes, and what is signed is what was compared.**
-  A list is read in its one form only, so two lists are the same list
-  exactly where they are the same bytes. The signer's only way to the
-  bytes it signs is the comparison's agreement (`Agreed`, which only the
-  comparison makes): it cannot be handed a list nobody compared. A
-  builder's statement is no line of the list -- when and where it ran
-  differ by design -- so it is checked instead: both name the commit to be
-  released, the same version and lock list, two builders and not one
-  twice, each a host's name, exactly the agreed artefacts as their
-  subjects, and one package of tested programs, in the reference
-  surroundings and naming its stage-3 run, and one rebuild, in the changed
-  surroundings and naming none. The statements are the lanes' own words,
-  unsigned: the checks catch a lane's mistake, not a lane's operator
-  (decision 0115 accepts that the laptop is trusted).
-- **A difference stops the release** (0115, §3). The refusal names the
-  first artefact, in the order of the names, that differs or that one
-  builder alone made; the lane keeps it under the exchange directory's
-  `evidence/<commit>/refusal.txt`. The laptop is handed the two lists and
-  statements alone, not the artefacts, and never runs `diffoscope`: the
-  release VM does, in a unit of its own
-  (`ci/jobs/atomos-release-evidence@.service`, the commit its instance),
-  with the named artefact of the rebuild fetched beside its own build.
-  `release compare --evidence <builds>/<commit>.evidence` writes the
+- **What is signed is what stage 3 tested** (0115 §1). On the release VM,
+  `release build --environment reference --tested-by <run>` packages the
+  programs stage-3 run `<run>` built and tested, in stage 3's own checkout
+  and target directory, and names that run in its statement, with the
+  commit's own `ci/release-package.sh` and no `--compile`: the script
+  refuses where cargo would compile anything, and `release build` refuses
+  a checkout that holds another commit. It lists every file it made in
+  `SHA256SUMS` -- one form: a line an artefact, its SHA-256, two spaces
+  and its name, the names in byte order -- and says what it built in
+  `provenance.json`, an in-toto statement of SLSA provenance v1: the
+  commit, the version, the lock list's SHA-256, the toolchain, its
+  surroundings and its builder. The version is the commit's -- the
+  workspace's, a nightly of the commit's day in UTC -- so that a build on
+  either side of midnight builds the same release.
+- **What is signed is what was checked.** The signer's only way to the
+  bytes it signs is the release build's list checked against its
+  statement and the commit (`Release`, which only that check makes): it
+  cannot be handed a list nobody checked. The statement is no line of the
+  list -- when and where it ran are not artefacts -- so it is checked
+  instead: it names the commit to be released, its host as a host's name,
+  exactly the list's artefacts as its subjects, the reference
+  surroundings, and the stage-3 run that tested what it packaged. The
+  lane, which reads the repository where the signer reads none, holds the
+  statement's version and lock list's SHA-256 to the ones the commit
+  makes -- the workspace's version at the commit, a nightly of its day,
+  and its `Cargo.lock` -- before it asks the key. The statement is the
+  lane's own words, unsigned: the checks catch a lane's mistake, not a
+  lane's operator.
+- **Builds are repeatable** (Q-328). The package check's second package,
+  of the same commit on the same machine, is the test that runs. The
+  comparison of the release's build with a build CI made of the same
+  commit for its own tests is not built: `release compare <first>
+  <second>` takes two directories of a list and a statement each, and no
+  CI build writes those yet (for the base, the block 03-baseci). `release
+  build --environment changed`, callable and run by no job, clones the
+  commit into a directory of its own and compiles everything anew into a
+  target directory of its own (`--compile`), changing on purpose what
+  reaches the build and one
+  machine can change without root: the file mask (`077`) the checkout is
+  made under, and so its files' modes, half the cores, the home and the
+  user's name, and the paths of the checkout and the target directory.
+  The zone, the locale and the mask of what the build writes are not
+  varied: `ci/release-package.sh` fixes them itself (`LC_ALL=C.UTF-8`,
+  `TZ=UTC`, `umask 022`), so a dependence on them is out of the
+  comparison's reach, and the statement names only what was varied.
+  Neither build inherits the caller's compiler flags or wrappers
+  (`RUSTFLAGS`, `RUSTC_WRAPPER` and their kin), and both are given the
+  commit's time as `SOURCE_DATE_EPOCH`. The files a build leaves are
+  readable by all (`0644`), whatever mask it was built under. `release
+  compare <first> <second>` compares two builds' lists byte for byte --
+  read in their one form only, two lists are the same list exactly where
+  they are the same bytes -- and checks that both statements attest the
+  list both wrote and name the same version and lock list. The refusal
+  names the first artefact, in the order of the names, that differs or
+  that one build alone made; with `--evidence <directory>` it writes the
   refusal there and then `diffoscope`'s report on that artefact,
-  `<artefact>.diffoscope.txt`, bounded in time (an hour), in size
-  (16 MiB, `--max-report-size`) and, by the unit, in memory (8 GiB). Until
-  the report is there, the refused build stays out of the release VM's
-  rotation of kept builds. Each builder keeps the checkout and log of
-  every build it keeps, a rebuild's target directory
-  (`<commit>.work/elsewhere/target-rebuilt`) until its next build.
+  `<artefact>.diffoscope.txt`, bounded in time (an hour) and in size
+  (16 MiB, `--max-report-size`), never where the key is. A build whose
+  refusal is kept as `<builds>/<commit>.evidence/` stays out of the
+  rotation of kept builds until its report is there. A builder keeps the
+  checkout and log of every build it keeps, a rebuild's target directory
+  (`<commit>.work/elsewhere/target-rebuilt`) until its next build. No job
+  runs the comparison: it waits for a CI build that writes its inputs
+  (roadmap M2.8).
 - **The signer signs and does nothing else** (0115, §5). Its unit has
-  systemd open the two private halves from the TPM's encrypted credential
-  store for it alone (`LoadCredentialEncrypted=`); it runs as a dynamic
+  systemd open the two private halves -- a file whose security the owner
+  looks after (D-20261223-0652-2) -- from the encrypted credential store
+  for it alone (`LoadCredentialEncrypted=`); it runs as a dynamic
   user of the lane's group, with no network, no capability and the system
   read-only, writes only the exchange directory, and asks no program but
-  `openssl`, which is handed the agreed bytes on its standard input, never
+  `openssl`, which is handed the checked bytes on its standard input, never
   a file of the shared directory (`systemd-analyze security --offline`,
   2026-12-22: exposure 0.4, "safe"). It reads no file of a request beyond
   1 MiB, and is ended when the lane stops waiting. The lane makes the
@@ -1167,23 +1175,22 @@ signer compares what they made before it signs.
   next; the lane removes the signer's answers.
 - **What a signature attests is written beside it** (0115, §4; the
   coordinator's ruling of 2026-12-22). The signer writes `CHECKS.txt`
-  itself, from the two statements it checked and the agreed list and
-  nothing else, so the same inputs give the same bytes: the commit and the
-  version, both builders -- the release VM, which packaged what stage-3
-  run `<run>` tested, and the rebuild -- each builder's statement by its
-  file's name and SHA-256, and the artefacts both made. It signs
-  `CHECKS.txt` with `SHA256SUMS`, each with both halves
-  (`<file>.<half>.sig`); the statements are published beside them,
-  unsigned, as `provenance.<host>.json`, covered through the sums
-  `CHECKS.txt` names. Where anything in the statements disagrees or is
+  itself, from the statement it checked and the build's list and nothing
+  else, so the same inputs give the same bytes: the commit and the
+  version, the build -- the release VM, which packaged what stage-3 run
+  `<run>` tested -- its statement by its file's name and SHA-256, and the
+  artefacts. It signs `CHECKS.txt` with `SHA256SUMS`, each with both
+  halves (`<file>.<half>.sig`); the statement is published beside them,
+  unsigned, as `provenance.<host>.json`, covered through the sum
+  `CHECKS.txt` names. Where anything in the statement is wrong or
   missing, nothing is written and nothing signed.
 - **Nothing is signed yet.** No release is published -- signed, or moved to
   `main` as one -- until the release set is a root of the epoch generator
   (decision 0159's gap; the coordinator, 2026-12-22): `release request`
   reads the commit's `crates/atomos-epoch/data/resolved-features.tsv` and
   ends with status 2, naming the precondition, while it records no root
-  `release`. The comparison runs all the same, so that the two builders'
-  agreement is known before the first signature.
+  `release`. The checks run all the same, so that a build that does not
+  attest its commit is known before the first signature.
 - **Nothing makeshift is released.** Nor while the closed list of
   makeshifts is not empty (the owner's rule of 2026-12-23, [CONTRIBUTING
   §3](../CONTRIBUTING.md#nothing-makeshift-ships)): `release request` reads
@@ -1207,9 +1214,11 @@ signer compares what they made before it signs.
   before a member's day, the lint set says it in a `NOTE` line, as it
   says a list's debt that ends soon.
 
-`release compare` and `release request` end with 0 where the builders
-agree (and the request was signed), 1 where they do not or a step failed,
-2 where they agree and the signature is held, and 3 on a usage error.
+`release compare` ends with 0 where the two builds agree, `release
+request` where the build was signed; either with 1 where they do not
+agree, the build does not attest its commit, or a step failed; `release
+request` with 2 where the build is attested and the signature is held;
+and both with 3 on a usage error.
 
 ## The repository's move
 
@@ -1308,9 +1317,7 @@ written from it as well; a test fails while it says otherwise
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
 | Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
-| Release rebuild | `cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds`: in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose, outside the release VM's operators (`ci/jobs/atomos-release-rebuild.{service,timer}`; roadmap M2.8, M2.10) | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | a checkout of `main`, the network to fetch its sources | the router's VM |
-| Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`: the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded, never where the key is (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | diffoscope (`diffoscope-minimal`) | the release VM, `atomos-build4` |
-| Release signature | `cargo xtask release request <commit> <first> <second> /var/lib/atomos-release-sign`: both builds' `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once both builds of a candidate are there | the release key in the laptop's TPM | the test laptop, whose TPM holds the release key |
+| Release signature | `cargo xtask release request <commit> <build> /var/lib/atomos-release-sign`: the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator | once the release build of a candidate is there | the release key, a file the owner keeps, opened as an encrypted credential | the test laptop, which keeps the release key, a file the owner looks after |
 <!-- schedule: end -->
 
 The release lane's steps (decision 0115) are jobs of the same definition,
