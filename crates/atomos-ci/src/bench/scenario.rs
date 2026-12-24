@@ -126,10 +126,6 @@ pub struct Scenario {
     pub start: Start,
     /// How many runs a version.
     pub rounds: Rounds,
-    /// The least relative change its verdict counts: 0.03 for a run of
-    /// minutes, 0.10 for one of seconds, whose spread the research found
-    /// larger (performance-2026-12 §10).
-    pub least: f64,
     /// What it is not measured for until a row of the roadmap lands, where
     /// it is not: said as not measured in every result, never as passed or
     /// left out (Q-322).
@@ -199,7 +195,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: Some(&OFFICE),
     },
@@ -209,7 +204,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::KernelUpdated,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: Some(&OFFICE),
     },
@@ -219,7 +213,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::ArchiveMoved,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: Some(&OFFICE),
     },
@@ -229,7 +222,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        least: 0.10,
         outstanding: None,
         operated: Some(&OFFICE),
     },
@@ -243,7 +235,6 @@ pub const ALL: [Scenario; 12] = [
         },
         start: Start::Full,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: Some(GATEWAY_OUTSTANDING),
         operated: Some(&OFFICE),
     },
@@ -253,7 +244,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: None,
     },
@@ -263,7 +253,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        least: 0.10,
         outstanding: None,
         operated: None,
     },
@@ -273,7 +262,6 @@ pub const ALL: [Scenario; 12] = [
         measured: KIOSK,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: None,
     },
@@ -283,7 +271,6 @@ pub const ALL: [Scenario; 12] = [
         measured: KIOSK,
         start: Start::Full,
         rounds: Rounds::Warm,
-        least: 0.10,
         outstanding: None,
         operated: None,
     },
@@ -293,7 +280,6 @@ pub const ALL: [Scenario; 12] = [
         measured: KIOSK_TESTED,
         start: Start::Full,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: None,
     },
@@ -303,7 +289,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Pool,
         rounds: Rounds::Asked,
-        least: 0.03,
         outstanding: None,
         operated: Some(&STUDIO),
     },
@@ -313,7 +298,6 @@ pub const ALL: [Scenario; 12] = [
         measured: PROJECT,
         start: Start::Full,
         rounds: Rounds::Warm,
-        least: 0.10,
         outstanding: None,
         operated: Some(&STUDIO),
     },
@@ -422,10 +406,6 @@ mod tests {
             assert!(named(name).is_some());
         }
         assert!(named("nowhere").is_none());
-        assert!(
-            ALL.iter()
-                .all(|scenario| scenario.least > 0.0 && scenario.least < 0.5)
-        );
         let outstanding: Vec<(&str, &str)> = ALL
             .iter()
             .filter_map(|scenario| Some((scenario.name, scenario.outstanding?.carrier)))

@@ -263,6 +263,10 @@ atomos-bluetooth = { workspace = true }
 atomos-cargo = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# The table of budgets read, as every program that judges against it reads
+# it (decision 0279 section 4): the synthetic project's and the warm
+# builds' bounds.
+atomos-conformance = { workspace = true }
 # Every bill of materials an acceptance test's build writes held to
 # CycloneDX's own JSON Schema, as published and pinned by its hashes
 # (decisions 0046 and 0119).
@@ -307,6 +311,9 @@ atomos-report-oracles = { workspace = true }
 # The device signer's admissions and protocol, for the image a QEMU test
 # lays the signer in with its callers (roadmap M4.69).
 atomos-signer = { workspace = true }
+# The synthetic heavy user project, planned by atomos itself (decision
+# 0279 section 4).
+atomos-synthetic = { workspace = true }
 # The harness the acceptance test boots the example configurations with, and
 # their pairwise variants; and each command a page of the manual shows, run
 # within a deadline, what it says held to the page (`run` and `transcript`,

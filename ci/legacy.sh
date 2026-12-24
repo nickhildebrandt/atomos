@@ -4695,17 +4695,18 @@ breaker_flakes_named() {
 # in turn on this machine (roadmap M15.49, decision 0059's stage 3): `cargo
 # xtask bench` over every scenario, the candidate this checkout -- its
 # programs built as the effect stage builds them -- and the version before
-# `main`, the last release, and nothing else: a slowdown the candidate means
-# to make is accepted by a row of ci/bench-accepted.tsv, written against this
-# release and spent when the next one moves main, never by comparing with
-# another version. The version before is cloned beside this tree, on its
+# `main`, the last release, and nothing else: each scenario is judged by
+# its row of the candidate's ci/budgets.tsv, and a slowdown the candidate
+# means to make is a shift that row accepts by the owner's grant, written
+# against this release (`base:`) and spent when the next one moves main,
+# never by comparing with another version. The version before is cloned beside this tree, on its
 # disk, sharing its objects -- outside it, as cargo reads the configuration
 # of every directory above the one it runs in, and this tree's must not
 # build the version before -- and its programs built there by its own
 # ci/release-flags.sh into its own target, as it was released; removed when
 # the bench is done. The runs, their logs, timelines and the verdicts go to
-# target/bench/run. A scenario slower in processor time beyond its least
-# change and its accepted factor, measured again and slower again, or a run
+# target/bench/run. A scenario slower beyond its row's shift, measured
+# again and slower again, or a run
 # of the candidate's that failed, fails the stage. What was not compared --
 # the release before that cannot be built, a scenario it could not run,
 # one blocked or measured and not judged -- is a skip, by a cause of a fixed
@@ -4745,7 +4746,7 @@ stage_bench() {
     fi
     rm -rf "$run"
     cargo xtask bench --before "$before/checkout" --candidate "$REPO_ROOT" --into "$run" \
-        --accepted "$REPO_ROOT/ci/bench-accepted.tsv" --base "$commit" || status=$?
+        --base "$commit" || status=$?
     rm -rf "$before"
     if [ -f "$run/left-out.tsv" ]; then
         while IFS=$'\t' read -r scenario cause; do
