@@ -24,7 +24,7 @@
 //! - **Lossless** is said of a plan whose file holds every pixel the
 //!   original had: a JPEG turned, mirrored or unchanged keeps its
 //!   compressed data, only its metadata written again
-//!   ([`crate::metadata::jpeg::with_exif`]); pixels written as PNG are
+//!   ([`atomos_metadata::jpeg::with_exif`]); pixels written as PNG are
 //!   lossless where the original's are 8-bit sRGB, all a
 //!   [`crate::picture::Picture`] holds. A JPEG's pixels written again are
 //!   not, and neither are a deeper photo's in any format, nor any save
@@ -38,8 +38,9 @@
 
 use std::str::FromStr;
 
+use atomos_metadata::{Location, Record};
+
 use crate::edit::Edit;
-use crate::metadata::Record;
 
 /// A picture format the editor reads or writes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
@@ -83,7 +84,7 @@ impl FromStr for Format {
 
 impl Format {
     /// Whether this slice writes the format with its metadata: JPEG and
-    /// PNG, whose metadata [`crate::metadata`] writes. TIFF waits for a
+    /// PNG, whose metadata `atomos_metadata` writes. TIFF waits for a
     /// writer of its own directories, the others for their encoders (the
     /// research's E10); until then a photo in one of them is saved
     /// through Export.
@@ -129,17 +130,6 @@ pub enum Action {
         /// Whether the location and the personal data stay.
         location: Location,
     },
-}
-
-/// Whether the location and the personal data stay in the metadata.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Location {
-    /// They stay: the same photo, saved again.
-    Kept,
-    /// They are removed: GPS, serial numbers, the owner's name, unique
-    /// identifiers. Export's default.
-    #[default]
-    Removed,
 }
 
 /// Where the file goes.
@@ -296,12 +286,12 @@ pub fn plan(
 
 #[cfg(test)]
 mod tests {
+    use atomos_metadata::{Orientation, Record};
+
     use super::{
         Action, Encoding, Error, Format, Location, Original, Plan, Step, Target, Unknown, plan,
     };
     use crate::edit::Edit;
-    use crate::geometry::Orientation;
-    use crate::metadata::Record;
 
     fn turned() -> Edit {
         let mut edit = Edit::default();

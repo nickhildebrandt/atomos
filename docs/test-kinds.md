@@ -125,6 +125,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-qemu | yes | yes | yes | yes |
 | atomos-image | yes | yes | yes | yes |
 | atomos-image-viewer-model | yes | yes | yes | yes |
+| atomos-metadata | yes | yes | yes | yes |
 | atomos-picture | yes | yes | yes | yes |
 | atomos-picture-loader | no -- its work is the helper confined in a process of its own, run whole by its integration tests in the test's own process and under its confinement, the reference trace and the breakers | yes | yes | yes |
 | atomos-ingress | yes | yes | yes | yes |

@@ -77,3 +77,15 @@ PDF.
 - **Cairo's PDF surface**: it re-encodes every page and keeps a crop as a
   clip, with the cropped-away pixels still in the file; upstream's own
   writer, ported, has neither fault.
+
+## Amendments
+
+### 2026-12-24: a palette not of whole entries refused
+
+A PNG page whose palette is not whole entries is refused as corrupt before
+its pixels are expanded: `png` 0.18.1, the newest, panics on it, and the
+release profile ends the app at a panic, so one malformed page from a scanner
+ended the Document Scanner. The decode helper's fuzzing found it (decision
+0247); its seed is in `decode_scanned_page`'s corpus. Point 1's "a page
+breaking its standard refused" now holds for this case too; the decoding's
+move into the decode helper (row M22.140) is unchanged by this.
