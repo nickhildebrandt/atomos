@@ -12,7 +12,8 @@ the fetcher stays in `atomos-update` for a Management Server's machines
 by:** Q-585 (2026-12-20: every boot disk written; on a PIN machine updates
 staged for a person's restart); [0283](0283-atomos-setup-gives-back-its-boot-counting-try.md);
 [0152](0152-layer-isolation.md) (2026-12-20: the vault's failure on trial
-starts the fallback rather than stopping the machine)
+starts the fallback rather than stopping the machine);
+the measurement of 2026-12-24 (systemd-boot's order, `qemu::ranked`, M9.84)
 
 > **Amended 2026-12-20** (reconciliation R-38; Q-585): **the writer writes
 > every boot disk**, each with its own GUIDs and loader entry (the boot
@@ -136,6 +137,56 @@ starts the fallback rather than stopping the machine)
 > Its removal is a follow-up: it changes the last step of the order of
 > writing and the states a cut leaves, which "The ranking is the last
 > step" below weighs.
+
+> **Amended 2026-12-24** (measured: the QEMU cases `qemu::ranked`, the
+> fold foldz; roadmap M9.84): **systemd-boot does not rank an entry that
+> counts no boots above one that does by its count.** The sentence below
+> ("systemd-boot 257 ranks an entry that counts no boots above one that
+> does where both say the same version") was a statement of fact about a
+> program of another's, and it is wrong for two names; the measurement
+> wins. systemd-boot
+> 257 (`boot_entry_compare` in `src/boot/boot.c`, sorted by a stable
+> insertion sort) ranks: (1) an entry with no tries left after every other;
+> (2) one with a sort key -- the `.osrel`'s `IMAGE_ID`, else `ID` -- before
+> one without; (3) where both have one, by the sort key, the machine ID and
+> the version -- `IMAGE_VERSION`, else `VERSION`, `VERSION_ID`,
+> `BUILD_ID` -- the newest first, in the UAPI Group's version order; (4) by
+> the entry's ID, its file's name without the boot counter, the latest
+> first; (5) by the profile of one UKI; (6) where both count their boots,
+> by the more tries left and then the fewer done -- and where either counts
+> none the two are equal, and stay as the ESP's directory lists them. The
+> ID is folded to lower case, but where a boot counter is stripped
+> (`boot_entry_parse_tries`) it is written anew from the file's name, its
+> case kept; so of one name with upper-case letters -- every atomos name,
+> its moment's `T` and `Z` -- the entry that counts no boots compares later
+> and starts first, in either order of the directory, and only under a
+> name all lower case are the two equal. The cases measured: a later
+> moment built by an earlier release starts first (`VERSION_ID` decides
+> nothing); a UKI named later whose `.osrel` says an earlier moment does
+> not (the name decides after the version); of one moment the later name
+> starts, counting its boots or not; `atomos_<v>.efi` starts before
+> `atomos_<v>+3.efi` either way, and the same pair under a name all lower
+> case starts as the directory lists it; and an entry with no tries left
+> (`+0-3`) starts after an uncounted one, though listed first and named
+> later.
+> What follows: the writer is unharmed -- it takes no version not newer
+> than the one that runs, a new version's `IMAGE_VERSION` ranks it first,
+> one out of tries ranks last, so a fallback ends on the version before,
+> and a rename of the running version cut short leaves its two names with
+> the same proven bytes; its rename to `+1` stays redundant, and its
+> removal is roadmap M9.84's. **A fault** (M9.84): `atomos_image::read`
+> chose the UKI a disk starts by its name and ranked an entry counting no
+> boots above every version, so on a disk holding the running version
+> uncounted and a newer one counted, `atomos test` laid its test image
+> over the running one while the firmware starts the newer. **systemd
+> 263**, the coming version, compares the profile right after the version
+> where both entries have a sort key -- the profiles of atomos's UKIs keep
+> their order, Setup's having none -- and chooses a `preferred` entry
+> (`loader.conf`, `LoaderEntryPreferred`) that has tries left, and a
+> `sysfail` entry, before the default; its userland `bootctl`
+> (`src/shared/bootspec.c`) compares the tries only where neither entry
+> counts its boots and sorts unstably, so it is no oracle of the loader's
+> order.
 
 ## Context
 
@@ -374,7 +425,10 @@ tries left by itself, so another was chosen over it -- writing it again
 and starting the machine again would end there again, for ever. "By
 itself" needs one step of the writer's (found by the stage-3 boots,
 2026-12-14): systemd-boot 257 ranks an entry that counts no boots above
-one that does where both say the same version, and every UKI of atomos's
+one that does where both say the same version *(wrong: corrected
+2026-12-24, above -- of two names the later starts, counted or not; of one
+name as atomos writes it the uncounted starts first by the case of its ID,
+not by its count)*, and every UKI of atomos's
 says Debian's -- *since 2026-12-23 (M24.56, and decision 0078 as amended
 that day) its own: the UKI's `.osrel` is the image's `os-release`, whose
 `IMAGE_VERSION`, the first field systemd-boot takes a version from, is the
