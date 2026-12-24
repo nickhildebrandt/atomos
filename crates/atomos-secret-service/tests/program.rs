@@ -39,7 +39,6 @@ use atomos_secret_service::service::Program;
 use atomos_secret_service::store::{FILE, MAGIC};
 use atomos_secret_service::transfer::{byte_array, bytes_value};
 use atomos_syscall::event::{PollFd, PollFlags};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::time::Timespec;
 use atomos_testkit::peers::own_uid;
 
@@ -926,11 +925,8 @@ fn a_peer_s_first_call_written_with_its_authentication_is_answered() {
             break Message::read(&bytes[..length]).expect("a message");
         }
         let mut polled = [PollFd::new(&stream, PollFlags::IN)];
-        let ready = retry_on_intr(|| {
-            let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
-            atomos_syscall::event::poll(&mut polled, Some(&left))
-        })
-        .expect("polled");
+        let left = Timespec::from(deadline.saturating_duration_since(Instant::now()));
+        let ready = atomos_syscall::event::poll(&mut polled, Some(&left)).expect("polled");
         assert_eq!(
             ready,
             1,

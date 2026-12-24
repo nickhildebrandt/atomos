@@ -633,7 +633,7 @@ impl Supervised<'_> {
                 .map(|manager| PollFd::new(manager, PollFlags::IN)),
         );
         let timeout = self.activator.timeout(Instant::now()).map(Timespec::from);
-        atomos_syscall::io::retry_on_intr(|| poll(&mut descriptors, timeout.as_ref()))?;
+        poll(&mut descriptors, timeout.as_ref())?;
         let woken = |index: usize| {
             descriptors
                 .get(index)

@@ -64,7 +64,6 @@ use std::time::Duration;
 
 use atomos_journal::Priority;
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags, eventfd, poll};
-use atomos_syscall::io::retry_on_intr;
 
 use super::keyboard::Leds;
 use super::queue::Queue;
@@ -612,7 +611,7 @@ fn waited(source: &impl Source, asked: &Doorbell) -> Result<(bool, bool), Error>
         PollFd::new(source, PollFlags::IN),
         PollFd::new(asked.0.as_ref(), PollFlags::IN),
     ];
-    retry_on_intr(|| poll(&mut descriptors, None))
+    poll(&mut descriptors, None)
         .map_err(io::Error::from)
         .map_err(Error::Read)?;
     let woken = |descriptor: &PollFd<'_>| !descriptor.revents().is_empty();
