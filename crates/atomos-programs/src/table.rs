@@ -547,7 +547,7 @@ pub const SYSTEM_SETTINGS: Program = Program {
     identifier: Some("de.ts13.atomos.SystemSettings"),
     data: &[Datum::Entry, Datum::Icons, Datum::Schema, Datum::Catalogue],
     session: false,
-    needs: &[],
+    needs: &[&PICTURE_LOADER],
     carried: true,
     profile: "release",
 };

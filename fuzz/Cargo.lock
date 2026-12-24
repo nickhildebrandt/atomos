@@ -1658,6 +1658,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-gettext",
  "atomos-matching",
+ "atomos-png",
  "atomos-pulseaudio",
  "serde",
  "serde_json",
