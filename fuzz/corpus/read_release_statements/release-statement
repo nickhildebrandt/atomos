@@ -1,0 +1,57 @@
+{
+  "_type": "https://in-toto.io/Statement/v1",
+  "subject": [
+    {
+      "name": "atomos.deb",
+      "digest": {
+        "sha256": "1111111111111111111111111111111111111111111111111111111111111111"
+      }
+    }
+  ],
+  "predicateType": "https://slsa.dev/provenance/v1",
+  "predicate": {
+    "buildDefinition": {
+      "buildType": "urn:atomos:release:nightly:v1",
+      "externalParameters": {
+        "commit": "0123456789abcdef0123456789abcdef01234567",
+        "version": "0.1.0-nightly.20261222"
+      },
+      "internalParameters": {
+        "sourceDateEpoch": 1766397600,
+        "toolchain": [
+          "rustc 1.99.0"
+        ],
+        "environment": "reference",
+        "surroundings": [
+          "CARGO_BUILD_JOBS=8",
+          "umask=022"
+        ],
+        "testedBy": "stage3-run-1"
+      },
+      "resolvedDependencies": [
+        {
+          "uri": "git+atomos@0123456789abcdef0123456789abcdef01234567",
+          "digest": {
+            "gitCommit": "0123456789abcdef0123456789abcdef01234567"
+          }
+        },
+        {
+          "name": "Cargo.lock",
+          "digest": {
+            "sha256": "3333333333333333333333333333333333333333333333333333333333333333"
+          }
+        }
+      ]
+    },
+    "runDetails": {
+      "builder": {
+        "id": "urn:atomos:builder:atomos-build4"
+      },
+      "metadata": {
+        "invocationId": "0123456789abcdef0123456789abcdef01234567-reference",
+        "startedOn": "2026-12-22T10:00:00Z",
+        "finishedOn": "2026-12-22T10:20:00Z"
+      }
+    }
+  }
+}

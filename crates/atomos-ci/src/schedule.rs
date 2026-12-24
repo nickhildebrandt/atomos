@@ -85,7 +85,9 @@ pub enum Place {
     /// The release VM, which runs the release lane's steps as units of
     /// their own (decision 0115).
     ReleaseVm,
-    /// The test laptop, whose TPM holds the release key.
+    /// The test laptop, which keeps the release key: a file whose security
+    /// the owner looks after (D-20261223-0652-2), opened as an encrypted
+    /// credential.
     TestLaptop,
 }
 
@@ -97,7 +99,9 @@ impl Place {
             Self::GateMachines => "every machine that runs stages 1 and 2",
             Self::RouterVm => "the router's VM",
             Self::ReleaseVm => "the release VM, `atomos-build4`",
-            Self::TestLaptop => "the test laptop, whose TPM holds the release key",
+            Self::TestLaptop => {
+                "the test laptop, which keeps the release key, a file the owner looks after"
+            }
         }
     }
 }
@@ -209,54 +213,25 @@ pub const RELEASE_BUILD: Job = Job {
     place: Place::ReleaseVm,
 };
 
-/// The release built anew by a second builder (decision 0115).
-pub const RELEASE_REBUILD: Job = Job {
-    name: "release-rebuild",
-    title: "Release rebuild",
-    does: "in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose, outside the release VM's operators (`ci/jobs/atomos-release-rebuild.{service,timer}`; roadmap M2.8, M2.10)",
-    work: Work::Lane(
-        "cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds",
-    ),
-    schedule: Schedule::Every { hours: 6 },
-    needs: "a checkout of `main`, the network to fetch its sources",
-    place: Place::RouterVm,
-};
-
-/// What differs between the two builds of a refused candidate.
-pub const RELEASE_EVIDENCE: Job = Job {
-    name: "release-evidence",
-    title: "Release evidence",
-    does: "the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded, never where the key is (`ci/jobs/atomos-release-evidence@.service`, the commit its instance)",
-    work: Work::Lane(
-        "cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>",
-    ),
-    schedule: Schedule::Upon("once the signing machine refused a candidate"),
-    needs: "diffoscope (`diffoscope-minimal`)",
-    place: Place::ReleaseVm,
-};
-
-/// The release signed where both builds agree.
+/// The release signed as its one build (decision 0115 as amended on
+/// 2026-12-24).
 pub const RELEASE_SIGNATURE: Job = Job {
     name: "release-signature",
     title: "Release signature",
-    does: "both builds' `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
-    work: Work::Lane(
-        "cargo xtask release request <commit> <first> <second> /var/lib/atomos-release-sign",
-    ),
-    schedule: Schedule::Upon("once both builds of a candidate are there"),
-    needs: "the release key in the laptop's TPM",
+    does: "the release build's `SHA256SUMS` and `provenance.json` fetched; answered by `cargo xtask release sign` through its path unit (`ci/jobs/atomos-release-sign.{path,service}`, `ci/jobs/tmpfiles.d/`, `ci/jobs/sysusers.d/`); held until the release set is a root of the epoch generator",
+    work: Work::Lane("cargo xtask release request <commit> <build> /var/lib/atomos-release-sign"),
+    schedule: Schedule::Upon("once the release build of a candidate is there"),
+    needs: "the release key, a file the owner keeps, opened as an encrypted credential",
     place: Place::TestLaptop,
 };
 
 /// Every scheduled job, in the order the table says them.
-pub const JOBS: [Job; 8] = [
+pub const JOBS: [Job; 6] = [
     FUZZING,
     MUTATION,
     ADVISORY_SNAPSHOT,
     TOOLCHAIN_SNAPSHOT,
     RELEASE_BUILD,
-    RELEASE_REBUILD,
-    RELEASE_EVIDENCE,
     RELEASE_SIGNATURE,
 ];
 
@@ -821,12 +796,7 @@ mod tests {
             .collect();
         assert_eq!(
             lane.iter().map(|job| job.name).collect::<Vec<_>>(),
-            [
-                "release-build",
-                "release-rebuild",
-                "release-evidence",
-                "release-signature"
-            ]
+            ["release-build", "release-signature"]
         );
         let table = table();
         for job in &lane {
@@ -859,22 +829,13 @@ mod tests {
                 .iter()
                 .all(|(path, _)| !path.to_string_lossy().contains("release"))
         );
-        // The rebuild's timer is the release lane's own unit: its times are
-        // the definition's.
-        let rebuild = include_str!("../../../ci/jobs/atomos-release-rebuild.timer");
-        let calendar = super::RELEASE_REBUILD
-            .schedule
-            .calendar()
-            .expect("a job of times");
-        assert!(
-            rebuild.contains(&format!("\nOnCalendar={calendar}\n")),
-            "{rebuild}"
-        );
         assert_eq!(Schedule::Upon("once").calendar(), None);
         assert_eq!(Schedule::Upon("once").cron(), None);
         assert!(table.contains("| the release VM, `atomos-build4` |"));
-        assert!(table.contains("| the test laptop, whose TPM holds the release key |"));
-        assert!(table.contains("| once both builds of a candidate are there |"));
+        assert!(table.contains(
+            "| the test laptop, which keeps the release key, a file the owner looks after |"
+        ));
+        assert!(table.contains("| once the release build of a candidate is there |"));
     }
 
     /// Verifies: REQ-CI-6, REQ-CI-16. Technique: syntax -- each command,

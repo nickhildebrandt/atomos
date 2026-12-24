@@ -2289,11 +2289,13 @@ owner's of 02:51 to 03:55, in corecommands' record 0299 (M24.30 to M24.54). In s
   official release, unpatched; finished binaries only where really well kept
   and trustworthy; old and insecure features left out; Rust ports preferred.
 - **Signing without a person** (02:29): every version signed autonomously
-  once both builders agree and every test and analysis is green; the
+  once every test and analysis of its one build is green (a release built
+  once, the owner, 2026-12-24 00:10, D-20261224-0010); the
   release key is a file the owner looks after, no hardware token, no
   security module, no purchase (06:52).
 - **Dev environments** (02:29, 04:09): environments of the current Debian
-  stable, from Debian's OCI image, persistent on a data pool; foreign
+  stable, from atomos's own bootstrapper since 2026-12-24 (D-20261224-0205;
+  Debian's OCI image before), persistent on a data pool; foreign
   programs run there; no compilers or languages in an image; no software
   catalogue, Chromium alone; no 32-bit.
 - **The base's removals** (02:29): no GTK 2 or 3, CUPS, libsoup and its
