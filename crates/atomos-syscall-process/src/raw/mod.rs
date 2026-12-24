@@ -384,6 +384,10 @@ mod tests {
             "the number's status",
             "a vector walked",
             "a null vector walked",
+            // `sigismember(3)`, a set's signal read, which the mask the
+            // event loop's signals change is said by (decision 0149's
+            // amendment of 2026-12-23).
+            "sigismember",
         ];
         // And gone since the move: the legacy mode set and page flip, which
         // the atomic commit replaced (decision 0157's amendment);
