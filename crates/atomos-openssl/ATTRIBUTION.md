@@ -161,8 +161,9 @@ Changed throughout:
   over any cipher; its `Crypter`, `Mode`, the CCM and OCB branches and the
   key and IV length setters (which those two ciphers refuse) are gone, and
   a key or IV of another length than the cipher's is refused. `Cipher`
-  (`cipher`) fetches three ciphers, each by a function of its own name
-  (`aes_256_gcm_siv`, `aes_128_siv`, `aes_256_siv`), in place of `fetch`
+  (`cipher`) fetches four ciphers, each by a function of its own name
+  (`aes_256_gcm_siv`, `aes_128_siv`, `aes_256_siv`, and `aes_256_gcm`
+  since 2026-12-24, for the object seal), in place of `fetch`
   of any name. `Md` holds no
   digest of its own (OpenSSL's are static). `ErrorStack::put` and
   `Error::put` are gone, and an error's data is always copied off

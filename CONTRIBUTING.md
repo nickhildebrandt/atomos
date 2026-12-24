@@ -799,11 +799,12 @@ The owner's rule (2026-10-18), and not one to argue with:
 0074](docs/decisions/0074-the-cryptography-crate.md)). It holds the
 standard as data (`policy`: each purpose's algorithm, parameters and
 sources, where the code stands against it, and the standing exceptions) and
-every digest, randomness, secret, seal, password and key derivation, MAC,
-base64 and TLS client of atomos's own, and the TLS server a test stands up
-for those clients to ask. What it implements it reads from that data: the
-parameters are typed values (`policy::SEAL`, `PASSWORD`, `KEY_DERIVATION`,
-`MAC`, `TLS_CLIENT`, `TLS_SERVER`) the modules take their constants
+every digest, randomness, secret, seal, object seal, password and key
+derivation, MAC, base64 and TLS client of atomos's own, and the TLS server a
+test stands up for those clients to ask. What it implements it reads from
+that data: the parameters are typed values (`policy::SEAL`, `OBJECT_SEAL`,
+`PASSWORD`, `KEY_DERIVATION`, `MAC`, `TLS_CLIENT`, `TLS_SERVER`) the modules
+take their constants
 from, a row is `Held` only with the profile its code reads, and its words
 are held to that profile's by a test. A crate asks it for a digest, a seal,
 a key, a client; a crate that still names an algorithm itself is a row of
