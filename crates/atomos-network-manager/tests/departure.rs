@@ -23,6 +23,7 @@ use atomos_netlink::route::{KernelKind, KernelRoute, ObservedRule};
 use atomos_network_manager::departure::{Departure, Ending, Held, Planned, Waiting};
 use atomos_network_manager::intended::{Facts, Intended, Lease, intended};
 use atomos_network_manager::kernel::{Action, MAIN, UNICAST};
+use atomos_network_manager::profile::layer::Layer;
 use atomos_network_manager::reconciler::{Holding, Pass, Reconciler, compare};
 use atomos_network_plan::Family;
 use proptest::prelude::{prop_assert, prop_assert_eq, proptest};
@@ -492,7 +493,10 @@ fn a_new_intent_is_written_beside_a_departure_and_ends_it() {
         ..leased()
     };
     let pass = reconciler
-        .pass(&mut fake, &intended(&gateway(), &renewed))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &renewed),
+        )
         .expect("a pass");
     assert!(pass.converged);
     assert_eq!(
@@ -528,7 +532,10 @@ fn a_lease_lost_and_learnt_again_is_written_never_taken_for_a_departure() {
     // holds it, and its record goes with it -- a lease of the same address
     // learnt again is written, not taken for a departure.
     let pass = reconciler
-        .pass(&mut fake, &intended(&gateway(), &Facts::default()))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &Facts::default()),
+        )
         .expect("a pass");
     assert!(pass.converged);
     assert_eq!(reconciler.held().get(&planned), None);
@@ -660,7 +667,10 @@ fn a_lease_renewed_at_another_address_keeps_the_routes_the_pass_s_own_writes_too
     // address, and the pass that took it writes it again -- its own
     // write's doing, no departure.
     let pass = reconciler
-        .pass(&mut fake, &intended(&gateway(), &renewed))
+        .pass(
+            &mut fake,
+            &intended(&gateway(), &Layer::default(), &renewed),
+        )
         .expect("a pass");
     assert!(pass.converged, "{pass:?}");
     assert_eq!(pass.departures, Vec::new());

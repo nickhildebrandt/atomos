@@ -34,9 +34,10 @@ mod request;
 use std::collections::BTreeSet;
 use std::io;
 use std::os::fd::OwnedFd;
+use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-use atomos_netlink::route::Observed;
+use atomos_netlink::route::{KernelKind, Observed};
 use atomos_netlink::{Answer, Heard, Interrupted, Requests};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::net::netlink::SocketAddrNetlink;
@@ -346,19 +347,45 @@ impl Socket {
 #[derive(Debug)]
 pub struct Rtnetlink {
     socket: Socket,
+    devices: PathBuf,
 }
 
 impl Rtnetlink {
-    /// The kernel of the network namespace the process is in.
+    /// The kernel of the network namespace the process is in, its network
+    /// devices' directory `devices` -- `/sys/class/net`, [`DEVICES`] --
+    /// telling its wireless cards.
     ///
     /// # Errors
     ///
     /// [`Error::Socket`].
-    pub fn new() -> Result<Self, Error> {
+    pub fn new(devices: &Path) -> Result<Self, Error> {
         Ok(Self {
             socket: Socket::requests()?,
+            devices: devices.to_owned(),
         })
     }
+}
+
+/// The kernel's directory of network devices, each by its name.
+pub const DEVICES: &str = "/sys/class/net";
+
+/// `observed` with each card a wireless driver made said as one
+/// ([`KernelKind::Wireless`]): route netlink says a card's kind no more
+/// than a device, and the device's type its uevent under `devices` holds
+/// -- `DEVTYPE=wlan`, the type cfg80211 gives every card it registers, as
+/// systemd-networkd reads it -- says it. A card gone between the dump and
+/// the reading, whose uevent is not there, stays a device.
+#[must_use]
+pub fn radios(mut observed: Observed, devices: &Path) -> Observed {
+    for link in &mut observed.links {
+        if link.kind == KernelKind::Device
+            && std::fs::read_to_string(devices.join(&link.name).join("uevent"))
+                .is_ok_and(|uevent| uevent.lines().any(|line| line == "DEVTYPE=wlan"))
+        {
+            link.kind = KernelKind::Wireless;
+        }
+    }
+    observed
 }
 
 impl Kernel for Rtnetlink {
@@ -375,8 +402,11 @@ impl Kernel for Rtnetlink {
         let rules = self
             .socket
             .dump(&RouteNetlinkMessage::GetRule(RuleMessage::default()))?;
-        Ok(atomos_netlink::route::observed(
-            links.iter().chain(&addresses).chain(&routes).chain(&rules),
+        Ok(radios(
+            atomos_netlink::route::observed(
+                links.iter().chain(&addresses).chain(&routes).chain(&rules),
+            ),
+            &self.devices,
         ))
     }
 

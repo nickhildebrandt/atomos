@@ -1,17 +1,26 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! The intended state, a pure function of the plan and the facts the
-//! machine learnt (research atomos-network-manager, section 4.6: I = f(P,
-//! U, F, E)): which links there are to be, which of them up and in which
-//! bond or bridge, which addresses on each, and which routes and rules.
-//! No input, no output, no clock: what the kernel has is the reconciler's
-//! business, not this function's.
+//! The intended state, a pure function of the plan, the persons' profiles
+//! and the facts the machine learnt (research atomos-network-manager,
+//! section 4.6: I = f(P, U, F, E)): which links there are to be, which of
+//! them up and in which bond or bridge, which addresses on each, and which
+//! routes and rules. No input, no output, no clock: what the kernel has is
+//! the reconciler's business, not this function's.
 //!
-//! Two of the layers are not here, and the function's signature says so
-//! rather than taking them empty: the desktop's user profiles (layer U)
-//! come with the desktop's interface (roadmap M21.31); and enforcement
-//! (layer E) is no kernel object the reconciler writes -- `atomos-firewall`
-//! writes it, ordered by the transactions' barriers ([`crate::transaction`]).
+//! **Layer U** ([`crate::profile::layer`]) adds the cards a person may join
+//! with, on a machine where persons sit: each card the kernel has that the
+//! plan does not declare, up, so that its carrier is seen. It adds nothing
+//! to a link the plan declares and changes nothing the plan's links,
+//! addresses, routes and rules are: the plan's part of the intended state
+//! is the same whatever the layer holds, by construction. What a joined
+//! network's lease and a `WireGuard` client bring -- addresses, routes --
+//! come with their engines (46-dhcpengine) and the writer of `WireGuard`'s
+//! keys (roadmap M21.10).
+//!
+//! Enforcement (layer E) is not here, and the function's signature says so
+//! rather than taking it empty: it is no kernel object the reconciler
+//! writes -- `atomos-firewall` writes it, ordered by the transactions'
+//! barriers ([`crate::transaction`]).
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
@@ -23,6 +32,7 @@ use atomos_network_plan::{
 };
 
 use crate::kernel::MAIN;
+use crate::profile::layer::Layer;
 
 /// What the machine learnt of itself and its networks (layer F): what the
 /// intended state reads -- the leases, and whether the machine runs in a
@@ -44,6 +54,21 @@ pub struct Facts {
     /// nor that there is none. What the kernel holds of such a network's
     /// last lease is kept until it is known ([`Intended::held`]).
     pub awaited: BTreeSet<InterfaceName>,
+    /// On a machine where persons sit, each card the kernel has that the
+    /// plan does not declare -- a device a driver made, or, in a container,
+    /// the end of a virtual wire pair -- whether it is wireless and whether
+    /// it has a carrier: read at every look at the kernel.
+    pub cards: BTreeMap<InterfaceName, Card>,
+}
+
+/// A card the plan does not declare, as the kernel says it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub struct Card {
+    /// Whether a wireless driver made it.
+    pub wireless: bool,
+    /// Whether it has a carrier (`IFLA_CARRIER`): a cable plugged in, or a
+    /// radio associated with a network.
+    pub carrier: bool,
 }
 
 /// A lease a learnt network's engine holds (RFC 2131), as the intended
@@ -249,16 +274,18 @@ pub struct IntendedRule {
     pub suppress_prefix_length: Option<u8>,
 }
 
-/// The intended state of `plan`, given what the machine learnt: its links
-/// in the plan's order, the order they are made in, which only an
-/// [`OrderedPlan`] holds.
+/// The intended state of `plan`, given the persons' profiles `profiles`
+/// and what the machine learnt: its links in the plan's order, the order
+/// they are made in, which only an [`OrderedPlan`] holds, and after them
+/// the cards a person may join.
 ///
 /// ```compile_fail
 /// use atomos_network_manager::intended::{Facts, intended};
+/// use atomos_network_manager::profile::layer::Layer;
 /// use atomos_network_plan::Plan;
 /// // A plan never put in order is no plan to make links of: a member
 /// // declared before its bond would be put in a bond not yet made.
-/// let _ = intended(&Plan::default(), &Facts::default());
+/// let _ = intended(&Plan::default(), &Layer::default(), &Facts::default());
 /// ```
 ///
 /// A route a lease names is left out where it overlaps a route of another
@@ -269,9 +296,11 @@ pub struct IntendedRule {
 /// tunnel's way out or another network is for (`TunnelVision`,
 /// CVE-2024-3661; decision 0137), and none is a server's to decide.
 #[must_use]
-pub fn intended(plan: &OrderedPlan, facts: &Facts) -> Intended {
+pub fn intended(plan: &OrderedPlan, profiles: &Layer, facts: &Facts) -> Intended {
+    let mut links = links(plan);
+    links.extend(joinable(plan, profiles, facts));
     let mut intended = Intended {
-        links: links(plan),
+        links,
         contained: facts.contained,
         held: learnt_networks(plan)
             .filter(|(network, _)| {
@@ -515,6 +544,34 @@ fn learnt(network: &Network, lease: &Lease, index: usize) -> Learnt {
             suppress_prefix_length: None,
         }),
     }
+}
+
+/// The cards a person may join with: on a machine where persons sit, each
+/// card of `facts` the plan does not declare, up -- so that its carrier is
+/// seen, as NetworkManager brings up each device it manages; with IPv6 off
+/// on every machine and no address of its own, a card up sends nothing --,
+/// of the kind the kernel says it is -- never the kind of what is joined
+/// on it --; none elsewhere.
+fn joinable(plan: &Plan, profiles: &Layer, facts: &Facts) -> Vec<IntendedLink> {
+    if !profiles.seated() {
+        return Vec::new();
+    }
+    facts
+        .cards
+        .iter()
+        .filter(|(card, _)| plan.links.iter().all(|declared| declared.name != **card))
+        .map(|(card, found)| IntendedLink {
+            name: card.clone(),
+            kind: if found.wireless {
+                LinkKind::Wireless
+            } else {
+                LinkKind::Ethernet
+            },
+            master: None,
+            up: Some(true),
+            served: false,
+        })
+        .collect()
 }
 
 /// The links of `links` that carry a network of `plan`'s the machine
