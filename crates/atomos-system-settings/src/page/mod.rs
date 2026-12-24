@@ -28,7 +28,9 @@ use atomos_system_settings_model::sound;
 use atomos_system_settings_model::view::{Kind, View};
 
 use crate::messages;
+use crate::portrait;
 use crate::row_item::{self, RowItem};
+use crate::sources::Sources;
 
 glib::wrapper! {
     /// A page of the Settings.
@@ -38,13 +40,23 @@ glib::wrapper! {
 }
 
 impl Page {
-    /// The page of `panel`, its view empty.
+    /// The page of `panel`, its view empty, a picture of its views decoded
+    /// by the decode helper of `sources`.
     #[must_use]
-    pub fn new(panel: Panel) -> Self {
-        glib::Object::builder()
+    pub fn new(panel: Panel, sources: Sources) -> Self {
+        let page: Self = glib::Object::builder()
             .property("title", messages::translated(panel.title()))
             .property("tag", panel.word())
-            .build()
+            .build();
+        // The page was made just now: nothing set its sources before.
+        let _ = page.imp().sources.set(sources);
+        page
+    }
+
+    /// Where the page's pictures are decoded: the sources it was made
+    /// with, none where it was not made by [`Page::new`].
+    fn sources(&self) -> Option<Sources> {
+        self.imp().sources.get().cloned()
     }
 
     /// Stops feeding the page: its tasks ended, what feeds it let go and
@@ -135,7 +147,7 @@ impl Page {
                 // A picture stands alone in its group, as upstream's user
                 // page shows it, not in a list.
                 ([single], [item]) if matches!(single.kind, Kind::Picture(_)) => {
-                    widget.add(&picture(item.upcast_ref()));
+                    widget.add(&picture(item.upcast_ref(), self.sources()));
                 }
                 _ => {
                     let list = gtk::ListBox::builder()
@@ -298,12 +310,12 @@ fn switch(item: &glib::Object) -> gtk::Switch {
 }
 
 /// A person's picture, `AdwAvatar` as upstream's user page has it: the
-/// picture's file read by [`crate::feeds::portrait`] on the main loop, the
-/// initials of the item's title where there is none or it cannot be read.
-/// A picture is shown once its file is read, and only where the item still
-/// names that file, so that a slow read of a picture since replaced never
-/// comes back.
-fn picture(item: &glib::Object) -> gtk::Widget {
+/// picture's file read on the main loop and decoded by the decode helper
+/// of `sources` ([`crate::portrait::portrait`]), the initials of the item's
+/// title where there is none or it cannot be decoded, or where the page
+/// has no sources. A picture is shown once it is decoded, one decode at a
+/// time, the last said shown last.
+fn picture(item: &glib::Object, sources: Option<Sources>) -> gtk::Widget {
     let avatar = adw::Avatar::builder()
         .size(AVATAR)
         .show_initials(true)
@@ -318,31 +330,57 @@ fn picture(item: &glib::Object) -> gtk::Widget {
         })
         .sync_create()
         .build();
+    let Some(sources) = sources else {
+        return avatar.upcast();
+    };
+    // One decode at a time: a picture said while one is decoded is decoded
+    // once that one ends, the last said winning, so that pictures are shown
+    // in the order they were said -- a decode of one since replaced never
+    // comes back -- and a burst of changes starts one helper, not one each.
+    let decoding = Rc::new(Cell::new(false));
+    let again = Rc::new(Cell::new(false));
     let loaded = glib::clone!(
         #[weak]
         avatar,
         move |item: &glib::Object| {
-            let file = item.property::<String>("value");
-            if file.is_empty() {
-                avatar.set_custom_image(None::<&gtk::gdk::Paintable>);
+            if decoding.replace(true) {
+                again.set(true);
                 return;
             }
-            let scale = avatar.scale_factor().max(1);
+            let sources = sources.clone();
+            let decoding = Rc::clone(&decoding);
+            let again = Rc::clone(&again);
             glib::spawn_future_local(glib::clone!(
                 #[weak]
                 item,
                 async move {
-                    let read = crate::feeds::portrait(Path::new(&file), AVATAR * scale).await;
-                    if item.property::<String>("value") == file {
+                    loop {
+                        // What was said before this read is read by it: a
+                        // change said before the first poll asks for no
+                        // second decode of the same picture.
+                        again.set(false);
+                        let file = item.property::<String>("value");
+                        let side =
+                            u32::try_from(AVATAR * avatar.scale_factor().max(1)).unwrap_or(0);
+                        let read = if file.is_empty() {
+                            Ok(None)
+                        } else {
+                            portrait::portrait(&sources, Path::new(&file), side).await
+                        };
+                        if again.get() {
+                            continue;
+                        }
                         avatar.set_custom_image(read.as_ref().ok().and_then(Option::as_ref));
                         if let Err(error) = read {
                             journal::failed(
                                 Priority::Notice,
-                                "the person's picture could not be read",
+                                "the person's picture could not be shown",
                                 &error,
                             );
                         }
+                        break;
                     }
+                    decoding.set(false);
                 }
             ));
         }

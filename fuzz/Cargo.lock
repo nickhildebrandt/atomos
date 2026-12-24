@@ -1794,6 +1794,7 @@ dependencies = [
  "atomos-gettext",
  "atomos-matching",
  "atomos-namespace",
+ "atomos-png",
  "atomos-pulseaudio",
  "serde",
  "serde_json",
