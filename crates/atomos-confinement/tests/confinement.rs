@@ -20,7 +20,6 @@ use std::ffi::{OsStr, OsString};
 use std::io::{Read as _, Write as _};
 use std::os::fd::{AsFd as _, BorrowedFd, RawFd};
 use std::os::unix::net::UnixStream;
-use std::os::unix::process::CommandExt as _;
 use std::path::PathBuf;
 use std::time::Instant;
 
@@ -40,6 +39,7 @@ use atomos_syscall_process::thread::{UnshareFlags, unshare};
 use atomos_testkit::budget::held::{self, Count};
 use atomos_testkit::budget::{Absolute, Statistic};
 use atomos_testkit::golden::Judged;
+use atomos_testkit::port::Port;
 use atomos_testkit::timeout::Timeout;
 use libtest_mimic::{Arguments, Failed, Trial};
 
@@ -302,9 +302,7 @@ fn parent(layers: &[String]) -> ! {
         let _ = std::io::BufReader::new(&reading).read_line(&mut line);
         let _ = sender.send(line);
     });
-    let said = receiver
-        .recv_timeout(Timeout::Answer.duration())
-        .unwrap_or_default();
+    let said = atomos_testkit::waited::received(&receiver, Timeout::Answer).unwrap_or_default();
     let process = process_of(&helper);
     let _ = write!(std::io::stdout().lock(), "{process} {said}");
     std::process::exit(0)
@@ -375,6 +373,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &list,
+                beneath: &[],
             });
             Ok(())
         }
@@ -382,6 +381,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::traced_run(),
+                beneath: &[],
             });
             Ok(())
         }
@@ -393,6 +393,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
             layers::confine(&Confinement {
                 limits: LIMITS,
                 system_calls: &AllowList::of([]),
+                beneath: &[],
             });
             Ok(())
         }
@@ -419,7 +420,7 @@ fn lay(layers: &str) -> Result<(), layers::Error> {
                 forbid_privileges()?;
             }
             if named.contains(&"access") {
-                restrict_access()?;
+                restrict_access(&[])?;
             }
             if named.contains(&"calls") {
                 let list = AllowList::read(LIST).unwrap_or_else(|_| AllowList::of([]));
@@ -735,7 +736,7 @@ fn said(channel: &UnixStream, helper: &mut Helper) -> Option<String> {
         let _ =
             sender.send((!line.is_empty()).then(|| String::from_utf8_lossy(&line).into_owned()));
     });
-    let Ok(said) = receiver.recv_timeout(Timeout::Answer.duration()) else {
+    let Ok(said) = atomos_testkit::waited::received(&receiver, Timeout::Answer) else {
         let ended = helper.end();
         panic!(
             "the probe said nothing within {:?}: {ended:?}",
@@ -783,6 +784,8 @@ const EACCES: i32 = 13;
 /// `EPERM`.
 const EPERM: i32 = 1;
 
+/// Verifies: REQ-PERM-122. Technique: scenario.
+/// Oracle: observation (the confined helper's answer, and its end by the test's `SIGKILL`).
 fn a_confined_helper_does_its_work_with_the_calls_its_list_allows() -> Result<(), Failed> {
     let mut probe = Probe::start(&["all", "work"], &[]);
     let request: Vec<u8> = (0..REQUEST)
@@ -885,6 +888,8 @@ fn the_list_is_the_trace_of_the_work() -> Result<(), Failed> {
     Ok(())
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer, with a control without the layer).
 fn landlock_refuses_a_path_and_without_it_the_path_opens() -> Result<(), Failed> {
     breaker(
         &["open"],
@@ -894,6 +899,8 @@ fn landlock_refuses_a_path_and_without_it_the_path_opens() -> Result<(), Failed>
     )
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer, with a control without the layer).
 fn landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens() -> Result<(), Failed> {
     use std::os::fd::AsRawFd as _;
     let directory = tempfile::tempdir().expect("a directory");
@@ -907,11 +914,14 @@ fn landlock_refuses_a_descriptor_of_the_parent_s_and_without_it_it_opens() -> Re
     )
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer, with a control without the layer).
 fn landlock_refuses_a_tcp_connection_and_without_it_it_is_made() -> Result<(), Failed> {
     // Bound by the test and held while the probe connects: the kernel's
     // port, the test's alone (§5d rule 37).
     let listener = std::net::TcpListener::bind("127.0.0.1:0").expect("bound");
-    let port = listener.local_addr().expect("its port").port().to_string();
+    let bound = Port::of_listener(&listener).expect("its port");
+    let port = bound.number().to_string();
     let broken = breaker(
         &["connect", &port],
         "privileges,access",
@@ -922,6 +932,8 @@ fn landlock_refuses_a_tcp_connection_and_without_it_it_is_made() -> Result<(), F
     broken
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer, with a control without the layer).
 fn landlock_refuses_an_abstract_socket_outside_and_without_it_it_connects() -> Result<(), Failed> {
     use std::os::linux::net::SocketAddrExt as _;
     let name = format!("atomos-confinement-{}", std::process::id());
@@ -937,6 +949,8 @@ fn landlock_refuses_an_abstract_socket_outside_and_without_it_it_connects() -> R
     result
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer, with a control without the layer).
 fn landlock_refuses_to_signal_the_parent_and_without_it_the_signal_goes() -> Result<(), Failed> {
     breaker(
         &["signal"],
@@ -946,6 +960,8 @@ fn landlock_refuses_to_signal_the_parent_and_without_it_the_signal_goes() -> Res
     )
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer, with a control without the layer).
 fn landlock_refuses_to_execute_and_without_it_the_program_runs() -> Result<(), Failed> {
     let (said, _) = run(&["privileges,access", "execute"], &[]);
     if said != Some(refused(EACCES)) {
@@ -960,6 +976,8 @@ fn landlock_refuses_to_execute_and_without_it_the_program_runs() -> Result<(), F
     }
 }
 
+/// Verifies: REQ-PERM-124. Technique: partition.
+/// Oracle: observation (the helper's end by `SIGSYS`, with controls).
 fn the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_runs()
 -> Result<(), Failed> {
     for attack in [["open", ""], ["connect", "9"], ["execute", ""]] {
@@ -996,6 +1014,8 @@ fn the_filter_ends_the_helper_at_a_call_off_its_list_and_without_it_the_call_run
     Ok(())
 }
 
+/// Verifies: REQ-PERM-124. Technique: partition.
+/// Oracle: observation (the helper's end by `SIGSYS`, with controls).
 fn the_filter_lets_a_thread_be_made_and_ends_the_helper_at_a_process_and_without_it_the_process_runs()
 -> Result<(), Failed> {
     // A list that holds `clone`: a thread is made -- its `clone3` answered
@@ -1018,6 +1038,8 @@ fn the_filter_lets_a_thread_be_made_and_ends_the_helper_at_a_process_and_without
     Ok(())
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition, boundary.
+/// Oracle: observation (the kernel's signal or refusal, with controls without the limits).
 fn the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_succeed()
 -> Result<(), Failed> {
     let directory = tempfile::tempdir().expect("a directory");
@@ -1050,6 +1072,8 @@ fn the_limits_end_a_write_refuse_memory_and_descriptors_and_without_them_all_suc
     }
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the flags as the kernel says them to the helper).
 fn a_confined_helper_has_no_new_privileges_and_no_dump() -> Result<(), Failed> {
     // The control needs a host that starts the test without the flag.
     let status = std::fs::read_to_string("/proc/self/status").expect("the process's status");
@@ -1089,6 +1113,8 @@ fn a_capability_held_inheritable_alone_is_dropped_and_without_the_layer_it_is_ke
     }
 }
 
+/// Verifies: REQ-PERM-125. Technique: partition.
+/// Oracle: observation (the helper's `/proc/self/fd`, as the kernel lists it).
 fn a_helper_holds_the_descriptors_it_is_given_and_no_other() -> Result<(), Failed> {
     use atomos_syscall::fs::{Mode, OFlags};
     // A descriptor of the test's that a forked child would inherit: not
@@ -1232,6 +1258,8 @@ const GETPID_OF_X32: &[u8] = &[0xb8, 0x27, 0, 0, 0x40, 0x0f, 0x05];
 /// `mov eax, 1; xor ebx, ebx; int 0x80`: `exit(0)`, 32-bit x86's call.
 const EXIT_OF_32_BITS: &[u8] = &[0xb8, 1, 0, 0, 0, 0x31, 0xdb, 0xcd, 0x80];
 
+/// Verifies: REQ-PERM-124. Technique: partition.
+/// Oracle: observation (the program's end by `SIGSYS`, with controls).
 fn the_filter_ends_a_program_at_an_x32_call_or_another_architecture_s_and_runs_its_own()
 -> Result<(), Failed> {
     let directory = tempfile::tempdir_in(env!("CARGO_TARGET_TMPDIR")).expect("a directory");
@@ -1288,6 +1316,8 @@ fn process_of(helper: &Helper) -> String {
         .expect("its process")
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the kernel's answer to a process of the helper's user).
 fn an_undumpable_helper_s_memory_and_environment_are_closed_to_its_user_and_open_without_it()
 -> Result<(), Failed> {
     // The test is a process of the helper's user, and its parent -- which
@@ -1393,6 +1423,8 @@ fn a_helper_outlives_the_thread_that_asked_for_it_and_ends_with_its_parent_and_w
     Ok(())
 }
 
+/// Verifies: REQ-PERM-122. Technique: partition.
+/// Oracle: observation (the helper's end by the kernel's `SIGKILL`, with a control).
 fn a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_on()
 -> Result<(), Failed> {
     // Beyond the probe's two seconds.
@@ -1418,6 +1450,8 @@ fn a_helper_that_computes_ends_at_its_processor_time_and_without_the_limit_goes_
     Ok(())
 }
 
+/// Verifies: REQ-PERM-122, REQ-PERM-123. Technique: partition.
+/// Oracle: observation (the helper's exit status, 71, with a control).
 fn a_helper_that_cannot_confine_itself_ends_and_never_works_unconfined() -> Result<(), Failed> {
     let (said, ended) = run(&["threaded", "budget"], &[]);
     if said.is_some() || ended != ChildStatus::Exited(UNCONFINED) {
@@ -1589,6 +1623,8 @@ fn keeps_to_the_mechanism(names: &[&str]) -> Result<(), String> {
     }
 }
 
+/// Verifies: REQ-PERM-122. Technique: scenario.
+/// Oracle: observation (the helper's calls, as a seccomp listener traces them).
 fn the_layers_are_laid_in_their_order_and_nothing_in_the_start_waits() -> Result<(), Failed> {
     // The probe starts holding no capability, as a helper of a unit granted
     // none does: this thread's sets emptied first, which its children take
