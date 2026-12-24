@@ -1,8 +1,12 @@
 # 0209 -- Work that writes holds the session off through GTK's path, asks before its last window closes, and shows its progress in the dock
 
-**Date:** 2026-12-21 · **Status:** accepted (roadmap M12.39 and M12.40, the
+**Date:** 2026-12-21 · **Status:** amended; accepted (roadmap M12.39 and M12.40, the
 app side of M12.33) · **Amends:** [decision
-0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md)
+0140](0140-long-work-is-one-kit-operation-and-writes-outlive-the-window.md) · **Amended by:** [decision
+0335](0335-every-app-s-long-work-runs-in-one-operations-service-of-the-person-s.md):
+for a kind that runs in the operations service the app holds nothing off and
+does not ask before its last window closes; the inhibitor and the question
+stay for kinds not yet moved
 · the owner's operations decisions of 2026-12-20, Q-629 (Q-b, Q-c)
 
 ## Context

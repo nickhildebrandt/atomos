@@ -160,6 +160,36 @@ fn a_connection_is_greeted_with_a_unique_name_and_holds_a_name() {
     );
 }
 
+/// Verifies: REQ-OPS-5. Technique: partition. Oracle: observation.
+#[test]
+fn the_bus_names_a_connection_s_user_and_its_process_by_a_pidfd() {
+    let bus = Bus::start("dbus");
+    let mut asking = connected(&bus);
+    let told = connected(&bus);
+    let credentials = asking
+        .credentials(told.unique_name().as_ref(), PATIENCE)
+        .expect("told");
+    // The process is this one, as the kernel names the descriptor's.
+    let info = std::fs::read_to_string(format!(
+        "/proc/self/fdinfo/{}",
+        std::os::fd::AsRawFd::as_raw_fd(&credentials.process)
+    ))
+    .expect("its information");
+    assert!(
+        info.lines()
+            .any(|line| line == format!("Pid:\t{}", std::process::id())),
+        "{info}"
+    );
+    assert_eq!(
+        credentials.user,
+        std::fs::metadata("/proc/self")
+            .map(|meta| std::os::unix::fs::MetadataExt::uid(&meta))
+            .expect("its owner")
+    );
+    let refused = asking.credentials(":1.9999", PATIENCE).expect_err("nobody");
+    assert!(matches!(refused, Error::Refused { .. }), "{refused:?}");
+}
+
 /// Verifies: REQ-NAMESPACE-5. Technique: partition, a name of atomos's own
 /// asked for. Oracle: observation, the bus's answer.
 #[test]
