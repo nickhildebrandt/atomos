@@ -663,3 +663,7 @@ crates/atomos-printd/tests/sending.rs	Duration::from_hours(1)	the service's wait
 crates/atomos-camera/tests/window/capture.rs	Duration::from_millis(2_500)	how long a held recording runs before its counter is read, the subject: past one of the window's ticks a second apart, the counter stands at nought while no frame came
 crates/atomos-init/src/machine_id.rs	Duration::from_millis(200)	the deadline of a wait for a disk no announcement brings, which the test shortens from PID 1's fifteen seconds to see the wait end there and no later
 crates/atomos-init/src/machine_id.rs	Duration::from_secs(1)	the claim: a wait for a disk ends within it of its deadline, so that one waiting a fixed time of a second or more in place of what is left fails
+crates/atomos-operations/tests/confined.rs	Duration::from_millis(1)	the barrier's interval handed to the traced helper, so that its reference work takes a checkpoint and the list holds the calls one makes; its end fails nothing
+crates/atomos-operations/tests/crash.rs	Duration::from_micros(50)	the barrier's interval handed to the copy, so that its checkpoints fall between the model's steps; its end fails nothing
+crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's interval handed to the copy, so that a copy on the disk takes checkpoints; its end fails nothing
+crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing
