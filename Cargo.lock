@@ -3446,6 +3446,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-operations"
+version = "0.1.0"
+dependencies = [
+ "atomos-append",
+ "atomos-confinement",
+ "atomos-cryptography",
+ "atomos-dbus",
+ "atomos-directories",
+ "atomos-error",
+ "atomos-event-loop",
+ "atomos-journal",
+ "atomos-namespace",
+ "atomos-peer",
+ "atomos-programs",
+ "atomos-syscall",
+ "atomos-syscall-process",
+ "atomos-test-harness",
+ "atomos-testkit",
+ "atomos-version",
+ "proptest",
+ "tempfile",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-oscal"
 version = "0.1.0"
 dependencies = [
