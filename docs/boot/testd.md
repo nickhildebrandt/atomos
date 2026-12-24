@@ -1776,6 +1776,51 @@ held it, which GUID a rename carried -- is read from the run itself, of
 both machines, rather than guessed (Q-454). A machine without ZFS says
 nothing of it.
 
+### Its journal, as it is written
+
+A machine whose harness gives it the port `de.ts13.atomos.journal` -- every
+machine `atomos test` and the acceptance tests' harness start -- hands its
+journal out on it as journald writes it: the test's layer carries a udev
+rule that, as the port appears, starts `atomos-test-journal.service`,
+which runs
+
+```
+journalctl --boot --follow --no-tail --output=export
+```
+
+with the port, `/dev/virtio-ports/de.ts13.atomos.journal`, as its standard
+output: the boot's every entry from its first, in journald's export
+format -- every field of every entry, the ones the console's forwarded
+lines leave out (`_PID`, `_SYSTEMD_UNIT`, `JOB_ID`, a message's
+priority below `info`) -- and each entry after it as it is written, until
+the machine shuts down. Outside, QEMU appends what arrives to a file of
+the machine's own, `journal.export` in its workspace (the harness's) or
+`<machine>.journal.export` beside its console (`atomos test`'s), from its
+every start: the file holds what the machine wrote up to the moment it,
+QEMU or the test stopped, however that was -- a machine that hung, a test
+that panicked, a run that was stopped or lost its machine. Nobody reads
+it while the machine runs, and the machine never waits for it: a port
+whose end is a file is always taken from.
+
+It begins once the port is there and the journal is readable by its
+group -- after systemd's temporary files gave the journal's directories to
+`systemd-journal` and journald moved the journal to where it stays; before
+that `journalctl`, as anyone but root, opens no file -- and before the
+daemon's own unit. It hands out the boot's every entry from its first all
+the same, so a boot that hangs after its file systems are mounted has
+written what it said until then; one that hangs before says it on its
+console alone. It ends as the test's slice is stopped while the machine
+shuts down, after the daemon, whose last lines it hands out too. It runs
+as a user of its own in the journal's group, its `/tmp` a file system of
+its own that waits for no mount (`PrivateTmp=disconnected`), in the test's
+slice, without capabilities or a network, and a shipped image carries
+neither the rule nor the unit. A machine without the port starts nothing:
+nothing wants the unit but the port's device.
+
+A test that fails keeps every machine's journal in its record, every
+secret withheld ([the CI's](../ci.md#where-a-qemu-tests-time-went)); a
+test that passes keeps none.
+
 ### The world's disks
 
 A file system the machine mounts by its label or its UUID
