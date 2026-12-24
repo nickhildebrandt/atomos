@@ -4,10 +4,13 @@
 //! 2516 section 7): a two-byte protocol field -- never compressed, as RFC
 //! 2516 forbids it -- and the information after it, read and written; and,
 //! a module each, the control packets of LCP and the network control
-//! protocols and their options, PAP's and CHAP's.
+//! protocols and their options, the types of LCP's and IPCP's options,
+//! PAP's and CHAP's.
 
 pub mod chap;
 pub mod control;
+pub mod ipcp;
+pub mod lcp;
 pub mod options;
 pub mod pap;
 

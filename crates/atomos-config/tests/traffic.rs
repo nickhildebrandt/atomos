@@ -509,6 +509,51 @@ fn ppp(number: u16) -> Vec<u8> {
 }
 
 #[test]
+fn a_capture_tells_the_ppp_protocols_its_sessions_carried_by_their_card() {
+    // Verifies: REQ-PPPOE-5
+    // Class: P.
+    // What a line came to is read from the wire, which no end of it can
+    // speak for: every frame of a PPPoE session by the card it came from
+    // and its PPP protocol -- IPv4's for a packet of IP -- in order, and
+    // nothing of a frame outside a session. Technique: equivalence
+    // partitioning over what a frame carries -- a session's control, its
+    // authentication, its IPCP, its IP, ARP, plain IP. Oracle: RFC 1661
+    // section 2, RFC 2516 section 5.
+    let mut in_session = vec![0x11, 0x00, 0x00, 0x01];
+    let packet = ip(
+        17,
+        UPLINK,
+        WORLD,
+        &segment(Protocol::Udp, 4000, 53, false, b"a"),
+    );
+    in_session.extend(
+        u16::try_from(packet.len() + 2)
+            .expect("small")
+            .to_be_bytes(),
+    );
+    in_session.extend(0x0021u16.to_be_bytes());
+    in_session.extend(&packet);
+    let frames = [
+        ppp(0xc021),
+        arp(CLIENT, LAPTOP),
+        ppp(0xc023),
+        ipcp(CLIENT, 1, &[]),
+        ethernet(MACHINE, 0x8864, &in_session),
+        ethernet(MACHINE, 0x0800, &packet),
+    ];
+    let read = read(&capture(&frames)).expect("a capture");
+    assert_eq!(
+        read.in_sessions(),
+        [
+            (MACHINE, 0xc021),
+            (MACHINE, 0xc023),
+            (CLIENT, 0x8021),
+            (MACHINE, 0x0021)
+        ]
+    );
+}
+
+#[test]
 fn a_joined_network_s_resolver_is_asked_in_the_clear_only_where_the_network_named_it() {
     // Verifies: STD-SEC-59
     // Class: P.
