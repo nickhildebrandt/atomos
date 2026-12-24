@@ -54,6 +54,7 @@ fn chunks() -> impl Strategy<Value = Vec<([u8; 4], Vec<u8>)>> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn framed_chunks_are_read_back_as_written(
         chunks in chunks(),

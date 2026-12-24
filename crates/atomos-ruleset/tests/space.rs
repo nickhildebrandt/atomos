@@ -173,6 +173,7 @@ fn ported(space: &Space, ports: &[usize]) -> Class {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     /// Verifies: REQ-FIREWALL-2. Technique: property, random cubes over
     /// two dimensions. Oracle: specification (a cube's difference is a
     /// partition of the packets in the one and not the other: checked atom

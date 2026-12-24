@@ -390,6 +390,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: property (code that holds no
         /// attribute). Oracle: invariant -- only an attribute lifts a lint,
         /// so a product's file without one is found only where it is no

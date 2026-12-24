@@ -379,6 +379,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// A moment from 1970 to 9999 written in each of the three forms
         /// is read back as that moment.
         #[test]

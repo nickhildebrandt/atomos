@@ -24,9 +24,7 @@ use atomos_picture_loader::{
 use atomos_syscall::fs::SealFlags;
 use atomos_syscall::net::{RecvFlags, recvmsg};
 use moxcms::{ColorProfile, DataColorSpace};
-use proptest::prelude::{
-    Just, ProptestConfig, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest,
-};
+use proptest::prelude::{Just, Strategy, TestCaseError, any, prop_assert_eq, prop_oneof, proptest};
 
 use common::{difference, images};
 
@@ -889,7 +887,7 @@ fn holds(answer: &Answer, stored: (u32, u32), request: Request) -> Result<(), Te
 proptest! {
     // Each case encodes a picture and works it whole -- decoded, resized and
     // its colours managed; four dozen show the law.
-    #![proptest_config(ProptestConfig::with_cases(48))]
+    #![proptest_config(atomos_testkit::properties::with_cases(48))]
 
     #[test]
     fn any_png_is_answered_with_a_frame_that_holds_to_the_protocol(

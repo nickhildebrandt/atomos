@@ -292,6 +292,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn only_what_an_install_made_goes_and_never_systemd_s_own(
             there in prop::collection::btree_set(link(), 0..6),

@@ -368,6 +368,7 @@ mod tests {
         }
 
         proptest! {
+            #![proptest_config(atomos_testkit::properties::configuration())]
             #[test]
             fn a_popup_s_place_is_defined_for_every_positioner(
                 (x, y, width, height) in any::<(i32, i32, i32, i32)>(),

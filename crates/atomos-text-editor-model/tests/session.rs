@@ -1606,6 +1606,7 @@ fn canonical(text: &str) -> bool {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_session_written_reads_back_the_same(state in any_state()) {
         let bytes = written(&state);

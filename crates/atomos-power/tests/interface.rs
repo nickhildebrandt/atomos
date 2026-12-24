@@ -186,6 +186,7 @@ fn a_battery_of_unknown_charge_and_a_held_back_performance_are_carried() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_hold_is_read_only_within_its_bounds(
         application in "[A-Za-z0-9._ -]{0,300}",

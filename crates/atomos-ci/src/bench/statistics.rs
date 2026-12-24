@@ -324,6 +324,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Technique: property-based. Oracle: the invariants of a shift
         /// estimate -- equivariant under a common factor (a version twice
         /// as slow is twice the factor), antisymmetric when the versions

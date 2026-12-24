@@ -290,6 +290,7 @@ at the rates that measurement assumes.
 | crates/atomos-ci/src/history.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); Q-269; REQ-CI-387; REQ-CI-390; REQ-CI-391; REQ-CI-395 | the times each run took, kept a line per run; a lost line weakens the judge's measure, visibly |
 | crates/atomos-ci/src/json.rs | minor | [0200](../decisions/0200-the-ci-in-rust.md) | says where a JSON document does not parse |
 | crates/atomos-ci/src/judge.rs | critical | Q-269; Q-286; REQ-CI-392; REQ-CI-393; REQ-CI-394 | fails a run whose time is not its own; a wrong level or spread lets a regression pass the gate |
+| crates/atomos-ci/src/kept_cases.rs | major | REQ-CI-593 | the failing cases a run's property tests kept, named in its record; an error loses a found case to the next run's copy |
 | crates/atomos-ci/src/lib.rs | major | [0200](../decisions/0200-the-ci-in-rust.md) | the crate's surface |
 | crates/atomos-ci/src/listing.rs | critical | [0200](../decisions/0200-the-ci-in-rust.md); CONTRIBUTING §5d; REQ-CI-498 | lists the tests a stage runs from each program; a test left off the list never runs and the gate passes without it |
 | crates/atomos-ci/src/machine.rs | major | [0200](../decisions/0200-the-ci-in-rust.md); REQ-CI-353; REQ-CI-354; REQ-CI-389 | the cores and memory the kernel grants the run; a wrong measure misplans, visibly |
@@ -631,6 +632,7 @@ at the rates that measurement assumes.
 | crates/atomos-conformance/src/pauses.rs | critical | CONTRIBUTING §5d; REQ-CI-547 | the rule that every pause of a test and poll of a program is a listed debt; a false pass lets a timed wait through |
 | crates/atomos-conformance/src/preconditions.rs | critical | CONTRIBUTING §3 | the rule that no unsafe stands without a test pinning its precondition; a false pass lets unchecked unsafe code through |
 | crates/atomos-conformance/src/processor.rs | critical | CONTRIBUTING §5; REQ-CI-44 | the processor level the workspace builds for; a false pass lets a build for another level through |
+| crates/atomos-conformance/src/properties.rs | critical | CONTRIBUTING §5d; REQ-CI-593 | the rule that every property test keeps its failing cases beside it; a false pass lets a found case be lost |
 | crates/atomos-conformance/src/records/ | critical | [0200](../decisions/0200-the-ci-in-rust.md); M0.2; REQ-CI-506 | the rules that the records are level: an index's id names one row, the decisions agree with their index and one another, every reference resolves; a false pass lets the gate pass a duplicate id or a dangling reference |
 | crates/atomos-conformance/src/registry.rs | critical | REQ-CI-592 | the registry of the rules' ids, each in the grammar and none twice; a false pass lets two rules share an id |
 | crates/atomos-conformance/src/rule_ids.rs | critical | REQ-CI-608 | the rule that every id cited names a rule; a false pass lets a citation of no rule through |
@@ -1662,6 +1664,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/polled.rs | minor | CONTRIBUTING §5d | a poll bounded by a deadline |
 | crates/atomos-testkit/src/prefaced.rs | minor | CONTRIBUTING §7 | a relay that says a preface |
 | crates/atomos-testkit/src/processes.rs | minor | CONTRIBUTING §7 | a process's children |
+| crates/atomos-testkit/src/properties.rs | minor | CONTRIBUTING §5d | the configuration every property test runs by, its cases kept beside the test |
 | crates/atomos-testkit/src/published.rs | minor | [0075](../decisions/0075-the-vulnerability-scan.md), amended by [0287](../decisions/0287-the-crates-of-crates-io-in-the-scan.md) | feeds published on the loopback |
 | crates/atomos-testkit/src/qemu/ | minor | CONTRIBUTING §7 | boots a machine and keeps what it said; it asserts nothing |
 | crates/atomos-testkit/src/received.rs | minor | M7.5 | a test's OTLP receiver |

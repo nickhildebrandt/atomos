@@ -255,7 +255,11 @@ run in which a job was cancelled or never ran, with no signal and no
 failure, does not pass.
 
 **What a run leaves.** `target/ci/<run>/` holds the plan, each job's log
-and `events.jsonl`, each job's start and end with its outcome; the newest
+and `events.jsonl`, each job's start and end with its outcome, and each
+failing case a property test kept during the run, by its file, which the
+run's output says too (CONTRIBUTING §5d rule 51) -- and each place under
+`crates/` the run could not read for them, which fails the run once
+every job's outcome is shown; the newest
 fifty runs are kept, the older removed as a run starts. A failure ends the
 jobs still running, every job that ran is shown whole at the end, and the
 failure names the command that runs it alone.

@@ -1032,6 +1032,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         // Requirement: every read is a page of a file, at most one within
         // a mebibyte of a file, and the same seed draws the same pages.
         // Technique: property. Oracle: the invariants stated in `drawn`.

@@ -647,6 +647,7 @@ mod tests {
     }
 
     proptest::proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Whatever bytes come, they are read as a call or refused, and
         /// never more than that.
         #[test]

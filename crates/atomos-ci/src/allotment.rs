@@ -362,6 +362,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn the_allotment_never_holds_more_than_the_machine_beside_a_running_job(
             jobs in proptest::collection::vec(

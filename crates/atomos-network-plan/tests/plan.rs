@@ -11,7 +11,7 @@ use atomos_network_plan::{
     MacvlanMode, Network, Peer, Place, Plan, Route, Rule, SecretReference, Session, VlanId,
     VrrpGroup, WayOut, Wlan, read,
 };
-use proptest::prelude::{ProptestConfig, any, proptest};
+use proptest::prelude::{any, proptest};
 
 fn name(text: &str) -> InterfaceName {
     InterfaceName::try_from(text.to_owned()).expect("a link's name")
@@ -743,7 +743,7 @@ fn every_kind_of_link_is_said_by_its_kind() {
 
 proptest! {
     // A hundred cases: each is a whole plan written and read.
-    #![proptest_config(ProptestConfig::with_cases(100))]
+    #![proptest_config(atomos_testkit::properties::with_cases(100))]
 
     #[test]
     fn whatever_a_plan_s_numbers_it_reads_back_as_written(

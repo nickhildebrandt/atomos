@@ -12,6 +12,9 @@ description = "The world file `atomos test` hands the prober, the escaped, tab-s
 thiserror = { workspace = true }
 
 [dev-dependencies]
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 proptest = { workspace = true }
 
 [lints]

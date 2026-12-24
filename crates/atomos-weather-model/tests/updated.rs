@@ -34,6 +34,7 @@ fn every_row_is_said_as_upstream_says_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn any_two_instants_give_one_of_upstream_s_messages(
         fetched in 0..4_000_000_000_i64,

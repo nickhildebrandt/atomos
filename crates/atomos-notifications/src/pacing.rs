@@ -200,6 +200,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn writes_are_a_second_apart_and_no_change_waits_longer(
             gaps in proptest::collection::vec(0_u64..2_500, 1..200),

@@ -15,6 +15,9 @@ description = "atomos's own programs, each declared once with its crate (`[packa
 atomos-cargo = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (§5d rule 51).
+atomos-testkit = { workspace = true }
 # The closure of the program set held to its definition over any roots
 # (§7).
 proptest = { workspace = true }

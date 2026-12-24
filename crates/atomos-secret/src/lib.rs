@@ -411,6 +411,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Any text, of any length and capacity, is kept as it was given
         /// and printed as nothing of it (a property test; the oracle is the
         /// text handed in).

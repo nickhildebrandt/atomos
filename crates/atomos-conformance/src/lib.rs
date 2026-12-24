@@ -49,7 +49,10 @@
 //!   how a test is written; **C-MODULES-1**, **C-MODULES-2** (Q-230) and
 //!   **C-INVENTORY-1** to **C-INVENTORY-3** (§7), the tests' inventory;
 //!   **C-TEST-44** and **C-CODE-44** (§5d rule 44), a debt's pause on its
-//!   row of `ci/pauses.tsv` or `ci/polls.tsv` ([`pauses`](self)).
+//!   row of `ci/pauses.tsv` or `ci/polls.tsv` ([`pauses`](self));
+//!   **C-TESTCODE-5** (§5d rule 51), every property test keeps its failing
+//!   cases beside it: each block of `proptest!` opens with the testkit's
+//!   one configuration ([`properties`](self)).
 //! - Lint, the records and the tree: **C-YAML-1** (§5d.32), every YAML file
 //!   beneath the differential's places; **C-SECRET-1** (§5d.48), no secret
 //!   printed; **C-MOTION-1** (§5d.49), the desktop's one motion;
@@ -159,6 +162,7 @@ mod panics;
 mod pauses;
 mod preconditions;
 mod processor;
+mod properties;
 mod records;
 mod registry;
 mod rule_ids;
@@ -419,7 +423,8 @@ pub enum Set {
     /// the modules' and items' docs, the names of §5d rules 14 to 19, the
     /// helpers written once, the hardening of the units atomos writes, and
     /// the rules of the licence headers, the processor level, the language,
-    /// the data's places and the desktop's apps.
+    /// the data's places and the desktop's apps, and every property test's
+    /// failing cases kept beside it.
     Lint,
     /// The `unsafe` stage's: `unsafe` where §3 grants it, and the gtk-rs
     /// macros the desktop's rulebook allows.
@@ -447,6 +452,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     markers::RULE,
     records::RULE,
+    properties::RULE,
     catalogue::RULE,
     accepted::RULE,
     surfaces::RULE,
@@ -671,6 +677,7 @@ mod tests {
                 "C-SPEC-3",
                 "C-COMMIT-1",
                 "C-RECORDS-1",
+                "C-TESTCODE-5",
                 "C-BEHAVIOUR-1",
                 "C-BENCH-1",
                 "C-SURFACE-1",
@@ -997,6 +1004,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_file_in_the_places_is_read_without_a_panic(
             text in ".{0,400}",

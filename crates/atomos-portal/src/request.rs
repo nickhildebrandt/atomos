@@ -347,6 +347,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_message_is_read_or_refused_never_a_panic(bytes in proptest::collection::vec(any::<u8>(), 0..256)) {
             let mut framed = b"l\x01\x00\x01".to_vec();

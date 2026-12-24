@@ -52,6 +52,7 @@ fn the_setup_carries_as_upstream_carries() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn what_remains_never_grows_while_it_runs(
         duration in 1..=MAXIMUM,

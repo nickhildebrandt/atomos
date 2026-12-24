@@ -50,6 +50,7 @@ fn units_are_joined_by_the_list_patterns() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_span_is_one_to_three_units(seconds: i64, nanoseconds in 0..1_000_000_000_i32) {
         let said = until(SignedDuration::new(seconds, nanoseconds)).to_string();

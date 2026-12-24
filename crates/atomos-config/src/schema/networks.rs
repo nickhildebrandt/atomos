@@ -1332,6 +1332,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn a_fixed_address_is_read_back_as_written_and_is_on_the_network_its_mask_says(
             octets in any::<[u8; 4]>(),

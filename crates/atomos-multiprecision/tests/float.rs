@@ -239,6 +239,7 @@ fn a_hexadecimal_text_of_another_form_is_refused_before_mpfr_reads_it() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
 
     #[test]
     fn at_53_bits_the_four_operations_and_the_root_are_ieee_754_s(left in normal(), right in normal()) {

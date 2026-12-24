@@ -908,7 +908,7 @@ fn pipeline(
     environment.extend(snapshots.environment());
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
-    let done = run::execute(
+    let ran = run::execute(
         &plan,
         &Setting {
             root: &root,
@@ -927,13 +927,13 @@ fn pipeline(
     let took = began.elapsed();
     let commit = short_commit(&root);
     // Each stage judged by its runs before this one, then kept.
-    let timed = times::timed(&plan, &done, &stages);
-    let said = times::said(&plan, &timed, &done, took, bound.as_ref());
-    times::kept(&plan, &done, &timed, &history, &commit, (took, &said))?;
+    let timed = times::timed(&plan, &ran.done, &stages);
+    let said = times::said(&plan, &timed, &ran.done, took, bound.as_ref());
+    times::kept(&plan, &ran.done, &timed, &history, &commit, (took, &said))?;
     let signal = interrupted.load(Ordering::SeqCst);
     Ok(summarised(
         &plan,
-        &done,
+        (&ran.done, &ran.unread),
         output,
         (&said, signal),
         &directory,
@@ -1025,16 +1025,10 @@ fn revision(root: &Path) -> Result<Vec<(String, String)>, Error> {
     Ok(pairs)
 }
 
-/// The run's summary said -- each job's time on the clock and what it
-/// spent of the processor, and what the run's times say ([`times::said`])
-/// -- and its status.
-fn summarised(
-    plan: &Plan,
-    done: &[Done],
-    output: &Output,
-    (times, signal): (&times::Said, i32),
-    directory: &Path,
-) -> ExitCode {
+/// The table of the run's jobs -- each one's outcome, its time on the
+/// clock and what it spent of the processor -- and every check that did
+/// not run, said with its stage beneath it and returned.
+fn jobs_table(plan: &Plan, done: &[Done]) -> (Summary, Vec<String>) {
     let mut summary = Summary::new(if plan.whole {
         format!("The {} tier", plan.tier.word())
     } else {
@@ -1073,6 +1067,22 @@ fn summarised(
             summary.row([reason.as_str()]);
         }
     }
+    (summary, skipped)
+}
+
+/// The run's summary said -- each job's time on the clock and what it
+/// spent of the processor, and what the run's times say ([`times::said`])
+/// -- and its status: of the jobs' outcomes `done`, and the places `unread`
+/// the run could not read for the cases property tests kept, each of which
+/// fails it (§5d rule 51).
+fn summarised(
+    plan: &Plan,
+    (done, unread): (&[Done], &[String]),
+    output: &Output,
+    (times, signal): (&times::Said, i32),
+    directory: &Path,
+) -> ExitCode {
+    let (summary, skipped) = jobs_table(plan, done);
     output.summary(&summary);
     for note in &times.notes {
         output.note(note);
@@ -1094,6 +1104,14 @@ fn summarised(
             job.id(),
             directory.display(),
             job.stage
+        ));
+        return ExitCode::FAILURE;
+    }
+    if !unread.is_empty() {
+        output.error(&format!(
+            "the run could not read every case its property tests kept, said above with why; \
+             a case found there may be named nowhere (\u{a7}5d rule 51): {}",
+            unread.join("; ")
         ));
         return ExitCode::FAILURE;
     }
@@ -1938,7 +1956,7 @@ mod tests {
         let status = |plan: &plan::Plan, done: &[Done], said: &Said, signal: i32| {
             format!(
                 "{:?}",
-                summarised(plan, done, &output, (said, signal), directory)
+                summarised(plan, (done, &[]), &output, (said, signal), directory)
             )
         };
         let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
@@ -1977,6 +1995,37 @@ mod tests {
             ..Asked::default()
         });
         assert_eq!(status(&strict, &ended, &quiet, 0), code(1));
+    }
+
+    /// Verifies: REQ-CI-593 (§5d rule 51). Technique: decision table (the
+    /// jobs passed or signalled, a place unread or none). Oracle:
+    /// specification -- a place the run could not read for its kept cases
+    /// fails a run whose jobs all passed (fail closed); a signal is still
+    /// the run's status.
+    #[test]
+    fn a_place_the_run_could_not_read_for_its_kept_cases_fails_it() {
+        let output = Output::new(false);
+        let directory = std::path::Path::new("/run/ci");
+        let whole = planned(&Asked::default());
+        let passed: Vec<Done> = whole.jobs.iter().map(|_| done(Outcome::Passed)).collect();
+        let unread = ["crates/a/tests: Permission denied (os error 13)".to_owned()];
+        let quiet = Said::default();
+        let status = |unread: &[String], signal: i32| {
+            format!(
+                "{:?}",
+                summarised(
+                    &whole,
+                    (&passed, unread),
+                    &output,
+                    (&quiet, signal),
+                    directory
+                )
+            )
+        };
+        let code = |code: u8| format!("{:?}", std::process::ExitCode::from(code));
+        assert_eq!(status(&[], 0), code(0));
+        assert_eq!(status(&unread, 0), code(1));
+        assert_eq!(status(&unread, 15), code(143));
     }
 
     // Requirement: a run whose driver cannot find its own program, which

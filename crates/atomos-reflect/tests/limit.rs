@@ -285,6 +285,7 @@ fn time_running_backwards_neither_panics_nor_mints_tokens() {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn token_buckets_never_admit_beyond_burst_and_rate(
         asks in vec((0_usize..4, 0_u64..200_000), 1..400),

@@ -123,6 +123,7 @@ fn named() -> impl Strategy<Value = Named> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn every_alarm_written_reads_back_equal(
         id in "[0-9a-f]{32}",

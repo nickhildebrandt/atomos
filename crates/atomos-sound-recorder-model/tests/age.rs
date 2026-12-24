@@ -103,6 +103,7 @@ fn days_in(year: i32, month: u32) -> u32 {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn the_next_date_is_the_next_number(
         year in -100_000_i32..100_000,

@@ -89,6 +89,10 @@ netlink-packet-route = { workspace = true }
 # The sockets' diagnostics family, a port's proof asked through the one
 # netlink layer (decision 0312).
 netlink-packet-sock-diag = { workspace = true }
+# The configuration every property test runs by, its failing cases kept
+# beside the test (the properties module, §5d rule 51); and the testkit's
+# own machines of every kind of device described, each taken by QEMU.
+proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052); and the shallow directory for a test's sockets reached by their
 # paths (the shallow module). The testkit is a development dependency of
@@ -132,8 +136,6 @@ hex = { workspace = true }
 # that what it depends on, loads around itself and the devices it is for
 # are read out of its own `.modinfo`, as depmod reads them.
 liblzma = { workspace = true }
-# Machines of every kind of device described, each taken by QEMU.
-proptest = { workspace = true }
 # QEMU's answer to `query-pci`, the devices it put in each slot, read. A
 # development dependency alone: as a dependency of the testkit its
 # comparisons of numbers with JSON values would reach every crate's tests,

@@ -1043,6 +1043,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn uncertainty_is_never_negative_and_grows_without_measurements(
             variance in 0.0..1.0f64,

@@ -461,6 +461,12 @@ mod tests {
         );
         assert_eq!(unescaped("\\q"), None);
         assert_eq!(unescaped("end\\"), None);
+        // The line breaks beyond the record's own three, which the
+        // property draws since its class is any character: kept as they
+        // are, and read back so.
+        let breaks = "a\u{b}b\u{c}c\u{85}d\u{2028}e\u{2029}f";
+        assert_eq!(escaped(breaks), breaks);
+        assert_eq!(unescaped(&escaped(breaks)).as_deref(), Some(breaks));
     }
 
     #[test]
@@ -642,8 +648,10 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
+        // Any text, line breaks among it, which `.` alone never draws.
         #[test]
-        fn any_text_survives_its_escape(text in ".{0,40}") {
+        fn any_text_survives_its_escape(text in "(?s).{0,40}") {
             prop_assert_eq!(unescaped(&escaped(&text)), Some(text.clone()));
             prop_assert!(!escaped(&text).contains(['\t', '\n', '\r']));
         }

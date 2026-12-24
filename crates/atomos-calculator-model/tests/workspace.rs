@@ -463,6 +463,7 @@ fn a_chain_as_long_as_a_scope_holds_is_restored_in_any_order_and_closed_by_none(
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_chain_of_definitions_never_closes_a_circle(length in 2_usize..8, closing in 0_usize..8) {
         with_reading(|reading| {

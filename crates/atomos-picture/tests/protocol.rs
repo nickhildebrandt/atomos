@@ -75,6 +75,7 @@ fn messages() -> impl Strategy<Value = Message> {
 }
 
 proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn a_request_written_reads_back_as_itself(request in requests()) {
         let bytes = request.bytes();

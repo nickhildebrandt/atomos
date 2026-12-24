@@ -373,6 +373,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         /// Verifies: REQ-CI-42. Technique: metamorphic. Oracle: invariant
         /// -- a module's finding goes when either its case or its row comes,
         /// and the others' findings stay.

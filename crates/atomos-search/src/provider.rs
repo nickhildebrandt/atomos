@@ -318,6 +318,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_path_of_names_reads_back_from_its_identifier(
             names in prop::collection::vec(prop::collection::vec(1_u8..=255, 1..16), 1..6)

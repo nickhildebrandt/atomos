@@ -176,6 +176,7 @@ fn not_text() -> Vec<u8> {
 }
 
 proptest::proptest! {
+    #![proptest_config(atomos_testkit::properties::configuration())]
     #[test]
     fn whatever_the_bytes_the_reader_answers_and_never_with_an_empty_name(
         bytes in proptest::collection::vec(proptest::num::u8::ANY, 0..512),

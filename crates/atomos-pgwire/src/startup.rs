@@ -461,6 +461,7 @@ mod tests {
     }
 
     proptest! {
+        #![proptest_config(atomos_testkit::properties::configuration())]
         #[test]
         fn any_packet_is_read_or_refused(bytes in proptest::collection::vec(any::<u8>(), 0..64)) {
             let mut packet = u32::try_from(bytes.len() + 4).unwrap().to_be_bytes().to_vec();
