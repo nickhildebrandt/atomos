@@ -542,7 +542,8 @@ fn a_radio_left_while_associated_is_joined_by_no_wired_profile() {
         bench.transactions.admitted().facts.cards[&name("wlp2s0")],
         Card {
             wireless: true,
-            carrier: true
+            carrier: true,
+            permanent: None,
         }
     );
 }
