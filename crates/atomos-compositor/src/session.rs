@@ -62,7 +62,7 @@ use atomos_syscall_process::Errno;
 use atomos_syscall_process::process::Signal;
 use atomos_wayland::access::{ClientAccess, SandboxIdentity};
 use atomos_wayland::clients::machine::Machine;
-use atomos_wayland::clients::{self, Clients};
+use atomos_wayland::clients::{self, Clients, Ended};
 use atomos_wayland::geometry::{Logical, Point, Rectangle, Size, Transform};
 use atomos_wayland::output::{Identity, Mode, Output, Scale, State};
 use atomos_wayland::presentation::{self, Presented, Refresh};
@@ -650,6 +650,9 @@ pub struct Session<S> {
     pace: Pace,
     statistics: Statistics,
     checking: bool,
+    /// Whether the diagnosis of clients' ends and of each frame is said,
+    /// at the journal's debug level ([`DIAGNOSIS_SIGNAL`]).
+    diagnosing: bool,
     said: Vec<(Priority, String)>,
     stopping: bool,
     /// When the session began giving the screen up, asked to stop: the
@@ -709,6 +712,7 @@ impl<S: Screen> Session<S> {
             pace: Pace::default(),
             statistics: Statistics::new(),
             checking: false,
+            diagnosing: false,
             said: Vec::new(),
             stopping: false,
             stop_asked_us: None,
@@ -1264,13 +1268,36 @@ impl<S: Screen> Session<S> {
         for dropped in self.clients.take_dropped() {
             self.said.push((Priority::Warning, dropped.to_string()));
         }
+        let ended = self.clients.take_ended();
+        let pictures_gone = self.desktop.take_pictures_gone();
         self.kiosk_client_left();
         self.desktop.repick_if_stale(milliseconds(now_us));
         self.place_cursor(None);
         self.desktop.send_pings(now_us);
         self.want_frames(now_us);
+        if self.diagnosing {
+            self.diagnose_ends(&ended, pictures_gone);
+        }
         self.flush();
         Ok(())
+    }
+
+    /// Says, at the journal's debug level, each client whose connection
+    /// ended in the dispatch just done, by its process, and how many
+    /// surfaces that showed a picture were destroyed in it (measurement
+    /// 0329: what a picture that stays after its client ended is read
+    /// from). Such a surface's end damages the desktop, so every head was
+    /// asked for a frame: the frame's own line follows when it is drawn.
+    fn diagnose_ends(&mut self, ended: &[Ended], pictures_gone: usize) {
+        for client in ended {
+            self.said.push((Priority::Debug, client.to_string()));
+        }
+        if pictures_gone > 0 {
+            self.said.push((
+                Priority::Debug,
+                format!("{pictures_gone} surface(s) showing a picture destroyed"),
+            ));
+        }
     }
 
     /// Hands `event` of the devices to whom it is for, and does what a key
@@ -2092,6 +2119,19 @@ impl<S: Screen> Session<S> {
         head.clock.record_flip_time(done_us);
         self.render_us = Some(done_us - started_us);
         let painted = self.screen.painted(index);
+        if self.diagnosing {
+            self.said.push((
+                Priority::Debug,
+                format!(
+                    "a frame of {} drawn in {} us: {} pixel(s) damaged, {} drawn, {} element(s)",
+                    self.heads[index].name,
+                    done_us - started_us,
+                    painted.damaged,
+                    painted.drawn,
+                    painted.elements
+                ),
+            ));
+        }
         let output = u64::from(view.size.width) * u64::from(view.size.height);
         // A frame of the handover frame alone hides what it covers and
         // draws little: only a whole output's content tells the pace.
@@ -2216,6 +2256,26 @@ impl<S: Screen> Session<S> {
             Priority::Notice,
             format!("the check of every frame against it drawn whole is {now}"),
         ));
+    }
+
+    /// Switches the diagnosis on or off, and says so: while it is on, each
+    /// client whose connection ended, the surfaces with a picture destroyed
+    /// in the same dispatch and every frame drawn -- its time, damage,
+    /// pixels drawn and elements -- are said at the journal's debug level.
+    /// Off, as it starts, it costs a frame one test of a flag.
+    pub fn set_diagnosing(&mut self, on: bool) {
+        self.diagnosing = on;
+        let now = if on { "on" } else { "off" };
+        self.said.push((
+            Priority::Notice,
+            format!("the diagnosis of clients' ends and of each frame is {now}"),
+        ));
+    }
+
+    /// Whether the diagnosis of clients' ends and of each frame is on.
+    #[must_use]
+    pub const fn is_diagnosing(&self) -> bool {
+        self.diagnosing
     }
 
     /// Whether the check of every frame is on.
@@ -2554,8 +2614,14 @@ pub const CHECK_SIGNAL: Signal = Signal::USR1;
 /// (`VT_LOCKSWITCH`) never makes it.
 pub const SWITCH_WAIT_US: i64 = 2_000_000;
 
-/// SIGTERM, SIGINT and SIGHUP, which stop the session, and
-/// [`CHECK_SIGNAL`], blocked in the calling thread and read from a
+/// The signal that switches the diagnosis of clients' ends and of each
+/// frame on, and off again ([`Session::set_diagnosing`]): lines at the
+/// journal's debug level, off as the session starts: detail switched at
+/// run time, as systemd's own services switch theirs, never by a rebuild.
+pub const DIAGNOSIS_SIGNAL: Signal = Signal::USR2;
+
+/// SIGTERM, SIGINT and SIGHUP, which stop the session, [`CHECK_SIGNAL`]
+/// and [`DIAGNOSIS_SIGNAL`], blocked in the calling thread and read from a
 /// descriptor: made before any other thread starts -- Mesa starts its own
 /// with the screen -- so that every thread inherits the block, and no
 /// signal can end the process by its default action or go unread. SIGHUP
@@ -2572,6 +2638,7 @@ pub fn signals() -> Result<Signals, Error> {
         Signal::INT,
         Signal::HUP,
         CHECK_SIGNAL,
+        DIAGNOSIS_SIGNAL,
     ])?)
 }
 
@@ -2629,6 +2696,10 @@ pub fn event_loop<S: Screen + 'static>(
     handle.insert_source(signals, |signal, session: &mut Session<S>| {
         if signal == CHECK_SIGNAL {
             session.set_checking(!session.checking);
+            return;
+        }
+        if signal == DIAGNOSIS_SIGNAL {
+            session.set_diagnosing(!session.diagnosing);
             return;
         }
         session.ask_to_stop(&signal.to_string());

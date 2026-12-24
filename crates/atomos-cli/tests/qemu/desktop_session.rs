@@ -37,9 +37,10 @@ use crate::acceptance::building::{its_raw_disk, started_from};
 use crate::acceptance::desktop::{
     a_desktop_built, a_desktop_machine, a_desktop_machine_showing, a_desktop_started,
     a_session_that_cannot_start_gives_the_screen_to_the_consoles,
-    a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks, dmabuf_line,
-    every_app_draws, from_power_on, handed_over_from_the_firmware, her_settings_for_the_pictures,
-    its_hardware, served, spread, the_compositor_s_cost, timed_by_fences,
+    a_stopped_session_leaves_its_handover_frame, an_alarm_opens_the_clocks,
+    an_ended_app_leaves_no_picture, dmabuf_line, every_app_draws, from_power_on,
+    handed_over_from_the_firmware, her_settings_for_the_pictures, its_hardware, served, spread,
+    the_compositor_s_cost, timed_by_fences,
 };
 use crate::acceptance::desktop_hostile::hostile_clients_end_alone;
 use crate::acceptance::frames::frames_of_a_session;
@@ -285,6 +286,7 @@ fn a_desktop_machine_keeps_its_person_s_session_when_logins_fill_its_memory() {
     every_claim_it_makes_about_itself(&again, &[], 30);
 }
 
+/// Verifies: REQ-COMPOSITOR-2. Technique: scenario. Oracle: observation.
 #[test]
 fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // A desktop machine as its person finds it (M12.1): under Secure Boot,
@@ -308,6 +310,9 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     // compositor (M22.8): one that floods it and one past its objects, each
     // ended alone, the compositor built to unwind serving on with the apps
     // on the screen -- every app then still running and drawing its picture.
+    // An app killed leaves no picture on the screen: its window, unchanged
+    // while its process is stopped, is gone once it is killed, the time
+    // printed (REQ-COMPOSITOR-2, M22.320).
     // Text passes from the Calculator to the Text Editor (M22.5, D-10):
     // copied and pasted, pasted from the primary selection by the middle
     // button, and dragged and dropped. And an action the Console offers on
@@ -379,6 +384,7 @@ fn a_desktop_machine_boots_into_its_person_s_session_where_every_app_draws() {
     her_settings_for_the_pictures(&machine, port, &key);
     hostile_clients_end_alone(&machine, port, &key, &at);
     every_app_draws(&machine, port, &key, &at.directory("screens"));
+    an_ended_app_leaves_no_picture(&machine, port, &key);
     an_alarm_opens_the_clocks(&machine, port, &key);
     acceptance::desktop::a_frozen_app_is_shown_as_not_responding(
         &machine,
