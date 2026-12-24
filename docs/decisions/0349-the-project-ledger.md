@@ -1,0 +1,250 @@
+# 0349 — The project ledger: one statement form, a closed catalogue of kinds, verification at a position, the rights folded from the ledger
+
+**Date:** 2026-12-24 · **Status:** accepted -- the builder's (block
+projectledger, roadmap M9.39), under the owner's Q-491 (the project's own
+store and ledger, 2026-12-16), his answers to research `project-store.md`
+§10 Q2 (the administrator list as signed acts in the ledger, "Genau",
+2026-12-16 ~15:25) and Q3 (a former administrator's name and mail kept
+three years, ~15:35), the coordinator's R8-5 (one engine, `atomos-ledger`,
+2026-12-22) and integration review IR-15 (one statement format, which no
+row carried) · **Paragraphs:** §4, §5, §5d · **Builds on:**
+[0307](0307-atomos-ledger-the-one-log-engine.md),
+[0060](0060-the-administrators-keys.md),
+[0096](0096-the-administrators-rights.md),
+[0097](0097-the-velocity-brake.md) · **Amends:**
+[0060](0060-the-administrators-keys.md) (where its statements stand),
+[0097](0097-the-velocity-brake.md) (the first recovery key, counted)
+
+## Context
+
+Q-491 made the project's own store the place of its history, and its
+acts -- proposals, approvals, publications, the administrators, the
+recovery key, the vault's writes, the device directory's acts, incidents,
+erasure -- entries of a ledger (research `project-store.md` §6.3). Decision
+0307 made every evidence path a log of one engine, its entries opaque bytes
+whose schema is the consumer's. What the entries are was open, and so was
+IR-15's question: six ledgers record "who signed what, when, chained", with
+at least two signature schemes, and no row defined the one form they share.
+Today an administrator's admission, a renewal, the recovery key's
+statements, the update manifest and the brake's approval each write their
+own lines, and three of them -- the manifest, the approval and, through
+the administrators' list, the admissions -- already sign with the same
+list of `signature <scheme>` blocks (`atomos_vault::administrator::Schemed`).
+
+## Decision
+
+**One statement form for every atomos ledger** (`atomos-statement`): text,
+a line each, printable ASCII alone, in one way of writing:
+
+```text
+atomos-statement 1
+namespace <ledger>/<kind>
+<key> <value>
+...
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+...
+-----END SSH SIGNATURE-----
+```
+
+- **Canonical bytes** are the first line, the namespace and the fields,
+  each `key value` in the order its kind writes them; a field's key is
+  a lower-case letter and then lower-case letters, digits and `-`, at most
+  32 bytes, never `namespace` or `signature`; a
+  value is printable ASCII with no space at either end, at most 1,024
+  bytes. A statement is at most 65,535 bytes with its signatures: what one
+  entry of a C2SP entry bundle holds.
+- **A namespace per kind**: `<ledger>/<kind>` is the second line and the
+  SSHSIG namespace every signature over the statement is made in, so that a
+  signature for one kind is none for another, and none of `git`,
+  `atomos-administrator` or `atomos-update` is one (those hold no `/`).
+- **The signature list** is the update manifest's (decisions 0060, 0067):
+  `signature <scheme>` and its armour, read by the one reader
+  (`Schemed::read`). Ed25519 as OpenSSH signs is the one scheme today -- an
+  administrator's key is an SSH key, which Q-410 keeps Ed25519 -- and the
+  composite of Q-410 enters as a scheme more by its tag (roadmap M4.41),
+  read as the others are. The first signature is the actor's, every one
+  after it a co-signer's; a key that signs twice is refused, as one pair of
+  eyes is not two.
+- **A statement's name** is a digest, `sha512:` and the SHA-512 of its
+  canonical bytes framed under the domain `atomos-statement`
+  (`atomos_cryptography::digest::framed_sha512`, the framing of `framed`):
+  the standard's digest for the names of signed records, over the
+  statement alone, so that a co-signature added names the same act. A body
+  a statement points at -- a person's encrypted record, a tree, a plan -- is
+  named the same way under its own domain.
+- **The hash chain IR-15 asked for is the engine's tree** (decision 0307):
+  a statement is an entry, and every checkpoint commits to every entry
+  before it, with inclusion and consistency proofs a chain cannot give.
+
+**The project ledger** (`atomos-project-ledger`) is a log of the engine
+whose entries are statements of the ledger `atomos-project`. **Every entry
+carries an envelope** first: `day`, the day its signers signed on, each
+key held to the days it signs on (decision 0060), and no earlier than the
+day of the entry before it -- so that no day written back lets a key sign
+past its days or ages an administrator added lately; and `after <size>
+<root>`, the checkpoint its actor saw, which must be a prefix of the ledger
+at or below the entry's position. So an entry made on one ledger is none of
+another, one made on a fork is refused where the fork shows, and an
+approval proves what its approver saw. **No personal data is in an
+entry** (`project-store.md` §6.10): an administrator is named by the digest
+of the entry that admitted them, and their name and mail are a body
+encrypted apart, `person`, named by its digest.
+
+**The kinds are a closed catalogue**, each with who may sign it as its
+actor and the consent of decision 0097's table its class wants:
+
+| Kind | Actor | Consent |
+| --- | --- | --- |
+| `version` | an owner (`full`); `parent`, `tree` and `message`, as research §6.3 lists them | counted |
+| `approval` | an owner other than the version's author, after the version | counted |
+| `publish` | an owner, onto the version published last | four eyes: the publisher, the approvals' approvers and the recovery key -- a co-signature on the publication counts for nothing |
+| `admin.admit` | an owner, or the recovery key alone; the first entry its first owner, by the key admitted | the recovery key where one owner is, four eyes where several are |
+| `admin.renew` | the named administrator's key before, on a day it renews on | counted |
+| `admin.remove` | an owner, or the named administrator themselves; never the one who vouched for the current recovery key | four eyes; a response where one leaves who founded nothing, admitted nobody and signed nothing of the recovery key (decision 0096) |
+| `admin.grant` | an owner | as `admin.admit` where it makes an owner, four eyes otherwise |
+| `recovery.key` | an owner, or the recovery key | counted for the first; as `admin.admit` for a replacement |
+| `recovery.acknowledgement` | an owner independent of the use | counted |
+| `vault.write` | an owner | counted |
+| `directory.admission`, `.name`, `.network` | `enrol` on the project | four eyes |
+| `directory.revocation` | `lock` on the project | four eyes |
+| `incident.open`, `.record`, `.acknowledgement` | any administrator | counted |
+| `incident.close` | any administrator | four eyes |
+| `lock.raise` | the Management Server's key | refused: the ledger holds no such key yet |
+| `erase` | an owner | four eyes |
+
+Four eyes are decision 0097's, asked of its one function
+(`Approvers::consent`): two competent administrators where several are, one
+of whom is neither the actor nor one the actor admitted in the last day,
+or the recovery key alone; the one where there is one. A competent
+co-signer holds the right the kind uses on the whole project, `full`
+included (decision 0096); a right held on chosen machines or sites signs no
+act of the ledger, whose kinds act on the project. The administrator a
+grant names is never a co-signer of it, whatever they hold: one who gains
+by an act is no second pair of eyes on it. A publication's eyes are its
+publisher's, its approvals' approvers' and the recovery key's alone: an
+approval is an entry of its own whose `after` proves what its approver saw
+(research §6.7), a co-signature on the publication proves nothing of it.
+**This amends decision 0097's table** where it says "the recovery key
+replaced, added or removed: as an administrator added": the first
+`recovery.key` is counted, as it is always vouched for while one owner is
+-- every admission and every owner made wants the recovery key there, and
+no recovery key yet exists to give that consent; a replacement is as an
+administrator added. The fields of `version`, `approval`, `publish`,
+`admin.*` and `recovery.*` are typed here, so far as verification needs
+them -- the envelopes the brief named and the bodies M9.16 (the proposal)
+and M9.38 (the tree) define the rest of, which the approval-bound check
+and the publication's four eyes need now; `vault.write` and `directory.*`
+are typed by roadmap M9.43, `incident.*` by M4.42, `lock.raise` by M9.40
+and `erase` by M9.44, and until then read as the form's fields under this
+catalogue's signer and consent. A directory act's four eyes stand until
+M9.43 reads a device's class, which Q-487 lets a low-trust class sign
+alone: the strictest reading until the class is known.
+
+**Verification is a pure function of the ledger.** The entry at position
+*n* holds when it is a statement of the form written in its one way --
+`atomos_statement::read` takes the statement's lines and its signatures
+only as `Signed::bytes` writes them, so that a ledger keeps one entry for
+one statement -- of a
+kind of the catalogue, appended once; its `after` is a prefix of the
+ledger at or below *n*; every signature holds and is by a party of the
+project at *n* -- an administrator by their key now, or the recovery key
+-- on a day that key signs on; its actor holds what its kind asks at *n*;
+its consent is given at *n*; and what its kind asks of the ledger holds:
+an admission's key new to the project, made on no day to come and good for
+a year at most; a renewal by the key before, no earlier than it; an
+approval by another than the version's author after the version; a
+publication onto the version published last whose approvals name its
+version and plan; an acknowledgement of a use of the recovery key by an
+owner admitted before it and through no use nobody independent
+acknowledged -- an admission the recovery key co-signed is a use the one
+admitted came through, as one it signed alone is. Independence is by
+admission, as decision 0060 has it: the owner who acted in a use, the
+recovery key co-signing, is not thereby dependent on it. Nothing after an entry is read to judge it, so appending
+never changes an earlier verdict.
+
+**The rights at a position are the fold of the entries before it.** An
+admission made by an owner stands when that owner is removed later, and
+nothing a removed administrator signs after their removal holds. **Where
+it amends decision 0060**, the ledger keeps 0060's two rules on removal
+as they are: an acknowledgement is withdrawn with its signer -- the fold
+reads every use a removed owner acknowledged as waiting again, for the
+verdicts after the removal only, so that appending never changes an
+earlier one -- and the administrator who vouched for the current recovery
+key is removed only once the key is replaced, as they may hold its paper. The ledger
+records every entry the recovery key signs as a use of it, by
+construction. So the statements that made up for a list without order --
+the remover re-signing every admission of the one removed, the use and the
+rotation's digest of the uses -- are not needed in the ledger.
+
+**Every replica verifies every entry it takes, and refuses a rollback and
+a fork.** The replica lies beside the project's file, its name the file's
+with the ending `store` (`atomos.project.store` beside
+`atomos.project.yaml`), never under `.atomos/`: `ledger/`, the log's store;
+`ledger.trust`, the log's origin and the keys whose checkpoints it takes;
+`ledger.verified`, the last checkpoint it verified. Opened, it verifies the
+whole ledger; appended to, the entry at its position before it is written;
+shown another's ledger, the consistency of its head with its own and every
+entry beyond. A ledger shorter than the checkpoint verified last is refused
+as put back; one that does not extend it -- two appends after one
+checkpoint -- as a fork.
+
+**The command line reads it**: `atomos ledger list`, every act in order,
+and `atomos ledger verify`, the whole ledger verified and what it holds of
+the project now -- the first commands of `-p/--project` (CLI-022); the noun
+`ledger` joins the standard's list (research `project-store.md` §6.14).
+
+## Alternatives
+
+- **The form's bytes as JSON in RFC 8785's canonical form, or CBOR in
+  RFC 8949's deterministic encoding.** A second encoding beside the lines
+  every statement atomos signs is written in today, and a canonicaliser
+  for each to fuzz; the lines keep the update manifest's and the
+  approval's form, read by people and by one reader. Not taken.
+- **Four eyes always as separate approval entries.** One mechanism, at the
+  cost of acts that wait for a second entry before they hold -- an act
+  pending, then in force, is a second state the fold must carry. Taken
+  only for publishing, where the approval is a review with its own plan
+  and position (§6.4); every other act carries its co-signatures in its
+  own signature list, as the brake's approval does.
+- **Administrators named by their name, or by their first key.** A name is
+  personal data that erasure must reach; a key is renewed. The admission's
+  digest is pseudonymous, never changes, and names a re-admission apart.
+- **Leaving the kinds whose fields are other rows' out of the catalogue
+  until those rows.** A ledger would then hold, or refuse, kinds nobody
+  defined. A closed catalogue now gives every kind its signer and consent
+  from its first entry.
+- **The Management Server's key admitted as a party now.** No row defines
+  how the plane's key enters a project's ledger; inventing it here would
+  decide M9.40's question. Refused until then.
+- **The checkpoint signer a key of the vault, made here.** Who signs a
+  replica's checkpoints without a plane is sync's (M9.40) and the
+  statements' move's (M9.43): a replica takes any `Signer` of the engine,
+  and trusts the keys written when it was made.
+
+## Consequences
+
+- One reader and one verifier of statements for the approval list (M18.8,
+  approvallist), the authority's log (21-ledger) and the Management
+  Server's ledger; each defines its kinds in its own namespace.
+- Moving the administrators' statements, the vault's writes, the
+  directory's acts and incidents onto entries is roadmap M9.43; `atomos
+  admin` writes the YAML form until then, and `atomos ledger` says that a
+  project without a replica keeps no ledger yet.
+- The update manifest and the brake's approval keep their own first lines
+  and the same signature list; making them statements of this form is a
+  later block's.
+- A replica's clock is its signers' word, as decision 0060's renewals'
+  day is, held never to go back. The verifier stays a pure function of
+  the ledger; this crate's writer, `Writer::append`, also refuses an entry
+  dated after tomorrow by its machine's clock, so that no entry it appends
+  dates every later one ahead. What is left until M9.40 is a writer that
+  is not this one: a ledger built elsewhere and received, whose entries
+  may be dated up to their keys' expiry. The cosigned checkpoints that
+  bound it (research `project-store.md` §6.8) are M9.40's, with sync.
+- Kani is not run on the verification predicate: every signature it
+  checks goes through OpenSSL, which no harness reaches. The predicate
+  is held by partition tests over signers, kinds and consents, by
+  property tests -- the rights at every position against a reference fold
+  of decision 0096's text, verdicts unchanged by appending and by
+  reordering independent entries -- and by an entry OpenSSH signed.

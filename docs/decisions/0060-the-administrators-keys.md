@@ -9,7 +9,8 @@ engine, roadmap M4.166) · **Builds on:**
 [0057](0057-the-administrators-trust-model.md),
 [0040](0040-openssl-everywhere.md), [0019](0019-the-vault-sealed-whole.md)
 · **Paragraphs:** §11d, §12 · **Amended by:**
-[0270](0270-one-password-policy-enforced-through-the-login-daemon.md)
+[0270](0270-one-password-policy-enforced-through-the-login-daemon.md),
+[0349](0349-the-project-ledger.md)
 
 ## Context
 
@@ -296,3 +297,15 @@ The project's file, its signatures and the vault's recipients are as
 above; only the private half's form and derivation changed, and nothing
 reads the former form ([decision 0082](0082-no-compatibility-before-1-0.md)).
 
+
+**Amended 2026-12-24 ([decision 0349](0349-the-project-ledger.md)):** the
+statements this decision signs -- admissions, renewals, the recovery key's --
+become entries of the project ledger in the one statement form, each in the
+namespace of its kind (`atomos-project/admin.admit`, `.renew`, `.remove`,
+`.grant`, `atomos-project/recovery.key`, `.acknowledgement`), signed as
+`ssh-keygen -Y sign` signs, as here; the move is roadmap M9.43, and the
+project's file keeps them until it lands. In the ledger the rights are
+judged at an entry's position, so a removal re-signs nothing, and every
+entry the recovery key signs is a use of it by construction: the use's own
+statement and the rotation's digest of the uses are not written there. What
+a key signs on, renews on and is good for is as above.

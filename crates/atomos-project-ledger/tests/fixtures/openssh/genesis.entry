@@ -1,0 +1,17 @@
+atomos-statement 1
+namespace atomos-project/admin.admit
+day 2026-12-24
+after 0 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855
+key ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIIhErS580S9wQIqNcfPAqQggMKTe9r+P/dMNyC/paLzV
+created 2026-12-01
+expires 2027-12-01
+person sha512:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+external no
+right full
+signature ed25519
+-----BEGIN SSH SIGNATURE-----
+U1NIU0lHAAAAAQAAADMAAAALc3NoLWVkMjU1MTkAAAAgiEStLnzRL3BAio1x88CpCCAwpN
+72v4/90w3IL+lovNUAAAAaYXRvbW9zLXByb2plY3QvYWRtaW4uYWRtaXQAAAAAAAAABnNo
+YTUxMgAAAFMAAAALc3NoLWVkMjU1MTkAAABAfOTy7ELmavG0+1pfQkh2C1cPxSxXbPDu8N
+P0MF0c86IMC53/nNaSlFPPkb5Fu2CArOOBoJnMKZxlFYlV6KGXAw==
+-----END SSH SIGNATURE-----
