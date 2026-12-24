@@ -16,6 +16,7 @@ use std::sync::mpsc;
 use std::thread;
 use std::time::{Duration, Instant};
 
+use atomos_compositor::desktop::Popup;
 use atomos_compositor::headless::Headless;
 use atomos_compositor::input::Event;
 use atomos_compositor::session::Session;
@@ -1268,4 +1269,294 @@ fn an_input_method_s_text_reaches_a_field_and_a_password_field_withholds_every_k
         "the input method was told {after:?} after the password field took the focus"
     );
     assert!(!method.has_ended());
+}
+
+// --- a menu opened by its key, a click and a header bar's drag -------------
+
+/// The client of the menu test: a window decorated by GTK, a primary menu
+/// button in its header bar -- F10 opens it, as in every app of the
+/// desktop -- and a button filling the window. Says `ready` once active,
+/// `bounds <name> x y width height` for the header bar and the button in
+/// the window's coordinates once drawn, `menu mapped` and `menu unmapped`
+/// as the menu's popover is, and `clicked` for each click of the button.
+#[expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+fn menu_client() {
+    adw::init().expect("libadwaita on the compositor's display");
+    let model = gtk::gio::Menu::new();
+    model.append(Some("About"), Some("app.about"));
+    let menu = gtk::MenuButton::builder()
+        .icon_name("open-menu-symbolic")
+        .menu_model(&model)
+        .primary(true)
+        .build();
+    let header = gtk::HeaderBar::new();
+    header.pack_end(&menu);
+    let button = gtk::Button::builder()
+        .label("OK")
+        .vexpand(true)
+        .hexpand(true)
+        .build();
+    let window = gtk::Window::builder()
+        .title("atomos")
+        .default_width(240)
+        .default_height(160)
+        .titlebar(&header)
+        .child(&button)
+        .build();
+    button.connect_clicked(|_| println!("clicked"));
+    let popover = menu.popover().expect("the menu's popover");
+    popover.connect_map(|_| println!("menu mapped"));
+    popover.connect_unmap(|_| println!("menu unmapped"));
+    window.connect_is_active_notify(|window| {
+        if window.is_active() {
+            println!("ready");
+        }
+    });
+    let measured = window.clone();
+    let parts = [
+        (
+            "header",
+            gtk::glib::object::Cast::upcast::<gtk::Widget>(header),
+        ),
+        (
+            "button",
+            gtk::glib::object::Cast::upcast::<gtk::Widget>(button),
+        ),
+    ];
+    after_painting(&window, move || {
+        for (name, widget) in &parts {
+            let bounds = widget.compute_bounds(&measured).expect("its bounds");
+            println!(
+                "bounds {name} {} {} {} {}",
+                bounds.x(),
+                bounds.y(),
+                bounds.width(),
+                bounds.height()
+            );
+        }
+    });
+    window.present();
+    let main = gtk::glib::MainLoop::new(None, false);
+    let quit = main.clone();
+    gtk::glib::timeout_add_local_once(PATIENCE, move || quit.quit());
+    main.run();
+}
+
+/// The bounds `name` the menu client said: x, y, width and height.
+fn said_bounds(lines: &[String], name: &str) -> Option<(f64, f64, f64, f64)> {
+    lines.iter().find_map(|line| {
+        let rest = line.strip_prefix(&format!("bounds {name} "))?;
+        let numbers: Vec<f64> = rest
+            .split(' ')
+            .filter_map(|word| word.parse().ok())
+            .collect();
+        (numbers.len() == 4).then(|| (numbers[0], numbers[1], numbers[2], numbers[3]))
+    })
+}
+
+/// How many of `lines` are `line`.
+fn counted(lines: &[String], line: &str) -> usize {
+    lines.iter().filter(|said| *said == line).count()
+}
+
+/// The menu test's session, driven as a person's hand drives it: its
+/// client's lines read as it turns.
+struct MenuSession<'a> {
+    session: Session<Headless>,
+    listener: &'a UnixListener,
+    heard: &'a mpsc::Receiver<String>,
+    lines: Vec<String>,
+}
+
+impl MenuSession<'_> {
+    /// Turns the session until `done` holds of the client's lines, or the
+    /// patience runs out: whether it held.
+    fn until(&mut self, done: impl FnMut(&[String]) -> bool) -> bool {
+        turned_until(
+            &mut self.session,
+            self.listener,
+            self.heard,
+            &mut self.lines,
+            done,
+        )
+    }
+
+    /// Turns the session for one refresh at 60 Hz: the pace of a hand's
+    /// motions, each a frame apart -- the case's subject --, by the pump
+    /// of [`turned_until`].
+    fn refresh(&mut self) {
+        let start = Instant::now();
+        let _paced = self.until(|_| start.elapsed() >= Duration::from_micros(16_667));
+    }
+
+    /// Turns the session until `held` holds of its menus, or an answer's
+    /// patience runs out: whether it held.
+    fn until_menus(&mut self, held: impl Fn(&[Popup]) -> bool) -> bool {
+        let start = Instant::now();
+        while start.elapsed() < Timeout::Answer.duration() {
+            if held(self.session.desktop().popups()) {
+                return true;
+            }
+            self.refresh();
+        }
+        false
+    }
+
+    /// `event` handed to the session as the seat's.
+    fn input(&mut self, event: Event) {
+        self.session.input(event, now_us().expect("the clock"));
+    }
+
+    /// The pointer placed at `x`, `y`, a refresh after.
+    fn point(&mut self, x: f64, y: f64) {
+        self.input(Event::Position {
+            time_us: now_us().expect("the clock"),
+            x,
+            y,
+        });
+        self.refresh();
+    }
+
+    /// The left button pressed or let go, a refresh after.
+    fn button(&mut self, pressed: bool) {
+        self.input(Event::Button {
+            time_us: now_us().expect("the clock"),
+            button: 0x110,
+            pressed,
+        });
+        self.refresh();
+    }
+
+    /// Where the window's geometry has its corner.
+    fn corner(&self) -> (f64, f64) {
+        let at = self.session.desktop().windows()[0]
+            .location
+            .expect("the window shown");
+        (f64::from(at.x), f64::from(at.y))
+    }
+
+    /// The window's button clicked in its middle: whether it said so.
+    fn clicks(&mut self, button: (f64, f64, f64, f64)) -> bool {
+        let (x, y) = self.corner();
+        let clicks = counted(&self.lines, "clicked");
+        self.point(x + button.0 + button.2 / 2.0, y + button.1 + button.3 / 2.0);
+        self.button(true);
+        self.button(false);
+        self.until(|lines| counted(lines, "clicked") > clicks)
+    }
+
+    /// The window's header bar pressed near its left end and dragged 60
+    /// pixels to the right, a motion a frame: how far the window went.
+    fn drags(&mut self, header: (f64, f64, f64, f64)) -> f64 {
+        let before = self.corner();
+        let (x, y) = (
+            before.0 + header.0 + 20.0,
+            before.1 + header.1 + header.3 / 2.0,
+        );
+        self.point(x, y);
+        self.button(true);
+        for step in 1..=10_u8 {
+            self.point(x + f64::from(step) * 6.0, y);
+        }
+        self.button(false);
+        self.corner().0 - before.0
+    }
+
+    /// F10 pressed and let go in one turn, as a quick hand does -- both
+    /// told before the client reads either, so GTK has the release's serial
+    /// when it asks for the menu's grab --, then Escape: whether the menu
+    /// was shown, on the client's word and on the screen with its grab, and
+    /// closed again, on both too.
+    fn opens_the_menu(&mut self) -> (bool, bool) {
+        let (mapped, unmapped) = (
+            counted(&self.lines, "menu mapped"),
+            counted(&self.lines, "menu unmapped"),
+        );
+        handed_chord(&mut self.session, &[68]);
+        let shown = self.until(|lines| counted(lines, "menu mapped") > mapped)
+            && self.until_menus(|menus| {
+                menus
+                    .iter()
+                    .any(|menu| menu.location.is_some() && menu.grab.is_some())
+            });
+        handed_chord(&mut self.session, &[1]);
+        let closed = shown
+            && self.until(|lines| counted(lines, "menu unmapped") > unmapped)
+            && self.until_menus(<[Popup]>::is_empty);
+        (shown, closed)
+    }
+}
+
+/// Verifies: R23.1, R23.2. Technique: state-transition, scenario. Oracle: observation. Escape: ESC-4.
+///
+/// A GTK app's primary menu opened by F10 and closed by Escape again and
+/// again, the key let go before GTK shows the menu each time, then its
+/// button clicked and its header bar dragged: the menu shows every time,
+/// and the window takes the click and follows the drag as before it.
+#[test]
+fn a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_and_drags() {
+    if std::env::var_os(CLIENT).is_some() {
+        menu_client();
+        return;
+    }
+    let (runtime, listener) = listening();
+    let screen = Headless::new(
+        atomos_graphics::Size {
+            width: 640,
+            height: 480,
+        },
+        60_000,
+        now_us().expect("the clock"),
+    )
+    .expect("a headless screen");
+    let session = Session::new(screen, us(), None).expect("a session");
+    let mut child = client_started(
+        &runtime,
+        "a_gtk_menu_opened_by_its_key_again_and_again_leaves_its_window_taking_clicks_and_drags",
+    );
+    let (heard, reader) = lines_of(&mut child);
+    let mut hand = MenuSession {
+        session,
+        listener: &listener,
+        heard: &heard,
+        lines: Vec::new(),
+    };
+    let ready = hand.until(|lines| {
+        lines.iter().any(|line| line == "ready")
+            && said_bounds(lines, "header").is_some()
+            && said_bounds(lines, "button").is_some()
+    });
+    let mut found = Vec::new();
+    if ready {
+        let header = said_bounds(&hand.lines, "header").expect("the header bar's bounds");
+        let button = said_bounds(&hand.lines, "button").expect("the button's bounds");
+        found.push(("clicked before the menu", hand.clicks(button)));
+        found.push(("dragged before the menu", hand.drags(header) > 30.0));
+        for _ in 0..5 {
+            let (shown, closed) = hand.opens_the_menu();
+            found.push(("the menu shown", shown));
+            found.push(("the menu closed", closed));
+            if !closed {
+                break;
+            }
+        }
+        found.push(("clicked after the menu", hand.clicks(button)));
+        found.push(("dragged after the menu", hand.drags(header) > 30.0));
+    }
+    let said: Vec<String> = hand
+        .session
+        .take_said()
+        .into_iter()
+        .map(|(_, line)| line)
+        .collect();
+    let lines = std::mem::take(&mut hand.lines);
+    let ended = ended(child);
+    let _joined = reader.join();
+    assert!(
+        ready && found.iter().all(|(_, held)| *held),
+        "ready {ready}; {found:?}; the session said {said:?}; the client said {lines:?} and {ended}"
+    );
 }

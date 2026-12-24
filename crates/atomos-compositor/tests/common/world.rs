@@ -105,6 +105,8 @@ pub(crate) struct Told {
     pub(crate) keymap: Option<String>,
     /// The serial of the last key or button press told.
     pub(crate) pressed: Option<u32>,
+    /// The serial of the last key's release told.
+    pub(crate) key_released: Option<u32>,
     /// The serial of the last pointer entry told.
     pub(crate) entered: Option<u32>,
     /// Each toplevel configure: the toplevel's protocol id, and whether
@@ -1006,6 +1008,8 @@ impl Dispatch<wl_keyboard::WlKeyboard, ()> for Told {
                 let pressed = state == WEnum::Value(wl_keyboard::KeyState::Pressed);
                 if pressed {
                     told.pressed = Some(serial);
+                } else {
+                    told.key_released = Some(serial);
                 }
                 format!("key {key} {}", if pressed { "pressed" } else { "released" })
             }

@@ -209,9 +209,11 @@ fn a_token_for_the_focused_client_s_last_press_activates_another_window() {
     };
     world.tap(KEY_A);
     let pressed = world.told.pressed.expect("the key told");
-    // Refused: no serial, or a serial not the last press's. A refused
-    // token looks like any other, and activates nothing.
-    for serial in [None, Some(pressed.wrapping_add(1))] {
+    let released = world.told.key_released.expect("the key's release told");
+    // Refused: no serial, or a serial neither the last press's nor a key's
+    // release since. A refused token looks like any other, and activates
+    // nothing.
+    for serial in [None, Some(released.wrapping_add(1))] {
         let refused = token(&mut world, serial);
         assert_ne!(refused, "");
         activation.activate(refused, &first.surface);
@@ -236,6 +238,21 @@ fn a_token_for_the_focused_client_s_last_press_activates_another_window() {
     world.pump();
     world.pump();
     assert_eq!(active(&world), Some(id(&first.surface)));
+    // Granted for the key's release too, which GTK names where the key was
+    // let go before it asks, as Mutter grants it: the second window back.
+    world.tap(KEY_A);
+    let released = world.told.key_released.expect("the key's release told");
+    let granted = token(&mut world, Some(released));
+    activation.activate(granted, &second.surface);
+    world.until_session(
+        |session| {
+            session
+                .desktop()
+                .active()
+                .is_some_and(|active| active.protocol_id() == id(&second.surface))
+        },
+        "the second window activated",
+    );
     // A surface of no window is not activated.
     world.tap(KEY_A);
     let pressed = world.told.pressed.expect("the key told");
@@ -244,7 +261,7 @@ fn a_token_for_the_focused_client_s_last_press_activates_another_window() {
     activation.activate(granted, &bare);
     world.pump();
     world.pump();
-    assert_eq!(active(&world), Some(id(&first.surface)));
+    assert_eq!(active(&world), Some(id(&second.surface)));
 }
 
 #[test]

@@ -246,19 +246,51 @@ impl Content {
     }
 }
 
-/// A press of a key or a button a client was told of, which a popup's
-/// grab or a window's move may be asked for with: once, while its client
-/// still has the focus of what was pressed, as Mutter's
-/// `meta_wayland_seat_get_grab_info` checks the serial against the device
-/// whose focus the client holds.
+/// The last press of a key or a button a client was told of, until the
+/// next press; every grant of a client's input reads it, each by its own
+/// rule. A popup's grab and an activation token are granted for it or for
+/// the release of a key since, while its client has the focus of the
+/// device that serial came from ([`Press::named_by`]); a window's move or
+/// resize (`Desktop::grants`) and a drag (`grants_drag`) for a button's
+/// press alone, its own serial, a button still held; a selection
+/// (`grants_selection`) for any serial of its client no older than it. A
+/// change here changes all of them.
 #[derive(Debug)]
 struct Press {
     /// Its serial.
     serial: Serial,
+    /// The serial of the last release of a key its client was told of
+    /// since: the same input, which a popup's grab and an activation token
+    /// may be asked for with too ([`Press::named_by`]).
+    released: Option<Serial>,
     /// The client told of it.
     client: ClientId,
     /// Whether a button's, rather than a key's.
     button: bool,
+}
+
+impl Press {
+    /// Whether `serial` names this press for a popup's grab or an
+    /// activation token, and by which device's focus its client is judged:
+    /// `Some(true)` the pointer's, `Some(false)` the keyboard's, `None`
+    /// where it does not name it. It names it by the press's own serial,
+    /// judged by the device pressed, or by the serial of a key's release
+    /// its client was told of since, judged by the keyboard. GTK names the
+    /// newest serial it was told of a key or a press
+    /// (`_gdk_wayland_seat_get_last_implicit_grab_serial`), and a key let
+    /// go before GTK shows the menu it opened is newer than the press;
+    /// Mutter grants a popup for the last key's release as for a key held
+    /// (`meta_wayland_keyboard_can_popup`). Refused, the menu was dismissed
+    /// before it was configured, and GTK kept the popover open but never
+    /// shown, its window taking no press from then on
+    /// (ESC-4 in `docs/escapes.md`).
+    fn named_by(&self, serial: Serial) -> Option<bool> {
+        if self.serial == serial {
+            Some(self.button)
+        } else {
+            (self.released == Some(serial)).then_some(false)
+        }
+    }
 }
 
 /// The compositor's Wayland state: the globals, the windows and the pixels
