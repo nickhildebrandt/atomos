@@ -396,7 +396,6 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-clock
-BindReadOnlyPaths=-/run/atomos-init
 BindReadOnlyPaths=-/run/atomos-update-hardware
 BindReadOnlyPaths=-/run/atomos-brake
 BindReadOnlyPaths=/dev
@@ -476,7 +475,6 @@ PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
 BindReadOnlyPaths=-/run/atomos-update-clock
-BindReadOnlyPaths=-/run/atomos-init
 BindReadOnlyPaths=-/run/atomos-update-hardware
 BindReadOnlyPaths=-/run/atomos-brake
 BindReadOnlyPaths=/dev
@@ -730,7 +728,6 @@ Group=root
 PrivatePIDs=yes
 TemporaryFileSystem=/run
 BindReadOnlyPaths=-/run/atomos-update-floor
-BindReadOnlyPaths=-/run/atomos-init
 TimeoutStartSec=1min
 
 # Decided by atomos, not by the service (§12).
