@@ -58,16 +58,21 @@ use super::{Compressor, Uncompressed, Undescribable};
 /// The size of a data block. Fixed, not chosen: one block size is the whole
 /// reason this writer is small enough to own ([decision 0005]).
 ///
-/// 128 KiB is `mksquashfs`'s own default, and [measurement 0005] says what
-/// choosing it costs: an image 5.7 % larger than the same tree at 256 KiB, in
-/// exchange for half the decompression a random read pays. A running system
-/// reads a file here and a file there for as long as it runs, and gives up the
-/// larger image once.
+/// 64 KiB ([Q-024], [measurement 0196]): the principle is that an image is
+/// compressed once and read countless times, so reading wins. A machine
+/// reads its system from its slot through dm-verity ([decision 0061]), and
+/// there a random 4 KiB read that misses the page cache takes 28 to 36 %
+/// less time than at 128 KiB, reads 41 to 46 % fewer bytes from the disk
+/// and grows the page cache by a third less, for an image 1.9 to 3.6 %
+/// larger -- a slot's room and a download, no longer memory, which is what
+/// [measurement 0005] weighed when the image was held in RAM.
 ///
+/// [Q-024]: ../../../../docs/QUESTIONS.md
+/// [measurement 0196]: ../../../../docs/measurements/0196-the-system-read-from-its-slot.md
 /// [measurement 0005]: ../../../../docs/measurements/0005-block-size.md
-///
+/// [decision 0061]: ../../../../docs/decisions/0061-the-system-on-partitions-of-its-own.md
 /// [decision 0005]: ../../../../docs/decisions/0005-own-squashfs-writer.md
-pub const BLOCK_SIZE: u32 = 128 * 1024;
+pub const BLOCK_SIZE: u32 = 64 * 1024;
 
 /// The magic at the front of every squashfs image: `hsqs`.
 const MAGIC: u32 = 0x7371_7368;

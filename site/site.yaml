@@ -154,9 +154,9 @@ figures:
     row: "| systemd's part |"
     cell: 2
   - id: image_gateway
-    source: docs/measurements/0092-erofs-or-squashfs.md
-    row: "| **squashfs, zstd 15, 128 KiB -- atomos's writer** |"
-    cell: 2
+    source: docs/measurements/0350-a-program-s-start-to-readiness-by-block-size.md
+    row: "| gateway, root image, megabytes (10^6 bytes) |"
+    cell: 1
   - id: reproducible_entries
     source: docs/measurements/0086-subordinate-ids.md
     between: ["of its ", " entries."]
