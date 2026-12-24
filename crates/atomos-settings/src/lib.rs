@@ -103,7 +103,6 @@ impl Refused {
                 "hostname" => places.hostname,
                 "layout" => places.layout,
                 "bonds.name" => places.bonds.get(value).copied(),
-                "bonds.mode" => places.modes.get(value).copied(),
                 "networks.socket" | "bonds.sockets" => places.sockets.get(value).copied(),
                 "pools.pool" => places.pools.get(value).copied(),
                 "pools.disks" => places.disks.get(value).copied(),
@@ -130,6 +129,7 @@ impl Refused {
             Error::TwoNativeNetworks { second, .. } => places.networks.get(second).copied(),
             Error::DiskTwice { disk, .. } => places.disks.get(disk).copied(),
             Error::NoDisks { pool } => places.pools.get(pool).copied(),
+            Error::UnknownMode { value } => places.modes.get(value).copied(),
         };
         Self { position, error }
     }

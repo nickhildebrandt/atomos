@@ -123,6 +123,10 @@ pub(super) trait Disk {
     ) -> Result<Locked, std::io::Error>;
     /// `from` renamed to `to`.
     fn rename(&self, from: &Path, to: &Path) -> Result<(), std::io::Error>;
+    /// `from` renamed to `to` where nothing is there (`RENAME_NOREPLACE`):
+    /// whether it was. A name that is there is never replaced, and `from`
+    /// is then left where it was.
+    fn placed(&self, from: &Path, to: &Path) -> Result<bool, std::io::Error>;
     /// `path` taken away; nothing where it is not there.
     fn remove(&self, path: &Path) -> Result<(), std::io::Error>;
     /// The directory `path` synced.
@@ -171,6 +175,16 @@ impl Disk for System {
         moved(Name::path(from), Name::path(to), Existing::Replaced)
     }
 
+    fn placed(&self, from: &Path, to: &Path) -> Result<bool, std::io::Error> {
+        // Put in place without replacing anything, by the one move and its
+        // one fallback for a file system without `RENAME_NOREPLACE`.
+        match moved(Name::path(from), Name::path(to), Existing::Refused) {
+            Ok(()) => Ok(true),
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => Ok(false),
+            Err(error) => Err(error),
+        }
+    }
+
     fn remove(&self, path: &Path) -> Result<(), std::io::Error> {
         match std::fs::remove_file(path) {
             Err(error) if error.kind() != std::io::ErrorKind::NotFound => Err(error),
@@ -181,6 +195,153 @@ impl Disk for System {
     fn sync(&self, path: &Path) -> Result<(), std::io::Error> {
         File::open(path)?.sync_all()
     }
+}
+
+/// A new file made whole at `path` where nothing is there: `contents`
+/// written beside it under a name of the write's own, at `mode` whatever
+/// the umask, synced, and renamed into place without replacing anything
+/// (`RENAME_NOREPLACE`), then its directory synced -- whether it was made.
+///
+/// Where something is there already -- a file another command made first,
+/// a link -- nothing changes, what was written beside it is taken away, and
+/// the answer is that it was not made: two commands at once make one file,
+/// and the second reads the first's. Nobody reads a file half written, and
+/// a crash leaves it whole or not there, never empty; what a crash left
+/// beside it the next write in the directory takes away, as [`replaced`]'s.
+///
+/// # Errors
+///
+/// The file cannot be written beside its place, or put in place -- nothing
+/// changed -- or its directory could not be synced once it was.
+pub fn created(path: &Path, contents: &[u8], mode: u32) -> Result<bool, Error> {
+    created_on(&System, &Keyring::of_user(), path, contents, mode)
+}
+
+/// [`created`] on `disk`, its name beside the file one of a write under
+/// the key `keyring` holds.
+pub(super) fn created_on(
+    disk: &impl Disk,
+    keyring: &Keyring,
+    path: &Path,
+    contents: &[u8],
+    mode: u32,
+) -> Result<bool, Error> {
+    let at = directory(path);
+    journal::recovered_on(disk, keyring, at)?;
+    let id = keyring.made()?.identity()?;
+    let access = Access {
+        mode: mode & 0o777,
+        owner: None,
+    };
+    let placed =
+        placed_on(disk, &beside(path, &id, false), path, contents, access).map_err(|source| {
+            Error::Unwritten {
+                path: path.display().to_string(),
+                source,
+            }
+        })?;
+    if placed {
+        disk.sync(at).map_err(|source| Error::Undurable {
+            path: at.display().to_string(),
+            source,
+        })?;
+    }
+    Ok(placed)
+}
+
+/// `contents` made the file `path` where nothing is there: written to
+/// `staged`, a name of the writer's own beside it, at `access`, synced and
+/// held, then renamed into place without replacing anything. Whether it was
+/// put there; `staged` is taken away where it was not. The directory is the
+/// caller's to sync.
+pub(super) fn placed_on(
+    disk: &impl Disk,
+    staged: &Path,
+    path: &Path,
+    contents: &[u8],
+    access: Access,
+) -> Result<bool, std::io::Error> {
+    let file = disk.written(staged, contents, access)?;
+    let placed = disk.placed(staged, path);
+    drop(file);
+    if !matches!(placed, Ok(true)) {
+        let _ = disk.remove(staged);
+    }
+    placed
+}
+
+/// The file `path`, which another program writes as well, replaced by that
+/// program's own lock-file protocol, as Git writes its configuration through
+/// `config.lock`: the new text `after` written into `lock` -- made new, so
+/// that a lock there, the other program's while it writes or one a crash
+/// left, refuses the write, named, and is never waited for nor taken away
+/// -- at the file's own access (or `mode` where it is new, as [`Replacement`]
+/// says), synced; the file then held to `before`, what it said when it was
+/// read, and the lock renamed over it, and its directory synced.
+///
+/// Against an error, the file is as it was and the lock is taken away.
+/// Against a crash, the file holds its old text or its new one, never a
+/// mix, and a lock left is the other program's to refuse as its own.
+///
+/// # Errors
+///
+/// [`Error::Locked`] where the lock is there; a symbolic link at `path`,
+/// a private file another user owns, a file not `before` any more, a lock
+/// that cannot be written or renamed -- each with nothing changed -- or a
+/// directory that could not be synced after the file was put in place.
+pub fn replaced_under_lock(
+    path: &Path,
+    lock: &Path,
+    before: Option<&str>,
+    after: &str,
+    mode: u32,
+) -> Result<(), Error> {
+    replaced_under_lock_on(&System, path, lock, (before, after), mode)
+}
+
+/// [`replaced_under_lock`] on `disk`.
+pub(super) fn replaced_under_lock_on(
+    disk: &impl Disk,
+    path: &Path,
+    lock: &Path,
+    (before, after): (Option<&str>, &str),
+    mode: u32,
+) -> Result<(), Error> {
+    let named = || path.display().to_string();
+    let access = access(path, mode)?;
+    let held = disk
+        .written(lock, after.as_bytes(), access)
+        .map_err(|source| {
+            if source.kind() == std::io::ErrorKind::AlreadyExists {
+                Error::Locked {
+                    path: named(),
+                    lock: lock.display().to_string(),
+                }
+            } else {
+                Error::Unwritten {
+                    path: lock.display().to_string(),
+                    source,
+                }
+            }
+        })?;
+    let put = if holding(path).is_ok_and(|now| now.as_deref() == before) {
+        disk.rename(lock, path).map_err(|source| Error::Unwritten {
+            path: named(),
+            source,
+        })
+    } else {
+        Err(Error::Changed { path: named() })
+    };
+    drop(held);
+    if let Err(error) = put {
+        let _ = disk.remove(lock);
+        return Err(error);
+    }
+    let at = directory(path);
+    disk.sync(at).map_err(|source| Error::Undurable {
+        path: at.display().to_string(),
+        source,
+    })
 }
 
 /// The directory `path` is in: the working directory for a bare name.
@@ -545,7 +706,10 @@ mod tests {
     use atomos_syscall_process::locked::Locked;
     use atomos_testkit::timeout::Timeout;
 
-    use super::{Access, Disk, Replacement, System, directory, kept, replaced, replaced_on};
+    use super::{
+        Access, Disk, Replacement, System, created_on, directory, kept, replaced, replaced_on,
+        replaced_under_lock, replaced_under_lock_on,
+    };
     use crate::edit::journal::{Recovered, recovered_on};
     use crate::edit::key::Keyring;
     use crate::edit::{Error, recovered};
@@ -597,6 +761,20 @@ mod tests {
     /// The permissions of the file at `path`.
     fn mode(path: &Path) -> u32 {
         std::fs::metadata(path).expect("there").permissions().mode() & 0o777
+    }
+
+    /// Requirement: a placing the kernel refuses for another reason than
+    /// a name taken is said as it refused, never taken for a name taken.
+    /// Technique: error guessing -- a staged file that is not there.
+    /// Oracle: rename(2)'s `ENOENT`.
+    #[test]
+    fn a_placing_refused_for_another_reason_than_a_name_taken_is_said() {
+        let at = directory_of_its_own();
+        let refused = System
+            .placed(&at.path().join("staged"), &at.path().join("placed"))
+            .expect_err("nothing staged");
+        assert_eq!(refused.kind(), std::io::ErrorKind::NotFound);
+        assert_eq!(names(at.path()), Vec::<String>::new());
     }
 
     #[test]
@@ -830,6 +1008,12 @@ mod tests {
         fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
             self.fails(1)?;
             System.rename(from, to)
+        }
+
+        fn placed(&self, from: &Path, to: &Path) -> std::io::Result<bool> {
+            // Counted with the renames: it is one.
+            self.fails(1)?;
+            System.placed(from, to)
         }
 
         fn remove(&self, path: &Path) -> std::io::Result<()> {
@@ -1210,6 +1394,10 @@ mod tests {
             System.rename(from, to)
         }
 
+        fn placed(&self, from: &Path, to: &Path) -> std::io::Result<bool> {
+            System.placed(from, to)
+        }
+
         fn remove(&self, path: &Path) -> std::io::Result<()> {
             System.remove(path)
         }
@@ -1364,5 +1552,465 @@ mod tests {
             stopped: at.path().join("never"),
         };
         disk.remove(&files.join("never")).expect("nothing there");
+    }
+
+    // --- one file made, and one replaced through another program's lock ---
+
+    #[test]
+    fn a_file_is_made_whole_where_none_is_and_never_over_one() {
+        // Requirement: a file atomos makes for a person -- a key -- is made
+        // whole or not at all, at the mode asked whatever the umask, and
+        // never over one that is there (two builds at once keep one key).
+        // Technique: state transition (absent, made, there). Oracle: the
+        // file's bytes and mode, and the directory's names.
+        let at = directory_of_its_own();
+        let user = User::new();
+        let key = at.path().join("id");
+        assert!(created_on(&System, &user.keyring, &key, b"first\n", 0o600).expect("made"));
+        assert_eq!(std::fs::read_to_string(&key).expect("read"), "first\n");
+        assert_eq!(mode(&key), 0o600);
+        assert!(!created_on(&System, &user.keyring, &key, b"second\n", 0o644).expect("there"));
+        assert_eq!(std::fs::read_to_string(&key).expect("read"), "first\n");
+        assert_eq!(mode(&key), 0o600);
+        // A link where it belongs is something there: never followed.
+        let link = at.path().join("link");
+        std::os::unix::fs::symlink(at.path().join("elsewhere"), &link).expect("linked");
+        assert!(!created_on(&System, &user.keyring, &link, b"x", 0o600).expect("there"));
+        assert!(!at.path().join("elsewhere").exists());
+        assert_eq!(names(at.path()), ["id", "link"]);
+    }
+
+    #[test]
+    fn a_file_that_cannot_be_made_is_said_and_leaves_nothing_beside_it() {
+        // Requirement: a failure leaves nothing of the writing behind and
+        // says which file. Technique: fault injection at each step of the
+        // making. Oracle: the error's kind and path, and the names left.
+        let at = directory_of_its_own();
+        let user = User::new();
+        let key = at.path().join("id");
+        // Written beside it: the first write fails.
+        let error = created_on(
+            &Failing::new([1, 0, 0, 0]),
+            &user.keyring,
+            &key,
+            b"k",
+            0o600,
+        )
+        .expect_err("unwritten");
+        assert!(
+            matches!(&error, Error::Unwritten { path, .. } if path.ends_with("/id")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(names(at.path()), Vec::<String>::new());
+        // Put in place: the rename fails.
+        let error = created_on(
+            &Failing::new([0, 1, 0, 0]),
+            &user.keyring,
+            &key,
+            b"k",
+            0o600,
+        )
+        .expect_err("unplaced");
+        assert!(
+            matches!(&error, Error::Unwritten { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(names(at.path()), Vec::<String>::new());
+        // In place, its directory unsynced: said, and the file is there.
+        let error = created_on(
+            &Failing::new([0, 0, 0, 1]),
+            &user.keyring,
+            &key,
+            b"k",
+            0o600,
+        )
+        .expect_err("undurable");
+        assert!(
+            matches!(&error, Error::Undurable { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(std::fs::read_to_string(&key).expect("read"), "k");
+        assert_eq!(names(at.path()), ["id"]);
+    }
+
+    #[test]
+    fn the_public_maker_takes_the_user_s_own_key() {
+        // Requirement: `created` is `created_on` the file system under the
+        // running user's key. Oracle: the file made, then not again.
+        let at = directory_of_its_own();
+        let key = at.path().join("id");
+        assert!(super::created(&key, b"k", 0o600).expect("made"));
+        assert!(!super::created(&key, b"other", 0o600).expect("there"));
+        assert_eq!(std::fs::read_to_string(&key).expect("read"), "k");
+        assert_eq!(names(at.path()), ["id"]);
+    }
+
+    #[test]
+    fn a_file_another_program_writes_is_replaced_through_its_lock() {
+        // Requirement: a file Git writes too is replaced by Git's own
+        // protocol -- the lock made new, written, renamed over the file --
+        // keeping the file's mode, and a new one made at the mode given.
+        // Technique: state transition. Oracle: bytes, mode, names.
+        let at = directory_of_its_own();
+        let (config, lock) = (at.path().join("config"), at.path().join("config.lock"));
+        std::fs::write(&config, "[core]\n").expect("written");
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o640)).expect("mode");
+        replaced_under_lock(&config, &lock, Some("[core]\n"), "[core]\n[user]\n", 0o644)
+            .expect("replaced");
+        assert_eq!(
+            std::fs::read_to_string(&config).expect("read"),
+            "[core]\n[user]\n"
+        );
+        assert_eq!(mode(&config), 0o640);
+        assert_eq!(names(at.path()), ["config"]);
+        let new = at.path().join("new");
+        replaced_under_lock(&new, &at.path().join("new.lock"), None, "x", 0o644).expect("made");
+        assert_eq!(mode(&new), 0o644);
+        assert_eq!(names(at.path()), ["config", "new"]);
+    }
+
+    #[test]
+    fn a_held_lock_refuses_the_write_and_leaves_both_files_as_they_are() {
+        // Requirement: a lock there -- Git's while it writes, or one a crash
+        // left -- refuses the write, named, never waited for nor taken
+        // away, and the file stays byte for byte. Technique: state (lock
+        // held). Oracle: the error names both, both files' bytes.
+        let at = directory_of_its_own();
+        let (config, lock) = (at.path().join("config"), at.path().join("config.lock"));
+        std::fs::write(&config, "[core]\n\tbare = false\n").expect("written");
+        std::fs::write(&lock, "git's\n").expect("held");
+        let error =
+            replaced_under_lock(&config, &lock, Some("[core]\n\tbare = false\n"), "x", 0o644)
+                .expect_err("locked");
+        assert!(
+            matches!(&error, Error::Locked { path, lock: held }
+                if *path == config.display().to_string() && *held == lock.display().to_string()),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let said = error.to_string();
+        assert!(
+            said.contains("config.lock is there") && said.contains("remove"),
+            "{said}"
+        );
+        assert_eq!(
+            std::fs::read(&config).expect("read"),
+            b"[core]\n\tbare = false\n"
+        );
+        assert_eq!(std::fs::read(&lock).expect("read"), b"git's\n");
+    }
+
+    #[test]
+    fn a_file_changed_or_unwritable_under_its_lock_is_left_and_the_lock_taken_away() {
+        // Requirement: under the lock the file is held to what was read; a
+        // change, a lock that cannot be written or renamed changes nothing
+        // and takes the lock away; a link is never written through.
+        // Technique: fault injection per step. Oracle: the error, the file's
+        // bytes, the names left.
+        let at = directory_of_its_own();
+        let (config, lock) = (at.path().join("config"), at.path().join("config.lock"));
+        std::fs::write(&config, "now\n").expect("written");
+        let error = replaced_under_lock(&config, &lock, Some("then\n"), "new\n", 0o644)
+            .expect_err("changed");
+        assert!(
+            matches!(&error, Error::Changed { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(names(at.path()), ["config"]);
+        let error = replaced_under_lock_on(
+            &Failing::new([1, 0, 0, 0]),
+            &config,
+            &lock,
+            (Some("now\n"), "new\n"),
+            0o644,
+        )
+        .expect_err("unwritten");
+        assert!(
+            matches!(&error, Error::Unwritten { path, .. } if path.ends_with("config.lock")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        let error = replaced_under_lock_on(
+            &Failing::new([0, 1, 0, 0]),
+            &config,
+            &lock,
+            (Some("now\n"), "new\n"),
+            0o644,
+        )
+        .expect_err("unrenamed");
+        assert!(
+            matches!(&error, Error::Unwritten { path, .. } if path.ends_with("/config")),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(std::fs::read_to_string(&config).expect("read"), "now\n");
+        assert_eq!(names(at.path()), ["config"]);
+        let error = replaced_under_lock_on(
+            &Failing::new([0, 0, 0, 1]),
+            &config,
+            &lock,
+            (Some("now\n"), "new\n"),
+            0o644,
+        )
+        .expect_err("undurable");
+        assert!(
+            matches!(&error, Error::Undurable { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(std::fs::read_to_string(&config).expect("read"), "new\n");
+        let link = at.path().join("link");
+        std::os::unix::fs::symlink(&config, &link).expect("linked");
+        let error = replaced_under_lock(
+            &link,
+            &at.path().join("link.lock"),
+            Some("new\n"),
+            "x",
+            0o644,
+        )
+        .expect_err("a link");
+        assert!(
+            matches!(&error, Error::Linked { .. }),
+            "{}",
+            atomos_error::said(&error)
+        );
+        assert_eq!(names(at.path()), ["config", "link"]);
+    }
+
+    // --- crash points ---------------------------------------------------
+
+    /// What a crash at a disk's `at`th call leaves: that call does nothing
+    /// -- a write leaves the first half of what it was to write, a torn
+    /// file -- and no call after it reaches the disk, cleaning up least of
+    /// all. Every call before it is on the disk whole (the model of a power
+    /// loss after each completed, synced step).
+    struct Crashing {
+        /// Calls so far.
+        calls: Cell<usize>,
+        /// The call it crashes at, counting from 1.
+        at: usize,
+    }
+
+    impl Crashing {
+        /// A disk that crashes at its `at`th call.
+        fn at(at: usize) -> Self {
+            Self {
+                calls: Cell::new(0),
+                at,
+            }
+        }
+
+        /// Whether this call reaches the disk.
+        fn reaches(&self) -> std::io::Result<()> {
+            self.calls.set(self.calls.get() + 1);
+            if self.calls.get() >= self.at {
+                return Err(std::io::Error::other("crashed"));
+            }
+            Ok(())
+        }
+    }
+
+    impl Disk for Crashing {
+        fn written(&self, path: &Path, contents: &[u8], access: Access) -> std::io::Result<Locked> {
+            if self.calls.get() + 1 == self.at {
+                use std::io::Write as _;
+                // Torn: half of it, made new as the writer makes it.
+                let _ = std::fs::OpenOptions::new()
+                    .write(true)
+                    .create_new(true)
+                    .open(path)
+                    .and_then(|mut file| file.write_all(&contents[..contents.len() / 2]));
+            }
+            self.reaches()?;
+            System.written(path, contents, access)
+        }
+
+        fn rename(&self, from: &Path, to: &Path) -> std::io::Result<()> {
+            self.reaches()?;
+            System.rename(from, to)
+        }
+
+        fn placed(&self, from: &Path, to: &Path) -> std::io::Result<bool> {
+            self.reaches()?;
+            System.placed(from, to)
+        }
+
+        fn remove(&self, path: &Path) -> std::io::Result<()> {
+            self.reaches()?;
+            System.remove(path)
+        }
+
+        fn sync(&self, path: &Path) -> std::io::Result<()> {
+            self.reaches()?;
+            System.sync(path)
+        }
+    }
+
+    /// `write` run on a disk that crashes at each of its calls in turn, and
+    /// once on one that never does, in a directory `before` lays out anew
+    /// each time; after each, `held` judges what the crash left, recovered
+    /// by the next run as the next command would.
+    fn at_every_crash_point(
+        before: impl Fn(&Path),
+        write: impl Fn(&Crashing, &User, &Path),
+        held: impl Fn(&Path, usize),
+    ) {
+        let counted = {
+            let at = directory_of_its_own();
+            before(at.path());
+            let disk = Crashing::at(usize::MAX);
+            write(&disk, &User::new(), at.path());
+            disk.calls.get()
+        };
+        assert!(counted > 2, "{counted} calls");
+        for crash in 1..=counted + 1 {
+            let at = directory_of_its_own();
+            before(at.path());
+            let user = User::new();
+            write(&Crashing::at(crash), &user, at.path());
+            user.recovered(at.path()).expect("recovered");
+            held(at.path(), crash);
+        }
+    }
+
+    #[test]
+    fn a_crash_at_any_point_of_a_replacement_leaves_the_old_text_or_the_new() {
+        // Requirement: the atomic replacement -- a file holds its old text or
+        // its new one after a crash at any point, never a mix, and nothing
+        // of the writing is left once the next command has run. Technique:
+        // fault injection at every crash point (exhaustive over the write's
+        // disk calls). Oracle: the invariant "old or new, whole".
+        at_every_crash_point(
+            |at| std::fs::write(at.join("a"), "the old text\n").expect("written"),
+            |disk, user, at| {
+                let replacement = Replacement::of(
+                    &at.join("a"),
+                    Some("the new text, longer\n".to_owned()),
+                    0o644,
+                )
+                .expect("read");
+                let _ = replaced_on(disk, &user.keyring, &[replacement]);
+            },
+            |at, crash| {
+                let now = std::fs::read_to_string(at.join("a")).expect("read");
+                assert!(
+                    now == "the old text\n" || now == "the new text, longer\n",
+                    "crash at call {crash}: {now:?}"
+                );
+                assert_eq!(names(at), ["a"], "crash at call {crash}");
+            },
+        );
+    }
+
+    #[test]
+    fn a_crash_at_any_point_of_a_write_of_several_files_leaves_all_old_or_all_new() {
+        // Requirement: several files replaced together, or none, against a
+        // crash at any point -- the next command finishing or forgetting
+        // the write. Technique: fault injection at every crash point.
+        // Oracle: every file old, or every file new.
+        at_every_crash_point(
+            |at| {
+                std::fs::write(at.join("a"), "before").expect("written");
+            },
+            |disk, user, at| {
+                let _ = replaced_on(disk, &user.keyring, &three(at));
+            },
+            |at, crash| {
+                let read = |name: &str| std::fs::read_to_string(at.join(name)).ok();
+                let all = (read("a"), read("m"), read("c"));
+                let old = (Some("before".to_owned()), None, None);
+                let new = (
+                    Some("after".to_owned()),
+                    Some("new".to_owned()),
+                    Some("new".to_owned()),
+                );
+                assert!(all == old || all == new, "crash at call {crash}: {all:?}");
+            },
+        );
+    }
+
+    #[test]
+    fn a_crash_at_any_point_of_making_a_file_leaves_it_whole_or_not_there() {
+        // Requirement: a file made is whole or not there after a crash at
+        // any point, never torn or empty. Technique: fault injection at
+        // every crash point. Oracle: absent, or exactly its contents.
+        at_every_crash_point(
+            |_| {},
+            |disk, user, at| {
+                let _ = created_on(disk, &user.keyring, &at.join("id"), b"a whole key\n", 0o600);
+            },
+            |at, crash| {
+                match std::fs::read_to_string(at.join("id")) {
+                    Ok(made) => assert_eq!(made, "a whole key\n", "crash at call {crash}"),
+                    Err(error) => assert_eq!(
+                        error.kind(),
+                        std::io::ErrorKind::NotFound,
+                        "crash at call {crash}"
+                    ),
+                }
+                let left = names(at);
+                assert!(
+                    left.is_empty() || left == ["id"],
+                    "crash at call {crash}: {left:?}"
+                );
+            },
+        );
+    }
+
+    #[test]
+    fn a_crash_at_any_point_of_a_write_through_a_lock_leaves_the_old_text_or_the_new() {
+        // Requirement: Git's lock-file protocol keeps the file whole against
+        // a crash: old or new, never a mix; a lock it leaves is the lock a
+        // crashed Git leaves, refused by the next writer. Technique: fault
+        // injection at every crash point. Oracle: "old or new, whole".
+        at_every_crash_point(
+            |at| std::fs::write(at.join("config"), "[core]\n").expect("written"),
+            |disk, _, at| {
+                let _ = replaced_under_lock_on(
+                    disk,
+                    &at.join("config"),
+                    &at.join("config.lock"),
+                    (Some("[core]\n"), "[core]\n[user]\n\tsigningKey = \"/k\"\n"),
+                    0o644,
+                );
+            },
+            |at, crash| {
+                let now = std::fs::read_to_string(at.join("config")).expect("read");
+                assert!(
+                    now == "[core]\n" || now == "[core]\n[user]\n\tsigningKey = \"/k\"\n",
+                    "crash at call {crash}: {now:?}"
+                );
+                // Left, the lock is the one a crashed Git leaves: the next
+                // writer refuses it, named, and changes nothing.
+                let left = names(at);
+                if left == ["config", "config.lock"] {
+                    let next = replaced_under_lock(
+                        &at.join("config"),
+                        &at.join("config.lock"),
+                        Some(&now),
+                        "next",
+                        0o644,
+                    );
+                    assert!(
+                        matches!(next, Err(Error::Locked { .. })),
+                        "crash at call {crash}: {}",
+                        next.as_ref().map_or_else(
+                            |error| atomos_error::said(error),
+                            |()| "written".to_owned()
+                        )
+                    );
+                    assert_eq!(
+                        std::fs::read_to_string(at.join("config")).expect("read"),
+                        now
+                    );
+                } else {
+                    assert_eq!(left, ["config"], "crash at call {crash}");
+                }
+            },
+        );
     }
 }
