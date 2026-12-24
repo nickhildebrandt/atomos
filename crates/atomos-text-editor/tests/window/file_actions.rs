@@ -20,7 +20,7 @@ use atomos_text_editor::file_actions::ACTION;
 use atomos_text_editor::messages::{self, filled};
 use atomos_text_editor::window::Window;
 
-use super::{activate, descendants, opened, said, scratch, settled, until, window, windows};
+use super::{activate, descendants, drained, opened, said, scratch, until, window, windows};
 
 /// The fixtures' apps, by their desktop file IDs' names.
 const SPELLER: &str = "de.ts13.atomos.test.Speller";
@@ -64,7 +64,7 @@ fn actions_offered(window: &Window) -> Vec<String> {
     {
         button.popdown();
     }
-    settled();
+    drained();
     labels
 }
 
@@ -122,7 +122,7 @@ fn uris_received(app: &App, count: usize) -> Vec<(String, Vec<String>)> {
 fn action_chosen(window: &Window, app: &str) {
     WidgetExt::activate_action(window, ACTION, Some(&format!("{app}.desktop").to_variant()))
         .unwrap_or_else(|error| panic!("{ACTION}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// Verifies: R18.9, R23.17. Technique: scenario, a text file chosen, a

@@ -19,7 +19,7 @@ use std::sync::mpsc;
 use adw::prelude::*;
 use atomos_desktop_testkit::activation::App;
 use atomos_desktop_testkit::harness::Test;
-use atomos_desktop_testkit::main_loop::until_undrained_on;
+use atomos_desktop_testkit::wait::until_undrained_on;
 use atomos_files::browser::State;
 use atomos_files::file_actions::{ACTION, catalogue};
 use atomos_files::messages::{self, filled};

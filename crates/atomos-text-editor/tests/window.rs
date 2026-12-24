@@ -17,7 +17,7 @@ use std::process::ExitCode;
 use adw::prelude::*;
 use atomos_desktop_kit::program;
 use atomos_desktop_testkit::harness::{Harness, Test};
-use atomos_desktop_testkit::main_loop::{settled, until, until_within};
+use atomos_desktop_testkit::wait::{drained, until, until_within};
 use atomos_desktop_testkit::{accessibility, picture, translations};
 use atomos_text_editor::application::{self, Windows};
 use atomos_text_editor::document::Document;
@@ -223,7 +223,7 @@ fn closed_all() {
         }
         window.destroy();
     }
-    settled();
+    drained();
 }
 
 /// A new window with one new document, presented at a fixed size.
@@ -231,14 +231,14 @@ fn window() -> Window {
     registered();
     closed_all();
     windows().new_window();
-    settled();
+    drained();
     let window = windows()
         .list()
         .pop()
         .unwrap_or_else(|| panic!("no window was made"));
     window.set_default_size(800, 600);
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -262,7 +262,7 @@ fn respond(dialog: &adw::AlertDialog, label: &str) {
         .find(|button| button.label().as_deref() == Some(label))
         .unwrap_or_else(|| panic!("no button {label}"))
         .emit_clicked();
-    settled();
+    drained();
 }
 
 /// The window's visible page.
@@ -313,7 +313,7 @@ fn descendants(root: &gtk::Widget) -> Vec<gtk::Widget> {
 fn activate(widget: &impl IsA<gtk::Widget>, action: &str) {
     WidgetExt::activate_action(widget, action, None)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The banners over `page`'s text that are revealed, by their titles.
@@ -347,13 +347,13 @@ fn dark() {
     if let Some(rust) = sourceview5::LanguageManager::default().language("rust") {
         page.document().choose_language(Some(&rust));
     }
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_dark());
     drawn_and_named(&window, "dark");
     page.document().set_modified(false);
     window.destroy();
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, with the preferences open: the page and the
@@ -486,7 +486,7 @@ fn keyboard_walk() {
             GtkWindowExt::set_focus(&window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = GtkWindowExt::focus(&window) else {
             continue;
         };
@@ -547,7 +547,7 @@ fn preferences() {
         .unwrap_or_else(|| panic!("no preferences dialog"));
     named(&dialog, "preferences");
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -562,7 +562,7 @@ fn language_dialog() {
         .unwrap_or_else(|| panic!("no language dialog"));
     named(&dialog, "language-dialog");
     dialog.close();
-    settled();
+    drained();
     page.document().choose_language(None);
     assert!(page.document().language().is_none());
     assert_eq!(
@@ -582,7 +582,7 @@ fn encoding_dialog() {
         .unwrap_or_else(|| panic!("no encoding dialog"));
     named(&dialog, "encoding-dialog");
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -633,7 +633,7 @@ fn shortcuts() {
         .unwrap_or_else(|| panic!("no shortcuts dialog"));
     named(&dialog, "shortcuts");
     dialog.close();
-    settled();
+    drained();
     window.destroy();
 }
 
@@ -661,11 +661,11 @@ fn key_actions() {
                     .activate_action(&name, Some(&false.to_variant()))
                     .is_ok());
         assert!(found, "{name} is reached from no {:?} widget", row.scope);
-        settled();
+        drained();
         for dialog in [window.visible_dialog()].into_iter().flatten() {
             dialog.close();
         }
-        settled();
+        drained();
     }
     page.document().set_modified(false);
     if let Some(window) = windows().list().pop() {
@@ -703,7 +703,7 @@ fn schemes() {
     let window = window();
     let document = page(&window).document();
     let drawn = || {
-        settled();
+        drained();
         document
             .style_scheme()
             .map_or_default(|scheme| scheme.id().to_string())

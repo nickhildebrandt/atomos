@@ -14,7 +14,7 @@ use atomos_text_editor_model::session as model;
 use gtk::prelude::*;
 
 use super::{
-    fresh_settings, opened, page, registered, said, session, session_directory, settled, text_of,
+    drained, fresh_settings, opened, page, registered, said, session, session_directory, text_of,
     until, window,
 };
 
@@ -113,7 +113,7 @@ fn draft_restored() {
     document.set_modified(false);
     window.destroy();
     fresh_settings();
-    settled();
+    drained();
 }
 
 /// A closed file is listed by the open popover; forgetting it removes it.

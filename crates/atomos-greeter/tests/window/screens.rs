@@ -20,7 +20,7 @@ use atomos_greeter_model::text;
 use serde_json::json;
 
 use crate::fakes::{Rig, fixed_clock, password, styled};
-use crate::{accessible, pictured, settled, until};
+use crate::{accessible, drained, pictured, until};
 
 pub(crate) fn screen_tests() -> Vec<Test> {
     vec![
@@ -84,7 +84,7 @@ fn showing(screen: &Screen) -> Window {
     ]);
     window.present();
     window.show(screen);
-    settled();
+    drained();
     window
 }
 
@@ -247,7 +247,7 @@ fn a_window_without_a_greeter_does_nothing() {
         text: Shown::Said("Welcome".to_owned()),
     }));
     window.prompt().back_button().emit_clicked();
-    settled();
+    drained();
     assert_eq!(window.page().as_deref(), Some("prompt"));
     assert!(
         !window

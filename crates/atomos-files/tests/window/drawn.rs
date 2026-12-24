@@ -21,8 +21,8 @@ use atomos_files_model::location::Location;
 use glib::translate::IntoGlib;
 
 use super::{
-    AtHome, compared, dialog, dismissed, fixture, golden, image, launched, names, registered, said,
-    scratch, settled, until, window_at,
+    AtHome, compared, dialog, dismissed, drained, fixture, golden, image, launched, names,
+    registered, said, scratch, until, window_at,
 };
 
 /// The tests of this module.
@@ -184,7 +184,7 @@ fn walked(window: &Window, what: &str) {
             GtkWindowExt::set_focus(window, None::<&gtk::Widget>);
             continue;
         }
-        settled();
+        drained();
         let Some(focused) = GtkWindowExt::focus(window) else {
             continue;
         };
@@ -314,11 +314,11 @@ fn drawn_in(topic: &str) {
 fn dark() {
     let styles = adw::StyleManager::default();
     styles.set_color_scheme(adw::ColorScheme::ForceDark);
-    settled();
+    drained();
     assert!(styles.is_dark());
     drawn_in("dark");
     styles.set_color_scheme(adw::ColorScheme::Default);
-    settled();
+    drained();
 }
 
 /// The high contrast style, which libadwaita reads from the desktop's own
@@ -328,11 +328,11 @@ fn high_contrast() {
     settings
         .set_boolean("high-contrast", true)
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert!(adw::StyleManager::default().is_high_contrast());
     drawn_in("high-contrast");
     settings.reset("high-contrast");
-    settled();
+    drained();
 }
 
 /// The window keeps every rule the test kit checks, in the grid and in

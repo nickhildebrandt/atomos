@@ -15,14 +15,14 @@ use atomos_desktop_testkit::picture;
 use gtk::gdk::{Key, ModifierType};
 
 use super::{
-    fresh_settings, key_pressed, keyed, on, part, registered, said, settled, toasted, window,
+    drained, fresh_settings, key_pressed, keyed, on, part, registered, said, toasted, window,
 };
 
 /// Activates one of the window's actions.
 fn run_action(window: &Window, action: &str) {
     WidgetExt::activate_action(window, action, None)
         .unwrap_or_else(|error| panic!("{action}: {}", said(&error)));
-    settled();
+    drained();
 }
 
 /// The titles of a window's tabs, in their order.
@@ -49,7 +49,7 @@ pub(crate) fn opened_and_closed() {
     assert!(part::<adw::TabBar>(&window, "tab_bar").property::<bool>("tabs-revealed"));
     let tab_view = window.tab_view();
     tab_view.set_selected_page(&tab_view.nth_page(1));
-    settled();
+    drained();
     keyed(&window, "1+1=");
     run_action(&window, "win.close-tab");
     assert_eq!(titles(&window), ["Worksheet 1", "Worksheet 3"]);
@@ -77,7 +77,7 @@ pub(crate) fn moved() {
     let open = application.windows().len();
     // Disabled, the action does nothing.
     let _ = WidgetExt::activate_action(&window, "win.move-tab-to-new-window", None);
-    settled();
+    drained();
     assert_eq!(
         application.windows().len(),
         open,
@@ -100,13 +100,13 @@ pub(crate) fn moved() {
     assert_eq!(window.view(), View::Basic);
     // It opens at no width of its own, its natural one, at its content's
     // height there.
-    settled();
+    drained();
     let (_, natural, _, _) = created.measure(gtk::Orientation::Vertical, created.width());
     assert!(created.width() > 0);
     assert_eq!(created.height(), natural, "the new window fits its content");
     created.destroy();
     window.destroy();
-    settled();
+    drained();
 }
 
 /// The picker lists every view with what it is for; choosing one shows it
@@ -138,9 +138,9 @@ pub(crate) fn picker() {
             .all(|row| !row.subtitle().unwrap_or_default().is_empty())
     );
     button.popup();
-    settled();
+    drained();
     WidgetExt::activate(&rows[1]);
-    settled();
+    drained();
     assert_eq!(window.view(), View::Scientific);
     assert_eq!(on(&window).view(), View::Scientific);
     assert_eq!(button.label().as_deref(), Some("Scientific"));
@@ -167,16 +167,16 @@ pub(crate) fn picker() {
     );
     WidgetExt::activate_action(&window, "win.view", Some(&"conversion".to_variant()))
         .unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     assert_eq!(on(&window).view(), View::Conversion);
     assert!(!ActionGroupExt::is_action_enabled(&window, "copy"));
     let tab_view = window.tab_view();
     tab_view.set_selected_page(&tab_view.nth_page(0));
-    settled();
+    drained();
     assert_eq!(window.view(), View::Scientific);
     assert!(ActionGroupExt::is_action_enabled(&window, "copy"));
     window.destroy();
-    settled();
+    drained();
 }
 
 /// The keypad's switch and Ctrl+Alt+K show or hide the selected tab's
@@ -199,7 +199,7 @@ pub(crate) fn keypad() {
     key_pressed(&window, Key::Shift_L, ModifierType::empty());
     assert!(on(&window).inverse());
     window.destroy();
-    settled();
+    drained();
 }
 
 /// A tab's menu selects the tab it was opened on; a kept selection past
@@ -249,7 +249,7 @@ pub(crate) fn menus_and_selections() {
     assert_eq!(bare.sheet(), None, "asked for its tab, it opens none");
     run_action(&bare, "win.close-tab");
     assert!(!bare.is_visible(), "Ctrl+W on its only tab closed it");
-    settled();
+    drained();
 }
 
 /// The overview's button opens a tab, and closes the overview on it; the
@@ -259,7 +259,7 @@ pub(crate) fn overview() {
     let window = window(View::Basic);
     let overview: adw::TabOverview = part(&window, "tab_overview");
     overview.set_open(true);
-    settled();
+    drained();
     let new_tab = super::descendants(overview.upcast_ref())
         .into_iter()
         .filter_map(|widget| widget.downcast::<adw::ButtonContent>().ok())
@@ -267,7 +267,7 @@ pub(crate) fn overview() {
         .and_then(|content| content.parent().and_downcast::<gtk::Button>())
         .unwrap_or_else(|| panic!("the overview has no new tab button"));
     new_tab.emit_clicked();
-    settled();
+    drained();
     let tab_view = window.tab_view();
     assert_eq!(tab_view.n_pages(), 2);
     assert_eq!(
@@ -279,10 +279,10 @@ pub(crate) fn overview() {
     );
     // The overview closes on the tab it opened.
     overview.set_open(true);
-    settled();
+    drained();
     tab_view.close_page(&tab_view.nth_page(0));
     tab_view.close_page(&tab_view.nth_page(0));
-    settled();
+    drained();
     assert_eq!(tab_view.n_pages(), 0);
     assert!(window.is_visible(), "the window stays with its overview");
     // Without a tab, the actions and keys on a tab do nothing, and open
@@ -301,17 +301,17 @@ pub(crate) fn overview() {
     ] {
         // An action disabled while no tab is selected refuses itself.
         let _ = WidgetExt::activate_action(&window, action, parameter);
-        settled();
+        drained();
     }
     key_pressed(&window, Key::_1, ModifierType::empty());
     window.enter(Some("2+2"));
-    settled();
+    drained();
     assert_eq!(tab_view.n_pages(), 0, "nothing opened a tab");
     new_tab.emit_clicked();
-    settled();
+    drained();
     assert_eq!(tab_view.n_pages(), 1);
     window.destroy();
-    settled();
+    drained();
 }
 
 /// A window keeps the newest closed tabs to open again, as many as it
@@ -335,7 +335,7 @@ pub(crate) fn closed_kept() {
         "the oldest closed were let go"
     );
     window.destroy();
-    settled();
+    drained();
 }
 
 /// A shown window of the application, of one new tab, in `session`.
@@ -343,7 +343,7 @@ fn shown_in(session: &Session) -> Window {
     let window = Window::added(&registered(), &fresh_settings(), session)
         .unwrap_or_else(|| panic!("no room for a window"));
     picture::presented(&window).unwrap_or_else(|error| panic!("{}", said(&error)));
-    settled();
+    drained();
     window
 }
 
@@ -365,7 +365,7 @@ pub(crate) fn capped() {
     for _ in 4..MOST_TABS {
         first.open_tab(&Worksheet::default());
     }
-    settled();
+    drained();
     let tabs =
         |windows: &[&Window]| -> usize { windows.iter().map(|window| window.sheets().len()).sum() };
     let all = [&first, &second, &third];
@@ -373,13 +373,13 @@ pub(crate) fn capped() {
     assert!(!all.iter().any(|window| offers_new_tab(window)));
     let overview: adw::TabOverview = part(&second, "tab_overview");
     overview.set_open(true);
-    settled();
+    drained();
     assert!(
         !overview.enables_new_tab(),
         "an overview opened offers none"
     );
     overview.set_open(false);
-    settled();
+    drained();
     run_action(&second, "win.new-tab");
     assert_eq!(second.sheets().len(), 1, "no tab past the bound");
     toasted(&second, "at most 256 tabs");
@@ -405,12 +405,12 @@ pub(crate) fn capped() {
     for window in all {
         window.destroy();
     }
-    settled();
+    drained();
     // A size beyond the file's bounds is kept as the largest it holds.
     let unshown = Window::new(&registered(), &fresh_settings(), &Session::detached());
     unshown.set_default_size(LARGEST_SIDE + 1, LARGEST_SIDE + 1);
     let kept = unshown.kept().unwrap_or_else(|| panic!("no tab kept"));
     assert_eq!((kept.width, kept.height), (LARGEST_SIDE, LARGEST_SIDE));
     unshown.destroy();
-    settled();
+    drained();
 }
