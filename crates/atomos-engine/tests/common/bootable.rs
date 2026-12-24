@@ -13,6 +13,8 @@ use atomos_modulekit::rootfs::Rootfs;
 
 /// A kernel configuration with everything this system needs in it.
 pub(crate) const CAPABLE: &str = "CONFIG_SQUASHFS_ZSTD=y\n\
+                       CONFIG_DM_VERITY=m\n\
+                       CONFIG_DM_VERITY_FEC=y\n\
                        # CONFIG_SOMETHING_ELSE is not set\n";
 
 /// The kernel's modules every image's initramfs carries, by their places
@@ -77,6 +79,24 @@ pub(crate) fn with_modules(
             .write(&format!("{under}/{file}"), text.as_bytes(), 0o644)
             .expect("a file of depmod's");
     }
+}
+
+/// `image`'s `modules.dep` of [`DECLARED`] without the module at `gone`:
+/// neither its own line nor a need of another's, as `depmod` writes it for
+/// a kernel that has it built in or not at all.
+pub(crate) fn without(image: &mut Rootfs, gone: &str) {
+    let mut listed = String::new();
+    for (path, needs) in DECLARED.iter().filter(|(path, _)| *path != gone) {
+        let needs: Vec<&str> = needs.iter().copied().filter(|need| *need != gone).collect();
+        writeln!(listed, "{path}: {}", needs.join(" ")).expect("a string takes it");
+    }
+    image
+        .write(
+            &format!("/usr/lib/modules/{VERSION}/modules.dep"),
+            listed.as_bytes(),
+            0o644,
+        )
+        .expect("modules.dep");
 }
 
 pub(crate) const VERSION: &str = "6.12.0-atomos-amd64";
