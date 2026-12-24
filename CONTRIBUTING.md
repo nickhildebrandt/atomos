@@ -6640,8 +6640,30 @@ debt.
 **What `affected` tests**, the scope of stage 2's tests. Everything since the last point that was tested:
 on a branch ahead of `develop`, since the two parted, so that a batch of
 commits run once is tested as a whole; on `develop`, the tree against `HEAD`
-where it has changes and the last commit otherwise. `ATOMOS_AFFECTED_BASE`
-names another base. `ci/affected.py` decides which crates a change is:
+where a tracked file has changes, staged or not, and the last commit
+otherwise -- a file Git does not track never hides it.
+`ATOMOS_AFFECTED_BASE` names another base, a commit `HEAD` is built on.
+That is **the change's base**, for every job that judges the change since
+it -- the rules over a change, the commit messages, the secrets scan, the
+generated binding, `affected` and the quarantine its judging honours (the
+flakes and mutation stages compare with `main`, a base of their own) --
+from one resolver (atomos-ci's `base`): a commit and what it is, the empty
+tree where nothing is before (no commit yet, or `develop`'s first), or the
+reason there is none. The driver resolves it once, says it in full as the
+run starts (`the change's base: <commit>, <what it is>`), and hands that
+commit to its jobs. Where there is none -- no `develop` to part from (a
+clone holds it as a remote's branch alone), a history unrelated or
+shallow, a name that is no commit below `HEAD` -- each of those jobs fails,
+saying how to give one; nothing lets a run pass without it, since a
+comparison with the last commit alone finds nothing new (three folds'
+"lint 0" of 2026-12-24, red at their gate). The judging of a test job's
+failures is the one exception: without a base it honours no row of the
+quarantine, so every failure is judged strictly, and its line in the job's
+log says why -- stricter, never more lenient. `cargo xtask base [<root>]`
+says the base a run would compare with. A lane runs `cargo xtask ci lint` with the
+base its gate compares with named in `ATOMOS_AFFECTED_BASE`, and the two
+runs' lines say whether they compared with the same commit. `ci/affected.py`
+decides which crates a change is:
 
 - a change inside a crate is that crate's and every crate's that depends on it;
 - a change outside `crates/` is the crates' that name its path, read from
@@ -6968,13 +6990,17 @@ or shows built -- 90 % or more, where a row built and landed waits for
 stage 3 -- and a grant that names no settled question fail. The driver says
 each debt in its last 14 days.
 
-**C-LISTS-2** (class B, stage 1) compares the change with its base: what
-`ATOMOS_AFFECTED_BASE` names; else, on a branch ahead of `develop` -- a
-block's commits, or QA's stack of blocks -- the commit where the two part;
-else `HEAD` where the index has changes, and `HEAD~1` where it has none,
-whatever the working tree holds besides. The base is read from Git's
-objects, as the index is, and a base Git's history gives that names no
-commit -- none yet, or the first one's parent -- is an empty tree.
+**C-LISTS-2** (class B, stage 1) compares the change with its base (§10,
+"What `affected` tests"): what `ATOMOS_AFFECTED_BASE` names, a commit
+`HEAD` is built on; else, on a branch ahead of `develop` -- a block's
+commits, or QA's stack of blocks -- the commit where the two part; else,
+`HEAD` a commit of `develop`, `HEAD` where a tracked file has changes,
+staged or not, and `HEAD~1` where none has, whatever untracked files the
+tree holds. The base is read from Git's objects, as the index is; where
+nothing is before -- no commit yet, or `HEAD` `develop`'s first and no
+tracked file changed -- it is the empty tree, and anything else without a
+base -- no `develop`, a history unrelated or shallow -- fails the lint,
+saying how to give one.
 
 Rows are matched by subject, each base row to one row of the change. A
 breach whose subject the base's list has not -- one added, one swapped for

@@ -766,8 +766,11 @@ and why:
 - **A change against its base.** The rules over a change (CONTRIBUTING
   §10, C-LISTS-1 and C-LISTS-2) read the index and the base's commit from
   Git's objects -- `ATOMOS_AFFECTED_BASE`, else where the branch parts
-  from `develop` (a block's commits, or QA's stack), else `HEAD` where the
-  tree has changes, else `HEAD~1` -- and the day of the run: a breach
+  from `develop` (a block's commits, or QA's stack), else, on `develop`,
+  `HEAD` where a tracked file has changes and `HEAD~1` where none has; with
+  no base the lint fails, saying how to give one, the run says the base it
+  compared with in full as it starts, and `cargo xtask base [<root>]` says it
+  beforehand -- and the day of the run: a breach
   added, a debt past its day or its day moved later, a figure that rises
   fail but by the owner's grant, a settled question naming the list. Their
   cases are pairs of trees, each breaker with what its finding says, held
@@ -956,6 +959,16 @@ signer compares what they made before it signs.
     the refused build kept out of the rotation until the report is there
 ```
 
+- **Stage 3 names its base: the `develop` commit it released last.**
+  Its checkout holds `develop` as a commit, detached, and not as the
+  branch, so the change's base (CONTRIBUTING §10) has nothing to part
+  from. The release lane names in `ATOMOS_AFFECTED_BASE` the `develop`
+  commit it released last: the last point tested, so that the release
+  tier's rules, commit messages, secrets, binding and `affected` judge
+  everything since. A stage-3 run that names none is red, saying so,
+  and never compares with the last commit alone (REQ-CI-654). The lane's
+  loop is the coordinator's, outside the repository; this is what it
+  must hand the run.
 - **What is signed is what stage 3 tested, and an independent rebuild
   made too** (0115 §1). On the release VM, `release build --environment
   reference --tested-by <run>` packages the programs stage-3 run `<run>`

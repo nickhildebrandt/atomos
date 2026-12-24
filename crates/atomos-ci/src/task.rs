@@ -83,6 +83,7 @@ use std::time::{Duration, SystemTime};
 use atomos_output::{Output, Summary};
 use atomos_syscall_process::fs::OpenHow;
 
+use crate::base;
 use crate::deadline::{self, Bounds};
 use crate::history::{self, Places};
 use crate::machine::{self, Told};
@@ -145,6 +146,7 @@ pub fn main(arguments: Vec<OsString>) -> ExitCode {
     };
     match task.as_str() {
         "ci" => ci(rest),
+        base::TASK => base::main(rest),
         "judge" => judge(rest),
         "rerun" => crate::verdict::rerun::main(rest),
         crate::verdict::program::TASK => crate::verdict::program::main(rest),
@@ -188,6 +190,9 @@ fn usage() -> String {
          \x20                    the pipeline (CONTRIBUTING.md \u{a7}10)\n\
          \x20 ci --fix [lint]    the lint stage's derive order and import groups mended in the\n\
          \x20                    working tree, then cargo fmt\n\
+         \x20 base [<root>]      the change's base a run compares with, of the repository at\n\
+         \x20                    <root> or here: the object, a tab, and what it is; or why\n\
+         \x20                    there is none and how to give one\n\
          \x20 judge <history> <tier>, judge --replay <history> <tier>\n\
          \x20                    a run's times judged against a machine's history\n\
          \x20 recipes warm <atomos> <examples> <shared> <history> <tier>, recipes held <shared>\n\
@@ -260,7 +265,8 @@ fn usage() -> String {
          \x20                    or the generators named alone; --check writes nothing and fails\n\
          \x20                    where a file differs\n\n\
          {}\n\
-         ATOMOS_AFFECTED_BASE: what the commit and feature tiers compare with\n\
+         ATOMOS_AFFECTED_BASE: the change's base, a commit HEAD is built on (default: where HEAD\n\
+         \x20 parts from develop, or on develop its last commit's parent)\n\
          ATOMOS_FLAKES_BASE, ATOMOS_FLAKES_ROUNDS, ATOMOS_FLAKES_ROWS: what the flakes stage\n\
          \x20 compares with (default: main), how many rounds it runs (default: 42), and the rows\n\
          \x20 of ci/flakes.py its rounds take, by number (default: all six)\n\
@@ -910,6 +916,13 @@ fn pipeline(
         environment.extend(revision(&root)?);
     }
     environment.extend(snapshots.environment());
+    // The change's base, resolved once for the jobs that compare with it,
+    // said, and handed to them as the commit it is: each compares with the
+    // one said, however develop moves meanwhile.
+    if plan.jobs.iter().any(plan::Job::compares) {
+        let named = std::env::var(base::VARIABLE).ok();
+        environment.extend(based(&root, named.as_deref(), output));
+    }
     let jobserver = jobserver::Client::new(plan.machine.cores).map_err(Error::Jobserver)?;
     let began = std::time::Instant::now();
     let done = run::execute(
@@ -942,6 +955,24 @@ fn pipeline(
         (&said, signal),
         &directory,
     ))
+}
+
+/// The change's base in the repository at `root`, `named` the caller's
+/// ([`base::resolved`]), said once, and the variable that hands its commit
+/// to the jobs; none where nothing is before, and none where there is no
+/// base, which each job that compares fails on, saying it again.
+fn based(root: &Path, named: Option<&str>, output: &Output) -> Option<(String, String)> {
+    match base::resolved(root, named) {
+        Ok(base) => {
+            output.note(&format!("the change's base: {base}"));
+            base.commit()
+                .map(|commit| (base::VARIABLE.to_owned(), commit.to_owned()))
+        }
+        Err(baseless) => {
+            output.error(&baseless.reported());
+            None
+        }
+    }
 }
 
 /// A file or directory of the repository at `path` that could not be
@@ -1318,8 +1349,9 @@ pub struct Within {
     /// The run's directory (`ATOMOS_CI_RUN`).
     pub run: PathBuf,
     /// The base the run was given to compare with, where it was given one
-    /// ([`crate::repository::BASE`]): the caller's, which every job
-    /// inherits; none for the repository's own ([`crate::repository::base`]).
+    /// ([`crate::base::VARIABLE`]): the commit the driver resolved and
+    /// handed, or where it handed none the caller's; none for the
+    /// repository's own ([`crate::base::resolved`]).
     pub base: Option<String>,
 }
 
@@ -1342,7 +1374,7 @@ impl Within {
                 .map_err(|_| Error::Unrun("ATOMOS_CI_TIER"))?,
             strict: set("ATOMOS_CI_STRICT")? == "1",
             run: PathBuf::from(set("ATOMOS_CI_RUN")?),
-            base: variable(crate::repository::BASE).map(|base| base.to_string_lossy().into_owned()),
+            base: variable(crate::base::VARIABLE).map(|base| base.to_string_lossy().into_owned()),
         })
     }
 }
@@ -1391,7 +1423,7 @@ fn ran(work: &plan::Work, root: &Path, log: std::fs::File, within: &Within) -> O
             &snapshots().advisories,
         ),
         // The generator writes into a path of the run's own, removed after.
-        Work::Binding => crate::binding::run(root, &within.run.join("binding"), log),
+        Work::Binding => crate::binding::run(root, &within.run.join("binding"), log, base),
         Work::Cryptography => crate::cryptography::run(root, log, &unset()),
         // The pin against the snapshot found as the run finds it.
         Work::Toolchain => crate::toolchain::run(root, log, &snapshots().toolchain),
@@ -2128,7 +2160,7 @@ mod tests {
             "ATOMOS_CI_TIER" => Some("commit".into()),
             "ATOMOS_CI_STRICT" => Some("0".into()),
             "ATOMOS_CI_RUN" => Some("/run/1-2".into()),
-            crate::repository::BASE => Some("develop".into()),
+            crate::base::VARIABLE => Some("develop".into()),
             _ => None,
         });
         assert_eq!(

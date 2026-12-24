@@ -204,6 +204,25 @@ impl Job {
         format!("{}/{}", self.stage, self.name)
     }
 
+    /// Whether it compares the tree with the change's base
+    /// ([`crate::base`]): the rules over a change, the block's commit
+    /// messages, the secrets scan, atomos-openssl's binding, the affected
+    /// tests, and the judging of the stages that run the workspace's tests,
+    /// which honours the quarantine as the base holds it.
+    #[must_use]
+    pub fn compares(&self) -> bool {
+        match &self.work {
+            Work::Rules(set) => *set == Set::Lint,
+            Work::Commits { arguments } => arguments.is_empty(),
+            Work::Secrets | Work::Binding => true,
+            Work::Legacy { .. } => matches!(
+                self.stage,
+                Stage::Affected | Stage::Mechanism | Stage::Coverage
+            ),
+            _ => false,
+        }
+    }
+
     /// What the job does, as a person reads it in the plan.
     #[must_use]
     pub fn does(&self) -> String {
@@ -979,6 +998,40 @@ mod tests {
                 arguments: vec!["one".to_owned()]
             }
         );
+    }
+
+    /// Verifies: REQ-CI-654. Technique: exhaustive over every stage's
+    /// jobs. Oracle: specification -- the jobs that compare the tree with
+    /// the change's base are the ones `crate::base` names, and the commit
+    /// stage handed a message's file, the hook's, compares with none.
+    #[test]
+    fn the_jobs_that_compare_with_the_change_s_base_are_known() {
+        let compares: std::collections::BTreeSet<String> = Stage::ALL
+            .into_iter()
+            .flat_map(|stage| jobs_of(stage, Tier::Release, &machine(8, 16), Vec::new(), "named"))
+            .filter(Job::compares)
+            .map(|job| job.id())
+            .collect();
+        assert_eq!(
+            compares.iter().map(String::as_str).collect::<Vec<_>>(),
+            [
+                "affected/legacy",
+                "commit/messages",
+                "coverage/legacy",
+                "deps/binding",
+                "lint/rules",
+                "mechanism/legacy",
+                "secrets/scan",
+            ]
+        );
+        let hook = jobs_of(
+            Stage::Commit,
+            Tier::Commit,
+            &machine(8, 16),
+            vec!["message".to_owned()],
+            "named",
+        );
+        assert!(!hook.is_empty() && hook.iter().all(|job| !job.compares()));
     }
 
     /// Verifies: REQ-CI-22. Technique: partition. Oracle: specification.

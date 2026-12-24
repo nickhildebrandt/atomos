@@ -3,15 +3,18 @@
 //! The rules jobs of the driver's own -- the lint, unsafe and docs stages'
 //! -- each a set of the repository's rules (`atomos-conformance`) over the
 //! files of the index they read; the lint stage's also the rules over a
-//! change, over the index against the change's base, read from Git's
-//! objects ([`crate::repository::base`]), and with them stage 1's bound,
-//! which only ever lowers against the base's ([`crate::times::loosened`]).
+//! change, over the index against the change's base ([`crate::base`]),
+//! read from Git's objects, and with them stage 1's bound, which only ever
+//! lowers against the base's ([`crate::times::loosened`]). Without a base
+//! the lint stage fails, saying how to give one: never a comparison with
+//! nothing that finds nothing.
 
 use std::fs::File;
 use std::path::Path;
 
 use atomos_conformance::{CHANGE_RULES, Change, Day, Rule, Set, Tree};
 
+use crate::base::{self, Base};
 use crate::run::Outcome;
 use crate::{repository, times};
 
@@ -21,9 +24,10 @@ use crate::{repository, times};
 /// (§12e) -- judged by `ci/skips-allowed.tsv` as the index holds it, and in
 /// a `strict` run a failure. The lint set's job judges the change too,
 /// against the base `named`, the one the run was given
-/// (`ATOMOS_AFFECTED_BASE`, read once where it starts), or where none is
-/// the one Git's history says: no environment is read here, so that a test
-/// of the job in a repository of its own is given none of a run's
+/// (`ATOMOS_AFFECTED_BASE`, read once where it starts: the driver's, which
+/// it resolved), or where none is the one Git's history says
+/// ([`base::resolved`]): no environment is read here, so that a test of
+/// the job in a repository of its own is given none of a run's
 /// (REQ-CI-586).
 #[must_use]
 pub fn run(root: &Path, log: File, set: Set, strict: bool, named: Option<&str>) -> Outcome {
@@ -69,7 +73,11 @@ fn judged(
             Ok(changed) => Some(changed),
             Err(error) => {
                 let why = atomos_error::said(&error);
-                return (vec![format!("  FAIL  {why}")], Outcome::Failed(why));
+                let lines = vec![
+                    format!("  FAIL  {why}"),
+                    format!("        \u{2192} {}", error.remedy()),
+                ];
+                return (lines, Outcome::Failed(why));
             }
         }
     } else {
@@ -218,7 +226,7 @@ pub enum Unheld {
 ///
 /// [`Unheld`]: a bound that rose, or one that is not there or out of its
 /// form.
-fn stage_one_held(base: &str, change: &Change) -> Result<String, Unheld> {
+fn stage_one_held(base: &Base, change: &Change) -> Result<String, Unheld> {
     let read = |tree: &Tree| {
         tree.file(times::STAGE_ONE)
             .map(|bytes| times::Bound::read(&String::from_utf8_lossy(bytes)))
@@ -229,7 +237,7 @@ fn stage_one_held(base: &str, change: &Change) -> Result<String, Unheld> {
     let at_base = read(&change.base)
         .transpose()
         .map_err(|source| Unheld::Malformed {
-            base: base.to_owned(),
+            base: base.compared().to_owned(),
             source,
         })?;
     Ok(times::loosened(at_base.as_ref(), &bound)?)
@@ -237,9 +245,9 @@ fn stage_one_held(base: &str, change: &Change) -> Result<String, Unheld> {
 
 /// The lines that say the rules over `change` against `base`, and the
 /// exceptions of its lists and the makeshifts that end soon after `today`.
-fn described(base: &str, change: &Change, today: Day) -> Vec<String> {
+fn described(base: &Base, change: &Change, today: Day) -> Vec<String> {
     let mut lines = vec![format!(
-        "        {} rule(s) over the change: {} file(s) of the index against {} of {base}",
+        "        {} rule(s) over the change: {} file(s) of the index against {} of the base, {base}",
         CHANGE_RULES.len(),
         change.tree.len(),
         change.base.len()
@@ -272,22 +280,9 @@ fn today() -> Day {
 /// Why the change the rules over a change read could not be read.
 #[derive(Debug, thiserror::Error)]
 pub enum Unread {
-    /// Git could not say where the change begins.
-    #[error("the change's base could not be found")]
-    Base(#[source] repository::Error),
-    /// The base named names no commit.
-    #[error(
-        "the base {0} is no commit to compare with: name one that exists in ATOMOS_AFFECTED_BASE"
-    )]
-    NoCommit(String),
-    /// The base Git's history gave is no commit of the repository, whose
-    /// `HEAD` has a parent: a shallow clone's, or a history gone.
-    #[error(
-        "the base {0} is no commit of the repository, while HEAD has a parent: a shallow clone, \
-         or a history that is gone -- fetch the history, or name the base in \
-         ATOMOS_AFFECTED_BASE"
-    )]
-    Baseless(String),
+    /// The change has no base to compare with.
+    #[error("the change has no base to compare with")]
+    Baseless(#[from] base::Baseless),
     /// The base's tree could not be read.
     #[error("the base {base} could not be read")]
     BaseTree {
@@ -302,35 +297,42 @@ pub enum Unread {
     Index(#[source] repository::Error),
 }
 
+impl Unread {
+    /// What to do about it.
+    #[must_use]
+    pub fn remedy(&self) -> String {
+        match self {
+            Self::Baseless(baseless) => baseless.remedy(),
+            Self::BaseTree { .. } | Self::Index(_) => {
+                "make the repository readable (git status says why) and run the stage again"
+                    .to_owned()
+            }
+        }
+    }
+}
+
 /// The change the rules over a change read, and its base: the places they
 /// read in the index of the repository at `root` and in its base --
-/// `named`, or the one Git's history says -- and `today`.
+/// `named`, or the one Git's history says ([`base::resolved`]) -- and
+/// `today`. A base where nothing is before is the empty tree: the start
+/// of the history alone.
 ///
 /// # Errors
 ///
-/// Git could not say the base, or read its tree or the index; or the base
-/// named names no commit.
-fn changed(root: &Path, named: Option<&str>, today: Day) -> Result<(String, Change), Unread> {
+/// No base, or Git could not read the base's tree or the index.
+fn changed(root: &Path, named: Option<&str>, today: Day) -> Result<(Base, Change), Unread> {
     // And stage 1's bound, held to the base's (stage_one_held).
     let mut places = atomos_conformance::change_places(CHANGE_RULES);
     places.push(times::STAGE_ONE);
-    let base = repository::base(root, named).map_err(Unread::Base)?;
-    let base_tree = match repository::commit(root, &base, &places) {
-        Ok(Some(tree)) => tree,
-        // A base Git's history gave that names no commit is the start of
-        // the history only where the repository has none before HEAD -- no
-        // commit yet, or its first. Anywhere else -- a shallow clone, a
-        // history gone -- the rules have nothing to hold the change to, and
-        // it fails, never counting as "nothing before".
-        Ok(None) if named.is_none_or(str::is_empty) => {
-            if repository::parentless(root).map_err(Unread::Base)? {
-                atomos_conformance::Tree::new()
-            } else {
-                return Err(Unread::Baseless(base));
-            }
+    let base = base::resolved(root, named)?;
+    let base_tree = match base.commit() {
+        Some(commit) => {
+            repository::committed(root, commit, &places).map_err(|source| Unread::BaseTree {
+                base: commit.to_owned(),
+                source,
+            })?
         }
-        Ok(None) => return Err(Unread::NoCommit(base)),
-        Err(source) => return Err(Unread::BaseTree { base, source }),
+        None => atomos_conformance::Tree::new(),
     };
     let tree = repository::index(root, &places).map_err(Unread::Index)?;
     Ok((
@@ -887,13 +889,23 @@ mod tests {
         let root = directory.path();
         let refused = |named: Option<&str>| match changed(root, named, day()) {
             Ok(change) => panic!("read: {change:?}"),
+            Err(error @ (super::Unread::BaseTree { .. } | super::Unread::Index(_))) => {
+                assert_eq!(
+                    error.remedy(),
+                    "make the repository readable (git status says why) and run the stage again"
+                );
+                atomos_error::said(&error)
+            }
             Err(error) => atomos_error::said(&error),
         };
         assert!(
-            refused(None).starts_with("the change's base could not be found: "),
+            refused(None).starts_with(
+                "the change has no base to compare with: Git could not say where the change \
+                 begins: "
+            ),
             "no repository"
         );
-        git(root, &["init", "-q"]);
+        git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         git(
             root,
@@ -910,9 +922,9 @@ mod tests {
                 "one",
             ],
         );
-        let tree = {
+        let asked = |revision: &str| {
             let said = atomos_testkit::run::Run::new("git")
-                .args(["rev-parse", "HEAD^{tree}"])
+                .args(["rev-parse", revision])
                 .current_dir(root)
                 .env_remove("GIT_DIR")
                 .env_remove("GIT_INDEX_FILE")
@@ -921,6 +933,7 @@ mod tests {
                 .expect("asked");
             String::from_utf8_lossy(&said.stdout).trim().to_owned()
         };
+        let (head, tree) = (asked("HEAD"), asked("HEAD^{tree}"));
         std::fs::write(root.join(".git/index"), "garbled").expect("written");
         assert!(
             refused(Some("HEAD")).starts_with("the index could not be read: "),
@@ -929,20 +942,20 @@ mod tests {
         std::fs::remove_file(root.join(format!(".git/objects/{}/{}", &tree[..2], &tree[2..])))
             .expect("removed");
         assert!(
-            refused(Some("HEAD")).starts_with("the base HEAD could not be read: "),
+            refused(Some("HEAD")).starts_with(&format!("the base {head} could not be read: ")),
             "a tree gone"
         );
     }
 
-    /// State transition over the history: a base Git's history gave that
-    /// is no commit is "nothing before" in a repository with no commit yet
-    /// and after its first, and fails in a shallow clone, whose HEAD records
-    /// a parent it does not hold; a replacement grafting HEAD onto nothing
-    /// does not make it the first. The oracle is the base's rule of
-    /// CONTRIBUTING §10 and gap 8 of the noshellrule review.
-    /// Verifies: C-LISTS-2, §3 makeshifts
+    /// State transition over the history: nothing before is the empty tree
+    /// in a repository with no commit yet and after develop's first, and
+    /// no base in a shallow clone, whose HEAD records a parent it does not
+    /// hold; a replacement grafting HEAD onto nothing changes neither, the
+    /// history read as written. The oracle is the base's rule of
+    /// CONTRIBUTING \u{a7}10 and gap 8 of the noshellrule review.
+    /// Verifies: C-LISTS-2, REQ-CI-654
     #[test]
-    fn a_base_that_is_no_commit_is_nothing_before_only_at_the_history_s_start() {
+    fn nothing_before_is_the_history_s_start_alone() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let commit = |message: &str| {
@@ -962,7 +975,7 @@ mod tests {
                 ],
             );
         };
-        git(root, &["init", "-q"]);
+        git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "ci/a.tsv", LIST);
         let base_of = |root: &Path| changed(root, None, day()).map(|(_, change)| change.base.len());
         assert_eq!(base_of(root).expect("no commit yet"), 0);
@@ -970,6 +983,7 @@ mod tests {
         assert_eq!(base_of(root).expect("the first commit"), 0);
         staged(root, "ci/b.tsv", LIST);
         commit("two");
+        assert_eq!(base_of(root).expect("the last commit's parent"), 1);
         let cloned = tempfile::tempdir().expect("a directory of the test's own");
         git(
             cloned.path(),
@@ -986,24 +1000,18 @@ mod tests {
         match changed(&shallow, None, day()) {
             Err(error @ super::Unread::Baseless(_)) => {
                 let said = atomos_error::said(&error);
-                assert!(said.contains("is no commit of the repository"), "{said}");
+                assert!(said.contains("a shallow clone"), "{said}");
             }
             other => panic!("a shallow clone's base read as {other:?}"),
         }
-        assert!(crate::repository::parentless(root).is_ok_and(|none| !none));
         git(root, &["replace", "--graft", "HEAD"]);
-        assert!(crate::repository::parentless(root).is_ok_and(|none| !none));
+        assert_eq!(base_of(root).expect("the parent as written"), 1);
     }
 
-    /// State transition over a change: develop's list, a debt said in its
-    /// last days, the list grown on a branch stacked on develop and found
-    /// against develop, and a base named that is no commit; the oracle is
-    /// CONTRIBUTING §10's rules C-LISTS-1 and C-LISTS-2.
-    /// Verifies: C-LISTS-1, C-LISTS-2
-    #[test]
-    fn a_change_is_judged_against_its_base() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let root = directory.path();
+    /// A repository of the test's own at `root`, on develop, its one
+    /// commit the clean index of the test above with the list of one debt
+    /// ([`LIST`]) and the roadmap holding its row: the commit, in full.
+    fn developed(root: &Path) -> String {
         git(root, &["init", "-q", "-b", "develop"]);
         staged(root, "crates/atomos-ci/src/plan.rs", "fn f() {}\n");
         staged(root, "ci/a.tsv", LIST);
@@ -1042,6 +1050,47 @@ mod tests {
                 "develop",
             ],
         );
+        let said = atomos_testkit::run::Run::new("git")
+            .args(["rev-parse", "HEAD"])
+            .current_dir(root)
+            .env_remove("GIT_DIR")
+            .env_remove("GIT_INDEX_FILE")
+            .timeout(atomos_testkit::timeout::Timeout::Start)
+            .output()
+            .expect("asked");
+        String::from_utf8_lossy(&said.stdout).trim().to_owned()
+    }
+
+    /// The line `said` holds that says the rules over the change and their
+    /// base, `base` as the line says it.
+    fn against(said: &[String], base: &str) -> bool {
+        said.iter().any(|line| {
+            line.starts_with(&format!(
+                "        {} rule(s) over the change: ",
+                atomos_conformance::CHANGE_RULES.len()
+            )) && line.ends_with(&format!(" of the base, {base}"))
+        })
+    }
+
+    /// The list grown by a debt: the block's change.
+    fn grown(root: &Path) {
+        staged(
+            root,
+            "ci/a.tsv",
+            &format!("{LIST}b.rs\tuntil: 2027-01-01\trow: M0.8\twhy\n"),
+        );
+    }
+
+    /// State transition over a change: develop's list, a debt said in its
+    /// last days, the list grown on a branch stacked on develop and found
+    /// against develop, and a base named that is no commit; the oracle is
+    /// CONTRIBUTING §10's rules C-LISTS-1 and C-LISTS-2.
+    /// Verifies: C-LISTS-1, C-LISTS-2
+    #[test]
+    fn a_change_is_judged_against_its_base() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let develop = developed(root);
         let (said, outcome) = judged(root, Set::Lint, false, None, day());
         assert_eq!(outcome, Outcome::Passed, "{said:?}");
         assert!(
@@ -1064,11 +1113,7 @@ mod tests {
             "{said:?}"
         );
         git(root, &["checkout", "-q", "-b", "block"]);
-        staged(
-            root,
-            "ci/a.tsv",
-            &format!("{LIST}b.rs\tuntil: 2027-01-01\trow: M0.8\twhy\n"),
-        );
+        grown(root);
         let (said, outcome) = judged(root, Set::Lint, false, None, day());
         assert_eq!(
             outcome,
@@ -1078,21 +1123,91 @@ mod tests {
             said[0].starts_with("  FAIL  ci/a.tsv:4:0: b.rs is a breach the base's list had not"),
             "{said:?}"
         );
+        // Against HEAD, develop's commit the block is staged on: the base
+        // said with what it is.
+        let staged_on =
+            format!("{develop}, HEAD: a commit of develop, its tracked files' changes against it");
+        assert!(against(&said, &staged_on), "{said:?}");
         let (said, outcome) = judged(root, Set::Lint, false, Some("nowhere"), day());
+        let unknown = "the change has no base to compare with: ATOMOS_AFFECTED_BASE names \
+                       nowhere, which is no commit of the repository";
+        assert_eq!(outcome, Outcome::Failed(unknown.to_owned()), "{said:?}");
+        assert_eq!(
+            said,
+            [
+                format!("  FAIL  {unknown}"),
+                "        \u{2192} name in ATOMOS_AFFECTED_BASE the commit the change begins at, \
+                 one HEAD is built on"
+                    .to_owned()
+            ]
+        );
+        let (_, outcome) = judged(root, Set::Lint, false, Some(":(bad)"), day());
+        assert!(
+            matches!(outcome, Outcome::Failed(ref why) if why.ends_with("names :(bad), which is no commit of the repository")),
+            "{outcome:?}"
+        );
+    }
+
+    /// State transition over the base: a block's commit on a branch whose
+    /// develop is gone, no base named, then develop's commit named; the
+    /// oracle is REQ-CI-654 and C-LISTS-2 -- red without a base, saying how
+    /// to give one, never the last commit alone, which holds no row of the
+    /// block; with one, the block's row found and the base said as the one
+    /// compared with.
+    /// Verifies: C-LISTS-2, REQ-CI-654
+    #[test]
+    fn a_change_without_a_base_is_red_and_one_given_finds_the_block_s_row() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let root = directory.path();
+        let develop = developed(root);
+        git(root, &["checkout", "-q", "-b", "block"]);
+        grown(root);
+        // No develop and no base named: red, saying how to give one --
+        // never the last commit alone, which holds no row of the block.
+        git(root, &["branch", "-q", "-m", "develop", "elsewhere"]);
+        git(
+            root,
+            &[
+                "-c",
+                "user.name=test",
+                "-c",
+                "user.email=",
+                "-c",
+                "commit.gpgsign=false",
+                "commit",
+                "-q",
+                "-m",
+                "the block",
+            ],
+        );
+        let (said, outcome) = judged(root, Set::Lint, false, None, day());
         assert_eq!(
             outcome,
             Outcome::Failed(
-                "the base nowhere is no commit to compare with: name one that exists in \
-                 ATOMOS_AFFECTED_BASE"
+                "the change has no base to compare with: ATOMOS_AFFECTED_BASE is not set, and \
+                 the repository has no branch develop to part from"
                     .to_owned()
             ),
             "{said:?}"
         );
-        let (_, outcome) = judged(root, Set::Lint, false, Some(":(bad)"), day());
         assert!(
-            matches!(outcome, Outcome::Failed(ref why) if why.starts_with("the base :(bad) ")),
-            "{outcome:?}"
+            said[1].contains("git fetch <remote> develop:develop"),
+            "{said:?}"
         );
+        // The base given: the new debt row found against it, and the base
+        // said as the one compared with.
+        let (said, outcome) = judged(root, Set::Lint, false, Some(&develop), day());
+        assert_eq!(
+            outcome,
+            Outcome::Failed("1 finding(s) of the repository's rules".to_owned()),
+            "{said:?}"
+        );
+        assert!(
+            said[0].starts_with("  FAIL  ci/a.tsv:4:0: b.rs is a breach the base's list had not"),
+            "{said:?}"
+        );
+        let given = format!("{develop}, as ATOMOS_AFFECTED_BASE holds it");
+        assert!(against(&said, &given), "{said:?}");
     }
 
     // Requirement: stage 1's bound only ever lowers against the change's

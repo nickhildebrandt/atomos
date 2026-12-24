@@ -668,99 +668,6 @@ pub fn batch(answer: &[u8]) -> Result<Vec<Vec<u8>>, Malformed> {
     Ok(objects)
 }
 
-/// Whether `revision` names a commit of the repository at `root`: in a
-/// repository whose first commit is still being made, `HEAD` names none,
-/// and after its first commit `HEAD~1` none -- nor in a shallow clone.
-#[must_use]
-pub fn resolves(root: &Path, revision: &str) -> bool {
-    asked(
-        root,
-        &[
-            "rev-parse",
-            "--verify",
-            "--quiet",
-            &format!("{revision}^{{commit}}"),
-        ],
-        None,
-    )
-    .is_ok()
-}
-
-/// Whether the repository at `root` has no history before its `HEAD`: no
-/// commit at all, or a `HEAD` whose commit records no parent -- its first.
-/// A shallow clone has history it does not hold, and its `HEAD` records the
-/// parents; the commit is read as written, never as a replacement or a
-/// graft makes it.
-///
-/// # Errors
-///
-/// Git could not be asked, or refused to show a `HEAD` it resolves.
-pub fn parentless(root: &Path) -> Result<bool, Error> {
-    if !resolves(root, "HEAD") {
-        return Ok(true);
-    }
-    let shallow = asked(root, &["rev-parse", "--is-shallow-repository"], None)?;
-    if String::from_utf8_lossy(&shallow).trim() != "false" {
-        return Ok(false);
-    }
-    let commit = asked(
-        root,
-        &["--no-replace-objects", "cat-file", "commit", "HEAD"],
-        None,
-    )?;
-    // The header ends at the first empty line; a parent is a line of it.
-    Ok(!commit
-        .split(|byte| *byte == b'\n')
-        .take_while(|line| !line.is_empty())
-        .any(|line| line.starts_with(b"parent ")))
-}
-
-/// The variable that names where a block's scope begins.
-pub const BASE: &str = "ATOMOS_AFFECTED_BASE";
-
-/// Where the change a run of the commit or feature tier judges begins
-/// (CONTRIBUTING §10), in the repository at `root`: `named` where it is
-/// given (`ATOMOS_AFFECTED_BASE`); on a branch ahead of develop, the commit
-/// the two parted at, so that a block's commits are judged as a whole; on
-/// develop itself, `HEAD` where the tree has changes, and otherwise `HEAD~1`,
-/// the last commit's change.
-///
-/// # Errors
-///
-/// Git could not say whether the tree has changes.
-pub fn base(root: &Path, named: Option<&str>) -> Result<String, Error> {
-    if let Some(named) = named.filter(|named| !named.is_empty()) {
-        return Ok(named.to_owned());
-    }
-    let line = |said: Vec<u8>| String::from_utf8_lossy(&said).trim().to_owned();
-    // No develop, or no HEAD: no branch to have parted from.
-    if let (Ok(parted), Ok(head)) = (
-        asked(root, &["merge-base", "HEAD", "develop"], None).map(line),
-        asked(root, &["rev-parse", "HEAD"], None).map(line),
-    ) && parted != head
-    {
-        return Ok(parted);
-    }
-    let changed = asked(root, &["status", "--porcelain"], None)?;
-    Ok(if changed.is_empty() { "HEAD~1" } else { "HEAD" }.to_owned())
-}
-
-/// The files under `places` of the commit `revision` names, each with its
-/// bytes, as [`committed`] reads them; none where `revision` names no
-/// commit -- a repository with none yet, or the parent of its first.
-///
-/// # Errors
-///
-/// Git could not be asked, refused, or answered out of its form.
-pub fn commit(root: &Path, revision: &str, places: &[&str]) -> Result<Option<Tree>, Error> {
-    let named = format!("{revision}^{{commit}}");
-    let Ok(object) = asked(root, &["rev-parse", "--verify", "--quiet", &named], None) else {
-        return Ok(None);
-    };
-    let object = String::from_utf8_lossy(&object).trim().to_owned();
-    committed(root, &object, places).map(Some)
-}
-
 #[cfg(test)]
 mod tests {
     use proptest::prelude::*;
@@ -1259,13 +1166,13 @@ mod tests {
         }
     }
 
-    /// State transition over a repository's life (CONTRIBUTING §10): no
-    /// commit yet, develop's first commit, a block's staged work on develop,
-    /// two blocks' commits stacked on a branch of develop, and a base named;
-    /// the oracle is the history Git keeps.
+    /// Partition over what a revision names: no commit yet, the first
+    /// commit's parent, a commit, and places beside the ones asked; the
+    /// oracle is the history Git keeps. The base itself is the resolver's
+    /// ([`crate::base`]).
     /// Verifies: C-LISTS-2
     #[test]
-    fn the_base_is_where_the_change_parts_from_develop() {
+    fn a_commit_s_files_are_read_from_git_s_objects_and_no_commit_is_refused() {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let root = directory.path();
         let git = |arguments: &[&str]| {
@@ -1291,56 +1198,30 @@ mod tests {
                 message,
             ])
         };
-        let base = || super::base(root, None).expect("a base");
         let file = |revision: &str| {
-            super::commit(root, revision, &["ci/"])
-                .expect("read")
-                .map(|tree| {
-                    tree.under(&["ci/"])
-                        .map(|(path, bytes)| format!("{path}: {}", String::from_utf8_lossy(bytes)))
-                        .collect::<Vec<_>>()
-                })
+            super::committed(root, revision, &["ci/"]).map(|tree| {
+                tree.under(&["ci/"])
+                    .map(|(path, bytes)| format!("{path}: {}", String::from_utf8_lossy(bytes)))
+                    .collect::<Vec<_>>()
+            })
         };
         git(&["init", "-q", "-b", "develop"]);
         std::fs::create_dir_all(root.join("ci")).expect("made");
         staged("first");
-        // No commit yet: HEAD names none, and the base's tree is empty.
-        assert_eq!(base(), "HEAD");
-        assert_eq!(file("HEAD"), None);
+        // No commit yet: HEAD names none, which Git refuses to list.
+        assert!(file("HEAD").is_err());
         committed("first");
-        // Develop as committed: the last commit's change, whose parent the
-        // first commit has not.
-        assert_eq!(base(), "HEAD~1");
-        assert_eq!(file("HEAD~1"), None);
-        // A file changed but not staged, or one Git does not track, is a
-        // change of the tree: against what develop holds.
-        std::fs::write(root.join("ci/a.tsv"), "unstaged").expect("written");
-        std::fs::write(root.join("untracked"), "").expect("written");
-        assert_eq!(base(), "HEAD");
-        // A block's work staged on develop: against what develop holds.
+        // The first commit has no parent.
+        assert!(file("HEAD~1").is_err());
         staged("second");
-        assert_eq!(base(), "HEAD");
-        assert_eq!(file("HEAD"), Some(vec!["ci/a.tsv: first".to_owned()]));
-        let develop = git(&["rev-parse", "HEAD"]);
-        // Two blocks stacked on a branch: against develop, where they part.
-        git(&["checkout", "-q", "-b", "stack"]);
         committed("second");
-        staged("third");
-        committed("third");
-        assert_eq!(base(), develop);
-        assert_eq!(file(&develop), Some(vec!["ci/a.tsv: first".to_owned()]));
-        // A base named is the base; an empty name is none.
-        assert_eq!(super::base(root, Some("HEAD~1")).expect("named"), "HEAD~1");
-        assert_eq!(super::base(root, Some("")).expect("derived"), develop);
+        assert_eq!(file("HEAD~1").expect("read"), ["ci/a.tsv: first"]);
+        assert_eq!(file("HEAD").expect("read"), ["ci/a.tsv: second"]);
         // The places read are the places asked.
-        let elsewhere = super::commit(root, "HEAD", &["docs/"])
-            .expect("read")
-            .expect("a commit");
+        let elsewhere = super::committed(root, "HEAD", &["docs/"]).expect("read");
         assert!(elsewhere.is_empty());
-        // Git refusing to list is an error, not an empty tree; and outside a
-        // repository there is no base.
-        assert!(super::commit(root, "HEAD", &[":(bad)"]).is_err());
-        assert!(super::base(std::path::Path::new("/"), None).is_err());
+        // Git refusing to list is an error, not an empty tree.
+        assert!(super::committed(root, "HEAD", &[":(bad)"]).is_err());
     }
 
     proptest! {
