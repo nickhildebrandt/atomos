@@ -47,3 +47,42 @@ fn a_bad_package_name_names_the_line_it_is_on() {
         "the second entry is the bad one: {invalid}"
     );
 }
+
+#[test]
+fn udisks_beside_polkit_s_daemon_is_refused_at_the_entry_that_makes_the_pair() {
+    // Decision 0203, the coordinator's ruling of 2026-12-24: udisks asks
+    // polkit one action for a check, a repair and a label alike, so with
+    // polkit's daemon a seated person would repair a medium as root.
+    for (source, line) in [
+        ("packages:\n  - udisks2\n  - vim\n  - polkitd\n", 4),
+        ("packages:\n  - polkitd\n  - udisks2\n", 3),
+    ] {
+        let invalid = expect_invalid(source);
+        assert_eq!(invalid.field, "packages", "{source:?}");
+        assert_eq!(invalid.location.line, line, "{source:?}");
+        assert_eq!(
+            invalid.problem,
+            format!(
+                "udisks2 beside polkitd: {}",
+                atomos_config::expectations::UDISKS_BESIDE_POLKIT
+            )
+        );
+        assert!(
+            invalid
+                .problem
+                .contains("e2fsck and fsck.exfat run in udisksd's own context"),
+            "{}",
+            invalid.problem
+        );
+        assert_eq!(invalid.expected, "udisks2 or polkitd, not both");
+        assert_eq!(
+            invalid.remedy,
+            "leave out polkitd, so that udisks answers its root alone, or udisks2"
+        );
+    }
+    // Each alone is a machine like any other.
+    for alone_one in ["udisks2", "polkitd"] {
+        alone(&format!("packages:\n  - {alone_one}\n"))
+            .unwrap_or_else(|error| panic!("{alone_one}: {}", atomos_error::said(&error)));
+    }
+}
