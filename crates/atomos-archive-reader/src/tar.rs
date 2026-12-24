@@ -69,7 +69,7 @@ pub(crate) fn list(
     channel: &Channel<'_>,
 ) -> Result<u64, Step> {
     let decoded = Decoded {
-        inner: decoding::decoder(compression, BufReader::new(source)),
+        inner: decoding::decoder(compression, BufReader::new(source), decoding::STREAMED),
         channel,
     };
     let mut archive = Reader::bounded(decoded, bounds(entries));
@@ -103,7 +103,7 @@ pub(crate) fn read(
     read: &mut Read<'_>,
 ) -> Result<(), Step> {
     let decoded = Decoded {
-        inner: decoding::decoder(compression, BufReader::new(source)),
+        inner: decoding::decoder(compression, BufReader::new(source), decoding::STREAMED),
         channel: read.channel,
     };
     let mut archive = Reader::bounded(decoded, bounds(u64::MAX));

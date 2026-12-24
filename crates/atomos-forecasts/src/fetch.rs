@@ -23,8 +23,9 @@
 //! address only from code that links the library, which is what a test
 //! does to stand a publisher of its own on the loopback for MET.
 
-use std::io::Read as _;
 use std::time::Duration;
+
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, decode};
 
 use crate::answer::{self, Answer};
 use crate::cell::Cell;
@@ -254,15 +255,14 @@ impl Fetcher {
 
 /// `packed`, a stream packed with gzip, unpacked to [`LARGEST`] at most.
 fn unpacked(packed: &[u8]) -> Result<Vec<u8>, Error> {
-    let mut bytes = Vec::new();
-    flate2::read::GzDecoder::new(packed)
-        .take(u64::try_from(LARGEST).unwrap_or(u64::MAX) + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|_| Error::Unpacking)?;
-    if bytes.len() > LARGEST {
-        return Err(Error::TooLarge);
-    }
-    Ok(bytes)
+    let bounds = Bounds {
+        expanded_bytes: u64::try_from(LARGEST).unwrap_or(u64::MAX),
+        memory_bytes: PRESET_MEMORY,
+    };
+    decode(Gzip, packed, bounds).map_err(|error| match error {
+        atomos_archive_decoder::Error::Expanded { .. } => Error::TooLarge,
+        _ => Error::Unpacking,
+    })
 }
 
 /// `modified`, where it is an HTTP date, read at `now`, short enough to be

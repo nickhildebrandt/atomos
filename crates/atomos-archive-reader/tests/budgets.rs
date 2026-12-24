@@ -836,7 +836,11 @@ fn fresh(folder: &Path) {
 /// entry path, and their listing, of `files` files.
 fn listed_in_process(path: &Path, compression: Compression, files: usize) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut archive = Reader::new(decoding::decoder(compression, BufReader::new(file)));
+    let mut archive = Reader::new(decoding::decoder(
+        compression,
+        BufReader::new(file),
+        decoding::STREAMED,
+    ));
     let limits = Limits::default();
     let mut entries = Vec::new();
     while let Some(member) = archive
@@ -867,7 +871,11 @@ fn listed_in_process(path: &Path, compression: Compression, files: usize) {
 /// staged, dated and published in one batch, and its folders dated last.
 fn extracted_in_process(path: &Path, compression: Compression, out: &Path) {
     let file = fs::File::open(path).unwrap_or_else(|error| panic!("{}", said(&error)));
-    let mut archive = Reader::new(decoding::decoder(compression, BufReader::new(file)));
+    let mut archive = Reader::new(decoding::decoder(
+        compression,
+        BufReader::new(file),
+        decoding::STREAMED,
+    ));
     let destination = Destination::open(out).unwrap_or_else(|error| panic!("{}", said(&error)));
     let limits = Limits::default();
     let mut batch = destination.batch(None);

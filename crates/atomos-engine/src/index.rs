@@ -18,8 +18,8 @@
 //! derived output (§13), and a later build reads that.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::io::Read as _;
 
+use atomos_archive_decoder::{Bounds, PRESET_MEMORY, Xz, decode};
 use atomos_debian::packages::Package;
 use atomos_debian::paragraph;
 use atomos_debian::provides::{self, Provided};
@@ -53,12 +53,13 @@ pub enum Error {
         size: u64,
     },
     /// It does not unpack.
-    #[error("{url} does not unpack: {why}")]
+    #[error("{url} does not unpack")]
     Unpacking {
         /// Where it was fetched from.
         url: String,
         /// What unpacking it said.
-        why: std::io::Error,
+        #[source]
+        why: atomos_archive_decoder::Error,
     },
     /// It unpacks to other bytes than the release file names.
     #[error("{url} unpacks to something other than the index its release file names")]
@@ -645,13 +646,19 @@ fn unpacked(
     }
     let (compressed, unkept) = compressed(index, cache, fetch)?;
     let url = format!("{}/{}.xz", index.dists, index.path);
-    let mut unpacked = Vec::new();
-    if let Err(error) = liblzma::read::XzDecoder::new(compressed.as_slice())
-        .take(index.size + 1)
-        .read_to_end(&mut unpacked)
-    {
-        return Err(Error::Unpacking { url, why: error });
-    }
+    // Unpacked to the size the release file names at most: a byte more is
+    // other bytes than it names, refused there and never read on.
+    let bounds = Bounds {
+        expanded_bytes: index.size,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let unpacked = match decode(Xz, &compressed, bounds) {
+        Ok(unpacked) => unpacked,
+        Err(atomos_archive_decoder::Error::Expanded { .. }) => {
+            return Err(Error::UnpacksOtherwise { url });
+        }
+        Err(why) => return Err(Error::Unpacking { url, why }),
+    };
     if unpacked.len() as u64 != index.size || crate::manifest::digest(&unpacked) != index.sha256 {
         return Err(Error::UnpacksOtherwise { url });
     }

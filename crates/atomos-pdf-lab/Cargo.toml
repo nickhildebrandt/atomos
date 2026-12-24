@@ -12,6 +12,9 @@ description = "The PDF engine's reference lab (decision 0254 section 8): the cor
 # A ZIP or tar archive that holds a corpus file, read under atomos's own
 # bounds (decisions 0114, 0135).
 atomos-archive = { workspace = true }
+# A tar archive packed with gzip, unpacked by the one bounded decoder
+# (roadmap M4.80), on the system's zlib (decision 0039).
+atomos-archive-decoder = { workspace = true }
 # SHA-256, every file's pin (decision 0074).
 atomos-cryptography = { workspace = true }
 # Why a file could not be fetched, said with its causes in one line.
@@ -27,9 +30,6 @@ atomos-picture-loader = { workspace = true }
 # A file kept in the store by the one replacement of a file's content,
 # synced before it is named (§5d rule 52).
 atomos-syscall-process = { workspace = true }
-# A tar archive packed with gzip, unpacked on the system's zlib as every
-# inflate of the workspace (decision 0039).
-flate2 = { workspace = true }
 # A digest written as hexadecimal digits: the one place (decision 0053).
 hex = { workspace = true }
 # hayro's test manifests, which the survey lists its files from.
@@ -42,6 +42,8 @@ unicode-normalization = { workspace = true }
 # Files hosted on the loopback, what the store is filled from in its
 # tests.
 atomos-testkit = { workspace = true }
+# The archives a test serves, packed with gzip as a source packs them.
+flate2 = { workspace = true }
 # The pages a test reads, written by png's own encoder, beside the one
 # reader (`tests:` of ci/formats.tsv).
 png = { workspace = true }

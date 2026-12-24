@@ -141,12 +141,27 @@ dependencies = [
 name = "atomos-archive"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-error",
  "atomos-testkit",
  "flate2",
  "proptest",
  "tempfile",
  "thiserror",
+]
+
+[[package]]
+name = "atomos-archive-decoder"
+version = "0.1.0"
+dependencies = [
+ "atomos-archive-decoder",
+ "atomos-testkit",
+ "bzip2",
+ "flate2",
+ "liblzma",
+ "proptest",
+ "thiserror",
+ "zstd",
 ]
 
 [[package]]
@@ -205,6 +220,7 @@ name = "atomos-archive-reader"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-archive-manager-model",
  "atomos-confinement",
  "atomos-error",
@@ -214,7 +230,6 @@ dependencies = [
  "atomos-version",
  "bzip2",
  "flate2",
- "liblzma",
  "libtest-mimic",
  "proptest",
  "tempfile",
@@ -1028,6 +1043,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-brake",
  "atomos-cache",
  "atomos-cargo",
@@ -1135,6 +1151,7 @@ dependencies = [
 name = "atomos-feeds"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-dns",
  "atomos-error",
@@ -1225,6 +1242,7 @@ dependencies = [
 name = "atomos-forecasts"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
@@ -1430,6 +1448,7 @@ dependencies = [
 name = "atomos-image"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-crc",
  "atomos-cryptography",
  "atomos-error",
@@ -1697,6 +1716,7 @@ name = "atomos-manual-build"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cli",
  "atomos-config",
  "atomos-cryptography",
@@ -1722,7 +1742,6 @@ dependencies = [
  "hex",
  "html5ever",
  "image-webp",
- "liblzma",
  "mdbook-driver",
  "mdbook-markdown",
  "mdbook-preprocessor",
@@ -1792,6 +1811,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-accounts",
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-brake",
  "atomos-catalogue",
  "atomos-config",
@@ -1954,6 +1974,7 @@ dependencies = [
 name = "atomos-node"
 version = "0.1.0"
 dependencies = [
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
  "atomos-https",
@@ -2008,6 +2029,7 @@ name = "atomos-oci"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cache",
  "atomos-cryptography",
  "atomos-error",
@@ -2128,6 +2150,7 @@ name = "atomos-pdf-lab"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cryptography",
  "atomos-error",
  "atomos-oci",
@@ -2607,6 +2630,7 @@ name = "atomos-scan"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-cache",
  "atomos-catalogue",
  "atomos-config",
@@ -3123,6 +3147,7 @@ name = "atomos-testkit"
 version = "0.1.0"
 dependencies = [
  "atomos-archive",
+ "atomos-archive-decoder",
  "atomos-bus",
  "atomos-config",
  "atomos-cryptography",

@@ -12,6 +12,14 @@ crates, [0007](0007-initial-dependencies.md)'s `tar` · **Paragraphs:** §4,
 by:** [0300](0300-the-exit-from-debian.md) (2026-12-23: zlib and libbz2
 their Rust ports and libzstd atomos's build, not Debian's, in M24.18)
 
+> **Amended 2026-12-24** (roadmap M4.171, block boundeddecoder): the
+> compression around an archive, and a ZIP entry's deflate, bzip2 and
+> Zstandard, are no longer each caller's: `atomos-archive-decoder`, a leaf
+> beside the encoders' and separate from it (0114 as amended), decodes every
+> compressed stream within a bound of what it expands to and of its memory,
+> refused at the byte past it -- §4's `Entry::data` inflates through it,
+> held to the entry's size.
+
 ## Context
 
 atomos read and wrote tar in three places and ZIP in two. `atomos-oci` had
@@ -102,10 +110,11 @@ lock files.
    (`Checked`): data that ends early, goes on past its size or sums to
    another CRC-32 is an error of its own. Another method's bytes are
    `Entry::raw`, for a caller's decoder under the same check: the Archive
-   Manager decodes bzip2 and zstd with Debian's libbz2 and libzstd as
-   before. **An encrypted entry -- ZipCrypto, WinZip's AE-1 and AE-2,
-   PKWARE's strong encryption -- is listed with its encryption and its data
-   refused by name.** The owner decided it (Q6 of 2026-12-20, recorded as
+   Manager's reader decodes bzip2 and zstd, like every compressed stream,
+   by `atomos-archive-decoder`, refused at the byte past its bound. **An
+   encrypted entry -- ZipCrypto, WinZip's AE-1 and AE-2, PKWARE's strong
+   encryption -- is listed with its encryption and its data refused by
+   name.** The owner decided it (Q6 of 2026-12-20, recorded as
    Q-537): ZIP's AES and ZipCrypto are read only and never written, and
    encrypted archives are written as 7z's AES-256 alone. Reading them
    belongs to the sandboxed archive reader and the formats' read

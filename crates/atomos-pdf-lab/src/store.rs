@@ -23,6 +23,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_oci::fetch::{Scheduler, Wanted};
 use atomos_syscall_process::replacement::{Attributes, Existing, replace};
 
@@ -264,6 +265,23 @@ impl Store {
     }
 }
 
+/// What a tar packed with gzip may decode to, by the one bounded decoder
+/// (roadmap M4.80): as much as `limits` let its members' data expand to,
+/// beside their headers and metadata; a stream that decodes past it is
+/// refused at the byte past it, never read on.
+pub(crate) fn unpacking(limits: &atomos_archive::limits::Limits) -> Bounds {
+    let headers = u64::try_from(limits.entries)
+        .unwrap_or(u64::MAX)
+        .saturating_mul(3 * 512);
+    Bounds {
+        expanded_bytes: limits
+            .expanded_bytes
+            .saturating_add(headers)
+            .saturating_add(limits.metadata_bytes),
+        memory_bytes: PRESET_MEMORY,
+    }
+}
+
 impl Filled {
     /// What became of `entry`.
     fn record(&mut self, entry: &Entry, had: Result<(), Error>) {
@@ -313,7 +331,7 @@ fn member(url: &str, archive: &[u8], entry: &Entry) -> Result<Vec<u8>, Error> {
     }
     if Packing::of(url) == Some(Packing::TarGz) {
         let mut reader = atomos_archive::tar::Reader::bounded(
-            flate2::read::GzDecoder::new(Cursor::new(archive)),
+            Decoder::new(Gzip, Cursor::new(archive), unpacking(&limits)),
             limits,
         );
         while let Some(found) = reader

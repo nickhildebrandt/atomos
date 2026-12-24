@@ -6,6 +6,8 @@
 use std::borrow::Cow;
 use std::io::{self, Read, Seek, SeekFrom};
 
+use atomos_archive_decoder::{Decoder, Deflate, PRESET_MEMORY};
+
 use super::{Entry, Error, Method};
 
 /// Data held to a size and a CRC-32: it hands on no byte past the size,
@@ -107,7 +109,14 @@ impl Entry {
         }
         let inner: Box<dyn Read + 'a> = match self.method {
             Method::Stored => Box::new(self.raw(input)?),
-            Method::Deflated => Box::new(flate2::read::DeflateDecoder::new(self.raw(input)?)),
+            Method::Deflated => Box::new(Decoder::new(
+                Deflate,
+                self.raw(input)?,
+                atomos_archive_decoder::Bounds {
+                    expanded_bytes: self.size,
+                    memory_bytes: PRESET_MEMORY,
+                },
+            )),
             method => {
                 return Err(Error::Method {
                     name: self.name.clone(),
@@ -168,6 +177,15 @@ impl Entry {
             io::ErrorKind::InvalidData | io::ErrorKind::InvalidInput
         ) {
             return Error::Read(error);
+        }
+        // The decoder is held to the size: past it, the data goes on.
+        if let Some(atomos_archive_decoder::Error::Expanded { .. }) =
+            atomos_archive_decoder::Error::of(&error)
+        {
+            return Error::Contents {
+                name: self.name.clone(),
+                why: "goes on past the size its directory names",
+            };
         }
         match error
             .into_inner()

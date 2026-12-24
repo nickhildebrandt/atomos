@@ -37,6 +37,7 @@ use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
 use atomos_engine::openpgp::{Keyring, verify_detached};
 use atomos_engine::upstream::Unfetched;
 use atomos_wayland_scanner::pins::{self, Difference, Pins};
@@ -101,6 +102,11 @@ const MOST_LISTING: u64 = 4 << 20;
 /// The most a release's tarball may be: wayland's is six hundred
 /// kilobytes, wayland-protocols' two hundred.
 const MOST_ARCHIVE: u64 = 64 << 20;
+
+/// The most a release's tarball may decode to, by the one bounded decoder:
+/// sixteen times what it may be, past xz's and gzip's ratio on source
+/// text, refused at the byte past it.
+const MOST_UNPACKED: u64 = 16 * MOST_ARCHIVE;
 
 /// The most a tarball's detached signature may be.
 const MOST_SIGNATURE: u64 = 64 << 10;
@@ -555,9 +561,13 @@ fn member(
         archive: archive.to_owned(),
         source,
     };
-    let decoded: Box<dyn std::io::Read + '_> = match compression {
-        Compression::Xz => Box::new(liblzma::read::XzDecoder::new(tarball)),
-        Compression::Gzip => Box::new(flate2::read::GzDecoder::new(tarball)),
+    let bounds = Bounds {
+        expanded_bytes: MOST_UNPACKED,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let decoded = match compression {
+        Compression::Xz => Decoder::new(Xz, tarball, bounds),
+        Compression::Gzip => Decoder::new(Gzip, tarball, bounds),
     };
     let mut reader = atomos_archive::tar::Reader::new(decoded);
     while let Some(found) = reader.next_member().map_err(unpacked)? {

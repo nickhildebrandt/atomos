@@ -24,6 +24,10 @@ path = "src/main.rs"
 [dependencies]
 # A Wayland release's tarball, its XML read out of it (roadmap M22.74).
 atomos-archive = { workspace = true }
+# A Wayland release's tarball, xz- or gzip-compressed as freedesktop.org
+# publishes it, a page's PNG's pixels and a screen's reference picture,
+# decoded by the one bounded decoder (roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
 # The grammar of the command line, which the manual's command reference and
 # the manual pages are rendered from (decision 0071).
 atomos-cli = { workspace = true }
@@ -89,9 +93,6 @@ html5ever = { workspace = true }
 # The website's pictures as lossless WebP beside their PNG, which a browser
 # that reads WebP loads instead.
 image-webp = { workspace = true }
-# A Wayland release's tarball, xz-compressed, as freedesktop.org publishes
-# it.
-liblzma = { workspace = true }
 # The manual: mdBook 0.5 as a library, with its offline search (decision
 # 0070); the parser it reads Markdown with, so that a page is checked as it
 # is rendered; and the interface a preprocessor implements.

@@ -1237,6 +1237,12 @@ and the owner's amendment of decision 0114 on
 the Archive Manager's process into `atomos-archive-reader`, a helper of its
 own per open archive, confined as decision 0139 asks of every reader of
 what an app must not trust;
+and the owner's rule of 2026-12-20 that every reader of compressed data
+is held to one set of bounds (roadmap M4.80), which made every decoder of
+a compressed stream one leaf, `atomos-archive-decoder`, in place of the
+bound each reader wrote around its own -- a leaf beside the encoders' and
+separate from it, so that the Archive Manager's model still names no
+decoder;
 and [decision 0307](docs/decisions/0307-atomos-ledger-the-one-log-engine.md),
 which made every evidence path of atomos -- the brake's decisions, the
 journal's checkpoints, the project's acts, backups' provenance, the
@@ -1438,6 +1444,7 @@ can test.
 | `atomos-colour` | ICC profiles read and the colour transforms made of them, by one engine, for every program that manages colours: the decode helper's pictures and the PDF engine's colours; no type of the engine in its interface |
 | `atomos-archive` | The archive formats atomos reads and writes itself: tar -- ustar, pax and GNU's, sparse files among them -- and ZIP with ZIP64, each read under one set of bounds against hostile input and written byte for byte the same from the same entries |
 | `atomos-debian` | Debian's own formats, read once (decision 0273): a control file's paragraphs, the fields of the archive's Packages and Release files, relationships, the order of versions, dpkg's status and a package's members, pure |
+| `atomos-archive-decoder` | Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one |
 | `atomos-archive-encoder` | Each compression a stream is written in, encoded by Debian's libraries -- gzip, bzip2, xz, lzma and Zstandard -- and nothing that decodes one |
 | `atomos-archive-manager-model` | The Archive Manager's engine, without a screen: archives listed and read by a confined reader of their own, every name, size and link it answers checked again, extracted beneath their destination and written, every operation bounded and cancellable |
 | `atomos-archive-manager` | The Archive Manager of the atomos Desktop: GNOME's File Roller ported to Rust on GTK 4 and libadwaita |
@@ -2248,7 +2255,8 @@ inherited from the workspace, each by the crate it is:
   CI's driver builds while `atomos-syscall` does not (decision 0200); a
   crate that names one of its items depends on it and names it there (§5d
   rule 11).
-- `atomos-archive` depends on nothing of this project. It is tar and ZIP,
+- `atomos-archive` depends on `atomos-archive-decoder` alone, which
+  inflates a ZIP entry's deflate. It is tar and ZIP,
   read and written ([decision 0135](docs/decisions/0135-tar-and-zip-are-atomos-s-own.md)):
   the layer reader (`atomos-oci`), the package reader and writer
   (`atomos-engine`, `atomos-modules`), the scan's OSV archive
@@ -2267,6 +2275,21 @@ inherited from the workspace, each by the crate it is:
   it; it does no input or output, so that a reader is held by its tests and
   its fuzz target alone. What it reads of the archive was verified first:
   the signature is the engine's to check (decision 0024).
+- `atomos-archive-decoder` depends on nothing of this project. It holds
+  every decoder of a compressed stream atomos reads, each held to a bound
+  of what the stream expands to and of the memory it takes (roadmap
+  M4.80): the OCI layer reader, the package, index, crate and toolchain
+  readers, the journal's reader, the kernel modules' reader, the feeds,
+  the forecasts and the scan's kept feeds, the image's squashfs, the ZIP
+  reader's deflate, the Archive Manager's reader, the manual's build and
+  the harness decode through it, and refuse the byte past their bound by
+  its one rule. A reader names its stream's format by a type, not a value,
+  so that a program links the libraries of the formats it reads and no
+  other. It is a crate beside the encoders' and separate from it, so that
+  the Archive Manager's model, which depends on those, can name no decoder
+  (decision 0114 as amended 2026-12-20); bzip2, which only the Archive
+  Manager reads, is its feature, so that no other program builds with
+  libbz2's headers. `atomos-archive` depends on it for ZIP's deflate.
 - `atomos-archive-encoder` depends on nothing of this project. It holds
   the compressions' encoders as a type of its own, and no decoder: the
   Archive Manager's model, which writes compressed archives and decodes

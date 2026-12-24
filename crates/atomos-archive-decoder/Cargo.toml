@@ -1,0 +1,37 @@
+[package]
+name = "atomos-archive-decoder"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+repository.workspace = true
+rust-version.workspace = true
+description = "Each compression a stream is read in, decoded by Debian's libraries -- gzip, zlib and raw deflate, xz and lzma, Zstandard, bzip2 -- within a bound of what it expands to and of the memory it takes, refused at the byte past the bound and never cut short; and nothing that encodes one"
+
+[dependencies]
+# The compressions decoded, Debian's libraries each (decision 0039):
+# deflate's three framings by zlib, xz and lzma by liblzma, Zstandard by
+# libzstd, and bzip2 by libbz2 where a crate asks for the feature: libbz2 is
+# the Archive Manager's alone, which the stages that build every crate
+# install (ci/tools.tsv), so that every other program builds without it.
+bzip2 = { optional = true, workspace = true }
+flate2 = { workspace = true }
+liblzma = { workspace = true }
+thiserror = { workspace = true }
+zstd = { workspace = true }
+
+[dev-dependencies]
+# The crate's own tests, bzip2 among the formats they hold to the bound:
+# one property set of every format, which a test run of this crate alone
+# runs whole.
+atomos-archive-decoder = { features = ["bzip2"], workspace = true }
+# The one configuration every property test runs by: its cases, its seed
+# and where it keeps a failing case (§5d rule 51).
+atomos-testkit = { workspace = true }
+proptest = { workspace = true }
+
+[features]
+bzip2 = ["dep:bzip2"]
+
+[lints]
+workspace = true

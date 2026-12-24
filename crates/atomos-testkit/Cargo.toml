@@ -25,6 +25,9 @@ required-features = ["network", "qemu"]
 # gives them, and the ZIP archives the scan's tests are published, by
 # atomos's own reader and writer (decision 0135).
 atomos-archive = { workspace = true }
+# A screen's reference picture and a feed's fixture, gzip-compressed, read
+# by the one bounded decoder (roadmap M4.80).
+atomos-archive-decoder = { workspace = true }
 # The D-Bus bus of a test's own: atomos's own broker, the one the images
 # run (roadmap M22.39), its loop on a thread of the test's process -- the
 # broker a test meets is the broker atomos ships (the owner, 2026-12-22).
@@ -89,7 +92,8 @@ atomos-version = { workspace = true }
 # A screen's reference picture, kept as a gzip-compressed binary PPM:
 # QEMU's own format, a twentieth of its size; and the feeds a scan's tests
 # fetch, published as their publishers publish them: FIRST's scores
-# gzip-compressed.
+# gzip-compressed. Written by Debian's zlib, read by the one bounded
+# decoder.
 flate2 = { workspace = true }
 # The user ID a test of the test bus authenticates as, in the hexadecimal
 # D-Bus's EXTERNAL mechanism asks for, and a measurement, a key's

@@ -86,6 +86,7 @@ members = [
     "crates/atomos-clocks",
     "crates/atomos-sound-recorder-model",
     "crates/atomos-sound-recorder",
+    "crates/atomos-archive-decoder",
     "crates/atomos-archive-encoder",
     "crates/atomos-archive-manager-model",
     "crates/atomos-archive-manager",
@@ -465,6 +466,7 @@ atomos-clocks-alarms = { path = "crates/atomos-clocks-alarms", version = "0.1.0"
 atomos-sound-recorder-model = { path = "crates/atomos-sound-recorder-model", version = "0.1.0" }
 atomos-system-settings-model = { path = "crates/atomos-system-settings-model", version = "0.1.0" }
 atomos-camera-model = { path = "crates/atomos-camera-model", version = "0.1.0" }
+atomos-archive-decoder = { path = "crates/atomos-archive-decoder", version = "0.1.0" }
 atomos-archive-encoder = { path = "crates/atomos-archive-encoder", version = "0.1.0" }
 atomos-archive-manager-model = { path = "crates/atomos-archive-manager-model", version = "0.1.0" }
 atomos-archive-reader = { path = "crates/atomos-archive-reader", version = "0.1.0" }

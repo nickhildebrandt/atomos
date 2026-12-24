@@ -19,6 +19,10 @@ atomos-archive = { path = "../crates/atomos-archive" }
 # BlueZ's objects followed as Settings follows them
 # (`follow_bluez_objects`, decision 0226).
 atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
+# Every compression a stream is read in, decoded within its bounds
+# (`decode_deflate`, `decode_xz`, `decode_zstd`, `decode_bzip2`), and the
+# gzip a scan's feed is kept in (`read_vulnerability_feeds`).
+atomos-archive-decoder = { path = "../crates/atomos-archive-decoder", features = ["bzip2"] }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
@@ -526,9 +530,6 @@ atomos-yaml = { path = "../crates/atomos-yaml" }
 # A line of the account databases, read as passwd(5) and as group(5) and
 # written back (`read_accounts_line`, decision 0290).
 atomos-accounts = { path = "../crates/atomos-accounts" }
-# The gzip a scan's feed is kept in, which its readers read through: Debian's
-# zlib, as the workspace takes it.
-flate2 = { version = "1.1.10", default-features = false, features = ["zlib"] }
 # The moment a snapshot's stamp is judged at (`read_deps_inputs`), as the
 # workspace takes it.
 jiff = { version = "1.1.1", default-features = false, features = ["std"] }
@@ -2044,3 +2045,19 @@ path = "targets/read_unit_presets.rs"
 [[bin]]
 name = "paint_display_list"
 path = "targets/paint_display_list.rs"
+
+[[bin]]
+name = "decode_deflate"
+path = "targets/decode_deflate.rs"
+
+[[bin]]
+name = "decode_xz"
+path = "targets/decode_xz.rs"
+
+[[bin]]
+name = "decode_zstd"
+path = "targets/decode_zstd.rs"
+
+[[bin]]
+name = "decode_bzip2"
+path = "targets/decode_bzip2.rs"

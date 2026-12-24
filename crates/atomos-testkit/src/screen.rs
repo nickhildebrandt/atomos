@@ -13,6 +13,7 @@
 use std::fmt::Write as _;
 use std::path::{Path, PathBuf};
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_qemu::monitor::{self, Qmp};
 
 use crate::golden;
@@ -416,8 +417,14 @@ pub fn reference(file: &Path, remedy: &'static str) -> Result<Picture, Error> {
         why,
         remedy,
     };
+    // The picture of a screen of 8,192 pixels each way at most, three bytes
+    // a pixel, and its header: refused past it by the one bounded decoder.
+    let bounds = Bounds {
+        expanded_bytes: 3 * 8192 * 8192 + 64,
+        memory_bytes: PRESET_MEMORY,
+    };
     let mut ppm = Vec::new();
-    flate2::read::GzDecoder::new(std::fs::File::open(file).map_err(failed)?)
+    Decoder::new(Gzip, std::fs::File::open(file).map_err(failed)?, bounds)
         .read_to_end(&mut ppm)
         .map_err(failed)?;
     Picture::from_ppm(&ppm)

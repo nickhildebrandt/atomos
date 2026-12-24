@@ -15,6 +15,9 @@ description = "The lists a machine that serves or forwards for a network fetches
 role = "service"
 
 [dependencies]
+# DB-IP's database of countries, packed with gzip (decision 0092), unpacked
+# by the one bounded decoder (roadmap M4.80), Debian's zlib (decision 0039).
+atomos-archive-decoder = { workspace = true }
 # A zone's serial, from the SHA-256 of its entries: the policy's (§4,
 # decision 0074).
 atomos-cryptography = { workspace = true }
@@ -43,10 +46,6 @@ atomos-syscall-process = { workspace = true }
 atomos-unbound-control = { workspace = true }
 # The line it says to `--version`, as every atomos program (decision 0068).
 atomos-version = { workspace = true }
-# DB-IP's database of countries, packed with gzip (decision 0092), unpacked
-# by Debian's zlib, linked dynamically (decision 0039), as atomos-oci's
-# layers are.
-flate2 = { workspace = true }
 netlink-packet-core = { workspace = true }
 # A page of the project's TAXII 2.1 collection, JSON (roadmap M5.175), read
 # as every JSON document of atomos's is.
@@ -58,6 +57,8 @@ ureq = { workspace = true }
 # What the program is linked against (tests/linked.rs, decision 0039), and
 # the publisher of feeds its fetches are held to.
 atomos-testkit = { workspace = true }
+# A database packed with gzip, as DB-IP packs it.
+flate2 = { workspace = true }
 # Its readers held to any input (§7); the afl target is
 # fuzz/targets/read_threat_feeds.rs.
 proptest = { workspace = true }

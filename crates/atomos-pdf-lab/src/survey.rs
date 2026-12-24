@@ -30,10 +30,11 @@ use std::io::Cursor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use atomos_archive_decoder::{Decoder, Gzip};
 use atomos_oci::fetch::{Fetcher, Scheduler};
 
 use crate::manifest::{Digest, Entry, Gate, Listing, Manifest, Packing, Source, order_key};
-use crate::store::{ASKING, MOST_ARCHIVE_BYTES};
+use crate::store::{ASKING, MOST_ARCHIVE_BYTES, unpacking};
 
 /// How many files are the fuzz targets' seeds.
 pub const SEEDS: usize = 32;
@@ -201,7 +202,7 @@ fn members(
     match packing {
         Packing::TarGz => {
             let mut reader = atomos_archive::tar::Reader::bounded(
-                flate2::read::GzDecoder::new(Cursor::new(archive)),
+                Decoder::new(Gzip, Cursor::new(archive), unpacking(&limits)),
                 limits,
             );
             while let Some(member) = reader

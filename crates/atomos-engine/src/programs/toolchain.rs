@@ -32,9 +32,9 @@
 //! image programs records.
 
 use std::collections::BTreeMap;
-use std::io::Read as _;
 use std::time::SystemTime;
 
+use atomos_archive_decoder::{Bounds, Decoder, Xz};
 use atomos_modulekit::rootfs::{Content, Entry};
 
 use super::Error;
@@ -88,6 +88,13 @@ const LARGEST_COMPONENT: u64 = 512 << 20;
 
 /// The most a toolchain may hold unpacked: one is under a gibibyte.
 const LARGEST_UNPACKED: u64 = 4 << 30;
+
+/// The memory a component's xz may make its decoder take. Rust's release
+/// tarballs name a dictionary of 128 MiB, more than any preset of xz, and
+/// decode in 129 MiB (`xz -lvv` of rust-std 1.100.1, measured 2026-12-24):
+/// twice that dictionary. A release whose tarball asks for more is refused,
+/// naming this bound, rather than decoded in whatever it asks.
+const COMPONENT_MEMORY: u64 = 256 << 20;
 
 /// A component, as a release's manifest names it for the GNU target
 /// ([`atomos_toolchain_file::TARGET`]).
@@ -387,7 +394,13 @@ fn unpacked(
     (outer, folder): (&str, &str),
     left: &mut u64,
 ) -> Result<Vec<(String, Entry)>, super::Unpacked> {
-    let xz = liblzma::read::XzDecoder::new(archive).take(left.saturating_add(1 << 20));
+    // Its members to what `left` leaves, and a mebibyte for the tar's own
+    // records; a tarball that decodes past them is refused, never cut.
+    let bounds = Bounds {
+        expanded_bytes: left.saturating_add(1 << 20),
+        memory_bytes: COMPONENT_MEMORY,
+    };
+    let xz = Decoder::new(Xz, archive, bounds);
     let members = super::tarball(xz, outer, left)?;
     let below = format!("{folder}/");
     Ok(members

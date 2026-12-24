@@ -6,10 +6,16 @@
 
 use std::io::{Read, Write};
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
+
 use crate::feeds::Form;
 
 /// The most a feed's answer may be, as it arrives.
 pub(super) const ARRIVING: u64 = 512 << 20;
+
+/// What each read of a body asks for: 64 KiB, so that a feed of hundreds of
+/// mebibytes is read and stored in a few thousand pieces.
+const PIECE: usize = 64 << 10;
 
 /// The most a feed's document may unpack to: NVD's largest year is some
 /// six hundred megabytes of JSON.
@@ -103,15 +109,58 @@ pub(super) enum Unreceived {
     Store(std::io::Error),
 }
 
+/// A body as it arrives: each piece read from it is digested and written
+/// to the store on its way to whoever reads it -- the decoder, where it is
+/// unpacked on the way.
+struct Arriving<'a, R, W: Write> {
+    /// The body.
+    body: &'a mut R,
+    /// The digest of the body as it came.
+    whole: Digesting,
+    /// Where it is written.
+    stored: Stored<W>,
+    /// Why it stopped arriving, where the body or the store failed.
+    failed: Option<Unreceived>,
+}
+
+impl<R: Read, W: Write> Read for Arriving<'_, R, W> {
+    fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
+        let read = match self.body.read(buffer) {
+            Ok(read) => read,
+            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => return Err(error),
+            Err(error) => return Err(self.stopped(Unreceived::Body(error))),
+        };
+        let piece = &buffer[..read];
+        if let Err(error) = self.whole.write_all(piece) {
+            return Err(self.stopped(Unreceived::Body(error)));
+        }
+        if let Err(error) = self.stored.write_all(piece) {
+            return Err(self.stopped(Unreceived::Store(error)));
+        }
+        Ok(read)
+    }
+}
+
+impl<R, W: Write> Arriving<'_, R, W> {
+    /// The body stopped arriving, for `why`: kept for [`received`] to say,
+    /// and a failure for the reader of it.
+    fn stopped(&mut self, why: Unreceived) -> std::io::Error {
+        self.failed = Some(why);
+        std::io::Error::other("the answer stopped arriving")
+    }
+}
+
 /// `body`, received into `writing` -- gzip-packed where it is JSON its
 /// publisher sent as it is (`packing`) -- and unpacked on the way where it
-/// is gzip (`unpacking`), as it arrives.
+/// is gzip (`unpacking`), by the one bounded decoder, as it arrives; of at
+/// most `most` bytes, [`ARRIVING`] for an answer.
 pub(super) fn received<W: Write>(
     body: &mut impl Read,
     writing: W,
     (packing, unpacking): (bool, bool),
+    most: u64,
 ) -> Result<Received<W>, Unreceived> {
-    let mut stored = if packing {
+    let stored = if packing {
         Stored::Packing(flate2::write::GzEncoder::new(
             writing,
             flate2::Compression::fast(),
@@ -119,34 +168,40 @@ pub(super) fn received<W: Write>(
     } else {
         Stored::As(writing)
     };
-    let mut whole = Digesting::new(ARRIVING);
-    let mut unpacked =
-        unpacking.then(|| flate2::write::MultiGzDecoder::new(Digesting::new(UNPACKED)));
-    let mut buffer = vec![0u8; 1 << 16];
-    loop {
-        let read = match body.read(&mut buffer) {
-            Ok(0) => break,
-            Ok(read) => read,
-            Err(error) if error.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(error) => return Err(Unreceived::Body(error)),
-        };
-        let chunk = &buffer[..read];
-        whole.write_all(chunk).map_err(Unreceived::Body)?;
-        stored.write_all(chunk).map_err(Unreceived::Store)?;
-        if let Some(unpacking) = &mut unpacked {
-            unpacking
-                .write_all(chunk)
-                .map_err(|_| Unreceived::Unpacked)?;
-        }
+    let mut arriving = Arriving {
+        body,
+        whole: Digesting::new(most),
+        stored,
+        failed: None,
+    };
+    let unpacked = unpacking
+        .then(|| {
+            let bounds = Bounds {
+                expanded_bytes: UNPACKED,
+                memory_bytes: PRESET_MEMORY,
+            };
+            let mut unpacked = Digesting::new(UNPACKED);
+            let mut decoder = Decoder::new(Gzip, &mut arriving, bounds);
+            std::io::copy(&mut decoder, &mut unpacked).map(|_| unpacked.finish())
+        })
+        .transpose();
+    if let Some(failed) = arriving.failed.take() {
+        return Err(failed);
     }
-    let unpacked = unpacked
-        .map(flate2::write::MultiGzDecoder::finish)
-        .transpose()
-        .map_err(|_| Unreceived::Unpacked)?
-        .map(Digesting::finish);
+    let unpacked = unpacked.map_err(|_| Unreceived::Unpacked)?;
+    // What the decoder left of the body -- all of it, where nothing is
+    // unpacked -- arrives too. Its reading fails only where the body or the
+    // store did, which `failed` keeps and says.
+    let _ = std::io::copy(
+        &mut std::io::BufReader::with_capacity(PIECE, &mut arriving),
+        &mut std::io::sink(),
+    );
+    if let Some(failed) = arriving.failed {
+        return Err(failed);
+    }
     Ok(Received {
-        writing: stored.finish().map_err(Unreceived::Store)?,
-        body: whole.finish(),
+        writing: arriving.stored.finish().map_err(Unreceived::Store)?,
+        body: arriving.whole.finish(),
         unpacked,
     })
 }
@@ -168,7 +223,7 @@ mod tests {
 
     use atomos_cache::Store;
 
-    use super::{Digesting, Unreceived, handled, received};
+    use super::{ARRIVING, Digesting, Unreceived, handled, received};
     use crate::feeds::Form;
 
     fn gzipped(bytes: &[u8]) -> Vec<u8> {
@@ -214,18 +269,20 @@ mod tests {
             &mut body.as_slice(),
             store.writing().expect("a file"),
             (false, true),
+            ARRIVING,
         )
         .unwrap_or_else(|_| panic!("received"));
         assert_eq!(got.body.1, body.len() as u64);
         assert_eq!(got.unpacked.as_ref().map(|unpacked| unpacked.1), Some(8));
         got.writing.keep("abcd").expect("kept");
-        assert_eq!(store.get("abcd").expect("read"), Some(body));
+        assert_eq!(store.get("abcd").expect("read"), Some(body.clone()));
 
         // JSON as it came is packed before it is kept.
         let packed = received(
             &mut &b"{\"a\": 1}"[..],
             store.writing().expect("a file"),
             (true, false),
+            ARRIVING,
         )
         .unwrap_or_else(|_| panic!("received"));
         assert_eq!(packed.unpacked, None);
@@ -247,6 +304,7 @@ mod tests {
                 &mut broken.as_slice(),
                 store.writing().expect("a file"),
                 (false, true),
+                ARRIVING,
             );
             assert!(matches!(refused, Err(Unreceived::Unpacked)));
         }
@@ -255,17 +313,39 @@ mod tests {
             &mut Breaking(2),
             store.writing().expect("a file"),
             (false, false),
+            ARRIVING,
+        );
+        assert!(matches!(broken, Err(Unreceived::Body(_))));
+        // As it is unpacked on the way, too: the body's failure, not the
+        // gzip's that it cut short.
+        let broken = received(
+            &mut Breaking(2),
+            store.writing().expect("a file"),
+            (false, true),
+            ARRIVING,
         );
         assert!(matches!(broken, Err(Unreceived::Body(_))));
         let interrupted = received(
             &mut Breaking(1),
             store.writing().expect("a file"),
             (false, false),
+            ARRIVING,
         );
         assert!(matches!(interrupted, Err(Unreceived::Body(_))));
+        // A body longer than it may be is cut off there, as it is kept and
+        // as it is unpacked on the way: the body's failure, not the gzip's.
+        for unpacking in [false, true] {
+            let long = received(
+                &mut body.as_slice(),
+                store.writing().expect("a file"),
+                (false, unpacking),
+                body.len() as u64 - 1,
+            );
+            assert!(matches!(long, Err(Unreceived::Body(_))), "{unpacking}");
+        }
         // A store that cannot take it, as it is written and as it is packed.
         for packing in [false, true] {
-            let full = received(&mut &[0u8; 100][..], Full, (packing, false));
+            let full = received(&mut &[0u8; 100][..], Full, (packing, false), ARRIVING);
             assert!(matches!(full, Err(Unreceived::Store(_))), "{packing}");
         }
     }

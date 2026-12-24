@@ -72,6 +72,9 @@ atomos-accounts = { workspace = true }
 # The two tars of a package atomos builds itself, written as ustar
 # (decision 0056) by atomos's own writer (decision 0135).
 atomos-archive = { workspace = true }
+# A kernel module compressed as Debian's are, xz, read by the one bounded
+# decoder (roadmap M4.80): a larger one than a module may be is refused.
+atomos-archive-decoder = { workspace = true }
 # The velocity brake's clock the updater's units read for its writer: where
 # it is kept, and the commands that read it (decision 0097) -- one format
 # between the units and the program.
@@ -170,7 +173,7 @@ atomos-yaml = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key (decision 0053).
 hex = { workspace = true }
 # A signed kernel module compressed as Debian's are, by Debian's liblzma
-# (decision 0008): the zfs module.
+# (decision 0008): the zfs module, encoded.
 liblzma = { workspace = true }
 # The errors of a package atomos writes (src/deb.rs), as every library's
 # are (CONTRIBUTING §5d rule 22).
