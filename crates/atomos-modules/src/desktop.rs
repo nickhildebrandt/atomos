@@ -126,6 +126,7 @@ use atomos_config::schema::desktop::{
     CONSOLES_UNIT, CONSOLES_WORD, REALTIME, RESCUE_UNITS, SCHEMAS, SECRETS, WAKE,
 };
 use atomos_config::schema::{Config, at};
+use atomos_config::seat::SeatSession;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -136,8 +137,8 @@ use crate::account::{self, Account};
 use crate::apt::{self, Request};
 use crate::systemd::person::{self, Unit};
 use crate::systemd::{
-    self, Amount, Bounded, Capability, Device, Kind, Listening, Network, Output, PersonBus,
-    Protection, Restart, Root, Screen, Service, Session, User,
+    self, Capability, Device, Kind, Listening, Network, Output, PersonBus, Restart, Root, Screen,
+    Service, Session, User,
 };
 use crate::systemfile::{self, SystemFile};
 
@@ -323,17 +324,6 @@ const SECRETS_PART: &str = "secrets";
 /// The step of the grant of realtime scheduling.
 const REALTIME_PART: &str = "realtime";
 
-/// The step that holds the person's account to what every login together
-/// may hold (Q-229, measurement 0193): one of its own for the same reason,
-/// as the account's slice is named by its id. Not the memory module's,
-/// whose step comes before this module's packages, which come before every
-/// account.
-const ACCOUNT_PART: &str = "account";
-
-/// The account step's input carrying the id the plan gives the person's
-/// account (Q-125), which its drop-in is declared by.
-const UID: &str = "uid";
-
 /// The module.
 #[derive(Debug)]
 pub struct Desktop;
@@ -384,16 +374,22 @@ impl Module for Desktop {
                     opened_step(&person.value, declared),
                 ]
                 .into_iter()
-                .chain(
-                    planned
-                        .get(&person.value)
-                        .map(|uid| held_step(&person.value, *uid, shares, declared)),
-                )
+                .chain(planned.get(&person.value).map(|uid| {
+                    crate::memory::held_step(
+                        ID,
+                        (&person.value, *uid),
+                        SeatSession::Desktop(desktop),
+                        shares,
+                    )
+                }))
             })
             .collect())
     }
 
     fn run(&self, step: &Step, build: &mut Build<'_>) -> Result<(), Error> {
+        if crate::memory::holds(step) {
+            return crate::memory::held(build, ID, step);
+        }
         let person = step
             .inputs
             .get("person")
@@ -407,7 +403,6 @@ impl Module for Desktop {
             Some(ALARMS_PART) => return alarms_laid(build, person),
             Some(SESSION_PART) => return opened(build, person),
             Some(SECRETS_PART) => return secrets_laid(build, person),
-            Some(ACCOUNT_PART) => return held(build, person, step),
             Some(REALTIME_PART) => return realtime_laid(build),
             _ => {}
         }
@@ -474,91 +469,6 @@ fn opened(build: &mut Build<'_>, person: &str) -> Result<(), Error> {
         ),
     })?;
     systemd::install(build.image, &unit(person, Some(uid)))
-}
-
-/// The drop-in over the slice of the account of id `uid`.
-fn held_drop_in(uid: u32) -> String {
-    format!("/etc/systemd/system/user-{uid}.slice.d/30-atomos-person.conf")
-}
-
-/// The step that holds `person`'s account, of the id `uid` the plan gives
-/// it, to what every login together may hold, `shares`, declared by the
-/// block at `declared`.
-fn held_step(person: &str, uid: u32, shares: Shares, declared: Location) -> Step {
-    Step::new(
-        ID,
-        format!("Hold {person}'s account to what the logins of a desktop session may hold"),
-        crate::limits::WRITES,
-    )
-    .reads(Place::path(crate::account::PASSWD))
-    .writes(Place::path(held_drop_in(uid)))
-    .declared("desktop", declared)
-    .with("person", person.to_owned())
-    .with(PART, ACCOUNT_PART)
-    .with(UID, uid.to_string())
-    .with(crate::memory::SHARES, shares.to_string())
-}
-
-/// `person`'s account held to what every login together may, as `step`
-/// says: their id as the image has it, which must be the one the plan
-/// declared the drop-in by.
-fn held(build: &mut Build<'_>, person: &str, step: &Step) -> Result<(), Error> {
-    let shares = step
-        .inputs
-        .get(crate::memory::SHARES)
-        .and_then(|said| Shares::said(said));
-    let planned = step.inputs.get(UID).and_then(|uid| uid.parse::<u32>().ok());
-    let (Some(shares), Some(planned)) = (shares, planned) else {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "a step for {person:?} without the shares and the id of their account, which \
-                 the planner does not produce"
-            ),
-        });
-    };
-    let uid = crate::account::uid(build.image, person).ok_or_else(|| Error::Unsupported {
-        module: ID,
-        problem: format!(
-            "a desktop session for {person:?}, and the image has no such account: the account \
-             is made before its bound"
-        ),
-    })?;
-    if uid != planned {
-        return Err(Error::Unsupported {
-            module: ID,
-            problem: format!(
-                "{person:?} has the id {uid} in the image, and the plan bound the slice of \
-                 {planned}: an account the image already had holds the id the name leads to. \
-                 Give the person another name"
-            ),
-        });
-    }
-    let because = [
-        format!(
-            "{person}, the desktop session's person: their account holds {}% of the",
-            shares.logins
-        ),
-        format!(
-            "memory and {}% more in swap, {}% of it protected, as every login together",
-            shares.logins_swapped, shares.logins_protected
-        ),
-        "may, rather than an account's own (Q-229, measurement 0193).".to_owned(),
-    ];
-    let because: Vec<&str> = because.iter().map(String::as_str).collect();
-    systemd::bound(
-        build.image,
-        &Bounded {
-            unit: &format!("user-{uid}.slice"),
-            name: "30-atomos-person",
-            because: &because,
-            limit: Some(shares.logins),
-            swap_limit: Some(shares.logins_swapped),
-            protection: Some(Protection::BestEffort(Amount::Share(
-                shares.logins_protected,
-            ))),
-        },
-    )
 }
 
 /// The step that installs the Clocks' alarm service for `person` and the

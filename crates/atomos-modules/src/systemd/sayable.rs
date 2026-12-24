@@ -7,8 +7,8 @@
 use atomos_modulekit::rootfs::Rootfs;
 
 use super::{
-    Device, Kind, Mounting, Network, Restart, Service, Succeeding, SystemCalls, User, families,
-    literal, unloadable,
+    Device, Kind, Mounting, Network, Restart, Service, Slice, Succeeding, SystemCalls, User,
+    families, literal, unloadable,
 };
 
 /// A word of any command of a service's that holds a NUL byte, said, if
@@ -484,8 +484,22 @@ fn unsayable_user(service: &Service) -> Option<String> {
     }
 }
 
-/// What in a service's login session a unit file cannot say, if anything.
+/// What in a service's login session, or in the account's slice it is in, a
+/// unit file cannot say, if anything.
 fn unsayable_session(service: &Service) -> Option<String> {
+    if let Slice::Account(uid) = service.slice {
+        if service.session.is_some() {
+            return Some(format!(
+                "user-{uid}.slice would say nothing of a service with a login session: logind \
+                 moves the session's leader into a scope of its own"
+            ));
+        }
+        if !matches!(service.user, User::Fixed(_)) {
+            return Some(format!(
+                "user-{uid}.slice is an account's, and the service runs as no fixed account"
+            ));
+        }
+    }
     if let Some(session) = &service.session {
         if service.user == User::Dynamic {
             return Some(

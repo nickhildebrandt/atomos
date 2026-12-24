@@ -580,7 +580,7 @@ fn the_session_s_unit_waits_for_its_person_s_account_and_without_one_is_refused(
         summaries[summaries.len() - 2..],
         [
             "Open ada's session of the atomos Desktop at boot",
-            "Hold ada's account to what the logins of a desktop session may hold",
+            "Hold ada's account to what the logins of a seat session may hold",
         ],
         "{summaries:?}"
     );
@@ -657,7 +657,7 @@ fn ada_s_bound(uid: &str) -> atomos_modulekit::step::Step {
         .expect("its steps")
         .into_iter()
         .find(|step| {
-            step.summary == "Hold ada's account to what the logins of a desktop session may hold"
+            step.summary == "Hold ada's account to what the logins of a seat session may hold"
         })
         .expect("the account's step");
     step.inputs.insert("uid".to_owned(), uid.to_owned());
@@ -695,8 +695,11 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     let planned = atomos_config::accounts::planned(&config.users)["ada"];
     let step = ada_s_bound(&planned.to_string());
     assert!(
-        step.writes.iter().any(|place| format!("{place:?}")
-            .contains(&format!("user-{planned}.slice.d/30-atomos-person.conf"))),
+        step.writes
+            .iter()
+            .any(|place| format!("{place:?}").contains(&format!(
+                "user-{planned}.slice.d/30-atomos-seat-account.conf"
+            ))),
         "{step:?}"
     );
     // No such account: the bound would be laid over nobody's slice.
@@ -721,7 +724,7 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     held_on(&mut image, &ada_s_bound("4242")).expect("her own id");
     let held = text(
         &image,
-        "/etc/systemd/system/user-4242.slice.d/30-atomos-person.conf",
+        "/etc/systemd/system/user-4242.slice.d/30-atomos-seat-account.conf",
     );
     assert!(
         held.ends_with("[Slice]\nMemoryMax=60%\nMemorySwapMax=15%\nMemoryLow=30%\n"),
@@ -730,13 +733,19 @@ fn the_person_s_account_is_held_to_what_every_login_may_and_only_the_account_the
     // An id that is none, and shares no machine is held to, no planner
     // makes.
     let why = held_on(&mut image, &ada_s_bound("ada")).expect_err("no id");
-    assert!(why.contains("without the shares and the id"), "{why}");
+    assert!(
+        why.contains("without the account, the shares and its id"),
+        "{why}"
+    );
     let mut unshared = ada_s_bound("4242");
     unshared
         .inputs
         .insert("shares".to_owned(), "none".to_owned());
     let why = held_on(&mut image, &unshared).expect_err("no shares");
-    assert!(why.contains("without the shares and the id"), "{why}");
+    assert!(
+        why.contains("without the account, the shares and its id"),
+        "{why}"
+    );
 }
 
 #[test]
