@@ -400,14 +400,15 @@ fn starts_holding_every_claim_it_can_unbound(at: &Path, processor: Processor) {
         Timeout::Boot.duration() * 2,
     ));
     let said = after_staging(&started);
-    // Its round ended within that: what the claims below are read from is
-    // the daemon's whole answer, never what it had said when the patience
-    // ran out (2026-12-24: the round of a machine whose clock nothing sets
-    // ran past it, and the claims asked by then held all the same).
+    // The round of the start after the staging ended: what the claims
+    // below are read from is the daemon's whole answer, never a part of it
+    // -- the wait above fails where no summary came at all, and the
+    // summary it found may be the first start's (2026-12-24: the round of
+    // a machine whose clock nothing sets ran past the patience, and the
+    // claims asked by then held all the same).
     assert!(
         said.contains("TESTD summary"),
-        "the daemon's round did not end within {:?}:\n{}",
-        Timeout::Boot.duration() * 2,
+        "the start after the staging said no summary of its round:\n{}",
         tail(said)
     );
 
@@ -1139,7 +1140,11 @@ fn let_in_past_the_refusals(
     let anew = |said: &str| {
         plain(said).matches(opened.as_str()).count() > before.matches(opened.as_str()).count()
     };
-    let said = machine.waiting_for(Timeout::Start.duration(), anew);
+    let said = machine.waiting_for(
+        &format!("{opened:?} after the refusals"),
+        Timeout::Start.duration(),
+        anew,
+    );
     assert!(
         anew(&said),
         "sshd opened no penalty of 10.0.2.2 anew as it refused the keys: {opened:?} is not \

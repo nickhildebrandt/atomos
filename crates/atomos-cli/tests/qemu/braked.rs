@@ -22,9 +22,11 @@ use crate::acceptance::vaulted::ADMINISTRATOR_KEY;
 /// `update.after`, and once its boot after was reported.
 fn started_into_the_update(machine: &Machine, update: &Updated) -> String {
     let started = format!("atomos-init: the version is {}", update.after);
-    let said = machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        after_the_last(&plain(said), &started).contains("TESTD summary")
-    });
+    let said = machine.waiting_for(
+        &format!("TESTD summary after the last {started:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
+    );
     let said = plain(&said);
     assert!(said.contains(&started), "{}", tail(&said));
     said

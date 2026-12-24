@@ -237,9 +237,11 @@ impl Updated {
         // told so (`started_failing`), says its summary once they are
         // answered -- twenty seconds after it started (measured 2026-12-23),
         // where it waited a minute more for them before.
-        let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-            plain(said).contains("TESTD summary")
-        }));
+        let said = plain(&machine.waiting_for(
+            "TESTD summary",
+            Timeout::Scenario.duration(),
+            |said| plain(said).contains("TESTD summary"),
+        ));
         assert!(
             said.contains(&format!(
                 "{} runs, and this machine's TPM holds a minimum version of",
@@ -270,9 +272,11 @@ impl Updated {
         // the claims' writers had it skipped, and the machine stays up
         // (decisions 0067 and 0098, as amended 2026-12-23).
         let before = said.matches(REBOOT_SKIPPED).count();
-        let stayed = plain(&machine.waiting_for(Timeout::Answer.duration(), |now| {
-            plain(now).matches(REBOOT_SKIPPED).count() > before
-        }));
+        let stayed = plain(&machine.waiting_for(
+            &format!("{REBOOT_SKIPPED:?} again"),
+            Timeout::Answer.duration(),
+            |now| plain(now).matches(REBOOT_SKIPPED).count() > before,
+        ));
         assert!(
             stayed.matches(REBOOT_SKIPPED).count() > before,
             "{}",
@@ -378,7 +382,11 @@ impl Drop for Publishing {
 /// What `machine` said once it said `marker`, within `patience`: that it
 /// did is asserted.
 pub(crate) fn until_said(machine: &Machine, marker: &str, patience: Duration) -> String {
-    let said = plain(&machine.waiting_for(patience, |said| plain(said).contains(marker)));
+    let said = plain(
+        &machine.waiting_for(&format!("{marker:?}"), patience, |said| {
+            plain(said).contains(marker)
+        }),
+    );
     assert!(
         said.contains(marker),
         "never said {marker:?}:\n{}",
@@ -923,17 +931,23 @@ fn days_before(version: &str, days: i64) -> String {
 pub(crate) fn fell_back_after_three_tries(update: &Updated, machine: &Machine) {
     let stopped = "This version is on trial: the machine starts again in a minute";
     for tries in 1..=3 {
-        let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-            let said = plain(said);
-            said.matches(stopped).count() >= tries
-                && after_the_last(&said, stopped).contains("reboot: Restarting system")
-        }));
+        let said = plain(&machine.waiting_for(
+            &format!("{stopped:?} {tries} times, then a restart"),
+            Timeout::Scenario.duration(),
+            |said| {
+                let said = plain(said);
+                said.matches(stopped).count() >= tries
+                    && after_the_last(&said, stopped).contains("reboot: Restarting system")
+            },
+        ));
         let shelled = said.contains("starting the rescue shell");
         assert!(said.contains("is corrupted") && !shelled, "{}", tail(&said));
     }
-    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
-        after_the_last(&plain(said), stopped).contains("TESTD summary")
-    });
+    let said = machine.waiting_for(
+        &format!("TESTD summary after the last {stopped:?}"),
+        Timeout::Boot.duration(),
+        |said| after_the_last(&plain(said), stopped).contains("TESTD summary"),
+    );
     let booted = after_the_last(&plain(&said), stopped).to_owned();
     assert!(
         booted.contains(&format!("atomos-init: the version is {}", update.before)),
@@ -1181,8 +1195,11 @@ pub(crate) fn fell_back_below_the_last_proven(
 ) -> String {
     let started = format!("atomos-init: the version is {lowered}");
     let two_boots = Timeout::Boot.duration() * 2;
-    let said =
-        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    let said = plain(
+        &machine.waiting_for(&format!("{started:?} twice"), two_boots, |said| {
+            plain(said).matches(&started).count() >= 2
+        }),
+    );
     let first = &said[..said.rfind(&started).unwrap_or(said.len())];
     assert!(
         first.contains(held_below(recorded)) && first.contains("One on trial falls back"),
@@ -1228,9 +1245,11 @@ fn held_below(recorded: Recorded) -> &'static str {
 pub(crate) fn said_below_the_last_proven(mut machine: Machine, at: &Path, lowered: &str) -> String {
     let [_, _, today] = versions();
     let started = format!("atomos-init: the version is {lowered}");
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        after_the_last(&plain(said), &started).contains("TESTD summary")
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {started:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
+    ));
     let booted = after_the_last(&said, &started);
     crate::acceptance::booted::failed_as_told(booted, &BELOW_THE_RECORD);
     assert!(
@@ -1405,9 +1424,11 @@ pub(crate) fn uncounted_under_an_irregular_name(at: &Path) -> (Machine, String) 
 /// assessment failing for a version it cannot name, nothing raised, and
 /// the machine started once.
 pub(crate) fn refused_under_an_irregular_name(machine: &Machine, named: &str) -> String {
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        plain(said).contains("TESTD summary")
-    }));
+    let said = plain(
+        &machine.waiting_for("TESTD summary", Timeout::Scenario.duration(), |said| {
+            plain(said).contains("TESTD summary")
+        }),
+    );
     crate::acceptance::booted::failed_as_told(&said, &UNPROVEN);
     // In whichever case systemd-boot gives the entry's name.
     let lower = said.to_ascii_lowercase();
@@ -1614,8 +1635,11 @@ pub(crate) fn fell_back_below_the_minimum(machine: &Machine, lowered: &str) -> S
     assert_eq!(atomos_config::schema::update::TRIAL_WINDOW, "15min");
     let two_boots = Timeout::Boot.duration() * 2;
     assert!(two_boots < Timeout::Scenario.duration(), "{two_boots:?}");
-    let said =
-        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    let said = plain(
+        &machine.waiting_for(&format!("{started:?} twice"), two_boots, |said| {
+            plain(said).matches(&started).count() >= 2
+        }),
+    );
     assert!(
         said.matches(&started).count() >= 2,
         "not started again within {two_boots:?}, less than the trial window:\n{}",
@@ -1656,8 +1680,11 @@ pub(crate) fn fell_back_below_the_minimum(machine: &Machine, lowered: &str) -> S
 pub(crate) fn fell_back_misnamed(machine: &Machine, [signed, named]: [&str; 2]) -> String {
     let started = format!("atomos-init: the version is {named}");
     let two_boots = Timeout::Boot.duration() * 2;
-    let said =
-        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    let said = plain(
+        &machine.waiting_for(&format!("{started:?} twice"), two_boots, |said| {
+            plain(said).matches(&started).count() >= 2
+        }),
+    );
     assert!(
         said.matches(&started).count() >= 2,
         "not started again within {two_boots:?}:\n{}",
@@ -1691,8 +1718,11 @@ pub(crate) fn fell_back_misnamed(machine: &Machine, [signed, named]: [&str; 2]) 
 pub(crate) fn fell_back_unproven(machine: &Machine, named: &str) -> String {
     let started = format!("atomos-init: the version is {named}");
     let two_boots = Timeout::Boot.duration() * 2;
-    let said =
-        plain(&machine.waiting_for(two_boots, |said| plain(said).matches(&started).count() >= 2));
+    let said = plain(
+        &machine.waiting_for(&format!("{started:?} twice"), two_boots, |said| {
+            plain(said).matches(&started).count() >= 2
+        }),
+    );
     assert!(
         said.matches(&started).count() >= 2,
         "not started again within {two_boots:?}:\n{}",
@@ -1737,10 +1767,14 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
     let started = format!("atomos-init: the version is {lowered}");
     let as_before = format!("atomos-init: the version is {before}");
     let stays = "no version on the ESP has a try left";
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        let said = plain(said);
-        after_the_last(&said, &as_before).matches(stays).count() >= 2
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{stays:?} twice after {as_before:?}"),
+        Timeout::Scenario.duration(),
+        |said| {
+            let said = plain(said);
+            after_the_last(&said, &as_before).matches(stays).count() >= 2
+        },
+    ));
     assert_eq!(said.matches(&started).count(), 3, "{}", tail(&said));
     assert_eq!(said.matches(&as_before).count(), 1, "{}", tail(&said));
     assert!(
@@ -1768,10 +1802,14 @@ pub(crate) fn stayed_once_both_versions_failed(at: &Path) {
             tail(last)
         );
     }
-    // Started no more: neither version again.
+    // Started no more: neither version again, a start's patience waited
+    // out, and a fifth start the failure.
     let starts = |said: &str| said.matches(&started).count() + said.matches(&as_before).count();
-    let after =
-        plain(&machine.waiting_for(Timeout::Start.duration(), |said| starts(&plain(said)) > 4));
+    let after = plain(
+        &machine
+            .try_waiting_for(Timeout::Start.duration(), |said| starts(&plain(said)) > 4)
+            .unwrap_or_else(|unheard| unheard.said),
+    );
     let restarted = after_the_last(&after, stays);
     assert!(
         starts(&after) == 4 && !restarted.contains("reboot: Restarting system"),
@@ -1814,9 +1852,11 @@ pub(crate) fn said_the_owner_is_elsewhere(update: &Updated, started: &Started) -
             || publication.contains(&format!("flipped could not write {}", update.after)),
         "{publication}"
     );
-    let said = plain(&machine.waiting_for(Timeout::Answer.duration(), |said| {
-        plain(said).matches(cause).count() >= 2
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{cause:?} twice"),
+        Timeout::Answer.duration(),
+        |said| plain(said).matches(cause).count() >= 2,
+    ));
     // The counter's definition refused: the record beside it is never
     // made by that unit (decision 0094).
     assert!(
@@ -1874,9 +1914,11 @@ pub(crate) fn taken_with_the_minimum_ahead(update: &Updated, started: &Started) 
     until_said(machine, "TESTD summary", Timeout::Scenario.duration());
     let publishing = update.publishing(started.port);
     let running = format!("atomos-init: the version is {}", update.after);
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        after_the_last(&plain(said), &running).contains("TESTD summary")
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {running:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), &running).contains("TESTD summary"),
+    ));
     let (published, publication) = publishing.ended(Timeout::Scenario);
     assert!(published, "{publication}");
     assert!(said.contains("after tomorrow"), "{}", tail(&said));
@@ -1995,9 +2037,11 @@ fn recorded_by_a_start(at: &Path, version: &str) {
     let recorded = format!(
         "{version} is recorded as the last version proven and marked good in this machine's TPM"
     );
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        plain(said).contains(&recorded)
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{recorded:?}"),
+        Timeout::Scenario.duration(),
+        |said| plain(said).contains(&recorded),
+    ));
     assert!(said.contains(&recorded), "{}", tail(&said));
     machine
         .power_off(Timeout::Boot.duration())
@@ -2107,9 +2151,11 @@ pub(crate) fn recorded_again_by_an_update(update: &Updated, started: Started, at
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
     let started = format!("atomos-init: the version is {}", update.after);
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        after_the_last(&plain(said), &started).contains("TESTD summary")
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {started:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
+    ));
     let first = &said[..said.find(&started).unwrap_or(said.len())];
     crate::acceptance::booted::failed_as_told(first, &BELOW_THE_RECORD);
     assert!(
@@ -2583,10 +2629,14 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
     let (before, started) = (line(&update.before), line(&update.after));
     until_said(&machine, "TESTD summary", Timeout::Boot.duration());
     let publishing = update.publishing(port);
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        let said = plain(said);
-        said.contains(&started) || said.matches(&before).count() > 1
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{started:?}, or {before:?} again"),
+        Timeout::Scenario.duration(),
+        |said| {
+            let said = plain(said);
+            said.contains(&started) || said.matches(&before).count() > 1
+        },
+    ));
     let (first, after) = (said.find(&before), said.find(&started));
     let again = format!(
         "restarted into {} again, not {}",
@@ -2599,9 +2649,11 @@ pub(crate) fn pushed_started_and_marked_good(at: &Path, laid: (Size, Laying)) {
         update.after
     );
     assert!(said.contains(&wrote), "{}", tail(&said));
-    let said = machine.waiting_for(Timeout::Boot.duration(), |said| {
-        after_the_last(&plain(said), &started).contains("TESTD summary")
-    });
+    let said = machine.waiting_for(
+        &format!("TESTD summary after the last {started:?}"),
+        Timeout::Boot.duration(),
+        |said| after_the_last(&plain(said), &started).contains("TESTD summary"),
+    );
     let booted = after_the_last(&plain(&said), &started).to_owned();
     held_with_the_updater(
         &booted,

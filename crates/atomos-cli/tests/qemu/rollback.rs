@@ -87,18 +87,24 @@ fn a_counted_entry_that_cannot_start_falls_back_to_the_version_before_by_itself(
     // The first boot is the trial: the kernel started with the entry's
     // line, refused for the parameter it adds, and on trial -- counted,
     // `LoaderBootCountPath` set -- so started again, no shell.
-    let said = plain(&machine.waiting_for(Timeout::Boot.duration(), |said| {
-        let said = plain(said);
-        said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("{ON_TRIAL:?}, then a restart"),
+        Timeout::Boot.duration(),
+        |said| {
+            let said = plain(said);
+            said.contains(ON_TRIAL) && after_the_last(&said, ON_TRIAL).contains("Restarting system")
+        },
+    ));
     refused_on_trial(&said);
     let refused = started.elapsed();
 
     // Then the image's own UKI, the entry out of tries: it comes up, with
     // its own command line, and the machine is not on trial again.
-    let said = plain(&machine.waiting_for(Timeout::Scenario.duration(), |said| {
-        after_the_last(&plain(said), ON_TRIAL).contains("TESTD summary")
-    }));
+    let said = plain(&machine.waiting_for(
+        &format!("TESTD summary after the last {ON_TRIAL:?}"),
+        Timeout::Scenario.duration(),
+        |said| after_the_last(&plain(said), ON_TRIAL).contains("TESTD summary"),
+    ));
     let came_up = started.elapsed();
     let after = after_the_last(&said, ON_TRIAL);
     assert!(
