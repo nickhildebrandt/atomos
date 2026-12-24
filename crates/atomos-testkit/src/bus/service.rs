@@ -37,6 +37,7 @@ use std::time::{Duration, Instant};
 use atomos_dbus::connection::{BUS, BUS_PATH, Connection};
 use atomos_dbus::message::{Kind, Message};
 use atomos_dbus::value::Value;
+use atomos_namespace::ReverseDomainName;
 use atomos_syscall::event::{EventfdFlags, PollFd, PollFlags};
 
 use super::Bus;
@@ -47,6 +48,23 @@ use crate::timeout::Timeout;
 /// the messages it sends for it, in order -- its answer, or its refusal,
 /// and whatever it sends before them; none where it never answers.
 pub type Answerer = Box<dyn FnMut(&Message) -> Vec<Message> + Send>;
+
+/// The calls a service keeps ([`Service::record`]), read where the
+/// service itself is not at hand: by something of the test's that is told
+/// of a call after it was made.
+#[derive(Debug, Clone)]
+pub struct Record(Arc<Mutex<Vec<Call>>>);
+
+impl Record {
+    /// Every call made so far, in order.
+    #[must_use]
+    pub fn calls(&self) -> Vec<Call> {
+        self.0
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+}
 
 /// A call a service was made, as the test reads it back.
 #[derive(Debug, Clone, PartialEq)]
@@ -159,7 +177,7 @@ impl Service {
     #[must_use]
     pub fn start(
         bus: &Bus,
-        names: &[&str],
+        names: &[ReverseDomainName],
         answer: impl FnMut(&Message) -> Vec<Message> + Send + 'static,
     ) -> Self {
         Self::hearing(bus, names, answer, |_: &Message| Vec::new())
@@ -174,7 +192,7 @@ impl Service {
     #[must_use]
     pub fn hearing(
         bus: &Bus,
-        names: &[&str],
+        names: &[ReverseDomainName],
         answer: impl FnMut(&Message) -> Vec<Message> + Send + 'static,
         hear: impl FnMut(&Message) -> Vec<Message> + Send + 'static,
     ) -> Self {
@@ -190,7 +208,7 @@ impl Service {
     #[must_use]
     pub fn telling(
         bus: &Bus,
-        names: &[&str],
+        names: &[ReverseDomainName],
         changed: &Changed,
         answer: impl FnMut(&Message) -> Vec<Message> + Send + 'static,
         hear: impl FnMut(&Message) -> Vec<Message> + Send + 'static,
@@ -198,7 +216,7 @@ impl Service {
         let mut connection = bus.connect();
         let mut early = VecDeque::new();
         for name in names {
-            owned(&mut connection, name, &mut early);
+            owned(&mut connection, *name, &mut early);
         }
         let calls = Arc::new(Mutex::new(Vec::new()));
         let (words, heard) = mpsc::channel();
@@ -250,6 +268,13 @@ impl Service {
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
+    }
+
+    /// The calls it keeps, read where the service itself is not at hand:
+    /// every call made so far, each time they are read.
+    #[must_use]
+    pub fn record(&self) -> Record {
+        Record(Arc::clone(&self.calls))
     }
 
     /// The arguments of each call of `member` made so far, in order.
@@ -331,7 +356,7 @@ impl Drop for Service {
 /// holds it still, waited for in the bus's queue until the bus says it is
 /// the service's (`NameAcquired`). What comes meanwhile, and that word
 /// itself, goes into `early`, for the service to take first.
-fn owned(connection: &mut Connection, name: &str, early: &mut VecDeque<Message>) {
+fn owned(connection: &mut Connection, name: ReverseDomainName, early: &mut VecDeque<Message>) {
     let patience = Timeout::Start.duration();
     let answered = connection
         .request_name(name, 0, patience)
@@ -351,7 +376,7 @@ fn owned(connection: &mut Connection, name: &str, early: &mut VecDeque<Message>)
             && message.sender().map(AsRef::as_ref) == Some(BUS)
             && message.path().map(AsRef::as_ref) == Some(BUS_PATH)
             && message.member().map(AsRef::as_ref) == Some("NameAcquired")
-            && message.body().ok().and_then(|body| body.first()?.string()) == Some(name);
+            && message.body().ok().and_then(|body| body.first()?.string()) == Some(name.word());
         early.push_back(message);
     }
 }

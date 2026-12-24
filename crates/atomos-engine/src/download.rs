@@ -101,7 +101,7 @@ pub enum Error {
         /// The download, by its name.
         name: String,
         /// The module that wants it.
-        module: &'static str,
+        module: ModuleId,
         /// Where it was fetched from.
         url: String,
         /// The SHA-256 of what was fetched.

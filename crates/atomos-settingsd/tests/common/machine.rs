@@ -15,6 +15,7 @@ use atomos_dbus::connection::{self, Connection};
 use atomos_dbus::message::Message;
 use atomos_dbus::value::Value;
 use atomos_journal::notify::Supervisor;
+use atomos_namespace::{ReverseDomainName, Standard};
 use atomos_settingsd::interface::{INTERFACE, NAME, PATH};
 use atomos_settingsd::program::{Daemon, Error, Pace, Places};
 use atomos_syscall_process::replacement::{Existing, Name, moved};
@@ -27,6 +28,10 @@ use super::bus::{self, Bus};
 use super::compositor::{Compositor, Offered, Order};
 use super::logind::{self, Losses, Lost, Said};
 use super::power::Power;
+
+/// The name the notification server owns, which its stand-in takes.
+const NOTIFICATIONS: ReverseDomainName =
+    ReverseDomainName::standard(Standard::FreeDesktop, atomos_settingsd::notices::SERVER);
 
 /// The daemon's waits in a test: a fifth of a second shown, the power
 /// service asked again after a twentieth and at most a tenth.
@@ -64,7 +69,18 @@ pub(crate) struct Setup {
     /// How long systemd waits to hear the daemon is alive, where it
     /// watches.
     pub(crate) watchdog: Option<Duration>,
+    /// Whether Bluetooth is served, at [`BLUETOOTH`] in the machine's
+    /// directory, its callers' control groups read under [`PROCESSES`]
+    /// there.
+    pub(crate) bluetooth: bool,
 }
+
+/// Where Bluetooth is served, in the machine's directory.
+pub(crate) const BLUETOOTH: &str = "runtime/atomos-settingsd/de.ts13.atomos.Bluetooth";
+
+/// Where the callers' control groups are read, in the machine's
+/// directory: `/proc`'s place.
+pub(crate) const PROCESSES: &str = "processes";
 
 impl Setup {
     /// A laptop's: one firmware backlight of 1000 levels at 505, half way
@@ -85,6 +101,7 @@ impl Setup {
             session_reachable: true,
             compositor_gone: false,
             watchdog: None,
+            bluetooth: false,
         }
     }
 }
@@ -180,6 +197,10 @@ impl Machine {
             power: power_place,
             backlights,
             compositor: Some(stream),
+            bluetooth: setup.bluetooth.then(|| atomos_settingsd::bluetooth::Place {
+                socket: directory.path().join(BLUETOOTH),
+                processes: directory.path().join(PROCESSES),
+            }),
             uid: UID,
         };
         let journal = Journal::default();
@@ -288,7 +309,7 @@ impl Machine {
     ) -> Result<Message, connection::Error> {
         let call = Message::method_call(PATH, member)
             .and_then(|call| call.with_interface(interface))
-            .and_then(|call| call.with_destination(NAME))
+            .and_then(|call| call.with_destination(NAME.word()))
             .and_then(|call| call.with_body(body))
             .expect("a call");
         self.client.call(&call, Timeout::Answer.duration())
@@ -297,7 +318,13 @@ impl Machine {
     /// The daemon's property `name`, as the client reads it.
     pub(crate) fn property(&mut self, name: &str) -> Value {
         self.client
-            .property(NAME, PATH, INTERFACE, name, Timeout::Answer.duration())
+            .property(
+                NAME.word(),
+                PATH,
+                INTERFACE,
+                name,
+                Timeout::Answer.duration(),
+            )
             .expect("the property")
     }
 
@@ -324,7 +351,7 @@ impl Drop for Machine {
 /// number, each withdrawal answered.
 fn notification_server(bus: &Bus) -> Service {
     let next = AtomicU32::new(1);
-    Service::start(bus, &["org.freedesktop.Notifications"], move |call| {
+    Service::start(bus, &[NOTIFICATIONS], move |call| {
         let body = match call.member().map(AsRef::as_ref) {
             Some("Notify") => vec![next.fetch_add(1, Ordering::Relaxed).into()],
             _ => Vec::new(),

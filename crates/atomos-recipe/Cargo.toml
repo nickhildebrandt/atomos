@@ -43,6 +43,9 @@ atomos-image = { workspace = true }
 # version are held to (roadmap M24.7): a development dependency only, as
 # the index knows no recipe.
 atomos-release-index = { workspace = true }
+# Whether a run writes the fuzz seeds and the recipes' goldens, read as
+# every golden test reads it (§5d rule 32).
+atomos-testkit = { workspace = true }
 # A recipe's key and compile line held to their properties (§5d rule 41).
 proptest = { workspace = true }
 

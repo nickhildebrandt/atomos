@@ -40,7 +40,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::fmt::Write as _;
 
 use atomos_modulekit::effects::Place;
-use atomos_modulekit::module::Error;
+use atomos_modulekit::module::{Error, ModuleId};
 use atomos_modulekit::preset::{self, Presets, Rule, Verb};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
@@ -100,7 +100,7 @@ type Decisions = BTreeMap<String, BTreeSet<String>>;
 /// [`Error::Unsupported`] for a unit -- or another instance of its
 /// template -- another module decided already, or a preset not as this
 /// module writes it; [`Error::Tree`] naming the file.
-pub fn decide(image: &mut Rootfs, module: &str, unit: &str) -> Result<(), Error> {
+pub fn decide(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Error> {
     let mut decisions = read(image)?;
     // A template's instances are one line, its first: the template is one
     // module's, whichever of its instances another would run.
@@ -108,7 +108,7 @@ pub fn decide(image: &mut Rootfs, module: &str, unit: &str) -> Result<(), Error>
         preset::split_instance(name).map_or_else(|| name.to_owned(), |(template, _)| template)
     };
     if let Some((other, _)) = decisions.iter().find(|(other, units)| {
-        other.as_str() != module && units.iter().any(|own| file(own) == file(unit))
+        other.as_str() != module.word() && units.iter().any(|own| file(own) == file(unit))
     }) {
         return Err(Error::Unsupported {
             module: ID,
@@ -119,7 +119,7 @@ pub fn decide(image: &mut Rootfs, module: &str, unit: &str) -> Result<(), Error>
         });
     }
     decisions
-        .entry(module.to_owned())
+        .entry(module.word().to_owned())
         .or_default()
         .insert(unit.to_owned());
     systemfile::install(
@@ -144,7 +144,7 @@ pub fn decide(image: &mut Rootfs, module: &str, unit: &str) -> Result<(), Error>
 ///
 /// As [`decide`]; [`Error::Unsupported`] for a unit the image has no file
 /// of, and for one whose links cannot be made as systemd would.
-pub fn enable(image: &mut Rootfs, module: &str, unit: &str) -> Result<(), Error> {
+pub fn enable(image: &mut Rootfs, module: ModuleId, unit: &str) -> Result<(), Error> {
     decide(image, module, unit)?;
     let file =
         preset::split_instance(unit).map_or_else(|| unit.to_owned(), |(template, _)| template);
@@ -300,6 +300,7 @@ fn read(image: &Rootfs) -> Result<Decisions, Error> {
 mod tests {
     use std::collections::BTreeSet;
 
+    use atomos_modulekit::module::ModuleId;
     use atomos_modulekit::rootfs::Rootfs;
 
     use super::{PRESET, apply, decide, enable, read};
@@ -312,12 +313,12 @@ mod tests {
     #[test]
     fn each_module_s_units_are_under_its_name_whatever_order_they_were_decided_in() {
         let decided = [
-            ("systemd-unit", "getty@tty1.service"),
-            ("ssh", "ssh.service"),
-            ("apt", "fstrim.timer"),
-            ("systemd-unit", "remote-fs.target"),
-            ("ssh", "sshd-keygen.service"),
-            ("systemd-unit", "getty@tty2.service"),
+            (ModuleId::new("systemd-unit"), "getty@tty1.service"),
+            (ModuleId::new("ssh"), "ssh.service"),
+            (ModuleId::new("apt"), "fstrim.timer"),
+            (ModuleId::new("systemd-unit"), "remote-fs.target"),
+            (ModuleId::new("ssh"), "sshd-keygen.service"),
+            (ModuleId::new("systemd-unit"), "getty@tty2.service"),
         ];
         let mut forwards = Rootfs::new();
         for (module, unit) in decided {
@@ -325,7 +326,7 @@ mod tests {
         }
         let mut backwards = Rootfs::new();
         for (module, unit) in decided.iter().rev() {
-            decide(&mut backwards, module, unit).expect("decided");
+            decide(&mut backwards, *module, unit).expect("decided");
         }
         assert_eq!(text(&forwards), text(&backwards));
         assert!(
@@ -341,7 +342,7 @@ mod tests {
         assert!(text(&forwards).starts_with("# Written by atomos: the units this image starts"));
         // Decided again by the same module, it says the same.
         let before = text(&forwards);
-        decide(&mut forwards, "ssh", "ssh.service").expect("decided");
+        decide(&mut forwards, ModuleId::new("ssh"), "ssh.service").expect("decided");
         assert_eq!(text(&forwards), before);
         assert_eq!(read(&forwards).expect("read")["systemd-unit"].len(), 3);
     }
@@ -349,8 +350,8 @@ mod tests {
     #[test]
     fn a_unit_another_module_decides_is_refused_naming_both() {
         let mut image = Rootfs::new();
-        decide(&mut image, "ssh", "ssh.service").expect("decided");
-        let said = decide(&mut image, "networks", "ssh.service")
+        decide(&mut image, ModuleId::new("ssh"), "ssh.service").expect("decided");
+        let said = decide(&mut image, ModuleId::new("networks"), "ssh.service")
             .expect_err("refused")
             .to_string();
         assert!(
@@ -362,9 +363,19 @@ mod tests {
         );
         // Another instance of a template one module decides: one line, the
         // first, would hold both, and the second's would never start.
-        decide(&mut image, "systemd-unit", "getty@tty1.service").expect("decided");
-        decide(&mut image, "systemd-unit", "getty@tty2.service").expect("its own");
-        let said = decide(&mut image, "kiosk", "getty@tty3.service")
+        decide(
+            &mut image,
+            ModuleId::new("systemd-unit"),
+            "getty@tty1.service",
+        )
+        .expect("decided");
+        decide(
+            &mut image,
+            ModuleId::new("systemd-unit"),
+            "getty@tty2.service",
+        )
+        .expect("its own");
+        let said = decide(&mut image, ModuleId::new("kiosk"), "getty@tty3.service")
             .expect_err("refused")
             .to_string();
         assert!(
@@ -384,7 +395,7 @@ mod tests {
             image
                 .write(PRESET, written.as_bytes(), 0o644)
                 .expect("written");
-            let said = decide(&mut image, "x", "b.service")
+            let said = decide(&mut image, ModuleId::new("x"), "b.service")
                 .expect_err(written)
                 .to_string();
             assert!(
@@ -404,7 +415,7 @@ mod tests {
                 0o644,
             )
             .expect("written");
-        enable(&mut image, "ssh", "ssh.service").expect("enabled");
+        enable(&mut image, ModuleId::new("ssh"), "ssh.service").expect("enabled");
         for link in [
             "/etc/systemd/system/multi-user.target.wants/ssh.service",
             "/etc/systemd/system/sshd.service",
@@ -412,7 +423,7 @@ mod tests {
             let entry = image.entry(link).expect("linked");
             assert!(crate::systemd::placed_by_the_builder(link, entry), "{link}");
         }
-        let said = enable(&mut image, "health", "smartmontools.service")
+        let said = enable(&mut image, ModuleId::new("health"), "smartmontools.service")
             .expect_err("refused")
             .to_string();
         assert!(
@@ -427,7 +438,12 @@ mod tests {
     #[test]
     fn what_a_package_s_script_enabled_and_no_line_enables_loses_its_links() {
         let mut image = Rootfs::new();
-        decide(&mut image, "systemd-unit", "getty@tty1.service").expect("decided");
+        decide(
+            &mut image,
+            ModuleId::new("systemd-unit"),
+            "getty@tty1.service",
+        )
+        .expect("decided");
         for (unit, install) in [
             (
                 "getty@.service",
@@ -494,7 +510,7 @@ mod tests {
             ("/etc/systemd/system-preset/00-atomos.preset", true),
         ] {
             let mut image = Rootfs::new();
-            decide(&mut image, "ssh", "ssh.service").expect("decided");
+            decide(&mut image, ModuleId::new("ssh"), "ssh.service").expect("decided");
             if masks {
                 image.link(path, "/dev/null").expect("masked");
             } else {
