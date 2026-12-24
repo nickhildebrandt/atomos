@@ -9589,6 +9589,27 @@ when apt left:
     again: the compositor ends with it, and its unit decides what follows.
     01-greeterunit makes the greeter a unit, its role granted by its unit,
     and ends this exception.
+18. **The build may run the image's seven cache builders, last**
+    ([Q-664](docs/QUESTIONS.md), granted by the owner on 2026-12-24,
+    D-20261224-1427; roadmap M22.390). Exactly these seven programs, each
+    the image's own, never the host's: `fc-cache`, the icon cache's
+    builder of the GTK the image ships (`gtk-update-icon-cache`, which
+    GTK 4 names `gtk4-update-icon-cache`: one program under its two
+    names), `glib-compile-schemas`, `gio-querymodules`,
+    `update-mime-database`, `gdk-pixbuf-query-loaders` and `ldconfig`.
+    Each is called by its absolute path in the image, with the arguments a
+    closed type of these seven fixes, in the build sandbox (§14): no shell,
+    no `PATH`, no network. They run once, after every step and after
+    atomos's own files are laid, over the finished tree at the times it
+    ships with, each only where the image holds its program's package and
+    the data it reads. The tree is compared before and after: a change
+    outside the caches' declared paths stops the build, naming it. Two
+    builds of one state make the same bytes. The seven are the whole of
+    it: an eighth program takes a new word of the owner's, and neither the
+    type nor this text admits one. It replaces the caches dpkg's triggers
+    make during the steps, which fontconfig deletes again under the
+    build's `SOURCE_DATE_EPOCH` and which name the tree as it stood before
+    later packages and atomos's own files.
 
 A further exception comes into being only one way: you describe it in
 `docs/QUESTIONS.md` with occasion, scope, risk, and alternative, and the owner
