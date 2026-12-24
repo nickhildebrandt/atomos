@@ -49,8 +49,10 @@
 //! A check that is new is written here from the start (decision 0200's
 //! slices), and a legacy stage asks it as a task of the program the driver
 //! hands it: adopted code's record and its advisories ([`adopted`]), which
-//! the `deps` stage asks, and the coverage stage's evaluation of each
-//! profile alone ([`conservation`], `cargo xtask conservation`).
+//! the `deps` stage asks, the coverage stage's evaluation of each
+//! profile alone ([`conservation`], `cargo xtask conservation`), and its
+//! reading of the measured machines' records ([`shares`], `cargo xtask
+//! shares`).
 //!
 //! Beside the pipeline, the driver writes down what cargo resolves for the
 //! cache epochs, which no build script may ask cargo for ([`features`]).
@@ -108,6 +110,7 @@ pub mod rules;
 pub mod run;
 pub mod schedule;
 pub mod secrets;
+pub mod shares;
 pub mod skips;
 pub mod snapshot;
 pub mod style;
