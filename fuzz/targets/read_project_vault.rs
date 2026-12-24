@@ -3,11 +3,15 @@
 //! A project's vault as atomos reads it before any key opens it (decision
 //! 0057): its first line, each recipient's fingerprint and its wrapped key,
 //! the anchor's sealed line where it keeps one, each entry's name, sealed
-//! value and mark. The file is committed beside
+//! value and mark, and each compartment's name and sealed body (Q-489). The
+//! file is committed beside
 //! the project and may be anyone's; the reading ends in what it holds, or
 //! in an error. Opening it needs an administrator's key, which the property
-//! tests of its crate hold.
+//! tests of its crate hold. And the same bytes as a compartment's body as
+//! the vault reads one once it opened it, and as a compartment's name: the
+//! two readers of what a compartment's line holds.
 
+use atomos_vault::compartment::{Body, Compartment};
 use atomos_vault::project;
 
 /// One run: the bytes as a project's vault.
@@ -19,6 +23,15 @@ fn exercise(data: &[u8]) {
         for name in sealed.names() {
             let _ = sealed.is_generated(name);
         }
+        for compartment in sealed.compartments() {
+            let _ = Compartment::named(&compartment.name());
+        }
+    }
+    if let Ok(body) = Body::read(data) {
+        let _ = body.names().count();
+    }
+    if let Ok(text) = std::str::from_utf8(data) {
+        let _ = Compartment::named(text);
     }
 }
 

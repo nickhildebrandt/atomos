@@ -49,7 +49,7 @@ fn a_machine_keeps_the_host_key_its_first_boot_made() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     assert_ne!(own, PASSPHRASE, "the machine's passphrase is its own");
     let file = its_raw_disk(&at);
 

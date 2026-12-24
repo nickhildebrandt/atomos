@@ -140,12 +140,13 @@ A description keeps its promise only if it has certain properties.
   derived and from which line.
   [Read what atomos derived](../../guides/projects/read-what-atomos-derived.md)
   is the guide to it.
-- A build takes its packages from a lock list, pinned by hash. The keys
-  directory is an input as well: what its keys sign, and the vault of the
-  machine's own that the image carries, are in the image's bytes
+- A build takes its packages from a lock list, pinned by hash. The project's
+  vault and the keys directory are inputs as well: what the keys sign, and
+  the vault of the machine's own that the image carries, which the
+  project's vault keeps, are in the image's bytes
   ([Trust and keys](../../concepts/trust-and-keys.md#the-machines-vault)).
-  So the same project and the same keys directory build the same image, bit
-  for bit.
+  So the same project, with the same vault and keys directory, builds the
+  same image, bit for bit.
   [Build reproducibly](../../guides/building/build-reproducibly.md) is the
   guide to it.
 - Every declaration becomes claims that `atomos test` asks a running machine,

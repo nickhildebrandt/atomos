@@ -66,7 +66,7 @@ fn guarding_gateway(at: &Path) -> (PathBuf, String) {
         at.join("atomos.project.keys").join("secure-boot-db.crt"),
     )
     .expect("the db certificate the image was signed under");
-    (gateway, vault_secret(at, "passphrase_gateway"))
+    (gateway, vault_secret(at, "machines/gateway/passphrase"))
 }
 
 /// The guarding gateway built in `at` and tested beside the prober, whose
@@ -88,7 +88,7 @@ pub(crate) fn refused_and_let_through(at: &Path) {
     let (_, own) = guarding_gateway(at);
     let image = output(at, "img");
     let (vault, keys) = (
-        at.join("keys").join("vault").display().to_string(),
+        super::kept::machine_vault_file(at, "gateway", at),
         at.join("atomos.project.keys").display().to_string(),
     );
     let (said, passed) = atomos_test_told(

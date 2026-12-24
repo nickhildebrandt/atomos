@@ -94,7 +94,7 @@ pub(crate) fn gateway_as_it_ships(at: &Path) -> (PathBuf, String) {
         at.join("atomos.project.keys").join("secure-boot-db.crt"),
     )
     .expect("the db certificate the image was signed under");
-    (gateway, vault_secret(at, "passphrase_gateway"))
+    (gateway, vault_secret(at, "machines/gateway/passphrase"))
 }
 
 /// What the prober is handed, written into `at`: the gateway's claims, its

@@ -1020,8 +1020,8 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
     .expect("a project with a WLAN");
     std::fs::write(
         at.join("gw.atomos.yaml"),
-        "networks:\n  - network: wan\n  - network: shop\n    socket: 3c:22:fb:5a:10:01\n\
-         hardware: [wifi]\nvault:\n  unlock: passphrase\n",
+        "networks:\n  - network: wan\n    socket: 3c:22:fb:5a:10:00\n    tagged: false\n  - network: shop\n    \
+         socket: 3c:22:fb:5a:10:01\nhardware: [wifi]\nvault:\n  unlock: passphrase\n",
     )
     .expect("a machine on it");
     let (ok, said) = run(
@@ -1042,6 +1042,26 @@ fn an_entry_the_project_file_names_and_nobody_put_in_is_said_of_the_project_file
             && said.contains("`atomos vault set ./gw.atomos.yaml shop-wifi`"),
         "{said}"
     );
+
+    // Put in eleven characters, one short of SAE's floor: a build holds it
+    // to the floor where it brings the machine's vault up to date -- the
+    // secret never said, the field named on the project's line -- and keeps
+    // no compartment of the machine.
+    let (ok, said) = run(
+        &at,
+        &["vault", "set", "shop-wifi"],
+        &[PHRASE, "eleven char"],
+    );
+    assert!(ok, "{said}");
+    let said = built_until_it_stops(&at, "gw.atomos.yaml");
+    assert!(
+        said.contains("\"shop-wifi\", which atomos.project.yaml: networks.wifi.passphrase, line")
+            && said.contains("shorter than the 12 characters")
+            && !said.contains("eleven char"),
+        "{said}"
+    );
+    let (ok, listed) = run(&at, &["vault", "list"], &[]);
+    assert!(ok && !listed.contains("machines/gw"), "{listed}");
 }
 
 fn a_project_s_vault_is_the_project_s_whichever_of_its_files_is_named() {
@@ -1144,6 +1164,67 @@ fn a_secret_is_shown_only_when_it_is_asked_for_by_name() {
     assert!(!ok);
     let (ok, _) = revealed(&at, "pppoe-isp", "not the passphrase at all");
     assert!(!ok);
+}
+
+fn a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry() {
+    // Q-489: what atomos keeps of a machine's -- its vault and the
+    // passphrase it opens with -- is in the machine's compartment of the
+    // project's vault. `list` names the compartment and nothing it holds,
+    // with no passphrase; `show` reveals an entry of it by the compartment's
+    // name before the entry's; a name before the last `/` that is no
+    // compartment's is refused before anything is asked.
+    use atomos_vault::compartment::{Body, Compartment};
+
+    let at = filled("compartment");
+    let path = at.join("atomos.project.vault");
+    let key = common::opened(&common::administrator_key(&at));
+    let mut vault = atomos_vault::project::Vault::open(
+        &std::fs::read_to_string(&path).expect("the vault"),
+        &key,
+    )
+    .expect("it opens");
+    let mut body = Body::default();
+    body.put("passphrase", b"the machine's own")
+        .and_then(|()| body.put("vault", b"atomos vault\n"))
+        .expect("put");
+    vault
+        .keep(&Compartment::machine("gw").expect("a machine's"), &body)
+        .expect("kept");
+    std::fs::write(&path, vault.written().expect("written")).expect("written");
+
+    let (ok, listed) = run(&at, &["vault", "list", "gw.atomos.yaml"], &[]);
+    assert!(ok, "{listed}");
+    assert!(
+        listed.contains("Compartments") && listed.contains("machines/gw"),
+        "{listed}"
+    );
+    assert!(
+        !listed.contains("passphrase") && !listed.contains("the machine's own"),
+        "what a compartment holds is not listed: {listed}"
+    );
+    assert_eq!(
+        revealed(&at, "machines/gw/passphrase", PHRASE),
+        (true, "the machine's own".to_owned())
+    );
+    let (ok, _) = revealed(&at, "machines/gw/missing", PHRASE);
+    assert!(!ok, "no such entry of the compartment");
+    let (ok, said) = run(
+        &at,
+        &[
+            "vault",
+            "show",
+            "gw.atomos.yaml",
+            "keys/gw/passphrase",
+            "--reveal",
+        ],
+        &[],
+    );
+    assert!(!ok, "{said}");
+    assert!(
+        said.contains("\"keys/gw/passphrase\" names no entry of a compartment")
+            && !said.contains("passphrase of your administrator key:"),
+        "{said}"
+    );
 }
 
 fn a_secret_from_a_file_is_kept_as_it_is_and_one_that_is_no_text_shown_as_base64() {
@@ -2084,6 +2165,10 @@ const TESTS: &[Test] = &[
     Test {
         name: "a_second_vault_where_one_exists_is_refused",
         body: a_second_vault_where_one_exists_is_refused,
+    },
+    Test {
+        name: "a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry",
+        body: a_machine_s_compartment_is_listed_by_its_name_alone_and_shown_by_entry,
     },
     Test {
         name: "another_passphrase_does_not_open_it",
