@@ -3586,9 +3586,15 @@ $ ATOMOS_TIMINGS=gw.trace.json atomos build gw.atomos.yaml
 
 `ATOMOS_TEST_CONSOLES=<directory>` has `atomos test` keep its machines'
 consoles there: every serial log of a run -- the machine under test's, the
-prober's, a neighbour's under `beside/` -- copied into `<directory>/<run>` at
-its path in the run, passed or failed, before a passed run's directory is
-taken away. It is how a caller keeps what the machines said where the run
+prober's, a neighbour's under `beside/` -- and beside each its journal as the
+machine wrote it, `<machine>.journal.export`, copied into `<directory>/<run>`
+at its path in the run, passed or failed, before a passed run's directory is
+taken away. Every machine `atomos test` starts is given the port its journal
+leaves it by ([the test daemon's](boot/testd.md#its-journal-as-it-is-written)),
+which QEMU writes into that file from the machine's first entry to its
+last, every start of it that reached its file systems one after the other;
+a run that failed keeps the file in its directory with its consoles, for a
+second look. It is how a caller keeps what the machines said where the run
 keeps nothing: the test harness names a directory of its workspace, and its
 record of the test takes the consoles from there
 ([where a QEMU test's time went](ci.md#where-a-qemu-tests-time-went)). Without it nothing

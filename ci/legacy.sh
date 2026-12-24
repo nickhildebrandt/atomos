@@ -5797,6 +5797,13 @@ deadlines_of() {
 # machines are born there, is told its group under builds/, where
 # atomos-testkit moves every program it runs to its end, and is measured in
 # both, as the kernel counts them; `-` where $5 is empty and it runs in none.
+# A test that failed keeps both in its record, where the driver names the
+# run's records (ATOMOS_CI_RECORDS; atomos-testkit's evidence module, under
+# <program>/<test>/): what it said -- its panic and every table it said its
+# claims in -- as output.log, every secret withheld by the one redaction
+# of evidence (the driver's withhold), and how it came out as ended, beside its
+# consoles and its machines' journals, the run's evidence the gate brings
+# home. A passed test's are taken away with the results.
 # shellcheck disable=SC2016 # expanded by the shell that runs it
 ONE_ACCEPTANCE_TEST='cd "$1" || exit 2
 began="$(date +%s.%N)"
@@ -5820,7 +5827,13 @@ if [ -n "${sampler:-}" ]; then
     peak="$(cat "$4/$3.peak")"
 fi
 echo "$status $(awk -v a="$(date +%s.%N)" -v b="$began" "BEGIN { print a - b }") $peak" \
-    >"$4/$3.done"'
+    >"$4/$3.done"
+if [ "$status" -ne 0 ] && [ -n "${ATOMOS_CI_RECORDS:-}" ]; then
+    kept="$ATOMOS_CI_RECORDS/${2##*/}/$3"
+    mkdir -p -- "$kept" && "$ATOMOS_CI_DRIVER" withhold "$4/$3.log" "$kept/output.log" \
+        && cp -- "$4/$3.done" "$kept/ended" \
+        || echo "what $3 said could not be kept in $kept" >&2
+fi'
 
 # What each test needs, in mebibytes, a line each -- the need, a tab, the
 # test: the most it held in its last five measured runs in this tier, from

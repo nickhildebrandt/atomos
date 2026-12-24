@@ -42,9 +42,9 @@ use anyhow::{Context as _, Error, anyhow, bail};
 use atomos_error::said;
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, Format, Handed,
-    Identity, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound, Start, TESTD_PORT,
-    Written,
+    self, Accelerator, BLOCK, Bus, CLOCK_PORT, Card, Credential, Disk, Display, End, Format,
+    Handed, Identity, JOURNAL_PORT, Port, Processor, QEMU, QEMU_PACKAGE, Reboot, Serial, Sound,
+    Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_LOCALCA, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
@@ -53,6 +53,11 @@ use atomos_secret::SecretBox;
 
 /// Where KVM is.
 const KVM: &str = "/dev/kvm";
+
+/// What a machine's journal is written into, beside its console: its
+/// name's, `<name>.journal.export`, every start's entries appended
+/// (docs/boot/testd.md, "Its journal, as it is written").
+const JOURNAL: &str = "journal.export";
 
 /// How long a TPM's manufacture is given: about 50 ms, and 0.35 s for the
 /// first of a run, which makes the run's certificate authority -- the rest
@@ -402,9 +407,12 @@ impl Machine<'_> {
     ///
     /// `directory`, the run's, cannot be opened.
     fn timekept(&self, directory: &Path, described: &machine::Machine) -> Result<(), Error> {
-        match (described.port(CLOCK_PORT), &self.lines.timekeeping) {
+        match (
+            described.port(CLOCK_PORT).and_then(Port::socket),
+            &self.lines.timekeeping,
+        ) {
             (Some(port), Some(machine)) => {
-                super::timekeeping::answering(directory, port.socket.clone(), machine.clone())
+                super::timekeeping::answering(directory, port.to_owned(), machine.clone())
             }
             _ => Ok(()),
         }
@@ -433,7 +441,7 @@ impl Machine<'_> {
             .with_context(|| format!("starting {QEMU} for {}", self.name))?;
         let asked = described
             .port(TESTD_PORT)
-            .map(|port| (port.socket.clone(), None));
+            .and_then(|port| Some((port.socket()?.to_owned(), None)));
         self.timekept(directory, &described)?;
         let (serial, socket) = match described.serial {
             Serial::Socket { socket, log, .. } => (log, Some(socket)),
@@ -553,6 +561,8 @@ impl Machine<'_> {
                 })
                 .collect(),
             credentials,
+            // Its journal, as it is written, beside its console: kept with it
+            // where the run fails (docs/cli.md "Its machines' consoles").
             ports: [
                 (self.lines.asked, TESTD_PORT, "asked.sock"),
                 (self.lines.timekeeping.is_some(), CLOCK_PORT, "clock.sock"),
@@ -561,8 +571,12 @@ impl Machine<'_> {
             .filter(|(wanted, _, _)| *wanted)
             .map(|(_, name, socket)| Port {
                 name: name.to_owned(),
-                socket: file(socket),
+                end: End::Socket(file(socket)),
             })
+            .chain([Port {
+                name: JOURNAL_PORT.to_owned(),
+                end: End::File(file(JOURNAL)),
+            }])
             .collect(),
             display: self.display,
             measurement: None,
@@ -1174,7 +1188,7 @@ mod tests {
 
     use atomos_qemu::directory::Directory;
     use atomos_qemu::machine::{
-        Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, Format, Handed,
+        Accelerator, BLOCK, Bus, Capture, Card, Credential, Disk, Display, End, Format, Handed,
         Identity, Network, Place, Port, Processor, Reboot, Serial, Sound, Start, Written,
         mebibytes,
     };
@@ -1289,6 +1303,17 @@ mod tests {
             stood_in: Vec::new(),
             display: Display::None,
         }
+    }
+
+    #[test]
+    fn the_port_a_machine_hands_its_journal_out_on_is_the_one_its_image_writes_on() {
+        // Oracle: the device the test's layer writes the journal on, which
+        // udev names for the port by its name (docs/boot/testd.md, "Its
+        // journal, as it is written").
+        assert_eq!(
+            atomos_engine::deliver::JOURNAL_DEVICE,
+            format!("/dev/virtio-ports/{}", atomos_qemu::machine::JOURNAL_PORT)
+        );
     }
 
     #[test]
@@ -1420,11 +1445,17 @@ mod tests {
                     file: PathBuf::from("/run/claims")
                 }],
                 credentials: Vec::new(),
-                // A line to its daemon.
-                ports: vec![Port {
-                    name: "org.atomos.testd".to_owned(),
-                    socket: PathBuf::from("/run/gw.asked.sock")
-                }],
+                // A line to its daemon, and its journal beside its console.
+                ports: vec![
+                    Port {
+                        name: "org.atomos.testd".to_owned(),
+                        end: End::Socket(PathBuf::from("/run/gw.asked.sock"))
+                    },
+                    Port {
+                        name: "org.atomos.journal".to_owned(),
+                        end: End::File(PathBuf::from("/run/gw.journal.export"))
+                    }
+                ],
                 display: Display::None,
                 measurement: None,
                 sound: Sound::None,
