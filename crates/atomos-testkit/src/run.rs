@@ -89,7 +89,7 @@
 //! running in their groups, but their input is closed, and a write of
 //! theirs to an output nobody reads ends them with `SIGPIPE`.
 
-use std::ffi::OsStr;
+use std::ffi::{OsStr, OsString};
 use std::io::{PipeReader, PipeWriter, Write};
 use std::os::fd::{BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt as _;
@@ -713,6 +713,43 @@ pub fn command(program: impl AsRef<OsStr>) -> Command {
     command
 }
 
+/// `program` of the pinned environment an oracle asks, Debian's as an
+/// image installs it ([decision 0077]), as a command a test gives its
+/// arguments, its environment and its streams and starts: the command line
+/// [`crate::oracle::words`] says, started as [`command`] starts every
+/// program.
+///
+/// [decision 0077]: ../../../docs/decisions/0077-oracles-from-pinned-debian-packages.md
+///
+/// # Panics
+///
+/// As [`crate::oracle::words`].
+#[must_use]
+pub fn pinned(program: &str) -> Command {
+    started(crate::oracle::words(program))
+}
+
+/// [`pinned`], to be started so that it dies with the thread that starts
+/// it, as [`orphanless`] starts the machine's: the command line
+/// [`crate::oracle::kept_words`] says.
+///
+/// # Panics
+///
+/// As [`crate::oracle::words`].
+#[must_use]
+pub fn pinned_orphanless(program: &str) -> Command {
+    started(crate::oracle::kept_words(program))
+}
+
+/// The command of `words`' first, given the others, as [`command`] starts
+/// every program.
+fn started(words: Vec<OsString>) -> Command {
+    let mut words = words.into_iter();
+    let mut started = command(words.next().unwrap_or_default());
+    started.args(words);
+    started
+}
+
 /// The command of `program` with an environment its test writes whole:
 /// nothing of the test's own, both D-Bus buses at [`bus::CLOSED`] -- a
 /// client given no address goes to the machine's system bus -- and its
@@ -775,7 +812,33 @@ impl Kept {
         program: impl AsRef<OsStr>,
         arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
     ) -> Result<Self, std::io::Error> {
-        orphanless(program)
+        Self::of(orphanless(program), arguments)
+    }
+
+    /// `program` of the pinned environment an oracle asks, Debian's as an
+    /// image installs it, started with `arguments` as
+    /// [`pinned_orphanless`] starts it.
+    ///
+    /// # Errors
+    ///
+    /// As [`Kept::started`], with `unshare` in the place of [`SETPRIV`].
+    ///
+    /// # Panics
+    ///
+    /// As [`crate::oracle::words`].
+    pub fn pinned(
+        program: &str,
+        arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> Result<Self, std::io::Error> {
+        Self::of(pinned_orphanless(program), arguments)
+    }
+
+    /// `command`, given `arguments` and the streams a kept program has.
+    fn of(
+        mut command: Command,
+        arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
+    ) -> Result<Self, std::io::Error> {
+        command
             .args(arguments)
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -1192,8 +1255,8 @@ mod tests {
 
     use super::{
         Accounting, Answer, Error, Heard, Kept, NO_STATE, Overrun, Run, STATE_HOME, ceiling,
-        cleared, command, ended, ended_within, orphanless, stat_field, test_started,
-        waited_for_a_processor,
+        cleared, command, ended, ended_within, orphanless, pinned, pinned_orphanless, started,
+        stat_field, test_started, waited_for_a_processor,
     };
     use crate::bus;
     use crate::timeout::Timeout;
@@ -1406,6 +1469,91 @@ mod tests {
         let pid = dropped.id().to_string();
         drop(dropped);
         assert!(has_ended(&pid), "dropped, killed and reaped");
+    }
+
+    #[test]
+    #[ignore = "an oracle: needs the pinned sh and sleep, and unshare, and the mechanism stage runs it"]
+    fn a_program_of_the_pinned_environment_is_given_its_buses_and_a_kept_one_ends_with_its_keeper()
+    {
+        // Verifies: decision 0077 -- the environment's program started as
+        // every program a test starts, and a daemon a test keeps ended when
+        // its keeper drops it, through the two user namespaces it runs in.
+        // Technique: equivalence with the machine's own start (the buses),
+        // and the kept process's state read from /proc after the drop.
+        let said = pinned("sh")
+            .args(["-c", "printf %s \"$DBUS_SYSTEM_BUS_ADDRESS\""])
+            .output()
+            .expect("unshare runs");
+        assert!(said.status.success(), "{said:?}");
+        let given = command("sh")
+            .get_envs()
+            .find(|(name, _)| *name == bus::SYSTEM_BUS)
+            .and_then(|(_, value)| value)
+            .map(|value| value.to_string_lossy().into_owned());
+        assert_eq!(
+            Some(String::from_utf8_lossy(&said.stdout).into_owned()),
+            given,
+            "the system bus a pinned program is given"
+        );
+        let mut kept = Kept::pinned("sh", ["-c", "echo kept; exec sleep 600"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let mut line = String::new();
+        std::io::BufRead::read_line(
+            &mut std::io::BufReader::new(kept.said().expect("its output")),
+            &mut line,
+        )
+        .expect("said");
+        assert_eq!(line, "kept\n");
+        let pid = kept.id().to_string();
+        assert!(!has_ended(&pid), "kept while it is held");
+        drop(kept);
+        assert!(has_ended(&pid), "ended with its keeper");
+    }
+
+    #[test]
+    fn a_program_the_environment_cannot_hold_is_refused_never_started_from_the_machine() {
+        // Verifies: decision 0077 -- what the environment does not hold is
+        // never asked of the machine in its place, by any of the ways a
+        // test starts one; laid out or not where the tests run, the start
+        // is refused, saying how the environment is had. Technique: error
+        // guessing over the three starts.
+        const ABSENT: &str = "atomos-no-program-of-debian-s";
+        let refused = |start: &(dyn Fn() + std::panic::RefUnwindSafe)| {
+            let payload = std::panic::catch_unwind(start).expect_err("refused");
+            let said = payload
+                .downcast_ref::<String>()
+                .cloned()
+                .or_else(|| {
+                    payload
+                        .downcast_ref::<&str>()
+                        .map(|said| (*said).to_owned())
+                })
+                .unwrap_or_default();
+            assert!(
+                said.contains("names no environment laid out")
+                    || said.contains("is not in the environment"),
+                "{said}"
+            );
+        };
+        refused(&|| drop(pinned(ABSENT)));
+        refused(&|| drop(pinned_orphanless(ABSENT)));
+        refused(&|| drop(Kept::pinned(ABSENT, ["now"])));
+    }
+
+    #[test]
+    fn a_pinned_command_starts_its_first_word_given_the_others_as_every_program_is() {
+        // What `pinned` and `pinned_orphanless` start, whether or not the
+        // environment is laid out where the tests run: the command line's
+        // first word with the others its arguments, and the buses every
+        // program a test starts is given.
+        let words = ["unshare", "--user", "sh"].map(std::ffi::OsString::from);
+        let started = started(words.to_vec());
+        assert_eq!(started.get_program(), "unshare");
+        assert_eq!(started.get_args().collect::<Vec<_>>(), ["--user", "sh"]);
+        assert_eq!(
+            started.get_envs().collect::<Vec<_>>(),
+            command("unshare").get_envs().collect::<Vec<_>>()
+        );
     }
 
     #[test]

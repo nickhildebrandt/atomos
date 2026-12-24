@@ -97,17 +97,19 @@ fn a_machine_booted_from_a_disk_claims_its_root_is_verified_from_its_slot() {
 }
 
 #[test]
-#[ignore = "an oracle: needs bash and sed, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned bash and sed, and the mechanism stage runs it"]
 fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
-    // Every script as bash reads it, and each breaker's copy of a command
-    // line as the build writes one: the word changed, and nothing else.
+    // Every script as the image's bash reads it, and each breaker's copy of
+    // a command line as the build writes one, made by the image's sed --
+    // both Debian's pinned (decision 0077): the word changed, and nothing
+    // else.
     let line = "atomos.upper_size=50% roothash=ab12 \
                 systemd.verity_root_options=superblock=false,fec-roots=2 quiet";
     for claim in of_the_root("") {
         let Check::CommandSucceeds { argv } = &claim.check else {
             panic!("{}: a command", claim.id);
         };
-        let read = atomos_testkit::run::command("bash")
+        let read = atomos_testkit::run::pinned("bash")
             .args(["-n", "-c", &argv[2]])
             .status()
             .expect("bash runs");
@@ -121,7 +123,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             continue;
         };
         for script in [breaks, mends] {
-            let read = atomos_testkit::run::command("bash")
+            let read = atomos_testkit::run::pinned("bash")
                 .args(["-n", "-c", script])
                 .status()
                 .expect("bash runs");
@@ -135,7 +137,7 @@ fn the_root_s_claims_are_bash_and_their_breakers_name_another_root() {
             .and_then(|rest| rest.split_once("' /proc/cmdline"))
             .map(|(expression, _)| expression)
             .expect("a sed expression");
-        let out = atomos_testkit::run::command("sed")
+        let out = atomos_testkit::run::pinned("sed")
             .arg(substitution)
             .stdin(std::process::Stdio::piped())
             .stdout(std::process::Stdio::piped())
@@ -256,7 +258,7 @@ digestsize   : 64
 ";
 
 #[test]
-#[ignore = "an oracle: needs bash, sed, awk and head, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned bash, sed, awk and head, and the mechanism stage runs it"]
 fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
     // The claim's own script, run against what a kernel lists and says --
     // the command line, `/proc/crypto` and the journal's kernel lines each
@@ -306,7 +308,7 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
             .replace(&journal, &format!("cat {said}"))
             .replace("/proc/cmdline", &cmdline)
             .replace("/proc/crypto", listed);
-        atomos_testkit::run::command("bash")
+        atomos_testkit::run::pinned("bash")
             .args(["-c", &script])
             .status()
             .expect("bash runs")
@@ -324,7 +326,7 @@ fn the_hash_driver_claim_holds_where_dm_verity_took_the_processor_s_best() {
         .replace("/run/atomos-broken-crypto", &broken)
         .replace("/proc/cmdline", &cmdline)
         .replace("/proc/crypto", &crypto);
-    let made = atomos_testkit::run::command("bash")
+    let made = atomos_testkit::run::pinned("bash")
         .args(["-c", &copied])
         .status()
         .expect("bash runs");

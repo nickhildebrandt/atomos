@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The shipper's reader of journald's files held to journalctl's, the
-//! oracle: journals a real journald writes here -- run as root of a user
+//! oracle: journals the image's journald writes here -- Debian's, pinned
+//! and laid over the machine's (decision 0077), run as root of a user
 //! namespace with `/run`, `/etc/systemd` and `/var/log` its own --
 //! compact and with offsets of 64 bits, fields compressed with Zstandard,
 //! XZ and LZ4, a file put away and the one it wrote last, and the fixtures
@@ -62,8 +63,12 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
     std::fs::create_dir_all(&journal).expect("a directory");
     // A line long enough that journald compresses it (above 512 bytes), a
     // short one, a file put away half-way, and an entry of fields of its
-    // own through the native protocol -- one empty, one long.
-    let script = "set -e; journal=\"$1\"; \
+    // own through the native protocol -- one empty, one long. The image's
+    // programs laid over the machine's first: journald, systemd-cat,
+    // journalctl and logger are each the environment's, found where an
+    // image has them rather than first on the test's own PATH.
+    let script = format!(
+        "set -e; PATH=/usr/sbin:/usr/bin:/sbin:/bin; journal=\"$1\"; {}; \
          mount -t tmpfs atomos /run; mount -t tmpfs atomos /etc/systemd; \
          mount -t tmpfs atomos /var/log; mkdir /var/log/journal; \
          mount --bind \"$journal\" /var/log/journal; \
@@ -80,7 +85,9 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
          printf 'MESSAGE=atomos-oracle-fields\\nATOMOS_EMPTY=\\nATOMOS_LONG=%0900d\\n' 0 \
            | logger --journald; \
          journalctl --sync; kill $journald; wait $journald || true; \
-         mv \"$directory\"/*.journal \"$journal\"/";
+         mv \"$directory\"/*.journal \"$journal\"/",
+        atomos_testkit::oracle::laid_over()
+    );
     let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
         .args([
@@ -93,7 +100,7 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
             "--mount-proc",
             "sh",
             "-c",
-            script,
+            &script,
             "sh",
         ])
         .arg(&journal)
@@ -130,12 +137,13 @@ fn written(directory: &Path, asked: &Asked) -> Vec<PathBuf> {
 /// it lists with them) among them.
 type Exported = Vec<(String, Vec<u8>)>;
 
-/// What `journalctl` exports, asked with `selection` -- `--file=…` or
-/// `--directory=…`: every entry.
+/// What the environment's `journalctl` exports, asked with `selection` --
+/// `--file=…` or `--directory=…`: every entry.
 fn exported(selection: &str) -> Vec<Exported> {
     let out = atomos_testkit::run::command("timeout")
         .arg(Timeout::Start.duration().as_secs().to_string())
-        .args([journal_files::JOURNALCTL, selection, "-o", "export"])
+        .args(atomos_testkit::oracle::words(journal_files::JOURNALCTL))
+        .args([selection, "-o", "export"])
         .envs(journal_files::ENVIRONMENT)
         .output()
         .expect("timeout runs");
@@ -298,7 +306,7 @@ fn file_compared(path: &Path) -> usize {
 }
 
 #[test]
-#[ignore = "an oracle: needs journalctl, systemd-journald, systemd-cat, logger, unshare and timeout, and the mechanism stage runs it"]
+#[ignore = "an oracle: needs the pinned journalctl, systemd-journald, systemd-cat and logger, unshare and timeout, and the mechanism stage runs it"]
 fn every_entry_journald_writes_reads_as_journalctl_exports_it() {
     let scratch = tempfile::Builder::new()
         .prefix("atomos-node-journal-")
