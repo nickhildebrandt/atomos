@@ -317,6 +317,15 @@ impl Connection {
         self.wire.receive(within)
     }
 
+    /// The next message kept while a call waited ([`Connection::call`]),
+    /// in the order it came, and nothing read after the call's answer: what
+    /// a sender said before it answered, to be followed before the answer
+    /// itself -- a program that asks for a state it also follows by signals
+    /// takes the older word first. `None` once they are all taken.
+    pub fn kept(&mut self) -> Option<Message> {
+        self.wire.kept()
+    }
+
     /// Asks the bus to send the connection what `rule` matches.
     ///
     /// # Errors
@@ -499,14 +508,20 @@ impl Wire {
     /// [`Connection::receive`].
     pub(crate) fn receive(&mut self, within: Duration) -> Result<Option<Message>, Error> {
         self.whole()?;
-        if let Some((length, message)) = self.queued.pop_front() {
-            self.queued_bytes -= length;
-            self.queued_fds -= message.fds().len();
+        if let Some(message) = self.kept() {
             return Ok(Some(message));
         }
         Ok(self
             .next(Deadline::after(within))?
             .map(|(_, message)| message))
+    }
+
+    /// The next message kept while a call waited: [`Connection::kept`].
+    pub(crate) fn kept(&mut self) -> Option<Message> {
+        let (length, message) = self.queued.pop_front()?;
+        self.queued_bytes -= length;
+        self.queued_fds -= message.fds().len();
+        Some(message)
     }
 
     /// The serial of the next message sent: never 0.
