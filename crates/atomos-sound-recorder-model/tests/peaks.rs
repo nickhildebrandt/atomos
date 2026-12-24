@@ -3,9 +3,7 @@
 //! The peaks and their cache file: the amplitude of a level, the file
 //! written and read back, and every way bytes are refused.
 
-use atomos_sound_recorder_model::peaks::{
-    self, Cache, Error, LONGEST, MAGIC, Origin, VERSION, amplitude,
-};
+use atomos_sound_recorder_model::peaks::{self, Cache, Error, LONGEST, MAGIC, Origin, amplitude};
 use atomos_testkit::floats;
 use proptest::prelude::*;
 
@@ -35,10 +33,13 @@ fn a_level_s_decibels_are_an_amplitude() {
 fn a_cache_is_written_and_read_back() {
     let cache = three();
     let bytes = cache.bytes();
+    // The format's name, and after it the recording's size: no number of a
+    // form between them (Q-535).
+    assert_eq!(&bytes[..16], b"atomos-waveform\n");
     assert_eq!(&bytes[..16], &MAGIC);
-    assert_eq!(bytes[16], VERSION);
-    assert_eq!(bytes.len(), 16 + 1 + 8 + 8 + 4 + 3);
-    assert_eq!(&bytes[37..], &[0, 128, 255]);
+    assert_eq!(&bytes[16..24], &1000_u64.to_le_bytes());
+    assert_eq!(bytes.len(), 16 + 8 + 8 + 4 + 3);
+    assert_eq!(&bytes[36..], &[0, 128, 255]);
     let again =
         peaks::read(&bytes).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
     assert_eq!(again, cache);
@@ -58,7 +59,7 @@ fn a_cache_is_written_and_read_back() {
 fn a_peak_out_of_range_is_clamped() {
     let cache = Cache::new(Origin::default(), &[-1.0, 2.0, f32::NAN])
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert_eq!(&cache.bytes()[37..], &[0, 255, 0]);
+    assert_eq!(&cache.bytes()[36..], &[0, 255, 0]);
 }
 
 #[test]
@@ -68,23 +69,19 @@ fn every_malformed_file_is_refused_with_its_reason() {
     assert_eq!(peaks::read(&bytes[..16]), Err(Error::Truncated));
     assert_eq!(peaks::read(&bytes[..20]), Err(Error::Truncated));
     assert_eq!(peaks::read(&bytes[..30]), Err(Error::Truncated));
-    assert_eq!(peaks::read(&bytes[..36]), Err(Error::Truncated));
-    assert_eq!(peaks::read(&bytes[..39]), Err(Error::Truncated));
+    assert_eq!(peaks::read(&bytes[..35]), Err(Error::Truncated));
+    assert_eq!(peaks::read(&bytes[..38]), Err(Error::Truncated));
     let mut longer = bytes.clone();
     longer.push(7);
     assert_eq!(peaks::read(&longer), Err(Error::Trailing));
     let mut magic = bytes.clone();
     magic[0] = b'A';
     assert_eq!(peaks::read(&magic), Err(Error::Magic));
-    let mut version = bytes.clone();
-    version[16] = 2;
-    assert_eq!(peaks::read(&version), Err(Error::Version(2)));
     let mut counted = bytes;
-    counted[33..37].copy_from_slice(&u32::MAX.to_le_bytes());
+    counted[32..36].copy_from_slice(&u32::MAX.to_le_bytes());
     assert_eq!(peaks::read(&counted), Err(Error::Long(u32::MAX as usize)));
     let said: Vec<String> = [
         Error::Magic,
-        Error::Version(2),
         Error::Truncated,
         Error::Trailing,
         Error::Long(5),
@@ -95,8 +92,7 @@ fn every_malformed_file_is_refused_with_its_reason() {
     assert_eq!(
         said,
         [
-            "the file is no waveform cache",
-            "the waveform cache is of version 2, and version 1 is read",
+            "the file is no waveform cache: it does not begin with \"atomos-waveform\"",
             "the waveform cache ends early",
             "the waveform cache goes on after its peaks",
             "the waveform cache counts 5 peaks, more than 1048576",

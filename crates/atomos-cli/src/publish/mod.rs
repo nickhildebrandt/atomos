@@ -1691,7 +1691,7 @@ mod tests {
         assert_eq!(machine.written(), []);
         // Approved: pushed under the manifest approved, its statement
         // unchanged, and the approval handed over as the writer asks.
-        let statement = approved_in(&store, b"atomos-brake-approval 1\n");
+        let statement = approved_in(&store, b"atomos-brake-approval\n");
         assert_eq!(
             project.published(&image, &machine).expect("pushed"),
             "20240101T0000Z"
@@ -1699,7 +1699,7 @@ mod tests {
         assert_eq!(machine.written(), [("20240101T0000Z".to_owned(), None)]);
         assert_eq!(
             machine.state.borrow().approvals,
-            [Some(b"atomos-brake-approval 1\n".to_vec())]
+            [Some(b"atomos-brake-approval\n".to_vec())]
         );
         assert_eq!(
             atomos_cryptography::digest::sha256(

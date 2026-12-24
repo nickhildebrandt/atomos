@@ -32,8 +32,9 @@ use std::path::{Path, PathBuf};
 use crate::store::KEPT;
 use crate::store::{Notification, Origin, Store, Urgency};
 
-/// The first line: the format.
-pub const HEADER: &str = "atomos-notifications 1";
+/// The first line: the format, by its name alone -- no number of a form, as
+/// none is written before 1.0 (Q-535).
+pub const HEADER: &str = "atomos-notifications";
 
 /// The most bytes read: a larger file is refused unread.
 pub const FILE_BYTES: u64 = 4 << 20;
@@ -139,8 +140,10 @@ pub fn read(text: &str) -> Result<Store, Malformed> {
         line,
         why: why.to_owned(),
     };
+    // Split at line feeds alone: a carriage return is a byte of its line,
+    // so that the first line is exactly the format's name.
     let mut lines = text
-        .lines()
+        .split_terminator('\n')
         .enumerate()
         .map(|(index, line)| (index + 1, line));
     if lines.next().map(|(_, line)| line) != Some(HEADER) {
@@ -392,7 +395,7 @@ mod tests {
     #[test]
     fn a_store_written_is_read_back_the_same() {
         let text = written(&store());
-        assert!(text.starts_with(&format!("{HEADER}\ndnd\t1\nnext\t9\nn\t4\t1\t2\t1\t")));
+        assert!(text.starts_with("atomos-notifications\ndnd\t1\nnext\t9\nn\t4\t1\t2\t1\t"));
         assert_eq!(text.lines().count(), 5);
         assert_eq!(read(&text).expect("read"), store());
         assert_eq!(
@@ -410,7 +413,13 @@ mod tests {
     fn a_line_not_of_the_format_is_refused_with_its_number() {
         assert_eq!(
             refused("something else\n"),
-            "line 1: the first line is not \"atomos-notifications 1\""
+            "line 1: the first line is not \"atomos-notifications\""
+        );
+        // The first line exactly: a carriage return after the name is
+        // another line than the format's.
+        assert_eq!(
+            refused("atomos-notifications\r\ndnd\t0\n"),
+            "line 1: the first line is not \"atomos-notifications\""
         );
         let head = format!("{HEADER}\n");
         assert_eq!(refused(&format!("{head}dnd\t2\n")), "line 2: dnd is 0 or 1");
@@ -642,6 +651,26 @@ mod tests {
     }
 
     proptest! {
+        #[test]
+        fn a_store_begins_with_its_name_alone_and_no_other_first_line_reads(
+            first in prop_oneof![Just("atomos-notifications".to_owned()), "[ -~\r]{0,30}"],
+        ) {
+            // Q-535: the first line names the format, with no number of a
+            // form, and the reader takes that line alone.
+            let text = written(&store());
+            let (head, rest) = text.split_once('\n').expect("a first line");
+            prop_assert_eq!(head, "atomos-notifications");
+            let read = read(&format!("{first}\n{rest}"));
+            if first == HEADER {
+                prop_assert_eq!(read.expect("read"), store());
+            } else {
+                prop_assert_eq!(
+                    read.err().map(|error| error.to_string()),
+                    Some("line 1: the first line is not \"atomos-notifications\"".to_owned())
+                );
+            }
+        }
+
         #[test]
         fn any_text_survives_its_escape(text in ".{0,40}") {
             prop_assert_eq!(unescaped(&escaped(&text)), Some(text.clone()));

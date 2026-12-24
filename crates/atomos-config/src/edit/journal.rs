@@ -19,7 +19,7 @@
 //! wrote beside its place for as long as it runs, so that a journal or a
 //! file of a writer still running is never taken for one of a crash.
 //!
-//! The journal is a text of lines: `atomos edit journal 2`, then one line
+//! The journal is a text of lines: `atomos-edit-journal`, then one line
 //! per file, `<path> <name> <before> <after>`, the path and the name in
 //! hexadecimal -- a path may hold any byte -- and each digest in
 //! hexadecimal, or `-` where there was or is to be no file; and last
@@ -64,8 +64,9 @@ use super::replace::{Disk, System};
 /// What every name the editor writes beside a file begins with.
 pub(super) const PREFIX: &str = ".atomos-edit.";
 
-/// The journal's first line, which names its format.
-const HEADER: &str = "atomos edit journal 2";
+/// The journal's first line, which names its format alone -- no number of
+/// a form, as none is written before 1.0 (Q-535).
+const HEADER: &str = "atomos-edit-journal";
 
 /// What the journal's last line begins with, its seal after it.
 const SEAL: &str = "seal ";
@@ -254,7 +255,7 @@ pub enum Malformed {
     #[error("it does not end with a line break")]
     Unended,
     /// Another first line than a journal's.
-    #[error("it does not begin with the journal's first line")]
+    #[error("it does not begin with {HEADER:?}, the journal's first line")]
     Unheaded,
     /// A first line alone.
     #[error("it names no file")]
@@ -803,7 +804,7 @@ mod tests {
     use atomos_syscall_process::locked::Locked;
     use proptest::prelude::*;
 
-    use super::{Journal, Kind, Recorded, Recovered, kind, recovered_on, sealed_text};
+    use super::{HEADER, Journal, Kind, Recorded, Recovered, kind, recovered_on, sealed_text};
     use crate::edit::key::{JournalKey, Keyring};
     use crate::edit::{Error, replace::System};
 
@@ -929,7 +930,7 @@ mod tests {
             ),
         ]);
         let written = journal.written();
-        assert!(written.starts_with("atomos edit journal 2\n"), "{written}");
+        assert!(written.starts_with("atomos-edit-journal\n"), "{written}");
         assert_eq!(
             Journal::read(Path::new("j"), written.as_bytes()).expect("read"),
             journal
@@ -1015,32 +1016,32 @@ mod tests {
         let cases: [(Vec<u8>, &str); 14] = [
             (vec![0xff, b'\n'], "j, line 1: it is not text"),
             (
-                b"atomos edit journal 2".to_vec(),
+                b"atomos-edit-journal".to_vec(),
                 "j, line 1: it does not end with a line break",
             ),
             (
-                b"atomos edit journal 1\n".to_vec(),
-                "j, line 1: it does not begin with the journal's first line",
+                b"atomos-edit-journals\n".to_vec(),
+                "j, line 1: it does not begin with \"atomos-edit-journal\", the journal's first line",
             ),
             (
-                b"atomos edit journal 2\n".to_vec(),
+                b"atomos-edit-journal\n".to_vec(),
                 "j, line 1: it names no file",
             ),
             (
-                b"atomos edit journal 2\nx y\n".to_vec(),
+                b"atomos-edit-journal\nx y\n".to_vec(),
                 "j, line 2: a line of four fields was expected",
             ),
             (
-                format!("atomos edit journal 2\nzz - {digest} -\n").into_bytes(),
+                format!("atomos-edit-journal\nzz - {digest} -\n").into_bytes(),
                 "j, line 2: a path is not hexadecimal",
             ),
             (
-                format!("atomos edit journal 2\n{} - {digest} -\n", hex::encode("a")).into_bytes(),
+                format!("atomos-edit-journal\n{} - {digest} -\n", hex::encode("a")).into_bytes(),
                 "j, line 2: a path is not an absolute path of a file",
             ),
             (
                 format!(
-                    "atomos edit journal 2\n{} - {digest} -\n",
+                    "atomos-edit-journal\n{} - {digest} -\n",
                     hex::encode("/p/../a")
                 )
                 .into_bytes(),
@@ -1048,34 +1049,34 @@ mod tests {
             ),
             (
                 format!(
-                    "atomos edit journal 2\n{path} {} - {digest}\n",
+                    "atomos-edit-journal\n{path} {} - {digest}\n",
                     hex::encode(".atomos-edit.1-1.joined.x/../y")
                 )
                 .into_bytes(),
                 "j, line 2: a name is not one the editor writes beside a file",
             ),
             (
-                format!("atomos edit journal 2\n{path} zz - {digest}\n").into_bytes(),
+                format!("atomos-edit-journal\n{path} zz - {digest}\n").into_bytes(),
                 "j, line 2: a name is not hexadecimal",
             ),
             (
                 format!(
-                    "atomos edit journal 2\n{path} {} - {digest}\n",
+                    "atomos-edit-journal\n{path} {} - {digest}\n",
                     hex::encode(".atomos-edit.1-1.staged.a")
                 )
                 .into_bytes(),
                 "j, line 2: a name is not one the editor writes beside a file",
             ),
             (
-                format!("atomos edit journal 2\n{path} {name} - 12\n").into_bytes(),
+                format!("atomos-edit-journal\n{path} {name} - 12\n").into_bytes(),
                 "j, line 2: a digest is not one of SHA-256",
             ),
             (
-                format!("atomos edit journal 2\n{path} {name} {digest} -\n").into_bytes(),
+                format!("atomos-edit-journal\n{path} {name} {digest} -\n").into_bytes(),
                 "j, line 2: a new text is named where none is written, or not named where one is",
             ),
             (
-                format!("atomos edit journal 2\n{path} - - {digest}\n").into_bytes(),
+                format!("atomos-edit-journal\n{path} - - {digest}\n").into_bytes(),
                 "j, line 2: a new text is named where none is written, or not named where one is",
             ),
         ];
@@ -1602,7 +1603,7 @@ mod tests {
         let staged = at
             .path()
             .join(format!(".atomos-edit.{}.staged.a", user.id()));
-        std::fs::write(&journal, "atomos edit journal 2\n").expect("written");
+        std::fs::write(&journal, "atomos-edit-journal\n").expect("written");
         std::fs::write(&staged, "new").expect("written");
         let held: Vec<Locked> = [&journal, &staged]
             .into_iter()
@@ -1732,10 +1733,39 @@ mod tests {
 
     proptest! {
         #[test]
+        fn a_journal_begins_with_its_name_alone_and_no_other_first_line_reads(
+            first in prop_oneof![Just("atomos-edit-journal".to_owned()), "[ -~]{0,30}"],
+        ) {
+            // Q-535: the first line names the format, with no number of a
+            // form, and the reader takes that line alone.
+            let journal = Journal::of(vec![Recorded::of(
+                PathBuf::from("/p/a"),
+                Some(OsString::from(".atomos-edit.1-1.joined.a")),
+                (None, Some("made")),
+            )]);
+            let written = journal.written();
+            let (head, rest) = written.split_once('\n').expect("a first line");
+            prop_assert_eq!(head, "atomos-edit-journal");
+            let read = Journal::read(Path::new("j"), format!("{first}\n{rest}").as_bytes());
+            if first == HEADER {
+                prop_assert_eq!(read.expect("read"), journal);
+            } else {
+                let said = read.expect_err("no journal").to_string();
+                prop_assert!(
+                    said.starts_with(
+                        "j, line 1: it does not begin with \"atomos-edit-journal\", the journal's first line --"
+                    ),
+                    "{}",
+                    said
+                );
+            }
+        }
+
+        #[test]
         fn any_bytes_read_as_a_journal_or_refused_never_panic(
             bytes in prop::collection::vec(any::<u8>(), 0..300),
         ) {
-            let mut text = b"atomos edit journal 2\n".to_vec();
+            let mut text = b"atomos-edit-journal\n".to_vec();
             text.extend(&bytes);
             for read in [&bytes[..], &text[..]] {
                 if let Ok(journal) = Journal::read(Path::new("j"), read) {
@@ -1752,7 +1782,7 @@ mod tests {
             bytes in prop::collection::vec(any::<u8>(), 0..300),
         ) {
             let key = JournalKey::generated().expect("a key");
-            let mut sealed = b"atomos edit journal 2\n".to_vec();
+            let mut sealed = b"atomos-edit-journal\n".to_vec();
             sealed.extend(&bytes);
             sealed.extend(format!("\nseal {}\n", "0".repeat(56)).as_bytes());
             for read in [&bytes[..], &sealed[..]] {

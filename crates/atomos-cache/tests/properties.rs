@@ -11,6 +11,13 @@ use atomos_cache::{Error, Store};
 use proptest::collection::vec;
 use proptest::prelude::*;
 
+/// How long an entry's magic is, `atomos-cache` and a line feed: the bytes
+/// that make a file an entry at all.
+const MAGIC: usize = b"atomos-cache\n".len();
+
+/// How long an entry's header is: the magic, then the payload's length.
+const HEADER: usize = MAGIC + 8;
+
 /// A directory of its own for one case, removed when the case ends.
 fn place() -> tempfile::TempDir {
     tempfile::Builder::new()
@@ -69,7 +76,7 @@ proptest! {
         key in "[0-9a-f]{4,64}",
         payload in vec(any::<u8>(), 1..2048),
         cut in any::<usize>(),
-        at in 0usize..8,
+        at in 0..MAGIC,
         byte in any::<u8>(),
     ) {
         let root = place();
@@ -114,11 +121,12 @@ proptest! {
 
         let file = kept(root.path(), &key);
         let mut whole = std::fs::read(&file).expect("the entry");
-        // Past the magic: the eight bytes before the length are what make it
-        // an entry at all, and a file without them is nobody's to take.
-        let at = 8 + at % (whole.len() - 8);
+        // Past the magic: the bytes before the length are what make it an
+        // entry at all, and a file without them is nobody's to take. A cut
+        // leaves the header whole: the magic and the payload's length.
+        let at = MAGIC + at % (whole.len() - MAGIC);
         if cut {
-            whole.truncate(at.max(16));
+            whole.truncate(at.max(HEADER));
         } else {
             whole[at] ^= flip;
         }

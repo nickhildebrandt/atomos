@@ -16,7 +16,7 @@ use atomos_composition::{
     Attributes, Builder, Composition, Derivation, Field, FileKind, Node, Reason,
 };
 use atomos_graph::{Relation, Strength};
-use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, proptest};
+use proptest::prelude::{Just, Strategy, any, prop, prop_assert_eq, prop_oneof, proptest};
 
 use common::{node, reason};
 
@@ -362,6 +362,26 @@ proptest! {
             if let Given::Attributes(node, attributes) = item {
                 prop_assert_eq!(&read.attributes(node).cloned().unwrap_or_default(), attributes);
             }
+        }
+    }
+
+    #[test]
+    fn a_record_begins_with_its_name_alone_and_no_other_first_line_reads(
+        (given, _) in compositions(),
+        first in prop_oneof![Just("atomos-composition".to_owned()), "[ -~]{0,20}"],
+    ) {
+        // Q-535: the record's first line names it, with no number of a
+        // form, and the reader takes that line alone.
+        let text = built(&given).canonical();
+        let (head, rest) = text.split_once('\n').expect("a first line");
+        prop_assert_eq!(head, "atomos-composition");
+        let read = Composition::read(&format!("{first}\n{rest}"));
+        prop_assert_eq!(read.is_ok(), first == "atomos-composition");
+        if let Err(error) = read {
+            prop_assert_eq!(
+                atomos_error::said(&error),
+                "line 1 of the record: \"atomos-composition\" was expected"
+            );
         }
     }
 
