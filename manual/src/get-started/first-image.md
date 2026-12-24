@@ -52,7 +52,7 @@ because it fetches Debian's packages. A second build reuses them.
 Make a directory for the project, go into it, and let atomos write the first
 files:
 
-<!-- stage 3: atomos init asks whether the project takes what is proprietary and for a passphrase at the terminal, and prints a recovery key of its own; stage 3 follows the page and types them -->
+<!-- stage 3: atomos init asks whether the project takes what is proprietary and for a passphrase at the terminal, and shows a recovery key of its own whose words are typed back; stage 3 follows the page and types them -->
 ```console,ignore
 $ mkdir first-image
 $ cd first-image

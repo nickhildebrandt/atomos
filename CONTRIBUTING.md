@@ -1039,7 +1039,15 @@ protocol core adopted as a crate of atomos's own, pure --
 -- and the time service a program of its own on the target, whose process
 that sets the clock holds `CAP_SYS_TIME` alone and is not the one that
 talks to the network --
-[decision 0207](docs/decisions/0207-the-time-service.md).
+[decision 0207](docs/decisions/0207-the-time-service.md);
+and the owner's order of 2026-12-24 (D-20261224-0138), which made every
+recovery code atomos makes -- the project's recovery key, a person's
+recovery code, the release root -- one engine, `atomos-recovery`: one
+format, one word list per language, one reader, one ceremony, each code
+opening only its own thing, in place of the project's key's own encoding
+in the vault and of every code a later block would have worded by itself
+([decision 0060](docs/decisions/0060-the-administrators-keys.md), as
+amended that day).
 That is the bar: a crate is added because a responsibility is genuinely new, not
 because something was convenient to put somewhere. `atomos-dyndns` is the
 example — it could have gone into `atomos-keyring`, and did not, so that the keyring
@@ -1229,6 +1237,7 @@ can test.
 | `atomos-login-client` | The login daemon's client of the atomos Desktop: the connection a session's leader hands on, watched on GLib's main loop, and GNOME Shell's prompt of a login conversation, which the greeter and the lock screen show |
 | `atomos-realtime` | The one process that holds CAP_SYS_NICE (decision 0253): realtime scheduling granted, as RealtimeKit's interface asks for it, to a thread of the compositor of the session at a seat's screen and of that person's sound server, within bounds, and to nobody else |
 | `atomos-toolchain-file` | The workspace's one reader of rustup's toolchain file, `rust-toolchain.toml`: a release of Rust's by its whole version, and the components, targets and profile rustup installs from that release, every other line refused -- for the CI's deps stage and the image programs' build |
+| `atomos-recovery` | The one engine for every recovery code of atomos: its kinds as types, the one format -- 24 words of a list of 2,048 and three Reed-Solomon check words over GF(2048) bound to a header -- the one reader, the derivation of a code's keys, the ceremony that makes one, and the words of every passphrase atomos proposes |
 
 Dependency direction is a rule the pipeline enforces, not an intention, on
 every edge a manifest declares as Cargo reads it (`cargo metadata`): one
@@ -2152,7 +2161,13 @@ inherited from the workspace, each by the crate it is:
   throttle writes the one file its caller gives it. It is the one judge of
   a password, which `atomos-login`,
   `atomos-config` and `atomos-cli` ask, and every place a password is set
-  asks it too (decision 0270). `atomos-search` depends on `atomos-matching`, on
+  asks it too (decision 0270). `atomos-recovery` depends on
+  `atomos-cryptography`, whose HKDF derives a code's keys and whose
+  private generator draws a code, and on `atomos-secret`, whose box holds
+  it, and on nothing else of this project: it reads, writes, shows and
+  records nothing itself, and every program that makes, shows or reads a
+  recovery code -- `atomos-vault` and `atomos-cli` for the project's key
+  today -- asks it. `atomos-search` depends on `atomos-matching`, on
   `atomos-syscall` for the walk and the changes, and on
   `atomos-search-feed`, whose library is the feed's protocol, the client
   side; no app depends on it -- an app is a provider the shell asks over

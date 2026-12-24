@@ -700,6 +700,7 @@ dependencies = [
  "atomos-qemu",
  "atomos-qr",
  "atomos-realtime",
+ "atomos-recovery",
  "atomos-reflect",
  "atomos-replication",
  "atomos-revision",
@@ -1379,6 +1380,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "atomos-recovery"
+version = "0.1.0"
+dependencies = [
+ "atomos-cryptography",
+ "atomos-secret",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-reflect"
 version = "0.1.0"
 dependencies = [
@@ -1791,6 +1801,7 @@ version = "0.1.0"
 dependencies = [
  "atomos-cryptography",
  "atomos-error",
+ "atomos-recovery",
  "atomos-secret",
  "hex",
  "thiserror",
