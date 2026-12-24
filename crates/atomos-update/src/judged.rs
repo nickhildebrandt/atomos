@@ -7,9 +7,6 @@
 //! Every check of decision 0057 a device makes of an image that this part of
 //! the updater has the means for is here, in one place:
 //!
-//! - **the statement** is an update's: a build's proof of its version,
-//!   signed as one ([`crate::manifest::Purpose::Proof`]), is never one
-//!   (decision 0078);
 //! - **the signatures** are the set the scheme requires, each over the
 //!   manifest's lines, for the update's namespace, by a key one of the
 //!   project's administrators holds as the image lists them, on a day it
@@ -36,30 +33,25 @@
 //!   put back on the ESP lowers no counter -- where the minimum is in
 //!   force: one ahead of the clock is not ([`crate::floor::Minimum`]);
 //! - **the version** is newer than the one running, by the moment it was
-//!   built (Q-325): the same version is nothing to do, and an older one is
-//!   refused -- the minute the TPM's day does not tell apart. Where the
-//!   version that runs is not proven ([`crate::proof`]), no version is
-//!   believed to run, and the minimum alone holds: what is written proves
-//!   itself by its own manifest on its trial;
+//!   built (Q-325): the system that runs is nothing to do, another system
+//!   under the same version is refused -- two images of one moment are told
+//!   apart by nothing a machine orders by -- and an older one is refused --
+//!   the minute the TPM's day does not tell apart. The version that runs is
+//!   the one its image says ([`crate::release`]);
 //! - **the version that runs** is no older than the one the manifest
 //!   requires (decision 0098): a version past a barrier -- a component
 //!   that steps one generation at a time -- is taken only from the barrier
 //!   or later, so that a machine further behind takes the barrier first,
-//!   each its own hop and its own trial. A machine whose version nobody
-//!   proves takes no version that requires one;
-//! - **the hardware** this machine has meets what the version needs at its
-//!   minimum beyond what the version that runs needs
-//!   ([`atomos_hardware::judged::for_an_update`], decision 0099): a version
-//!   that asks more than the machine has is refused before anything is
-//!   written, and the version that runs stays. What the version that runs
-//!   needs as well, and the machine was read to lack, is no refusal -- the
-//!   running version proves the machine has it, so a reader misread it or
-//!   the platform changed (Secure Boot turned off) -- and is said at the
-//!   highest priority as the version is written: refusing it would keep the
-//!   machine on the version that misreads it, unpatched, for good. Below
-//!   the recommended level alone it is written, and each shortfall said as
-//!   a warning -- one the configuration acknowledged when the machine was
-//!   installed, or one a newer version raised since, which nobody did.
+//!   each its own hop and its own trial;
+//! - **the hardware** this machine has, as it was read, meets what the
+//!   version needs at its minimum ([`atomos_hardware::judged::judged`],
+//!   decision 0099, amended 2026-12-23): a version that asks more than the
+//!   machine has is refused before anything is written, and the version
+//!   that runs stays; a machine whose hardware was not read is held to
+//!   nothing it has. Below the recommended level alone it is written, and
+//!   each shortfall said as a warning -- one the configuration acknowledged
+//!   when the machine was installed, or one a newer version raised since,
+//!   which nobody did.
 //!
 //! What it does not check yet, and where each goes (decision 0067): the
 //! machine key's scope (M18.30) and the revocation list a Management Server
@@ -76,10 +68,9 @@ use crate::verifier::Verifier;
 /// the minimum version the TPM holds.
 #[derive(Debug, Clone, Copy)]
 pub struct Running<'a> {
-    /// The version, where it is believed: none where the manifest beside its
-    /// UKI refuses it ([`crate::proof::Unproven`]), and a manifest is held
-    /// to the minimum alone.
-    pub version: Option<&'a str>,
+    /// The version, as its image says it
+    /// ([`crate::machine::Machine::version`]).
+    pub version: &'a str,
     /// The root hash.
     pub root_hash: &'a [u8; 32],
     /// The day of the minimum version, where it is in force: none where
@@ -89,10 +80,6 @@ pub struct Running<'a> {
     /// The hardware the machine has, as it was read where it can be seen
     /// ([`crate::machine::Machine::hardware`]): none where it was not.
     pub hardware: Option<&'a atomos_hardware::inventory::Inventory>,
-    /// What the version that runs needs at its minimum, as the manifest that
-    /// proves it signs it: none where nothing proves it, and a version is
-    /// then held to the machine as it was read alone.
-    pub proven: Option<&'a atomos_hardware::requirements::Level>,
 }
 
 /// What a manifest brings this machine, once it holds.
@@ -104,9 +91,9 @@ pub enum Verdict {
         manifest: Box<Manifest>,
         /// Who signed it.
         signer: String,
-        /// Where this machine falls short of the level it recommends, and
-        /// what it was read to lack of what runs: said as it is written.
-        hardware: atomos_hardware::judged::Update,
+        /// Where this machine falls short of the level it recommends: said
+        /// as it is written.
+        hardware: atomos_hardware::judged::Judgement,
     },
     /// The version that runs: nothing to do.
     Running,
@@ -186,17 +173,6 @@ pub enum Refusal {
         /// The minimum version's day.
         floor: Day,
     },
-    /// A build's proof of its version, which proves a version that runs and
-    /// is no update.
-    #[error(
-        "the manifest of {version} is a build's proof of its version, signed as one, and no \
-         update: a version is published as an update by `atomos publish`, and nothing is \
-         written (decision 0078)"
-    )]
-    Proof {
-        /// The version it proves.
-        version: String,
-    },
     /// Past a barrier the version that runs has not crossed.
     #[error(
         "the manifest brings {version}, which is taken only from {requires} or later, and \
@@ -208,8 +184,7 @@ pub enum Refusal {
         version: String,
         /// The oldest version it is taken from.
         requires: String,
-        /// The version that runs, or what is said of it where none is
-        /// proven.
+        /// The version that runs.
         running: String,
     },
     /// More than this machine's hardware has, at the minimum.
@@ -222,6 +197,18 @@ pub enum Refusal {
         version: String,
         /// Each shortfall, said.
         shortfalls: String,
+    },
+    /// Another system than the one that runs, under the same version: two
+    /// images of one moment of their inputs.
+    #[error(
+        "the manifest brings {version}, another system than the one that runs under the same \
+         version: two images of the same inputs' moment are told apart by nothing a machine \
+         orders by, so nothing is written; a configuration changed alone gets a version of its \
+         own once the configuration is a locked input (M9.78)"
+    )]
+    Twin {
+        /// The version it brings, and the one that runs.
+        version: String,
     },
     /// Older than what runs.
     #[error(
@@ -256,11 +243,6 @@ pub fn judged(
     let manifest = &signed.manifest;
     let administrator =
         verifier.signer(manifest.statement().as_bytes(), &signed.signatures, today)?;
-    if manifest.purpose != crate::manifest::Purpose::Update {
-        return Err(Refusal::Proof {
-            version: manifest.version.clone(),
-        });
-    }
     if manifest.project != settings.project || manifest.machine != settings.machine {
         return Err(Refusal::Elsewhere {
             project: manifest.project.clone(),
@@ -293,17 +275,18 @@ pub fn judged(
         return Ok(Verdict::Running);
     }
     let newer = || {
-        let hardware = atomos_hardware::judged::for_an_update(
+        let hardware = atomos_hardware::judged::judged_level(
             &manifest.requirements,
-            running.hardware,
-            running
-                .proven
-                .unwrap_or(&atomos_hardware::requirements::Level::default()),
+            &running
+                .hardware
+                .map_or_else(atomos_hardware::requirements::Level::default, |read| {
+                    read.level()
+                }),
         );
-        if hardware.judgement.refuses() {
+        if hardware.refuses() {
             return Err(Refusal::Hardware {
                 version: manifest.version.clone(),
-                shortfalls: hardware.judgement.said(),
+                shortfalls: hardware.said(),
             });
         }
         Ok(Verdict::Newer {
@@ -313,26 +296,23 @@ pub fn judged(
         })
     };
     if let Some(requires) = &manifest.requires
-        && running
-            .version
-            .is_none_or(|running| running < requires.as_str())
+        && running.version < requires.as_str()
     {
         return Err(Refusal::Requires {
             version: manifest.version.clone(),
             requires: requires.clone(),
-            running: running
-                .version
-                .unwrap_or("a version nothing proves")
-                .to_owned(),
+            running: running.version.to_owned(),
         });
     }
-    let Some(version) = running.version else {
-        return newer();
-    };
+    let version = running.version;
     // A version is written so that it sorts as it reads (Q-325).
     match manifest.version.as_str().cmp(version) {
         std::cmp::Ordering::Greater => newer(),
-        std::cmp::Ordering::Equal => Ok(Verdict::Running),
+        // The system that runs was told apart by its root hash above:
+        // this is another under its version.
+        std::cmp::Ordering::Equal => Err(Refusal::Twin {
+            version: version.to_owned(),
+        }),
         std::cmp::Ordering::Less => Err(Refusal::Older {
             version: manifest.version.clone(),
             running: version.to_owned(),
@@ -347,7 +327,7 @@ mod tests {
     use atomos_vault::administrator::{Administrator, Day, PrivateKey, PublicKey};
 
     use super::{Refusal, Running, Verdict};
-    use crate::manifest::{Held, Manifest, Purpose, read};
+    use crate::manifest::{Held, Manifest, read};
     use crate::settings::Settings;
     use crate::verifier::Ed25519;
 
@@ -381,11 +361,10 @@ mod tests {
         today: Day,
     ) -> Result<Verdict, Refusal> {
         let running = Running {
-            version: Some(version),
+            version,
             root_hash: &RUNNING_ROOT,
             floor: Some(FLOOR.parse().expect("a day")),
             hardware: Some(&MACHINE),
-            proven: None,
         };
         super::judged(
             signed,
@@ -424,7 +403,6 @@ mod tests {
                 created: "2026-12-01".parse().expect("a day"),
                 expires: "2027-12-01".parse().expect("a day"),
             }]),
-            purpose: Purpose::Update,
         }
     }
 
@@ -470,12 +448,14 @@ mod tests {
             Verdict::Newer {
                 manifest: Box::new(manifest("20261213T1200Z")),
                 signer: "nick".to_owned(),
-                hardware: atomos_hardware::judged::Update::default(),
+                hardware: atomos_hardware::judged::Judgement::default(),
             }
         );
-        // The version that runs is nothing to do.
+        // The system that runs, under its version, is nothing to do.
+        let mut runs = manifest("20261213T1200Z");
+        runs.root_hash = RUNNING_ROOT;
         let running = judged(
-            &signed(&manifest("20261213T1200Z"), &key),
+            &signed(&runs, &key),
             &list,
             (&settings(), "20261213T1200Z"),
             today(),
@@ -586,27 +566,6 @@ mod tests {
                 Ok(Verdict::Newer { .. })
             ));
         }
-        // A version nobody proves is behind every barrier.
-        let unproven = super::judged(
-            &signed(&barred, &key),
-            &Ed25519 {
-                administrators: &list,
-            },
-            (
-                &settings(),
-                Running {
-                    version: None,
-                    root_hash: &RUNNING_ROOT,
-                    floor: Some(FLOOR.parse().expect("a day")),
-                    hardware: Some(&MACHINE),
-                    proven: None,
-                },
-            ),
-            today(),
-        )
-        .expect_err("unproven");
-        let said = atomos_error::said(&unproven);
-        assert!(said.contains("and a version nothing proves runs"), "{said}");
         // The system that runs is nothing to do, barrier or not.
         let same = Manifest {
             root_hash: RUNNING_ROOT,
@@ -715,11 +674,10 @@ mod tests {
         // A minimum ahead of the clock, not enforced: the same release held
         // to the version that runs alone, and taken.
         let running = Running {
-            version: Some("20261101T0000Z"),
+            version: "20261101T0000Z",
             root_hash: &RUNNING_ROOT,
             floor: None,
             hardware: Some(&MACHINE),
-            proven: None,
         };
         assert!(matches!(
             super::judged(
@@ -781,50 +739,37 @@ mod tests {
         .expect("written") else {
             panic!("a newer version");
         };
-        assert_eq!(hardware.judgement.shortfalls.len(), 1);
+        assert_eq!(hardware.shortfalls.len(), 1);
         assert_eq!(
-            hardware.judgement.shortfalls[0].to_string(),
+            hardware.shortfalls[0].to_string(),
             "memory: 8192 MiB at the recommended, and the machine has 2048 MiB"
         );
-        assert_eq!(hardware.contradicted, []);
-        // The version that runs needs as much as the larger one: the
-        // machine is proven to have it, the reader is contradicted, and the
-        // larger one is written -- refused for nothing it does not add.
-        let proven = larger.requirements.minimum.clone();
-        let running = Running {
-            version: Some("20261201T0800Z"),
-            root_hash: &RUNNING_ROOT,
-            floor: Some(FLOOR.parse().expect("a day")),
-            hardware: Some(&MACHINE),
-            proven: Some(&proven),
-        };
-        let Ok(Verdict::Newer { hardware, .. }) = super::judged(
-            &signed(&larger, &key),
-            &Ed25519 {
-                administrators: &list,
-            },
-            (&settings(), running),
-            today(),
-        ) else {
-            panic!("written");
-        };
-        assert_eq!(hardware.contradicted.len(), 2, "{hardware:?}");
-        // Its hardware not read: held to what runs, and written.
-        let unread = Running {
-            hardware: None,
-            ..running
-        };
-        assert!(matches!(
+        // Its hardware not read: held to nothing it has, so the larger one
+        // is refused, and one that asks nothing of the machine written.
+        let unread = |manifest: &Manifest| {
             super::judged(
-                &signed(&larger, &key),
+                &signed(manifest, &key),
                 &Ed25519 {
                     administrators: &list,
                 },
-                (&settings(), unread),
+                (
+                    &settings(),
+                    Running {
+                        version: "20261201T0800Z",
+                        root_hash: &RUNNING_ROOT,
+                        floor: Some(FLOOR.parse().expect("a day")),
+                        hardware: None,
+                    },
+                ),
                 today(),
-            ),
-            Ok(Verdict::Newer { .. })
-        ));
+            )
+        };
+        assert!(matches!(unread(&larger), Err(Refusal::Hardware { .. })));
+        let modest = Manifest {
+            requirements: Requirements::default(),
+            ..manifest("20261213T1200Z")
+        };
+        assert!(matches!(unread(&modest), Ok(Verdict::Newer { .. })));
         // The version that runs, whatever it needs, is nothing to write.
         larger.root_hash = RUNNING_ROOT;
         assert!(matches!(
@@ -886,6 +831,48 @@ mod tests {
         );
     }
 
+    /// Requirement: two images of the same moment are told apart by
+    /// nothing a machine orders by: the system that runs, under its
+    /// version, is nothing to do, and another system under that version is
+    /// refused. Technique: the same version with the same root hash and
+    /// with another. Oracle: Q-325 and roadmap M9.78.
+    #[test]
+    fn another_system_under_the_version_that_runs_is_refused() {
+        let key = PrivateKey::generate().expect("a key");
+        let list = [administrator("nick", &key)];
+        let mut same = manifest("20261201T0800Z");
+        same.root_hash = RUNNING_ROOT;
+        assert_eq!(
+            judged(
+                &signed(&same, &key),
+                &list,
+                (&settings(), "20261201T0800Z"),
+                today(),
+            )
+            .expect("judged"),
+            Verdict::Running
+        );
+        let twin = judged(
+            &signed(&manifest("20261201T0800Z"), &key),
+            &list,
+            (&settings(), "20261201T0800Z"),
+            today(),
+        )
+        .expect_err("another system");
+        assert!(
+            matches!(&twin, Refusal::Twin { version } if version == "20261201T0800Z"),
+            "{}",
+            atomos_error::said(&twin)
+        );
+        assert_eq!(
+            twin.to_string(),
+            "the manifest brings 20261201T0800Z, another system than the one that runs under the \
+             same version: two images of the same inputs' moment are told apart by nothing a \
+             machine orders by, so nothing is written; a configuration changed alone gets a \
+             version of its own once the configuration is a locked input (M9.78)"
+        );
+    }
+
     #[test]
     fn a_version_of_the_running_system_is_nothing_to_write() {
         // A newer version that is the same system -- its root hash the
@@ -904,89 +891,5 @@ mod tests {
         )
         .expect("judged");
         assert_eq!(verdict, Verdict::Running);
-    }
-
-    #[test]
-    fn a_build_s_proof_is_no_update_whoever_signed_it() {
-        // Review 3, minor 4: a build an administrator signs -- a test's
-        // among them -- proves its version, and is taken by no machine of
-        // its name as an update, on its signing day or any other.
-        let key = PrivateKey::generate().expect("a key");
-        let list = [administrator("nick", &key)];
-        let proof = Manifest {
-            purpose: Purpose::Proof,
-            ..manifest("20261213T1200Z")
-        };
-        let refused = judged(
-            &signed(&proof, &key),
-            &list,
-            (&settings(), "20261201T0800Z"),
-            today(),
-        )
-        .expect_err("a proof");
-        assert!(
-            matches!(&refused, Refusal::Proof { version } if version == "20261213T1200Z"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        assert!(
-            refused
-                .to_string()
-                .starts_with("the manifest of 20261213T1200Z is a build's proof of its version"),
-            "{}",
-            atomos_error::said(&refused)
-        );
-        // After its signature: a proof signed by a stranger is refused as
-        // unsigned, not as a proof.
-        let stranger = PrivateKey::generate().expect("a key");
-        assert!(matches!(
-            judged(
-                &signed(&proof, &stranger),
-                &list,
-                (&settings(), "20261201T0800Z"),
-                today(),
-            ),
-            Err(Refusal::Signer(_))
-        ));
-    }
-
-    #[test]
-    fn where_the_version_that_runs_is_not_proven_the_minimum_alone_holds() {
-        // Review 3, major 2: no version believed to run -- its manifest
-        // refused -- and a manifest held to the minimum the TPM holds alone:
-        // an older release than the name says is taken, one below the
-        // minimum is not, and the running system is still nothing to write.
-        let key = PrivateKey::generate().expect("a key");
-        let list = [administrator("nick", &key)];
-        let unproven = |manifest: &Manifest| {
-            super::judged(
-                &signed(manifest, &key),
-                &Ed25519 {
-                    administrators: &list,
-                },
-                (
-                    &settings(),
-                    Running {
-                        version: None,
-                        root_hash: &RUNNING_ROOT,
-                        floor: Some(FLOOR.parse().expect("a day")),
-                        hardware: Some(&MACHINE),
-                        proven: None,
-                    },
-                ),
-                today(),
-            )
-        };
-        assert!(matches!(
-            unproven(&manifest("20261201T0000Z")),
-            Ok(Verdict::Newer { .. })
-        ));
-        assert!(matches!(
-            unproven(&manifest("20261130T2359Z")),
-            Err(Refusal::Floor { .. })
-        ));
-        let mut again = manifest("20261213T1200Z");
-        again.root_hash = RUNNING_ROOT;
-        assert_eq!(unproven(&again).expect("judged"), Verdict::Running);
     }
 }

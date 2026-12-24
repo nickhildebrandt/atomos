@@ -782,7 +782,7 @@ fn persistence(config: &Config) -> Decision {
 /// Where the machine's services keep what outlives a start (decision 0094):
 /// on the state pool, each place a dataset of its own; without a
 /// pool, in memory and lost at every start, by design; and the last version
-/// proven and marked good, where the machine takes updates, in its TPM.
+/// marked good, where the machine takes updates, in its TPM.
 fn state(config: &Config) -> Vec<Decision> {
     let places = config.state_places();
     let held: Vec<&str> = places.iter().map(|place| place.holds).collect();
@@ -816,7 +816,7 @@ fn state(config: &Config) -> Vec<Decision> {
     if config.published.is_some() {
         out.push(Decision {
             about: "state",
-            decided: "the last version proven and marked good kept in the TPM".to_owned(),
+            decided: "the last version marked good kept in the TPM".to_owned(),
             because: "the machine takes updates, and what holds a version while the TPM's \
                       minimum is ahead of the clock outlives every boot, with a pool or \
                       without (decision 0078)"

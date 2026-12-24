@@ -27,6 +27,8 @@
 //!   a plan before an executor sees them, a release after one blocked them;
 //!   four eyes where the project has several administrators, the one alone
 //!   where it has one.
+//! - [`declaration`]: what a version declares of whom its machine trusts
+//!   and how it brakes, written one way and digested into its image.
 //! - [`decision`]: an act judged against the ledger, the limits and the
 //!   clock: passed, alerted or blocked.
 //! - [`metrics`]: the whole evaluation in the exposition format monitoring
@@ -43,6 +45,7 @@ pub mod approval;
 pub mod class;
 pub mod clock;
 pub mod decision;
+pub mod declaration;
 pub mod ledger;
 pub mod limits;
 pub mod metrics;

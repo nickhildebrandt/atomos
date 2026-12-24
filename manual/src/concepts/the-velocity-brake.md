@@ -38,6 +38,11 @@ image carries, before it writes anything:
   **grant**; one removed, or given fewer days, is a **removal**;
 - a limit of the brake raised is a **weakening**.
 
+What a version declares cannot be understated: the build writes a digest
+of it into the image's signed `os-release`, and the updater refuses a
+version whose image carries other administrators, another recovery key or
+other limits than its manifest declared, before the version can start.
+
 ## How it decides
 
 {{#diagram the-velocity-brake}}
@@ -89,8 +94,7 @@ the SHA-256 of the line before it, so a line taken out or changed breaks
 the chain. A line is written only where it reads back as what it says: a
 decision the ledger cannot say -- an approval with nobody who signed it --
 is refused before it is kept. A ledger is never taken for one with nothing in it. Where it
-does not read, where it lost the publish of the version the machine runs,
-where it is behind its anchor in the TPM, or where the TPM's clock went
+does not read, where it is behind its anchor in the TPM, or where the TPM's clock went
 back, the executor begins an **epoch**: for a day every act but a response
 is blocked, and everything recorded before counts as made at that moment.
 
@@ -119,8 +123,7 @@ is counted and kept across every restart; the counter is raised only once
 that record is read back. The next pass that adds to the ledger anchors it
 to the count, however late it comes. A ledger taken away, emptied or put
 back to an earlier copy -- even one from before the counter was begun --
-is behind its anchor, and begins an epoch. A machine without a TPM relies on its history alone:
-a ledger that lacks the update the machine runs begins one.
+is behind its anchor, and begins an epoch.
 
 ## How a block is released
 
@@ -204,8 +207,7 @@ an administrator of narrower rights is no second pair of eyes there.
 - **Root on the machine.** Root can rewrite the ledger and its anchor, set
   the TPM's clock forward, or write a slot directly. The brake counts what
   administrators sign, not what root does on the machine it runs on; a
-  ledger deleted or put back is still caught where the anchor or the
-  history shows it.
+  ledger deleted or put back is still caught where the anchor shows it.
 - **A ledger rewritten with its count kept.** The anchor in the TPM holds
   how many passes added to the ledger, not what they added. Whoever can
   write the ESP -- root, or anyone with the machine switched off and
@@ -220,9 +222,6 @@ an administrator of narrower rights is no second pair of eyes there.
 - **Notification.** A message to every administrator, and a Grafana board
   of every counter, alert, block, release and plan, come with the
   Management Server and the observability work.
-- A version whose manifest understated what it carries runs once, on
-  trial, before its proof fails and the machine falls back to the version
-  before.
 
 ## Related
 

@@ -23,6 +23,10 @@ mod common;
 // The minimum version's boots, a seam of their own (decision 0078).
 #[path = "qemu/floor.rs"]
 mod floor;
+// The version a booted image says, and the root hash its report says, each
+// held to its signed UKI (decision 0078, amended 2026-12-23).
+#[path = "qemu/versioned.rs"]
+mod versioned;
 // The pushes of `atomos publish` along a chain, cut off and to the wrong
 // machine (decision 0098).
 #[path = "qemu/pushed.rs"]

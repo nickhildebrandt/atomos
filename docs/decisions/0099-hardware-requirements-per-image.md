@@ -50,6 +50,30 @@ role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed
 > and a namespace reached over a fabric (`tcp`, `rdma`, `fc`, `loop`) is
 > another machine's disk lent over the network.
 
+> **Amended 2026-12-23** (the coordinator's fourth ruling on the owner's
+> decision D-20261223-0641-3; [decision
+> 0078](0078-the-tpm-anchored-minimum-version.md) as amended that day,
+> roadmap M9.76): **an update is held to its own minimum on the machine as
+> read** (`atomos_hardware::judged::judged_level`). What the version that
+> runs needs was known on the machine only from the build's proof beside
+> its UKI, which is removed; no image carries its own requirements, as
+> they depend on the size of the UKI they would be written into. So the
+> update refused only for a shortfall it *adds* (`judged::Update`,
+> `for_an_update`) is gone: a version whose minimum the machine as read
+> does not meet is refused before anything is written, and one whose
+> machine was not read is held to nothing it has -- written only where it
+> asks nothing of it -- the reason said at the highest priority.
+> **The check at start is dropped**: `atomos-update-hardware.service`
+> reads the machine and records it for the writer, and no longer holds the
+> reading to the running version's minimum; it fails where the hardware
+> could not be read or recorded, or where Secure Boot is off or in setup
+> mode, each said at the highest priority. **The cost, stated**: a reader
+> of atomos's that misreads a machine now refuses every update that asks
+> what it misreads, the one that would mend the reader among them -- the
+> case the comparison with the running version guarded against. The
+> requirements stay signed in the update's manifest, `atomos publish`'s;
+> the build's proof that carried them too is gone.
+
 ## Context
 
 Until now a build said one requirement, the memory to boot and run
@@ -131,7 +155,8 @@ apart.
   memory <bytes> cores <n> disks <bytes,...> ports <n> capabilities
   <word,...>`, then `hardware-recommended ...` -- under the signature, in
   both of decision 0078's purposes: the build's proof and `atomos
-  publish`'s update. The reader takes each line by its key in its place,
+  publish`'s update (since 2026-12-23 the update's alone: the build's
+  proof is removed). The reader takes each line by its key in its place,
   never by an absolute number, so a line added before them moves nothing.
   Each line has one way of being written; anything else is refused, and
   the recommended level below the minimum anywhere is refused.
@@ -166,6 +191,9 @@ apart.
   and the update is written. One below its recommended level alone is
   written, each shortfall said as a warning. A refusal is said in the
   journal and counted as every refusal is, the running version untouched.
+  *Amended 2026-12-23* (above): the version is held to its own minimum on
+  the machine as read; the running version's minimum is not known and not
+  taken into account.
 - **`atomos doctor --image <uki>`**, on the machine: what it has beside
   what the image needs; exit 4 below the minimum; `--json`, its envelope
   the command's own (version 1).
@@ -181,6 +209,9 @@ into `/run/atomos-update-hardware/inventory`, and holds the reading to the
 minimum of the version that runs, as its proof signs it. A shortfall
 there, Secure Boot not enforced, a record it could not write or a version
 nothing proves is said; each but the last fails the unit, an alarm.
+*Amended 2026-12-23* (above): the reading is held to no minimum here; a
+machine not read or not recorded, and Secure Boot off or in setup mode,
+fail the unit.
 
 Every instance of each slot's writer, `atomos-update-push-<slot>@.service`,
 wants the unit, starts after it and is shown the record read only. The writer
@@ -273,7 +304,9 @@ journal's sealing). A new unit that lifts it unsaid fails the build.
 - **Refusing every update below the minimum as read**: a reader that
   misreads -- a kernel that names a file anew -- would hold every machine
   on the version whose reader is wrong, the fix included. The version
-  that runs proves the machine carries its minimum.
+  that runs proves the machine carries its minimum. *Taken 2026-12-23*
+  (the amendment above): with the proof removed, the version that runs
+  proves nothing a machine can read, and this cost is accepted.
 - **Refusing updates with Secure Boot off**: it would leave an exposed
   machine on an old version as well; the owner chose the alarm.
 - **Judging the machine `atomos install` runs on** for every disk it

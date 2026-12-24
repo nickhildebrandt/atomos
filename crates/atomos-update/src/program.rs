@@ -8,14 +8,14 @@
 //!
 //! | Started as | By | It |
 //! | --- | --- | --- |
-//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the manifest beside the UKI of the version that runs refuses it -- or none is there and the minimum is anchored, a proven version having raised it -- or the version is of an earlier day: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority. No manifest there and the minimum not anchored -- taken away before the first boot was marked good --: its name held to the minimum instead, said at the highest priority (decision 0078) |
-//! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as the manifest beside its UKI proves it, 0 -- the count it has where no manifest is there and the minimum is not anchored, said at the highest priority; 1 where it is raised to none: for a version the manifest refuses, or none proves once the minimum is anchored, of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
+//! | `atomos-update floor held` | `atomos-update-floor.service`, before `boot-complete.target`, once `tpm2-tools` read the TPM's counter and the kernel was asked whether the clock is set -- and `atomos-update-raise.service` once it raised it | says the minimum version the TPM holds, 0; 0 too where it is ahead of a clock its keeper set, said at the highest priority and not enforced -- where then no record of the last version marked good holds the version that runs, only a version of the last thirty days by its own signed moment passes, said as a warning; 1 where the TPM refused the unit -- the cause named: not reached, an owner authorization, NV memory full, busy -- the counter is not atomos's, the image says no version, or the version is of an earlier day than the minimum or the record: a version on trial then falls back, and one marked good is said, a unit failed. Of an earlier day and the clock's keeper did not set the clock: 1, said at the highest priority (decisions 0078 and 0094) |
+//! | `atomos-update floor raise` | `atomos-update-raise.service`, once the version that runs is marked good and the clock set | says on its standard output the count the counter is raised to, the day of the version that runs as its image says it, 0; 1 where it is raised to none: for an image that says no version, one of no day, one built after tomorrow, or a minimum ahead of the clock -- said at the highest priority, the unit failed on every start |
 //! | `atomos-update trial` | `atomos-update-fallback.service`, confined, started by its timer the trial window after the vault is open and by a check of the boot's assessment that failed for good | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot -- then leaves the reason to start the machine again in `/run/atomos-update-restart` ([`Restart::Trial`]) where the boot that runs is counted, its file not renamed since, and a version's UKI on the ESP keeps a try -- the unit that starts the machine again is started on it once this ends -- 0; 0 where it is not counted, or renamed since; 1 where no version keeps one -- said at the highest priority: the machine stays where it is rather than start again into what has no try left -- and 1 where the ESP or the firmware's variable does not read, or the reason could not be left |
 //! | `atomos-update marked-good` | `atomos-update-raise.service`, confined, as its first `ExecCondition=` | exits 0 where the version that runs is marked good, as the Boot Loader Interface's assessment says it -- on this boot (`good`) or before it (`clean`); 1 where it is on trial or marked bad (`indeterminate`, `bad`); 255 where that cannot be said -- the firmware's variable or the ESP unread, the file counted in under none of the names its assessment gives it -- said at an alert's priority |
 //! | `atomos-update take <slot>` | the writer of a push, systemd's instance for each connection accepted on `<slot>`'s socket, the connection its standard input and output (decision 0098) | takes away every reason to start the machine again earlier runs left ([`Machine::restart_cleared`]) -- 1 where it cannot, said on the connection -- then writes into `<slot>`, which has to be the free one, what the administrator's command hands over as it asks -- the manifest first, an approval of it where the velocity brake blocks it, then each file, as it asks the administrator's command -- and says its verdict on the connection last: 0 where it wrote -- said as a warning where its acts reach half a limit -- the reason to start the machine again into it left in `/run/atomos-update-restart` ([`Restart::Written`]), which the unit its success starts is started on; 3 where it took nothing and nothing is wrong with the machine -- a manifest it refuses, one the velocity brake blocks, said at the highest priority with how to release it, a version on trial, nothing newer, a connection cut and what was written of it cleared -- which its unit counts as a success, so that a push a machine refuses fails no unit, and no trial, and leaves no reason to start the machine again; 1 where writing failed, or the reason could not be left |
 //! | `atomos-update report` | the report's unit, for each connection accepted on its socket, the connection its standard output | says what the machine is ([`crate::report`]) on its standard output, 0; 1 where it could not be read, said |
 //! | `atomos-update receive` | the receiver, systemd's instance for each connection accepted on its port, the connection its standard input (decision 0098) | completes mutual TLS on the connection under the key its credential holds, admitting an administrator's certificate for the machine's `update:` or `report:` principal alone, and hands it to the free slot's push socket or to the report's ([`crate::receive`]): 0 however the connection ended for its client -- refused, cut, or the version refused by the writer --, said; 1 where the machine's settings, administrators or key could not be read, or its writer or report could not be reached |
-//! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first; then holds it to what the version that runs needs, as the manifest that proves it signs it: 0 where it holds; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to what the version that runs needs alone -- where Secure Boot is off or in setup mode, or where the machine was read to lack what the version that runs needs: a reader misread it, or the machine changed, and no update is refused for it |
+//! | `atomos-update hardware` | `atomos-update-hardware.service`, at every start and again before each of the writer's instances, which want and start after it, where the machine's network interfaces can be seen (decision 0099) | reads the hardware the machine has -- its processor's answer to CPUID, its kernel's files -- and records it for the writer, the last record taken away first: 0 where it was recorded; 1, each cause said at the highest priority, where it could not be read or recorded -- the writer then holds each version to nothing this machine has, and writes only one that asks nothing of it -- or where Secure Boot is off or in setup mode, for which no update is refused |
 //! | `atomos-update slot-of <device>` | udev, for each disk and partition the machine could start from | says `ATOMOS_SLOT=<link>` where the device is one of the slots' partitions of the disk the machine started from ([`Machine::linked`]), nothing for any other; 0 always |
 //! | `atomos-update brake` | a person, or a test, on the machine | says on its standard output what the velocity brake counts (decision 0097): an epoch and the publishes still blocked first, as alerts, then each class's limits -- one administrator's and all together -- and the counts in both windows, then the plans and releases, from the ledger on the ESP, which it reads and never writes; 0, 1 where the ledger or what the image carries do not read |
 //! | `atomos-update brake metrics` | monitoring, on the machine | the same, in the OpenMetrics text exposition ([`atomos_brake::metrics`]), every class, scope, window and administrator at every reading; 0, 1 where the ledger or what the image carries do not read |
@@ -32,8 +32,7 @@ use atomos_vault::administrator::Day;
 
 use crate::braked::Clocks;
 use crate::floor::{Ahead, Clock, Lost, Minimum, Proven};
-use crate::machine::{Machine, Restart, Runs, Sensing, SlotName};
-use crate::proof::Unproven;
+use crate::machine::{Machine, Restart, Sensing, SlotName};
 use crate::push::{Pushed, Verdict};
 use crate::source;
 use crate::written;
@@ -277,38 +276,22 @@ pub(crate) fn say(priority: Priority, text: impl std::fmt::Display) {
 }
 
 /// What the machine's hardware says of `version` as it is written
-/// (decision 0099): why its record was not read, and each thing it was
-/// read to lack of what the version that runs needs as well, at the
-/// highest priority -- a reader of atomos's that misread it, or a platform
-/// changed under it, which refusing would leave unpatched for good -- and
-/// each dimension in which it falls short of what `version` recommends, a
-/// warning.
+/// (decision 0099): why its record was not read, at the highest priority,
+/// and each dimension in which it falls short of what `version`
+/// recommends, a warning.
 fn said_hardware(version: &str, hardware: &written::Hardware) {
     let held = &hardware.held;
-    match &hardware.unread {
-        Some(unread) => say(
+    if let Some(unread) = &hardware.unread {
+        say(
             Priority::Critical,
             format_args!(
                 "the machine's hardware was not read -- {unread} -- and {version} is held to \
-                 what the version that runs needs alone, which it is written past: see the unit \
+                 nothing it has, which it asks nothing of: see the unit \
                  atomos-update-hardware.service and `atomos doctor`"
             ),
-        ),
-        None => {
-            for contradicted in &held.contradicted {
-                say(
-                    Priority::Critical,
-                    format_args!(
-                        "{version} is written, and the machine was read to lack what the \
-                         version that runs needs as well -- {contradicted} -- so a reader of \
-                         atomos's misread it, or the machine changed under it: see `atomos \
-                         doctor`"
-                    ),
-                );
-            }
-        }
+        );
     }
-    for shortfall in &held.judgement.shortfalls {
+    for shortfall in &held.shortfalls {
         say(
             Priority::Warning,
             format_args!(
@@ -321,12 +304,10 @@ fn said_hardware(version: &str, hardware: &written::Hardware) {
 
 /// `hardware`: the hardware the machine has, read where it can be seen --
 /// the processor's answer to CPUID, the kernel's files -- recorded for the
-/// writer, which holds a version to it, and held itself to what the
-/// version that runs needs, as the manifest that proves it signs it
-/// (decision 0099): 0 where it holds; 1 where it was not read, where
-/// Secure Boot is off on the machine, or where the machine was read to lack
-/// what the version that runs needs -- each said at the highest priority,
-/// as no update is refused for it.
+/// writer, which holds each version to it (decision 0099): 0 where it
+/// holds; 1 where it was not read, or where Secure Boot is off on the
+/// machine -- each said at the highest priority, as no update is refused
+/// for it.
 fn hardware(machine: &Machine) -> u8 {
     let read = match machine.record_hardware(atomos_hardware::cpuid::capabilities()) {
         Ok(read) => read,
@@ -334,8 +315,8 @@ fn hardware(machine: &Machine) -> u8 {
             say(
                 Priority::Critical,
                 format_args!(
-                    "{}: nothing is recorded for the writer, which holds each version to what \
-                     the version that runs needs alone",
+                    "{}: nothing is recorded for the writer, which holds each version to \
+                     nothing this machine has",
                     atomos_error::said(&error)
                 ),
             );
@@ -370,47 +351,6 @@ fn hardware(machine: &Machine) -> u8 {
                 read.secure_boot
             ),
         );
-    }
-    match machine.runs() {
-        Ok(runs) => match runs.proof {
-            Ok(proof) => {
-                let needs = atomos_hardware::requirements::Requirements::new(
-                    &proof.minimum,
-                    &proof.minimum,
-                );
-                let judgement = atomos_hardware::judged::judged(&needs, &read);
-                for shortfall in judgement.below(atomos_hardware::requirements::Bound::Minimum) {
-                    held = false;
-                    say(
-                        Priority::Critical,
-                        format_args!(
-                            "the machine was read to lack what {}, which runs here, needs -- \
-                             {shortfall} -- so a reader of atomos's misread it, or the machine \
-                             changed under it: updates are written all the same, each held to \
-                             what it needs beyond {}",
-                            runs.version, runs.version
-                        ),
-                    );
-                }
-            }
-            Err(unproven) => say(
-                Priority::Notice,
-                format_args!(
-                    "{}: what it needs of the machine is not known, and not compared",
-                    atomos_error::said(&unproven)
-                ),
-            ),
-        },
-        Err(error) => {
-            held = false;
-            say(
-                Priority::Critical,
-                format_args!(
-                    "{}: what the version that runs needs of the machine is not compared",
-                    atomos_error::said(&error)
-                ),
-            );
-        }
     }
     u8::from(!held)
 }
@@ -833,46 +773,22 @@ fn clock_of(context: &Context) -> Clock {
 /// that runs held to it -- the check `boot-complete.target` waits for
 /// (decision 0078) -- by the clock, `context`'s day, where the kernel says
 /// it is set ([`Clocks::synchronised`]), as the unit's wait before asked it
-/// two minutes at most. A minimum ahead of the clock is said at the
-/// highest priority, and never fails the check; a version below the
-/// minimum with no clock its keeper set fails it, said at the highest priority.
-/// The version that runs is the one the manifest beside its UKI proves
-/// ([`Machine::runs`]): one the manifest refuses, or none there once the
-/// minimum is anchored, fails the check -- on trial the machine falls back;
-/// where none is there and the minimum is not anchored -- a disk an older
-/// build laid -- the name it was started under is held to the minimum
-/// instead, said at the highest priority.
+/// two minutes at most. The version that runs is the one its verified root
+/// says ([`Machine::version`]), and one that says none fails the check. A
+/// minimum ahead of the clock is said at the highest priority, and never
+/// fails the check; a version below the minimum with no clock its keeper
+/// set fails it, said at the highest priority. With the minimum ahead and
+/// no record of the last version marked good, a version of the last thirty
+/// days passes, said as a warning that names why there is no record
+/// (decision 0094).
 fn floor_held(machine: &Machine, context: &Context) -> u8 {
-    let held = || -> Result<(atomos_image::floor::Floor, Runs), crate::machine::Error> {
-        Ok((machine.floor()?, machine.runs()?))
+    let held = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
+        Ok((machine.floor()?, machine.version()?))
     };
-    let (floor, runs) = match held() {
+    let (floor, running) = match held() {
         Ok(held) => held,
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
-            return 1;
-        }
-    };
-    let (running, proven, taken) = match runs.proof {
-        Ok(proof) => (
-            runs.version,
-            "as the manifest signed for it proves",
-            admitting(&proof),
-        ),
-        Err(unproven) if unproven.absent() => {
-            say(Priority::Critical, Unanchored(&unproven));
-            (runs.version, "as its name says, which nothing proves", None)
-        }
-        Err(unproven) => {
-            say(
-                Priority::Error,
-                format_args!(
-                    "{}: {} is not the version a manifest proves, and the check of this start \
-                     fails -- a version on trial is not kept, and the version before starts",
-                    atomos_error::said(&unproven),
-                    runs.version
-                ),
-            );
             return 1;
         }
     };
@@ -884,8 +800,7 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
     let recorded = record
         .as_ref()
         .map_or(Proven::Lost(Lost::Unread), |proven| *proven);
-    let taken_until = taken.map(|(expires, _)| expires);
-    match crate::floor::held(floor, &running, clock, recorded, taken_until) {
+    match crate::floor::held(floor, &running, clock, recorded) {
         Ok(Minimum::InForce(floor)) => {
             if let Err(unread) = &record {
                 say(
@@ -900,24 +815,25 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
                 Priority::Info,
                 format_args!(
                     "the minimum version this machine's TPM holds is of {floor}, and {running} \
-                     runs, {proven}"
+                     runs, as its image says"
                 ),
             );
             0
         }
         Ok(Minimum::Ahead { day, tomorrow }) => {
             say(Priority::Critical, Ahead { day, tomorrow });
-            if let (Proven::Lost(lost), Some((expires, signed))) = (recorded, taken) {
+            if let Proven::Lost(lost) = recorded {
                 if let Err(unread) = &record {
-                    say(Priority::Critical, atomos_error::said(unread));
+                    say(Priority::Warning, atomos_error::said(unread));
                 }
                 say(
-                    Priority::Critical,
+                    Priority::Warning,
                     format_args!(
-                        "no record of the last version proven and marked good holds {running} \
-                         in the minimum's place: {lost}. It passes as {signed} for this machine \
-                         and taken until {expires}, proves it, and records itself once it is \
-                         marked good (decision 0094)"
+                        "no record of the last version marked good holds {running} in the \
+                         minimum's place: {lost}. It passes as a version whose own moment, \
+                         signed in its image, is of the last {} days, and records itself once \
+                         it is marked good (decision 0094)",
+                        crate::floor::RECENT
                     ),
                 );
             }
@@ -941,45 +857,9 @@ fn floor_held(machine: &Machine, context: &Context) -> u8 {
     }
 }
 
-/// What admits the version `proof` proves where the TPM holds no record of
-/// the last version proven and the minimum is ahead of the clock (decision
-/// 0094): the last day the manifest is taken on
-/// ([`crate::proof::Proof::taken_until`]), and what it is, as a sentence
-/// names it.
-fn admitting(proof: &crate::proof::Proof) -> Option<(Day, &'static str)> {
-    let signed = match proof.purpose {
-        crate::manifest::Purpose::Update => "an update an administrator signed",
-        crate::manifest::Purpose::Proof => {
-            "the proof of its build, which an administrator signed on the day it was built,"
-        }
-    };
-    proof.taken_until().map(|expires| (expires, signed))
-}
-
-/// What is said of the version that runs where no manifest beside its UKI
-/// proves it and the minimum is not anchored ([`Unproven::Absent`]): held
-/// to the minimum by its name alone, raising none, and an update held to
-/// the minimum and that name -- the one state in which a name nothing signs
-/// is believed, so said at the highest priority.
-struct Unanchored<'a>(&'a Unproven);
-
-impl std::fmt::Display for Unanchored<'_> {
-    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        write!(
-            formatter,
-            "{}: the version that runs is held to the minimum by the name it was started \
-             under alone -- an older UKI renamed newer would pass -- raises none, and an \
-             update is held to the minimum and that name, until an update brings a version \
-             with its manifest; installing the machine again from a build of this atomos \
-             lays the manifest at once (decision 0078)",
-            atomos_error::said(self.0)
-        )
-    }
-}
-
-/// `floor record`: the record of the last version proven and marked good
-/// beside the minimum raised to the day of the version that runs, marked
-/// good and proven by the manifest beside its UKI -- where it is of a later
+/// `floor record`: the record of the last version marked good beside the
+/// minimum raised to the day of the version that runs, marked good, as its
+/// image says it -- where it is of a later
 /// day than the record, or the record is none or lost as the TPM said it,
 /// and not of a day after tomorrow by the clock its keeper set -- left for the
 /// unit's commands to write into the TPM
@@ -990,12 +870,8 @@ impl std::fmt::Display for Unanchored<'_> {
 /// Ends well where nothing is to be recorded, so that the raise goes on; a
 /// record not left is said as a warning.
 fn floor_record(machine: &Machine, today: Day) -> u8 {
-    let running = match machine.runs() {
-        Ok(Runs {
-            proof: Ok(_),
-            version,
-        }) => version,
-        Ok(_) => return 0,
+    let running = match machine.version() {
+        Ok(version) => version,
         Err(error) => {
             say(Priority::Warning, atomos_error::said(&error));
             return 0;
@@ -1007,7 +883,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
             Priority::Warning,
             format_args!(
                 "{running} is of no day, or of one after tomorrow, {}: it is not recorded as \
-                 the last version proven, as the minimum is raised to no such version",
+                 the last version marked good, as the minimum is raised to no such version",
                 today.days_later(1)
             ),
         );
@@ -1022,7 +898,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
             say(
                 Priority::Warning,
                 format_args!(
-                    "{}: {running} is not recorded as the last version proven",
+                    "{}: {running} is not recorded as the last version marked good",
                     atomos_error::said(&error)
                 ),
             );
@@ -1033,7 +909,7 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
         Ok(true) => say(
             Priority::Info,
             format_args!(
-                "{running} is recorded as the last version proven and marked good in this \
+                "{running} is recorded as the last version marked good in this \
                  machine's TPM, which a version is held to while the minimum is ahead of the \
                  clock"
             ),
@@ -1055,33 +931,13 @@ fn floor_record(machine: &Machine, today: Day) -> u8 {
 /// minimum version is the day of the version that runs, marked good --
 /// said on `output`, for the unit's commands to count it up to.
 fn floor_raise(machine: &Machine, today: Day, output: &mut dyn Write) -> u8 {
-    let read = || -> Result<(atomos_image::floor::Floor, Runs), crate::machine::Error> {
-        Ok((machine.floor()?, machine.runs()?))
+    let read = || -> Result<(atomos_image::floor::Floor, String), crate::machine::Error> {
+        Ok((machine.floor()?, machine.version()?))
     };
-    let (floor, runs) = match read() {
+    let (floor, running) = match read() {
         Ok(read) => read,
         Err(error) => {
             say(Priority::Error, atomos_error::said(&error));
-            return 1;
-        }
-    };
-    // Raised to a version the manifest beside its UKI proves alone: with
-    // none there and the minimum not anchored, to the count it has; with
-    // one refused, or none once anchored, to none.
-    let running = match runs.proof {
-        Ok(_) => runs.version,
-        Err(unproven) if unproven.absent() => {
-            say(Priority::Critical, Unanchored(&unproven));
-            return said_count(floor.count, output);
-        }
-        Err(unproven) => {
-            say(
-                Priority::Error,
-                format_args!(
-                    "{}: the minimum version is raised to no version that is not proven",
-                    atomos_error::said(&unproven)
-                ),
-            );
             return 1;
         }
     };
@@ -1325,9 +1181,9 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         // The report all the same where the minimum was not read -- a TPM
         // out of reach, or one whose owner another system set: `minimum
         // unread`, which the administrator is shown.
-        let stated = machine.stated()?;
+        let version = machine.version()?;
         let esp = crate::esp::Esp::at(&machine.path(crate::machine::ESP));
-        let boot = if esp.on_trial(&stated.version)? {
+        let boot = if esp.on_trial(&version)? {
             crate::report::Boot::OnTrial
         } else {
             crate::report::Boot::Good
@@ -1335,8 +1191,7 @@ fn report(machine: &Machine, output: &mut dyn Write) -> u8 {
         Ok(crate::report::Report {
             project: settings.project,
             machine: settings.machine,
-            proven: stated.proven,
-            version: stated.version,
+            version,
             root_hash: machine.root_hash()?,
             boot,
             minimum: machine.floor().ok().map(crate::floor::day),
@@ -1516,7 +1371,7 @@ mod tests {
             unapproved: Some("signed by a stranger".to_owned()),
             kept: Kept {
                 unread: Some("not a ledger".to_owned()),
-                epochs: vec![Cause::Lost],
+                epochs: vec![Cause::Anchor],
                 ..Kept::default()
             },
             ..blocked

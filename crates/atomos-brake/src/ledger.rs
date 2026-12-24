@@ -138,9 +138,6 @@ pub enum Cause {
         /// The SHA-256 of what was put aside.
         ledger: [u8; 32],
     },
-    /// The ledger was not there, or did not hold what the machine's
-    /// history says it holds: the publish of the version it runs.
-    Lost,
     /// The ledger's last anchor is behind its counter in the TPM, or ahead
     /// of it by more than the one count a pass makes: a tail cut, or the
     /// ledger put back to an earlier copy.
@@ -154,7 +151,6 @@ impl Cause {
     fn written(&self) -> String {
         match self {
             Self::Unread { ledger } => format!("unread {}", hex::encode(ledger)),
-            Self::Lost => "lost".to_owned(),
             Self::Anchor => "anchor".to_owned(),
             Self::Clock => "clock".to_owned(),
         }
@@ -165,9 +161,6 @@ impl Cause {
     pub fn said(&self) -> &'static str {
         match self {
             Self::Unread { .. } => "the ledger did not read, and was put aside",
-            Self::Lost => {
-                "the ledger was not there or lost what this machine's history says it holds"
-            }
             Self::Anchor => "the ledger disagrees with its anchor in the TPM",
             Self::Clock => "the TPM's clock went back",
         }
@@ -434,20 +427,6 @@ impl Ledger {
         })
     }
 
-    /// Whether `class`'s acts made `object` -- an administrator added, a
-    /// version published -- and were done: what the history of a machine
-    /// says its ledger holds.
-    #[must_use]
-    pub fn holds(&self, class: Class, object: &str) -> bool {
-        self.entries.iter().any(|entry| {
-            entry.acted().is_some_and(|acted| {
-                acted.class == class
-                    && acted.outcome.done()
-                    && acted.objects.iter().any(|named| named == object)
-            })
-        })
-    }
-
     /// Whom `actor` added, gave another key or extended the days of, in
     /// acts done a day ago or less as of `now`: no co-signer of `actor`'s,
     /// as a door a key made for itself opens no second pair of eyes
@@ -529,8 +508,7 @@ impl Ledger {
     /// The same, compacted as of `now` while it holds more than [`KEPT`]
     /// entries: its oldest entries a day old let go -- no count looks back
     /// further, and the ESP's room is not the ledger's to fill. The last
-    /// decision of a statement still blocked, every act `kept` asks to keep
-    /// -- the publish of the version that runs -- and the last anchor are
+    /// decision of a statement still blocked and the last anchor are
     /// carried forward first, as entries made `now` that count nothing. The
     /// entries kept still chain; the first kept names the one let go before
     /// it, as a tail cut off would.
@@ -539,7 +517,7 @@ impl Ledger {
     ///
     /// As [`Ledger::append`], for an entry carried that it refuses -- none
     /// that was appended or read: nothing is let go then.
-    pub fn compacted(&mut self, now: &Reading, kept: impl Fn(&Acted) -> bool) -> Result<(), Error> {
+    pub fn compacted(&mut self, now: &Reading) -> Result<(), Error> {
         let ages = self.ages(now);
         let past = ages
             .iter()
@@ -555,7 +533,7 @@ impl Ledger {
                 })
             });
             let blocked = last && acted.outcome.blocked();
-            if blocked || kept(acted) {
+            if blocked {
                 carried.push(acted.clone());
             }
         }
@@ -645,7 +623,6 @@ fn entry(line: &str) -> Option<Entry> {
         ("broken", &["unread", ledger]) => Record::Broken(Cause::Unread {
             ledger: names::digest(ledger)?,
         }),
-        ("broken", &["lost"]) => Record::Broken(Cause::Lost),
         ("broken", &["anchor"]) => Record::Broken(Cause::Anchor),
         ("broken", &["clock"]) => Record::Broken(Cause::Clock),
         // Nought: the counter asked to be begun.
@@ -917,18 +894,6 @@ mod tests {
         );
         assert!(Outcome::Responded.done() && !Outcome::Blocked(Block::Consent).done());
         assert!(Outcome::Blocked(Block::Count).blocked() && !Outcome::Executed.blocked());
-        // What the history says it holds: an object of acts done.
-        assert!(ledger.holds(Class::AdministratorGrants, "ben"));
-        assert!(!ledger.holds(Class::AdministratorGrants, "dora"));
-        assert!(!ledger.holds(Class::Publications, "ben"));
-        let mut blocked = Ledger::default();
-        blocked
-            .append(
-                at(0),
-                act(Class::Publications, 1, Outcome::Blocked(Block::Consent)),
-            )
-            .expect("appended");
-        assert!(!blocked.holds(Class::Publications, "anna"));
     }
 
     #[test]
@@ -1196,7 +1161,7 @@ mod tests {
             "line 2 of the brake's ledger is no entry"
         );
         // Every cause reads back, and is said.
-        for cause in [Cause::Lost, Cause::Anchor, Cause::Clock] {
+        for cause in [Cause::Anchor, Cause::Clock] {
             let mut ledger = ledger();
             ledger
                 .append(at(5_000), Record::Broken(cause))
@@ -1237,18 +1202,13 @@ mod tests {
         }
         // Nothing a day old: everything kept.
         let mut kept = ledger.clone();
-        kept.compacted(&at(KEPT as u64 + 10), |_| false)
-            .expect("compacted");
+        kept.compacted(&at(KEPT as u64 + 10)).expect("compacted");
         assert_eq!(kept, ledger);
         // A day on: down to what is kept, still chained, its places kept.
         let mut compacted = ledger.clone();
-        compacted
-            .compacted(&at(DAY + 5), |_| false)
-            .expect("compacted");
+        compacted.compacted(&at(DAY + 5)).expect("compacted");
         assert_eq!(compacted.entries().len(), KEPT + 4);
-        compacted
-            .compacted(&at(2 * DAY), |_| false)
-            .expect("compacted");
+        compacted.compacted(&at(2 * DAY)).expect("compacted");
         assert_eq!(compacted.entries().len(), KEPT);
         assert_eq!(compacted.length(), ledger.length());
         assert_eq!(compacted.entries()[0].sequence, 11);
@@ -1290,9 +1250,7 @@ mod tests {
                 .expect("appended");
         }
         let now = at(3 * DAY);
-        ledger
-            .compacted(&now, |acted| acted.class == Class::Publications)
-            .expect("compacted");
+        ledger.compacted(&now).expect("compacted");
         let carried: Vec<(Class, u8)> = ledger
             .entries()
             .iter()
@@ -1301,17 +1259,12 @@ mod tests {
                 _ => None,
             })
             .collect();
-        // The block still unreleased, the act asked for; the block of 7,
-        // decided since, not.
-        assert_eq!(
-            carried,
-            [(Class::AdministratorGrants, 9), (Class::Publications, 8)]
-        );
+        // The block still unreleased; the block of 7, decided since, not.
+        assert_eq!(carried, [(Class::AdministratorGrants, 9)]);
         assert_eq!(
             ledger.decided(&[9; 32], Class::AdministratorGrants),
             Some(&Outcome::Blocked(Block::Consent))
         );
-        assert!(ledger.holds(Class::Publications, "anna"));
         assert_eq!(ledger.anchor(), Some(3));
         assert_eq!(ledger.entries().last().map(|entry| entry.at), Some(now));
         assert_eq!(

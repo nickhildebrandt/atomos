@@ -395,8 +395,9 @@ fn answering(build: Run, typed: &[&str]) -> Run {
 
 /// What a build of `configuration` is typed: `typed`, or -- where nothing
 /// is and its project admits an administrator -- the administrator key's
-/// passphrase, as a machine that takes updates has its version proven by a
-/// manifest the build signs with that key (decision 0078). Read from the
+/// passphrase, which opens the project's vault for what the build derives
+/// from it: the key the machine's receiver of pushed versions answers with
+/// (decision 0098), its SSH host certificate (decision 0268). Read from the
 /// project as it is built, which a test may have admitted somebody to.
 fn passphrase_typed<'a>(configuration: &str, typed: &'a [&'a str]) -> &'a [&'a str] {
     let source = Path::new(env!("CARGO_MANIFEST_DIR")).join(configuration);
@@ -592,7 +593,6 @@ pub(crate) fn installer_written(
         "root.raw",
         "root-verity.raw",
         "loader.efi",
-        "update-manifest",
         "manifest.json",
         "cdx.json",
     ] {
@@ -941,12 +941,6 @@ fn laid_around(
                     .unwrap_or_else(|| panic!("a command line that names its system: {cmdline}")),
                 version: &version,
                 loader: &loader,
-                // None: each test that starts from it lays the manifest it
-                // asks about itself -- signed for the fitted UKI, renamed,
-                // taken away (`slots::laid`) -- where `atomos test` lays the
-                // build's (the program's `slot::Slot`), which the machine holds to the
-                // root hash alone.
-                proof: None,
             }),
             data: Vec::new(),
             // As large as a disk of atomos's is held to be (decision 0099).
