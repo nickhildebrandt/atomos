@@ -1543,6 +1543,7 @@ fn a_misused_command_line_ends_in_three() {
         &["judge"],
         &["conservation", "run", "lcov"],
         &["shares", "shares"],
+        &["withhold", "output.log"],
         &["setup", "--now"],
         &["job"],
         &["job", "lint/legacy"],
@@ -1559,6 +1560,29 @@ fn a_misused_command_line_ends_in_three() {
     assert_eq!(said.code, Some(0));
     assert!(
         said.output.contains("exit: 0 all ran and passed"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn a_file_withhold_cannot_read_is_said_by_its_path_and_ends_in_one() {
+    // Technique: error guessing (the runner's log gone before it is kept).
+    // Oracle: the path in the driver's line, and status 1.
+    let fixture = Fixture::new(TOOLS);
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let missing = directory.path().join("missing.log");
+    let said = fixture.xtask(
+        &[
+            "withhold",
+            &missing.display().to_string(),
+            &directory.path().join("output.log").display().to_string(),
+        ],
+        &[],
+    );
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.all()
+            .contains(&format!("{} could not be read", missing.display())),
         "{said:?}"
     );
 }
@@ -2769,6 +2793,69 @@ fn a_test_is_ordered_by_the_runs_of_every_case_it_ran() {
         )
     );
     assert_eq!(said.output, "200\tt\n900\tu\n1000000000\tw\n");
+}
+
+/// What `ONE_ACCEPTANCE_TEST` keeps of a test in the run's records (the
+/// directory `ATOMOS_CI_RECORDS` names, `<program>/<test>/`): a test that
+/// failed keeps what it said as `output.log` and how it came out as
+/// `ended`; one that passed keeps nothing there.
+#[test]
+fn a_failed_acceptance_test_keeps_what_it_said_in_its_record_and_a_passed_one_nothing() {
+    // Technique: equivalence classes of a test's end (failed, passed).
+    // Oracle: the files in the record, byte for byte what the test said
+    // but for the secret it printed, which the driver withholds.
+    let script =
+        std::fs::read_to_string(concat!(env!("CARGO_MANIFEST_DIR"), "/../../ci/legacy.sh"))
+            .expect("ci/legacy.sh read");
+    let start = script
+        .find("\nONE_ACCEPTANCE_TEST='")
+        .expect("ci/legacy.sh defines ONE_ACCEPTANCE_TEST")
+        + "\nONE_ACCEPTANCE_TEST='".len();
+    let one = &script[start..start + script[start..].find('\'').expect("its end")];
+    let directory = tempfile::tempdir().expect("a directory of the test's own");
+    let records = directory.path().join("records");
+    let program = directory.path().join("qemu-0123");
+    atomos_testkit::executable::write(
+        &program,
+        format!(
+            "#!/bin/sh\ncase \"$2\" in fails) echo '| a table |'; echo 'panicked at {}' >&2; \
+             exit 101 ;; esac\n\
+         echo 'test result: ok. 1 passed; 0 failed; 0 ignored;'\n",
+            ["gh", "p_", "A1b2C3d4E5f6G7h8I9j0K1l2M3n4O5p6Q7r8"].concat()
+        ),
+        0o755,
+    );
+    let ran = |test: &str| -> Said {
+        Run::new("bash")
+            .args(["-c", one, "_"])
+            .args([directory.path()])
+            .args([&program])
+            .args([test])
+            .args([directory.path()])
+            .args(["", "60"])
+            .env("ATOMOS_CI_RECORDS", &records)
+            .env("ATOMOS_CI_DRIVER", PROGRAM)
+            .timeout(Timeout::Start)
+            .output()
+            .expect("bash ran")
+            .into()
+    };
+    let said = ran("fails");
+    assert_eq!(said.code, Some(0), "{said:?}");
+    let kept = records.join("qemu-0123/fails");
+    assert_eq!(
+        std::fs::read_to_string(kept.join("output.log")).expect("kept"),
+        "| a table |\npanicked at <withheld>\n"
+    );
+    let ended = std::fs::read_to_string(kept.join("ended")).expect("kept");
+    assert!(ended.starts_with("101 "), "{ended}");
+    assert_eq!(
+        ended,
+        std::fs::read_to_string(directory.path().join("fails.done")).expect("its end")
+    );
+    let said = ran("passes");
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert!(!records.join("qemu-0123/passes").exists());
 }
 
 /// `cargo xtask continuous` end to end (decision 0059, archreview r6): a

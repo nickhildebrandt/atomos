@@ -11,7 +11,8 @@ use std::path::Path;
 use std::time::Duration;
 
 use atomos_qemu::machine::{
-    BLOCK, Bus, Disk, Display, Format, Forward, Identity, Network, Serial, Written,
+    self, BLOCK, Bus, Disk, Display, End, Format, Forward, Identity, JOURNAL_PORT, Network,
+    Port, Serial, Written,
 };
 use atomos_qemu::tpm::Tpm;
 use atomos_qemu::verdict::Verdict;
@@ -19,9 +20,9 @@ use atomos_qemu::verdict::Verdict;
 use super::workspaces::named_for;
 use super::{
     Firmware, Machine, Served, asked, bench, beside, booted_from, card, connected, credential,
-    deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, manufactured,
-    manufacturing_took, plain, prepared, socket_opened, stopped, user_network, waited,
-    whole_lines,
+    deeper_than_an_address, described, emulated, enclosing, esp, failing, heard, journalled,
+    manufactured, manufacturing_took, plain, prepared, socket_opened, stopped, user_network,
+    waited, whole_lines,
 };
 
 /// A caller in a source file of its own, beside this one: the name of a
@@ -1142,8 +1143,43 @@ fn a_machine_of_the_harness_is_a_pc_of_its_workspace_and_its_disks_are_said_once
             Some("ATOMOS-USB-3".to_owned())
         ]
     );
-    assert_eq!(asked(at).socket, at.join("asked.sock"));
+    assert_eq!(asked(at).socket(), Some(at.join("asked.sock").as_path()));
     assert_eq!(asked(at).name, "de.ts13.atomos.testd");
+    // Every machine the harness starts hands its journal out, into its
+    // own workspace -- beside the ports a test names, and once.
+    let named = machine::Machine {
+        ports: vec![asked(at)],
+        ..described(at)
+    };
+    let journal = Port {
+        name: "de.ts13.atomos.journal".to_owned(),
+        end: End::File(at.join("journal.export")),
+    };
+    assert_eq!(journalled(&named, at).ports, [asked(at), journal.clone()]);
+    assert_eq!(
+        journalled(&journalled(&named, at), at).ports,
+        [asked(at), journal]
+    );
+    // Two machines that share the directory QEMU starts in, as a router
+    // and the client on its wires do: each its own journal, in its own
+    // workspace.
+    let (router, client) = (at.join("router"), at.join("client"));
+    let shared = |workspace: &Path| {
+        let started = machine::Machine {
+            directory: at.to_owned(),
+            ..described(workspace)
+        };
+        journalled(&started, workspace)
+            .port(JOURNAL_PORT)
+            .map(|port| port.end.clone())
+    };
+    assert_eq!(
+        [shared(&router), shared(&client)],
+        [
+            Some(End::File(router.join("journal.export"))),
+            Some(End::File(client.join("journal.export")))
+        ]
+    );
     assert_eq!(
         bench(at),
         Identity::Bench {

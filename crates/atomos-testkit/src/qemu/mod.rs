@@ -28,9 +28,9 @@ use std::time::{Duration, Instant};
 
 use atomos_qemu::directory::Directory;
 use atomos_qemu::machine::{
-    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, Format, HardwareAddress,
-    Identity, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound, Start,
-    TESTD_PORT, Written,
+    self, Accelerator, BLOCK, Bus, Card, Credential, Disk, Display, End, Format, HardwareAddress,
+    Identity, JOURNAL_PORT, Network, Port, Processor, QEMU, Reboot, Serial, SerialNumber, Sound,
+    Start, TESTD_PORT, Written,
 };
 use atomos_qemu::tpm::{MANUFACTURING_ENVIRONMENT, SWTPM, SWTPM_SETUP, Tpm};
 use atomos_qemu::verdict::{self, Verdict};
@@ -355,8 +355,34 @@ pub fn enclosing(directories: &[&Path]) -> PathBuf {
 pub fn asked(workspace: &Path) -> Port {
     Port {
         name: TESTD_PORT.to_owned(),
-        socket: workspace.join(ASKED),
+        end: End::Socket(workspace.join(ASKED)),
     }
+}
+
+/// The file a machine's journal is written into as it is written, in its
+/// directory (docs/boot/testd.md, "Its journal, as it is written"): every
+/// start's entries, appended, which the test's record keeps where the test
+/// fails ([`crate::evidence`]).
+pub const JOURNAL: &str = "journal.export";
+
+/// `described` as the harness starts every machine: with the port its
+/// journal leaves it by ([`JOURNAL_PORT`]), into [`JOURNAL`] in its own
+/// workspace, `workspace`, where it is described without one -- a test that
+/// names its ports names the line to its daemon, and every machine's journal
+/// is kept for its failure all the same. In its workspace, not in the
+/// directory QEMU starts in: machines that stand on one another's wires
+/// share that directory, and two journals appended to one file would be
+/// one journal of neither.
+#[must_use]
+pub fn journalled(described: &machine::Machine, workspace: &Path) -> machine::Machine {
+    let mut journalled = described.clone();
+    if journalled.port(JOURNAL_PORT).is_none() {
+        journalled.ports.push(Port {
+            name: JOURNAL_PORT.to_owned(),
+            end: End::File(workspace.join(JOURNAL)),
+        });
+    }
+    journalled
 }
 
 /// The claims a test knows fail where it boots the machine, each an id or
@@ -450,7 +476,7 @@ impl Machine {
         if let Identity::Bench { table } = &described.identity {
             std::fs::write(table, machine::bench_table()).expect("a writable workspace");
         }
-        let prepared = prepared(&crate::measured::shared(described));
+        let prepared = prepared(&journalled(&crate::measured::shared(described), workspace));
 
         // What a machine says goes to a file rather than to a pipe: it is read
         // while the machine still runs, and a pipe would have to be drained by
@@ -708,7 +734,9 @@ impl Machine {
     }
 
     /// Types `line` on the machine's serial line and ends it, as a person at
-    /// its console would.
+    /// its console would. Withheld from the test's record from now on, as
+    /// what a test types into a program is (`crate::evidence`): a vault's
+    /// passphrase is typed so.
     ///
     /// # Panics
     ///
@@ -716,6 +744,7 @@ impl Machine {
     /// QEMU ended before it opened it.
     pub fn type_line(&self, line: &str) {
         use std::io::Write as _;
+        crate::evidence::typed(line.as_bytes());
         self.line
             .as_ref()
             .expect("QEMU opened the serial line before it ended")
@@ -1350,12 +1379,12 @@ fn prepared(described: &machine::Machine) -> Prepared {
             atomos_error::said(&error)
         )
     });
-    let addressed = |socket: &PathBuf| {
+    let addressed = |socket: &Path| {
         let _ = std::fs::remove_file(socket);
         let address = directory
             .address(socket)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-        (socket.clone(), address)
+        (socket.to_owned(), address)
     };
     let (serial, typed) = match &described.serial {
         Serial::Socket {
@@ -1367,7 +1396,8 @@ fn prepared(described: &machine::Machine) -> Prepared {
     };
     let testd = described
         .port(TESTD_PORT)
-        .map(|port| addressed(&port.socket));
+        .and_then(Port::socket)
+        .map(addressed);
     let (_, qmp) = addressed(&described.monitor);
     let starting = crate::evidence::started(&serial, &described.directory);
     Prepared {

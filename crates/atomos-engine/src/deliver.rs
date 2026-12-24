@@ -1681,6 +1681,92 @@ const TEST_DEVICES: &str = "/usr/lib/atomos/test-devices";
 /// The daemon's unit.
 const TESTD_UNIT: &str = "/etc/systemd/system/atomos-testd.service";
 
+/// The port a machine under test hands its journal out on as it is
+/// written, where its harness gives it one (docs/boot/testd.md, "Its
+/// journal, as it is written"): the device udev names for the port QEMU
+/// calls `de.ts13.atomos.journal` (`atomos_qemu::machine::JOURNAL_PORT`).
+pub const JOURNAL_DEVICE: &str = "/dev/virtio-ports/de.ts13.atomos.journal";
+
+/// The unit that writes the journal on [`JOURNAL_DEVICE`].
+const JOURNAL_UNIT: &str = "/etc/systemd/system/atomos-test-journal.service";
+
+/// The rule that starts [`JOURNAL_UNIT`] as the port appears, and only
+/// where it does: udev's word to systemd, `SYSTEMD_WANTS`, on the port's
+/// device -- no wait for it, and nothing started on a machine whose
+/// harness gave it none.
+const JOURNAL_RULE: &str = "/etc/udev/rules.d/90-atomos-test-journal.rules";
+
+/// [`JOURNAL_UNIT`]'s text: `journalctl` following the boot's journal from
+/// its first entry, in its export format, which keeps every field of every
+/// entry, onto the port; begun once the port is there and the journal can
+/// be read by its group -- after systemd's temporary files have given the
+/// journal's directories to `systemd-journal` and journald has moved the
+/// journal to where it stays (before that, `journalctl` as anyone but root
+/// opens no file: "insufficient permissions") -- and run until the test's
+/// slice is stopped as the machine shuts down. It begins with the boot's
+/// first entry all the same; a machine that hangs before its file systems
+/// are mounted says so on its console alone. Ordered before the test
+/// daemon, so that it stops after it:
+/// what the daemon says as it stops is on the port too. Its standard output
+/// is the port, which systemd opens for it. As a user of its own in the
+/// journal's group, which reads the journal and nothing else of root's, its
+/// `/tmp` a file system of its own that no mount is waited for to give
+/// (`PrivateTmp=disconnected`, which a user of its own would otherwise have
+/// as the same or as one beneath `/tmp`, in systemd's versions): a unit of
+/// the test's, in its slice (`atomos_test_world::TEST_SLICE`), which a
+/// shipped image never carries.
+fn journal_unit() -> String {
+    let device = "dev-virtio\\x2dports-de.ts13.atomos.journal.device";
+    format!(
+        "[Unit]\n\
+         Description=Hand the journal to the test's harness as it is written\n\
+         Documentation=file:///usr/share/doc/atomos/testd.md\n\
+         DefaultDependencies=no\n\
+         BindsTo={device}\n\
+         After={device} systemd-journald.service systemd-tmpfiles-setup.service \
+         systemd-journal-flush.service\n\
+         Before=atomos-testd.service\n\
+         \n\
+         [Service]\n\
+         Slice={TEST_SLICE}\n\
+         DynamicUser=yes\n\
+         PrivateTmp=disconnected\n\
+         SupplementaryGroups=systemd-journal\n\
+         CapabilityBoundingSet=\n\
+         PrivateNetwork=yes\n\
+         RestrictAddressFamilies=AF_UNIX\n\
+         StandardOutput=file:{JOURNAL_DEVICE}\n\
+         StandardError=journal+console\n\
+         ExecStart=/usr/bin/journalctl --boot --follow --no-tail --output=export\n"
+    )
+}
+
+/// The files that hand a test machine's journal out on its port: the unit
+/// and the rule that starts it ([`JOURNAL_UNIT`], [`JOURNAL_RULE`]), each
+/// with its mode.
+fn journal_handed_out() -> [(&'static str, u32, Content); 2] {
+    [
+        (
+            JOURNAL_UNIT,
+            0o644,
+            Content::File(journal_unit().into_bytes()),
+        ),
+        (
+            JOURNAL_RULE,
+            0o644,
+            Content::File(journal_rule().as_bytes().to_vec()),
+        ),
+    ]
+}
+
+/// [`JOURNAL_RULE`]'s text.
+fn journal_rule() -> &'static str {
+    "# Written by atomos for a test: the journal to the harness, where it \
+     gives the machine its port.\n\
+     SUBSYSTEM==\"virtio-ports\", ATTR{name}==\"de.ts13.atomos.journal\", \
+     TAG+=\"systemd\", ENV{SYSTEMD_WANTS}+=\"atomos-test-journal.service\"\n"
+}
+
 /// The authority the world's servers are certified by, as a test image
 /// keeps it for a program that asks one of them over HTTPS: in a directory
 /// of its own, which `SSL_CERT_DIR` names beside the machine's.
@@ -1972,7 +2058,10 @@ fn test_layer(
             0o777,
             Content::Symlink(TESTD_UNIT.to_owned()),
         ),
-    ] {
+    ]
+    .into_iter()
+    .chain(journal_handed_out())
+    {
         layer.add(&format!("{TEST_LAYER}{path}"), mode, content)?;
     }
     if let Some(devices) = the_tests_devices(testable.world)? {
