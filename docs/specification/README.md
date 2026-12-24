@@ -1699,6 +1699,7 @@ at the rates that measurement assumes.
 | crates/atomos-testd/src/way.rs | major | Q-272; [0259](../decisions/0259-the-test-strategy-requirements-traced-designed-judged.md), amended 2026-12-23 | major by 0259 section 6 as amended 2026-12-23 (a test's verdict, which the CI's critical gates hold): answers which way out the machine reaches the world by, so an error passes a multi-WAN failover that does not hold |
 | crates/atomos-testkit/ | minor | CONTRIBUTING §7; CONTRIBUTING §7a | the test harness, for developers alone; no program of a release links it |
 | crates/atomos-testkit/src/accepting.rs | minor | CONTRIBUTING §7 | whether a test's server accepts |
+| crates/atomos-testkit/src/budget.rs | minor | CONTRIBUTING §5d | a performance budget's trial in a target of its own harness, ignored in the build measured for coverage |
 | crates/atomos-testkit/src/bus.rs | minor | CONTRIBUTING §7 | a test's own D-Bus bus |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |

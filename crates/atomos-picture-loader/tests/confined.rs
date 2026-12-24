@@ -147,7 +147,7 @@ fn main() {
             "a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one",
             a_wait_for_an_answer_finds_a_hanging_helper_by_its_own_time_and_says_an_ended_one,
         ),
-        Trial::test(
+        atomos_testkit::budget::trial(
             "the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget",
             the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget,
         ),
@@ -925,14 +925,11 @@ fn first_frame(path: &Path) -> (u64, Duration, u64) {
 )]
 fn the_first_frame_of_a_24_megapixel_jpeg_is_within_its_budget() -> Result<(), Failed> {
     // Built for coverage, the helper counts every region it runs through:
-    // what its time measures there is the counting, and the budget is
-    // judged in every other build. Its decodes are not made there either:
+    // what its time measures there is the counting, so the budget is a
+    // trial judged in every other build and ignored there
+    // (atomos_testkit::budget). Its decodes are not made there either:
     // counted, they only use up the helper's processor time, which its
     // limit holds in every build.
-    if cfg!(coverage) {
-        println!("the first frame's budget is not judged in a build measured for coverage");
-        return Ok(());
-    }
     let directory = directory();
     let (picture, _) = written(directory.path(), "photo.jpg", photo());
     let mut times = Vec::new();

@@ -3126,8 +3126,17 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     with its topic: there is no `*_oracle.rs`. The one other reason is a
     measurement's, run by hand: `"a measurement: run it with --ignored when
     <when>"`; a test ignored for anything else is on `ci/ignore-reasons.tsv`
-    with why, a list that only shrinks. **A test that needs something
-    outside the machine** is behind the feature named for it — `network`,
+    with why, a list that only shrinks. A budget of processor time (rule
+    45) is ignored in the build measured for coverage alone, and with its
+    one reason: `#[cfg_attr(coverage, ignore = "a performance budget:
+    judged in a build not measured for coverage")]`; no other test is
+    ignored there, and none under another condition but a feature's in
+    a file the feature's rule below reads, a crate's `tests/` but its
+    goldens. The
+    check reads libtest's attributes; a `harness = false` target's
+    `with_ignored_flag`, and so `atomos_testkit::budget::trial`, it does
+    not read yet (roadmap M0.309). **A test that needs something outside
+    the machine** is behind the feature named for it — `network`,
     `qemu`, `kms` — once per file with `#![cfg(feature = "…")]`, or by
     `required-features` for a `harness = false` target. A measurement that
     asks services outside the host is behind `real-world` besides its
@@ -3570,8 +3579,34 @@ again to write it (`atomos_syscall_process::fs::openat2`,
     takes to be long enough -- is a budget too, and is written away: the
     event waited for, or the deadline put beyond any delay. Each budget has
     its breaker in the test itself: the fault laid into the measured span,
-    work for a processor time, a timed wait for a trace. The bounds of
-    2026-12-21 and what became of each are measurement 0170's appendix.
+    work for a processor time, a timed wait for a trace -- judged as the
+    budget is, so that what decides the budget decides its breaker, and
+    never by a few runs: the archive reader's listing done twice, half its
+    speed, read within the share at the median of three paired runs in
+    five of 160 runs on loaded machines, at fifteen in none of 226. A
+    share of such runs is decided by a sign test of their median: from
+    fifteen runs on, each look's 99 % interval of the median, a run more
+    while it holds the floor, up to forty-five, whose median decides. Of
+    up to 31 looks, the chance that an interval decides wrongly is above
+    one look's 1 in 200 a side and below the looks' sum, 9 % a side; a
+    share at the floor itself mostly runs to forty-five, whose median
+    decides it as a coin would. The procedure's evidence is measured: 50
+    of 50 runs passed on a loaded machine, every breaker beyond
+    (measurement 0195's appendix of 2026-12-24). A budget of
+    processor time -- a cost or a share of speed the code is held to, not a
+    bound that ends a wait -- is judged in every build but the one measured
+    for coverage, whose every counter is processor time of its own: what the
+    budget counts there is the measurement's work beside the code's. It is
+    ignored there by rule 33's one form, or, as the trial of a `harness =
+    false` target, by `atomos_testkit::budget::trial`, so that the run lists
+    it as ignored rather than passed; the code's lines are covered by the
+    tests of its behaviour. A bound of processor time orders of magnitude
+    above the work, which finds a hang or a quadratic loop and no loss of
+    speed -- the tar reader's blocks within an answer's timeout, the vault's
+    refusal within five seconds, the engine's refused build before any
+    download -- is no budget: it runs in the build measured for coverage
+    too, whose lines it covers. The bounds of 2026-12-21 and what became of
+    each are measurement 0170's appendix.
 
 46. **A macro is for generated code and for clear repetition alone** (the
     owner's decision of 2026-12-21): the code a generator's macro writes --
