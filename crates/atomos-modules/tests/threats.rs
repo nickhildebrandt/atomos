@@ -265,8 +265,14 @@ fn the_fetcher_has_the_internet_and_the_loader_the_resolver_s_socket_alone() {
         "{watching}"
     );
     assert!(image.exists("/etc/systemd/system/paths.target.wants/atomos-feeds-load.path"));
+    // Started with the timers, once the clock is known, and on its quarter
+    // hours: no target of the boot waits for it (decision 0207).
     assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-feeds.timer"));
-    assert!(image.exists("/etc/systemd/system/multi-user.target.wants/atomos-feeds.service"));
+    assert!(image.exists("/etc/systemd/system/timers.target.wants/atomos-feeds.service"));
+    assert!(
+        fetcher.ends_with("\n[Install]\nWantedBy=timers.target\n"),
+        "{fetcher}"
+    );
     assert!(text(&image, "/etc/passwd").contains("\natomos-feeds:x:"));
 }
 
