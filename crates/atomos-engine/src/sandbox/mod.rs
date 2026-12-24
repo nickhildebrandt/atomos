@@ -260,6 +260,18 @@ pub struct Sandbox {
 /// The argument the shipped binary answers to.
 pub const SENTINEL: &str = "__sandbox";
 
+/// Refused where this process runs under the profile `AppArmor` lends the
+/// sandbox the user namespace under and was asked for anything but the
+/// inside of a sandbox, [`SENTINEL`] (`inside`): asked by the command line
+/// before it does anything else (REQ-SEC-11, docs/cli.md, "Ubuntu").
+///
+/// # Errors
+///
+/// [`Error::Unavailable`], saying why, under that profile for anything else.
+pub fn only_the_inside_under_its_profile(inside: bool) -> Result<(), Error> {
+    security_modules::only_the_inside(Path::new("/proc/thread-self/attr/apparmor/current"), inside)
+}
+
 /// The program this process runs, as the kernel holds it: what the build
 /// starts the inside from, and what each part of the inside starts the next
 /// one from. Not its path, which `current_exe` reads from this link's text:
@@ -1465,6 +1477,14 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
                 .to_owned(),
         });
     }
+    // Each part after the first starts in the namespace, its ids given:
+    // starting a program made it dumpable again, so it is made not -- no
+    // core of it, with the commands it was handed. It keeps out no tracer
+    // of the person's: started in the namespace, whose owner they are, the
+    // kernel lets them attach all the same (R5, the residual open).
+    if !arguments.is_empty() {
+        undumpable()?;
+    }
     match arguments.len() {
         3 => runner(
             work,
@@ -1481,6 +1501,16 @@ pub fn inside(work: &Path, arguments: &[String]) -> Result<(), Error> {
             .and_then(|()| first_process(work, handed(std::io::stdin())?.expose_secret())),
         _ => namespaces(work),
     }
+}
+
+/// This process made not dumpable (`PR_SET_DUMPABLE`): no core of it; and,
+/// where it was started outside the namespace it runs in, no process of the
+/// person building may attach to it or read its memory -- one started in
+/// that namespace the kernel lets its owner, the person, trace all the same
+/// (docs/build/sandbox-security.md, R5).
+fn undumpable() -> Result<(), Error> {
+    atomos_syscall::process::set_dumpable(false)
+        .or_unavailable("the sandbox could not make itself undumpable")
 }
 
 /// Make the namespaces, wait for the ids, and start the first process of the
@@ -1541,6 +1571,10 @@ fn namespaces(work: &Path) -> Result<(), Error> {
             why: "the build could not give this sandbox its ids".to_owned(),
         });
     }
+    // Its ids given -- `newuidmap` wrote them through this process's
+    // `/proc`, which it may no longer once this is not dumpable -- no
+    // process of the person's may attach to it from here on (REQ-SEC-11).
+    undumpable()?;
     let commands = handed(std::io::stdin())?;
     // None of the build machine's supplementary groups: ids the namespace
     // does not map, which every program would otherwise hold -- and with them
