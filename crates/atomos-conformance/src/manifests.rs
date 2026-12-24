@@ -1175,7 +1175,7 @@ pub(crate) const MANIFEST_SHAPE: Rule = Rule {
             links: &[],
         },
         Case {
-                        name: "atomos-cli with its domain and its Debian package",
+            name: "atomos-cli with its domain and its Debian package",
             files: &[(
                 "crates/atomos-cli/Cargo.toml",
                 "[package]\nname = \"atomos-cli\"\npublish.workspace = true\n\n[package.metadata.atomos]\ndomain = \"cli\"\n\n[package.metadata.deb]\nassets = []\n\n[[test]]\nname = \"t\"\n\n[features]\n",
