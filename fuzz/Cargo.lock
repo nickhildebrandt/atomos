@@ -545,6 +545,7 @@ dependencies = [
  "atomos-cargo",
  "atomos-error",
  "atomos-graph",
+ "atomos-namespace",
  "thiserror",
 ]
 
