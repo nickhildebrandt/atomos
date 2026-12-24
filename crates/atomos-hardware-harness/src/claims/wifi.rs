@@ -49,7 +49,7 @@ pub const SUPPLICANT_PATH: &str = "/fi/w1/wpa_supplicant1";
 /// The interface of one of its network interfaces' objects.
 pub const INTERFACE: &str = "fi.w1.wpa_supplicant1.Interface";
 
-/// How long the bus and the supplicant are given to answer.
+/// How long the bus and the supplicant are given to answer, on a machine.
 pub const ANSWER: Duration = Duration::from_secs(2);
 
 /// The key managements of SAE's, as the supplicant names them.
@@ -85,13 +85,14 @@ fn wireless(machine: &Machine) -> Vec<String> {
         .collect()
 }
 
-/// The key management `interface` agreed, as the supplicant on `bus` says.
-fn agreed(bus: &mut Connection, interface: &str) -> Result<String, Unasked> {
+/// The key management `interface` agreed, as the supplicant on `bus` says
+/// within `patience` for each answer.
+fn agreed(bus: &mut Connection, interface: &str, patience: Duration) -> Result<String, Unasked> {
     let get = Message::method_call(SUPPLICANT_PATH, "GetInterface")
         .and_then(|get| get.with_interface(SUPPLICANT))
         .and_then(|get| get.with_destination(SUPPLICANT))
         .and_then(|get| get.with_body(vec![interface.into()]))?;
-    let answer = bus.call(&get, ANSWER).map_err(Unasked::Object)?;
+    let answer = bus.call(&get, patience).map_err(Unasked::Object)?;
     let path = answer
         .body()
         .ok()
@@ -100,7 +101,7 @@ fn agreed(bus: &mut Connection, interface: &str) -> Result<String, Unasked> {
         .map(str::to_owned)
         .ok_or(Unasked::Shape("GetInterface", "object path"))?;
     let mode = bus
-        .property(SUPPLICANT, &path, INTERFACE, "CurrentAuthMode", ANSWER)
+        .property(SUPPLICANT, &path, INTERFACE, "CurrentAuthMode", patience)
         .map_err(Unasked::Mode)?;
     mode.string()
         .map(str::to_owned)
@@ -127,6 +128,15 @@ fn judged(interface: &str, mode: &str) -> (Verdict, String) {
 /// The claim asked of the machine.
 #[must_use]
 pub fn run(machine: &Machine, _settings: &Settings) -> Record {
+    run_within(machine, ANSWER)
+}
+
+/// The claim asked of the machine, its bus and its supplicant given
+/// `patience` for each answer: [`ANSWER`] on a machine; a test's own
+/// bound in a test, whose supplicant is a thread of the test's that a
+/// loaded test host may leave unrun for longer than a machine's supplicant
+/// takes.
+fn run_within(machine: &Machine, patience: Duration) -> Record {
     let mut record = Record {
         claim: CLAIM.to_owned(),
         requirements: REQUIREMENTS.iter().map(|&id| id.to_owned()).collect(),
@@ -142,7 +152,7 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
         return record;
     }
     let address = format!("unix:path={}", machine.path(BUS).display());
-    let mut bus = match Connection::open(&address, ANSWER) {
+    let mut bus = match Connection::open(&address, patience) {
         Ok(bus) => bus,
         Err(error) => {
             record.evidence.push(format!(
@@ -154,7 +164,7 @@ pub fn run(machine: &Machine, _settings: &Settings) -> Record {
     };
     let mut verdicts = Vec::new();
     for interface in &interfaces {
-        let (verdict, said) = match agreed(&mut bus, interface) {
+        let (verdict, said) = match agreed(&mut bus, interface, patience) {
             Ok(mode) => judged(interface, &mode),
             Err(error) => (
                 Verdict::Unmet,
@@ -198,12 +208,13 @@ mod tests {
     use atomos_testkit::bus::{Bus, Configuration};
     use atomos_testkit::timeout::Timeout;
 
-    use super::{BUS, INTERFACE, SUPPLICANT, judged, run};
+    use super::{BUS, INTERFACE, SUPPLICANT, judged, run, run_within};
     use crate::command::Settings;
     use crate::machine::Machine;
     use crate::record::Verdict;
 
-    /// How long the test's supplicant waits for a question.
+    /// How long the test's supplicant waits for a question, and the
+    /// harness for each of its answers.
     const PATIENCE: Duration = Timeout::Answer.duration();
 
     /// What the test's supplicant answers about an interface.
@@ -305,7 +316,7 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory");
         let machine = machine(directory.path(), &bus);
         let answering = supplicant(&bus, answer, questions);
-        let record = run(&machine, &Settings::default());
+        let record = run_within(&machine, PATIENCE);
         answering.join().expect("answered");
         record
     }
@@ -400,7 +411,7 @@ mod tests {
                     .expect("answered");
             }
         });
-        let record = run(&machine, &Settings::default());
+        let record = run_within(&machine, PATIENCE);
         answering.join().expect("answered");
         assert_eq!(record.verdict, Verdict::Unmet);
         assert!(
