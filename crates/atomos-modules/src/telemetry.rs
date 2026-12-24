@@ -38,17 +38,35 @@
 //!   `ca-certificates`: no authority of the machine's store is one the
 //!   shipper takes the receiver by.
 //!
+//! - **The metrics' unit**, where the machine runs a program of atomos's own
+//!   that reports its metrics ([`atomos_config::schema::telemetry::providers`]):
+//!   the same program's `ship-metrics`, as the same account, the internet,
+//!   a state directory of its own for the readings the receiver has not
+//!   taken -- kept on the pool where the journal is (`atomos_config::state::BUFFER`)
+//!   -- and the same credential.
+//! - **Each provider's socket and service**, from its one declaration
+//!   ([`atomos_config::schema::telemetry::Provider`]), which the settings
+//!   name it by too: the socket in `/run/systemd/report/`, where systemd's
+//!   own providers listen, the metrics' account's alone to connect to, and
+//!   an instance of the service a connection, which answers
+//!   `io.systemd.Metrics` over it -- its own account, no network, of `/run`
+//!   what it reads alone.
+//!
 //! The program itself is not written here: it is one of the programs atomos
 //! ships for the target, beside the keyring, and the build puts it into the
 //! image with the vault it needs.
 
+use std::fmt::Write as _;
+
 use atomos_config::layers::Layer;
 use atomos_config::project::Trust;
 use atomos_config::schema::journal::GROUP;
-use atomos_config::schema::telemetry::{AUTHORITY, UNIT, entry};
+use atomos_config::schema::telemetry::{
+    AUTHORITY, Account as Owner, METRICS_UNIT, Provider, UNIT, entry, provider, providers,
+};
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE};
 use atomos_config::schema::{Config, at};
-use atomos_config::state::CURSOR;
+use atomos_config::state::{BUFFER, CURSOR};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
 use atomos_modulekit::material::Generated;
@@ -57,12 +75,12 @@ use atomos_modulekit::step::Step;
 use atomos_node::program::MEMORY;
 use atomos_node::settings::{CREDENTIAL, FILE, PERSISTENT, Settings, VOLATILE};
 use atomos_program_manifest::{
-    Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, User,
+    Directories, Kind, Limits, Network, ProgramManifest, Recovery, Restart, Root, Shown, User,
 };
 
 use crate::account::{self, Account};
 use crate::apt::{self, Request};
-use crate::systemd::{self, Service};
+use crate::systemd::{self, Accepting, Address, Answers, Service};
 use crate::systemfile::{self, SystemFile};
 
 /// The name the configuration and the build log use.
@@ -99,6 +117,10 @@ const ENTRY: &str = "entry";
 /// The input holding the authority a receiver outside the project's domain
 /// is certified by, where the project names one.
 const RECEIVER_AUTHORITY: &str = "authority";
+
+/// The input naming the providers of metrics by their interfaces, a space
+/// between each.
+const SOURCES: &str = "sources";
 
 /// The program's part of the keyring's table.
 fn table() -> String {
@@ -153,6 +175,88 @@ fn manifest(journal: &str) -> ProgramManifest {
     }
 }
 
+/// The unit that ships the machine's metrics: the journal shipper's
+/// account, the internet -- and the providers' sockets, which it connects
+/// to as the account each socket is given to --, its state directory for
+/// the readings the receiver has not taken, and the same credential --
+/// once there is a way out and the keyring answers. It reads the power
+/// supplies, which the baseline lets every unit read.
+fn metrics_unit() -> Service {
+    let mut service = Service::declared(metrics_manifest());
+    service.after = vec![
+        "network-online.target".to_owned(),
+        "nss-lookup.target".to_owned(),
+        "atomos-keyring.service".to_owned(),
+    ];
+    service.wants = vec!["network-online.target".to_owned()];
+    service.wanted_by("multi-user.target")
+}
+
+/// atomos-node's shipper of the metrics, as the build knows it (decision
+/// 0323).
+fn metrics_manifest() -> ProgramManifest {
+    ProgramManifest {
+        own: Some(&atomos_programs::NODE),
+        start: vec!["ship-metrics".to_owned()],
+        kind: Kind::Notify,
+        watchdog: Some(WATCHDOG.to_owned()),
+        restart: Restart::Recovering(RECOVERY),
+        user: User::Fixed(BUFFER.user.to_owned()),
+        directories: Directories {
+            state: vec![BUFFER.directory().to_owned()],
+            ..Directories::default()
+        },
+        credentials: vec![(CREDENTIAL.to_owned(), GIVE.to_owned())],
+        network: Network::Internet,
+        ..ProgramManifest::new(
+            METRICS_UNIT.trim_end_matches(".service"),
+            "Ship the machine's metrics to the project's telemetry receiver",
+        )
+    }
+}
+
+/// A provider's socket and its service, an instance a connection, written
+/// from its one declaration ([`Provider`]): the socket at
+/// `/run/systemd/report/<interface>`, the metrics shipper's account's alone
+/// to connect to; the service its declared account's, no network of its
+/// own -- the connection is handed in --, of `/run` what it reads alone,
+/// read-only, and a minute at the most, as every unit of atomos's is under
+/// the baseline.
+fn provided(provider: &Provider) -> Service {
+    let mut program =
+        ProgramManifest::new(provider.unit, provider.description).running(provider.command);
+    program.kind = Kind::Oneshot;
+    program.restart = Restart::Never;
+    program.network = Network::None;
+    program.user = match provider.account {
+        Owner::Updater => User::Root(Root::Update),
+        Owner::Named(account) => User::Fixed(account.to_owned()),
+    };
+    program.own_run = Some(
+        provider
+            .reads
+            .iter()
+            .map(|path| Shown {
+                path: (*path).to_owned(),
+                needed: false,
+            })
+            .collect(),
+    );
+    program.limits.time = Some("1min".to_owned());
+    let mut service = Service::declared(program);
+    service.accepting = Some(Accepting {
+        at: Address::Path {
+            path: atomos_metrics::socket(provider.interface)
+                .to_string_lossy()
+                .into_owned(),
+            account: BUFFER.user.to_owned(),
+        },
+        connections: 4,
+        answers: Answers::OverTheConnection,
+    });
+    service
+}
+
 /// The module.
 #[derive(Debug)]
 pub struct Telemetry;
@@ -201,6 +305,7 @@ impl Module for Telemetry {
         } else {
             VOLATILE
         };
+        let providers = providers(config);
         let mut step = systemd::presets::deciding(Step::new(
             ID,
             format!("Ship the journal to {}", to.value),
@@ -212,7 +317,15 @@ impl Module for Telemetry {
         .declared("telemetry.to", at(to))
         .with(TO, to.value.as_str())
         .with(JOURNAL, journal)
-        .with(ENTRY, entry(&config.name.value));
+        .with(ENTRY, entry(&config.name.value))
+        .with(
+            SOURCES,
+            providers
+                .iter()
+                .map(|provider| provider.interface)
+                .collect::<Vec<_>>()
+                .join(" "),
+        );
         if let Some(authority) = &telemetry.value.authority {
             step = step
                 .writes(Place::path(AUTHORITY))
@@ -221,6 +334,13 @@ impl Module for Telemetry {
         }
         for place in systemd::written_by(&unit(journal)) {
             step = step.writes(place);
+        }
+        if !providers.is_empty() {
+            for service in std::iter::once(metrics_unit()).chain(providers.iter().map(provided)) {
+                for place in systemd::written_by(&service) {
+                    step = step.writes(place);
+                }
+            }
         }
         // The packages in a step of their own, which the plan can put first:
         // another receiver is not a package installed again (Q-106) -- and
@@ -272,6 +392,18 @@ impl Module for Telemetry {
             }
             None => Trust::FILE,
         };
+        let providers = input(SOURCES)?
+            .split_whitespace()
+            .map(|interface| {
+                provider(interface).ok_or_else(|| Error::Unsupported {
+                    module: ID,
+                    problem: format!(
+                        "a step naming {interface:?}, which no provider is declared as, which the \
+                         planner does not produce"
+                    ),
+                })
+            })
+            .collect::<Result<Vec<Provider>, Error>>()?;
         systemfile::install(
             build.image,
             &SystemFile {
@@ -280,6 +412,10 @@ impl Module for Telemetry {
                     to: to.clone(),
                     root: root.to_owned(),
                     journal: journal.clone(),
+                    sources: providers
+                        .iter()
+                        .map(|provider| provider.interface.to_owned())
+                        .collect(),
                 }
                 .written(),
                 because:
@@ -288,21 +424,27 @@ impl Module for Telemetry {
             },
         )?;
         // Root's alone, as every part of the table is: the names are nobody
-        // else's business.
+        // else's business. Each of the agent's units is given it.
+        let mut given = format!(
+            "# Written by atomos: atomos-node is given the machine's certificate for\n\
+             # the telemetry receiver, its chain and its key, the machine's own entry\n\
+             # of the project's vault (roadmap M7.5, M7.2).\n\
+             give\t{UNIT}\t{CREDENTIAL}\t{entry}\n"
+        );
+        if !providers.is_empty() {
+            let _ = writeln!(given, "give\t{METRICS_UNIT}\t{CREDENTIAL}\t{entry}");
+        }
         build
             .image
-            .write(
-                &table(),
-                format!(
-                    "# Written by atomos: atomos-node is given the machine's certificate for\n\
-                     # the telemetry receiver, its chain and its key, the machine's own entry\n\
-                     # of the project's vault (roadmap M7.5).\n\
-                     give\t{UNIT}\t{CREDENTIAL}\t{entry}\n"
-                )
-                .as_bytes(),
-                0o600,
-            )
+            .write(&table(), given.as_bytes(), 0o600)
             .map_err(|error| Error::tree(ID, "its part of the keyring's table", error))?;
-        systemd::install(build.image, ID, &unit(journal))
+        systemd::install(build.image, ID, &unit(journal))?;
+        if !providers.is_empty() {
+            systemd::install(build.image, ID, &metrics_unit())?;
+            for provider in &providers {
+                systemd::install(build.image, ID, &provided(provider))?;
+            }
+        }
+        Ok(())
     }
 }

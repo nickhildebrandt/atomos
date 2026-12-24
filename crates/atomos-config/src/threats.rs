@@ -74,7 +74,7 @@ pub const LOADER: &str = "atomos-feeds-load";
 /// The service that fills the firewall's sets again, once the fetcher
 /// changed a list, and whenever the ruleset is loaded: the one part that
 /// holds the firewall, with netlink to the kernel and no network.
-pub const SETS: &str = "atomos-feeds-sets";
+pub const SETS: &str = atomos_feeds::program::SETS;
 
 /// What a machine's fetcher fetches, and what its firewall loads.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -467,6 +467,17 @@ pub fn narrowings(config: &Config) -> Vec<Vec<String>> {
     sets.sort();
     sets.dedup();
     sets
+}
+
+/// Whether this machine's firewall's sets are filled -- a feed's list
+/// dropped by, or a service narrowed to countries -- and so whether the
+/// loader [`SETS`] runs, which keeps the record of what each set holds that
+/// the sets' provider of `io.systemd.Metrics` answers from (decision 0324,
+/// roadmap M7.2).
+#[must_use]
+pub fn fills_sets(config: &Config) -> bool {
+    fetched(config)
+        .is_some_and(|fetched| !fetched.blocked.is_empty() || !fetched.countries.is_empty())
 }
 
 /// What `config`'s fetcher fetches, for the resolver and the firewall

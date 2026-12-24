@@ -271,6 +271,10 @@ atomos-hardware-harness = { workspace = true }
 # The login daemon's sessions held against a real session's records read
 # from a booted kiosk (the DQ-3 spike).
 atomos-login = { workspace = true }
+# The socket a provider of `io.systemd.Metrics` listens at, by its one
+# function: the QEMU test of shipping reads the brake's there, and breaks it
+# (roadmap M7.2).
+atomos-metrics = { workspace = true }
 # The desktop's one duration (decision 0257) the handover frame's reveal
 # is held to on a booted desktop (decision 0269).
 atomos-motion = { workspace = true }
