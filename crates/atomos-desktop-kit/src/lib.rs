@@ -44,6 +44,9 @@
 //!   shape, drawn of libadwaita 1.7's widgets;
 //! - [`location`]: an app of locations' path bar, which becomes its search,
 //!   and its view options;
+//! - [`utility_pane`]: the pane beside a window's content that works on it
+//!   -- a history, a folder, a document's properties -- beside the content,
+//!   over it, or a bottom sheet, as the window's width asks;
 //! - [`choice_row`]: the row that offers choices and explains each by
 //!   its effect, its sentence and facts beside its label;
 //! - [`empty_state`]: the one empty state of every view -- an icon, what
@@ -101,6 +104,7 @@ pub mod shortcuts;
 pub mod sidebar;
 pub mod toast;
 pub mod translation;
+pub mod utility_pane;
 pub mod window_state;
 pub mod worker;
 

@@ -279,15 +279,6 @@ msgstr "Matcha endast hela _ord"
 msgid "Clear Entry"
 msgstr "Töm sökruta"
 
-msgid "Open a Document"
-msgstr "Öppna ett dokument"
-
-msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
-msgstr "Skapa ett nytt dokument (Ctrl+N), eller öppna ett befintligt (Ctrl+O)"
-
-msgid "_New Empty File"
-msgstr "_Ny tom fil"
-
 msgid "Document Modified"
 msgstr ""
 
@@ -308,6 +299,18 @@ msgstr "Huvudmeny"
 
 msgid "Document Properties"
 msgstr "Dokumentegenskaper"
+
+msgid "Folder"
+msgstr ""
+
+msgid "Open a Document"
+msgstr "Öppna ett dokument"
+
+msgid "Create a new document (Ctrl+N), or open an existing one (Ctrl+O)"
+msgstr "Skapa ett nytt dokument (Ctrl+N), eller öppna ett befintligt (Ctrl+O)"
+
+msgid "_New Empty File"
+msgstr "_Ny tom fil"
 
 msgid "_New Window"
 msgstr "_Nytt fönster"
