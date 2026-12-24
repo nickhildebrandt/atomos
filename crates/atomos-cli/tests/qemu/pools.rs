@@ -8,7 +8,8 @@
 //! on the pool across a restart of journald (Q-136); and a router's kept
 //! places, its leases and its threat zones, through a reboot; and each
 //! kind of call the backup's programs make of `zfs` answered by its OpenZFS
-//! as recorded (Q-454).
+//! as recorded (Q-454). And, measured on demand, OpenZFS's open defects met
+//! by the loads that reproduce them (measurement 0250).
 
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{Machine, booted_from, card, credential, described, plain, workspace};
@@ -28,6 +29,7 @@ use crate::acceptance::pooled::{
     answers_the_backup_s_calls_as_openzfs_was_recorded,
     keeps_its_journal_on_the_pool_across_a_restart,
     kept_as_its_own_after_a_reboot_asked_while_it_is_created, loads_the_openzfs_its_build_signed,
+    openzfs_defects_measured,
 };
 use crate::acceptance::threats::kept_through_a_reboot;
 use crate::acceptance::vaulted::PASSPHRASE;
@@ -190,4 +192,15 @@ fn a_router_on_a_pool_keeps_its_leases_and_its_threat_zones_through_a_reboot() {
     // claimed to outlive the reboot, what it held there after it, and each
     // claim broken and mended.
     kept_through_a_reboot(&workspace());
+}
+
+#[test]
+#[ignore = "a measurement: run it with --ignored when OpenZFS's pin moves or its list of known defects is read again, with ATOMOS_OPENZFS_DEFECTS_FOR set to each load's seconds (measurement 0250)"]
+fn openzfs_s_open_defects_are_met_by_their_loads_on_a_machine_with_a_pool() {
+    // Measurement 0250 (zfscheck F1): OpenZFS issues 19739, 19235 and
+    // 19643 each met by the load that reproduces it, on the pooled machine
+    // with eight processors, its release and its kernel; and what each
+    // implementation of AES-GCM costs. Every outcome is printed as
+    // `MEASURED defects`, a machine a defect ended started anew.
+    openzfs_defects_measured(&workspace());
 }
