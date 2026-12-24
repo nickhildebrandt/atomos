@@ -645,7 +645,7 @@ fn lines<'a>(said: &'a str, beginning: &str) -> Vec<&'a str> {
 
 /// `atomos` and every program a release puts beside it.
 fn programs() -> impl Iterator<Item = &'static str> {
-    std::iter::once("atomos").chain(released::programs())
+    std::iter::once("atomos").chain(released::beside())
 }
 
 /// `program` as a release ships it. `atomos` itself, the command line, is
