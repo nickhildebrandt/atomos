@@ -5088,7 +5088,7 @@ check_sockets_out_of_reach() {
     ask_breakers check_sockets_out_of_reach || return
     local LC_ALL=C
     local nearest
-    nearest="$(coverage_build_directory "$REPO_ROOT")/tmp/s"
+    nearest="$(coverage_build_directory "${ATOMOS_CI_BUILD_BASE:-$REPO_ROOT}")/tmp/s"
     if [ "${#nearest}" -le 107 ]; then
         fail "the coverage build's tmp/ is $(( ${#nearest} - 2 )) bytes long, and a socket's address holds a path below it: a test binding a socket under CARGO_TARGET_TMPDIR passes there in a checkout this short (§5d rule 31)"
         action "name coverage_build_directory's last directory so that its tmp/ alone is longer than an address holds"
@@ -5419,9 +5419,12 @@ stage_coverage() {
     # line of its crate read as uncovered (stage 2, 2026-12-20). A flag of
     # the measurement changed is a directory of its own, built whole once.
     # And it lies deeper than a socket's address holds
-    # (coverage_build_directory).
+    # (coverage_build_directory). In a run under a candidate of Rust's next
+    # release, below the candidate's home, which ATOMOS_CI_BUILD_BASE names
+    # (atomos_ci::candidate): no unit of the pinned compiler's is relinked
+    # by the other.
     local build
-    build="$(coverage_build_directory "$REPO_ROOT")"
+    build="$(coverage_build_directory "${ATOMOS_CI_BUILD_BASE:-$REPO_ROOT}")"
     local run="$build/measured"
     if ! coverage_measure "coverage's tests" "$REPO_ROOT" "$build" "$run" "${without_properties[@]}" >"$measured" 2>&1; then
         coverage_run_failed "$measured" "coverage run failed"

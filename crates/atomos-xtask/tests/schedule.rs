@@ -9,7 +9,7 @@
 //! the oracle is the exit code, what the program said, the files a refresh
 //! and an install leave, and the calls of the programs.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use atomos_testkit::run::Run;
 use atomos_testkit::timeout::Timeout;
@@ -31,14 +31,44 @@ mkdir -p "$place/advisory-db-0123/crates"
 exit 0
 "#;
 
-/// curl as the tests' own: the channel's manifest, or what the test asks.
+/// curl as the tests' own: each release's manifest -- here the record the
+/// verifier says of it -- and its signature written where it is asked,
+/// answered by its HTTP status; the candidate's only where the test asks,
+/// a forged signature or a network that is down where it asks.
 const CURL: &str = r#"#!/bin/bash
 printf 'curl %s\n' "$*" >> "$FIXTURE_CALLS"
-case "$FIXTURE_CHANNEL" in
-    down) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
-    junk) echo "<html>moved</html>" ;;
-    *) printf '[pkg.rust]\nversion = "1.92.0 (ded5c06cf 2025-12-08)"\n' ;;
+while [ $# -gt 1 ]; do [ "$1" = --output ] && output=$2; shift; done
+record() { printf '{"version":"%s","said":"%s (ded5c06cf 2025-12-08)","digest":"%s","artefacts":{"rustc x86_64-unknown-linux-gnu":"%s"}}' "$1" "$1" "$2" "$2" > "$output"; }
+case "$FIXTURE_CHANNEL:$1" in
+    down:*) echo "curl: (6) Could not resolve host" >&2; exit 6 ;;
+    forged:*.asc) echo forged > "$output" ;;
+    *.asc) echo signed > "$output" ;;
+    *:https://static.rust-lang.org/dist/channel-rust-stable.toml) record 1.92.0 "$(printf 'a%.0s' {1..64})" ;;
+    *:https://dev-static.rust-lang.org/dist/channel-rust-1.93.0.toml)
+        [ -n "$FIXTURE_CANDIDATE" ] || { printf 404; exit 0; }
+        record 1.93.0 "$(printf 'b%.0s' {1..64})" ;;
+    *) printf 404; exit 0 ;;
 esac
+printf 200
+"#;
+
+/// The verifier as the tests' own, as the install lays it: a manifest
+/// whose signature says `signed` is believed and said as it is.
+const VERIFIER: &str = r#"#!/bin/bash
+[ "$1 $2" = "rust verify" ] || exit 3
+[ "$(< "$4")" = signed ] || { echo "error: $3 is not a release of Rust's as its project signs one" >&2; exit 1; }
+printf '%s\n' "$(< "$3")"
+"#;
+
+/// cargo as the tests' own, building the verifier: the call noted, and the
+/// program it built named as cargo names it, or the build failed or naming
+/// nothing where the test asks.
+const CARGO: &str = r#"#!/bin/bash
+printf 'cargo %s\n' "$*" >> "$FIXTURE_CALLS"
+[ -n "$FIXTURE_UNBUILT" ] && { echo "error: could not compile" >&2; exit 101; }
+echo '{"reason":"build-finished","success":true}'
+[ -n "$FIXTURE_UNNAMED" ] && exit 0
+echo "{\"reason\":\"compiler-artifact\",\"target\":{\"name\":\"atomos-manual-build\"},\"executable\":\"${FIXTURE_CALLS%/*}/bin/atomos-manual-build\"}"
 "#;
 
 /// systemctl as the tests' own: every call noted, the enabling refused
@@ -56,8 +86,7 @@ exit 0
 const LEGACY: &str = "#!/bin/bash\n[ -n \"$ATOMOS_CI_DRIVER\" ] || exit 3\necho \"== $1\"\n[ -z \"$FIXTURE_FAIL\" ]\n";
 
 /// The revision a run builds, stated as two variables.
-const REVISION: &str =
-    "print(\"ATOMOS_FIXTURE_REVISION=0123abc\")\nprint(\"ATOMOS_FIXTURE_DIRTY=0\")\n";
+const REVISION: &str = "print(\"FIXTURE_REVISION=0123abc\")\nprint(\"FIXTURE_DIRTY=0\")\n";
 
 /// A home of the test's own, its programs beside it, removed when the
 /// test ends.
@@ -82,6 +111,8 @@ impl Home {
             ("cargo-deny", FETCH),
             ("curl", CURL),
             ("systemctl", SYSTEMCTL),
+            ("cargo", CARGO),
+            ("atomos-manual-build", VERIFIER),
         ] {
             atomos_testkit::executable::write(home.path("bin").join(name), text, 0o755);
         }
@@ -96,6 +127,17 @@ impl Home {
     /// The program run with `arguments`, its home the test's, with
     /// `environment` beside it, and every variable of `unset` taken away.
     fn run(&self, arguments: &[&str], environment: &[(&str, &str)], unset: &[&str]) -> Answer {
+        self.run_as(Path::new(PROGRAM), arguments, environment, unset)
+    }
+
+    /// [`Home::run`] of `program`, a copy of the program.
+    fn run_as(
+        &self,
+        program: &Path,
+        arguments: &[&str],
+        environment: &[(&str, &str)],
+        unset: &[&str],
+    ) -> Answer {
         let path = format!(
             "{}:{}",
             self.path("bin").display(),
@@ -108,7 +150,7 @@ impl Home {
                 || self.directory.path().to_owned(),
                 |(_, value)| PathBuf::from(value),
             );
-        let mut run = Run::new(PROGRAM)
+        let mut run = Run::new(program)
             .args(arguments)
             .current_dir(within)
             .env("PATH", path)
@@ -136,6 +178,26 @@ impl Home {
                 String::from_utf8_lossy(&said.stderr)
             ),
         }
+    }
+
+    /// The jobs installed, with `environment` beside the program and every
+    /// variable of `unset` taken away: the verifier built by the tests'
+    /// cargo.
+    fn install(&self, environment: &[(&str, &str)], unset: &[&str]) -> Answer {
+        let cargo = self.path("bin/cargo");
+        let cargo = cargo.to_str().expect("a UTF-8 path");
+        self.run(
+            &["schedule", "install"],
+            &[&[("CARGO", cargo)], environment].concat(),
+            unset,
+        )
+    }
+
+    /// The verifier laid where the install lays it, as no install did.
+    fn verifier(&self) {
+        let libexec = self.path("home/.local/libexec/atomos");
+        std::fs::create_dir_all(&libexec).expect("made");
+        atomos_testkit::executable::write(libexec.join("atomos-manual-build"), VERIFIER, 0o755);
     }
 
     /// A repository whose pipeline says each stage it is handed, in the
@@ -309,22 +371,38 @@ fn a_refresh_that_fails_or_leaves_two_copies_is_refused_and_stamps_nothing() {
 }
 
 /// Verifies: REQ-CI-15, REQ-CI-20. Technique: equivalence partitions over
-/// the channel's answer -- a manifest, none, one that is no TOML. Oracle:
-/// specification -- the version kept under `RUSTUP_HOME`, curl asked for the
-/// channel's manifest, what each failure says.
+/// the servers' answers -- the stable release signed with no candidate,
+/// with a candidate, a forged signature, a network that is down; no
+/// verifier, no home to find it in. Oracle: specification -- the version
+/// kept under `RUSTUP_HOME`, the candidate recorded and checked, curl asked
+/// for both manifests, what each failure says (roadmap M0.279).
 #[test]
-fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
+fn the_toolchain_s_stable_release_is_kept_as_its_version_and_its_candidate_beside_it() {
     let home = Home::new();
     let rustup = home.path("rustup");
     let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
-    let said = home.run(
-        &["schedule", "run", "toolchain-snapshot"],
-        &environment,
-        &[],
+    let refresh = |more: &[(&str, &str)], unset: &[&str]| {
+        home.run(
+            &["schedule", "run", "toolchain-snapshot"],
+            &[&environment[..], more].concat(),
+            unset,
+        )
+    };
+    let said = refresh(&[], &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all
+            .contains("the verifier's word on a release's manifest could not be fetched: "),
+        "{}",
+        said.all
     );
+    home.verifier();
+    let said = refresh(&[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(
-        said.all.contains("the toolchain snapshot refreshed at "),
+        said.all.contains(
+            "no candidate of Rust 1.93.0 is published on https://dev-static.rust-lang.org"
+        ) && said.all.contains("the toolchain snapshot refreshed at "),
         "{}",
         said.all
     );
@@ -332,11 +410,25 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
         std::fs::read_to_string(rustup.join("atomos-toolchain-snapshot/stable")).expect("kept"),
         "1.92.0\n"
     );
+    for asked in [
+        "https://static.rust-lang.org/dist/channel-rust-stable.toml",
+        "https://static.rust-lang.org/dist/channel-rust-stable.toml.asc",
+        "https://dev-static.rust-lang.org/dist/channel-rust-1.93.0.toml",
+    ] {
+        assert!(
+            home.calls().contains(&format!(" {asked}\n")),
+            "{}",
+            home.calls()
+        );
+    }
+    let said = refresh(&[("FIXTURE_CANDIDATE", "1")], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(
-        home.calls()
-            .contains("https://static.rust-lang.org/dist/channel-rust-stable.toml"),
+        said.all.contains(
+            "attention: Rust 1.93.0 (ded5c06cf 2025-12-08) is signed on https://dev-static.rust-lang.org"
+        ),
         "{}",
-        home.calls()
+        said.all
     );
     let said = home.run(
         &["schedule", "check", "toolchain-snapshot"],
@@ -344,21 +436,37 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
         &[],
     );
     assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "attention: a candidate is recorded, Rust 1.93.0 (ded5c06cf 2025-12-08) (its manifest bbbb"
+        ),
+        "{}",
+        said.all
+    );
     for (channel, wanted) in [
         (
             "down",
-            "the stable channel's manifest could not be fetched: curl: (6) Could not resolve host",
+            "a release's manifest could not be fetched: curl: (6) Could not resolve host",
         ),
-        ("junk", "the channel's manifest is no TOML"),
+        (
+            "forged",
+            "https://static.rust-lang.org/dist/channel-rust-stable.toml is not a release of Rust's \
+             as its project signs one",
+        ),
     ] {
-        let said = home.run(
-            &["schedule", "run", "toolchain-snapshot"],
-            &[environment[0], ("FIXTURE_CHANNEL", channel)],
-            &[],
-        );
+        let said = refresh(&[("FIXTURE_CHANNEL", channel)], &[]);
         assert_eq!(said.code, Some(1), "{}", said.all);
         assert!(said.all.contains(wanted), "{wanted}: {}", said.all);
     }
+    let said = refresh(&[], &["HOME"]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "HOME is not set: the verifier the toolchain snapshot believes Rust's releases by is installed under it"
+        ),
+        "{}",
+        said.all
+    );
 }
 
 /// Verifies: REQ-CI-19. Technique: scenarios -- an install, one systemd
@@ -367,10 +475,15 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_refused_unread() {
 #[test]
 fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     let home = Home::new();
-    let said = home.run(&["schedule", "install"], &[], &[]);
+    let said = home.install(&[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     let copy = home.path("home/.local/libexec/atomos/atomos-xtask");
     assert!(copy.is_file(), "{}", said.all);
+    assert_eq!(
+        std::fs::read_to_string(home.path("home/.local/libexec/atomos/atomos-manual-build"))
+            .expect("the verifier, copied"),
+        VERIFIER
+    );
     let units = home.path("home/.config/systemd/user");
     for unit in [
         "atomos-advisory-snapshot.service",
@@ -391,18 +504,138 @@ fn the_jobs_are_installed_as_timers_of_a_copy_of_the_program() {
     );
     assert_eq!(
         home.calls(),
-        "systemctl --user daemon-reload\nsystemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer\n"
+        "cargo build --locked --quiet --message-format json-render-diagnostics --package atomos-manual-build\n\
+         systemctl --user daemon-reload\nsystemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer\n"
     );
-    let said = home.run(&["schedule", "install"], &[("FIXTURE_REFUSE", "1")], &[]);
+    for (asked, wanted) in [
+        (
+            "FIXTURE_UNBUILT",
+            "the verifier, atomos-manual-build, could not be built here: cargo ended with status 101: error: could not compile",
+        ),
+        (
+            "FIXTURE_UNNAMED",
+            "the verifier, atomos-manual-build, could not be built here: cargo named no program it built",
+        ),
+    ] {
+        let said = home.install(&[(asked, "1")], &[]);
+        assert_eq!(said.code, Some(1), "{}", said.all);
+        assert!(said.all.contains(wanted), "{wanted}: {}", said.all);
+    }
+    let said = home.install(&[("CARGO", "/nonexistent/cargo")], &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "the verifier, atomos-manual-build, could not be built here: /nonexistent/cargo build"
+        ),
+        "{}",
+        said.all
+    );
+    let said = home.install(&[("FIXTURE_REFUSE", "1")], &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains("systemctl --user enable --now atomos-advisory-snapshot.timer atomos-toolchain-snapshot.timer failed: Failed to connect to bus: No medium found"),
         "{}",
         said.all
     );
-    let said = home.run(&["schedule", "install"], &[], &["HOME"]);
+    let said = home.install(&[], &["HOME"]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(said.all.contains("HOME is not set"), "{}", said.all);
+}
+
+/// Verifies: REQ-CI-19, REQ-CI-20. Technique: state transition testing
+/// over the verifier the timers run: this checkout's, asked by the
+/// installed copy itself, one this checkout no longer builds, none
+/// buildable. Oracle: specification -- the review of 2026-12-24: a
+/// verifier of an engine whose key or word changed is named before its
+/// refreshes fail and the snapshot goes stale.
+#[test]
+fn the_check_holds_the_timers_verifier_to_the_one_this_checkout_builds() {
+    let home = Home::new();
+    let rustup = home.path("rustup");
+    let cargo = home.path("bin/cargo");
+    let environment = [
+        ("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path")),
+        ("CARGO", cargo.to_str().expect("a UTF-8 path")),
+    ];
+    let said = home.install(&[], &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let said = home.run(
+        &["schedule", "run", "toolchain-snapshot"],
+        &environment,
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let libexec = home.path("home/.local/libexec/atomos");
+    let check = |more: &[(&str, &str)]| {
+        home.run(
+            &["schedule", "check", "toolchain-snapshot"],
+            &[&environment[..], more].concat(),
+            &[],
+        )
+    };
+    let said = check(&[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "its verifier is the one this checkout builds, {}",
+            libexec.join("atomos-manual-build").display()
+        )),
+        "{}",
+        said.all
+    );
+    // The installed copy, which has no checkout: laid beside its verifier.
+    let said = home.run_as(
+        &libexec.join("atomos-xtask"),
+        &["schedule", "check", "toolchain-snapshot"],
+        &environment,
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all
+            .contains("its verifier is the one installed beside it, "),
+        "{}",
+        said.all
+    );
+    // The checkout's engine changed: its verifier is no longer the one the
+    // timers run.
+    atomos_testkit::executable::write(
+        home.path("bin/atomos-manual-build"),
+        format!("{VERIFIER}# another release key\n"),
+        0o755,
+    );
+    let said = check(&[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the timers' verifier {} is not the one this checkout builds: reinstall them with \
+             cargo xtask schedule install",
+            libexec.join("atomos-manual-build").display()
+        )),
+        "{}",
+        said.all
+    );
+    let said = check(&[("FIXTURE_UNBUILT", "1")]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "the verifier, atomos-manual-build, could not be built here: cargo ended with status \
+             101: error: could not compile"
+        ),
+        "{}",
+        said.all
+    );
+    std::fs::remove_file(libexec.join("atomos-manual-build")).expect("removed");
+    let said = check(&[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "{} could not be read",
+            libexec.join("atomos-manual-build").display()
+        )),
+        "{}",
+        said.all
+    );
 }
 
 /// Verifies: REQ-CI-19. Technique: state transition testing over the
@@ -439,7 +672,7 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
     let predecessor = libexec.join("advisory-snapshot.py");
     std::fs::create_dir_all(&libexec).expect("made");
     std::fs::write(&predecessor, "#!/usr/bin/python3\n").expect("written");
-    let said = home.run(&["schedule", "install"], &[], &[]);
+    let said = home.install(&[], &[]);
     assert_eq!(said.code, Some(0), "{}", said.all);
     assert!(!predecessor.exists(), "the Python job is removed");
     let said = check(&[]);
@@ -475,7 +708,7 @@ fn the_check_holds_the_timers_program_to_this_one_and_install_removes_its_predec
     std::fs::remove_dir(&installed).expect("removed");
     // A predecessor that is no file: said, and the install stops.
     std::fs::create_dir_all(predecessor.join("kept")).expect("made");
-    let said = home.run(&["schedule", "install"], &[], &[]);
+    let said = home.install(&[], &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all
@@ -597,7 +830,7 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all
-            .contains("the stable channel's manifest could not be fetched: "),
+            .contains("a release's manifest could not be fetched: curl "),
         "{}",
         said.all
     );
@@ -609,7 +842,7 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
         "{}",
         said.all
     );
-    let said = home.run(&["schedule", "install"], &nowhere, &[]);
+    let said = home.install(&nowhere, &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all
@@ -635,8 +868,7 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
     );
     // Units where XDG_CONFIG_HOME says.
     let config = home.path("config");
-    let said = home.run(
-        &["schedule", "install"],
+    let said = home.install(
         &[("XDG_CONFIG_HOME", config.to_str().expect("a UTF-8 path"))],
         &[],
     );
@@ -649,11 +881,7 @@ fn a_program_that_cannot_be_started_or_a_place_that_cannot_be_written_is_said() 
     // A HOME that is a file: nothing can be made under it.
     let file = home.path("a-file");
     std::fs::write(&file, "x").expect("written");
-    let said = home.run(
-        &["schedule", "install"],
-        &[("HOME", file.to_str().expect("a UTF-8 path"))],
-        &[],
-    );
+    let said = home.install(&[("HOME", file.to_str().expect("a UTF-8 path"))], &[]);
     assert_eq!(said.code, Some(1), "{}", said.all);
     assert!(
         said.all.contains(&format!(

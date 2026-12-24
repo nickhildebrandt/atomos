@@ -536,6 +536,60 @@ port of the shell's breaker runner (CI-5, the contract stage's rules, at
 the latest with the script at CI-8, M0.89), where its test becomes one of
 the driver's own (the coordinator, 2026-12-23, review of breakerenv).
 
+## Amendment of 2026-12-23: a release of Rust as a planned commit (M0.279)
+
+Q3's trade -- a release published within the day caught at the next
+refresh, not at the commit -- made every release of Rust a red on every
+line within six hours, with no commit to blame, until the pin commit had
+landed and each lane had rebased onto it (rustbump's report §4,
+2026-12-23). The coordinator took options 1 to 3 of that report; §2 stays
+as it is (its option 4, judging the pin by a snapshot dated in the tree,
+was not taken):
+
+- **The candidate recorded.** The toolchain snapshot's refresh believes
+  each manifest of Rust's only by the Rust project's signature (Q-283),
+  through the engine's reader. The driver links none of the product, so
+  the reader runs as a program of its own: `cargo xtask rust verify`, a
+  task of `atomos-manual-build`, which says the release as one line of JSON
+  that the driver reads by its own copy of the format, as it reads the
+  hardware harness's records (decision 0263). The scheduled job, which
+  keeps no checkout, runs the copy `cargo xtask schedule install` builds
+  and lays beside the task program; the release tier's refresh, the
+  checkout's own. Beside `stable`, each refresh -- one at a time,
+  under the snapshot's lock -- records the candidate of the release that
+  follows from dev-static.rust-lang.org as `next`: the next point release
+  where one is staged, else the next minor release. What a
+  person must act on is said beginning with `attention:`; nothing about a
+  candidate fails the refresh or moves `stable`, so it never turns a gate
+  red.
+- **The tree under it.** The stage `candidate`, which no tier runs, takes
+  the record, as the account whose timer refreshes the snapshot and never
+  in a lane: rustup installs the candidate into
+  `target/candidate/<version>/rustup` from dev-static.rust-lang.org with
+  the components the pin names, every artefact rustup installed is held to
+  the hash the record names, and the feature tier runs under it -- the
+  release tier where `ATOMOS_CANDIDATE_TIER=release` asks -- cargo, rustc
+  and rustdoc the candidate's by their paths, into a target directory, the
+  stages' own builds and a history of its own -- what QA's hand-made trial of the
+  same day did with a private toolchain home, snapshot, history and Git,
+  as an input of the job. Where the tree pins the candidate, the stage
+  judges the pin by it, so the pin commit is gated under it too; a pass
+  is left beside the record as the candidate's digest (`gated`). The job
+  is the driver's own program, as every such job is since block
+  toolchainpin, and reads the pin by its one reader,
+  `atomos-toolchain-file`; the jobs held to the pin keep running under the
+  release it names, the machine's toolchain of it lent to the candidate's
+  home by a link under its name where the tree pins another release than
+  the candidate.
+- **The flip in one act.** The refresh that first sees the release
+  compares its artefacts with the candidate's and names the digest the
+  stage passed under: the same bytes, and the pin commit gated under the
+  candidate may land with the snapshot refreshed on every gate machine;
+  other bytes, or no pass under them, and the gates run again first.
+  Refreshing every gate machine and landing the commit stay the
+  coordinator's act, by hand, until roadmap M0.290 builds it (the review
+  of 2026-12-24, the coordinator's ruling).
+
 ## Amendment of 2026-12-24: the one replacement beneath `atomos-syscall`
 
 The one replacement of a file's content, the one move of a name and the

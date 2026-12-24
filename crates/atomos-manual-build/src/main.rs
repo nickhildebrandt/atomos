@@ -1,21 +1,24 @@
 // SPDX-License-Identifier: Apache-2.0
 
 //! The workspace's tasks that link the product (decisions 0070, 0200):
-//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland` and
-//! `generate`, which `cargo xtask` hands to this program, built in the product's own debug
-//! profile beside the crates it links, so that the CI's driver links none
-//! of them.
+//! `cargo xtask manual`, `desktop`, `site`, `oracles`, `wayland`,
+//! `generate` and `rust`, which `cargo xtask` hands to this program, built
+//! in the product's own debug profile beside the crates it links, so that
+//! the CI's driver links none of them.
 //!
-//! Six tasks: the atomos Manual (decision 0070), built from `manual/` and
+//! Seven tasks: the atomos Manual (decision 0070), built from `manual/` and
 //! checked, its command reference rendered from the command line's own
 //! grammar; the atomos Desktop as a release lays it beside `atomos` (M12.1):
 //! its programs with their desktop entries, catalogues, icons and schemas;
 //! the website, built from `site/` with the manual (roadmap M14.47); the
 //! Debian programs the oracle tests ask, pinned and laid out (decision
 //! 0077); the Wayland protocols' checked-in code, updated to upstream's
-//! newest releases (roadmap M22.74); and every file of the repository
+//! newest releases (roadmap M22.74); every file of the repository
 //! generated from the tree, written again or compared with what its
-//! generator writes (`ci/generated.tsv`, STD-STRUCT-15).
+//! generator writes (`ci/generated.tsv`, STD-STRUCT-15); and a release of
+//! Rust's verified by its signed manifest, for the CI's toolchain
+//! snapshot, whose scheduled job runs a copy of this program outside any
+//! checkout (roadmap M0.279): that task alone reads no target directory.
 //! Nothing here is shipped, and nothing here runs another program (§3): the
 //! manual is built by mdBook as a library, the desktop's entries and
 //! catalogues by `atomos-gettext`, the website's pages by `atomos-jinja`,
@@ -31,6 +34,7 @@ mod desktop;
 mod generated;
 mod manual;
 mod oracles;
+mod rust;
 mod site;
 mod wayland;
 
@@ -57,6 +61,23 @@ struct Tasks {
 /// The tasks.
 #[derive(Debug, Subcommand)]
 enum Task {
+    /// A task of the workspace, run in it beside the target directory
+    /// cargo built this program into.
+    #[command(flatten)]
+    Workspace(WorkspaceTask),
+    /// Rust's releases, as the Rust project signs them: the one task of a
+    /// copy of this program outside any checkout, which reads no target
+    /// directory, no modules and no network.
+    Rust {
+        /// What to do with one.
+        #[command(subcommand)]
+        what: RustTask,
+    },
+}
+
+/// The tasks of the workspace.
+#[derive(Debug, Subcommand)]
+enum WorkspaceTask {
     /// The atomos Manual, in `manual/`.
     Manual {
         /// What to do with it.
@@ -105,6 +126,22 @@ enum Task {
         /// the registry are its own: named by the driver as it hands over.
         #[arg(long = "driver", value_name = "NAME")]
         driver: Vec<String>,
+    },
+}
+
+/// What can be done with a release of Rust's.
+#[derive(Debug, Subcommand)]
+enum RustTask {
+    /// Verify a release's manifest, `channel-rust-<version>.toml`, by its
+    /// detached signature against the Rust project's release key atomos
+    /// pins, and say the release as one line of JSON: its version, the
+    /// SHA-256 of the manifest and of every artefact for the GNU target or
+    /// for every target.
+    Verify {
+        /// The manifest.
+        manifest: PathBuf,
+        /// Its signature, the `.asc` beside it.
+        signature: PathBuf,
     },
 }
 
@@ -223,6 +260,9 @@ enum Error {
     /// The generated files'.
     #[error(transparent)]
     Generated(#[from] generated::Error),
+    /// A release of Rust's.
+    #[error(transparent)]
+    Rust(#[from] rust::Error),
 }
 
 /// What can be done with the manual.
@@ -255,21 +295,46 @@ fn main() -> ExitCode {
     let tasks = Tasks::parse();
     let output = Output::new(tasks.verbose);
     output.listen();
+    let task = match &tasks.task {
+        Task::Workspace(task) => task,
+        Task::Rust {
+            what:
+                RustTask::Verify {
+                    manifest,
+                    signature,
+                },
+        } => {
+            return said(
+                rust::verify(manifest, signature, std::time::SystemTime::now())
+                    .map(|release| atomos_output::answer(&format!("{release}\n"))),
+                &output,
+            );
+        }
+    };
     let fetcher = atomos_oci::fetch::Fetcher::default();
     let download = |url: &str, most: u64| {
         fetcher
             .bytes(url, most)
             .map_err(atomos_engine::upstream::Unfetched::from)
     };
-    match located().map_err(Error::from).and_then(|target| {
-        let registry = atomos_modules::registry().map_err(oracles::Error::Registry)?;
-        run(
-            &tasks.task,
-            (&plain(Path::new(manual::SOURCE)), &target),
-            &output,
-            (&registry, &download),
-        )
-    }) {
+    said(
+        located().map_err(Error::from).and_then(|target| {
+            let registry = atomos_modules::registry().map_err(oracles::Error::Registry)?;
+            run(
+                task,
+                (&plain(Path::new(manual::SOURCE)), &target),
+                &output,
+                (&registry, &download),
+            )
+        }),
+        &output,
+    )
+}
+
+/// How a task ended, said: its failure in one line, as every program says
+/// its last word (§5d rule 39).
+fn said(ended: Result<(), impl Into<Error>>, output: &Output) -> ExitCode {
+    match ended.map_err(Into::into) {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
             output.error(&atomos_error::said(&error));
@@ -342,13 +407,13 @@ fn target_of(program: &Path, stated: Option<&Path>) -> Result<PathBuf, manual::E
 /// archive the modules of `registry` describe, and what it fetches fetched
 /// with `download`.
 fn run(
-    task: &Task,
+    task: &WorkspaceTask,
     (source, target): (&Path, &Path),
     output: &Output,
     (registry, download): (&Registry, oracles::Download<'_>),
 ) -> Result<(), Error> {
     match task {
-        Task::Manual { what } => match what {
+        WorkspaceTask::Manual { what } => match what {
             ManualTask::Build { into } => manual::build(
                 source,
                 &into.clone().unwrap_or_else(|| target.join(MANUAL)),
@@ -361,7 +426,7 @@ fn run(
             ManualTask::Links { directory } => manual::links(directory, output),
         }
         .map_err(Error::from),
-        Task::Desktop { what } => match what {
+        WorkspaceTask::Desktop { what } => match what {
             DesktopTask::Build { into } => desktop::build(
                 &plain(&source.join("..")),
                 &into
@@ -372,7 +437,7 @@ fn run(
             )
             .map_err(Error::from),
         },
-        Task::Site { what } => {
+        WorkspaceTask::Site { what } => {
             let workspace = plain(&source.join(".."));
             match what {
                 SiteTask::Build {
@@ -405,7 +470,7 @@ fn run(
             }
             .map_err(Error::from)
         }
-        Task::Oracles { what } => {
+        WorkspaceTask::Oracles { what } => {
             let workspace = plain(&source.join(".."));
             match what {
                 OraclesTask::Pin => {
@@ -430,13 +495,13 @@ fn run(
             }
             Ok(())
         }
-        Task::Wayland { what } => wayland_task(
+        WorkspaceTask::Wayland { what } => wayland_task(
             what,
             &plain(&source.join("..").join(wayland::CRATE)),
             output,
             download,
         ),
-        Task::Generate {
+        WorkspaceTask::Generate {
             check,
             names,
             driver,
@@ -520,7 +585,8 @@ mod tests {
     use atomos_syscall_process::replacement::{Existing, Name, moved};
 
     use super::{
-        Error, LOCK, ManualTask, OraclesTask, SiteTask, Task, WaylandTask, plain, run, target_of,
+        Error, LOCK, ManualTask, OraclesTask, SiteTask, WaylandTask, WorkspaceTask, plain, run,
+        target_of,
     };
     use crate::{desktop, manual, oracles, site, wayland};
 
@@ -537,7 +603,7 @@ mod tests {
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
-        let task = |into| Task::Desktop {
+        let task = |into| WorkspaceTask::Desktop {
             what: super::DesktopTask::Build { into },
         };
         run(
@@ -589,7 +655,7 @@ mod tests {
         let source = plain(Path::new(manual::SOURCE));
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
-        let task = |what| Task::Manual { what };
+        let task = |what| WorkspaceTask::Manual { what };
         manual::rendered_for(&source, &target.path().join("manual/diagrams"));
         run(
             &task(ManualTask::Build { into: None }),
@@ -671,7 +737,7 @@ mod tests {
         let site = |into: Option<PathBuf>, release: Option<PathBuf>| {
             let published = release.is_some();
             run(
-                &Task::Site {
+                &WorkspaceTask::Site {
                     what: SiteTask::Build {
                         into,
                         manual: None,
@@ -696,7 +762,7 @@ mod tests {
             atomos_error::said(&unbuilt)
         );
         run(
-            &Task::Manual {
+            &WorkspaceTask::Manual {
                 what: ManualTask::Build { into: None },
             },
             (&source, target.path()),
@@ -735,7 +801,7 @@ mod tests {
         // The pages built followed, as the manual's are: no link of the site
         // leads nowhere, and nothing is loaded from another site.
         run(
-            &Task::Manual {
+            &WorkspaceTask::Manual {
                 what: ManualTask::Links {
                     directory: built.clone(),
                 },
@@ -776,7 +842,7 @@ mod tests {
         let workspace = site::tests::workspace();
         let target = tempfile::tempdir().expect("a directory of the test's own");
         run(
-            &Task::Site {
+            &WorkspaceTask::Site {
                 what: SiteTask::Pin,
             },
             (&workspace.path().join("manual"), target.path()),
@@ -800,7 +866,7 @@ mod tests {
         let source = workspace.path().join("manual");
         let target = oracles::tests::directory();
         let output = Output::new(false);
-        let task = |what| Task::Oracles { what };
+        let task = |what| WorkspaceTask::Oracles { what };
         let places = (source.as_path(), target.path());
         let installing = oracles::tests::registry(true);
         let archive = oracles::tests::archive;
@@ -830,7 +896,7 @@ mod tests {
         ));
 
         // By default, the workspace's list into the target directory.
-        let lay = |lock, into| Task::Oracles {
+        let lay = |lock, into| WorkspaceTask::Oracles {
             what: OraclesTask::Lay { lock, into },
         };
         run(&lay(None, None), places, &output, (&installing, &archive)).expect("laid out");
@@ -871,7 +937,7 @@ mod tests {
         let output = Output::new(false);
         let registry = oracles::tests::registry(false);
         let places = (source.as_path(), target.path());
-        let task = |what| Task::Wayland { what };
+        let task = |what| WorkspaceTask::Wayland { what };
         let download = wayland::tests::serving(wayland::tests::LISTING);
         for _ in 0..2 {
             // Once to the newest release, and once finding it pinned.
@@ -912,7 +978,7 @@ mod tests {
         let places = (source.as_path(), target.path());
         let generate = |check, driver: &[&str]| {
             run(
-                &Task::Generate {
+                &WorkspaceTask::Generate {
                     check,
                     names: Vec::new(),
                     driver: driver.iter().map(|name| (*name).to_owned()).collect(),

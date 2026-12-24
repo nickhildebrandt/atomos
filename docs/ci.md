@@ -199,6 +199,7 @@ its two bounds, sized from what the stages took on the build machines
 | effect, measurements | 9 h | 10 h |
 | bench | 12 h, as no run of it was measured yet: twice measurement 0191's six hours | 1 day |
 | fuzz | 30 min and the campaign | 1 h and the campaign |
+| candidate | 3 h | 6 h |
 
 A floor is about twice the slowest passing run measured on any build
 machine, so that a slow run after five fast ones is not ended. Where a
@@ -214,7 +215,8 @@ log, in which the test is the one that never ended. More work asked
 raises its stage's bounds, and no history of the default cuts it short:
 the fuzzing campaign `ATOMOS_FUZZ_SECONDS` asks, the rounds of
 `ATOMOS_FLAKES_ROUNDS`, every file's mutants by
-`ATOMOS_MUTATION_SCOPE=all`. Past its deadline a job's
+`ATOMOS_MUTATION_SCOPE=all`, the release tier under a candidate by
+`ATOMOS_CANDIDATE_TIER=release` (12 h, a day where never measured). Past its deadline a job's
 group is asked to end, TERM, and ended ten seconds later, KILL; the
 replay, asked so, ends the program it waits for first. A program a job started in a group of its
 own -- `timeout` makes one for each acceptance test and for the test
@@ -357,6 +359,7 @@ stages, in execution order, and the tiers that run them:
   outstanding  release
   measurements release
   mutation     none: the router's VM runs it, by its name
+  candidate    none: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
 ```
 
 Of the fuzz targets, the gates run the `replay` stage: every target built as
@@ -956,6 +959,10 @@ ATOMOS_ACCEPTANCE_RESERVE: the memory in megabytes the acceptance stage leaves f
   set for a machine that runs more than the acceptance tests
 ATOMOS_AFFECTED_BASE: the commit the commit and feature tiers compare with, which sets the crates they take as affected (default: where the branch parted from develop)
   set for a block judged for its own change, from the base its gate names
+ATOMOS_CANDIDATE_TIER: the tier the candidate stage runs under the candidate: feature or release (default: feature)
+  set for a candidate of Rust's next release held to more than the feature tier
+ATOMOS_CI_BUILD_BASE: where coverage's and the replay's own builds go in place of the checkout's root
+  set for a run under the candidate of Rust's next release, which the candidate stage starts in a home of its own
 ATOMOS_DISTRO_IMAGES: where the release tier's installations on other distributions keep their images (default: /var/tmp/atomos-distros/images)
   set for a machine whose /var/tmp has no room for the distributions' images
 ATOMOS_DISTRO_WORK: where the release tier's installations on other distributions work (default: /var/tmp/atomos-distros/work)
@@ -1276,7 +1283,7 @@ written from it as well; a test fails while it says otherwise
 | Fuzzing | `cargo xtask ci fuzz`: every fuzz target, `ATOMOS_FUZZ_SECONDS` long, rebuilt at each new `develop` | always, one run after another | AFL++ (`cargo-afl`) | the router's VM |
 | Mutation | `cargo xtask ci mutation`: the mutants, `ATOMOS_MUTATION_SCOPE=all` | always, one run after another | `cargo-mutants` | the router's VM |
 | Advisory snapshot | `cargo xtask schedule run advisory-snapshot`: refreshes the local snapshot of the RustSec database that stages 1 and 2 judge against, and crates.io's index entries of the crates adopted code follows, for its yanked check; a snapshot older than 24 hours fails them | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to RustSec's repository and crates.io's index, `cargo-deny`, `cargo-audit` | every machine that runs stages 1 and 2 |
-| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org, `curl` | every machine that runs stages 1 and 2 |
+| Toolchain snapshot | `cargo xtask schedule run toolchain-snapshot`: refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program | every machine that runs stages 1 and 2 |
 | Release build | `cargo xtask release build --environment reference --tested-by <run> <commit> ~/.local/state/atomos-release/builds`: in stage 3's own checkout: its tested programs packaged, nothing compiled, the run named; a commit built already is not built again (roadmap M2.14) | after each green stage-3 run, as its last step | stage 3's checkout and the programs it tested | the release VM, `atomos-build4` |
 | Release rebuild | `cargo xtask release build --environment changed main ~/.local/state/atomos-release/rebuilds`: in a checkout kept at `main`'s newest state: compiled anew, the surroundings changed on purpose, outside the release VM's operators (`ci/jobs/atomos-release-rebuild.{service,timer}`; roadmap M2.8, M2.10) | every 6 hours, and at once after a start that missed one (`OnCalendar=00/6:00`, cron `0 */6 * * *`) | a checkout of `main`, the network to fetch its sources | the router's VM |
 | Release evidence | `cargo xtask release compare --evidence <builds>/<commit>.evidence <builds>/<commit> <fetched>/<commit>`: the rebuild's named artefact fetched beside the release VM's own: diffoscope's report, bounded, never where the key is (`ci/jobs/atomos-release-evidence@.service`, the commit its instance) | once the signing machine refused a candidate | diffoscope (`diffoscope-minimal`) | the release VM, `atomos-build4` |
@@ -1460,3 +1467,92 @@ either; until it does, the tables' own readers refuse a row out of form.
 | `ci/fuzz-crashes.tsv` | `target`, `input` (its file among the router's results, `crashes/<target>/<input>` or `corpus/<target>/<input>`), `seen` (`YYYY-MM-DD`), `revision` (where it was last tried), `says` (the panic -- its place and message -- the hang, or why the corpus cannot hold the input and which test is to hold it; at most 200 characters) |
 | `ci/continuous-jobs.tsv` | `job` (`fuzzing`, `mutation`), `good` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `revision` (or `-`), `done` (or `-`), `newest` (`YYYY-MM-DDTHH:MM:SSZ` or `-`), `why` |
 | `ci/fuzz-regressions.tsv` | `input` (its file among the router's results, as in `ci/fuzz-crashes.tsv`), `test` (`<file>::<function>`, the file from the repository's root), `why` (what the input is) |
+
+## A release of Rust, gated before its day
+
+CONTRIBUTING §2 holds `rust-toolchain.toml` to the current stable release,
+and the `contract` stage judges it by the toolchain snapshot. Rust releases
+on a six-week train, and the release's own build is published, signed, on
+dev-static.rust-lang.org about two days before its day -- the bytes
+static.rust-lang.org publishes then, unless the release team builds it
+again. So a release is a commit gated ahead, never a red that no commit
+caused (roadmap M0.279):
+
+1. **The candidate recorded.** Each refresh of the toolchain snapshot --
+   one at a time, under the snapshot's lock -- fetches
+   `channel-rust-stable.toml` and then, from dev-static.rust-lang.org, the
+   manifest of each release that may follow -- the next point release
+   (`1.100.2` after `1.100.1`), which the release team stages there as it
+   does the train's, then the next minor release (`1.101.0`) -- each with
+   its `.asc`, and believes each only as the Rust project signs it: `cargo
+   xtask rust verify <manifest> <signature>`, the engine's own OpenPGP
+   reader holding it to the release key atomos pins (Q-283), says the
+   release as one line of JSON -- its version, the SHA-256 of the manifest
+   and of every artefact for the GNU target or for every target. The
+   scheduled job runs the copy of `atomos-manual-build` that `cargo xtask
+   schedule install` built and laid beside the task program; the release
+   tier's refresh, the checkout's own, built first. A stable release older
+   than the one recorded is refused: a signed manifest replayed, or a
+   mirror behind, never moves the pin back. The first candidate published
+   is recorded in the snapshot's place as `next`. A refresh says, beginning
+   with `attention:`, a candidate that appeared, one built again -- what
+   ran under the one before no longer counts -- and one it did not take: a
+   wrong signature, the manifest of another release, a server out of
+   reach. None of these fails the refresh or touches `stable`, so nothing
+   about a candidate turns a gate red; only the stable release does, as
+   §2 says. `cargo xtask schedule check toolchain-snapshot` names a
+   recorded candidate too, and holds the verifier the timers run to the
+   one the checkout builds: a verifier of an engine whose key or word has
+   changed is named before its refreshes fail.
+2. **The tree run under it.** `cargo xtask ci candidate`, a stage no tier
+   runs, whose one job is the driver's own program as every such job is
+   (`cargo xtask job candidate/tree`), is the snapshot's own account's: it
+   leaves its word in the
+   machine's snapshot under the refresh's lock, and takes that lock first,
+   so that a lane, which reads the person's snapshot and cannot write it,
+   is refused before anything runs. A snapshot that is not current is
+   named as the reason it runs nothing. It removes the homes of releases no
+   longer recorded, installs the recorded candidate with rustup from
+   dev-static.rust-lang.org into `target/candidate/<version>/rustup`, with
+   the components `rust-toolchain.toml` names as its one reader,
+   `atomos-toolchain-file`, reads them, and holds every artefact
+   rustup installed -- by rustup's own record of them and the manifest it
+   kept -- to the hash the snapshot believed; then it runs the feature
+   tier under it -- or the release tier, the effect stage's acceptance
+   tests among it, where `ATOMOS_CANDIDATE_TIER=release` asks -- `CARGO`,
+   `RUSTC` and `RUSTDOC` the candidate's programs by their paths,
+   `RUSTUP_TOOLCHAIN` the candidate for every other tool, into
+   `target/candidate/<version>/target`, the stages' own builds --
+   coverage's and the replay's -- below `target/candidate/<version>` too
+   (`ATOMOS_CI_BUILD_BASE`), so that every program is built anew, the
+   coverage stage runs every crate's tests under it and nothing of the
+   pinned toolchain's builds is touched, and its times kept in
+   `candidate-<version>` beside the machine's history. The machine's
+   snapshot is copied into the candidate's home, so that the tier judges
+   the pin as every run of the machine does -- with the candidate as its
+   stable release where the tree pins the candidate already. The jobs
+   held to the pin -- the `deps` stage's, whose cargo runs under the
+   release the index's pin names, whatever toolchain started the run --
+   find that release in the candidate's home too: where the tree pins
+   another than the candidate, the machine's toolchain of it is lent to
+   the home by a link under its name, and a machine without it fails the
+   stage before the tier starts. Where the tier passed, the stage writes the candidate's digest beside the record,
+   as `gated`. What it finds is mended in commits that pass under both
+   releases; the pin commit -- the channel and the workspace's
+   `rust-version`, its own commit (§2) -- is prepared and gated under the
+   candidate the same way.
+3. **The flip.** The refresh that first sees the release compares its
+   artefacts with the candidate's, names the digest the stage passed
+   under, and removes `next` and `gated`. The same bytes, under which this
+   machine's stage passed: what ran under the candidate counts for the
+   release. The same bytes and no pass recorded on this machine: what ran
+   under the candidate counts only where a gate machine's stage passed
+   under that digest. Other bytes -- a candidate built again after its
+   pass leaves its `gated` naming the bytes before: the refresh names each
+   artefact that differs, and the gates run again under the release before
+   the pin moves. A release no candidate was recorded for is said too.
+   Landing the pin commit with the snapshot refreshed on every gate
+   machine, ahead of every other landing, is the coordinator's act, by
+   hand, until roadmap M0.290 builds it; until then each machine's timer
+   moves its `stable` at its own next refresh, and the refresh's lines say
+   when the act is due.

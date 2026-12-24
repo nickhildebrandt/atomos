@@ -55,9 +55,11 @@ use crate::run::Outcome;
 /// The fuzz workspace's manifest, from the repository's root.
 pub const MANIFEST: &str = "fuzz/Cargo.toml";
 
-/// The directory its build is written to, from the repository's root,
-/// whatever `CARGO_TARGET_DIR` names: the fuzz workspace has a lock of its
-/// own, and its build is its own (the build directories' sweep sweeps it).
+/// The directory its build is written to, from the repository's root --
+/// or from the directory [`crate::candidate::BUILD_BASE`] names, in a run
+/// under a candidate -- whatever `CARGO_TARGET_DIR` names: the fuzz
+/// workspace has a lock of its own, and its build is its own (the build
+/// directories' sweep sweeps it).
 pub const BUILD: &str = "fuzz/target";
 
 /// Where the targets' sources are: one file a target, named as the target.
@@ -346,6 +348,9 @@ pub fn targets(tree: &Tree) -> (Vec<Target<'_>>, Vec<Finding>) {
 pub struct Setting {
     /// The repository's root.
     pub root: std::path::PathBuf,
+    /// The directory the fuzz workspace is built into: [`BUILD`] below the
+    /// root, or below the candidate's home.
+    pub build: std::path::PathBuf,
     /// What every program's environment holds besides the caller's.
     pub environment: Vec<(String, String)>,
     /// The jobserver the build draws its cores from: none where it is the
@@ -404,7 +409,7 @@ pub fn run(setting: &Setting, mut log: File, bounds: Bounds) -> Outcome {
     }
     let mut replayed = 0;
     for target in &targets {
-        let program = setting.root.join(BUILD).join("debug").join(target.name);
+        let program = setting.build.join("debug").join(target.name);
         for (index, (input, bytes)) in target.inputs.iter().enumerate() {
             // A job asked to end ends the target it runs, and is cancelled
             // (crate::process::Program::until).
@@ -487,14 +492,16 @@ fn built(
     within: Duration,
 ) -> Result<Result<(), Outcome>, std::io::Error> {
     // The cargo that runs the driver, as every cargo the driver starts.
-    let mut program = setting.within(Program::cargo()).args([
-        "build",
-        "--locked",
-        "--manifest-path",
-        MANIFEST,
-        "--target-dir",
-        BUILD,
-    ]);
+    let mut program = setting
+        .within(Program::cargo())
+        .args([
+            "build",
+            "--locked",
+            "--manifest-path",
+            MANIFEST,
+            "--target-dir",
+        ])
+        .arg(&setting.build);
     for target in targets {
         program = program.arg("--bin").arg(target.name);
     }

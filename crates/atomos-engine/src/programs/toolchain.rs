@@ -109,6 +109,29 @@ pub struct Manifest {
     pub components: BTreeMap<String, Component>,
 }
 
+/// A release, as its signed manifest names it whole: what the build of the
+/// image programs takes of it, and what the CI holds a candidate and its
+/// release to -- the toolchain snapshot's candidate, recorded before the
+/// release and compared with it on its day (roadmap M0.279).
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Release {
+    /// What it says of a toolchain for the GNU target
+    /// ([`atomos_toolchain_file::TARGET`]), as [`read`] reads it.
+    pub manifest: Manifest,
+    /// `[pkg.rust]`'s version whole, its commit and its day with it:
+    /// `1.101.0 (4fe83d837 2026-12-22)`.
+    pub said: String,
+    /// The SHA-256 of the manifest's bytes, which name every byte of the
+    /// release.
+    pub digest: String,
+    /// The SHA-256 of the `.tar.xz` of every package the manifest has for
+    /// the GNU target ([`atomos_toolchain_file::TARGET`]) or for every target, by `<package> <target>`: `rustc
+    /// x86_64-unknown-linux-gnu`, `rust-src *` -- each artefact rustup
+    /// installs a toolchain from, and two builds of one release are the same
+    /// bytes exactly where these are.
+    pub artefacts: BTreeMap<String, String>,
+}
+
 /// Why a release's manifest does not read.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum Malformed {
@@ -235,6 +258,101 @@ pub fn read(bytes: &[u8]) -> Result<Manifest, Malformed> {
     })
 }
 
+/// The SHA-256 of the `.tar.xz` of every package a release's manifest,
+/// `text`, has available for the GNU target
+/// ([`atomos_toolchain_file::TARGET`]) or for every target (`"*"`), by
+/// `<package> <target>`, as [`Release::artefacts`] keeps them: one pass over
+/// the text, each table's keys read as every field of the manifest is, the
+/// first of a key in a table the one that counts. A table of another target,
+/// of no package, one not available, and a hash that is no SHA-256 are not
+/// in the answer.
+#[must_use]
+pub fn artefacts(text: &str) -> BTreeMap<String, String> {
+    // Each table's `available` and `xz_hash` as first said, read or not.
+    type Said = Option<Option<String>>;
+    let mut tables: BTreeMap<String, (Said, Said)> = BTreeMap::new();
+    let mut current = None;
+    for line in text.lines().map(str::trim) {
+        if let Some(header) = line.strip_prefix('[') {
+            current = header
+                .strip_suffix(']')
+                .filter(|header| !header.starts_with('['))
+                .and_then(artefact);
+            continue;
+        }
+        let (Some(table), Some((name, value))) = (&current, line.split_once('=')) else {
+            continue;
+        };
+        let (available, hash) = tables.entry(table.clone()).or_default();
+        let said = value_of(value.trim()).map(str::to_owned);
+        match name.trim() {
+            "available" => {
+                available.get_or_insert(said);
+            }
+            "xz_hash" => {
+                hash.get_or_insert(said);
+            }
+            _ => {}
+        }
+    }
+    tables
+        .into_iter()
+        .filter_map(|(table, (available, hash))| {
+            match (available.flatten().as_deref(), hash.flatten()) {
+                (Some("true"), Some(hash)) if super::sha256_like(&hash) => Some((table, hash)),
+                _ => None,
+            }
+        })
+        .collect()
+}
+
+/// The artefact a table of a release's manifest, `header` without its
+/// brackets, is of: `pkg.<package>.target.<target>` for [`TARGET`] or every
+/// target (`"*"`), as `<package> <target>`; none for any other table.
+fn artefact(header: &str) -> Option<String> {
+    let (package, target) = header.strip_prefix("pkg.")?.split_once(".target.")?;
+    let target = match target {
+        TARGET => TARGET,
+        "\"*\"" => "*",
+        _ => return None,
+    };
+    let named = !package.is_empty()
+        && package
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'-' || byte == b'_');
+    named.then(|| format!("{package} {target}"))
+}
+
+/// The release a manifest, `manifest`, signed by `signature`, is of,
+/// verified as of `now` against the key `project` carries: the one way a
+/// manifest of Rust's is believed, by the build of the image programs as by
+/// the CI's toolchain snapshot (`cargo xtask rust verify`).
+///
+/// # Errors
+///
+/// [`Refused`]: the key `project` carries does not read or is not the one
+/// it pins, the signature does not hold, or the manifest it holds over does
+/// not read.
+pub fn verified(
+    project: &Project<'_>,
+    manifest: &[u8],
+    signature: &[u8],
+    now: SystemTime,
+) -> Result<Release, Refused> {
+    signed(project, manifest, signature, now)?;
+    let read = read(manifest).map_err(Refused::Manifest)?;
+    // Text, as it read: what is not is refused above.
+    let text = String::from_utf8_lossy(manifest);
+    Ok(Release {
+        manifest: read,
+        said: field(&text, "pkg.rust", "version")
+            .unwrap_or_default()
+            .to_owned(),
+        digest: hex::encode(atomos_cryptography::digest::sha256(manifest)),
+        artefacts: artefacts(&text),
+    })
+}
+
 /// A toolchain, fetched and verified.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Toolchain {
@@ -287,18 +405,14 @@ fn manifest(
     let fetch = |url: &str, most: u64| download(url, most).map_err(Refused::Unfetched);
     let manifest = fetch(&at, LARGEST_MANIFEST)?;
     let signature = fetch(&format!("{at}.asc"), LARGEST_SIGNATURE)?;
-    signed(project, &manifest, &signature, now)?;
-    let read = read(&manifest).map_err(Refused::Manifest)?;
-    if read.version != version {
+    let release = verified(project, &manifest, &signature, now)?;
+    if release.manifest.version != version {
         return Err(Refused::Other {
             url: at,
-            release: read.version,
+            release: release.manifest.version,
         });
     }
-    Ok((
-        read,
-        hex::encode(atomos_cryptography::digest::sha256(&manifest)),
-    ))
+    Ok((release.manifest, release.digest))
 }
 
 /// The components of a toolchain `manifest` names, each from the blob store
@@ -427,11 +541,15 @@ pub(crate) fn field<'a>(text: &'a str, section: &str, key: &str) -> Option<&'a s
         if name.trim() != key {
             continue;
         }
-        let value = value.trim();
-        return super::basic_string(value)
-            .or_else(|| ["true", "false"].contains(&value).then_some(value));
+        return value_of(value.trim());
     }
     None
+}
+
+/// A value of a release's manifest, `value` trimmed, as read: a string, or
+/// a boolean as its word; nothing else of TOML.
+fn value_of(value: &str) -> Option<&str> {
+    super::basic_string(value).or_else(|| ["true", "false"].contains(&value).then_some(value))
 }
 
 #[cfg(test)]
@@ -441,8 +559,8 @@ mod tests {
     use atomos_modulekit::rootfs::Entry;
 
     use super::{
-        Component, Malformed, Manifest, Project, RUST, Refused, components, fetched, field,
-        manifest, merged, read, signed,
+        Component, Malformed, Manifest, Project, RUST, Refused, artefacts, components, fetched,
+        field, manifest, merged, read, signed, verified,
     };
     use crate::programs::tests::{fixture, serving, tar, xz};
     use crate::store::Cache;
@@ -512,6 +630,110 @@ mod tests {
                 .all(|path| path.starts_with("bin") || path.starts_with("lib")),
             "nothing but bin/ and lib/: {files:?}"
         );
+    }
+
+    /// Verifies: REQ-CI-15. Technique: equivalence partitioning -- the
+    /// manifest as its project signed it, a byte of it changed, another
+    /// project's key, another manifest's signature. Oracle: specification
+    /// -- Q-283, a manifest believed only through its signature; the
+    /// fixtures' own hashes.
+    #[test]
+    fn a_signed_manifest_is_its_release_whole_and_any_other_bytes_are_refused() {
+        let now = std::time::SystemTime::now();
+        let bytes = fixture("dist/channel-rust-1.100.1.toml");
+        let signature = fixture("dist/channel-rust-1.100.1.toml.asc");
+        let release = verified(&signing(), &bytes, &signature, now).expect("signed");
+        assert_eq!(release.manifest, read(&bytes).expect("it reads"));
+        assert_eq!(release.said, "1.100.1 (0000000 2026-11-27)");
+        assert_eq!(
+            release.digest,
+            hex::encode(atomos_cryptography::digest::sha256(&bytes))
+        );
+        let hashes: Vec<(&str, &str)> = release
+            .artefacts
+            .iter()
+            .map(|(artefact, hash)| (artefact.as_str(), hash.as_str()))
+            .collect();
+        let held = |component: &str| release.manifest.components[component].sha256.as_str();
+        assert_eq!(
+            hashes,
+            [
+                ("cargo x86_64-unknown-linux-gnu", held("cargo")),
+                ("rust-std x86_64-unknown-linux-gnu", held("rust-std")),
+                ("rustc x86_64-unknown-linux-gnu", held("rustc")),
+            ]
+        );
+        let mut changed = bytes.clone();
+        let at = changed.len() - 2;
+        changed[at] ^= 1;
+        for (project, manifest, signature) in [
+            (signing(), &changed, &signature),
+            (RUST, &bytes, &signature),
+            (
+                signing(),
+                &bytes,
+                &fixture("dist/channel-rust-0.0.0.toml.asc"),
+            ),
+        ] {
+            let refused = verified(&project, manifest, signature, now).expect_err("refused");
+            assert!(
+                matches!(refused, Refused::Unsigned(_)),
+                "{}",
+                atomos_error::said(&refused)
+            );
+        }
+        let unread = verified(
+            &signing(),
+            &fixture("dist/channel-rust-0.0.0.toml"),
+            &fixture("dist/channel-rust-0.0.0.toml.asc"),
+            now,
+        )
+        .expect_err("signed, and no release");
+        assert!(
+            matches!(unread, Refused::Manifest(Malformed::Unversioned(_))),
+            "{}",
+            atomos_error::said(&unread)
+        );
+    }
+
+    /// Technique: equivalence partitioning over a manifest's tables -- the
+    /// GNU target's, every target's (`"*"`), another target's, an array's,
+    /// a table of no package; a package not available, one without a hash,
+    /// a hash that is no SHA-256, a key said twice, a value of no string.
+    /// Oracle: specification -- the manifest's format, as rustup reads it.
+    #[test]
+    fn every_artefact_for_the_target_or_every_target_is_named_by_its_hash() {
+        let (one, two, three) = ("a".repeat(64), "b".repeat(64), "c".repeat(64));
+        let text = format!(
+            "manifest-version = \"2\"\nxz_hash = \"{one}\"\n\
+             [pkg.rustc.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"u\"\n\
+             xz_hash = \"{one}\"\nxz_hash = \"{two}\"\n\
+             [pkg.rust-src.target.\"*\"]\navailable = true\nxz_hash = \"{two}\"\n\
+             [pkg.rustc.target.aarch64-unknown-linux-gnu]\navailable = true\nxz_hash = \"{three}\"\n\
+             [pkg.miri.target.x86_64-unknown-linux-gnu]\navailable = false\nxz_hash = \"{three}\"\n\
+             [pkg.rls.target.x86_64-unknown-linux-gnu]\navailable = true\n\
+             [pkg.cargo.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_hash = \"abc\"\n\
+             [pkg.clippy.target.x86_64-unknown-linux-gnu]\navailable = 1\navailable = true\n\
+             xz_hash = \"{three}\"\n\
+             [[pkg.rustc.target.x86_64-unknown-linux-gnu.components]]\nxz_hash = \"{three}\"\n\
+             [pkg..target.x86_64-unknown-linux-gnu]\navailable = true\nxz_hash = \"{three}\"\n\
+             [pkg.a b.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_hash = \"{three}\"\n\
+             [renames.clippy]\nxz_hash = \"{three}\"\n"
+        );
+        let found = artefacts(&text);
+        let found: Vec<(&str, &str)> = found
+            .iter()
+            .map(|(artefact, hash)| (artefact.as_str(), hash.as_str()))
+            .collect();
+        assert_eq!(
+            found,
+            [
+                ("rust-src *", two.as_str()),
+                ("rustc x86_64-unknown-linux-gnu", one.as_str()),
+            ],
+            "the first of a key counts, a value of no string too"
+        );
+        assert!(artefacts("").is_empty());
     }
 
     #[test]

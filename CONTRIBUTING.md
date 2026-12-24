@@ -1310,7 +1310,7 @@ can test.
 | `atomos-ci` | The CI's driver, run as `cargo xtask ci`: the stages planned as jobs on the machine's measured cores and memory, the one jobserver every cargo shares, each program started supervised, each run's times kept and judged, and the host's tools checked before a job starts and set up on asking; adopted code's record and the advisories against it judged for the `deps` stage, as `cargo xtask adopted`; atomos's builds and tests measured by phase, the version before and the candidate in turn, as `cargo xtask bench`; the desktop's fluidity harness given its commands' grammar, as `cargo xtask frametrace`; the hardware test harness's program copied to a machine under test over SSH, its records kept as the machine's trend, as `cargo xtask hardware`; and the features cargo resolves in each build root written down for the cache epochs, as `cargo xtask features`; never shipped |
 | `atomos-secret-patterns` | The secrets scan of one file (decision 0059): what reads as a key, a password or a token, and the one redaction of evidence, each finding withheld |
 | `atomos-conformance` | The repository's rules as pure functions over the tree a commit holds, each read from the syntax tree of its files -- Rust by syn, Markdown by its CommonMark parser -- each with the breakers that show it can fail |
-| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, and the Wayland protocols' code generated, checked and updated: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
+| `atomos-manual-build` | The atomos Manual built and checked, the atomos Desktop gathered as a release lays it, the website built with the manual, the Debian packages the oracles ask pinned and laid out, the Wayland protocols' code generated, checked and updated, and a release of Rust's verified by its signed manifest for the CI's toolchain snapshot: the workspace's tasks that link the product, started by `cargo xtask` as a program of their own; never shipped |
 | `atomos-openssl` | OpenSSL's binding, libssl and libcrypto of OpenSSL 3.5 (the LTS series): rust-openssl adopted, trimmed to what atomos calls and to OpenSSL 3.5, its bindings generated once from OpenSSL's headers -- the one crate whose `unsafe` touches OpenSSL, which `atomos-cryptography` alone depends on (decision 0261) |
 | `atomos-cryptography` | The one place atomos's own code chooses cryptography (decision 0074): the policy as data, and the digests, randomness, secrets, seals, password and key derivation, MACs and TLS every other crate asks it for -- with the socket TLS is made over, which every socket given a timeout is read through (§5d rule 38) |
 | `atomos-secret` | A secret in memory, the one way (decisions 0156 and 0074): the box every secret of atomos's own is held in, wiped when it goes and never printed, and the one reader of a credential systemd hands a service -- a leaf on nothing of this project and no OpenSSL, which every crate reaches, PID 1 among them |
@@ -2439,9 +2439,13 @@ inherited from the workspace, each by the crate it is:
   `atomos-jinja`, the template engine the website's pages are rendered with
   (decision 0030, §8b), and on `atomos-wayland-scanner` and
   `atomos-archive`, by which it generates the Wayland protocols' code and
-  takes a release's XML out of its tarball (roadmap M22.74); nothing
-  depends on it. It runs in the repository, never on a
-  machine atomos builds, and nothing it links is shipped.
+  takes a release's XML out of its tarball (roadmap M22.74); its
+  `rust verify` task believes a release of Rust's through the engine's
+  reader and the release key it pins (Q-283), for the CI's toolchain
+  snapshot, whose scheduled job runs a copy of it beside the task program
+  (roadmap M0.279); nothing depends on it. It runs in the repository or,
+  that one task, as that copy on a machine that runs the gates -- never on
+  a machine atomos builds -- and nothing it links is shipped.
 - `atomos-cyclonedx` depends on nothing of this project, and nothing
   depends on it but as a development dependency: `atomos-engine`'s tests
   hold every bill of materials a build writes to CycloneDX's own schema
@@ -6840,6 +6844,7 @@ than after a QEMU boot, and the tiers that run each:
 | `outstanding` | what stage 3 asks for and is not built yet, each named as a skip | release |
 | `measurements` | the measurements that ask services outside the host (§5d rule 33): the ignored tests of atomos-cli's acceptance target built with `real-world`, those of its module `real_world`, as the CI's driver chooses them (`cargo xtask gating --ignored --module real_world`) -- the target's other measurements, a person's waits, are taken by hand on a quiet machine reserved for them (§5d rule 45, [measurement 0208](docs/measurements/0208-the-desktop-s-time-to-serve.md)) -- each run with `--ignored` and recorded -- what it printed in the run's log, its time and verdict in the history -- and never failing the stage: a measurement's verdict is no gate's (§7). What is the tree's or the host's fails it: the programs or the target not built, a listing that cannot be read or whose module `real_world` lists none, a run that said nothing of how it came out or whose program passed it over. The programs a release ships are built with the effect stage's command, which after it compiles nothing, so that the release step still finds the bytes the effect stage tested; run alone, the stage needs GTK as the effect stage does ([measurement 0176](docs/measurements/0176-dot-to-the-real-quad9.md)) | release |
 | `fuzz`, `mutation` | in no tier: the server runs them around the clock, by name -- the fuzz targets' campaigns, and the mutants | -- |
+| `candidate` | in no tier: a gate VM runs it by name while the toolchain snapshot records the candidate of Rust's next release -- the candidate installed in a toolchain home of its own, held to its record, and the feature tier run under it (below) | -- |
 
 ### Every test target is run
 
@@ -6904,6 +6909,43 @@ licences and sources alone. The release tier refreshes both first. An
 advisory or a release published within the day is caught at the next
 refresh rather than at the commit: the trade that lets a commit be judged
 with the network down, and never failed by it.
+
+**A release of Rust reaches the lines as a planned commit** (roadmap
+M0.279): its candidate is gated ahead, so that §2's rule turns no gate
+red that no commit caused while the coordinator lands the pin. The
+toolchain snapshot believes every manifest of Rust's only by the Rust
+project's signature over it (Q-283), through the engine's reader --
+`cargo xtask rust verify`, a program of its own, as the driver links none
+of the product -- and one refresh runs at a time, under the snapshot's
+lock. Beside the stable release it records the candidate of the release
+that follows -- the next point release where the release team stages
+one, else the next of the train -- the release's own build that
+dev-static.rust-lang.org publishes, signed, before its day, as `next`: a
+candidate that appears, one built again, and one refused are each said
+beginning with `attention:`, and none of them changes `stable`, the one
+thing a gate judges the pin by. The `candidate` stage, which no tier runs,
+takes that record, as the account whose timer refreshes the snapshot and
+never in a lane: it installs the candidate in a toolchain home of its own,
+removing those of releases no longer recorded, holds every artefact rustup
+installed to the hash the record names, and runs the feature tier under
+it -- or the release tier, with the effect stage's acceptance tests, where
+`ATOMOS_CANDIDATE_TIER=release` asks -- cargo, rustc and rustdoc the
+candidate's by their paths, into a target directory, the stages' own
+builds and a history of its own, the jobs held to the pin still under the
+release the pin names, lent from the machine's rustup home; where the tier
+passed, it leaves the
+candidate's digest beside the record as `gated`. What it finds is mended in
+commits that pass under both releases, and the pin commit is gated under
+the candidate too: where the tree pins the candidate, the stage judges the
+pin by it. A stable release older than the one recorded is refused, so a
+replayed manifest never moves the pin back. On the release's day the
+refresh that first sees it compares its artefacts with the candidate's,
+naming the digest the stage passed under: the same bytes, and what ran
+under the candidate counts; other bytes, or no pass under them, and the
+gates run again under the release first. Landing the pin commit with the
+snapshot refreshed on every gate machine, in one act, is still the
+coordinator's, by hand (roadmap M0.290 is to build it): until then each
+machine's timer moves its `stable` at its own next refresh.
 
 The yanked check of the versions adopted code follows (`cargo audit` of
 `cargo xtask adopted lock`, decision 0125 §6) reads crates.io's index entries of

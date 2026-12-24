@@ -21,8 +21,10 @@
 //!   both tools read the one copy.
 //! - **The toolchain**'s copy is the version of Rust's stable channel as
 //!   its manifest says it (`channel-rust-stable.toml`, `[pkg.rust]`),
+//!   believed only through the Rust project's signature over it (Q-283),
 //!   against which the pin of `rust-toolchain.toml` is held to be the
-//!   current stable release (§2). It is kept beside the toolchains it
+//!   current stable release (§2); beside it, the signed candidate of the
+//!   next release, recorded as `next` ([`toolchain`]). It is kept beside the toolchains it
 //!   judges, under `$RUSTUP_HOME/atomos-toolchain-snapshot`: every user
 //!   that builds with the machine's toolchain reads its `RUSTUP_HOME` --
 //!   a gate host's slots each have a home of their own and share the
@@ -35,6 +37,7 @@
 //! ([`adopted`]).
 
 pub mod adopted;
+pub mod toolchain;
 
 use std::io::Write as _;
 use std::path::{Path, PathBuf};
@@ -64,9 +67,6 @@ pub const COPY: &str = "advisory-db-";
 
 /// The file the toolchain's copy is, in its place.
 pub const STABLE: &str = "stable";
-
-/// Where Rust's stable channel says its release.
-pub const CHANNEL: &str = "https://static.rust-lang.org/dist/channel-rust-stable.toml";
 
 /// How long a refresh may take: a clone of the advisory database, a few
 /// tens of megabytes.
@@ -159,11 +159,19 @@ impl Places {
                 .or_else(|| self.home.as_ref().map(|home| home.join(".cargo")))
                 .map(|home| home.join("advisory-dbs")),
             Kind::Toolchain => self
-                .rustup_home
-                .clone()
-                .or_else(|| self.home.as_ref().map(|home| home.join(".rustup")))
+                .rustup()
                 .map(|rustup| rustup.join("atomos-toolchain-snapshot")),
         }
+    }
+
+    /// rustup's home, which holds the toolchain snapshot and every
+    /// toolchain rustup installed: `RUSTUP_HOME`, or `.rustup` in `HOME`,
+    /// as rustup finds it; None where neither is set.
+    #[must_use]
+    pub fn rustup(&self) -> Option<PathBuf> {
+        self.rustup_home
+            .clone()
+            .or_else(|| self.home.as_ref().map(|home| home.join(".rustup")))
     }
 }
 
@@ -358,6 +366,10 @@ pub struct Snapshots {
     pub advisories: Result<Current, NotCurrent>,
     /// The toolchain: the stable release, or why it is not current.
     pub toolchain: Result<Current, NotCurrent>,
+    /// The candidate of the next release, where the toolchain's snapshot
+    /// is current and records one: what the candidate stage runs the tree
+    /// under, and nothing else judges by.
+    pub candidate: Option<toolchain::Release>,
 }
 
 impl Snapshots {
@@ -365,9 +377,15 @@ impl Snapshots {
     #[must_use]
     pub fn found(places: &Places, now: Timestamp) -> Self {
         let judged = |kind| check(kind, places.of(kind).as_deref(), now);
+        let toolchain = judged(Kind::Toolchain);
         Self {
             advisories: judged(Kind::Advisories),
-            toolchain: judged(Kind::Toolchain),
+            candidate: toolchain
+                .as_ref()
+                .ok()
+                .and_then(|_| places.of(Kind::Toolchain))
+                .and_then(|place| toolchain::candidate(&place)),
+            toolchain,
         }
     }
 
@@ -418,9 +436,13 @@ pub enum Error {
     /// What was fetched is not what it must be.
     #[error("{0}")]
     Unfit(String),
-    /// The channel's manifest named no release.
-    #[error("the stable channel's manifest could not be read")]
-    Channel(#[from] Unchannelled),
+    /// A release's manifest is not believed: the verifier's words, the
+    /// files it was handed named by the addresses they came from.
+    #[error("{0}")]
+    Unbelieved(String),
+    /// The verifier, a checkout's own, could not be built.
+    #[error("the verifier, {}, could not be built", toolchain::VERIFIER)]
+    Unbuilt(#[source] toolchain::Unbuilt),
     /// The refresh's lock was not taken: another refresh held it past the
     /// wait, or the kernel refused it.
     #[error("{} was not taken within {} s", path.display(), wait.as_secs())]
@@ -460,52 +482,24 @@ fn last(said: &[u8]) -> String {
     lines[lines.len().saturating_sub(3)..].join(" / ")
 }
 
-/// A channel's manifest that names no stable release.
-#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
-pub enum Unchannelled {
-    /// It is no TOML.
-    #[error("the channel's manifest is no TOML: {0}")]
-    NoToml(String),
-    /// It names no release.
-    #[error("the channel's manifest names no [pkg.rust] version")]
-    Unnamed,
-    /// It names a release of no version.
-    #[error("the channel's manifest says the release is {0:?}, no version")]
-    NoVersion(String),
-}
-
-/// The version `channel-rust-stable.toml` says Rust's stable release is.
-///
-/// # Errors
-///
-/// The text is no manifest of a channel, or names no release.
-pub fn stable_of(manifest: &str) -> Result<String, Unchannelled> {
-    let read: toml::Table = manifest.parse().map_err(|unread: toml::de::Error| {
-        Unchannelled::NoToml(unread.message().trim().to_owned())
-    })?;
-    let said = read
-        .get("pkg")
-        .and_then(|pkg| pkg.get("rust"))
-        .and_then(|rust| rust.get("version"))
-        .and_then(toml::Value::as_str)
-        .ok_or(Unchannelled::Unnamed)?;
-    said.split_whitespace()
-        .next()
-        .and_then(version_of)
-        .ok_or_else(|| Unchannelled::NoVersion(said.to_owned()))
-}
-
 /// `kind`'s snapshot fetched anew into `place`, then stamped at the moment
-/// it finished -- and for the advisories, one refresh at a time, then the
+/// it finished -- for the advisories, one refresh at a time, then the
 /// index entries of the crates adopted code follows, as `given` names them
-/// ([`adopted`]): what a person is told, a line each.
+/// ([`adopted`]); for the toolchain, the stable release and the next one's
+/// candidate taken from `sources` ([`toolchain`]): what a person is told,
+/// a line each.
 ///
 /// # Errors
 ///
-/// It could not be fetched, or its files not written; another refresh
-/// held the advisories' place too long; the index entries could not be
-/// fetched -- after the stamp, which stands.
-pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<String>, Error> {
+/// It could not be fetched or believed, or its files not written; another
+/// refresh held the advisories' place too long; the index entries could
+/// not be fetched -- after the stamp, which stands.
+pub fn refresh(
+    kind: Kind,
+    place: Option<&Path>,
+    given: &Given,
+    sources: &toolchain::Sources,
+) -> Result<Vec<String>, Error> {
     let place = place.ok_or(Error::Placeless(kind.named()))?;
     std::fs::create_dir_all(place).map_err(|source| Error::Written {
         path: place.to_owned(),
@@ -550,32 +544,7 @@ pub fn refresh(kind: Kind, place: Option<&Path>, given: &Given) -> Result<Vec<St
             )?);
             Ok(said)
         }
-        Kind::Toolchain => {
-            let said = Program::new("curl")
-                .args([
-                    "--silent",
-                    "--show-error",
-                    "--fail",
-                    "--location",
-                    "--max-time",
-                    "120",
-                    CHANNEL,
-                ])
-                .output(REFRESHING)
-                .map_err(|source| Error::Fetched {
-                    what: "the stable channel's manifest",
-                    source,
-                })?;
-            if !said.exit.success() {
-                return Err(Error::Refused {
-                    what: "the stable channel's manifest",
-                    said: last(&said.errors),
-                });
-            }
-            let version = stable_of(&String::from_utf8_lossy(&said.output))?;
-            written(&place.join(STABLE), &format!("{version}\n"))?;
-            Ok(vec![stamped(kind, place, &version)?])
-        }
+        Kind::Toolchain => toolchain::refresh(place, sources),
     }
 }
 
@@ -658,8 +627,7 @@ mod tests {
     use proptest::prelude::*;
 
     use super::{
-        Given, Kind, Places, STABLE, STAMP, Stale, Unchannelled, check, judged, refresh, stable_of,
-        version_of,
+        Given, Kind, Places, STABLE, STAMP, Stale, check, judged, refresh, toolchain, version_of,
     };
 
     /// The moment the cases are judged at.
@@ -934,8 +902,15 @@ mod tests {
         let directory = tempfile::tempdir().expect("a directory of the test's own");
         let file = directory.path().join("a-file");
         written(&file, "x");
-        let refused = refresh(Kind::Toolchain, Some(&file.join("place")), &Given::Recorded)
-            .expect_err("under a file");
+        let refused = refresh(
+            Kind::Toolchain,
+            Some(&file.join("place")),
+            &Given::Recorded,
+            &toolchain::Sources::rust(toolchain::Verifier::Built(crate::process::Program::new(
+                "/nonexistent/verifier",
+            ))),
+        )
+        .expect_err("under a file");
         assert!(
             atomos_error::said(&refused).starts_with(&format!(
                 "{} could not be written: ",
@@ -956,24 +931,7 @@ mod tests {
     }
 
     #[test]
-    fn the_stable_release_is_read_from_its_channel_s_manifest() {
-        // Partition: the manifest as Rust's server writes it; no release;
-        // a release of no version; no TOML.
-        assert_eq!(
-            stable_of(
-                "manifest-version = \"2\"\n[pkg.rust]\nversion = \"1.92.0 (ded5c06cf 2025-12-08)\"\n"
-            ),
-            Ok("1.92.0".to_owned())
-        );
-        assert_eq!(
-            stable_of("[pkg.cargo]\nversion = \"1\"\n"),
-            Err(Unchannelled::Unnamed)
-        );
-        assert_eq!(
-            stable_of("[pkg.rust]\nversion = \"nightly\"\n"),
-            Err(Unchannelled::NoVersion("nightly".to_owned()))
-        );
-        assert!(matches!(stable_of("[pkg\n"), Err(Unchannelled::NoToml(_))));
+    fn a_stable_release_is_three_numbers_and_nothing_beside_them() {
         assert_eq!(version_of(" 1.2.3\n"), Some("1.2.3".to_owned()));
         assert_eq!(version_of("1.2"), None);
         assert_eq!(version_of("1..2"), None);

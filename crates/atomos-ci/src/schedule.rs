@@ -23,7 +23,7 @@ use jiff::Timestamp;
 
 use crate::process::Program;
 use crate::snapshot::adopted::Given;
-use crate::snapshot::{self, Kind, Places};
+use crate::snapshot::{self, Kind, Places, toolchain};
 
 /// When a job runs.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -185,14 +185,15 @@ pub const ADVISORY_SNAPSHOT: Job = Job {
     place: Place::GateMachines,
 };
 
-/// The toolchain snapshot: the current stable release of Rust.
+/// The toolchain snapshot: the current stable release of Rust, and the
+/// candidate of the next.
 pub const TOOLCHAIN_SNAPSHOT: Job = Job {
     name: "toolchain-snapshot",
     title: "Toolchain snapshot",
-    does: "refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2); a snapshot older than 24 hours fails the stage that holds it",
+    does: "refreshes the local snapshot of Rust's current stable release, which `rust-toolchain.toml` is held to (§2), and records the next release's candidate, signed on dev-static.rust-lang.org before its day, as `next`, comparing the release with it on its day; each manifest believed by its signature (Q-283); a snapshot older than 24 hours fails the stage that holds it, and a candidate fails nothing",
     work: Work::Refresh(Kind::Toolchain),
     schedule: Schedule::Every { hours: 6 },
-    needs: "the network to static.rust-lang.org, `curl`",
+    needs: "the network to static.rust-lang.org and dev-static.rust-lang.org, `curl`, and the verifier the install lays beside the task program",
     place: Place::GateMachines,
 };
 
@@ -414,6 +415,14 @@ pub enum Failed {
     /// No person's place to install the jobs in.
     #[error("HOME is not set: there is no person's place to install the jobs in")]
     Homeless,
+    /// No person's place the install laid the verifier in.
+    #[error(
+        "HOME is not set: the verifier the toolchain snapshot believes Rust's releases by is installed under it"
+    )]
+    Unverifiable,
+    /// The verifier could not be built where the install runs.
+    #[error("the verifier, atomos-manual-build, could not be built here")]
+    Unbuilt(#[source] toolchain::Unbuilt),
     /// The program the timers run is not this one: where this one keeps
     /// its snapshots elsewhere, the timers refresh a place no run reads.
     #[error(
@@ -421,6 +430,14 @@ pub enum Failed {
         .0.display()
     )]
     Outdated(PathBuf),
+    /// The verifier the timers run is not the one this checkout builds:
+    /// where the engine's key or the verifier's word changed, the timers'
+    /// refreshes fail, and the snapshot goes stale a day later.
+    #[error(
+        "the timers' verifier {} is not the one this checkout builds: reinstall them with cargo xtask schedule install",
+        .0.display()
+    )]
+    VerifierOutdated(PathBuf),
     /// The program the timers run could not be read.
     #[error("{} could not be read", path.display())]
     Unread {
@@ -558,7 +575,15 @@ pub fn main(arguments: &[String]) -> ExitCode {
 fn run(job: &Job, given: &Given, places: &Places, output: &Output) -> Result<(), Failed> {
     match job.work {
         Work::Refresh(kind) => {
-            for said in snapshot::refresh(kind, places.of(kind).as_deref(), given)? {
+            // The verifier is the toolchain's alone, the copy beside the
+            // task program the timers run.
+            let libexec = match (kind, &places.home) {
+                (Kind::Toolchain, None) => return Err(Failed::Unverifiable),
+                (_, home) => home.as_deref().map(|home| home.join(LIBEXEC)),
+            };
+            let sources =
+                toolchain::Sources::rust(toolchain::installed(&libexec.unwrap_or_default()));
+            for said in snapshot::refresh(kind, places.of(kind).as_deref(), given, &sources)? {
                 output.note(&said);
             }
             Ok(())
@@ -600,6 +625,18 @@ const SUPERSEDED: &[&str] = &["advisory-snapshot.py"];
 fn checked(kind: Kind, places: &Places, output: &Output) -> Result<(), Failed> {
     let current = snapshot::check(kind, places.of(kind).as_deref(), Timestamp::now())?;
     output.note(&current.said);
+    if let Some(candidate) = places
+        .of(Kind::Toolchain)
+        .filter(|_| kind == Kind::Toolchain)
+        .and_then(|place| toolchain::candidate(&place))
+    {
+        output.note(&format!(
+            "{} a candidate is recorded, Rust {} (its manifest {}): cargo xtask ci candidate runs the tree under it",
+            toolchain::ATTENTION,
+            candidate.said,
+            candidate.digest
+        ));
+    }
     let Some(home) = places.home.as_ref() else {
         return Ok(());
     };
@@ -617,22 +654,55 @@ fn checked(kind: Kind, places: &Places, output: &Output) -> Result<(), Failed> {
             });
         }
     };
-    let ours = std::env::current_exe()
-        .and_then(std::fs::read)
-        .map_err(Failed::Program)?;
-    if theirs == ours {
+    let program = std::env::current_exe().map_err(Failed::Program)?;
+    let ours = std::fs::read(&program).map_err(Failed::Program)?;
+    if theirs != ours {
+        return Err(Failed::Outdated(installed));
+    }
+    output.note(&format!(
+        "its timer runs this program, {}",
+        installed.display()
+    ));
+    if kind == Kind::Toolchain {
+        verified(&program, &installed, output)?;
+    }
+    Ok(())
+}
+
+/// The verifier the timers run, beside `installed`, held to the one this
+/// checkout builds -- where `program`, which runs the check, is a
+/// checkout's and not the installed copy, which has no checkout to build
+/// one from and was laid beside its verifier by the same install.
+fn verified(program: &Path, installed: &Path, output: &Output) -> Result<(), Failed> {
+    let theirs = installed.with_file_name(toolchain::VERIFIER);
+    let same = |one: &Path, other: &Path| matches!((one.canonicalize(), other.canonicalize()), (Ok(one), Ok(other)) if one == other);
+    if same(program, installed) {
         output.note(&format!(
-            "its timer runs this program, {}",
-            installed.display()
+            "its verifier is the one installed beside it, {}",
+            theirs.display()
+        ));
+        return Ok(());
+    }
+    let ours = toolchain::built(Program::cargo()).map_err(Failed::Unbuilt)?;
+    let read = |path: &Path| {
+        std::fs::read(path).map_err(|source| Failed::Unread {
+            path: path.to_owned(),
+            source,
+        })
+    };
+    if read(&theirs)? == read(&ours)? {
+        output.note(&format!(
+            "its verifier is the one this checkout builds, {}",
+            theirs.display()
         ));
         Ok(())
     } else {
-        Err(Failed::Outdated(installed))
+        Err(Failed::VerifierOutdated(theirs))
     }
 }
 
 /// This machine's jobs installed for the person: the running task program
-/// copied to `~/.local/libexec/atomos`, each job's units written to
+/// and the toolchain snapshot's verifier copied to `~/.local/libexec/atomos`, each job's units written to
 /// `$XDG_CONFIG_HOME/systemd/user`, and their timers started; what an
 /// install before it left that nothing runs any more, removed.
 fn install(places: &Places, output: &Output) -> Result<(), Failed> {
@@ -650,14 +720,22 @@ fn install(places: &Places, output: &Output) -> Result<(), Failed> {
     std::fs::create_dir_all(&units).map_err(written(&units))?;
     let program = std::env::current_exe().map_err(Failed::Program)?;
     let copy = libexec.join(INSTALLED);
-    // Replaced whole, so that a running timer starts the old or the new.
-    replace(
-        &copy,
-        Attributes::mode(0o755),
-        Existing::Replaced,
-        |mut file| std::io::copy(&mut std::fs::File::open(&program)?, &mut file).map(drop),
-    )
-    .map_err(written(&copy))?;
+    for (from, to) in [
+        (program, copy.clone()),
+        (
+            toolchain::built(Program::cargo()).map_err(Failed::Unbuilt)?,
+            libexec.join(toolchain::VERIFIER),
+        ),
+    ] {
+        // Replaced whole, so that a running timer starts the old or the new.
+        replace(
+            &to,
+            Attributes::mode(0o755),
+            Existing::Replaced,
+            |mut file| std::io::copy(&mut std::fs::File::open(&from)?, &mut file).map(drop),
+        )
+        .map_err(written(&to))?;
+    }
     for (path, text) in installed(&libexec, &units) {
         std::fs::write(&path, text).map_err(written(&path))?;
     }

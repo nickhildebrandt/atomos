@@ -98,6 +98,7 @@ pub mod allotment;
 pub mod bench;
 pub mod binding;
 pub mod bless;
+pub mod candidate;
 pub mod claims;
 pub mod commits;
 pub mod conservation;

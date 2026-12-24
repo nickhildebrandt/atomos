@@ -75,3 +75,4 @@ left out, not in the release tier:
   affected               run in: feature
   fuzz                   in no tier: the router's VM runs it, by its name
   mutation               in no tier: the router's VM runs it, by its name
+  candidate              in no tier: a gate VM runs it, by its name, while the toolchain snapshot records a candidate
