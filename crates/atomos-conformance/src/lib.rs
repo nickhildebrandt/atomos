@@ -55,6 +55,7 @@ mod licence_headers;
 pub mod licences;
 mod listed;
 pub mod lists;
+mod lock;
 mod macros;
 pub mod makeshift;
 pub mod manifests;
@@ -337,6 +338,7 @@ pub const RULES: &[Rule] = &[
     specification::levels::RULE,
     float_ranges::RULE,
     window_waits::RULE,
+    lock::RULE,
     markers::RULE,
     records::RULE,
     catalogue::RULE,
@@ -522,6 +524,7 @@ mod tests {
                 "\u{a7}7a.10",
                 "\u{a7}5d rule 34",
                 "\u{a7}5d rule 44 deadlines",
+                "R22.61",
                 "\u{a7}9",
                 "\u{a7}8 records",
                 "\u{a7}13",

@@ -127,8 +127,8 @@ msgstr ""
 msgid "System"
 msgstr "સિસ્ટમ"
 
-msgid "Language and time settings, system information"
-msgstr ""
+msgid "View information about your system"
+msgstr "તમારી સિસ્ટમ વિશે જાણકારી જુઓ"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr ""
@@ -136,8 +136,8 @@ msgstr ""
 msgid "Date & Time"
 msgstr "તારીખ અને સમય"
 
-msgid "Change the date and time, including time zone"
-msgstr "તારીખ અને સમયને બદલો, ટાઇમ ઝોનને સમાવી રહ્યા છે"
+msgid "Time zone and clock settings"
+msgstr ""
 
 msgid "Clock;Timezone;Location;"
 msgstr "ઘડિયાળ;ટાઇમઝોન;સ્થાન;"
@@ -145,8 +145,8 @@ msgstr "ઘડિયાળ;ટાઇમઝોન;સ્થાન;"
 msgid "Users"
 msgstr "વપરાશકર્તાઓ"
 
-msgid "Add or remove users and change your password"
-msgstr "વપરાશકર્તાઓને ઉમેરો અથવા દૂર કરો અને તમારા પાસવર્ડને બદલો"
+msgid "Your Account"
+msgstr ""
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr ""
@@ -154,8 +154,8 @@ msgstr ""
 msgid "About"
 msgstr ""
 
-msgid "View information about your system"
-msgstr "તમારી સિસ્ટમ વિશે જાણકારી જુઓ"
+msgid "Hardware details and software versions"
+msgstr ""
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr ""
@@ -259,19 +259,10 @@ msgstr "જોડાણ નિષ્ફળ"
 msgid "_Date &amp; Time"
 msgstr ""
 
-msgid "Time zone and clock settings"
-msgstr ""
-
 msgid "_Users"
 msgstr ""
 
-msgid "Add and remove accounts, change password"
-msgstr ""
-
 msgid "_About"
-msgstr ""
-
-msgid "Hardware details and software versions"
 msgstr ""
 
 msgid "Software Information"

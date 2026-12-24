@@ -92,8 +92,8 @@ msgstr "Shortcut;바로;가기;단축키;Workspace;작업;공간;Window;창;윈�
 msgid "System"
 msgstr "시스템"
 
-msgid "Language and time settings, system information"
-msgstr "언어 및 시각 설정, 시스템 정보"
+msgid "View information about your system"
+msgstr "시스템의 정보를 봅니다"
 
 msgid "device;system;information;details;hostname;memory;processor;version;software;operating;os;model;language;region;country;formats;numbers;units;clock;timezone;date;location;remote;desktop;rdp;vnc;ssh;"
 msgstr "device;장치;system;시스템;information;정보;details;자세히;hostname;호스트;이름;memory;메모리;processor;프로세서;version;버전;software;소프트웨어;operating;os;운영체제;model;모델;language;언어;region;지역;country;국가;나라;formats;형식;numbers;숫자;번호;units;단위;clock;시계;timezone;표준;시간대;타임존;date;날짜;location;위치;remote;원격;desktop;데스크톱;rdp;vnc;ssh;"
@@ -101,8 +101,8 @@ msgstr "device;장치;system;시스템;information;정보;details;자세히;host
 msgid "Date & Time"
 msgstr "날짜 및 시각"
 
-msgid "Change the date and time, including time zone"
-msgstr "날짜와 시각(표준 시간대 포함)을 바꿉니다"
+msgid "Time zone and clock settings"
+msgstr "표준 시간대 및 시각 설정"
 
 msgid "Clock;Timezone;Location;"
 msgstr "Clock;시계;Timezone;표준;시간대;타임존;Location;위치;"
@@ -110,8 +110,8 @@ msgstr "Clock;시계;Timezone;표준;시간대;타임존;Location;위치;"
 msgid "Users"
 msgstr "사용자"
 
-msgid "Add or remove users and change your password"
-msgstr "사용자 추가/제거 및 비밀번호 바꾸기"
+msgid "Your Account"
+msgstr "내 계정"
 
 msgid "Login;Name;Fingerprint;Avatar;Logo;Face;Password;Parental;Restrictions;Usage;Kid;Child;"
 msgstr "Login;로그인;Name;이름;Fingerprint;지문;Avatar;아바타;Logo;로고;Face;얼굴;Password;암호;비밀 번호;비밀번호;Parental;부모;Restrictions;보호;제한;제약;Usage;사용;Kid;자녀;Child;아이;어린이;"
@@ -119,8 +119,8 @@ msgstr "Login;로그인;Name;이름;Fingerprint;지문;Avatar;아바타;Logo;로
 msgid "About"
 msgstr "정보"
 
-msgid "View information about your system"
-msgstr "시스템의 정보를 봅니다"
+msgid "Hardware details and software versions"
+msgstr "하드웨어 자세히 및 소프트웨어 버전"
 
 msgid "device;system;information;hostname;memory;processor;version;default;application;preferred;cd;dvd;usb;audio;video;disc;removable;media;autorun;winver;"
 msgstr "device;장치;system;시스템;information;정보;hostname;호스트;이름;memory;메모리;processor;프로세서;version;버전;default;기본값;application;응용 프로그램;preferred;우선;cd;dvd;usb;audio;오디오;video;비디오;disc;디스크;removable;이동식;media;미디어;autorun;자동;실행;winver;"
@@ -224,20 +224,11 @@ msgstr "연결 실패"
 msgid "_Date &amp; Time"
 msgstr "날짜 및 시각(_D)"
 
-msgid "Time zone and clock settings"
-msgstr "표준 시간대 및 시각 설정"
-
 msgid "_Users"
 msgstr "사용자(_U)"
 
-msgid "Add and remove accounts, change password"
-msgstr "계정 추가 및 제거, 비밀번호 바꾸기"
-
 msgid "_About"
 msgstr "정보(_A)"
-
-msgid "Hardware details and software versions"
-msgstr "하드웨어 자세히 및 소프트웨어 버전"
 
 msgid "Software Information"
 msgstr "소프트웨어 정보"
