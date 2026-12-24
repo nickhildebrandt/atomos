@@ -246,3 +246,62 @@ load; their outcome is no claim of decision 0275's.
   written fact: chrony, ntpsec, ntpd-rs, openntpd and fake-hwclock attempt
   to set the clock and are refused; systemd-timesyncd, which reaches no
   server, does not, and is written by hand.
+
+## Amendment of 2026-12-24: the re-scoped run
+
+**Date:** 2026-12-24 (block conflictrescope; roadmap M3.165, re-scoped by
+modulearchitecture report §6 after the owner's decision of 2026-12-23 06:53
+and the Debian exit).
+**Question:** What does the catalogue cost, and how large is it, once it
+measures only what atomos's example images install? How alike are two runs
+now?
+**Answer:** The 9 machines of `examples/` name 116 packages in their plans;
+with what those install (apt's simulation in the base, Depends and
+Pre-Depends only) and the base's own packages they are **660 candidates**,
+of which **27 are selected**. The table holds **424 facts** of 182 programs
+in **49,608 bytes**, at the archive state `1c6eeb8f` (trixie-security of
+2026-12-24 08:49), to which `ci/oracles/packages.lock` was raised first
+(`cargo xtask oracles pin`; its archive, trixie-updates' date and
+trixie-security's main index moved, no package of the 267). **Two runs, on
+two VMs, by two forms of the generator, measured the same 424 rows** (the
+rows compared without their run): nothing of the 27 packages differs.
+
+| Run | VM | Generator | Base | Resolution | Selection | Observation | Total |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | atomos-build2, load per core 0.42 at its start | `01c4134551ae6958` | 8.3 s | 11.3 s | 7.7 s | 304.7 s | **332.3 s** |
+| 2 (committed) | atomos-build5, a load of about 150 on 64 cores at its end | `265fe13127fcf3e9` | 8.1 s | 30.1 s | 8.6 s | 362.6 s | **409.9 s** |
+
+A package's root took 2.1 to 2.3 s (median; 4.6 s the most), its
+observation 0.8 to 0.9 s (median). systemd's 107 programs, observed one
+after another in one root, took 298.5 s and 356.3 s -- nearly all of a run
+--, chrony 48 s and NetworkManager 46 s. Run 2's generator is run 1's with
+the base mounted read-only and a /tmp of its own for apt's simulation, and
+the candidates' rule a function of its own: it records nothing new, and
+`MEASUREMENT` stays 1. Both under Python 3.13 on Debian 13, 12 packages at
+a time.
+
+Command lines, through `vm-run.sh` (the tree staged; run 1's unit
+`atomos-conflictrescope-run-20261224T114315-1056408`, run 2's
+`atomos-conflictrescope-run-20261224T121642-2448905`):
+
+```console
+$ cargo run --locked --quiet --profile tooling --package atomos-xtask -- oracles pin
+$ nice -n 19 python3 -I crates/atomos-config/data/program-behaviour.py generate \
+      --work /srv/work/slots/<slot>/catalogue --all
+```
+
+(run 2 without the pin, the lock already raised, and with `--table` in its
+work directory, compared with run 1's.)
+
+**Conclusion:** a generation is now six to seven minutes at any raise,
+nearly all of it systemd's units, so the resumption of a stopped run (above,
+kept for a 66-minute run) is gone with the archive's selection. The noise
+between two runs of the archive's selection (above) did not show among the
+images' 27 packages. Of the attempts, 7 controls are observed (chrony's
+clock twice, NetworkManager's links and rfkill, nftables' netfilter,
+journald's journal, systemd-rfkill's rfkill) and 9 are written as
+unobservable (systemd-networkd's and pppd's and wg-quick's links,
+wg-quick's netfilter, unbound-resolvconf's resolver, the three
+wpa_supplicant units' wireless interface, the wired one's 802.1X). The desktop's session programs
+(PipeWire, WirePlumber) ship user units only, which meet none of the
+decision's criteria, and are not selected.

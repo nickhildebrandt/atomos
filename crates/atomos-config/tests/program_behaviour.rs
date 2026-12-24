@@ -757,6 +757,239 @@ fn the_catalogue_observes_a_unit_s_conditions_as_systemd_combines_them() {
     }
 }
 
+/// Every entry beneath `root`, by its path there, with its mode, length and
+/// times of last modification and change, links not followed: what a write
+/// beneath it would change.
+fn listing(root: &Path) -> BTreeMap<PathBuf, (u32, u64, i64, i64, i64, i64)> {
+    use std::os::unix::fs::MetadataExt;
+    let mut listed = BTreeMap::new();
+    let mut directories = vec![root.to_owned()];
+    while let Some(directory) = directories.pop() {
+        for entry in std::fs::read_dir(&directory).expect("a directory of the base listed") {
+            let path = entry.expect("an entry of the base").path();
+            let stat = std::fs::symlink_metadata(&path).expect("an entry of the base read");
+            if stat.is_dir() {
+                directories.push(path.clone());
+            }
+            listed.insert(
+                path.strip_prefix(root)
+                    .expect("beneath the base")
+                    .to_owned(),
+                (
+                    stat.mode(),
+                    stat.size(),
+                    stat.mtime(),
+                    stat.mtime_nsec(),
+                    stat.ctime(),
+                    stat.ctime_nsec(),
+                ),
+            );
+        }
+    }
+    listed
+}
+
+// Requirement (roadmap M3.165 as re-scoped: apt resolves each machine's
+// names in the base, which is every package's root after it): the base apt
+// runs in is mounted read-only for it -- the flags the machine's own mount
+// gave it kept, which a user namespace may not drop -- and has a /tmp of
+// its own, which nothing keeps. Technique: equivalence partitioning of
+// where a process in the sealed base writes -- the base itself, its /tmp.
+// Oracle: mount(2) -- a read-only mount refuses a new file with `EROFS`,
+// and a remount that drops a flag the machine's mount locked fails with
+// `EPERM` -- and the base's directory read from outside before and after.
+#[test]
+#[ignore = "an oracle: needs python3 and unshare with the person's subordinate IDs, and the mechanism stage runs it"]
+fn the_catalogue_observes_nothing_written_in_the_base_apt_resolves_in() {
+    let directory = scratch();
+    let base = directory.path().join("base");
+    std::fs::create_dir_all(base.join("tmp")).expect("the base's /tmp");
+    std::fs::write(base.join("kept"), "kept\n").expect("a file of the base");
+    let work = directory.path().join("work");
+    std::fs::create_dir_all(&work).expect("the generator's work");
+    let before = listing(&base);
+    let said = answered(
+        &[
+            OsStr::new("sealed"),
+            OsStr::new("--base"),
+            base.as_os_str(),
+            OsStr::new("--work"),
+            work.as_os_str(),
+        ],
+        "",
+    );
+    assert!(said.success, "the generator failed: {}", said.error);
+    let made: BTreeMap<String, String> =
+        serde_json::from_str(&said.table).expect("the probe's JSON");
+    assert_eq!(
+        made,
+        BTreeMap::from(
+            [("/probe", "EROFS"), ("/tmp/probe", "made")]
+                .map(|(path, made)| (path.to_owned(), made.to_owned()))
+        )
+    );
+    assert_eq!(listing(&base), before, "the base changed");
+}
+
+/// The fixture archive's index: a package the base holds, one a machine
+/// names with a dependency to install, a dependency to unpack first and one
+/// recommended, and one another machine names.
+const FIXTURE_INDEX: &str = "Package: fixture-base\nVersion: 1.0-1\nArchitecture: all\n\
+                             Filename: ./fixture-base_1.0-1_all.deb\nSize: 1\n\
+                             Description: a package the base holds\n\n\
+                             Package: fixture-daemon\nVersion: 2.0-1\nArchitecture: all\n\
+                             Pre-Depends: fixture-early\n\
+                             Depends: fixture-library (>= 1.0), fixture-base\n\
+                             Recommends: fixture-recommended\n\
+                             Filename: ./fixture-daemon_2.0-1_all.deb\nSize: 1\n\
+                             Description: a daemon a machine names\n\n\
+                             Package: fixture-early\nVersion: 1.0-1\nArchitecture: all\n\
+                             Filename: ./fixture-early_1.0-1_all.deb\nSize: 1\n\
+                             Description: what the daemon needs unpacked first\n\n\
+                             Package: fixture-library\nVersion: 1.0-1\nArchitecture: all\n\
+                             Filename: ./fixture-library_1.0-1_all.deb\nSize: 1\n\
+                             Description: what the daemon and the tool depend on\n\n\
+                             Package: fixture-recommended\nVersion: 1.0-1\nArchitecture: all\n\
+                             Filename: ./fixture-recommended_1.0-1_all.deb\nSize: 1\n\
+                             Description: what the daemon recommends\n\n\
+                             Package: fixture-tool\nVersion: 1.0-1\nArchitecture: all\n\
+                             Depends: fixture-library\n\
+                             Filename: ./fixture-tool_1.0-1_all.deb\nSize: 1\n\
+                             Description: a tool another machine names\n";
+
+/// A base apt resolves in, in `directory`: the oracles' pinned root copied,
+/// holding `fixture-base` installed, with the fixture archive as its one
+/// source, its index read as `apt-get update` would have left it.
+fn fixture_base(directory: &Path) -> PathBuf {
+    let base = directory.join("base");
+    let output = Run::new("cp")
+        .args([OsStr::new("-a"), OsStr::new("--reflink=auto")])
+        .args([pinned().join(".").as_os_str(), base.as_os_str()])
+        .timeout(Timeout::Start)
+        .output()
+        .expect("cp ran");
+    assert!(
+        output.status.success(),
+        "the pinned root not copied: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    std::fs::create_dir_all(base.join("var/lib/dpkg")).expect("dpkg's directory");
+    std::fs::write(
+        base.join("var/lib/dpkg/status"),
+        "Package: fixture-base\nStatus: install ok installed\nVersion: 1.0-1\n\
+         Architecture: all\nDescription: a package the base holds\n\n",
+    )
+    .expect("dpkg's status");
+    std::fs::create_dir_all(base.join("etc/apt/sources.list.d")).expect("apt's sources");
+    std::fs::write(
+        base.join("etc/apt/sources.list.d/fixture.list"),
+        "deb [trusted=yes] file:/srv/fixture ./\n",
+    )
+    .expect("the fixture archive's source");
+    std::fs::create_dir_all(base.join("var/lib/apt/lists")).expect("apt's lists");
+    std::fs::write(
+        base.join("var/lib/apt/lists/_srv_fixture_._Packages"),
+        FIXTURE_INDEX,
+    )
+    .expect("the fixture archive's index");
+    base
+}
+
+// Requirement (roadmap M3.165 as re-scoped: the candidates are the base's
+// packages and each example machine's names resolved in the base -- Depends
+// and Pre-Depends, not Recommends -- and a name that does not resolve stops
+// the run, naming its machine; the base is every package's root after it
+// and is left as it was). Technique: equivalence partitioning -- a name
+// whose dependencies are in the base, to install, to unpack first and
+// recommended; a second machine sharing a dependency; a name the archive
+// does not hold. Oracle: Debian policy 7.2 (Depends, Pre-Depends,
+// Recommends) with apt-get(8)'s --no-install-recommends over the fixture
+// index written out here, and the base read from outside before and after.
+#[test]
+#[ignore = "an oracle: needs the pinned Debian root, python3, cp, and unshare with the person's subordinate IDs, and the mechanism stage runs it"]
+fn the_catalogue_observes_what_each_machine_s_names_resolve_to_in_the_base() {
+    let directory = scratch();
+    let base = fixture_base(directory.path());
+    let work = directory.path().join("work");
+    std::fs::create_dir_all(&work).expect("the generator's work");
+    let index = serde_json::json!({
+        "fixture-base": "1.0-1",
+        "fixture-daemon": "2.0-1",
+        "fixture-early": "1.0-1",
+        "fixture-library": "1.0-1",
+        "fixture-recommended": "1.0-1",
+        "fixture-tool": "1.0-1",
+    })
+    .to_string();
+    let before = listing(&base);
+    let resolved = |list: &str| {
+        let images = directory.path().join("example-installs.tab");
+        std::fs::write(&images, list).expect("the list");
+        let said = answered(
+            &[
+                OsStr::new("resolved"),
+                OsStr::new("--base"),
+                base.as_os_str(),
+                OsStr::new("--images"),
+                images.as_os_str(),
+                OsStr::new("--work"),
+                work.as_os_str(),
+            ],
+            &index,
+        );
+        if said.success {
+            Ok(serde_json::from_str::<Vec<String>>(&said.table).expect("the candidates' JSON"))
+        } else {
+            Err(said.error)
+        }
+    };
+    assert_eq!(
+        resolved(
+            "office/gw01.atomos.yaml\tfixture-daemon\nstudio/desk.atomos.yaml\tfixture-tool\n"
+        ),
+        Ok([
+            "fixture-base",
+            "fixture-daemon",
+            "fixture-early",
+            "fixture-library",
+            "fixture-tool"
+        ]
+        .map(str::to_owned)
+        .to_vec())
+    );
+    let why = resolved(
+        "office/gw01.atomos.yaml\tfixture-daemon\nstudio/desk.atomos.yaml\tfixture-absent\n",
+    )
+    .expect_err("a name the archive does not hold refused");
+    assert!(
+        why.contains("studio/desk.atomos.yaml: its packages do not resolve in the base")
+            && why.contains("fixture-absent"),
+        "{why}"
+    );
+    assert_eq!(listing(&base), before, "the base changed");
+    let unsealed = answered(
+        &[
+            OsStr::new("resolved"),
+            OsStr::new("--base"),
+            directory.path().join("no-base").as_os_str(),
+            OsStr::new("--images"),
+            directory.path().join("example-installs.tab").as_os_str(),
+            OsStr::new("--work"),
+            work.as_os_str(),
+        ],
+        &index,
+    );
+    assert!(!unsealed.success, "a base that is not there resolved");
+    assert!(
+        unsealed
+            .error
+            .contains("the base is not sealed for apt: program-behaviour: entering the base")
+            && !unsealed.error.contains("do not resolve"),
+        "{}",
+        unsealed.error
+    );
+}
+
 /// A unit whose condition holds in no root: read, and never started.
 fn unstarted(service: &str) -> String {
     format!(
@@ -1052,7 +1285,7 @@ fn answered(arguments: &[&OsStr], input: &str) -> Said {
 const MEASURING: (&str, &str, &str) = (
     "1",
     "3.13",
-    "0f43d7d618e2e9ff1280a75818aa45f6f42accbfc54e3d7e01018bdb3b71fc24",
+    "3c5f694fdc9906becb0cd6cb13fe54a4aa6a7f083fc4f6721c2ac0b48435e8db",
 );
 
 /// The generator's measurement, its Python and the digest of its code, as
@@ -1226,73 +1459,325 @@ fn the_catalogue_reads_which_packages_to_measure_again() {
     let why = plan(Some(&table), &versions, Some(&["chrnoy"])).expect_err("refused");
     assert!(
         why.contains(
-            "--only names chrnoy, which the archive's selection does not hold: a name mistyped, \
-             or a package not selected"
+            "--only names chrnoy, which the selection does not hold: a name mistyped, or a \
+             package not selected"
         ),
         "{why}"
     );
 }
 
-/// The run `resume` says a generation in `work` is, given `run`.
-fn resumed(work: &Path, run: [&str; 6]) -> Vec<String> {
+/// The machines `images` says the list `text` names, each with what it
+/// installs, or what it refuses the list for -- the list's path said as
+/// `list`.
+fn images(text: &str) -> Result<Vec<(String, Vec<String>)>, String> {
+    let directory = scratch();
+    let list = directory.path().join("example-installs.tab");
+    std::fs::write(&list, text).expect("the list");
     let said = answered(
-        &[OsStr::new("resume"), OsStr::new("--work"), work.as_os_str()],
-        &serde_json::json!(run).to_string(),
+        &[
+            OsStr::new("images"),
+            OsStr::new("--images"),
+            list.as_os_str(),
+        ],
+        "",
     );
-    assert!(said.success, "the generator failed: {}", said.error);
-    serde_json::from_str(&said.table).expect("the run's JSON")
+    if said.success {
+        Ok(serde_json::from_str(&said.table).expect("the machines' JSON"))
+    } else {
+        Err(said.error.replace(&list.display().to_string(), "list"))
+    }
 }
 
-// Requirement (roadmap M3.165 point 5: a generation measures each package
-// once; review of 2026-12-22, finding 1, and its fix round's review): a
-// stopped run goes on as the same run where it is of the same archive
-// state, settle, measurement and generator, and what it measured is kept;
-// a run of any of the four changed begins anew and keeps nothing, and so
-// does any run after one that ended. Technique: state transition -- no run
-// begun, the same run again, each of the four fields changed, a run ended.
-// Oracle: the generator's rule, written out.
+// Requirement (roadmap M3.165 as re-scoped, 2026-12-24: the catalogue
+// measures what atomos's example images install): the generator's
+// selection is read from the list atomos-modules' test writes from the
+// examples' plans, a machine a line with the names its steps install, and
+// a list its writer could not have written is refused at its line rather
+// than measured in part. Technique: equivalence partitioning of the list's
+// lines -- a comment, a machine, a line of another form, names unsorted or
+// twice, a machine twice, no machine. Oracle: the list's form as its writer
+// (`the_list_of_what_each_example_machine_installs_is_its_plan_s`) writes it.
 #[test]
 #[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
-fn the_catalogue_reads_a_stopped_run_and_goes_on_with_it() {
-    let directory = scratch();
-    let work = directory.path();
-    let kept = work.join("observed/chrony_4.6.json");
-    let first = ["r1", "2026-12-22T00:00:00Z", "a", "6.0", "1", "g"];
-    assert_eq!(resumed(work, first), first);
-    std::fs::write(&kept, "[[], 0, 0]").expect("a package measured");
+fn the_catalogue_reads_the_example_machines_and_what_each_installs() {
+    let machine = |name: &str, names: &[&str]| {
+        (
+            name.to_owned(),
+            names
+                .iter()
+                .map(|name| (*name).to_owned())
+                .collect::<Vec<_>>(),
+        )
+    };
     assert_eq!(
-        resumed(work, ["r2", "2026-12-22T01:00:00Z", "a", "6.0", "1", "g"]),
-        first,
-        "the same run goes on"
+        images(
+            "# @generated\noffice/gw01.atomos.yaml\tchrony kea-dhcp4-server unbound\n\
+             studio/desk.atomos.yaml\tfirefox-esr libgl1-mesa-dri\n"
+        ),
+        Ok(vec![
+            machine(
+                "office/gw01.atomos.yaml",
+                &["chrony", "kea-dhcp4-server", "unbound"]
+            ),
+            machine(
+                "studio/desk.atomos.yaml",
+                &["firefox-esr", "libgl1-mesa-dri"]
+            ),
+        ])
     );
-    assert!(kept.exists(), "what it measured is kept");
-    let mut begun = first;
-    for (field, value, what) in [
-        (2, "b", "another archive state"),
-        (3, "9.0", "another settle"),
-        (4, "2", "another measurement"),
-        (5, "h", "another generator"),
+    for (text, refused) in [
+        (
+            "office/gw01.atomos.yaml chrony\n",
+            "list:1: a line is a machine, a tab and the packages it installs, a space apart: \
+             `office/gw01.atomos.yaml chrony`",
+        ),
+        (
+            "# a comment\noffice/gw01.atomos.yaml\tChrony\n",
+            "list:2: a line is a machine",
+        ),
+        (
+            "office/gw01.atomos.yaml\tunbound chrony\n",
+            "list:1: office/gw01.atomos.yaml's packages are not each once and sorted",
+        ),
+        (
+            "office/gw01.atomos.yaml\tchrony chrony\n",
+            "list:1: office/gw01.atomos.yaml's packages are not each once and sorted",
+        ),
+        (
+            "office/gw01.atomos.yaml\tchrony\noffice/gw01.atomos.yaml\tunbound\n",
+            "list:2: office/gw01.atomos.yaml is named a second time",
+        ),
+        ("# only a comment\n", "list: no machine is named"),
     ] {
-        let mut other = begun;
-        other[0] = what;
-        other[field] = value;
-        assert_eq!(resumed(work, other), other, "{what} begins anew");
-        assert!(!kept.exists(), "{what} keeps nothing");
-        std::fs::write(&kept, "[[], 0, 0]").expect("a package measured");
-        begun = other;
+        let why = images(text).expect_err(text);
+        assert!(why.contains(refused), "{text}: {why}");
     }
+}
+
+// Requirement (roadmap M3.165 as re-scoped: each machine's names resolved
+// in the base as its image installs them): the candidates are the packages
+// apt's simulation installs, each at the version it says, whether it
+// replaces one or not and whatever architecture it names; what else apt
+// says -- its notes, the configuration of each -- is no package. Technique:
+// equivalence partitioning of apt-get's lines (`Inst` new, `Inst` over an
+// installed version, an architecture-qualified name, `Conf`, a note).
+// Oracle: apt-get(8)'s simulation format, as apt 3.0 writes it.
+#[test]
+#[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
+fn the_catalogue_reads_the_packages_a_machine_s_names_install() {
     let said = answered(
-        &[OsStr::new("finish"), OsStr::new("--work"), work.as_os_str()],
+        &[OsStr::new("simulated")],
+        "NOTE: This is only a simulation!\n\
+         Inst libunbound8 (1.22.0-2+deb13u1 Debian:13.3/stable [amd64])\n\
+         Inst unbound (1.22.0-2+deb13u1 Debian:13.3/stable [amd64])\n\
+         Inst libssl3t64 [3.5.1-1] (3.5.4-1~deb13u1 Debian-Security:13/stable-security [amd64])\n\
+         Inst libc6:amd64 (2.41-12 Debian:13.3/stable [amd64])\n\
+         Conf libunbound8 (1.22.0-2+deb13u1 Debian:13.3/stable [amd64])\n\
+         Conf unbound (1.22.0-2+deb13u1 Debian:13.3/stable [amd64])\n",
+    );
+    assert!(said.success, "the generator failed: {}", said.error);
+    let found: BTreeMap<String, String> =
+        serde_json::from_str(&said.table).expect("the packages' JSON");
+    assert_eq!(
+        found,
+        BTreeMap::from(
+            [
+                ("libc6", "2.41-12"),
+                ("libssl3t64", "3.5.4-1~deb13u1"),
+                ("libunbound8", "1.22.0-2+deb13u1"),
+                ("unbound", "1.22.0-2+deb13u1"),
+            ]
+            .map(|(name, version)| (name.to_owned(), version.to_owned()))
+        )
+    );
+}
+
+// Requirement (roadmap M3.165 as re-scoped: the base's own packages are
+// candidates, since every image's root holds them): a package is the base's
+// where dpkg's status says it is installed -- not one whose files are only
+// unpacked or half there, nor one removed with its configuration kept.
+// Technique: equivalence partitioning of dpkg's states (installed,
+// half-installed, unpacked, config-files, not-installed). Oracle: dpkg(1)'s
+// package states, written out.
+#[test]
+#[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
+fn the_catalogue_reads_the_packages_a_root_holds_installed() {
+    let directory = scratch();
+    let root = directory.path();
+    std::fs::create_dir_all(root.join("var/lib/dpkg")).expect("dpkg's directory");
+    let stanza = |name: &str, status: &str| {
+        format!("Package: {name}\nStatus: {status}\nVersion: 1.0-1\nArchitecture: amd64\n\n")
+    };
+    std::fs::write(
+        root.join("var/lib/dpkg/status"),
+        [
+            stanza("installed", "install ok installed"),
+            stanza("half", "install ok half-installed"),
+            stanza("unpacked", "install ok unpacked"),
+            stanza("removed", "deinstall ok config-files"),
+            stanza("absent", "purge ok not-installed"),
+        ]
+        .concat(),
+    )
+    .expect("dpkg's status");
+    let said = answered(
+        &[
+            OsStr::new("installed"),
+            OsStr::new("--root"),
+            root.as_os_str(),
+        ],
         "",
     );
     assert!(said.success, "the generator failed: {}", said.error);
-    let next = ["r9", "2026-12-22T03:00:00Z", "b", "9.0", "2", "h"];
+    let found: BTreeMap<String, String> =
+        serde_json::from_str(&said.table).expect("the packages' JSON");
     assert_eq!(
-        resumed(work, next),
-        next,
-        "a run after one that ended begins anew"
+        found,
+        BTreeMap::from([("installed".to_owned(), "1.0-1".to_owned())])
     );
-    assert!(!kept.exists(), "and keeps nothing of it");
+}
+
+// Requirement (roadmap M3.165 as re-scoped: the candidates are the base's
+// packages and what each machine's names install, each at the version the
+// archive's index names, or the run stops): a package two machines install
+// is one candidate; one at a version the index does not name, or one the
+// index does not hold, refuses the run, naming it. Technique: equivalence
+// partitioning -- the base alone, a machine adding to it, two machines
+// sharing one, a version the index does not name, a name the index does not
+// hold. Oracle: the rule, written out.
+#[test]
+#[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
+fn the_catalogue_reads_the_candidates_of_the_base_and_the_machines() {
+    let candidates = |simulations: &[&str], index: &[(&str, &str)]| {
+        let said = answered(
+            &[OsStr::new("candidates")],
+            &serde_json::json!({
+                "installed": {"systemd": "257.9-1"},
+                "simulations": simulations,
+                "index": index.iter().copied().collect::<BTreeMap<&str, &str>>(),
+            })
+            .to_string(),
+        );
+        if said.success {
+            Ok(serde_json::from_str::<Vec<String>>(&said.table).expect("the candidates' JSON"))
+        } else {
+            Err(said.error)
+        }
+    };
+    let index = [
+        ("systemd", "257.9-1"),
+        ("unbound", "1.22.0-2"),
+        ("libunbound8", "1.22.0-2"),
+        ("chrony", "4.6.1-3"),
+    ];
+    let names = |names: &[&str]| {
+        names
+            .iter()
+            .map(|name| (*name).to_owned())
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(candidates(&[], &index), Ok(names(&["systemd"])));
+    assert_eq!(
+        candidates(
+            &[
+                "Inst libunbound8 (1.22.0-2 Debian:13.3/stable [amd64])\nInst unbound (1.22.0-2 Debian:13.3/stable [amd64])\n",
+                "Inst unbound (1.22.0-2 Debian:13.3/stable [amd64])\nInst chrony (4.6.1-3 Debian:13.3/stable [amd64])\n",
+            ],
+            &index
+        ),
+        Ok(names(&["chrony", "libunbound8", "systemd", "unbound"]))
+    );
+    let why = candidates(
+        &["Inst chrony (4.6.1-4 Debian:13.3/stable [amd64])\n"],
+        &index,
+    )
+    .expect_err("refused");
+    assert!(
+        why.contains(
+            "the base or apt took a version the archive's index does not name: chrony 4.6.1-4"
+        ),
+        "{why}"
+    );
+    let why = candidates(
+        &["Inst ntpsec (1.2.3-1 Debian:13.3/stable [amd64])\n"],
+        &index,
+    )
+    .expect_err("refused");
+    assert!(
+        why.contains("the archive's index does not name: ntpsec 1.2.3-1"),
+        "{why}"
+    );
+}
+
+// Requirement (roadmap M3.165 as re-scoped: the base apt resolves in is
+// remounted read-only, and the remount keeps every flag of the base's
+// mount a user namespace may not change, or the kernel refuses it): each of
+// nosuid, nodev and noexec is kept, the access times are said whole as the
+// mount has them -- noatime, relatime or strictatime, nodiratime beside
+// them -- read-only is added, and a flag the namespace may change is not
+// carried. Technique: equivalence partitioning, one flag of statvfs(3) at a
+// time, none, and every flag a mount can have together. Oracle: the flags'
+// values in <sys/statvfs.h> and <linux/mount.h>; mount(2): a remount in a
+// user namespace may not change the flags its mount locked (EPERM), and one
+// that names an access-time flag is relatime unless it says otherwise.
+#[test]
+#[ignore = "an oracle: needs python3, and the mechanism stage runs it"]
+fn the_catalogue_reads_the_flags_its_read_only_remount_keeps() {
+    const ST_RDONLY: u64 = 1;
+    const ST_NOSUID: u64 = 2;
+    const ST_NODEV: u64 = 4;
+    const ST_NOEXEC: u64 = 8;
+    const ST_SYNCHRONOUS: u64 = 16;
+    const ST_NOATIME: u64 = 1024;
+    const ST_NODIRATIME: u64 = 2048;
+    const ST_RELATIME: u64 = 4096;
+    const MS_RDONLY: u64 = 0x1;
+    const MS_NOSUID: u64 = 0x2;
+    const MS_NODEV: u64 = 0x4;
+    const MS_NOEXEC: u64 = 0x8;
+    const MS_REMOUNT: u64 = 0x20;
+    const MS_NOATIME: u64 = 0x400;
+    const MS_NODIRATIME: u64 = 0x800;
+    const MS_BIND: u64 = 0x1000;
+    const MS_RELATIME: u64 = 0x0020_0000;
+    const MS_STRICTATIME: u64 = 0x0100_0000;
+    const READ_ONLY: u64 = MS_REMOUNT | MS_BIND | MS_RDONLY;
+    for (kept, flags) in [
+        (0, READ_ONLY | MS_STRICTATIME),
+        (ST_RDONLY, READ_ONLY | MS_STRICTATIME),
+        (ST_NOSUID, READ_ONLY | MS_STRICTATIME | MS_NOSUID),
+        (ST_NODEV, READ_ONLY | MS_STRICTATIME | MS_NODEV),
+        (ST_NOEXEC, READ_ONLY | MS_STRICTATIME | MS_NOEXEC),
+        (ST_SYNCHRONOUS, READ_ONLY | MS_STRICTATIME),
+        (ST_NOATIME, READ_ONLY | MS_NOATIME),
+        (ST_RELATIME, READ_ONLY | MS_RELATIME),
+        (ST_NODIRATIME, READ_ONLY | MS_STRICTATIME | MS_NODIRATIME),
+        (
+            ST_RELATIME | ST_NODIRATIME,
+            READ_ONLY | MS_RELATIME | MS_NODIRATIME,
+        ),
+        (
+            ST_RDONLY
+                | ST_NOSUID
+                | ST_NODEV
+                | ST_NOEXEC
+                | ST_SYNCHRONOUS
+                | ST_NOATIME
+                | ST_NODIRATIME,
+            READ_ONLY | MS_NOSUID | MS_NODEV | MS_NOEXEC | MS_NOATIME | MS_NODIRATIME,
+        ),
+    ] {
+        let said = answered(
+            &[
+                OsStr::new("remount-flags"),
+                OsStr::new("--kept"),
+                OsStr::new(&kept.to_string()),
+            ],
+            "",
+        );
+        assert!(said.success, "the generator failed: {}", said.error);
+        assert_eq!(said.table.trim(), flags.to_string(), "of {kept:#x}");
+    }
 }
 
 // Requirement (the coordinator's decision on the review of 2026-12-22,
