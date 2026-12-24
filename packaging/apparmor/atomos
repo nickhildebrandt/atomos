@@ -1,46 +1,178 @@
 # SPDX-License-Identifier: Apache-2.0
 #
 # AppArmor profiles for atomos (docs/cli.md, "Ubuntu";
-# docs/build/sandbox-security.md, R5).
+# docs/build/sandbox-security.md, R5; roadmap M15.117, REQ-SEC-11).
 #
-# Ubuntu, from 24.04 on, lets an unconfined program make a user namespace
-# but takes every capability in it away, unless the program's own profile
-# allows it with `userns`. The build sandbox is a user namespace, so atomos
-# needs that permission. The profile `atomos` gives it that and nothing else:
-# atomos is unconfined in every other respect, the way Ubuntu's own profiles
-# for programs with a sandbox of their own are written.
+# Ubuntu, from 23.10 on, lends an unprivileged user namespace only to a
+# program whose own profile allows it `userns`
+# (kernel.apparmor_restrict_unprivileged_userns = 1); an unconfined program
+# gets one with no capability in it. atomos's build sandbox is one, so atomos
+# needs that right -- and it is a right Ubuntu withholds from everybody else
+# on the machine, so it has to stay with atomos's sandbox and reach nothing a
+# person brings into atomos.
 #
-# What atomos runs in the sandbox -- Debian's maintainer scripts -- is not
-# atomos. Before the first of those programs starts, atomos asks for them to
-# run under `atomos-sandboxed` instead. That profile has no `userns`, so
-# nothing in a build can make a namespace through the permission atomos holds.
-# It has no `mount`, and none of the capabilities that reach kernel code a
-# namespace's root otherwise could. So the restriction Ubuntu makes for every
-# user is lifted for atomos's own code, not for what it runs.
+# Three profiles, one for each part:
 #
-# Only the root-owned places a system-wide atomos is installed to are named.
-# A copy anybody could write is not covered on purpose: a profile that let
-# any program named atomos make user namespaces would undo the restriction
-# for every user of the machine.
+# - `atomos`, the command line, as a person starts it: what the person may
+#   do anyway, and no user namespace. Code a person loads into it --
+#   LD_PRELOAD, LD_AUDIT -- or a tracer of theirs runs as this profile, and
+#   is refused the namespace as the person is; a tracer's, for as long as
+#   it traces the command line.
+# - `atomos//sandbox`, the sandbox: atomos starting itself again, and that
+#   alone, moves into it (`Cx`, a transition the kernel marks AT_SECURE, so
+#   the C library drops LD_PRELOAD, LD_AUDIT and the rest of its unsafe
+#   environment on the way). It may make the namespace, the mounts the
+#   sandbox makes in it, and the capabilities it uses there. Whoever has
+#   the command line start atomos -- a variable's command does -- chooses
+#   its arguments, so atomos itself refuses, under this profile, anything
+#   but the inside of a sandbox, before it does anything else -- before it
+#   reads its arguments.
+# - `atomos-sandboxed`, stacked on the sandbox's for every program the build
+#   runs in it -- Debian's maintainer scripts: no namespace, no mount, none
+#   of the capabilities that reach the kernel's own code.
 #
-# Install, as root:
-#   install -m 0644 packaging/apparmor/atomos /etc/apparmor.d/atomos
-#   apparmor_parser -r /etc/apparmor.d/atomos
+# The profiles attach only to the places a machine-wide atomos is installed,
+# which root alone writes: /usr/local/bin, /usr/bin -- a link there is
+# followed to /usr/lib/atomos/atomos, where the release's package puts it.
+# A copy a person can write is never attached: a profile that let any
+# program named atomos make user namespaces would undo the restriction for
+# every user of the machine, and the copy is refused the sandbox, saying so.
+#
+# What a profile cannot stop (docs/build/sandbox-security.md, R5):
+# - A tracer that is itself unconfined, from the exec on: one that traces
+#   the command line -- a person's own debugger -- follows it through the
+#   exec into `atomos//sandbox`. AppArmor checks no tracee's rules against
+#   an unconfined tracer (security/apparmor/task.c, Linux 7.4), and Yama's
+#   ptrace_scope 1 lets an ancestor trace. It gets what this profile gives
+#   the sandbox, and no more: measured on Ubuntu 26.04.1, a user namespace
+#   and a tmpfs mount in it, but no network interface brought up
+#   (net_admin is not lent). An open residual, which the owner has not
+#   accepted. A tracer that attaches to a running sandbox instead is
+#   refused by the part that makes the namespace and by its warden: both
+#   make themselves undumpable once their ids are given. The parts started
+#   inside the namespace are not refused: the kernel lets the owner of a
+#   user namespace -- the person -- trace what is started in it, undumpable
+#   or not (docs/build/sandbox-security.md, R5).
+# - What a person can make atomos's own sandbox do: it runs the steps of the
+#   person's configuration, in a namespace of the mounts listed here.
+# - Code a person loads into the command line runs there, as the person
+#   could run it anyway; only the namespace is withheld from it.
+# - A machine whose kernel.apparmor_restrict_unprivileged_unconfined is 0:
+#   there an unconfined process changes to any profile it names
+#   (`aa-exec -p atomos//sandbox`), as to every profile of Ubuntu's that
+#   allows `userns`. Ubuntu sets it 1; with it, such a change is stacked and
+#   lent nothing.
+# - Root, and whoever may write where the profiles attach or the profiles
+#   are kept: they change the profiles.
+#
+# Sources, read 2026-12-24: apparmor.d(5), AppArmor 4.1.0 (Debian 13) and
+# the parser 5.0.2 that Ubuntu 26.04.1 loads it with; Ubuntu's "Spec -
+# Unprivileged user namespace restrictions via AppArmor in Ubuntu 23.10"
+# (discourse.ubuntu.com, topic 37626, last edited 2023-08-16) and
+# "Understanding AppArmor User Namespace Restriction" (2025-03-27, last
+# changed 2025-07-09); Qualys, "Three bypasses of Ubuntu's unprivileged user
+# namespace restrictions" (oss-security, 2025-03-27), whose third is code
+# preloaded into a program a profile lends the namespace to; and AppArmor's
+# own bwrap-userns-restrict, which lends bwrap the namespace and wishes for
+# the two this file does: a transition at the namespace, and the
+# environment scrubbed across it.
+#
+# Where this file is kept is for the installation to say -- docs/cli.md
+# names it -- and nothing in it depends on it. Loaded, as root, by
+# `apparmor_parser -r <this file>`.
 
 abi <abi/4.0>,
 
 include <tunables/global>
 
-profile atomos /usr/{,local/}bin/atomos flags=(unconfined) {
-  userns,
+# The command line: everything a person may do, but no user namespace.
+profile atomos /usr/{local/bin,bin,lib/atomos}/atomos flags=(attach_disconnected,mediate_deleted) {
+  capability,
+  network,
+  unix,
+  signal,
+  dbus,
+  mqueue,
+  io_uring,
+  ptrace (read, trace),
+  / r,
+  /** rwlkm,
 
-  # Site-specific additions and overrides.
+  # Refused quietly, as Ubuntu refuses an unconfined program's: the build
+  # says why, naming this file.
+  deny userns,
+
+  # The sandbox: this program again, in a profile of its own, its
+  # environment scrubbed on the way.
+  /usr/{local/bin,bin,lib/atomos}/atomos Cx -> sandbox,
+  # Every other program it starts is the person's own, as it would be
+  # without atomos: newuidmap, a pager.
+  /** ux,
+
+  # Site-specific additions.
   include if exists <local/atomos>
+
+  profile sandbox flags=(attach_disconnected,mediate_deleted) {
+    # Its namespaces: user, mount, PID, IPC, UTS and an empty network.
+    userns,
+
+    # What it does in them before the programs start: the ids, the tree it
+    # builds the root of, the namespaces' own limits.
+    capability chown,
+    capability dac_override,
+    capability dac_read_search,
+    capability fowner,
+    capability fsetid,
+    capability kill,
+    capability setgid,
+    capability setuid,
+    capability setpcap,
+    capability setfcap,
+    capability mknod,
+    capability sys_admin,
+    capability sys_chroot,
+    capability sys_resource,
+    capability net_bind_service,
+    capability audit_write,
+
+    # Its mounts, in its own mount namespace: the tree as an overlay, its
+    # /proc, /tmp and /dev, the build's directories bound in, the old root
+    # private and gone.
+    mount options=(rw, rprivate) -> /,
+    mount fstype=overlay -> /**,
+    mount fstype=proc -> /**,
+    mount fstype=tmpfs -> /**,
+    mount fstype=devpts -> /**,
+    mount options=(rw, bind) -> /**,
+    umount,
+    pivot_root,
+
+    # The tree to read, write and map, as the build's programs need it --
+    # they are held to this profile too, stacked.
+    / r,
+    /** rwlkm,
+    # This program, which starts the sandbox's next part in this profile;
+    # and the build's programs, stacked under atomos-sandboxed, as atomos
+    # asks before the first of them starts, and so what they start too.
+    /** ix,
+    change_profile -> &atomos-sandboxed,
+
+    # The build's processes among themselves.
+    signal,
+    unix,
+    network,
+    ptrace (read, readby) peer=atomos//sandbox,
+    ptrace (read, trace) peer=atomos-sandboxed,
+    ptrace (readby),
+
+    # Site-specific additions.
+    include if exists <local/atomos-sandbox>
+  }
 }
 
-# The programs of a build, as atomos starts them in its sandbox.
+# The programs of a build, stacked on the sandbox's profile.
 profile atomos-sandboxed flags=(attach_disconnected,mediate_deleted) {
-  # The tree is theirs to read, write and run, as it always was.
+  # The tree is theirs to read, write and run.
   / r,
   /** rwlkmix,
 
