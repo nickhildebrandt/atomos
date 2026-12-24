@@ -52,7 +52,7 @@ fn not_opened_halts(way: &str, origin: Origin) -> Expectation {
 
 /// Why what the keyring says of itself is not broken.
 const SAID_ONCE: &str = "what the keyring says once it opened the vault: stopped to break the \
-                         claim, it would want the vault's passphrase again to say it, and \
+                         claim, it would want what opens the vault again to say it, and \
                          nothing on the machine has it";
 
 /// The vault is open, opened only the way the configuration says, and a vault

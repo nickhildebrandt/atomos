@@ -421,11 +421,25 @@ fn what_the_default_cost_costs() {
     let saved = started.elapsed();
 
     let started = std::time::Instant::now();
-    Vault::open(&written, &phrase("a long passphrase")).expect("it opens");
+    let early = Vault::open(&written, &phrase("a long passphrase"))
+        .and_then(|vault| vault.early_key())
+        .expect("it opens");
     let opened = started.elapsed();
 
+    // The start the TPM opens: the unlock key as it unseals it, the vault
+    // opened by it and the early key derived from it -- no passphrase.
+    let unlock =
+        atomos_vault::UnlockKey::unsealed(vault.unlock_key().expose_secret()).expect("32 bytes");
+    let started = std::time::Instant::now();
+    let by_key = Vault::open_with(&written, unlock)
+        .and_then(|vault| vault.early_key())
+        .expect("it opens");
+    let unsealed = started.elapsed();
+    assert_eq!(early.expose_secret(), by_key.expose_secret());
+
     println!(
-        "m={} KiB, t={}, p={}: create {made:?}, write {saved:?}, open {opened:?}",
+        "m={} KiB, t={}, p={}: create {made:?}, write {saved:?}, open and early key by the \
+         passphrase {opened:?}, by the unlock key {unsealed:?}",
         Cost::DEFAULT.memory(),
         Cost::DEFAULT.passes(),
         Cost::DEFAULT.lanes()
@@ -722,11 +736,11 @@ const KNOWN: &str = "the passphrase of a vault written before the move";
 #[test]
 fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
     // Known answers in the format this atomos writes (fixtures/known/): an
-    // operator's vault, its runtime vault and an early key, written once and
-    // never by the tree they test. Every entry opens as it was sealed, and
-    // every key derived -- the passphrase's by Argon2id, the runtime key,
-    // each pool's by HKDF under its label -- is the one
-    // pinned: a changed label, cost or derivation fails here.
+    // operator's vault and its runtime vault, written never by the tree they
+    // test. Every entry opens as it was sealed, and every key derived -- the
+    // unlock key by Argon2id, the wrapping key, the early key, the runtime
+    // key and each pool's by HKDF under its label -- is the one pinned: a
+    // changed label, cost or derivation fails here.
 
     let keys: std::collections::BTreeMap<&str, &str> = include_str!("fixtures/known/operator.keys")
         .lines()
@@ -756,12 +770,18 @@ fn every_key_the_vault_derives_is_the_one_pinned_for_it() {
             .as_slice(),
         b"a private key"
     );
-    let early = atomos_vault::EarlyKey::open(
-        include_str!("fixtures/known/operator.early"),
-        &phrase(KNOWN),
-    )
-    .expect("it opens");
+    // The early key the unlock key derives (Q-399), and the same through
+    // the unlock key alone, as the TPM's way opens it.
+    let early = vault.early_key().expect("derived");
     assert_eq!(hex::encode(early.expose_secret()), keys["early"]);
+    let unlock =
+        atomos_vault::UnlockKey::unsealed(vault.unlock_key().expose_secret()).expect("32 bytes");
+    let by_key =
+        Vault::open_with(include_str!("fixtures/known/operator.vault"), unlock).expect("it opens");
+    assert_eq!(
+        hex::encode(by_key.early_key().expect("derived").expose_secret()),
+        keys["early"]
+    );
 }
 
 #[test]

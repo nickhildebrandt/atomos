@@ -1040,7 +1040,7 @@ pub struct TestParts<'a> {
     pub aired: &'a [Aired<'a>],
     /// The stand-in for atomos Setup (M8.24), `atomos-test-setup`'s
     /// program, for an image whose TPM opens its vault (decision 0258 as
-    /// amended 2026-12-23): at the machine's first start, the passphrase of
+    /// amended 2026-12-23): at the machine's first start, the unlock key of
     /// the test's copy of the vault, handed as the credential
     /// [`SETUP_CREDENTIAL`], sealed once by the TPM under the moment of the
     /// next start, on the ESP, and the machine started again, so that the
@@ -1114,8 +1114,11 @@ impl Laid {
 }
 
 /// The credential the test hands a machine whose TPM opens its vault, which
-/// it stands in for atomos Setup with ([`TestParts::setup`]): the passphrase
-/// of the test's copy of the vault.
+/// it stands in for atomos Setup with ([`TestParts::setup`]): the unlock key
+/// of the test's copy of the vault, its 32 bytes, as Setup seals it
+/// (decision 0258, as amended 2026-12-23) -- handed as a binary credential,
+/// derived on the test's side, so that the machine derives nothing from a
+/// passphrase.
 pub const SETUP_CREDENTIAL: &str = "atomos.test.setup";
 
 /// Whether a test stands in for atomos Setup ([`TestParts::setup`]) for an
@@ -1163,7 +1166,7 @@ fn setup_parts(program: &[u8]) -> Vec<(String, u32, Content)> {
 }
 
 /// The stand-in for atomos Setup's unit ([`TestParts::setup`]): where the
-/// ESP keeps no seal -- the first start -- its program seals the passphrase
+/// ESP keeps no seal -- the first start -- its program seals the unlock key
 /// it is handed once, as Setup seals it, through `atomos-tpm`'s one seal
 /// function under the moment of the next start, puts it where Setup puts
 /// it, and the machine starts again, as Setup's installation ends:
@@ -1175,7 +1178,7 @@ fn setup_stand_in() -> String {
     use atomos_config::schema::vault::{EARLY_UNIT, KEYRING_UNIT, SEALED};
     format!(
         "[Unit]\n\
-         Description=Stand in for atomos Setup: seal the vault's passphrase to the TPM once\n\
+         Description=Stand in for atomos Setup: seal the vault's unlock key to the TPM once\n\
          DefaultDependencies=no\n\
          After=tpm2.target systemd-tpm2-setup-early.service systemd-tpm2-setup.service \
          systemd-pcrmachine.service systemd-pcrfs-root.service\n\

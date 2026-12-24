@@ -95,6 +95,14 @@ pub enum Error {
     )]
     Passphrase,
 
+    /// The unlock key -- the TPM's, or the one a passphrase gave already --
+    /// does not open this vault.
+    #[error(
+        "the unlock key does not open the vault: it was sealed or derived for another vault, or \
+         the file was changed since, which the vault cannot tell apart"
+    )]
+    Unlock,
+
     /// The file is not a vault, or is not all there.
     #[error("this is not a vault that can be read: {what}")]
     Damaged {
