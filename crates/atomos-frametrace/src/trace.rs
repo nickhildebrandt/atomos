@@ -13,10 +13,8 @@
 //!           <idle>-0       [000] d.h1.    83.360107: drm_vblank_event: crtc=0, seq=4977, time=83360083000, high-prec=false
 //! ```
 //!
-//! -- the task's name right-aligned in sixteen columns, a hyphen, its pid,
-//! the CPU in brackets, the context's flags where the `irq-info` option
-//! keeps them, the time in seconds to the microsecond, the event's name
-//! and the event's own text. [`read`] reads exactly that and refuses
+//! -- each line read by the one reader of tracefs's lines ([`crate::line`]),
+//! each event's own text here. [`read`] reads exactly that and refuses
 //! everything else with its line: an event the recorder does not enable is
 //! not in a trace it made. The header's account of the events written and
 //! kept, and the lines the kernel writes where it lost some, are kept for
@@ -28,6 +26,7 @@
 //! refused: the measures subtract, compare and scale times, and in that
 //! range each of their results fits an `i64`.
 
+use crate::line::{self, LATEST_NS, Line, decimal};
 use crate::marker::{self, Marker};
 
 /// The flag of an atomic commit that only tests a configuration:
@@ -37,11 +36,6 @@ pub const TEST_ONLY: u32 = 0x0100;
 /// The flag of an atomic commit that returns before its flip:
 /// `DRM_MODE_ATOMIC_NONBLOCK`.
 pub const NONBLOCK: u32 = 0x0200;
-
-/// The latest time a trace holds, in nanoseconds of its clock: 2^59, a
-/// little over eighteen years after boot. The difference of two such
-/// times, ten times over, still fits an `i64`.
-pub const LATEST_NS: i64 = 1 << 59;
 
 /// A trace, read.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -190,9 +184,6 @@ pub enum Fault {
     Marker(marker::Error),
 }
 
-/// What the header says it counted: its line's start.
-const ACCOUNT: &str = "entries-in-buffer/entries-written:";
-
 /// Read a trace.
 ///
 /// # Errors
@@ -205,29 +196,27 @@ pub fn read(text: &str) -> Result<Trace, Error> {
     let mut account = None;
     let mut losses = 0_u64;
     let mut events: Vec<Event> = Vec::new();
-    for (index, line) in text.lines().enumerate() {
+    for (index, text) in text.lines().enumerate() {
         let number = index + 1;
         let malformed = |fault| Error::Malformed {
             line: number,
             fault,
         };
-        if let Some(comment) = line.strip_prefix('#') {
-            let comment = comment.trim_start();
-            if let Some(counts) = comment.strip_prefix(ACCOUNT) {
-                account = Some(accounted(counts).ok_or(malformed(Fault::Account))?);
-            } else if is_late_buffer(comment) {
-                losses += 1;
+        let stamped = match line::read(text) {
+            Ok(Line::Blank | Line::Header) => continue,
+            Ok(Line::Account { kept, written }) => {
+                account = Some((kept, written));
+                continue;
             }
-            continue;
-        }
-        if line.trim().is_empty() {
-            continue;
-        }
-        if is_loss(line) {
-            losses += 1;
-            continue;
-        }
-        let event = event(line).map_err(malformed)?;
+            Ok(Line::Loss) => {
+                losses += 1;
+                continue;
+            }
+            Ok(Line::Event(stamped)) => stamped,
+            Err(line::Error::Account) => return Err(malformed(Fault::Account)),
+            Err(line::Error::Context) => return Err(malformed(Fault::Context)),
+        };
+        let event = event(&stamped).map_err(malformed)?;
         if events
             .last()
             .is_some_and(|last| last.time_ns > event.time_ns)
@@ -257,42 +246,10 @@ impl Trace {
     }
 }
 
-/// The header's account, `<kept>/<written>   #P:<CPUs>`: kept and written.
-fn accounted(counts: &str) -> Option<(u64, u64)> {
-    let (counts, cpus) = counts.trim().split_once("#P:")?;
-    let (kept, written) = counts.trim_end().split_once('/')?;
-    cpus.parse::<u32>().ok()?;
-    Some((digits(kept)?, digits(written)?))
-}
-
-/// The kernel's annotation that a CPU's buffer starts later than the
-/// others', because it overran: `##### CPU 2 buffer started ####`, its
-/// first `#` already taken.
-fn is_late_buffer(comment: &str) -> bool {
-    comment.starts_with("#### CPU ") && comment.ends_with(" buffer started ####")
-}
-
-/// The kernel's line for events lost while the trace was read:
-/// `CPU:2 [LOST 31 EVENTS]` or, where it cannot count them,
-/// `CPU:2 [LOST EVENTS]`.
-fn is_loss(line: &str) -> bool {
-    line.strip_prefix("CPU:")
-        .and_then(|rest| rest.split_once(" [LOST "))
-        .is_some_and(|(cpu, said)| {
-            digits(cpu).is_some()
-                && (said == "EVENTS]"
-                    || said
-                        .strip_suffix(" EVENTS]")
-                        .is_some_and(|count| digits(count).is_some()))
-        })
-}
-
-/// One event's line.
-fn event(line: &str) -> Result<Event, Fault> {
-    let (task, pid, cpu, rest) = context(line).ok_or(Fault::Context)?;
-    let (time_ns, rest) = stamped(rest).ok_or(Fault::Context)?;
-    let (name, text) = rest.split_once(": ").ok_or(Fault::Context)?;
-    let kind = match name {
+/// One event's line, its own text read.
+fn event(stamped: &line::Stamped<'_>) -> Result<Event, Fault> {
+    let text = stamped.text;
+    let kind = match stamped.name {
         "drm_vblank_event" => vblank(text),
         "drm_vblank_event_queued" => {
             client_event(text, "drm_vblank_event_queued").map(|(client, crtc, sequence)| {
@@ -336,65 +293,12 @@ fn event(line: &str) -> Result<Event, Fault> {
         other => Err(Fault::Event(other.to_owned())),
     }?;
     Ok(Event {
-        task: task.to_owned(),
-        pid,
-        cpu,
-        time_ns,
+        task: stamped.task.to_owned(),
+        pid: stamped.pid,
+        cpu: stamped.cpu,
+        time_ns: stamped.time_ns,
         kind,
     })
-}
-
-/// The line's task, pid and CPU, and what follows the CPU's bracket.
-///
-/// A task's name may hold anything, a bracket and digits too, so the CPU's
-/// bracket is the first ` [<digits>] ` whose text before it ends in a
-/// hyphen and a pid; the kernel's own format is ambiguous only for a name
-/// that itself reads as a pid and a CPU.
-fn context(line: &str) -> Option<(&str, u32, u32, &str)> {
-    let mut from = 0;
-    while let Some(found) = line[from..].find(" [") {
-        let at = from + found;
-        from = at + 2;
-        let Some((cpu, rest)) = line[at + 2..].split_once("] ") else {
-            continue;
-        };
-        let (Some(cpu), Some((task, pid))) = (digits(cpu), line[..at].trim_end().rsplit_once('-'))
-        else {
-            continue;
-        };
-        let (Some(pid), Ok(cpu)) = (digits(pid), u32::try_from(cpu)) else {
-            continue;
-        };
-        let Ok(pid) = u32::try_from(pid) else {
-            continue;
-        };
-        return Some((task.trim_start(), pid, cpu, rest));
-    }
-    None
-}
-
-/// The time after the CPU's bracket -- behind the context's flags, where
-/// the `irq-info` option writes them -- in nanoseconds, and the line after
-/// its `": "`.
-fn stamped(rest: &str) -> Option<(i64, &str)> {
-    let rest = rest.trim_start();
-    let (first, after) = rest.split_once(' ')?;
-    let (stamp, after) = if let Some(stamp) = first.strip_suffix(':') {
-        (stamp, after)
-    } else {
-        let (stamp, after) = after.trim_start().split_once(' ')?;
-        (stamp.strip_suffix(':')?, after)
-    };
-    let (seconds, micros) = stamp.split_once('.')?;
-    if micros.len() != 6 {
-        return None;
-    }
-    let seconds = i64::try_from(digits(seconds)?).ok()?;
-    let micros = i64::try_from(digits(micros)?).ok()?;
-    let time_ns = seconds
-        .checked_mul(1_000_000_000)?
-        .checked_add(micros * 1000)?;
-    (time_ns <= LATEST_NS).then_some((time_ns, after))
 }
 
 /// `drm_vblank_event`'s text: `crtc=%d, seq=%u, time=%lld, high-prec=%s`.
@@ -480,23 +384,6 @@ fn fields<'a>(text: &'a str, keys: &[&str]) -> Option<Vec<&'a str>> {
     (values.len() == keys.len() && text.split(", ").count() == keys.len()).then_some(values)
 }
 
-/// A decimal number of ASCII digits alone: no sign, no space.
-fn digits(text: &str) -> Option<u64> {
-    if text.is_empty() || !text.bytes().all(|byte| byte.is_ascii_digit()) {
-        return None;
-    }
-    text.parse().ok()
-}
-
-/// A decimal number as the kernel prints `%d`, `%u` and `%lld`: digits,
-/// a minus before them where it is negative, nothing else -- Rust's own
-/// reading takes a plus too.
-fn decimal<T: std::str::FromStr>(text: &str) -> Option<T> {
-    let magnitude = text.strip_prefix('-').unwrap_or(text);
-    digits(magnitude)?;
-    text.parse().ok()
-}
-
 /// A hexadecimal number of ASCII hexadecimal digits alone, as the kernel
 /// prints `%llx` after its `0x`.
 fn hexadecimal(text: &str) -> Option<u64> {
@@ -510,7 +397,8 @@ fn hexadecimal(text: &str) -> Option<u64> {
 mod tests {
     use proptest::prelude::{any, proptest};
 
-    use super::{Error, Event, Fault, Kind, LATEST_NS, read};
+    use super::{Error, Event, Fault, Kind, read};
+    use crate::line::LATEST_NS;
     use crate::marker::{Input, Marker};
 
     /// The header tracefs writes for `nop`, with an account.

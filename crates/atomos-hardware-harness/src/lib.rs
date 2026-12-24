@@ -27,7 +27,10 @@
 //! touchpad's input to latch (the fluidity harness's measure, decision
 //! 0225), the lid, the camera, the sound card and Wi-Fi by SAE. Each reads
 //! the kernel's files through [`machine`], under a root a test lays out,
-//! and acts on the machine through a seam its tests replace.
+//! and acts on the machine through a seam its tests replace. The claims
+//! that sleep the machine split each resume into its phases by the
+//! kernel's own trace of it, recorded in a tracefs instance of the
+//! harness's own ([`resume`]).
 //!
 //! ## What it records
 //!
@@ -54,5 +57,6 @@ pub mod journal;
 pub mod machine;
 pub mod pace;
 pub mod record;
+pub mod resume;
 pub mod session;
 pub mod sleep;
