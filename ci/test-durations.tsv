@@ -539,6 +539,9 @@ crates/atomos-ci/src/hardware/mod.rs	Duration::from_secs(1160)	the deadline of a
 crates/atomos-ci/src/hardware/mod.rs	Duration::from_mins(43)	the deadline of three suspend cycles of ten minutes, the arithmetic's subject
 crates/atomos-ci/src/hardware/remote.rs	Duration::from_secs(5)	the connect timeout a poll hands ssh, read back from its command line
 crates/atomos-hardware-harness/src/claims/latency.rs	Duration::from_micros(7)	the phase of each injected motion, a test's input
+crates/atomos-hardware-harness/src/claims/tpm_parameters.rs	Duration::from_millis(9)	how long a key's making took, a found record's input the judgement says in whole milliseconds
+crates/atomos-hardware-harness/src/claims/unlock_policy.rs	Duration::from_millis(5)	how long an attempt took, a found record's input the judgement says as an unseal's time
+crates/atomos-hardware-harness/src/claims/unlock_policy.rs	Duration::from_millis(7)	how long the slowest key's making took, a found record's input the judgement says as slowest-key
 crates/atomos-hardware-harness/src/injection.rs	Duration::from_millis(1)	a pause the recording clock counts, the seam's subject
 crates/atomos-hardware-harness/src/pace.rs	Duration::from_millis(2)	the pause whose passing on the wall clock the test measures
 crates/atomos-cli/tests/acceptance/desktop.rs	Duration::from_secs(25)	until: 2027-01-31	row: M0.162	GDBus's default call timeout, which a launcher's Open waits by (decision 0239): the measured start of an app by the bus must answer within it

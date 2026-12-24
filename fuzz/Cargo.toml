@@ -305,7 +305,8 @@ atomos-frametrace = { path = "../crates/atomos-frametrace" }
 # interrupt counts (`read_hardware_interrupts`), ALSA's list of sound cards
 # (`read_sound_cards`); and what its captures read: a display's EDID,
 # scrubbed of its serial (`scrub_edid`), and a TPM's public area
-# (`read_tpm_public`).
+# (`read_tpm_public`); and what a TPM answers the commands its claims of
+# the TPM ask (`hold_tpm_answers`).
 atomos-hardware-harness = { path = "../crates/atomos-hardware-harness" }
 # A proxy's address as `atomos build` reads it from the environment
 # (`read_proxy`), the heads atomos exchanges with a proxy
@@ -828,6 +829,10 @@ path = "targets/read_variables.rs"
 [[bin]]
 name = "read_load_option"
 path = "targets/read_load_option.rs"
+
+[[bin]]
+name = "read_event_log"
+path = "targets/read_event_log.rs"
 
 [[bin]]
 name = "read_update_manifest"
@@ -1778,6 +1783,10 @@ path = "targets/scrub_edid.rs"
 [[bin]]
 name = "read_tpm_public"
 path = "targets/read_tpm_public.rs"
+
+[[bin]]
+name = "hold_tpm_answers"
+path = "targets/hold_tpm_answers.rs"
 
 [[bin]]
 name = "read_usb_descriptors"
