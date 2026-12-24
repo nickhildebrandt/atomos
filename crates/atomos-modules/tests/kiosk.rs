@@ -426,6 +426,109 @@ fn a_step_without_what_it_needs_is_refused_rather_than_guessed_at() {
     );
 }
 
+/// The kiosk's step that `rest` leads to, with its `uid` set to `uid`.
+fn kiosk_step_with_its_id(rest: &str, uid: &str) -> atomos_modulekit::step::Step {
+    use atomos_modulekit::module::Module as _;
+
+    let mut step = atomos_modules::kiosk::Kiosk
+        .steps(
+            &common::alone(&kiosk(rest)),
+            &atomos_modulekit::material::Generated::default(),
+        )
+        .expect("its steps")
+        .into_iter()
+        .find(|step| step.inputs.contains_key("shows"))
+        .expect("the kiosk's step");
+    step.inputs.insert("uid".to_owned(), uid.to_owned());
+    step
+}
+
+#[test]
+fn the_kiosk_s_account_holds_what_every_login_together_may_by_the_id_the_plan_gave_it() {
+    // Q-229, measurement 0193 as amended 2026-12-24: the kiosk is a seat
+    // session, its account held as the desktop session's person's is -- a
+    // step of its own, after the account is made, by the memory module's one
+    // function for it; its program in the account's slice by the same id.
+    use atomos_modulekit::module::Module as _;
+
+    let config = common::alone(&kiosk(""));
+    let planned = atomos_config::accounts::planned(&config.users)["kiosk"];
+    let steps = atomos_modules::kiosk::Kiosk
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+        .expect("its steps");
+    let summaries: Vec<&str> = steps.iter().map(|step| step.summary.as_str()).collect();
+    assert_eq!(
+        summaries[1..],
+        ["Hold kiosk's account to what the logins of a seat session may hold"],
+        "{summaries:?}"
+    );
+    let held = &steps[1];
+    assert_eq!(held.module, atomos_modules::kiosk::ID);
+    assert!(
+        held.writes
+            .iter()
+            .any(|place| format!("{place:?}").contains(&format!(
+                "user-{planned}.slice.d/30-atomos-seat-account.conf"
+            ))),
+        "{held:?}"
+    );
+    assert_eq!(
+        steps[0].inputs.get("uid").map(String::as_str),
+        Some(planned.to_string().as_str())
+    );
+    let built = build(&kiosk(""), &Recording::default());
+    assert!(
+        text(&built, PROGRAM).contains(&format!("\nSlice=user-{planned}.slice\n")),
+        "{}",
+        text(&built, PROGRAM)
+    );
+}
+
+#[test]
+fn a_kiosk_whose_account_the_plan_has_no_id_for_is_refused_rather_than_guessed_at() {
+    // The check step refuses a kiosk of an account `users` does not declare;
+    // a configuration that reaches the planner without one has no slice to
+    // name, and is refused there too.
+    use atomos_modulekit::build::Build;
+    use atomos_modulekit::module::Module as _;
+
+    let mut config = common::alone(&kiosk(""));
+    config.users.clear();
+    let Err(error) = atomos_modules::kiosk::Kiosk
+        .steps(&config, &atomos_modulekit::material::Generated::default())
+    else {
+        panic!("a kiosk of an account with no id is refused");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("a kiosk as \"kiosk\", which no account declares"),
+        "{}",
+        atomos_error::said(&error)
+    );
+    // And a step whose id is no number, which no planner makes.
+    let mut image = common::image();
+    let sandbox = Recording::default();
+    let Err(error) = atomos_modules::kiosk::Kiosk.run(
+        &kiosk_step_with_its_id("", "kiosk"),
+        &mut Build {
+            image: &mut image,
+            sources: &Sources::new("/nonexistent"),
+            sandbox: &sandbox,
+            written: &atomos_modulekit::written::Written::default(),
+        },
+    ) else {
+        panic!("a step whose id is no number is refused");
+    };
+    assert!(
+        error
+            .to_string()
+            .contains("a step whose account's id is no number"),
+        "{}",
+        atomos_error::said(&error)
+    );
+}
+
 #[test]
 fn a_page_goes_nowhere_but_its_own_origin_and_the_ones_allowed() {
     let only_its_own = text(&build(&kiosk(""), &Recording::default()), POLICY);

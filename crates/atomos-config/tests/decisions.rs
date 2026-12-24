@@ -804,7 +804,7 @@ fn what_is_filtered_before_the_connection_tracker_is_said_where_it_is_derived() 
 }
 
 #[test]
-fn a_desktop_session_says_what_its_logins_hold_of_the_memory_and_why() {
+fn a_seat_session_says_what_its_logins_hold_of_the_memory_and_why() {
     // Measurement 0193: the person's session is the machine's work, so its
     // logins hold all but the services' floor -- said with the line of the
     // desktop session it follows from.
@@ -827,6 +827,32 @@ fn a_desktop_session_says_what_its_logins_hold_of_the_memory_and_why() {
     );
     assert!(
         memory.because.contains("the desktop session, line 6")
+            && memory.because.contains("measurement 0193"),
+        "{memory:?}"
+    );
+    // A kiosk is a seat session as well: one memory model, said from the
+    // kiosk's line, its account holding what the desktop's person does.
+    let decisions = decided(indoc! {"
+        users:
+          - name: kiosk
+            service: true
+        kiosk:
+          user: kiosk
+          url: https://intranet.example.com/lobby
+    "});
+    let memory = about(&decisions, "memory");
+    assert_eq!(
+        memory.decided,
+        "every login together holds 60% of the memory and 15% more in swap, each login 20%, \
+         each account 25% but kiosk's, which hold what every login together may; the \
+         services' floor of 25% is no login's, 8% of the memory guaranteed the services and \
+         each that must survive what it runs in, and 30% of the logins' protected from the \
+         machine's background work"
+    );
+    assert!(
+        memory
+            .because
+            .starts_with("the kiosk, line 5, makes what the machine's seat shows")
             && memory.because.contains("measurement 0193"),
         "{memory:?}"
     );

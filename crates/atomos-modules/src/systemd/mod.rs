@@ -290,10 +290,6 @@ pub struct Service {
     /// The person's own bus, for a unit of the person's session that serves
     /// on it or calls over it: `None` for one that speaks to none.
     pub person_bus: Option<PersonBus>,
-    /// The slice it runs in (`Slice=`), for a unit of a person's session
-    /// below their account's slice; `None` leaves it its layer's
-    /// ([`Service::layer`]).
-    pub slice: Option<String>,
     /// The socket systemd listens on for it, for a service its first
     /// connection starts: a `.socket` unit of the service's name written
     /// beside it and enabled for `sockets.target`, the socket handed to the
@@ -341,6 +337,9 @@ pub struct Service {
     /// Whose PID namespace a service account's processes run in
     /// ([`Pids`]). Root's is its case's (`Root::shares_processes`).
     pub pids: Pids,
+    /// The slice its control group is in ([`Slice`]): its layer's, or the
+    /// slice of the account it runs as.
+    pub slice: Slice,
     /// The exit status a run ends with that refused what it was handed and
     /// said so, or whose wait ran out on what is the world's doing and not
     /// the machine's -- `atomos-time wait`'s 3, a clock no server set within
@@ -428,6 +427,31 @@ pub enum Pids {
     /// and the reason said in its unit as
     /// [`atomos_config::accounts::MACHINE_PIDS`], as root's cases say theirs.
     Callers(&'static str),
+}
+
+/// The slice a service's control group is in ([`Service::slice`]): what the
+/// kernel counts its memory with, and what bounds it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Slice {
+    /// Its layer's ([`Service::layer`]): the base's or the workload's
+    /// (decision 0152), among the machine's services.
+    Layer,
+    /// The slice of the account of this id that it runs as,
+    /// `user-<uid>.slice` under `user.slice` (`systemd.special(7)`): a
+    /// program a seat session runs as its account -- a kiosk's -- or a
+    /// unit of a person's session run by the system manager -- the session
+    /// manager's --, which is that account's work, counted and bounded with
+    /// everything else of it, as a person's programs live in the person's
+    /// user slice (D-20261223-0720-3). Where that bound kills a process of it, the
+    /// kernel kills every other process of it in the same act
+    /// (`OOMPolicy=kill`, the unit's `memory.oom.group`): a program of many
+    /// processes -- a browser's -- otherwise allocates on with its remains
+    /// while the killed one's memory is still being given back, and the
+    /// bound, which every login shares, kills again among the others' -- a
+    /// service manager first, by its `OOMScoreAdjust=100`. Only for a
+    /// service of a fixed account, and never beside a session, whose leader
+    /// logind moves into a scope of its own.
+    Account(u32),
 }
 
 /// How often a service may be started ([`Service::starts`]).
@@ -1439,7 +1463,6 @@ impl Service {
             exception: None,
             session: None,
             person_bus: None,
-            slice: None,
             listening: None,
             accepting: None,
             serving: None,
@@ -1450,6 +1473,7 @@ impl Service {
             own_run: None,
             dev: DevSeen::AsItsDevicesAllow,
             pids: Pids::Machine,
+            slice: Slice::Layer,
             refused_status: None,
             start_patience: None,
             starts: Starts::Limited,
@@ -1811,13 +1835,25 @@ fn commands(out: &mut String, service: &Service) {
     }
 }
 
+/// The slice `service` runs in ([`Slice`]): its layer's, or the account's
+/// own beside the person's session.
+fn its_slice(out: &mut String, service: &Service) {
+    match service.slice {
+        Slice::Layer => {
+            let _ = writeln!(out, "Slice={}", service.layer.slice());
+        }
+        Slice::Account(uid) => {
+            let _ = writeln!(out, "Slice=user-{uid}.slice");
+        }
+    }
+}
+
 /// The part of `[Service]` the caller described, and its layer's slice,
 /// which protects the base or bounds it (decision 0152).
 fn what_it_does(out: &mut String, service: &Service) {
     let _ = writeln!(out, "\n[Service]");
     let _ = writeln!(out, "Type={}", service.kind.directive());
-    let slice = service.slice.as_deref().unwrap_or(service.layer.slice());
-    let _ = writeln!(out, "Slice={slice}");
+    its_slice(out, service);
     streams(out, service);
     if matches!(service.kind, Kind::Standing | Kind::Held) {
         let _ = writeln!(out, "RemainAfterExit=yes");
@@ -1869,6 +1905,9 @@ fn what_it_does(out: &mut String, service: &Service) {
     }
 
     who(out, service);
+    if matches!(service.slice, Slice::Account(_)) {
+        let _ = writeln!(out, "OOMPolicy=kill");
+    }
     if !service.groups.is_empty() {
         let _ = writeln!(out, "SupplementaryGroups={}", service.groups.join(" "));
     }

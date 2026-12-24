@@ -871,18 +871,18 @@ fn journal(config: &Config) -> Decision {
     }
 }
 
-/// What the logins hold of the memory where a desktop session makes the
-/// person's session the machine's work ([`crate::memory`], measurement
-/// 0193). Without one, every image holds its logins to a quarter, which is
-/// no derivation but what every image has.
+/// What the logins hold of the memory where a seat session -- a desktop
+/// session or a kiosk -- makes what the machine shows its work
+/// ([`crate::memory`], measurement 0193). Without one, every image holds
+/// its logins to a quarter, which is no derivation but what every image
+/// has.
 fn memory(config: &Config) -> Option<Decision> {
-    let desktop = config.desktop.as_ref()?;
+    let seat = crate::seat::SeatSession::of(config)?;
     let shares = crate::memory::Shares::of(config);
-    let people: Vec<String> = desktop
-        .value
-        .users
+    let accounts: Vec<String> = seat
+        .accounts()
         .iter()
-        .map(|person| format!("{}'s", person.value))
+        .map(|account| format!("{}'s", account.value))
         .collect();
     Some(Decision {
         about: "memory",
@@ -896,15 +896,16 @@ fn memory(config: &Config) -> Option<Decision> {
             shares.logins_swapped,
             shares.login,
             shares.account,
-            people.join(" and "),
+            accounts.join(" and "),
             shares.floor(),
             shares.services_guaranteed,
             shares.logins_protected
         ),
         because: format!(
-            "the desktop session, line {}, makes the person's session the machine's work, \
-             and a quarter starved it (Q-229, measurement 0193)",
-            desktop.defined.line()
+            "{}, line {}, makes what the machine's seat shows its work, and a quarter \
+             starved a desktop session (Q-229, measurement 0193)",
+            seat.named(),
+            seat.line()
         ),
     })
 }
