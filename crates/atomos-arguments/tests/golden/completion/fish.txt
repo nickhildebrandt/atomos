@@ -1,0 +1,19 @@
+# The completion of atomos in fish: the words up to the cursor handed
+# to `atomos __complete`.
+function _atomos_complete
+    set -l token "$(commandline -ct)"
+    set -l answer (atomos __complete -- (commandline -xpc)[2..-1] $token 2>/dev/null)
+    if test "$answer[1]" = paths
+        set -l prefix ''
+        if string match -q -- '--*=*' $token
+            set prefix (string replace -r -- '=.*' '=' $token)
+            set token (string replace -r -- '^[^=]*=' '' $token)
+        end
+        for path in (__fish_complete_path $token)
+            printf '%s%s\n' $prefix $path
+        end
+        return
+    end
+    printf '%s\n' $answer[2..-1]
+end
+complete -c atomos -f -a '(_atomos_complete)'
