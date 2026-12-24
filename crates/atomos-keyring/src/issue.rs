@@ -206,11 +206,9 @@ pub fn issued_or_kept(
                 if let Err(failure) = keep_member(&peer, &issued, kept) {
                     said.push((
                         Priority::Warning,
-                        format!(
-                            "{unit}'s certificate for its router pair was issued and could not \
-                             be kept, and an older one is given where a later one cannot be \
-                             issued: {}",
-                            atomos_error::said(&failure)
+                        unkept(
+                            &format!("{unit}'s certificate for its router pair was issued"),
+                            &failure,
                         ),
                     ));
                 }
@@ -227,20 +225,44 @@ pub fn issued_or_kept(
     (issued, said)
 }
 
-/// Each pair member's certificate in `issued` kept in `kept`, in place of
-/// the one before: what the watch does with what it issued again.
+/// What is said, as a warning, where a pair member's certificate was
+/// `issued` -- the clause that says so -- and keeping it failed: kept all
+/// the same, and what was left undone
+/// ([`crate::runtime::Failure::is_kept`]); or not kept, and an older one
+/// given where a later one cannot be issued.
+#[must_use]
+pub fn unkept(issued: &str, failure: &crate::runtime::Failure) -> String {
+    let why = atomos_error::said(failure);
+    if failure.is_kept() {
+        format!("{issued} and kept: {why}")
+    } else {
+        format!(
+            "{issued} and could not be kept, and an older one is given where a later one cannot \
+             be issued: {why}"
+        )
+    }
+}
+
+/// Every pair member's certificate in `issued` kept in `kept`, in place of
+/// the ones before, in one write: what the watch does with what it issued
+/// again. All are kept or none, so that what is said of it -- kept, or not
+/// ([`unkept`]) -- is true of every member.
 ///
 /// # Errors
 ///
-/// What the runtime vault said of the first that could not be kept.
+/// What the runtime vault said: nothing kept then, or, where
+/// [`crate::runtime::Failure::is_kept`], everything kept and only the
+/// directory's flush or a mark left undone.
 pub fn keep_members(
     table: &Table,
     issued: &Issued,
     kept: &mut Kept,
 ) -> Result<(), crate::runtime::Failure> {
-    table
+    let members: Vec<(String, &SecretBox<Vec<u8>>)> = table
         .peers()
-        .try_for_each(|peer| keep_member(&peer, issued, kept))
+        .flat_map(|peer| member_entries(&peer, issued))
+        .collect();
+    kept.keep(&members)
 }
 
 /// The name a pair member's credential `entry` -- an entry the keyring
@@ -275,18 +297,29 @@ fn entries(peer: &Peer<'_>) -> [String; 3] {
     ]
 }
 
-/// `peer`'s credentials in `issued`, kept in `kept`.
+/// `peer`'s credentials in `issued`, kept in `kept` in one write: the
+/// certificate, its key and its authority replaced together or not at all,
+/// so that what is kept is always one member's matching set.
 fn keep_member(
     peer: &Peer<'_>,
     issued: &Issued,
     kept: &mut Kept,
 ) -> Result<(), crate::runtime::Failure> {
+    kept.keep(&member_entries(peer, issued))
+}
+
+/// `peer`'s credentials in `issued`, each by the name it is kept as.
+fn member_entries<'a>(
+    peer: &Peer<'_>,
+    issued: &'a Issued,
+) -> Vec<(String, &'a SecretBox<Vec<u8>>)> {
     let entries = entries(peer);
     issued
         .given
         .iter()
         .filter(|(entry, _)| entries.contains(entry))
-        .try_for_each(|(entry, secret)| kept.keep(&kept_as(entry), secret))
+        .map(|(entry, secret)| (kept_as(entry), secret))
+        .collect()
 }
 
 /// `peer`'s credentials, which could not be issued for `why`, given from

@@ -59,13 +59,14 @@ pub fn say(priority: Priority, text: impl std::fmt::Display) {
     atomos_journal::say(priority, &format!("atomos-keyring: {text}"));
 }
 
-/// Says `record` at info as an audit record (decision 0256 §3), from the
-/// line that calls it: a credential given or kept, said whole however many
-/// a unit asks for, never left out for its number.
+/// Says `record` at `priority` as an audit record (decision 0256 §3), from
+/// the line that calls it: a credential given or kept, said whole however
+/// many a unit asks for, never left out for its number -- at info, or at a
+/// warning where it was kept with something left undone.
 #[track_caller]
-pub fn audit(record: impl std::fmt::Display) {
+pub fn audit(priority: Priority, record: impl std::fmt::Display) {
     atomos_journal::record(
-        &atomos_journal::entry::Entry::new(Priority::Info, &format!("atomos-keyring: {record}"))
+        &atomos_journal::entry::Entry::new(priority, &format!("atomos-keyring: {record}"))
             .audited(),
     );
 }

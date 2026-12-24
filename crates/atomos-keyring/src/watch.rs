@@ -212,11 +212,9 @@ impl Watch {
                 {
                     said.push((
                         Priority::Warning,
-                        format!(
-                            "a router pair member's certificate was issued again and could not \
-                             be kept, and an older one is given where a later one cannot be \
-                             issued: {}",
-                            atomos_error::said(&failure)
+                        issue::unkept(
+                            "a router pair member's certificate was issued again",
+                            &failure,
                         ),
                     ));
                 }

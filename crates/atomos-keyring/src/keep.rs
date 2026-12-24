@@ -10,8 +10,15 @@
 //! pidfd, and the unit of the system's manager whose control group holds it,
 //! the process still there after (`atomos-peer`, decision 0216) -- never what
 //! the unit says it is. The table
-//! says which unit may keep which entry. An entry is kept once: a machine's
-//! key is made once, and nothing replaces it.
+//! says which unit may keep which entry. What a unit hands over here is kept
+//! once: a machine's key is made once, and a name the runtime vault holds
+//! already is refused, never replaced by a unit (decision 0033).
+//!
+//! [`Kept::keep`] itself keeps a name it holds already as well, the entry
+//! replaced: the keyring's own use, a router pair member's certificate kept
+//! anew each time it is issued (decision 0128, [`crate::issue`]). Either
+//! way the runtime vault changes only once the change is written, and a
+//! write that fails leaves the entry it was to replace held and on the pool.
 
 use std::io::{Read as _, Write as _};
 use std::net::Shutdown;
@@ -89,8 +96,8 @@ fn serve_from<S>(
 /// What `stream` is answered: kept, or refused and why.
 fn answer(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) {
     let answer = match keep(stream, keeper) {
-        Ok(said) => {
-            crate::audit(said);
+        Ok((priority, said)) => {
+            crate::audit(priority, said);
             "kept\n".to_owned()
         }
         Err(error) => {
@@ -190,9 +197,13 @@ pub struct Refused {
 }
 
 /// Keeps what the unit on the other end of `stream` hands over, and says
-/// so: the process that asked judged first -- the system unit it runs in,
-/// by its pidfd ([`atomos_peer::Caller::system_unit`]) --, then answered.
-fn keep(stream: &mut Uninterrupted<UnixStream>, keeper: &Keeper) -> Result<String, Error> {
+/// so, with the priority to say it at: the process that asked judged first
+/// -- the system unit it runs in, by its pidfd
+/// ([`atomos_peer::Caller::system_unit`]) --, then answered.
+fn keep(
+    stream: &mut Uninterrupted<UnixStream>,
+    keeper: &Keeper,
+) -> Result<(Priority, String), Error> {
     let judged = atomos_peer::Caller::of(stream.get_ref())?.system_unit(&keeper.processes)?;
     kept(stream, keeper, &judged)
 }
@@ -202,7 +213,7 @@ fn kept(
     stream: &mut Uninterrupted<UnixStream>,
     keeper: &Keeper,
     judged: &atomos_peer::Judged<Option<atomos_peer::unit::Placement>>,
-) -> Result<String, Error> {
+) -> Result<(Priority, String), Error> {
     let unit = judged
         .verdict()
         .as_ref()
@@ -246,9 +257,19 @@ fn kept(
     if kept.holds(&entry) {
         return Err(Error::KeptAlready { entry });
     }
-    kept.keep(&entry, &SecretBox::new(Box::new(secret.to_vec())))
-        .map_err(|why| Error::Unkept { why })?;
-    Ok(format!("{entry} was kept for {unit}"))
+    match kept.keep(&[(&entry, &SecretBox::new(Box::new(secret.to_vec())))]) {
+        Ok(()) => Ok((Priority::Info, format!("{entry} was kept for {unit}"))),
+        // Kept, written and held: the unit is answered so, and what was
+        // left undone is said.
+        Err(failure) if failure.is_kept() => Ok((
+            Priority::Warning,
+            format!(
+                "{entry} was kept for {unit}: {}",
+                atomos_error::said(&failure)
+            ),
+        )),
+        Err(why) => Err(Error::Unkept { why }),
+    }
 }
 
 /// Hands the keyring at `socket` `secret` to keep as `entry`: what it answered,

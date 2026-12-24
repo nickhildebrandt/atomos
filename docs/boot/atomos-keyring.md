@@ -24,6 +24,11 @@ the host key agent holds for `sshd`,
 something to keep ([decision 0033](../decisions/0033-the-runtime-vault.md)) —
 each as the tables the build wrote say, and nobody else.
 
+Where it makes the runtime vault, it says so as a warning, naming its file.
+The keyring reads no fact today that tells a first boot from a later one whose
+file is gone; on that one, what the machine kept is lost, and comes back only
+from its backup.
+
 And it is the internal CA on the machine (Q-201). Where a table gives a unit one
 of the CA's names — `ca_root_certificate`, `ca_servers_certificate`,
 `ca_servers_key` — the keyring reads the root from the vault's `ca_root` when
@@ -124,7 +129,12 @@ serves without its partner, its standby not at all" -- which the member's
 Kea, wanting the keyring and given its credentials empty, decides
 ([`kea`](../modules/kea.md#a-router-pair)). A certificate issued that
 cannot be kept is said at warning, as an older one is given where a later
-one cannot be issued. On a pool the runtime vault keeps them across a
+one cannot be issued: a member's certificate, key and anchor are kept in one
+write, and the runtime vault changes only once the file is replaced whole,
+so a write that fails leaves the set kept before held and on the pool,
+whole. A failure after that -- the directory not flushed to the disk, a
+mark not made -- leaves it kept, and is said so. On
+a pool the runtime vault keeps them across a
 boot; kept in memory, on a machine without one, for that boot alone. The
 runtime vault opens with a key derived from the vault, so nothing is kept
 or given where the vault does not open; that machine runs on without what

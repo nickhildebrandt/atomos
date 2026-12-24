@@ -928,7 +928,7 @@ fn giving(at: &Path, vault: &Arc<Vault>) -> PathBuf {
             &format!("give\t{GIVEN_UNIT}\t{GIVEN_CREDENTIAL}\tisp\n"),
         )
         .expect("a table");
-    let kept = Kept::open(
+    let (kept, _) = Kept::open(
         Place::Memory,
         vault.runtime_key().expect("a key"),
         vault,
