@@ -7,7 +7,8 @@
 
 use std::path::Path;
 
-use super::super::{Workspace, workspace, workspace_in};
+use super::super::workspaces::workspace_in;
+use super::super::{Workspace, workspace};
 
 /// This file, as a workspace asked from it names it.
 pub(super) const FILE: &str = file!();
