@@ -32,7 +32,7 @@ pub fn until(
     mut holds: impl FnMut() -> bool,
 ) -> bool {
     let watch =
-        inotify::init(CreateFlags::CLOEXEC | CreateFlags::NONBLOCK).expect("an inotify descriptor");
+        inotify::init(CreateFlags::NONBLOCK).expect("an inotify descriptor");
     match inotify::add_watch(&watch, directory, changes) {
         Err(Errno::NOENT) => return holds(),
         watched => watched.expect("the directory watched"),

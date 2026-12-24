@@ -82,11 +82,7 @@ pub fn captured(machine: &Machine) -> Captured {
 /// Where the node cannot be opened, or is no event device's, or has no
 /// such axis.
 pub fn absolute_axis(node: &Path, axis: u16) -> Result<AbsoluteAxis, Errno> {
-    let device = atomos_syscall::fs::open(
-        node,
-        OFlags::RDONLY | OFlags::NONBLOCK | OFlags::CLOEXEC,
-        Mode::empty(),
-    )?;
+    let device = atomos_syscall::fs::open(node, OFlags::RDONLY | OFlags::NONBLOCK, Mode::empty())?;
     atomos_syscall::evdev::absolute_axis(&device, axis)
 }
 

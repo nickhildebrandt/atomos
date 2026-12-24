@@ -21,6 +21,9 @@ use atomos_journal::Priority;
     reason = "a program inside an image answers the unit that runs it on its standard streams -- its version -- never a person (CONTRIBUTING.md §6b)"
 )]
 fn main() -> ExitCode {
+    // What systemd handed, first, on the process's one thread, before any
+    // library runs (`take_inherited`).
+    let inherited = atomos_syscall::io::take_inherited(&[]);
     let arguments: Vec<String> = std::env::args().skip(1).collect();
     if atomos_version::asked(&arguments) {
         println!("{}", atomos_version::Identity::of(env!("CARGO_BIN_NAME")));
@@ -37,13 +40,19 @@ fn main() -> ExitCode {
         );
         return ExitCode::from(2);
     }
-    // systemd's socket first, before the program opens any descriptor of
-    // its own (`take_inherited`).
-    let listener = handed(
-        std::env::var("LISTEN_PID").ok().as_deref(),
-        std::env::var("LISTEN_FDS").ok().as_deref(),
-        std::process::id(),
-    );
+    let listener = match inherited {
+        Ok(mut inherited) => handed(inherited.listening()),
+        Err(error) => {
+            journal.say(
+                Priority::Error,
+                format!(
+                    "what systemd handed it could not be taken: {}",
+                    atomos_error::said(&error)
+                ),
+            );
+            None
+        }
+    };
     let cache = std::env::var_os("CACHE_DIRECTORY").map(std::path::PathBuf::from);
     ExitCode::from(run(
         listener,

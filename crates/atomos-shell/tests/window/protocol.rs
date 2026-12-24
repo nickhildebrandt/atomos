@@ -44,8 +44,8 @@ pub(crate) fn protocol_tests() -> Vec<Test> {
             an_ended_connection,
         ),
         test(
-            "protocol::the_socket_is_taken_by_its_number",
-            the_socket_is_taken,
+            "protocol::the_socket_taken_is_a_unix_socket",
+            the_socket_taken_is_a_unix_socket,
         ),
         test(
             "protocol::a_started_component_speaks",
@@ -367,44 +367,25 @@ fn an_ended_connection() {
     shell.request(&Request::SetOverview(true));
 }
 
-fn the_socket_is_taken() {
-    // A number other than 3 is refused before anything is taken: the
-    // process's descriptors are as they were.
-    for value in ["seven", "2", "03"] {
-        assert!(matches!(
-            connection::taken(value),
-            Err(connection::Error::Number { .. })
-        ));
-    }
-    // The one descriptor taken is kept where it is a Unix socket.
+fn the_socket_taken_is_a_unix_socket() {
+    // The descriptor taken is kept where it is a Unix socket.
     let (ours, theirs) =
         UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let kept = connection::socket(vec![theirs.into()])
-        .unwrap_or_else(|error| panic!("{}", crate::said(&error)));
+    let kept =
+        connection::socket(theirs.into()).unwrap_or_else(|error| panic!("{}", crate::said(&error)));
     drop(ours);
     let mut byte = [0_u8; 1];
     assert_eq!((&kept).read(&mut byte).ok(), Some(0));
-    // Any other descriptor is refused, and closed; and so are none and
-    // two.
-    let file = std::fs::File::open("/dev/null")
+    // A socket of another domain is refused, and closed.
+    let other = std::net::UdpSocket::bind("127.0.0.1:0")
         .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    let refused = connection::socket(vec![file.into()]);
+    let refused = connection::socket(other.into());
     assert_eq!(
         refused
             .map(drop)
             .map_err(|error| atomos_error::said(&error)),
-        Err("the descriptor 3 is no Unix socket".to_owned())
+        Err("the socket ATOMOS_SHELL_SOCKET names is no Unix socket".to_owned())
     );
-    assert!(matches!(
-        connection::socket(Vec::new()),
-        Err(connection::Error::Socket)
-    ));
-    let (one, two) =
-        UnixStream::pair().unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
-    assert!(matches!(
-        connection::socket(vec![one.into(), two.into()]),
-        Err(connection::Error::Socket)
-    ));
 }
 
 /// A wire message of the Wayland protocol: `object`'s event or request

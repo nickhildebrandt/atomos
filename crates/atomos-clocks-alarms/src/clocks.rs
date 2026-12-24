@@ -144,11 +144,7 @@ impl Clocks {
     /// [`Error::Kernel`] where the kernel refuses a timer.
     pub fn system(boot: String, zone: TimeZone) -> Result<Self, Error> {
         let timer = |clock| {
-            atomos_syscall::time::timerfd_create(
-                clock,
-                TimerfdFlags::NONBLOCK | TimerfdFlags::CLOEXEC,
-            )
-            .map_err(kernel)
+            atomos_syscall::time::timerfd_create(clock, TimerfdFlags::NONBLOCK).map_err(kernel)
         };
         let wall = Rc::new(timer(TimerfdClockId::Realtime)?);
         let boot_timer = Rc::new(timer(TimerfdClockId::Boottime)?);
