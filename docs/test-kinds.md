@@ -146,6 +146,8 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-syscall-process | yes | yes | no -- a process's ID, a signal, an error number and a terminal's settings, each a constant or a call held by its unit tests against the running kernel; nothing it reads a person or a file hands it | no -- it reads nothing: what it hands the kernel are numbers it is given |
 | atomos-template | yes | yes | yes | yes |
 | atomos-test-world | yes | no -- one format, held by its unit tests and by both its readers' tests of what the build writes | yes | yes |
+| atomos-image-names | yes | no -- four constants, held by its unit test and by the tests of each side that writes or reads them: the test fitting's, atomos-init's and the daemon's | no -- reads nothing | no -- reads nothing |
+| atomos-test-image | yes | yes | yes | no -- it parses nothing of its own: the UKI it is handed is read by atomos-image's reader (`read_image`), and the world's lines by atomos-test-world's (`read_world`) |
 | atomos-testd | yes | yes | yes | yes |
 | atomos-testkit | yes | yes | yes | yes |
 | atomos-feeds | yes | yes | yes | yes |

@@ -40,11 +40,12 @@ impl<'a> Daemon<'a> {
         Self { fixtures, ..self }
     }
 
-    /// As the test's layer takes it.
-    pub(crate) fn engine(self) -> atomos_engine::deliver::Daemon<'a> {
-        atomos_engine::deliver::Daemon {
-            program: self.program,
+    /// The test fitting of the daemon and its tests' files, the rest of
+    /// which the test asks for.
+    pub(crate) fn fitting(self) -> atomos_test_image::fitting::TestFitting<'a> {
+        atomos_test_image::fitting::TestFitting {
             fixtures: self.fixtures.iter().map(Laid::part).collect(),
+            ..atomos_test_image::fitting::TestFitting::alone(self.program)
         }
     }
 
@@ -75,8 +76,8 @@ pub(crate) struct Laid {
 
 impl Laid {
     /// As the test's layer takes it.
-    pub(crate) fn part(&self) -> atomos_engine::deliver::Fixture<'_> {
-        atomos_engine::deliver::Fixture {
+    pub(crate) fn part(&self) -> atomos_test_image::fitting::Fixture<'_> {
+        atomos_test_image::fitting::Fixture {
             to: &self.to,
             mode: self.mode,
             content: &self.content,
@@ -349,8 +350,8 @@ mod tests {
     fn a_daemon_says_whether_its_image_s_tests_place_files_and_is_laid_with_them() {
         // Technique: equivalence partitions (no files, files); oracle:
         // roadmap M3.151 -- an image whose tests place files is never kept
-        // (the cache's name of one that is kept is the engine's,
-        // `atomos_engine::store::test_image_name`), and the layer takes the
+        // (the cache's name of one that is kept is the test fitting's,
+        // `atomos_test_image::kept_as`), and the layer takes the
         // daemon's program and each file at its path and mode.
         let laid = [Laid {
             claim: "tests:own".to_owned(),
@@ -366,11 +367,11 @@ mod tests {
         assert!(placing.places_files());
         // As the test's layer takes it: the program, and each file's place,
         // mode and bytes.
-        let engine = placing.engine();
-        assert_eq!(engine.program, b"the daemon");
+        let fitting = placing.fitting();
+        assert_eq!(fitting.daemon, b"the daemon");
         assert_eq!(
-            engine.fixtures,
-            [atomos_engine::deliver::Fixture {
+            fitting.fixtures,
+            [atomos_test_image::fitting::Fixture {
                 to: "/srv/a",
                 mode: 0o640,
                 content: b"x",
