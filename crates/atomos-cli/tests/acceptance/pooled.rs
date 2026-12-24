@@ -28,7 +28,7 @@ use super::building::{
     built_answering, created_on_its_member, enrolled_firmware, laying, on_what_it_needs, output,
     setup_credential, signing_keys, started_from,
 };
-use super::kept::{vault_secret, with_ssh_forwarded};
+use super::kept::{machine_vault, vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
 use super::shares::{every_part_held_within_its_share, its_uki};
 use super::slots::on_the_esp;
@@ -197,7 +197,7 @@ fn pooled_built_in(
     if !laid.is_empty() {
         laying(at, &configuration, laid);
     }
-    vault_secret(at, "passphrase_pooled")
+    vault_secret(at, "machines/pooled/passphrase")
 }
 
 /// The pooled machine built in `at` ([`pooled_built`]) started under Secure
@@ -238,6 +238,7 @@ fn started_in(
     (clock, handed): (Option<&machine::Moment>, &[machine::Credential]),
     beside: &[Disk],
 ) -> (Machine, u16) {
+    let vault = machine_vault(at, "pooled");
     with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), at),
@@ -258,10 +259,13 @@ fn started_in(
                     // Beside its passphrase, the image's key the stand-in for
                     // atomos Setup installs its vault with at the first start
                     // (D-20261224-0120).
-                    credentials: [credential("atomos.vault", own), setup_credential(at, own)]
-                        .into_iter()
-                        .chain(handed.iter().cloned())
-                        .collect(),
+                    credentials: [
+                        credential("atomos.vault", own),
+                        setup_credential(at, &vault, own),
+                    ]
+                    .into_iter()
+                    .chain(handed.iter().cloned())
+                    .collect(),
                     ports: vec![asked(workspace)],
                     // The TPM as it was left, in `at`: started where both are.
                     tpm: described(at).tpm,
@@ -538,7 +542,7 @@ pub(crate) fn imports_its_own_pool_after_its_power_is_cut(at: &Path) {
     drop(machine);
     let again = at.join("after-the-cut");
     std::fs::create_dir_all(&again).expect("a directory for the start after the cut");
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let (machine, port) = pooled_started(at, &again, &own, ORDINARY, None);
     let said = plain(&machine.until(&["TESTD summary"], Timeout::Boot.duration()));
     assert_eq!(
@@ -587,7 +591,7 @@ pub(crate) fn refuses_a_pool_another_host_left_imported(at: &Path) {
     );
     let another = at.join("another-host");
     std::fs::create_dir_all(&another).expect("a directory for the other machine's start");
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let (machine, port) = pooled_started(at, &another, &own, ORDINARY, None);
     let console = machine.until(&["TESTD summary"], Timeout::Boot.duration());
     let said = plain(&console);
@@ -2447,7 +2451,7 @@ fn measured_on_a_pool_of(
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(at, "passphrase_pooled");
+    let own = vault_secret(at, "machines/pooled/passphrase");
     let assembled = super::vm::assembled(&configuration);
     let claims = atomos_config::expectations::derive(&assembled);
     let Some(Check::Attack { argv, .. }) = claims

@@ -209,13 +209,10 @@ crates/atomos-cli/src/testing/stand_in.rs	replace | with ^ in uuid	1	177:36	2026
 crates/atomos-cli/src/testing/switch.rs	replace <impl std::fmt::Debug for Switch>::fmt -> std::fmt::Result with Ok(Default::default())	1	44:9	2026-12-09	eb867982
 crates/atomos-cli/src/testing/switch.rs	replace match guard destination[0] & 1 == 0 with true in Ports::onward	1	73:26	2026-12-09	eb867982
 crates/atomos-cli/src/validate.rs	delete ! in validate	1	123:8	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace < with <= in strong	2	753:19 753:42	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace Asking::ready -> Result<()> with Ok(())	1	57:9	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace carried -> Result<String> with Ok("xyzzy".into())	1	122:5	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace carried -> Result<String> with Ok(String::new())	1	122:5	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace match guard error.kind() != std::io::ErrorKind::NotFound with false in write	1	1328:23	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace match guard error.kind() == std::io::ErrorKind::NotFound with true in of_the_machine	1	219:23	2026-12-09	9adf065d
-crates/atomos-cli/src/vault.rs	replace passphrase_of -> String with "xyzzy".into()	1	191:5	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace < with <= in strong	2	753:19 753:42	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace Asking::ready -> Result<()> with Ok(())	1	57:9	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace carried -> Result<String> with Ok("xyzzy".into())	1	122:5	2026-12-09	9adf065d
+crates/atomos-cli/src/vault/mod.rs	replace carried -> Result<String> with Ok(String::new())	1	122:5	2026-12-09	9adf065d
 crates/atomos-config/src/coherence/wireguard.rs	replace | with ^ in peers_sit_on_their_network	1	338:71	2026-12-10	f936add7
 crates/atomos-config/src/debian.rs	replace * with + in support_said	2	63:39 63:44	2026-12-09	eb867982
 crates/atomos-config/src/debian.rs	replace * with / in support_said	1	63:44	2026-12-09	eb867982

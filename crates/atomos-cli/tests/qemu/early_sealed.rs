@@ -33,7 +33,7 @@ use crate::acceptance::building::{
     Starting, around, built_answering, enrolled_firmware, fitted_for_a_test, its_raw_disk,
     listed_on, output, signing_keys, staged_unlock_key, started_from,
 };
-use crate::acceptance::kept::{kept_in_its_project, vault_secret};
+use crate::acceptance::kept::{kept_in_its_project, machine_vault, vault_secret};
 use crate::acceptance::slots::{after_the_last, on_the_esp};
 use crate::acceptance::vaulted::PASSPHRASE;
 use crate::common::administrator::acknowledging;
@@ -93,8 +93,8 @@ fn an_encrypted_pool_its_tpm_opens_derives_one_early_key_at_every_start() {
     // machine is handed what it is; sealed once.
     let staged = staged_unlock_key(
         &at.join("setup.credential"),
-        &at.join("keys"),
-        &vault_secret(&at, "passphrase_kept"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
     );
     let start = || {
         Machine::start(
@@ -383,8 +383,8 @@ fn two_installations_of_one_image_each_make_a_key_of_their_own_and_open_no_pool_
     let image = sealing_kept_image(&at);
     let staged = staged_unlock_key(
         &at.join("setup.credential"),
-        &at.join("keys"),
-        &vault_secret(&at, "passphrase_kept"),
+        &machine_vault(&at, "kept"),
+        &vault_secret(&at, "machines/kept/passphrase"),
     );
     let firmware = enrolled_firmware(&at.join("keys"), &at);
     let one = Installation::of(&at, "one", &image);
@@ -441,10 +441,14 @@ fn two_installations_its_hypervisor_opens_each_make_a_key_and_open_no_pool_of_th
     // second's pool, made under its own key, refuses it.
     let at = workspace();
     let image = handed_kept_image(&at);
-    let own = vault_secret(&at, "passphrase_kept");
+    let own = vault_secret(&at, "machines/kept/passphrase");
     let handed = [
         credential("atomos.vault", &own),
-        staged_unlock_key(&at.join("setup.credential"), &at.join("keys"), &own),
+        staged_unlock_key(
+            &at.join("setup.credential"),
+            &machine_vault(&at, "kept"),
+            &own,
+        ),
     ];
     let firmware = enrolled_firmware(&at.join("keys"), &at);
     let one = Installation::of(&at, "one", &image);

@@ -15,8 +15,8 @@ use atomos_testkit::qemu::workspace;
 use crate::{
     Machine, PASSPHRASE, Timeout, booted_from, built_answering, card, described, edited,
     enrolled_firmware, every_claim_it_makes_about_itself, kept_in_its_project, logged_in_as,
-    machine, plain, reported, root_logs_in, said_times, setup_credential, signing_keys,
-    started_from, tail, vault_secret, with_ssh_forwarded,
+    machine, machine_own, plain, reported, root_logs_in, said_times, setup_credential,
+    signing_keys, started_from, tail, with_ssh_forwarded,
 };
 
 /// The agent's unit, as the keyring module writes it.
@@ -139,7 +139,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
         (true, None),
         &[PASSPHRASE],
     );
-    let own = vault_secret(&at, "passphrase_kept");
+    let (vault, own) = machine_own(&at, "kept");
     let (machine, port) = with_ssh_forwarded(|network| {
         Machine::start(
             &enrolled_firmware(&at.join("keys"), &at),
@@ -152,7 +152,7 @@ fn the_serial_line_s_agent_answers_a_question_under_its_confinement() {
                 // image's key alone, which the stand-in for atomos Setup
                 // installs its vault with at the first start
                 // (D-20261224-0120).
-                credentials: vec![setup_credential(&at, &own)],
+                credentials: vec![setup_credential(&at, &vault, &own)],
                 ..described(&at)
             },
         )

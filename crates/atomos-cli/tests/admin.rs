@@ -18,13 +18,14 @@ mod common;
 
 #[path = "admin/editing.rs"]
 mod editing;
+#[path = "admin/machine_vault.rs"]
+mod machine_vault;
 #[path = "admin/reference.rs"]
 mod reference;
 
 use std::path::{Path, PathBuf};
 
 use atomos_secret::{Buffer, SecretBox};
-use atomos_syscall_process::replacement::{Existing, Name, moved};
 use atomos_vault::administrator::{
     Administrator, Appointment, Commit, Day, PrivateKey, PublicKey, RecoveryKey,
 };
@@ -2342,9 +2343,15 @@ fn vaulted_gw(name: &str) -> Workspace {
 /// `atomos build` of `gw` in `at`, made by [`vaulted_gw`]: a build that
 /// stops before anything is fetched, with what it said.
 fn built_to_its_init(at: &Path) -> String {
+    built_to_its_init_as(at, &common::administrator_key(at))
+}
+
+/// [`built_to_its_init`], with the administrator key at `key`.
+fn built_to_its_init_as(at: &Path, key: &Path) -> String {
     let programs = common::stand_ins_but(at, &["atomos-init"]);
-    let (ok, said) = run(
+    let (ok, said) = run_as(
         at,
+        key,
         &[
             "--yes",
             "build",
@@ -2359,73 +2366,6 @@ fn built_to_its_init(at: &Path) -> String {
     assert!(!ok, "{said}");
     assert!(!at.join("cache").exists(), "nothing was fetched: {said}");
     said
-}
-
-#[test]
-fn a_build_without_the_machine_s_vault_its_passphrase_names_stops_before_it_writes_anything() {
-    // The first build makes the machine's vault and its passphrase, and says
-    // so at once. Built again where the keys directory lacks the vault -- as
-    // on another computer, whose keys directory was not brought -- it stops
-    // before it derives, issues or makes a thing, naming the directory to
-    // bring; brought, the build goes on past it as the first did.
-    let at = vaulted_gw("another-computer");
-    founded(&at);
-    let said = built_to_its_init(&at);
-    assert!(
-        said.contains("and its passphrase in")
-            && said.contains("were made by this build: every later build of the machine"),
-        "{said}"
-    );
-    let keys = at.join("atomos.project.keys/gw");
-    assert!(keys.join("vault").is_file(), "{said}");
-    let brought = at.join("brought");
-    moved(Name::path(&keys), Name::path(&brought), Existing::Replaced).expect("taken away");
-    let project_s = std::fs::read(at.join("atomos.project.vault")).expect("the project's vault");
-
-    let said = built_to_its_init(&at);
-    assert!(
-        said.contains("holds passphrase_gw, so the machine gw was built before")
-            && said.contains("Nothing has been written. Bring the machine's keys directory")
-            && !said.contains("atomos-init is not in"),
-        "{said}"
-    );
-    assert!(!keys.exists(), "nothing made where the keys were: {said}");
-    assert_eq!(
-        std::fs::read(at.join("atomos.project.vault")).expect("the project's vault"),
-        project_s,
-        "the project's vault as it was"
-    );
-    // Held by the vault's names, which need no key: a build without an
-    // administrator's key -- an automatic one -- is held to it as well.
-    let programs = common::stand_ins_but(&at, &["atomos-init"]);
-    let (ok, said) = run_as(
-        &at,
-        &at.join("no-administrator-key"),
-        &[
-            "--yes",
-            "build",
-            "gw.atomos.yaml",
-            "--programs",
-            &programs,
-            "--cache",
-            "cache",
-        ],
-        &[],
-    );
-    assert!(
-        !ok && said.contains("holds passphrase_gw, so the machine gw was built before"),
-        "{said}"
-    );
-    assert!(!keys.exists(), "nothing made where the keys were: {said}");
-
-    moved(Name::path(&brought), Name::path(&keys), Existing::Replaced).expect("brought");
-    let said = built_to_its_init(&at);
-    assert!(
-        said.contains("Bring the machine's vault")
-            && said.contains("atomos-init is not in")
-            && !said.contains("were made by this build"),
-        "{said}"
-    );
 }
 
 #[test]
