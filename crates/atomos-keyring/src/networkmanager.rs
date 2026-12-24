@@ -33,15 +33,20 @@
 //! claim `networks:pppoe_dials_with_its_password`.
 //!
 //! The bus is asked once ([`agent`]). It ends where the connection to the
-//! bus ended or failed: the bus's daemon died -- the keyring's unit stops
-//! before the system bus, so a machine that stops is not it -- or a message
-//! could not be read or an answer not sent on it. Each is a fault: Debian's
-//! `dbus.service` names no `Restart=`, and a daemon its socket starts again
-//! holds none of the names the machine's services held. The agent is not
-//! asked again then: its end is detected and warned of -- said once, with
-//! what answers NetworkManager again, and shown as the unit's status --
-//! never mended by itself, and the vault is held for its other callers all
-//! the same.
+//! bus ended or failed. Where the bus closed it between two whole messages,
+//! it ended in order, and that is all the agent knows: a bus that stops
+//! before the keyring -- at a machine's stop, where the TPM opens the vault
+//! and the keyring cannot be ordered after the bus -- or one whose daemon
+//! died, which systemd says as `dbus.service`'s own failure. It is said once
+//! at notice. Anything else -- a message that could not be read or an answer
+//! not sent, the bus gone within a message -- is the agent's fault, warned
+//! of at error with what answers NetworkManager again. Either way the agent
+//! is not asked again -- Debian's `dbus.service` names no `Restart=`, and a
+//! daemon its socket starts again holds none of the names the machine's
+//! services held -- its end is shown as the unit's status, never mended by
+//! itself, and the vault is held for its other callers all the same. The
+//! keyring handles no signal of its own: systemd's `SIGTERM` ends it as it
+//! stops it, before or after the bus's end alike.
 
 use std::convert::Infallible;
 use std::sync::Arc;
@@ -323,12 +328,13 @@ struct Unanswered(#[source] Error);
 /// `address` -- the system bus where none is named -- from `secrets`, with
 /// `systemd` told, each time NetworkManager took the keyring, the unit's
 /// status after `open`, what it said before; and, once it ended, why: told
-/// `systemd` after `open`, and said once through `say` at
-/// [`Priority::Error`], with what answers NetworkManager again.
+/// `systemd` after `open`, and said once through `say`: at
+/// [`Priority::Notice`] where the bus closed the connection in order, at
+/// [`Priority::Error`] with what answers NetworkManager again otherwise.
 ///
-/// Asked once: an end is a fault to be warned of, not mended by the keyring
-/// (the module's documentation). NetworkManager's own restarts are followed
-/// within [`answer`].
+/// Asked once: an end is not mended by the keyring (the module's
+/// documentation). NetworkManager's own restarts are followed within
+/// [`answer`].
 pub fn agent(
     address: Option<&str>,
     secrets: Secrets,
@@ -342,15 +348,30 @@ pub fn agent(
             "STATUS={open}; NetworkManager asks it for its networks' secrets"
         ));
     });
+    let (priority, status, line) = ending(ended);
+    systemd.tell(&format!("STATUS={open}; {status}"));
+    say(priority, &line);
+}
+
+/// What the agent says of its end `ended`: at which priority, as the unit's
+/// status, and as its line. The bus that closed the connection between two
+/// whole messages ended it in order, said at notice; anything else is a
+/// fault, said at error with what answers NetworkManager again.
+fn ending(ended: Error) -> (Priority, String, String) {
+    if matches!(ended, Error::Closed) {
+        let status = "the bus ended its connection, and NetworkManager is no longer answered";
+        return (
+            Priority::Notice,
+            status.to_owned(),
+            format!("{status} until the keyring starts anew"),
+        );
+    }
     let unanswered = atomos_error::said(&Unanswered(ended));
-    systemd.tell(&format!("STATUS={open}; {unanswered}"));
-    say(
-        Priority::Error,
-        &format!(
-            "{unanswered}; the keyring does not ask the bus again, and a restart of the \
-             machine (`systemctl reboot`) answers NetworkManager again"
-        ),
+    let line = format!(
+        "{unanswered}; the keyring does not ask the bus again, and a restart of the machine \
+         (`systemctl reboot`) answers NetworkManager again"
     );
+    (Priority::Error, unanswered, line)
 }
 
 /// Answers NetworkManager on the bus at `address` -- the system bus where
@@ -564,9 +585,36 @@ fn autoconnecting(settings: &Value) -> Option<Value> {
 
 #[cfg(test)]
 mod tests {
+    use atomos_dbus::connection::Error;
     use atomos_dbus::value;
+    use atomos_journal::Priority;
+    use atomos_syscall_process::Errno;
 
-    use super::Refusal;
+    use super::{Refusal, ending};
+
+    #[test]
+    fn a_bus_that_ended_in_order_is_said_at_notice_and_every_other_end_at_error() {
+        // Between two whole messages: an end in order, whether the bus
+        // stopped first or died, which systemd says of `dbus.service`.
+        let (priority, status, line) = ending(Error::Closed);
+        assert_eq!(priority, Priority::Notice);
+        assert_eq!(
+            status,
+            "the bus ended its connection, and NetworkManager is no longer answered"
+        );
+        assert_eq!(line, format!("{status} until the keyring starts anew"));
+        // Within a message, or the socket's own failure: the agent's fault.
+        for ended in [Error::Cut, Error::Socket(Errno::IO)] {
+            let said = ended.to_string();
+            let (priority, status, line) = ending(ended);
+            assert_eq!(priority, Priority::Error, "{said}");
+            assert!(
+                status.starts_with("NetworkManager is no longer answered: "),
+                "{status}"
+            );
+            assert!(line.contains("`systemctl reboot`"), "{line}");
+        }
+    }
 
     /// Requirement: a `PPPoE` session dials once its password is there, and
     /// nothing else of its profile changes -- `Update2` takes the profile

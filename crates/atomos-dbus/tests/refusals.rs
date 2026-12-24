@@ -709,6 +709,7 @@ fn each_error_says_what_went_wrong() {
             why: "b".to_owned(),
         }),
         Error::Closed,
+        Error::Cut,
         Error::TimedOut(Duration::from_secs(2)),
         Error::Refused {
             name: "a.B".to_owned(),
@@ -731,6 +732,7 @@ fn each_error_says_what_went_wrong() {
             "a message broke the protocol",
             "a match rule broke its grammar",
             "the bus closed the connection",
+            "the bus closed the connection within a message",
             "the bus did not answer within 2s",
             "the call was refused as a.B: no",
             "the answer to Hello is not of its method's shape",

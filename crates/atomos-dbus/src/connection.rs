@@ -132,10 +132,15 @@ pub enum Error {
     /// A match rule made of names that break their grammar.
     #[error("a match rule broke its grammar")]
     Rule(#[from] matching::Error),
-    /// The bus closed the connection: its end of file read, or the reset
-    /// or the broken pipe a peer that went away leaves (`peer_closed`).
+    /// The bus closed the connection between two whole messages: its end
+    /// of file read, or the reset or the broken pipe a peer that went away
+    /// leaves (`peer_closed`). An end, in order.
     #[error("the bus closed the connection")]
     Closed,
+    /// The bus closed the connection within a message: part of one read,
+    /// and the rest never to come. A fault, where [`Self::Closed`] is an end.
+    #[error("the bus closed the connection within a message")]
+    Cut,
     /// What was waited for did not come in time.
     #[error("the bus did not answer within {0:?}")]
     TimedOut(Duration),
@@ -687,16 +692,26 @@ impl Wire {
                     }
                     return Ok(false);
                 }
-                Err(error) if peer_closed(error) => return Err(Error::Closed),
+                Err(error) if peer_closed(error) => return Err(self.closed()),
                 Err(error) => return Err(Error::Socket(error)),
             };
             if received.length == 0 {
-                return Err(Error::Closed);
+                return Err(self.closed());
             }
             self.incoming
                 .extend_from_slice(&self.chunk[..received.length]);
             self.descriptors.extend(received.descriptors);
             return Ok(true);
+        }
+    }
+
+    /// The peer's end as a read meets it: [`Error::Closed`] between two
+    /// whole messages, [`Error::Cut`] where part of one came.
+    fn closed(&self) -> Error {
+        if self.incoming.is_empty() {
+            Error::Closed
+        } else {
+            Error::Cut
         }
     }
 
@@ -923,8 +938,19 @@ mod tests {
         drop(peer);
         assert!(wire.fill(soon()).expect("read"));
         assert_eq!(wire.incoming, b"last");
+        // Part of a message, the rest never to come: cut, not ended.
         let ended = wire.fill(soon());
-        assert!(matches!(ended, Err(Error::Closed)), "{ended:?}");
+        assert!(matches!(ended, Err(Error::Cut)), "{ended:?}");
+    }
+
+    #[test]
+    fn a_peer_that_closed_within_a_message_cut_it() {
+        let (mut wire, mut peer) = wire_and_peer();
+        peer.write_all(b"part").expect("written");
+        drop(peer);
+        assert!(wire.fill(soon()).expect("read"));
+        let ended = wire.fill(soon());
+        assert!(matches!(ended, Err(Error::Cut)), "{ended:?}");
     }
 
     #[test]
