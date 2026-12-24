@@ -195,6 +195,7 @@ pub fn confine() -> u64 {
     layers::confine(&Confinement {
         limits,
         system_calls: &system_calls(),
+        beneath: &[],
     });
     limits.descriptors
 }

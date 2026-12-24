@@ -1082,3 +1082,7 @@ crates/atomos-kubernetes/src/status.rs	Duration::from_secs(3)	the wait a Status'
 crates/atomos-kubernetes/src/status.rs	Duration::from_secs(7)	the wait a Retry-After header of seven seconds asks for, read as it is written
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(2)	the wait a refusal's Retry-After header asks for, said with the refusal
 crates/atomos-kubernetes/tests/client.rs	Duration::from_secs(5)	the wait a refusal's Status asks for, said with the refusal where no header asks one
+crates/atomos-operations/tests/confined.rs	Duration::from_millis(1)	the barrier's interval handed to the traced helper, so that its reference work takes a checkpoint and the list holds the calls one makes; its end fails nothing
+crates/atomos-operations/tests/crash.rs	Duration::from_micros(50)	the barrier's interval handed to the copy, so that its checkpoints fall between the model's steps; its end fails nothing
+crates/atomos-operations/tests/disk.rs	Duration::from_millis(1)	the barrier's interval handed to the copy, so that a copy on the disk takes checkpoints; its end fails nothing
+crates/atomos-operations/tests/service.rs	Duration::from_millis(20)	the barrier's interval the service hands its runs, so that a run takes checkpoints while a test holds it; its end fails nothing
