@@ -19,7 +19,7 @@ banners and the list that show what it holds are the shell's
 | the body's markup, which St parses as Pango markup | `markup.rs`: reduced to `b`, `i`, `u`, the specification's set, before it is kept |
 | GNOME keeps nothing across a restart of the shell; `org.gnome.desktop.notifications` holds the switches | `record.rs`: the store on disk, written whole and renamed |
 | -- | `de.ts13.atomos.Notifications1`, the shell's own interface: `List`, `State`, `Dismiss`, `BannerDone`, `Invoke`, `SetDoNotDisturb`, `MarkRead`, and the signals `Added`, `Removed`, `StateChanged`, answered and sent to the owner of `de.ts13.atomos.Shell` alone |
-| upstream's in-process `Main.messageTray`, which no other process reaches | `service.rs`, `shell_rule` and `follow_shell`: the shell's connection is the owner of `de.ts13.atomos.Shell`, asked of the bus at the start and followed by its `NameOwnerChanged` |
+| upstream's in-process `Main.messageTray`, which no other process reaches | `service.rs`, and `main.rs` with atomos-dbus's follower of a name's owner (`atomos_dbus::owner::Followed`): the shell's connection is the owner of `de.ts13.atomos.Shell`, asked of the bus at the start and followed by its `NameOwnerChanged` |
 | -- | `pacing.rs`: when the record is written, at most once a second |
 
 ## The interfaces, exactly
@@ -82,8 +82,10 @@ connection alone: the one that owns the well-known name
 `de.ts13.atomos.Shell` on the session bus now. The daemon asks the bus who
 owns it (`GetNameOwner`) as it starts, after adding a match rule for the
 bus's `NameOwnerChanged` with `arg0='de.ts13.atomos.Shell'`, and follows
-each change; a signal of that name from any sender but the bus is not the
-bus's word, and changes nothing. A call of the interface -- any of its
+each change, by atomos-dbus's one follower of a name's owner; a signal of
+that name from any sender but the bus is not the bus's word, and changes
+nothing. Its one reaction to a change: the new owner alone is answered and
+signalled from then on, and nobody while nobody owns the name. A call of the interface -- any of its
 methods, `List` and `State` as much as `Invoke` -- from another connection,
 or while nobody owns the name, is refused with
 `org.freedesktop.DBus.Error.AccessDenied`, "... is answered to the owner of

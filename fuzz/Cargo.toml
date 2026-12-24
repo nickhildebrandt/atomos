@@ -1844,6 +1844,10 @@ name = "read_settings_daemon_inputs"
 path = "targets/read_settings_daemon_inputs.rs"
 
 [[bin]]
+name = "drive_name_follower"
+path = "targets/drive_name_follower.rs"
+
+[[bin]]
 name = "read_secret_store"
 path = "targets/read_secret_store.rs"
 

@@ -19,21 +19,30 @@
 //! a loop that goes round is taken for one.
 //!
 //! **Only logind is heard, and nothing of it is lost unseen.** A signal
-//! counts where the unique name that holds logind's name broadcast it; the
-//! daemon asks the bus who that is at the start and follows the bus's
-//! word of each change, so that a restarted logind is heard and nobody
-//! else ever is ([`logind::heard`]). While a call waits for its answer, the
-//! connection keeps only what logind and the bus send, so that a
-//! stranger's flood costs the daemon nothing it heeds; what logind itself
-//! sends past atomos-dbus's bound is let go and counted. Where any was --
-//! or logind's name moved --, a signal may have been lost: logind's state
-//! is read again whole at the next round -- the session, the inhibitors,
-//! the lid, closed meanwhile, locking the session -- and the count starts
-//! again, as after a wake that may have gone unheard. The start reads the
-//! lid too: a lid closed while no daemon watched -- before the session's
-//! first, or while this one was started again -- locks the session. Where
-//! logind cannot be read then, or says the lid is no boolean, the session
-//! is locked: a lid closed unseen is not to leave it open.
+//! counts where the unique name that holds logind's name broadcast it, as
+//! atomos-dbus's follower of a name's owner says
+//! ([`atomos_dbus::owner::Followed`]): the bus's word of each change of the
+//! name is followed, so that a restarted logind is heard and nobody else
+//! ever is. A signal sent to the daemon alone is no word of logind's,
+//! whoever sent it. While a call waits for its answer, the connection
+//! keeps only what logind and the bus send, so that a stranger's flood
+//! costs the daemon nothing it heeds; what logind itself sends past
+//! atomos-dbus's bound is let go and counted. Where any was, the bus is
+//! asked again who holds logind's name -- the change may have been among
+//! them --, and a signal may have been lost: logind's state is read again
+//! whole at the next round -- the session, the inhibitors, the lid, closed
+//! meanwhile, locking the session -- and the count starts again, as after a
+//! wake that may have gone unheard. **Its one reaction to logind's name
+//! changing hands**: the new holder alone is heard from then on, and,
+//! where somebody holds it, logind's state is read again whole, as where
+//! signals were let go; while nobody does, nothing is heard. It is the
+//! same where the bus signalled the change and where the daemon learned
+//! it by asking again after messages were let go. The start
+//! reads the lid too: a lid closed while no daemon watched -- before the
+//! session's first, or while this one was started again -- locks the
+//! session. Where logind cannot be read then, or says the lid is no
+//! boolean, the session is locked: a lid closed unseen is not to leave it
+//! open.
 //!
 //! **What fails, and what it does then.**
 //!
@@ -69,6 +78,7 @@ use std::time::{Duration, Instant};
 
 use atomos_dbus::connection::Connection;
 use atomos_dbus::message::{Kind, Message};
+use atomos_dbus::owner::{self, Followed};
 use atomos_error::said;
 use atomos_journal::Priority;
 use atomos_journal::notify::Supervisor;
@@ -274,8 +284,8 @@ pub struct Daemon {
     system: Connection,
     session: Connection,
     session_path: String,
-    /// The unique name that holds logind's name; `None` while nobody does.
-    logind: Option<String>,
+    /// Who holds logind's name, followed.
+    logind: Followed,
     /// The person the daemon acts for.
     uid: u32,
     power_place: PathBuf,
@@ -322,19 +332,11 @@ impl Daemon {
     ) -> Result<Self, Error> {
         let mut system = Connection::open(&places.system_bus, ANSWER).map_err(system_bus)?;
         let session_path = session_of(&places.users, places.uid)?;
-        for rule in logind::rules(&session_path)?
-            .into_iter()
-            .chain([logind::owner_rule()?])
-        {
+        for rule in logind::rules(&session_path)? {
             system.add_match(&rule, ANSWER).map_err(system_bus)?;
         }
-        // Asked once its changes are listened for, so that none is missed.
-        let logind = system
-            .name_owner(logind::LOGIND, ANSWER)
-            .map_err(system_bus)?
-            .as_deref()
-            .map(str::to_owned);
-        system.keep_only_from(kept(logind.as_deref()));
+        let logind = Followed::follow(&mut system, logind::LOGIND, ANSWER).map_err(system_bus)?;
+        system.keep_only_from(logind.heeded());
         let conditions = conditions(&mut system, &session_path, places.uid, journal)?;
         let mut session = Connection::open(&places.session_bus, ANSWER).map_err(session_bus)?;
         // DBUS_NAME_FLAG_DO_NOT_QUEUE: one daemon a session, never a second
@@ -503,9 +505,11 @@ impl Daemon {
         }
     }
 
-    /// logind's state read again where messages were let go on the system
-    /// bus while a call waited: the session's, the inhibitors' and the
-    /// machine's -- what a lost signal of logind's would have changed.
+    /// Who holds logind's name asked again, and logind's state read again,
+    /// where messages were let go on the system bus while a call waited:
+    /// the name's change, the session's, the inhibitors' and the
+    /// machine's -- what a lost signal would have changed. A change of the
+    /// name's holder the bus says now is met as one it signalled.
     fn read_again_if_let_go(
         &mut self,
         journal: &mut dyn atomos_journal::Journal,
@@ -513,6 +517,13 @@ impl Daemon {
         let lost = self.system.let_go();
         if lost == 0 {
             return Ok(());
+        }
+        let asked = self
+            .logind
+            .ask_again(&mut self.system, ANSWER)
+            .map_err(system_bus)?;
+        if let owner::Heard::Owner(holder) = asked {
+            self.logind_moved(holder.as_deref(), journal)?;
         }
         self.read_again(
             &format!("{lost} messages on the system bus were let go while a call waited"),
@@ -584,20 +595,16 @@ impl Daemon {
     /// signals heard, and its state read again where it came back.
     fn logind_moved(
         &mut self,
-        owner: Option<String>,
+        owner: Option<&str>,
         journal: &mut dyn atomos_journal::Journal,
     ) -> Result<(), Error> {
         say(
             journal,
             Priority::Notice,
-            format_args!(
-                "logind's name is held by {}",
-                owner.as_deref().unwrap_or("nobody")
-            ),
+            format_args!("logind's name is held by {}", owner.unwrap_or("nobody")),
         );
-        self.system.keep_only_from(kept(owner.as_deref()));
-        self.logind = owner;
-        if self.logind.is_some() {
+        self.system.keep_only_from(self.logind.heeded());
+        if owner.is_some() {
             self.read_again("logind came back", journal)?;
         }
         Ok(())
@@ -677,13 +684,13 @@ impl Daemon {
             // Only what logind broadcasts, from the name that holds its
             // name: a signal sent to the daemon alone, or by anybody else,
             // is no word of logind's.
-            match logind::heard(&message, self.logind.as_deref()) {
-                logind::Heard::Logind => {}
-                logind::Heard::Owner(owner) => {
-                    self.logind_moved(owner, journal)?;
+            match self.logind.heard(&message) {
+                owner::Heard::FromOwner if logind::broadcast(&message) => {}
+                owner::Heard::Owner(owner) => {
+                    self.logind_moved(owner.as_deref(), journal)?;
                     continue;
                 }
-                logind::Heard::Other => continue,
+                owner::Heard::FromOwner | owner::Heard::Other => continue,
             }
             for told in logind::told(&message, &self.session_path) {
                 let conditions = *self.state.conditions();
@@ -1130,16 +1137,6 @@ fn listed_inhibitors(system: &mut Connection, uid: u32) -> Result<(bool, bool), 
         .first()
         .map_or((false, false), |listed| logind::held(listed, uid));
     Ok(held)
-}
-
-/// What the connection keeps while a call waits: what logind -- the unique
-/// name `logind`, where somebody holds its name -- and the bus send.
-fn kept(logind: Option<&str>) -> Vec<String> {
-    logind
-        .into_iter()
-        .chain([logind::BUS])
-        .map(str::to_owned)
-        .collect()
 }
 
 /// Whether logind says the lid is closed: an answer that is no boolean is

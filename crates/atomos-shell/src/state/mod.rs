@@ -11,6 +11,8 @@
 
 mod imp;
 
+use std::collections::BTreeSet;
+
 use atomos_gettext::filled;
 use atomos_shell_model::desktop::{Changes, Desktop};
 use atomos_shell_model::dock::{self, App};
@@ -84,9 +86,12 @@ impl State {
         self.imp().sink.replace(Some(sink));
     }
 
-    /// Keeps the launcher entries' subscriptions while the state lives.
+    /// Keeps the launcher entries' subscriptions while the state lives,
+    /// in place of any before, and follows each sender that holds an
+    /// entry on them.
     pub fn set_listening(&self, listening: Listening) {
-        self.imp().listening.replace(Some(listening));
+        drop(self.imp().listening.replace(Some(listening)));
+        self.follow_senders();
     }
 
     /// Asks the compositor `request`, where a sink is set.
@@ -163,6 +168,7 @@ impl State {
             .launchers
             .borrow_mut()
             .update(sender, uri, properties)?;
+        self.follow_senders();
         self.refresh_dock();
         Ok(())
     }
@@ -171,9 +177,43 @@ impl State {
     /// has left the bus; the dock is made again where one was dropped.
     pub fn launcher_vanished(&self, sender: &str) {
         let gone = self.imp().launchers.borrow_mut().vanished(sender);
+        self.follow_senders();
         if !gone.is_empty() {
             self.refresh_dock();
         }
+    }
+
+    /// The senders that hold a launcher entry followed on the session bus,
+    /// and those that hold none no longer: where the dock listens.
+    fn follow_senders(&self) {
+        let imp = self.imp();
+        let senders: BTreeSet<String> = imp
+            .launchers
+            .borrow()
+            .senders()
+            .into_iter()
+            .map(str::to_owned)
+            .collect();
+        if let Some(listening) = imp.listening.borrow_mut().as_mut() {
+            listening.follow(&senders, self);
+        }
+    }
+
+    /// The unique names the dock follows on the session bus: the senders
+    /// that hold a launcher entry, once it listens.
+    #[must_use]
+    pub fn launchers_followed(&self) -> Vec<String> {
+        self.imp()
+            .listening
+            .borrow()
+            .as_ref()
+            .map_or_default(|listening| {
+                listening
+                    .followed()
+                    .into_iter()
+                    .map(str::to_owned)
+                    .collect()
+            })
     }
 
     /// Searches the apps for `text`, by GLib's ranking of desktop entries

@@ -32,9 +32,10 @@
 //! and no other -- any other's call, whichever method, is refused with
 //! `org.freedesktop.DBus.Error.AccessDenied` and changes nothing -- and its
 //! signals are sent to that connection by name, never broadcast, and not
-//! at all while nobody owns the name. Who owns it the program asks the bus
-//! at its start and follows by the bus's `NameOwnerChanged`
-//! ([`shell_rule`], [`follow_shell`]).
+//! at all while nobody owns the name. Who owns it the program follows by
+//! the bus's own word alone, with atomos-dbus's follower of a name's owner
+//! ([`atomos_dbus::owner::Followed`]): a forged change of the name, or one
+//! the shell itself sends, makes nobody the shell.
 //!
 //! A call that is not one of them, or whose arguments are not of its
 //! signature, is answered with the bus's error for it, and nothing else
@@ -44,9 +45,7 @@
 //! own [`SHELL`] before the shell does; the broker refusing a confined app
 //! the names of `de.ts13.atomos` closes that for the apps.
 
-use atomos_dbus::connection::{BUS, BUS_PATH};
-use atomos_dbus::matching::{self, MatchRule};
-use atomos_dbus::message::{Flags, Kind, Message};
+use atomos_dbus::message::{Flags, Message};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{Array, Value};
 use atomos_namespace::{ReverseDomainName, Standard};
@@ -529,38 +528,6 @@ fn shell_signal(shell: Option<&str>, member: &str, body: Vec<Value>) -> Option<M
         .and_then(|signal| signal.with_destination(shell))
         .and_then(|signal| signal.with_body(body))
         .ok()
-}
-
-/// The rule that has the bus tell the daemon who owns [`SHELL`]: the bus's
-/// own `NameOwnerChanged` for that name, and nothing else.
-///
-/// # Errors
-///
-/// None in fact: each part is a constant of the right grammar.
-pub fn shell_rule() -> Result<MatchRule, matching::Error> {
-    MatchRule::new()
-        .kind(Kind::Signal)
-        .sender(BUS)?
-        .interface(BUS)?
-        .member("NameOwnerChanged")?
-        .path(BUS_PATH)?
-        .argument(0, SHELL)
-}
-
-/// `owner` -- the connection that owns [`SHELL`] -- as `message` says it
-/// now, where it is the bus's `NameOwnerChanged` for that name
-/// ([`shell_rule`]): `None` where nobody does. Whether it was one; any
-/// other message, a peer's signal of the same name among them, changes
-/// nothing, since the bus names itself the sender of its own alone.
-pub fn follow_shell(owner: &mut Option<String>, message: &Message) -> bool {
-    if !shell_rule().is_ok_and(|rule| rule.matches(message)) {
-        return false;
-    }
-    let Ok([_, _, Value::String(new)]) = message.body() else {
-        return false;
-    };
-    *owner = Some(new.clone()).filter(|new| !new.is_empty());
-    true
 }
 
 /// A signal of the specification's interface, to `sender` alone.

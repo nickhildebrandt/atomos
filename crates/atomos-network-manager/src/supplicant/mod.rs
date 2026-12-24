@@ -15,12 +15,16 @@
 //! - [`network`]: the network block, made of typed parts alone.
 //!
 //! **Whom it listens to.** Only the supplicant's own name's holder and the
-//! bus are heard ([`atomos_dbus::connection::Connection::keep_only_from`]);
-//! a signal from anyone else on the bus, which could forge one, is let go
-//! before it is read, and one sent to the client by name, which no match
-//! rule stops, is passed over unread. When the name changes hands -- as
-//! the bus alone says -- the new holder is heard instead, and the old one
-//! no more.
+//! bus are heard ([`atomos_dbus::connection::Connection::keep_only_from`]),
+//! as atomos-dbus's follower of a name's owner
+//! ([`atomos_dbus::owner::Followed`]) says who holds it; a signal from
+//! anyone else on the bus, which could forge one, is let go before it is
+//! read, and one sent to the client by name, which no match rule stops, is
+//! passed over unread. **Its one reaction to the name changing hands** --
+//! as the bus alone says --: the new holder is heard instead, and the old
+//! one no more, and the change is handed on as [`Event::Owner`], on which
+//! the Wi-Fi driver and its station start over with the interfaces the
+//! new holder has.
 //!
 //! **What it never asks.** An interface is made with its name and driver
 //! alone -- never a configuration file (`ConfigFile`), which could name
@@ -35,10 +39,11 @@ pub mod properties;
 
 use std::time::Duration;
 
-use atomos_dbus::connection::{self, BUS, Connection, PROPERTIES};
+use atomos_dbus::connection::{self, Connection, PROPERTIES};
 use atomos_dbus::matching::{self, MatchRule};
 use atomos_dbus::message::{self, Kind, Message};
 use atomos_dbus::names::ObjectPath;
+use atomos_dbus::owner::{Followed, Heard};
 use atomos_dbus::signature::Type;
 use atomos_dbus::value::{self, Array, Value};
 
@@ -183,7 +188,7 @@ pub struct Scan {
 #[derive(Debug)]
 pub struct Supplicant {
     connection: Connection,
-    owner: Option<String>,
+    owner: Followed,
     within: Duration,
 }
 
@@ -198,23 +203,13 @@ impl Supplicant {
     pub fn new(mut connection: Connection, within: Duration) -> Result<Self, Error> {
         let signals = MatchRule::new().kind(Kind::Signal).sender(SERVICE)?;
         connection.add_match(&signals, within)?;
-        let owner_changes = MatchRule::new()
-            .kind(Kind::Signal)
-            .sender(BUS)?
-            .member("NameOwnerChanged")?
-            .argument(0, SERVICE)?;
-        connection.add_match(&owner_changes, within)?;
-        let mut supplicant = Self {
+        let owner = Followed::follow(&mut connection, SERVICE, within)?;
+        connection.keep_only_from(owner.heeded());
+        Ok(Self {
             connection,
-            owner: None,
+            owner,
             within,
-        };
-        let owner = supplicant
-            .connection
-            .name_owner(SERVICE, within)?
-            .map(|owner| owner.to_string());
-        supplicant.heed(owner);
-        Ok(supplicant)
+        })
     }
 
     /// The connection, for an event loop to wait on.
@@ -226,15 +221,7 @@ impl Supplicant {
     /// Who holds the supplicant's name, as last heard.
     #[must_use]
     pub fn owner(&self) -> Option<&str> {
-        self.owner.as_deref()
-    }
-
-    /// `owner` heard from now on, beside the bus.
-    fn heed(&mut self, owner: Option<String>) {
-        let mut senders = vec![BUS.to_owned()];
-        senders.extend(owner.iter().cloned());
-        self.connection.keep_only_from(senders);
-        self.owner = owner;
+        self.owner.owner().map(AsRef::as_ref)
     }
 
     /// The interface the supplicant holds for the card `name`, made where it
@@ -416,27 +403,17 @@ impl Supplicant {
         let Some(message) = self.connection.receive(within)? else {
             return Ok(None);
         };
-        let from_heeded = message.sender().is_some_and(|sender| {
-            **sender == *BUS
-                || self
-                    .owner
-                    .as_deref()
-                    .is_some_and(|owner| **sender == *owner)
-        });
-        if !from_heeded {
-            return Ok(None);
-        }
-        let read = event::read(&message).transpose();
-        if let Some(Ok(Event::Owner(owner))) = &read {
+        match self.owner.heard(&message) {
             // The bus alone says who holds the name: the holder itself
             // could otherwise hand the next calls, passphrases and all, to
             // whom it chose.
-            if message.sender().is_none_or(|sender| **sender != *BUS) {
-                return Ok(None);
+            Heard::Owner(owner) => {
+                self.connection.keep_only_from(self.owner.heeded());
+                Ok(Some(Ok(Event::Owner(owner.map(|owner| owner.to_string())))))
             }
-            self.heed(owner.clone());
+            Heard::FromOwner => Ok(event::read(&message).transpose()),
+            Heard::Other => Ok(None),
         }
-        Ok(read)
     }
 
     /// `member` of `interface` called on the object at `path` of the
@@ -448,7 +425,7 @@ impl Supplicant {
         member: &'static str,
         body: Vec<Value>,
     ) -> Result<Message, Error> {
-        let owner = self.owner.clone().ok_or(Error::Absent)?;
+        let owner = self.owner().ok_or(Error::Absent)?.to_owned();
         let call = Message::method_call(path, member)?
             .with_interface(interface)?
             .with_destination(&owner)?
