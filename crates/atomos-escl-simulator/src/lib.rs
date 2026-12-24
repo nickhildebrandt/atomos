@@ -1,55 +1,65 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An eSCL scanner a test stands up in its own process: a [`Device`] --
-//! the capabilities it says, the pages it scans, its state and its
-//! feeder's -- served over HTTP/1.1 on a port of the loopback, plainly or
-//! over TLS, with the [`Faults`] real devices show switched on as a test
-//! asks: answers of 503 before a document, a job or a page, 404 before a
-//! job's first page, a job left pending until the status is read, every
-//! request but the capabilities' refused unless it names the `Host` the
-//! device demands, a page
-//! asked for before the feeder settled after the last, a page cut off or
-//! held in flight, a `Location` naming another host, a scanner busy with
-//! another's job, one that refuses a cancel, one that takes a connection and
-//! never says a word.
+//! An eSCL scanner simulated (decision 0224): a [`Device`] -- the
+//! capabilities it says, the pages it scans, its state and its feeder's --
+//! with the [`Faults`] real devices show switched on as a test asks:
+//! answers of 503 before a document, a job or a page, 404 before a job's
+//! first page, a job left pending until the status is read, every request
+//! but the capabilities' refused unless it names the `Host` the device
+//! demands, a page asked for before the feeder settled after the last, a
+//! page cut off or held in flight, a `Location` naming another host, a
+//! scanner busy with another's job, one that scans one job at a time and
+//! is left busy by a job nobody cancelled, one that refuses a cancel, one
+//! slow to answer a cancel it took, one that takes a connection and never
+//! says a word.
 //!
-//! It is served as the IPP printer ([`crate::ipp`]) is, by the device
-//! server they share (`http_device`): on a port of the loopback the server
-//! bound itself, a thread for each connection, eight at once at most -- a
-//! page held in flight ([`Faults::page_pause`]) must not keep the cancel a
-//! client sends on another connection waiting -- its answers said with
-//! their length or in chunks as the device is set to. TLS is atomos-cryptography's
-//! [`Server`](atomos_cryptography::tls::Server), under a certificate of
-//! its own for the name the test gives, which
-//! [`Scanner::presenting_another`] changes for one the client never saw --
-//! an impostor at the scanner's address. Every request is heard, the
-//! `Host` it names among it ([`Scanner::hosts`]), and every job's settings
-//! kept as posted; a request naming two is answered 400 by the server
-//! itself, as HTTP has it (RFC 9112, 3.2), so that a test proves one is
-//! sent. A page is sent once the device took the time it scans in
-//! ([`Device::scanning`]), outside the lock, so that its wait holds no
-//! other request.
+//! Test code, never shipped (CONTRIBUTING §7): the scan's tests stand a
+//! scanner up in their own process on the loopback, or on IPP over USB's
+//! in-memory interfaces, and the test daemon stands ten up in a test image,
+//! each at an address of its own, as `atomos-testd serve-scanners` -- the
+//! same scanner, so that what the service is tested against in-process is
+//! what it meets in QEMU.
+//!
+//! It is served as every simulated device is, by the one device server
+//! (`atomos-device-simulator`, [`DeviceServer`]): at the address it is
+//! given, plainly or over TLS under a certificate of its own for the name
+//! the test gives, which [`Scanner::presenting_another`] changes for one
+//! the client never saw -- an impostor at the scanner's address -- or over
+//! IPP over USB ([`Scanner::over_usb`]). It may be [`Scanner::moved_to`]
+//! another address, as a device that took another lease is: its key, its
+//! jobs and what it heard stay. A page held in flight
+//! ([`Faults::page_pause`]) keeps no cancel a client sends on another
+//! connection waiting. Every request is heard, the `Host` it names among
+//! it ([`Scanner::hosts`]), and every job's settings kept as posted; a
+//! request naming two is answered 400 by the server itself, as HTTP has it
+//! (RFC 9112, 3.2), so that a test proves one is sent. A page is sent once
+//! the device took the time it scans in ([`Device::scanning`]), outside the
+//! lock, so that its wait holds no other request.
 //!
 //! The paths are a device's: `/eSCL/ScannerCapabilities`,
 //! `/eSCL/ScannerStatus`, `/eSCL/ScanJobs`, and below it each job's, `/1`
 //! for the first, with its `NextDocument`. It stops when it is dropped.
 
+#![forbid(unsafe_code)]
+
 use std::fmt::Write as _;
+use std::net::SocketAddr;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use atomos_cryptography::tls::Fingerprint;
-
-use crate::http_device::{Answer, DeviceServer, DeviceState, Manner, Request};
-use crate::timeout::Timeout;
+use atomos_device_simulator::usb::Bus;
+use atomos_device_simulator::{
+    Answer, DeviceServer, DeviceState, LOOPBACK, Manner, Request, Unstarted,
+};
 
 /// The capabilities of the owner's Canon `LiDE 400`, as it answered them
 /// through ipp-usb, its serial number redacted.
-const LIDE_400: &[u8] = include_bytes!("../data/escl/lide400-capabilities.xml");
+const LIDE_400: &[u8] = include_bytes!("../data/lide400-capabilities.xml");
 
-/// A JPEG of 16 by 16 pixels: `data/escl/make-fixtures.sh` says how it
-/// was made.
-const PAGE: &[u8] = include_bytes!("../data/escl/page.jpg");
+/// A JPEG of 16 by 16 pixels: `data/make-fixtures.sh` says how it was
+/// made.
+const PAGE: &[u8] = include_bytes!("../data/page.jpg");
 
 /// The scanner's namespace.
 const SCAN: &str = "http://schemas.hp.com/imaging/escl/2011/05/03";
@@ -176,11 +186,17 @@ pub struct Faults {
     /// Whether the scanner is busy with another's job: its state is
     /// `Processing`, and every new job is answered 503.
     pub busy: bool,
+    /// Whether the scanner scans one job at a time: a new job answered 503
+    /// while another is unfinished -- neither every page of it sent nor it
+    /// cancelled -- as a device left busy by a client that went without
+    /// telling it to stop.
+    pub one_job_at_a_time: bool,
     /// After how many bytes of its body each page is held in flight: the
     /// rest never sent, the connection kept until its job is cancelled,
-    /// the client goes or the scanner is dropped -- [`Timeout::Answer`] at
-    /// the most -- so that a test can cancel a job in the middle of a page,
-    /// as a scanner stops sending a page whose job is cancelled.
+    /// the client goes or the scanner is dropped or moved -- as long as a
+    /// test waits for an answer at the most -- so that a test can cancel a
+    /// job in the middle of a page, as a scanner stops sending a page whose
+    /// job is cancelled, or lose the network under it.
     pub page_pause: Option<usize>,
     /// The status every page is answered with in its place -- 500, as a
     /// device whose scan failed answers.
@@ -192,10 +208,17 @@ pub struct Faults {
     /// going on as if it had not been asked -- a scanner that could not be
     /// told to stop.
     pub refuse_delete: bool,
+    /// Whether a cancel's answer is held: a job's DELETE heard, counted
+    /// and done at once, its answer sent only once the test lets it go
+    /// ([`Scanner::let_go_of_cancels`]) or the scanner is dropped or moved,
+    /// none held from then on -- as long as a test waits for an answer at
+    /// the most -- so that a test sees what holds while a client waits for
+    /// a scanner to say it stopped.
+    pub held_delete: bool,
     /// Whether the scanner takes each connection and never says a word:
     /// no TLS handshake answered, no request -- the connection kept until
-    /// the client goes or the scanner is dropped, [`Timeout::Answer`] at
-    /// the most.
+    /// the client goes or the scanner is dropped, as long as a test waits
+    /// for an answer at the most.
     pub silent: bool,
     /// The `Host` every request but the capabilities' must name -- a job
     /// posted, its pages, its cancel, the status: one naming another, or
@@ -220,7 +243,7 @@ pub struct Scanner {
 
 /// What the scanner's answers and the test share.
 #[derive(Debug)]
-pub(crate) struct Shared {
+struct Shared {
     device: Device,
     faults: Faults,
     jobs: Vec<Job>,
@@ -261,58 +284,100 @@ struct Job {
 }
 
 impl Scanner {
-    /// `device` served over plain HTTP, `faults` switched on.
+    /// `device` served over plain HTTP on a port of the loopback, `faults`
+    /// switched on.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If no port of the loopback can be had.
-    #[must_use]
-    pub fn start(device: Device, faults: Faults) -> Self {
-        Self::serving(device, faults, None)
+    /// [`Unstarted::Unbound`] where no port of the loopback can be had.
+    pub fn start(device: Device, faults: Faults) -> Result<Self, Unstarted> {
+        Self::serving(LOOPBACK, device, faults, None)
     }
 
-    /// `device` served over TLS under a certificate of its own for `name`,
-    /// `faults` switched on.
+    /// `device` served over TLS on a port of the loopback, under a
+    /// certificate of its own for `name`, `faults` switched on.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If no port of the loopback, key or certificate can be had.
-    #[must_use]
-    pub fn start_tls(device: Device, faults: Faults, name: &str) -> Self {
-        Self::serving(device, faults, Some(name))
+    /// [`Unstarted`] where no key or certificate, or no port of the
+    /// loopback, can be had.
+    pub fn start_tls(device: Device, faults: Faults, name: &str) -> Result<Self, Unstarted> {
+        Self::serving(LOOPBACK, device, faults, Some(name))
     }
 
-    /// `device` served, over TLS for `name` where it is given.
-    fn serving(device: Device, faults: Faults, name: Option<&str>) -> Self {
+    /// `device` served over TLS at `address`, under a certificate of its own
+    /// for `name`, `faults` switched on: a scanner on a network of a test's
+    /// own. Port 0 is one the kernel picks, read back.
+    ///
+    /// # Errors
+    ///
+    /// [`Unstarted`] where no key or certificate can be had, or `address`
+    /// cannot be listened on.
+    pub fn start_tls_at(
+        address: SocketAddr,
+        device: Device,
+        faults: Faults,
+        name: &str,
+    ) -> Result<Self, Unstarted> {
+        Self::serving(address, device, faults, Some(name))
+    }
+
+    /// `device` served at `address`, over TLS for `name` where it is given.
+    fn serving(
+        address: SocketAddr,
+        device: Device,
+        faults: Faults,
+        name: Option<&str>,
+    ) -> Result<Self, Unstarted> {
         let (shared, manner) = Shared::of(device, faults);
-        Self {
-            served: DeviceServer::start(shared, name, manner, answered),
-        }
+        Ok(Self {
+            served: DeviceServer::start(address, shared, name, manner, answered)?,
+        })
     }
 
-    /// `device` served over IPP over USB: `faults` switched on, its
-    /// interfaces on `bus`, each by a thread of its own, but those `bus`
-    /// says never answer.
-    pub(crate) fn over_usb(device: Device, faults: Faults, bus: &Arc<crate::ippusb::Bus>) -> Self {
+    /// `device` served over IPP over USB, `faults` switched on: its
+    /// interfaces on `bus` (`atomos_device_simulator::usb::Bus::attached`),
+    /// each by a thread of its own, but those `bus` says never answer.
+    #[must_use]
+    pub fn over_usb(device: Device, faults: Faults, bus: &Arc<Bus>) -> Self {
         let (shared, manner) = Shared::of(device, faults);
         Self {
             served: DeviceServer::over_usb(shared, manner, answered, bus),
         }
     }
 
-    /// Where its eSCL is: `<scheme>://localhost:<port>/eSCL`, and over IPP
-    /// over USB `http://localhost/eSCL`.
+    /// Where it listens: the address it was told, the port the kernel gave
+    /// it; none over IPP over USB.
+    #[must_use]
+    pub fn address(&self) -> Option<SocketAddr> {
+        self.served.address()
+    }
+
+    /// Where its eSCL is: `<scheme>://localhost:<port>/eSCL` on the
+    /// loopback, `<scheme>://<address>/eSCL` elsewhere, and over IPP over
+    /// USB `http://localhost/eSCL`.
     #[must_use]
     pub fn base(&self) -> String {
-        if self.served.is_usb() {
-            return "http://localhost/eSCL".to_owned();
-        }
         let scheme = if self.served.is_tls() {
             "https"
         } else {
             "http"
         };
-        format!("{scheme}://localhost:{}/eSCL", self.served.port())
+        format!("{scheme}://{}/eSCL", self.served.authority())
+    }
+
+    /// The scanner, at `address` from now on, as a device that took another
+    /// lease: its key, its jobs and what it heard kept, every connection it
+    /// had ended, every cancel held answered, and the address it was at
+    /// answering no more. Port 0 is one the kernel picks.
+    ///
+    /// # Errors
+    ///
+    /// [`Unstarted::Unbound`] where `address` cannot be listened on, and
+    /// [`Unstarted::OverUsb`] over IPP over USB: the scanner then stays
+    /// where it was.
+    pub fn moved_to(&mut self, address: SocketAddr) -> Result<(), Unstarted> {
+        self.served.moved_to(address)
     }
 
     /// The certificate it presents, as PEM -- the one root a client of it
@@ -332,11 +397,12 @@ impl Scanner {
     /// The scanner, presenting another certificate from now on, for the
     /// same name, which no client was given: an impostor at its address.
     ///
-    /// # Panics
+    /// # Errors
     ///
-    /// If no key or certificate can be had.
-    pub fn presenting_another(&mut self) {
-        self.served.presenting_another();
+    /// [`Unstarted::Uncertified`] where no key or certificate can be had:
+    /// the scanner then presents the one it did.
+    pub fn presenting_another(&mut self) -> Result<(), Unstarted> {
+        self.served.presenting_another()
     }
 
     /// Every request heard so far, in the order it was, each as its method
@@ -344,6 +410,13 @@ impl Scanner {
     #[must_use]
     pub fn requests(&self) -> Vec<String> {
         self.served.requests()
+    }
+
+    /// What the scanner hears, for whoever logs it on a thread of its own:
+    /// read without the scanner, which a test may move meanwhile.
+    #[must_use]
+    pub fn log(&self) -> Log {
+        Log(self.served.log())
     }
 
     /// The `Host` each request heard so far named, in the order of
@@ -371,7 +444,7 @@ impl Scanner {
     /// Whether [`Scanner::deleted`] came to `count` within `within`: the
     /// test waits for the scanner's word, never in a loop of its own.
     #[must_use]
-    pub fn wait_deleted(&self, count: usize, within: Timeout) -> bool {
+    pub fn wait_deleted(&self, count: usize, within: Duration) -> bool {
         self.served
             .wait_until(within, |held| held.state.deleted >= count)
     }
@@ -381,6 +454,28 @@ impl Scanner {
     #[must_use]
     pub fn settings_posted(&self) -> Vec<Vec<u8>> {
         self.served.locked().state.posted.clone()
+    }
+
+    /// Every cancel whose answer is held ([`Faults::held_delete`]) answered,
+    /// and none held from now on.
+    pub fn let_go_of_cancels(&self) {
+        self.served.let_go();
+    }
+}
+
+/// What a scanner hears, read on a thread of its own: [`Scanner::log`].
+#[derive(Debug, Clone)]
+pub struct Log(atomos_device_simulator::Log<Shared>);
+
+impl Log {
+    /// The requests heard after the first `beyond`, as
+    /// [`Scanner::requests`] says them, waited for until there is one --
+    /// none once the scanner is dropped with nothing more heard: whoever
+    /// logs what the scanner hears waits for its word, never in a loop of
+    /// its own, and never past the scanner.
+    #[must_use]
+    pub fn after(&self, beyond: usize) -> Option<Vec<String>> {
+        self.0.after(beyond)
     }
 }
 
@@ -421,7 +516,12 @@ fn answered(hosted: &mut DeviceState<Shared>, request: &Request, connection: u64
             Answer::document("text/xml", status(held))
         }
         ("POST", "/eSCL/ScanJobs", _) => {
-            if held.faults.busy {
+            let pages = held.device.pages.len();
+            let unfinished = held
+                .jobs
+                .iter()
+                .any(|job| !job.cancelled && job.sent < pages);
+            if held.faults.busy || (held.faults.one_job_at_a_time && unfinished) {
                 return Answer::bare(503);
             }
             if held.faults.unavailable_before_job > 0 {
@@ -458,11 +558,15 @@ fn answered(hosted: &mut DeviceState<Shared>, request: &Request, connection: u64
                 return Answer::bare(500);
             }
             held.jobs[number].cancelled = true;
+            let withheld = held.faults.held_delete;
             // The page held in flight is let go, its connection ended.
             if let Some(paused) = held.jobs[number].held.take() {
-                hosted.end(paused);
+                hosted.server.end(paused);
             }
-            Answer::bare(200)
+            Answer {
+                withheld,
+                ..Answer::bare(200)
+            }
         }
         (_, "/eSCL/ScannerCapabilities" | "/eSCL/ScannerStatus" | "/eSCL/ScanJobs", _) => {
             Answer::bare(405)
@@ -560,9 +664,11 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::{Client, Uninterrupted};
+    use atomos_device_simulator::Unstarted;
+    use atomos_device_simulator::usb::{Bus, UsbFaults};
+    use atomos_testkit::timeout::Timeout;
 
     use super::{Device, Faults, PAGE, Scanner};
-    use crate::timeout::Timeout;
 
     /// An answer as a test reads it: its status, its head and its body as
     /// sent, chunks and all.
@@ -576,7 +682,7 @@ mod tests {
     /// everything it answers until it closes the connection.
     fn exchanged(scanner: &Scanner, requests: &str) -> Vec<u8> {
         let stream =
-            TcpStream::connect(("127.0.0.1", scanner.served.port())).expect("a connection");
+            TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
         let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
         stream.write_all(requests.as_bytes()).expect("written");
         let mut answers = Vec::new();
@@ -622,10 +728,13 @@ mod tests {
 
     #[test]
     fn a_job_is_taken_and_its_pages_sent_until_there_are_none() {
-        let scanner = Scanner::start(Device::lide_400(), Faults::default());
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
         assert_eq!(
             scanner.base(),
-            format!("http://localhost:{}/eSCL", scanner.served.port())
+            format!(
+                "http://localhost:{}/eSCL",
+                scanner.address().expect("an address").port()
+            )
         );
         assert_eq!(scanner.certificate(), "");
         assert_eq!(scanner.fingerprint(), None);
@@ -699,7 +808,8 @@ mod tests {
                 .with_state("Testing")
                 .with_feeder("ScannerAdfEmpty"),
             Faults::default(),
-        );
+        )
+        .expect("a scanner");
         let answers = exchanged(
             &scanner,
             "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: 0\r\nno colon here\r\n\r\n\
@@ -743,7 +853,8 @@ mod tests {
                 .with_pages(1, &page, "image/jpeg")
                 .chunked(),
             Faults::default(),
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&scanner, "").status, 201);
         let answer = asked(&scanner, "GET", "/eSCL/ScanJobs/1/NextDocument");
         assert!(
@@ -769,7 +880,8 @@ mod tests {
                     cut_page_after: Some(4),
                     ..Faults::default()
                 },
-            );
+            )
+            .expect("a scanner");
             assert_eq!(posted(&scanner, "").status, 201);
             // Kept alive, the connection is closed all the same.
             let answer = heard(&exchanged(
@@ -798,7 +910,8 @@ mod tests {
                 location: Some("http://192.0.2.1/eSCL/ScanJobs/1".to_owned()),
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&scanner, "a").status, 503);
         let created = posted(&scanner, "b");
         assert_eq!(created.status, 201);
@@ -817,7 +930,8 @@ mod tests {
                 unavailable_before_page: 1,
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&pending, "").status, 201);
         let next = || asked(&pending, "GET", "/eSCL/ScanJobs/1/NextDocument").status;
         let status = || asked(&pending, "GET", "/eSCL/ScannerStatus").status;
@@ -835,12 +949,39 @@ mod tests {
                 busy: true,
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&busy, "").status, 503);
         let status = asked(&busy, "GET", "/eSCL/ScannerStatus");
         assert!(
             String::from_utf8_lossy(&status.body).contains("<pwg:State>Processing</pwg:State>")
         );
+    }
+
+    #[test]
+    fn a_scanner_of_one_job_at_a_time_takes_the_next_once_the_last_is_cancelled_or_done() {
+        // Technique: state transition -- a job unfinished, cancelled, then
+        // one scanned to its last page. Oracle: a device of one job at a
+        // time refuses a second while the first is unfinished, as one left
+        // busy by a client that never cancelled refuses it.
+        let scanner = Scanner::start(
+            Device::lide_400(),
+            Faults {
+                one_job_at_a_time: true,
+                ..Faults::default()
+            },
+        )
+        .expect("a scanner");
+        assert_eq!(posted(&scanner, "").status, 201);
+        assert_eq!(posted(&scanner, "").status, 503, "the first unfinished");
+        assert_eq!(asked(&scanner, "DELETE", "/eSCL/ScanJobs/1").status, 200);
+        assert_eq!(posted(&scanner, "").status, 201, "the first cancelled");
+        assert_eq!(
+            asked(&scanner, "GET", "/eSCL/ScanJobs/2/NextDocument").status,
+            200
+        );
+        assert_eq!(posted(&scanner, "").status, 201, "the second done");
+        assert_eq!(posted(&scanner, "").status, 503, "the third unfinished");
     }
 
     #[test]
@@ -851,7 +992,8 @@ mod tests {
                 demanded_host: Some("localhost:80".to_owned()),
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         let named = |method: &str, path: &str, host: &str| {
             heard(&exchanged(
                 &scanner,
@@ -898,7 +1040,7 @@ mod tests {
 
     #[test]
     fn a_request_naming_two_hosts_is_a_bad_request() {
-        let scanner = Scanner::start(Device::lide_400(), Faults::default());
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
         for (method, path) in [
             ("GET", "/eSCL/ScannerCapabilities"),
             ("GET", "/eSCL/ScannerStatus"),
@@ -933,7 +1075,8 @@ mod tests {
                 settling_after_page: Some(Timeout::Answer.duration()),
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&unsettled, "").status, 201);
         let next = || asked(&unsettled, "GET", "/eSCL/ScanJobs/1/NextDocument").status;
         assert_eq!([next(), next(), next()], [200, 404, 404]);
@@ -946,7 +1089,8 @@ mod tests {
                 settling_after_page: Some(Duration::ZERO),
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&settled, "").status, 201);
         let next = || asked(&settled, "GET", "/eSCL/ScanJobs/1/NextDocument").status;
         assert_eq!([next(), next(), next()], [200, 200, 404]);
@@ -960,12 +1104,13 @@ mod tests {
                 page_pause: Some(3),
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         // The page held, `held` a connection reading it.
         let held = |job: &str| {
             assert_eq!(posted(&scanner, "").status, 201);
             let stream =
-                TcpStream::connect(("127.0.0.1", scanner.served.port())).expect("a connection");
+                TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
             let mut held = Uninterrupted::new(stream, Timeout::Answer.duration());
             held.write_all(
                 format!("GET /eSCL/ScanJobs/{job}/NextDocument HTTP/1.1\r\n\r\n").as_bytes(),
@@ -1004,57 +1149,6 @@ mod tests {
     }
 
     #[test]
-    fn connections_beyond_those_served_at_once_wait_for_the_oldest() {
-        let scanner = Scanner::start(Device::lide_400(), Faults::default());
-        let kept: Vec<_> = (0..8)
-            .map(|_| {
-                let stream =
-                    TcpStream::connect(("127.0.0.1", scanner.served.port())).expect("a connection");
-                let mut kept = Uninterrupted::new(stream, Timeout::Answer.duration());
-                kept.write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n")
-                    .expect("written");
-                let mut start = [0; 12];
-                kept.read_exact(&mut start).expect("an answer's start");
-                kept
-            })
-            .collect();
-        // The ninth is served once the oldest is let go: let go once the
-        // ninth waits for it.
-        let ninth = std::thread::spawn({
-            let port = scanner.served.port();
-            move || {
-                let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
-                let mut ninth = Uninterrupted::new(stream, Timeout::Answer.duration());
-                ninth
-                    .write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\nConnection: close\r\n\r\n")
-                    .expect("written");
-                let mut answer = Vec::new();
-                ninth.read_to_end(&mut answer).expect("an answer");
-                answer
-            }
-        });
-        let started = std::time::Instant::now();
-        while !scanner.served.locked().waiting {
-            assert!(
-                started.elapsed() < Timeout::Answer.duration(),
-                "the ninth never came"
-            );
-            #[expect(
-                clippy::disallowed_methods,
-                reason = "debt (ci/pauses.tsv): a poll of the scanner's state until the ninth request waits; the event is a condition variable the scanner signals as a request starts waiting"
-            )]
-            std::thread::sleep(std::time::Duration::from_millis(5));
-        }
-        drop(kept);
-        let answer = ninth.join().expect("the ninth's answer");
-        assert!(
-            answer.starts_with(b"HTTP/1.1 200"),
-            "{}",
-            String::from_utf8_lossy(&answer)
-        );
-    }
-
-    #[test]
     fn a_document_unavailable_and_a_cancel_refused_are_answered_so() {
         let scanner = Scanner::start(
             Device::lide_400(),
@@ -1063,7 +1157,8 @@ mod tests {
                 refuse_delete: true,
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         let document = |path| asked(&scanner, "GET", path).status;
         assert_eq!(
             [
@@ -1077,7 +1172,7 @@ mod tests {
         assert_eq!(posted(&scanner, "").status, 201);
         assert_eq!(asked(&scanner, "DELETE", "/eSCL/ScanJobs/1").status, 500);
         assert!(
-            scanner.wait_deleted(1, Timeout::Answer),
+            scanner.wait_deleted(1, Timeout::Answer.duration()),
             "the refused cancel counted"
         );
         // The job goes on, as if it had not been asked.
@@ -1091,11 +1186,11 @@ mod tests {
 
     #[test]
     fn a_cancel_is_waited_for_on_the_scanners_word() {
-        let scanner = Scanner::start(Device::lide_400(), Faults::default());
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
         assert_eq!(posted(&scanner, "").status, 201);
-        let port = scanner.served.port();
+        let address = scanner.address().expect("an address");
         let cancelling = std::thread::spawn(move || {
-            let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+            let stream = TcpStream::connect(address).expect("a connection");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
             stream
                 .write_all(b"DELETE /eSCL/ScanJobs/1 HTTP/1.1\r\nConnection: close\r\n\r\n")
@@ -1103,7 +1198,7 @@ mod tests {
             let mut answer = Vec::new();
             stream.read_to_end(&mut answer).expect("an answer");
         });
-        assert!(scanner.wait_deleted(1, Timeout::Answer));
+        assert!(scanner.wait_deleted(1, Timeout::Answer.duration()));
         assert_eq!(scanner.deleted(), 1);
         cancelling.join().expect("the cancel's thread");
     }
@@ -1116,12 +1211,12 @@ mod tests {
                 ..Faults::default()
             };
             let scanner = if tls {
-                Scanner::start_tls(Device::lide_400(), silent, "localhost")
+                Scanner::start_tls(Device::lide_400(), silent, "localhost").expect("a scanner")
             } else {
-                Scanner::start(Device::lide_400(), silent)
+                Scanner::start(Device::lide_400(), silent).expect("a scanner")
             };
             let stream =
-                TcpStream::connect(("127.0.0.1", scanner.served.port())).expect("a connection");
+                TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
             let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
             stream
                 .write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n")
@@ -1142,7 +1237,8 @@ mod tests {
         let scanner = Scanner::start(
             Device::lide_400().with_capabilities(b"<other/>"),
             Faults::default(),
-        );
+        )
+        .expect("a scanner");
         assert_eq!(
             asked(&scanner, "GET", "/eSCL/ScannerCapabilities").body,
             b"<other/>"
@@ -1155,7 +1251,7 @@ mod tests {
 
     #[test]
     fn a_known_path_asked_with_another_method_is_not_allowed() {
-        let scanner = Scanner::start(Device::lide_400(), Faults::default());
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
         for (method, path) in [
             ("PUT", "/eSCL/ScanJobs"),
             ("GET", "/eSCL/ScanJobs"),
@@ -1175,7 +1271,8 @@ mod tests {
                 failing_page: Some(500),
                 ..Faults::default()
             },
-        );
+        )
+        .expect("a scanner");
         assert_eq!(posted(&scanner, "").status, 201);
         assert_eq!(
             asked(&scanner, "GET", "/eSCL/ScanJobs/1/NextDocument").status,
@@ -1185,10 +1282,14 @@ mod tests {
 
     #[test]
     fn over_tls_it_presents_its_certificate_and_then_an_impostors() {
-        let mut scanner = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost");
+        let mut scanner = Scanner::start_tls(Device::lide_400(), Faults::default(), "localhost")
+            .expect("a scanner");
         assert_eq!(
             scanner.base(),
-            format!("https://localhost:{}/eSCL", scanner.served.port())
+            format!(
+                "https://localhost:{}/eSCL",
+                scanner.address().expect("an address").port()
+            )
         );
         let trusted = scanner.certificate().to_owned();
         assert!(
@@ -1197,9 +1298,9 @@ mod tests {
         );
         let fingerprint = scanner.fingerprint().expect("a key's");
         let client = Client::trusting_only(trusted.as_bytes()).expect("a client");
-        let port = scanner.served.port();
+        let address = scanner.address().expect("an address");
         let connected = |client: &Client| {
-            let stream = TcpStream::connect(("127.0.0.1", port)).expect("a connection");
+            let stream = TcpStream::connect(address).expect("a connection");
             client.connect(
                 "localhost",
                 Uninterrupted::new(stream, Timeout::Answer.duration()),
@@ -1211,7 +1312,7 @@ mod tests {
         let mut answer = Vec::new();
         let _ = tls.read_to_end(&mut answer);
         assert_eq!(heard(&answer).status, 200);
-        scanner.presenting_another();
+        scanner.presenting_another().expect("another certificate");
         assert_ne!(scanner.certificate(), trusted);
         assert_ne!(scanner.fingerprint(), Some(fingerprint));
         assert!(connected(&client).is_err(), "an impostor's certificate");
@@ -1227,9 +1328,9 @@ mod tests {
 
     #[test]
     fn a_scanner_dropped_while_a_client_holds_a_connection_stops_at_once() {
-        let scanner = Scanner::start(Device::lide_400(), Faults::default());
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
         let stream =
-            TcpStream::connect(("127.0.0.1", scanner.served.port())).expect("a connection");
+            TcpStream::connect(scanner.address().expect("an address")).expect("a connection");
         let mut held = Uninterrupted::new(stream, Timeout::Answer.duration());
         held.write_all(b"GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n")
             .expect("written");
@@ -1244,5 +1345,258 @@ mod tests {
         );
         let mut rest = Vec::new();
         let _ = held.read_to_end(&mut rest);
+    }
+
+    #[test]
+    fn a_moved_scanner_keeps_its_key_and_its_jobs_and_answers_at_its_new_address_alone() {
+        // Requirement: a scanner moved is the device that took another
+        // lease -- its key, its jobs and what it heard kept, and its old
+        // address no more its own (decision 0224, roadmap M22.96).
+        // Technique: state transition -- served at one address, moved to
+        // another. Oracle: the same certificate is presented there, the job
+        // posted before the move is still the scanner's, and the scanner's
+        // own log of what it heard: a request sent to the old address is
+        // not among it -- whoever else may hold the port there now, a
+        // listener of another test's on every address among them, never
+        // answers as this scanner, whose key alone the client trusts.
+        let mut scanner = Scanner::start_tls_at(
+            "127.0.0.3:0".parse().expect("an address"),
+            Device::lide_400(),
+            Faults::default(),
+            "localhost",
+        )
+        .expect("a scanner");
+        let (before, trusted) = (
+            scanner.address().expect("an address"),
+            scanner.certificate().to_owned(),
+        );
+        let fingerprint = scanner.fingerprint();
+        let client = Client::trusting_only(trusted.as_bytes()).expect("a client");
+        let asked = |address: std::net::SocketAddr, request: &str| {
+            let stream = TcpStream::connect(address)?;
+            let mut tls = client
+                .connect(
+                    "localhost",
+                    Uninterrupted::new(stream, Timeout::Answer.duration()),
+                )
+                .map_err(std::io::Error::other)?;
+            tls.write_all(request.as_bytes())?;
+            let mut answer = Vec::new();
+            let _ = tls.read_to_end(&mut answer);
+            Ok::<_, std::io::Error>(heard(&answer).status)
+        };
+        let post = "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: 0\r\nConnection: close\r\n\r\n";
+        assert_eq!(asked(before, post).expect("asked before the move"), 201);
+        // A connection the client keeps is ended by the move.
+        let kept = TcpStream::connect(before).expect("a connection kept");
+        scanner
+            .moved_to("127.0.0.2:0".parse().expect("an address"))
+            .expect("moved");
+        let after = scanner.address().expect("an address");
+        assert_eq!(after.ip().to_string(), "127.0.0.2");
+        assert_eq!(
+            scanner.base(),
+            format!("https://localhost:{}/eSCL", after.port())
+        );
+        assert_eq!(scanner.certificate(), trusted, "the same key");
+        assert_eq!(scanner.fingerprint(), fingerprint);
+        let next = "GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\nConnection: close\r\n\r\n";
+        assert_eq!(
+            asked(after, next).expect("asked after the move"),
+            200,
+            "its job kept"
+        );
+        assert!(
+            asked(before, post).is_err(),
+            "nothing answers as this scanner at its old address"
+        );
+        // Ended or never taken: nothing comes on it, and it ends.
+        let mut rest = Vec::new();
+        let _ = Uninterrupted::new(kept, Timeout::Answer.duration()).read_to_end(&mut rest);
+        assert_eq!(rest, b"");
+        assert_eq!(
+            scanner.requests(),
+            ["POST /eSCL/ScanJobs", "GET /eSCL/ScanJobs/1/NextDocument"],
+            "nothing heard at the old address"
+        );
+        assert_eq!(scanner.settings_posted().len(), 1, "no job posted there");
+    }
+
+    #[test]
+    fn an_address_of_no_card_of_the_machine_s_is_no_place_for_a_scanner() {
+        // Requirement: a scanner that cannot listen where it is told is
+        // not stood up, and one that cannot move stays where it was,
+        // answering there (decision 0224). Technique: fault injection --
+        // an address no card holds, to start at and to move to. Oracle:
+        // the kernel's refusal to bind it, said as `Unbound` with the
+        // address, and the scanner still answering at its old one.
+        // TEST-NET-1 (RFC 5737): no card of any machine's has it, so the
+        // kernel refuses to bind it.
+        let nowhere: std::net::SocketAddr = "192.0.2.1:0".parse().expect("an address");
+        let refused = Scanner::start_tls_at(nowhere, Device::lide_400(), Faults::default(), "x");
+        let Err(Unstarted::Unbound { address, .. }) = refused else {
+            panic!("bound where no card is: {refused:?}");
+        };
+        assert_eq!(address, nowhere);
+        assert_eq!(
+            Unstarted::Unbound {
+                address,
+                source: std::io::Error::from(std::io::ErrorKind::AddrNotAvailable),
+            }
+            .to_string(),
+            "192.0.2.1:0 could not be listened on"
+        );
+        // Moved there, it stays where it was.
+        let mut scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
+        let before = scanner.address().expect("an address");
+        assert!(matches!(
+            scanner.moved_to(nowhere),
+            Err(Unstarted::Unbound { .. })
+        ));
+        assert_eq!(scanner.address().expect("an address"), before);
+        assert_eq!(asked(&scanner, "GET", "/eSCL/ScannerStatus").status, 200);
+    }
+
+    #[test]
+    fn a_name_no_certificate_can_hold_stands_up_no_scanner() {
+        // Requirement: a scanner over TLS is stood up, or given another
+        // key, only under a certificate for its name, and otherwise says
+        // why (decision 0224). Technique: boundary -- a name one
+        // character past what a certificate's common name holds. Oracle:
+        // RFC 5280's ub-common-name of 64 characters, which OpenSSL holds
+        // a certificate's to: `Uncertified`, naming the name, and nothing
+        // presented in its place.
+        let long = "s".repeat(65);
+        let refused = Scanner::start_tls(Device::lide_400(), Faults::default(), &long);
+        let Err(refusal) = refused else {
+            panic!("certified a name of 65 characters");
+        };
+        assert_eq!(
+            refusal.to_string(),
+            format!("no key or certificate could be made for {long}")
+        );
+        assert!(matches!(refusal, Unstarted::Uncertified { ref name, .. } if *name == long));
+    }
+
+    #[test]
+    fn a_log_waits_for_the_requests_beyond_those_read_and_ends_with_the_scanner() {
+        // Requirement: whoever logs what a scanner hears is told each
+        // request as it is heard, waiting for the scanner's word alone,
+        // and its wait ends with the scanner (the test daemon's log of
+        // each scanner, roadmap M22.96). Technique: state transition --
+        // a request heard before the wait, one heard during it, the
+        // scanner dropped with one unread and with none. Oracle: the
+        // requests the scanner's client sent, in its order.
+        let scanner = Scanner::start(Device::lide_400(), Faults::default()).expect("a scanner");
+        let log = scanner.log();
+        assert_eq!(asked(&scanner, "GET", "/eSCL/ScannerStatus").status, 200);
+        assert_eq!(
+            log.after(0),
+            Some(vec!["GET /eSCL/ScannerStatus".to_owned()])
+        );
+        // One more, heard on another thread while this one waits for it.
+        let waiting = std::thread::spawn({
+            let log = log.clone();
+            move || log.after(1)
+        });
+        assert_eq!(
+            asked(&scanner, "GET", "/eSCL/ScannerCapabilities").status,
+            200
+        );
+        assert_eq!(
+            waiting.join().expect("the waiting thread"),
+            Some(vec!["GET /eSCL/ScannerCapabilities".to_owned()])
+        );
+        // Dropped: what was heard and not read yet is still told, and then
+        // nothing is waited for.
+        assert_eq!(asked(&scanner, "GET", "/eSCL/ScannerStatus").status, 200);
+        let waiting = std::thread::spawn({
+            let log = log.clone();
+            move || log.after(3)
+        });
+        drop(scanner);
+        assert_eq!(
+            log.after(2),
+            Some(vec!["GET /eSCL/ScannerStatus".to_owned()])
+        );
+        assert_eq!(waiting.join().expect("the waiting thread"), None);
+        assert_eq!(log.after(3), None);
+    }
+
+    #[test]
+    fn a_cancel_held_is_answered_once_the_test_lets_it_go() {
+        // Requirement: a scanner slow to say it stopped a job is
+        // simulated -- the cancel heard, counted and done at once, its
+        // answer held for the test's word (decision 0224, amended
+        // 2026-12-23: another scan is Busy meanwhile). Technique: state
+        // transition -- a cancel held, then let go. Oracle: the scanner's
+        // count of cancels, which says it heard it, the job's state in its
+        // status, and the client's answer, which comes only after.
+        let scanner = Scanner::start(
+            Device::lide_400(),
+            Faults {
+                held_delete: true,
+                ..Faults::default()
+            },
+        )
+        .expect("a scanner");
+        assert_eq!(posted(&scanner, "").status, 201);
+        let (told, answer) = std::sync::mpsc::channel();
+        let cancelling = std::thread::spawn({
+            let address = scanner.address().expect("an address");
+            move || {
+                let stream = TcpStream::connect(address).expect("a connection");
+                let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
+                stream
+                    .write_all(b"DELETE /eSCL/ScanJobs/1 HTTP/1.1\r\nConnection: close\r\n\r\n")
+                    .expect("written");
+                let mut answer = Vec::new();
+                stream.read_to_end(&mut answer).expect("an answer");
+                told.send(heard(&answer).status).expect("told");
+            }
+        });
+        assert!(scanner.wait_deleted(1, Timeout::Answer.duration()));
+        let status = asked(&scanner, "GET", "/eSCL/ScannerStatus");
+        assert!(String::from_utf8_lossy(&status.body).contains("JobCanceledByUser"));
+        assert_eq!(
+            answer.try_recv(),
+            Err(std::sync::mpsc::TryRecvError::Empty),
+            "the cancel's answer is held"
+        );
+        scanner.let_go_of_cancels();
+        assert_eq!(answer.recv_timeout(Timeout::Answer.duration()), Ok(200));
+        cancelling.join().expect("the cancel's thread");
+        // None is held from then on.
+        assert_eq!(posted(&scanner, "").status, 201);
+        assert_eq!(asked(&scanner, "DELETE", "/eSCL/ScanJobs/2").status, 200);
+        assert_eq!(scanner.deleted(), 2);
+    }
+
+    #[test]
+    fn a_scanner_waits_as_long_as_a_test_waits_for_an_answer() {
+        // Requirement: nothing a test still waits for is ended under it by
+        // the scanner's own bound (the simulator's patience). Technique:
+        // partition, the one value. Oracle: atomos-testkit's
+        // `Timeout::Answer`, the harness's category of a test's wait.
+        assert_eq!(
+            atomos_device_simulator::PATIENCE,
+            Timeout::Answer.duration()
+        );
+    }
+
+    #[test]
+    fn over_ipp_over_usb_its_escl_is_the_device_s_own_server() {
+        // Requirement: a scanner on IPP over USB is named as IPP over USB
+        // names the device's own server, and is at no address (roadmap
+        // M22.95). Technique: partition -- the carrier with no address.
+        // Oracle: IPP over USB's `localhost`, with no port.
+        let (bus, _interfaces) = Bus::attached(1, UsbFaults::default());
+        let mut scanner = Scanner::over_usb(Device::lide_400(), Faults::default(), &bus);
+        assert_eq!(scanner.base(), "http://localhost/eSCL");
+        assert_eq!(scanner.address(), None);
+        assert!(matches!(
+            scanner.moved_to("127.0.0.2:0".parse().expect("an address")),
+            Err(Unstarted::OverUsb { .. })
+        ));
     }
 }

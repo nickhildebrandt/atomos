@@ -16,6 +16,9 @@ atomos-cryptography = { workspace = true }
 # A proxy's credentials are held as a secret: wiped when they go and never
 # printed (decision 0156).
 atomos-secret = { workspace = true }
+# The socket options that watch a device's connection for its network gone
+# (`SO_KEEPALIVE`, `TCP_KEEPIDLE`, `TCP_KEEPINTVL`, `TCP_USER_TIMEOUT`).
+atomos-syscall = { workspace = true }
 # A proxy's address that does not read, said as every library's error is
 # (§5d rule 22).
 thiserror = { workspace = true }
@@ -26,8 +29,13 @@ ureq = { workspace = true }
 ureq-proto = { workspace = true }
 
 [dev-dependencies]
+# The interfaces of IPP over USB a device is simulated on, as the kernel's
+# usbfs hands them to a program (the links' tests).
+atomos-device-simulator = { workspace = true }
 # An error a test reports, said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
+# The eSCL scanner the links' tests ask, on those interfaces.
+atomos-escl-simulator = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7); and
 # a root, a server certificate and `openssl s_server`, the server the agent
 # is asked against.

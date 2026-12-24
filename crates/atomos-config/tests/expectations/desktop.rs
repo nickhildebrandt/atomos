@@ -192,3 +192,24 @@ fn a_desktop_s_machine_claims_it_has_no_kiosk_login_and_breaks_it_by_laying_one(
         "rm /run/systemd/system/atomos-kiosk.service && systemctl daemon-reload"
     );
 }
+
+/// Requirement: what is claimed of the scan service follows whether the
+/// machine runs it (`schema::desktop::scans`): a desktop machine's claims
+/// name it where the Desktop root takes it, and not while it is not carried
+/// (decision 0224, roadmap M22.96 and M22.130); a machine without a desktop
+/// never. What is claimed where it runs is the hardening module's own test's.
+/// Technique: equivalence partitioning, a desktop machine and one without a
+/// desktop. Oracle: the table of programs.
+#[test]
+fn the_scan_service_is_claimed_where_the_machine_runs_it_and_nowhere_else() {
+    let named = |claims: &[atomos_config::expectations::Expectation]| {
+        claims.iter().any(|claim| claim.id.contains("atomos-scand"))
+    };
+    let desktop = a_desktop_with("");
+    let runs = atomos_config::schema::desktop::scans(
+        &super::common::projects::alone(&desktop).expect("accepted"),
+    );
+    assert_eq!(named(&claims(&desktop)), runs);
+    assert!(!runs, "not carried until its reach is held (M22.130)");
+    assert!(!named(&claims("")));
+}

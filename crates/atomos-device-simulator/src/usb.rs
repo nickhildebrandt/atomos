@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! An eSCL scanner on IPP over USB, in a test's own process (roadmap
-//! M22.95): the [`crate::escl`] simulator's device, with every fault it
-//! has, served over a pair of in-memory interfaces -- or as many as a test
-//! asks -- each a USB interface's two bulk endpoints as the kernel's usbfs
-//! hands them to a program ([`Interface`], an `atomos-usb` pipe).
+//! A device on IPP over USB, in a test's own process (roadmap M22.95): a
+//! simulated device's server ([`crate::DeviceServer::over_usb`]), with
+//! every fault its device has, served over a pair of in-memory interfaces
+//! -- or as many as a test asks -- each a USB interface's two bulk
+//! endpoints as the kernel's usbfs hands them to a program ([`Interface`],
+//! an `atomos-usb` pipe).
 //!
 //! What a USB interface does that a socket does not, it does too:
 //!
@@ -45,8 +46,7 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::Errno;
 use atomos_usb::ippusb::channel::Pipe;
 
-use crate::escl::{Device, Faults, Scanner};
-use crate::http_device::{self, Answering, Ending};
+use crate::{Answering, Ending, Shared, exchanged, locked};
 
 /// The longest packet of each interface's endpoint in: a high-speed bulk
 /// endpoint's, as the `LiDE 400`'s.
@@ -173,45 +173,36 @@ impl Bus {
     }
 }
 
-/// `device` on IPP over USB with `interfaces` interfaces, `faults` and
-/// `usb` switched on: the scanner -- whose base is `http://localhost/eSCL`
-/// -- its bus, and each interface as a program's pipe.
-///
-/// # Panics
-///
-/// Never for any argument; a thread that cannot be made panics, as
-/// `std::thread::spawn` does.
-#[must_use]
-pub fn start(
-    device: Device,
-    faults: Faults,
-    interfaces: usize,
-    usb: UsbFaults,
-) -> (Scanner, Arc<Bus>, Vec<Interface>) {
-    let bus = Arc::new(Bus {
-        state: Mutex::new(State {
-            attached: true,
-            stopped: false,
-            interfaces: (0..interfaces)
-                .map(|_| Wires {
-                    to_host: transfers(&usb.left_waiting).into_iter().collect(),
-                    zero_length_packets: usb.zero_length_packets,
-                    ..Wires::default()
-                })
-                .collect(),
-            hard_resets: 0,
-            faults: usb,
-        }),
-        changed: Condvar::new(),
-    });
-    let scanner = Scanner::over_usb(device, faults, &bus);
-    let ends = (0..interfaces)
-        .map(|index| Interface {
-            bus: Arc::clone(&bus),
-            index,
-        })
-        .collect();
-    (scanner, bus, ends)
+impl Bus {
+    /// A device's bus of `interfaces` interfaces, `faults` switched on, and
+    /// each interface as a program's pipe: a device is served on it by
+    /// [`crate::DeviceServer::over_usb`].
+    #[must_use]
+    pub fn attached(interfaces: usize, faults: UsbFaults) -> (Arc<Self>, Vec<Interface>) {
+        let bus = Arc::new(Self {
+            state: Mutex::new(State {
+                attached: true,
+                stopped: false,
+                interfaces: (0..interfaces)
+                    .map(|_| Wires {
+                        to_host: transfers(&faults.left_waiting).into_iter().collect(),
+                        zero_length_packets: faults.zero_length_packets,
+                        ..Wires::default()
+                    })
+                    .collect(),
+                hard_resets: 0,
+                faults,
+            }),
+            changed: Condvar::new(),
+        });
+        let ends = (0..interfaces)
+            .map(|index| Interface {
+                bus: Arc::clone(&bus),
+                index,
+            })
+            .collect();
+        (bus, ends)
+    }
 }
 
 /// Interface `index` of `bus` served by the simulator until it stops or
@@ -219,7 +210,7 @@ pub fn start(
 pub(crate) fn served<S>(
     bus: &Arc<Bus>,
     index: usize,
-    (shared, changed): http_device::Shared<'_, S>,
+    (shared, changed): Shared<'_, S>,
     answering: Answering<S>,
 ) {
     loop {
@@ -230,14 +221,16 @@ pub(crate) fn served<S>(
             }
             state.interfaces[index].exchange
         };
-        let number = http_device::locked(shared).opened(Ending::Interface(Arc::clone(bus), index));
+        let number = locked(shared)
+            .server
+            .opened(Ending::Interface(Arc::clone(bus), index));
         let end = DeviceEnd {
             bus: Arc::clone(bus),
             index,
             exchange,
         };
-        http_device::exchanged(end, (shared, changed), (number, true), answering);
-        http_device::locked(shared).closed(number);
+        exchanged(end, (shared, changed), (number, true), answering);
+        locked(shared).server.closed(number);
     }
 }
 
@@ -436,11 +429,20 @@ mod tests {
     use atomos_syscall_process::Errno;
     use atomos_usb::ippusb::channel::Pipe as _;
 
-    use super::{PACKET, Transfer, UsbFaults, start, transfer};
-    use crate::escl::{Device, Faults};
-    use crate::timeout::Timeout;
+    use super::{Bus, PACKET, Transfer, UsbFaults, transfer};
+    use crate::{Answer, DeviceServer, Manner, PATIENCE};
 
-    const REQUEST: &[u8] = b"GET /eSCL/ScannerCapabilities HTTP/1.1\r\nHost: localhost\r\n\r\n";
+    const REQUEST: &[u8] = b"GET / HTTP/1.1\r\nHost: localhost\r\n\r\n";
+
+    /// A device on `bus` that answers every request with `body`, as XML.
+    fn answering(body: Vec<u8>, bus: &std::sync::Arc<Bus>) -> DeviceServer<Vec<u8>> {
+        DeviceServer::over_usb(
+            body,
+            Manner::default(),
+            |held, _, _| Answer::document("text/xml", held.state.clone()),
+            bus,
+        )
+    }
 
     // Requirement: the simulator's transfers end as a host controller ends
     // them (USB 2.0 5.8.3: a bulk transfer ends at a full buffer or a short
@@ -495,22 +497,18 @@ mod tests {
         let length = (1..2 * PACKET)
             .find(|length| head(*length) + length == 2 * PACKET)
             .expect("a length");
-        let device = Device::lide_400().with_capabilities(&vec![b'x'; length]);
-        let (_scanner, _bus, mut interfaces) =
-            start(device, Faults::default(), 2, UsbFaults::default());
+        let (bus, mut interfaces) = Bus::attached(2, UsbFaults::default());
+        let _device = answering(vec![b'x'; length], &bus);
         for interface in &mut interfaces {
-            assert_eq!(
-                interface.send(REQUEST, Timeout::Answer.duration()),
-                Ok(REQUEST.len())
-            );
+            assert_eq!(interface.send(REQUEST, PATIENCE), Ok(REQUEST.len()));
         }
         let mut buffer = vec![0; 4 * PACKET];
         // Asked by its two packets: whole.
-        let deadline = std::time::Instant::now() + Timeout::Answer.duration();
+        let deadline = std::time::Instant::now() + PATIENCE;
         let mut came = 0;
         while came < 2 * PACKET && std::time::Instant::now() < deadline {
             came += interfaces[0]
-                .receive(&mut buffer[came..2 * PACKET], Timeout::Answer.duration())
+                .receive(&mut buffer[came..2 * PACKET], PATIENCE)
                 .expect("received");
         }
         assert_eq!(came, 2 * PACKET);
@@ -539,27 +537,19 @@ mod tests {
     // hundred bytes. Oracle: specification, usbfs's `EOVERFLOW`.
     #[test]
     fn a_transfer_at_no_whole_number_of_packets_overflows_as_usbfs_s_does() {
-        let (scanner, _bus, mut interfaces) = start(
-            Device::lide_400(),
-            Faults::default(),
-            1,
-            UsbFaults::default(),
-        );
-        // Its base is the device's own server, as IPP over USB names it.
-        assert_eq!(scanner.base(), "http://localhost/eSCL");
+        let (bus, mut interfaces) = Bus::attached(1, UsbFaults::default());
+        let device = answering(vec![b'x'; 4 * PACKET], &bus);
+        // It is at no address: IPP over USB names the device's own server.
+        assert_eq!(device.address(), None);
+        assert_eq!(device.authority(), "localhost");
         let interface = &mut interfaces[0];
-        assert_eq!(
-            interface.send(REQUEST, Timeout::Answer.duration()),
-            Ok(REQUEST.len())
-        );
+        assert_eq!(interface.send(REQUEST, PATIENCE), Ok(REQUEST.len()));
         let mut packet = vec![0; PACKET];
-        let came = interface
-            .receive(&mut packet, Timeout::Answer.duration())
-            .expect("a packet");
+        let came = interface.receive(&mut packet, PATIENCE).expect("a packet");
         assert_eq!(came, PACKET);
         assert!(packet.starts_with(b"HTTP/1.1 200"));
         assert_eq!(
-            interface.receive(&mut [0; 100], Timeout::Answer.duration()),
+            interface.receive(&mut [0; 100], PATIENCE),
             Err(Errno::OVERFLOW)
         );
         // Nothing more waits once the rest is read: a time run out.
@@ -579,15 +569,14 @@ mod tests {
     // Oracle: specification, usbfs's answers.
     #[test]
     fn a_device_unplugged_refuses_everything_and_one_reset_lets_go_of_every_byte() {
-        let (_scanner, bus, mut interfaces) = start(
-            Device::lide_400(),
-            Faults::default(),
+        let (bus, mut interfaces) = Bus::attached(
             2,
             UsbFaults {
                 left_waiting: b"stale".to_vec(),
                 ..UsbFaults::default()
             },
         );
+        let _device = answering(Vec::new(), &bus);
         assert_eq!(bus.reset(), Ok(()));
         assert_eq!(bus.hard_resets(), 1);
         // The device's end of an interface flushes nothing it holds back.
@@ -604,16 +593,10 @@ mod tests {
         );
         bus.unplug();
         assert_eq!(bus.reset(), Err(Errno::NODEV));
+        assert_eq!(interfaces[0].reset(PATIENCE), Err(Errno::NODEV));
+        assert_eq!(interfaces[0].send(REQUEST, PATIENCE), Err(Errno::NODEV));
         assert_eq!(
-            interfaces[0].reset(Timeout::Answer.duration()),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(
-            interfaces[0].send(REQUEST, Timeout::Answer.duration()),
-            Err(Errno::NODEV)
-        );
-        assert_eq!(
-            interfaces[0].receive(&mut [0; PACKET], Timeout::Answer.duration()),
+            interfaces[0].receive(&mut [0; PACKET], PATIENCE),
             Err(Errno::NODEV)
         );
         assert_eq!(bus.soft_resets(0), 0);
