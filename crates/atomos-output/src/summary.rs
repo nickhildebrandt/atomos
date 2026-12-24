@@ -35,11 +35,12 @@ struct Section {
 const GAP: usize = 2;
 
 impl Summary {
-    /// A summary under a title: `Build complete`.
+    /// A summary under a title: `Build complete`, escaped as every text of
+    /// it is.
     #[must_use]
     pub fn new(title: impl Into<String>) -> Self {
         Self {
-            title: title.into(),
+            title: crate::escaped(title.into()),
             sections: vec![Section {
                 heading: None,
                 rows: Vec::new(),
@@ -49,7 +50,10 @@ impl Summary {
 
     /// A row in the section begun last: its cells, left to right.
     pub fn row<C: Into<String>>(&mut self, cells: impl IntoIterator<Item = C>) -> &mut Self {
-        let row = cells.into_iter().map(|cell| spaced(&cell.into())).collect();
+        let row = cells
+            .into_iter()
+            .map(|cell| spaced(&crate::escaped(cell.into())))
+            .collect();
         if let Some(section) = self.sections.last_mut() {
             section.rows.push(row);
         }
@@ -59,7 +63,7 @@ impl Summary {
     /// A new section, under a heading of its own.
     pub fn section(&mut self, heading: impl Into<String>) -> &mut Self {
         self.sections.push(Section {
-            heading: Some(heading.into()),
+            heading: Some(crate::escaped(heading.into())),
             rows: Vec::new(),
         });
         self
@@ -220,8 +224,8 @@ fn side_by_side(cells: &[(usize, &str)], widths: &[usize]) -> Vec<String> {
         .collect()
 }
 
-/// A cell as the frame says it: its words one space apart, its lines as it
-/// broke them. Two spaces or more are the gap between two columns and never
+/// A cell, escaped already, as the frame says it: its words one space
+/// apart, its lines as it broke them. Two spaces or more are the gap between two columns and never
 /// inside one, so that a person -- or a test -- reads where a cell ends.
 fn spaced(cell: &str) -> String {
     cell.split('\n')

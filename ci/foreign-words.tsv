@@ -45,6 +45,7 @@ crates/atomos-jinja/src/filters.rs:center	Jinja2's filter center, which a templa
 tokenizer	html5ever's tokenizer module, its Tokenizer and TokenizerOpts, which read the built manual's pages (decision 0070)
 crates/atomos-matching/src/lib.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose UNICODE_VERSION atomos-matching exports as atomos's one Unicode version
 crates/atomos-matching/src/folding/mod.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust
+crates/atomos-terminal-text/tests/sources.rs:unicode_normalization	the unicode-normalization crate, named unicode_normalization in Rust, whose Unicode version the width table is held to
 crates/atomos-clocks/src/clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-shell/src/wall_clock/system.rs:canceled	atomos-syscall's Errno::CANCELED, the kernel's ECANCELED
 crates/atomos-graphics/src/raw.rs:color	the Khronos headers' glClearColor, GL_COLOR_BUFFER_BIT and GL_COLOR_ATTACHMENT0 (gl2.h)

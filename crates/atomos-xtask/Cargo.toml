@@ -23,6 +23,9 @@ path = "src/main.rs"
 atomos-ci = { workspace = true }
 
 [dev-dependencies]
+# The width table a test's repository holds, made from its character
+# database as the lint stage's rule of §6b makes it (archreview R26-9).
+atomos-conformance = { workspace = true }
 # A test's failure said with every cause under it (§5d rule 39).
 atomos-error = { workspace = true }
 # The fluidity harness's scenes, the traces `cargo xtask frametrace` is
