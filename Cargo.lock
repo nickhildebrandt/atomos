@@ -1629,6 +1629,7 @@ dependencies = [
  "atomos-catalogue",
  "atomos-config",
  "atomos-cryptography",
+ "atomos-dbus",
  "atomos-debian",
  "atomos-dyndns",
  "atomos-engine",

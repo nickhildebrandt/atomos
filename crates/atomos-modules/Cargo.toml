@@ -152,6 +152,10 @@ tracing = { workspace = true }
 atomos-catalogue = { workspace = true }
 # Every choice a test leaves out written as recommended (decision 0100).
 atomos-config = { features = ["recommended"], workspace = true }
+# The client the bus policies the modules write are held to on a running
+# bus with: each call a policy grants made, and refused to an account
+# outside it.
+atomos-dbus = { workspace = true }
 # The program the dyndns module writes for, whose own reader reads what the
 # module writes: the two are held together without the build linking it.
 atomos-dyndns = { workspace = true }

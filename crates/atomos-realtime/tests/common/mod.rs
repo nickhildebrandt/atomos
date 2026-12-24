@@ -9,15 +9,13 @@
 //! holds `CAP_SYS_NICE`; threads of this process to grant; and this
 //! process's pidfd, as the bus hands a caller's.
 //!
-//! The bus is listening once [`Bus::start`] returns: `dbus-daemon` says its
-//! address only after it bound its socket (`--print-address`). It is
-//! stopped, and its directory removed, when the [`Bus`] is dropped.
+//! The bus is the testkit's (`atomos_testkit::dbus_daemon::DbusDaemon`):
+//! listening once it is started, and stopped, its directory removed, when
+//! it is dropped.
 
 #![allow(dead_code, reason = "each test file uses a part of what is shared")]
 
-use std::io::{BufRead as _, BufReader};
 use std::os::fd::OwnedFd;
-use std::process::{Child, Stdio};
 use std::sync::{Mutex, mpsc};
 use std::time::{Duration, Instant};
 
@@ -32,134 +30,6 @@ use atomos_testkit::timeout::Timeout;
 
 /// How long a bus is waited for, and every answer on it.
 pub(crate) const PATIENCE: Duration = Timeout::Answer.duration();
-
-/// The bus's configuration. dbus-daemon needs a `<listen>` to start; the
-/// command line puts the address of the test's own in its place.
-const CONFIGURATION: &str = r#"<busconfig>
-  <type>session</type>
-  <listen>unix:path=/nonexistent/the-test-names-its-own</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow send_destination="*" eavesdrop="true"/>
-    <allow eavesdrop="true"/>
-    <allow own="*"/>
-  </policy>
-</busconfig>
-"#;
-
-/// The system bus's configuration as Debian's `system.conf` has it -- every
-/// call refused but to the bus itself, no name owned -- with the file
-/// `policy.conf` beside it read last, as the system bus reads `system.d`.
-const SYSTEM: &str = r#"<busconfig>
-  <type>system</type>
-  <listen>unix:path=/nonexistent/the-test-names-its-own</listen>
-  <auth>EXTERNAL</auth>
-  <policy context="default">
-    <allow user="*"/>
-    <deny own="*"/>
-    <deny send_type="method_call"/>
-    <allow send_type="signal"/>
-    <allow send_requested_reply="true" send_type="method_return"/>
-    <allow send_requested_reply="true" send_type="error"/>
-    <allow receive_type="method_call"/>
-    <allow receive_type="method_return"/>
-    <allow receive_type="error"/>
-    <allow receive_type="signal"/>
-    <allow send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus"/>
-    <allow send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus.Introspectable"/>
-    <allow send_destination="org.freedesktop.DBus" send_interface="org.freedesktop.DBus.Properties"/>
-  </policy>
-  <include ignore_missing="yes">policy.conf</include>
-</busconfig>
-"#;
-
-/// A bus of the test's own, gone when the test is.
-pub(crate) struct Bus {
-    daemon: Child,
-    _directory: tempfile::TempDir,
-    /// Where it is, as a connection is told.
-    pub(crate) address: String,
-}
-
-impl Bus {
-    /// A bus, listening.
-    ///
-    /// # Panics
-    ///
-    /// Where `dbus-daemon` cannot be started or does not say its address
-    /// within [`Timeout::Start`]: a test without its bus cannot run.
-    pub(crate) fn start() -> Self {
-        Self::configured(CONFIGURATION, None)
-    }
-
-    /// A bus refusing as the system bus does, reading `policy` as a file
-    /// of its `system.d`, where there is one.
-    pub(crate) fn as_the_system(policy: Option<&str>) -> Self {
-        Self::configured(SYSTEM, policy)
-    }
-
-    /// A bus of `configuration`, `policy` the file it includes.
-    fn configured(configuration: &str, policy: Option<&str>) -> Self {
-        // Shallow (§5d rule 31): dbus-daemon binds the socket by its path,
-        // which deep in a checkout is longer than an address holds.
-        let directory =
-            atomos_testkit::shallow::directory("realtime").expect("a directory of the test's own");
-        if let Some(policy) = policy {
-            std::fs::write(directory.path().join("policy.conf"), policy).expect("the policy");
-        }
-        let written = directory.path().join("bus.conf");
-        std::fs::write(&written, configuration).expect("the bus's configuration");
-        let configuration = written;
-        let mut daemon = atomos_testkit::run::orphanless("dbus-daemon")
-            .arg(format!("--config-file={}", configuration.display()))
-            .arg("--nofork")
-            .arg("--nopidfile")
-            .arg("--print-address=1")
-            .arg(format!(
-                "--address=unix:path={}",
-                directory.path().join("bus").display()
-            ))
-            .stdin(Stdio::null())
-            .stdout(Stdio::piped())
-            .stderr(Stdio::null())
-            .spawn()
-            .unwrap_or_else(|error| panic!("dbus-daemon: {}", atomos_error::said(&error)));
-        let said = daemon.stdout.take().expect("its standard output");
-        let (sender, received) = mpsc::channel();
-        std::thread::spawn(move || {
-            let mut line = String::new();
-            let _ = BufReader::new(said).read_line(&mut line);
-            let _ = sender.send(line);
-        });
-        let address = received
-            .recv_timeout(Timeout::Start.duration())
-            .expect("dbus-daemon says its address once it listens")
-            .trim()
-            .to_owned();
-        Self {
-            daemon,
-            _directory: directory,
-            address,
-        }
-    }
-
-    /// A connection to it.
-    pub(crate) fn connect(&self) -> Connection {
-        Connection::open(&self.address, PATIENCE).expect("connected")
-    }
-
-    /// Stops the bus: its connections see their socket closed.
-    pub(crate) fn stop(&mut self) {
-        let _ = self.daemon.kill();
-        let _ = self.daemon.wait();
-    }
-}
-
-impl Drop for Bus {
-    fn drop(&mut self) {
-        self.stop();
-    }
-}
 
 /// The call of `member` of `interface` on `path` of `destination`, its
 /// arguments `body`.

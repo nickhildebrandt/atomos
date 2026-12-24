@@ -4657,8 +4657,14 @@ desktop, for a unit no machine has, every time the test ran (2026-12-17).
   asks its harness for a system one as well (`Harness::system_bus`: the
   polkit agent's polkitd, the Settings' localed, timedated and
   accountsservice): each stand-in on the bus the machine has its service
-  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests
-  alone.
+  on. `dbus-daemon` is the oracle of `atomos-bus`'s differential tests,
+  and, while the images run it (until roadmap M22.39), the reader a bus
+  policy file an image ships is held on, by one helper,
+  `atomos_testkit::dbus_daemon` (Debian's `system.conf` and the policy as
+  its `system.d`): `atomos-bus` reads no policy file before M22.37, and
+  generated configuration is checked by the program that reads it
+  (`atomos-realtime`'s grant, the drivers module's
+  `atomos-bluetoothd.conf`; amended 2026-12-24, displaybushooks).
 - **A test starts a program one way, and gives it no bus of the
   machine's**: `atomos_testkit::run::command` -- and `run::cleared`, for a
   program whose environment the test writes whole -- is the one way a

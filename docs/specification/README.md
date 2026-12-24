@@ -1693,6 +1693,7 @@ at the rates that measurement assumes.
 | crates/atomos-testkit/src/bus.rs | minor | CONTRIBUTING §7 | a test's own D-Bus bus |
 | crates/atomos-testkit/src/contention.rs | minor | CONTRIBUTING §5d | the load a timed bound met |
 | crates/atomos-testkit/src/credentials.rs | minor | CONTRIBUTING §7 | sealed credential fixtures |
+| crates/atomos-testkit/src/dbus_daemon.rs | minor | CONTRIBUTING §7 | `dbus-daemon`, the reader a shipped bus policy is held on until atomos's broker reads it |
 | crates/atomos-testkit/src/escl.rs | minor | [0224](../decisions/0224-the-scan-service-escl-over-tls-to-a-confirmed-key.md), amended by [0248](../decisions/0248-the-project-file-is-openraster-with-atomos-s-namespace.md) | an eSCL scanner a test stands up |
 | crates/atomos-testkit/src/executable.rs | minor | CONTRIBUTING §7 | an executable a test puts in place |
 | crates/atomos-testkit/src/floats.rs | minor | CONTRIBUTING §5d | a float drawn from a range in a property test, an integer scaled onto it |

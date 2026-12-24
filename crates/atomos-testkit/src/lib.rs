@@ -33,7 +33,8 @@
 //! and the printer served as one device's HTTP server is.
 //! And a D-Bus [`bus`] of a test's own -- atomos's own broker, listening
 //! once it is started -- and both of the machine's buses closed to every
-//! program the testkit starts; and
+//! program the testkit starts; and Debian's [`dbus_daemon`], the reader a
+//! bus policy an image ships is held on while the images run it; and
 //! whether a program a test started is [`accepting`] on its socket. And the
 //! [`own_time`] of a piece of work: the clock less what its thread waited
 //! for a processor.
@@ -71,6 +72,7 @@ pub mod accepting;
 pub mod bus;
 pub mod contention;
 pub mod credentials;
+pub mod dbus_daemon;
 pub mod escl;
 pub mod executable;
 pub mod floats;

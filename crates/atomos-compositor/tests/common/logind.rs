@@ -95,6 +95,27 @@ pub(crate) struct Keeping {
     /// Whether a sleep runs: an inhibitor of it is refused, as logind
     /// refuses one then.
     pub(crate) sleeping: bool,
+    /// What a switch of the virtual terminal it accepts does.
+    pub(crate) switches: Switch,
+}
+
+/// What a switch the test's logind accepts does ([`Keeping::switches`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Switch {
+    /// Nothing: a kernel that keeps the consoles where they are.
+    Unmade,
+    /// Made without a word: the session is away from then on, as `Get`
+    /// answers, but no `PropertiesChanged` says so -- logind's signal
+    /// still on its way.
+    MadeUnsaid,
+    /// Made without a word, and the first this many asks of `Active` after
+    /// it left unanswered, as by a logind hung for a while; the next
+    /// answered.
+    MadeUnanswered(u32),
+    /// Made, and its word said just before the first ask of `Active` after
+    /// it is answered: the signal that was on its way, arriving while the
+    /// ask waits.
+    MadeSaidWithTheAnswer,
 }
 
 /// Who floods the compositor ([`Keeping::floods_before`]).
@@ -126,6 +147,7 @@ impl Default for Keeping {
             misanswers: None,
             refused: &[],
             sleeping: false,
+            switches: Switch::Unmade,
         }
     }
 }
@@ -365,6 +387,10 @@ fn play(
     let mut connection = Connection::open(address, PATIENCE).expect("logind's connection");
     own_name(&mut connection);
     let mut active = keeping.active;
+    // The asks of `Active` left unanswered from here on, and those whose
+    // answer the session's leaving is said just before.
+    let mut unanswered = 0_u32;
+    let mut foretold = 0_u32;
     let mut compositor = None::<String>;
     ready.send(()).expect("the test waiting");
     loop {
@@ -386,6 +412,30 @@ fn play(
                 active = false;
             }
             let answer = answer(&call, keeping, active, logged);
+            if keeping.switches != Switch::Unmade
+                && call.member().is_some_and(|member| &**member == "SwitchTo")
+                && answer.kind() == Kind::MethodReturn
+            {
+                active = false;
+                unanswered = match keeping.switches {
+                    Switch::MadeUnanswered(asks) => asks,
+                    _ => 0,
+                };
+                foretold = u32::from(keeping.switches == Switch::MadeSaidWithTheAnswer);
+            }
+            let asks_active = call.member().is_some_and(|member| &**member == "Get")
+                && call
+                    .body()
+                    .is_ok_and(|body| body.get(1) == Some(&Value::from("Active")));
+            if asks_active && unanswered > 0 {
+                unanswered -= 1;
+                continue;
+            }
+            if asks_active && foretold > 0 {
+                foretold -= 1;
+                let word = changed("org.freedesktop.login1.Session", "Active", Some(active));
+                connection.send(&word, PATIENCE).expect("the word sent");
+            }
             let _ = connection.send(&answer, PATIENCE);
         }
         // What the test asked to be said, after every call too: a

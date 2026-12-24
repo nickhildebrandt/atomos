@@ -351,6 +351,30 @@ for what changes the machine, which refuses an account without a
 session; a service that trusts its bus policy alone and is added later
 needs the same deny.
 
+**Amended 2026-12-24** (displaybushooks, roadmap M4.179): the deny by
+name was a patch over a grant too wide. The policy now grants no
+`org.freedesktop.DBus.Properties` at all and `ObjectManager`'s
+`GetManagedObjects` only at the roots PipeWire and WirePlumber register,
+read from bluez 5.82's and PipeWire 1.4's sources: `bluetoothd` sets no
+property of a program registered on an atomos machine, and reads only
+`hostname1`'s, which that service's own policy grants everyone. The deny
+went with the grant it guarded against. The acceptance test now asks how
+many of `bluetoothd`'s calls the bus refused while PipeWire's endpoints
+were held and a headset paired (none), and its breaker lays Debian's
+grant to every destination back into a copy of the policy: the
+supplicant answers the account then, and refuses it otherwise.
+WirePlumber's BLE-MIDI server, which offers the machine as a Bluetooth
+MIDI instrument, is switched off where a sound server meets Bluetooth
+(`/etc/wireplumber/wireplumber.conf.d/atomos-bluetooth-midi.conf`): it is
+made anew at `/midiserver<N>` each time the session comes back to the
+front, a path no exact grant follows. Its device enumeration (`/midi`)
+stays. Measured on the acceptance test's machine, the system bus watched
+by root as a session's PipeWire starts: WirePlumber registers `/midi` on
+each of the two controllers, `bluetoothd` reads it back twice and answers
+nothing with an error, and no `/midiserver` path goes by; the bus refused
+none of `bluetoothd`'s calls with the server's grant gone. The test now
+asks the same.
+
 **Conclusion:** `bluetoothd` runs as `atomos-bluetoothd`. The exposure
 falls from 2.2 to 2.0. The ceiling stays 2.5, as the supplicant's stayed
 when it got its own account. The test now asks the user, the
