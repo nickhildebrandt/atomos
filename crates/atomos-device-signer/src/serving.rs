@@ -12,7 +12,7 @@
 //! starts it again for the next, and an image whose caller is done holds no
 //! idle process with the TPM open.
 
-use std::io::Write as _;
+use std::io::{Read as _, Write as _};
 use std::os::unix::net::{UnixListener, UnixStream};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
@@ -20,7 +20,7 @@ use std::time::{Duration, Instant};
 use atomos_cryptography::tls::Uninterrupted;
 use atomos_journal::Priority;
 use atomos_signer::admission::Admissions;
-use atomos_signer::protocol::{Answer, Request};
+use atomos_signer::protocol::{Answer, Operation, Request};
 use atomos_syscall::event::{PollFd, PollFlags};
 use atomos_syscall::time::Timespec;
 
@@ -186,6 +186,22 @@ impl Signer {
         };
         let mut connection = Uninterrupted::new(stream, PATIENCE);
         connection.set_deadline(Some(std::time::Instant::now() + PATIENCE));
+        // Whoever may ask for nothing is refused before its request is
+        // read: it never holds the one connection the signer answers at a
+        // time for as long as a request may take to come.
+        let admitted_to_any = unit.as_deref().is_some_and(|unit| {
+            Operation::ALL
+                .into_iter()
+                .any(|operation| self.admissions.admits(unit, operation))
+        });
+        if !admitted_to_any {
+            let line = format!("{caller} is not admitted to any operation: refused, unread");
+            answered_unread(&mut connection, &Answer::Refused(line.clone()));
+            return Served {
+                priority: Priority::Warning,
+                line,
+            };
+        }
         let request = match read(&mut connection) {
             Ok(request) => request,
             Err(error) => {
@@ -245,6 +261,17 @@ fn read(connection: &mut Uninterrupted<UnixStream>) -> Result<Request, Error> {
 fn answer(connection: &mut Uninterrupted<UnixStream>, said: &Answer) {
     let _gone: Result<std::io::Result<()>, _> =
         said.encoded().map(|record| connection.write_all(&record));
+}
+
+/// `said` written on `connection` whose request is not read, and the
+/// connection left so that the answer reaches the caller: its reading shut,
+/// so that nothing more comes, and what came before taken off, which then
+/// ends at once -- a socket closed with a record unread resets its peer,
+/// whose answer is lost with it (Linux's `unix_release_sock`).
+fn answered_unread(connection: &mut Uninterrupted<UnixStream>, said: &Answer) {
+    answer(connection, said);
+    let _shut = connection.get_ref().shutdown(std::net::Shutdown::Read);
+    while matches!(connection.read(&mut [0; 1]), Ok(1..)) {}
 }
 
 /// Why a request or the image's admissions could not be read.

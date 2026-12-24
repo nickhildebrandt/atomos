@@ -4,14 +4,13 @@
 //! on the signer's `SOCK_SEQPACKET` socket, and the one answer read, each
 //! within a bound.
 
-use std::io::Write as _;
 use std::os::unix::net::UnixStream;
 use std::path::Path;
 use std::time::Duration;
 
 use atomos_cryptography::tls::Uninterrupted;
 
-use crate::protocol::{Answer, LARGEST, Request, Unread};
+use crate::protocol::{Answer, LARGEST, Operation, Request, Unread};
 
 /// How long the signer has to answer: a key made by a TPM, its slowest
 /// operation, takes about a second on a discrete TPM 2.0 and less on a
@@ -47,11 +46,24 @@ pub fn ask(socket: &Path, request: &Request) -> Result<Answer, Error> {
         .map_err(std::io::Error::from)?;
     let mut connection = Uninterrupted::new(UnixStream::from(connected), PATIENCE);
     connection.set_deadline(Some(std::time::Instant::now() + PATIENCE));
-    connection.write_all(&record)?;
-    Ok(Answer::read(
-        &record_of(&mut connection)?,
-        request.operation(),
-    )?)
+    answer_to(&mut connection, &record, request.operation())
+}
+
+/// `record` sent on `connection`, and the answer to `operation` read --
+/// read also where the record could not be sent: the signer refuses a
+/// caller admitted to nothing before it reads, and may have shut its
+/// reading by then. Where it could not be sent and no answer came, what
+/// the kernel said of the sending.
+fn answer_to(
+    connection: &mut (impl std::io::Read + std::io::Write),
+    record: &[u8],
+    operation: Operation,
+) -> Result<Answer, Error> {
+    let sent = connection.write_all(record);
+    match (sent, record_of(connection)) {
+        (Err(unsent), Ok(answer)) if answer.is_empty() => Err(unsent.into()),
+        (_, answer) => Ok(Answer::read(&answer?, operation)?),
+    }
 }
 
 /// The one record `connection` brings next, of at most [`LARGEST`] bytes:
@@ -73,8 +85,8 @@ mod tests {
 
     use atomos_syscall::net::{AddressFamily, SocketAddrUnix, SocketType};
 
-    use super::{Error, ask, record_of};
-    use crate::protocol::{Answer, Request, Unread};
+    use super::{Error, answer_to, ask, record_of};
+    use crate::protocol::{Answer, Operation, Request, Unread};
 
     /// A signer at `path` that answers one connection with `answer`, and
     /// what it was asked.
@@ -127,5 +139,33 @@ mod tests {
             ask(&nobody, &Request::CreateJournalAnchor),
             Err(Error::Unasked(_))
         ));
+    }
+
+    /// Verifies: REQ-TPM-7, REQ-TPM-9. Technique: fault-injection. Oracle: specification.
+    #[test]
+    fn a_refusal_sent_before_the_request_is_read_and_a_gone_signer_said() {
+        // The signer answered and shut its reading before the request went:
+        // the sending fails, the refusal is read all the same.
+        let refused = Answer::Refused("not admitted".to_owned());
+        let (mut caller, signer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        (&signer)
+            .write_all(&refused.encoded().expect("encoded"))
+            .expect("answered");
+        signer
+            .shutdown(std::net::Shutdown::Read)
+            .expect("reading shut");
+        let request = Request::CreateJournalAnchor.encoded().expect("encoded");
+        assert_eq!(
+            answer_to(&mut caller, &request, Operation::CreateJournalAnchor).expect("answered"),
+            refused
+        );
+        // A signer gone without an answer: what the sending met.
+        let (mut caller, signer) = std::os::unix::net::UnixStream::pair().expect("a pair");
+        drop(signer);
+        let unasked = answer_to(&mut caller, &request, Operation::CreateJournalAnchor);
+        assert!(
+            matches!(&unasked, Err(Error::Unasked(error)) if error.kind() == std::io::ErrorKind::BrokenPipe),
+            "{unasked:?}"
+        );
     }
 }

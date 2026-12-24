@@ -364,3 +364,47 @@ fn a_record_that_is_no_request_is_refused_as_none_and_said() {
         .expect("said");
     assert_eq!(served.line, why);
 }
+
+/// Verifies: REQ-TPM-9. Technique: fault-injection. Oracle: specification.
+#[test]
+fn a_caller_admitted_to_nothing_is_refused_before_its_request_is_read() {
+    // A unit the image admits to no operation connects and sends nothing:
+    // it is answered at once, its request never awaited -- not after the
+    // signer's patience, as one that sent no request -- and said so.
+    let fixture = Fixture::without_a_tpm(every_operation());
+    fixture.placed_in("0::/system.slice/sshd.service");
+    let socket = atomos_syscall::net::socket(
+        atomos_syscall::net::AddressFamily::UNIX,
+        atomos_syscall::net::SocketType::SEQPACKET,
+        None,
+    )
+    .expect("a socket");
+    atomos_syscall::net::connect(
+        &socket,
+        &atomos_syscall::net::SocketAddrUnix::new(&fixture.socket).expect("an address"),
+    )
+    .expect("connected");
+    let within = atomos_testkit::timeout::Timeout::Answer.duration();
+    let mut connection = atomos_cryptography::tls::Uninterrupted::new(
+        std::os::unix::net::UnixStream::from(socket),
+        within,
+    );
+    connection.set_deadline(Some(std::time::Instant::now() + within));
+    let record = atomos_signer::client::record_of(&mut connection).expect("answered");
+    let answer = Answer::read(&record, Operation::CreateJournalAnchor).expect("an answer");
+    let Answer::Refused(why) = answer else {
+        panic!("refused: {answer:?}");
+    };
+    assert_eq!(
+        why,
+        format!(
+            "sshd.service (process {}) is not admitted to any operation: refused, unread",
+            std::process::id()
+        )
+    );
+    let served = fixture
+        .served
+        .recv_timeout(atomos_testkit::timeout::Timeout::Answer.duration())
+        .expect("said");
+    assert_eq!(served.line, why);
+}
