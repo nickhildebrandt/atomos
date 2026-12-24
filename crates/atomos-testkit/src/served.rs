@@ -1,216 +1,192 @@
 // SPDX-License-Identifier: Apache-2.0
 
-//! A directory's files, served over HTTP to a machine on QEMU's network.
+//! A directory's files, served over HTTP to a machine on QEMU's network, or
+//! to a test's own process on the loopback.
 //!
 //! A kiosk shows a page and goes to others (Q-113): the harness serves them
 //! from the host, which a guest on QEMU's own network reaches at `10.0.2.2`,
 //! as the intranet the kiosk stands in would. No machine boots from here:
-//! every one starts from its disk (decision 0063).
+//! every one starts from its disk (decision 0063). And a test's archive is
+//! served to a build in the test's own process, as a mirror of Debian's
+//! serves its `dists/` and its `pool/`.
 //!
-//! Not a web server: the files directly in one directory, each under its own
-//! name, `HEAD` and `GET`, one request per connection, and anything else
-//! answered 404. The directory is read when a request comes, so a file put
-//! there after the server started -- a page whose address had to be known
-//! first -- is served too. It stops when it is dropped.
+//! Not a web server: a configuration of the harness's one server
+//! ([`crate::http`]) that answers `GET` and `HEAD`, as every general-purpose
+//! server does (RFC 9110 section 9.3), of a regular file at any depth below
+//! the directory, under its path there -- no segment of which is empty,
+//! `.` or `..` -- one request per connection, and anything else 404: another
+//! method, a directory. The directory is read when a
+//! request comes, so a file put there after the server started -- a page
+//! whose address had to be known first -- is served too. It stops when it
+//! is dropped.
 //!
 //! What was fetched is a page's word too: a page that fetches a file once
 //! something happened says so, and a test waits for that fetch as it is
 //! answered ([`Served::next_of`]), told by the server's thread, never asked
 //! again.
 
-use std::fs::File;
-use std::io::{BufRead as _, BufReader, Write as _};
-use std::net::{SocketAddr, TcpListener, TcpStream};
+use std::net::SocketAddr;
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Condvar, Mutex, PoisonError};
-use std::thread::JoinHandle;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use atomos_cryptography::tls::Uninterrupted;
-
-use crate::timeout::Timeout;
+use crate::http::{self, Answer, Asked, Origin, Record, Settings};
 
 /// Where a guest on QEMU's user network finds the host.
 const THE_HOST: &str = "10.0.2.2";
 
+/// One request per connection, as a guest's fetch makes it; a body is none
+/// of a `GET`'s or a `HEAD`'s, and read only to be passed over.
+const SETTINGS: Settings = Settings::closing("the served directory");
+
 /// A directory being served, until this is dropped.
 #[derive(Debug)]
 pub struct Served {
-    address: SocketAddr,
-    stop: Arc<AtomicBool>,
-    fetched: Arc<Fetched>,
-    thread: Option<JoinHandle<()>>,
-}
-
-/// Every file fetched whole, by name, in the order it was, and the word to
-/// whoever waits for the next.
-#[derive(Debug, Default)]
-struct Fetched {
-    names: Mutex<Vec<String>>,
-    arrived: Condvar,
+    server: http::Server<Directory>,
 }
 
 impl Served {
-    /// Serve the files directly in `directory`, each under its own name.
+    /// Serve the files below `directory`, each under its path there.
     ///
     /// # Panics
     ///
     /// If no port on the loopback can be had.
     #[must_use]
     pub fn start(directory: &Path) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let address = listener.local_addr().expect("the port it was given");
-        let directory = directory.to_owned();
-        let stop = Arc::new(AtomicBool::new(false));
-        let fetched = Arc::new(Fetched::default());
-        let thread = std::thread::spawn({
-            let stop = Arc::clone(&stop);
-            let fetched = Arc::clone(&fetched);
-            move || {
-                #[expect(
-                    clippy::disallowed_methods,
-                    reason = "a refused accept's backoff: while no descriptor is free (EMFILE) the listener stays readable, and nothing says when one is free"
-                )]
-                serving(
-                    listener
-                        .incoming()
-                        .take_while(|_| !stop.load(Ordering::SeqCst)),
-                    &directory,
-                    &fetched,
-                    std::thread::sleep,
-                );
-            }
-        });
         Self {
-            address,
-            stop,
-            fetched,
-            thread: Some(thread),
+            server: http::Server::start(
+                Directory {
+                    root: directory.to_owned(),
+                },
+                SETTINGS,
+            ),
         }
     }
 
-    /// Where a guest on QEMU's user network fetches the file of this name.
+    /// Where a guest on QEMU's user network fetches the file of this name:
+    /// its path below the directory.
     #[must_use]
     pub fn url(&self, name: &str) -> String {
-        format!("http://{THE_HOST}:{}/{name}", self.address.port())
+        format!("http://{THE_HOST}:{}/{name}", self.server.address().port())
     }
 
-    /// How many times the file of this name was fetched whole: a `GET`
-    /// answered to the end.
+    /// Where a client on the host -- the test's own process -- finds the
+    /// directory: `http://127.0.0.1:<port>`, each file's path below it
+    /// after a `/`.
+    #[must_use]
+    pub fn root(&self) -> String {
+        format!("http://{}", self.server.address())
+    }
+
+    /// How many times the file of this name -- its path below the
+    /// directory -- was fetched whole: a `GET` answered to the end.
     #[must_use]
     pub fn fetched(&self, name: &str) -> usize {
-        self.fetched
-            .names
-            .lock()
-            .map_or(0, |fetched| fetched.iter().filter(|&n| n == name).count())
+        self.server.record(|record| {
+            fetched(record)
+                .iter()
+                .filter(|&fetched| fetched == name)
+                .count()
+        })
+    }
+
+    /// Every file fetched whole, by its path below the directory, and how
+    /// many times it was: a `GET` answered to the end, in no order that
+    /// matters.
+    #[must_use]
+    pub fn every_fetched(&self) -> std::collections::BTreeMap<String, usize> {
+        self.server.record(|record| {
+            let mut counted = std::collections::BTreeMap::new();
+            for path in fetched(record) {
+                *counted.entry(path).or_insert(0) += 1;
+            }
+            counted
+        })
     }
 
     /// How many files were fetched whole so far, of any name: where a wait
     /// for the next one begins ([`Self::next_of`]).
     #[must_use]
     pub fn fetches(&self) -> usize {
-        self.fetched.names.lock().map_or(0, |fetched| fetched.len())
+        self.server.record(|record| fetched(record).len())
     }
 
     /// The name of the first file fetched whole after the first `since`
     /// fetches that is one of `names`, waited for within `patience`: told
-    /// by the server's thread as it answers each, never asked again. None
+    /// by the server's threads as they answer each, never asked again. None
     /// where none was fetched within it.
     #[must_use]
     pub fn next_of(&self, since: usize, names: &[&str], patience: Duration) -> Option<String> {
-        let deadline = Instant::now() + patience;
-        let mut fetched = self
-            .fetched
-            .names
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner);
-        // Whether the patience is spent: the fetches are looked at once
-        // more, then none has come.
-        let mut spent = false;
-        loop {
-            if let Some(name) = fetched
-                .iter()
+        let first = |record: &Record| {
+            fetched(record)
+                .into_iter()
                 .skip(since)
                 .find(|fetched| names.contains(&fetched.as_str()))
-            {
-                return Some(name.clone());
-            }
-            if spent {
-                return None;
-            }
-            let left = deadline.saturating_duration_since(Instant::now());
-            // A server thread that panicked holding the names left them
-            // whole: each is pushed in one step.
-            let waited;
-            (fetched, waited) = self
-                .fetched
-                .arrived
-                .wait_timeout(fetched, left)
-                .unwrap_or_else(PoisonError::into_inner);
-            spent = waited.timed_out();
-        }
+        };
+        self.server
+            .record_when(|record| first(record).is_some(), patience, first)
     }
 
     /// Where it is served on the host, for a test of the server itself.
     #[must_use]
     pub fn address(&self) -> SocketAddr {
-        self.address
+        self.server.address()
     }
 }
 
-impl Drop for Served {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(self.address);
-        if let Some(thread) = self.thread.take() {
-            let _ = thread.join();
-        }
+/// The directory a server answers from.
+#[derive(Debug)]
+struct Directory {
+    root: PathBuf,
+}
+
+impl Origin for Directory {
+    /// The file a `GET` or a `HEAD` names, or 404. A connection that went
+    /// wrong is the guest's to retry, and what it made of that is in what
+    /// it says.
+    fn answer(&self, asked: &Asked<'_>) -> Answer {
+        let request = asked.request();
+        let file = match request.method() {
+            "GET" | "HEAD" => named(&self.root, request.target()),
+            _ => None,
+        };
+        let Some((name, bytes)) =
+            file.and_then(|(name, path)| Some((name, std::fs::read(path).ok()?)))
+        else {
+            return Answer::new(404);
+        };
+        Answer::new(200)
+            .with("Content-Type", content_type(&name))
+            .with_body(bytes)
     }
 }
 
-/// Each of `connections` answered from `directory`, a file fetched whole
-/// noted in `fetched` and told to whoever waits, for as long as they come. One that could not be
-/// accepted is waited out by `pause`, as [`atomos_journal::accepting`] has
-/// it, rather than asked again at once -- a process out of descriptors would
-/// otherwise spin at a whole core -- and is not said: the harness prints
-/// nothing (§6b), and a guest that fetched nothing says so itself. A
-/// connection that went wrong after is the guest's to retry, and what it made
-/// of that is in what it says.
-fn serving(
-    connections: impl IntoIterator<Item = Result<TcpStream, std::io::Error>>,
-    directory: &Path,
-    fetched: &Fetched,
-    pause: impl FnMut(Duration),
-) {
-    atomos_journal::accepting::serve(
-        connections,
-        "the served directory",
-        |mut connection| {
-            // Noted while the connection is still open: a client that reads
-            // its answer to the end sees the end only once the fetch counts.
-            if let Ok(Some(name)) = answer(&mut connection, directory)
-                && let Ok(mut names) = fetched.names.lock()
-            {
-                names.push(name);
-                fetched.arrived.notify_all();
-            }
-            drop(connection);
-        },
-        pause,
-        |_, _| {},
-    );
+/// Every file `record` holds fetched whole, by its path below the
+/// directory, in the order each was: a `GET` answered 200 and written to
+/// its end.
+fn fetched(record: &Record) -> Vec<String> {
+    record
+        .exchanges
+        .iter()
+        .filter(|exchange| {
+            exchange.written && exchange.status == 200 && exchange.request.method() == "GET"
+        })
+        .filter_map(|exchange| exchange.request.target().strip_prefix('/'))
+        .map(str::to_owned)
+        .collect()
 }
 
-/// The file a request names, if it names one directly in the directory: one
-/// path segment, and not `.` or `..`.
-fn named(directory: &Path, target: &str) -> Option<(String, PathBuf)> {
+/// The file a request's target names below `root`, by its path there and
+/// where it is: a path of one segment or more, none of them empty, `.` or
+/// `..`, to a regular file.
+fn named(root: &Path, target: &str) -> Option<(String, PathBuf)> {
     let name = target.strip_prefix('/')?;
-    if name.is_empty() || name.contains(['/', '\\']) || name == "." || name == ".." {
+    if !name
+        .split('/')
+        .all(|segment| !segment.is_empty() && segment != "." && segment != "..")
+    {
         return None;
     }
-    let path = directory.join(name);
+    let path = root.join(name);
     path.is_file().then(|| (name.to_owned(), path))
 }
 
@@ -225,56 +201,17 @@ fn content_type(name: &str) -> &'static str {
     }
 }
 
-/// Answer one request, its head read within [`Timeout::Answer`], leaving
-/// the connection open for the caller to close. The name of the file, for
-/// a `GET` of one answered to the end.
-fn answer(connection: &mut TcpStream, directory: &Path) -> Result<Option<String>, std::io::Error> {
-    let mut reader = BufReader::new(Uninterrupted::new(
-        connection.try_clone()?,
-        Timeout::Answer.duration(),
-    ));
-    let mut request = String::new();
-    reader.read_line(&mut request)?;
-    // The headers say nothing this server needs.
-    loop {
-        let mut header = String::new();
-        if reader.read_line(&mut header)? == 0 || header.trim().is_empty() {
-            break;
-        }
-    }
-
-    let mut words = request.split_whitespace();
-    let (Some(method @ ("GET" | "HEAD")), Some((name, path))) = (
-        words.next(),
-        words.next().and_then(|target| named(directory, target)),
-    ) else {
-        write!(
-            connection,
-            "HTTP/1.1 404 Not Found\r\nContent-Length: 0\r\nConnection: close\r\n\r\n"
-        )?;
-        return Ok(None);
-    };
-    let length = std::fs::metadata(&path)?.len();
-    write!(
-        connection,
-        "HTTP/1.1 200 OK\r\nContent-Type: {}\r\nContent-Length: {length}\r\n\
-         Connection: close\r\n\r\n",
-        content_type(&name)
-    )?;
-    if method == "HEAD" {
-        return Ok(None);
-    }
-    std::io::copy(&mut File::open(&path)?, connection)?;
-    Ok(Some(name))
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
     use std::net::TcpStream;
+    use std::sync::atomic::AtomicBool;
     use std::time::{Duration, Instant};
 
-    use super::{Fetched, Served, serving};
+    use atomos_http::{Head as _, Limits, Response};
+
+    use super::{Directory, SETTINGS, Served, fetched};
+    use crate::http::Serving;
     use crate::timeout::Timeout;
 
     fn asked(served: &Served, request: &str) -> Vec<u8> {
@@ -290,7 +227,7 @@ mod tests {
     }
 
     #[test]
-    fn each_file_is_served_whole_under_its_name_and_nothing_else_is() {
+    fn each_file_is_served_whole_under_its_path_and_nothing_else_is() {
         let temporary = tempfile::Builder::new()
             .prefix("atomos-served-")
             .tempdir()
@@ -305,6 +242,7 @@ mod tests {
             served.url("data.bin")
         );
         assert!(served.url("data.bin").ends_with("/data.bin"));
+        assert_eq!(served.root(), format!("http://{}", served.address()));
 
         // Put there after the server started, as a page whose address had to
         // be known first is.
@@ -323,21 +261,30 @@ mod tests {
         assert!(head.ends_with("\r\n\r\n"), "a HEAD has no body: {head:?}");
 
         let get = asked(&served, "GET /data.bin HTTP/1.1\r\nHost: x\r\n\r\n");
-        let body = get
-            .windows(4)
-            .position(|window| window == b"\r\n\r\n")
-            .map(|end| &get[end + 4..])
-            .expect("headers, then the body");
-        assert_eq!(body, &bytes[..]);
+        // Its head read by the one reader of heads; the rest is the body.
+        let whole = Response::read(&get, &Limits::STANDARD)
+            .expect("a head that reads")
+            .expect("the head whole");
+        assert_eq!(whole.head.status(), 200);
+        assert_eq!(&get[whole.length..], &bytes[..]);
         let page = asked(&served, "GET /page.html HTTP/1.1\r\n\r\n");
         let page = String::from_utf8(page).expect("text");
         assert!(page.contains("text/html; charset=utf-8"), "{page}");
         assert!(page.ends_with("<p>hello</p>"), "{page}");
+        // A file below the directory, at its path there: as an archive's
+        // `dists/` and `pool/` are served.
+        let inner = asked(&served, "GET /inner/hidden HTTP/1.1\r\n\r\n");
+        assert!(inner.starts_with(b"HTTP/1.1 200 OK\r\n"));
+        assert!(inner.ends_with(b"\r\n\r\nno"));
 
         for elsewhere in [
             "GET /other.bin",
-            "GET /inner/hidden",
             "GET /../served",
+            "GET /inner/../data.bin",
+            "GET /./data.bin",
+            "GET /inner//hidden",
+            "GET /inner/",
+            "GET /inner",
             "GET /",
             "GET /.",
             "PUT /data.bin",
@@ -348,6 +295,7 @@ mod tests {
 
         assert_eq!(served.fetched("data.bin"), 1, "one GET, answered whole");
         assert_eq!(served.fetched("page.html"), 1);
+        assert_eq!(served.fetched("inner/hidden"), 1);
         drop(served);
     }
 
@@ -435,24 +383,25 @@ mod tests {
             .expect("the request goes out");
         let (accepted, _) = listener.accept().expect("the guest's connection");
         let out_of_descriptors = || Err(std::io::Error::from_raw_os_error(24));
-        let fetched = Fetched::default();
+        let serving = Serving::new(
+            Directory {
+                root: temporary.path().to_owned(),
+            },
+            SETTINGS,
+        );
         let mut paused = Vec::new();
-        serving(
+        serving.accepting(
             vec![
                 out_of_descriptors(),
                 out_of_descriptors(),
                 Ok(accepted),
                 out_of_descriptors(),
             ],
-            temporary.path(),
-            &fetched,
+            &AtomicBool::new(false),
             |pause| paused.push(pause.as_millis()),
         );
         assert_eq!(paused, [10, 20, 10]);
-        assert_eq!(
-            *fetched.names.lock().expect("held by nobody else"),
-            ["page.html"]
-        );
+        assert_eq!(serving.record(fetched), ["page.html"]);
         let mut answer = Vec::new();
         guest
             .read_to_end(&mut answer)

@@ -50,6 +50,10 @@ atomos-escl-simulator = { workspace = true }
 # The machine's hardware read as the updater's unit reads it -- its one
 # reader -- to hold the unit's record to it (decision 0099).
 atomos-hardware = { workspace = true }
+# A head of HTTP/1.1's read by the one reader of them (decision 0336): the
+# answer of a server the TLS checker asks, which may send anything, and the
+# requests the world's page and provider answer.
+atomos-http = { workspace = true }
 # The image's XDP ingress program loaded, run on frames the daemon makes
 # and its tag asked, by the loader `atomos-ingress` loads it with (decision
 # 0086).

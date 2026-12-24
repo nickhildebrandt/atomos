@@ -10,6 +10,7 @@
 mod common;
 
 use atomos_cryptography::tls::Uninterrupted;
+use atomos_http::{Head as _, Limits, Request};
 use atomos_modulekit::packages::Packages as _;
 use atomos_modulekit::sources::Sources;
 use atomos_testkit::timeout::Timeout;
@@ -794,24 +795,27 @@ fn served() -> u16 {
 /// Answer one request on `stream`, as [`served`] says -- and anything that
 /// is no request, a TLS handshake for an `https` address among it, with a
 /// refusal, which the browser fails on at once. A connection the browser
-/// opens and says nothing on holds its thread until its deadline.
+/// opens and says nothing on holds its thread until its deadline. The head
+/// is read by the one reader of HTTP/1.1's heads as it comes, and what does
+/// not begin as a GET is refused without waiting for a line's end, which a
+/// handshake need not have.
 fn answer(mut stream: Uninterrupted<std::net::TcpStream>) {
     use std::io::{Read as _, Write as _};
     let mut request = Vec::new();
     let mut buffer = [0_u8; 4096];
-    while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+    let head = loop {
         match stream.read(&mut buffer) {
-            Ok(0) | Err(_) => break,
+            Ok(0) | Err(_) => break None,
             Ok(read) => request.extend_from_slice(&buffer[..read]),
         }
         if !request.starts_with(b"GET ") {
-            break;
+            break None;
         }
-    }
-    let head = String::from_utf8_lossy(&request);
-    let target = head
-        .strip_prefix("GET ")
-        .and_then(|rest| rest.split_whitespace().next());
+        if let Some(read) = Request::read(&request, &Limits::STANDARD).transpose() {
+            break read.ok().map(|whole| whole.head);
+        }
+    };
+    let target = head.as_ref().map(Request::target);
     let answer = match target.map(|target| target.split_once("/redirect?to=")) {
         None => {
             "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n".to_owned()

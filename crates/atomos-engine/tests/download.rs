@@ -21,6 +21,7 @@ use atomos_engine::lock::{self, Lock, Locking, Mode};
 use atomos_engine::plan::{self, Auxiliary, Plan};
 use atomos_engine::store::Cache;
 use atomos_engine::upstream::{Asked, Unfetched};
+use atomos_http::{Head as _, Limits, Response, Whole};
 use atomos_modulekit::build::Build;
 use atomos_modulekit::download::{Pin, Wanted};
 use atomos_modulekit::effects::Place;
@@ -110,7 +111,8 @@ fn december() -> SystemTime {
 /// Fetching from `published` as a build fetches a download: over TLS,
 /// trusting the publisher's certificate alone, a byte past `most` at most
 /// -- as the archive's client reads a package -- and a status other than
-/// 200 said as that client says it.
+/// 200 said as that client says it. The answer's head is read by the one
+/// reader of HTTP/1.1's heads.
 fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetched> + Sync + '_ {
     move |url: &str, most: u64| {
         let refused = |status| {
@@ -139,19 +141,13 @@ fn from(published: &Published) -> impl Fn(&str, u64) -> Result<Vec<u8>, Unfetche
         .expect("asked");
         let mut answer = Vec::new();
         let _ = tls.read_to_end(&mut answer);
-        let split = answer
-            .windows(4)
-            .position(|window| window == b"\r\n\r\n")
-            .expect("a head");
-        let status: u16 = String::from_utf8_lossy(&answer[..split])
-            .split_whitespace()
-            .nth(1)
-            .and_then(|status| status.parse().ok())
-            .expect("a status");
-        if status != 200 {
-            return refused(status);
+        let Whole { head, length } = Response::read(&answer, &Limits::STANDARD)
+            .expect("an answer's head")
+            .expect("its whole head");
+        if head.status() != 200 {
+            return refused(head.status());
         }
-        let body = answer[split + 4..].to_vec();
+        let body = answer[length..].to_vec();
         if body.len() as u64 > most + 1 {
             return Err(Unfetched::Archive(atomos_oci::fetch::Error::Unfetched {
                 url: url.to_owned(),
