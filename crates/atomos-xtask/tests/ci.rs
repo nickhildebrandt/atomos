@@ -1533,6 +1533,7 @@ fn a_misused_command_line_ends_in_three() {
         &["deploy"],
         &["judge"],
         &["conservation", "run", "lcov"],
+        &["shares", "shares"],
         &["setup", "--now"],
         &["job"],
         &["job", "lint/legacy"],
@@ -1975,6 +1976,30 @@ fn the_conservation_task_says_what_it_set_apart_or_why_it_could_not() {
     assert_eq!(said.code, Some(1), "{said:?}");
     assert!(
         said.errors.contains("could not be read, made or moved"),
+        "{said:?}"
+    );
+}
+
+#[test]
+fn the_shares_task_says_how_many_records_it_read_or_why_it_could_not() {
+    let fixture = Fixture::new(TOOLS);
+    // No share: no record, and debugfs never started.
+    let shares = fixture.directory.path().join("shares");
+    let run = fixture.directory.path().join("measured");
+    std::fs::create_dir_all(&shares).expect("made");
+    let (listed, run) = (shares.display().to_string(), run.display().to_string());
+    let said = fixture.xtask(&["shares", &listed, &run], &[]);
+    assert_eq!(said.code, Some(0), "{said:?}");
+    assert_eq!(said.output, "0 record(s) read off the machines' shares\n");
+    // Shares that are a file, not a directory.
+    let file = fixture.directory.path().join("a-file");
+    std::fs::write(&file, "").expect("written");
+    let file = file.display().to_string();
+    let said = fixture.xtask(&["shares", &file, &run], &[]);
+    assert_eq!(said.code, Some(1), "{said:?}");
+    assert!(
+        said.errors
+            .contains("could not be read, written or removed"),
         "{said:?}"
     );
 }

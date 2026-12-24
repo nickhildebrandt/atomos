@@ -4807,6 +4807,8 @@ coverage_measure() {
             count=$((count + 1))
             mkdir -- "$run/debug/$count" && ln -s -- "$program" "$run/debug/$count/" || exit
         done <"$run/programs"
+        # `%m`, the program's module signature, tells a torn profile's
+        # program (coverage_set_apart).
         export LLVM_PROFILE_FILE="$run/atomos-%p-%m%c.profraw"
         bounded_test_run "$step" "$run/tests.log" cargo test --workspace --tests -- "$@"
         status=$?
@@ -4837,7 +4839,12 @@ coverage_report() {
 # read, and the lines it counted written to $3, an lcov export ci/coverage.py
 # joins to the report's as one that marks lines reached and measures none.
 # Each run makes `$2.apart/` anew, and leaves it, as it leaves `$2`, for
-# whoever reads it.
+# whoever reads it. A profile a process's end tore in the runtime's first
+# write -- refused as empty or as shorter than its header states, and
+# shorter than its program's whole profiles, told by the module signature
+# (`%m`) in the name coverage_measure gives it -- is moved there too and
+# said; any other refused, or more than three torn, fail the stage
+# (measurement 0180, §7).
 #
 # The counters' expressions hold for a process whose every call returned,
 # and the report adds every process's counters before it evaluates them: one
@@ -5240,33 +5247,16 @@ coverage_machines() {
 
 # Every record of LLVM's on the shares under $1 -- a machine's each, as
 # atomos_testkit::measured makes them -- copied into the run's directory $2,
-# named for its share, and the shares removed. debugfs reads a file system
-# no kernel here mounts: as the machine left it, with no journal to replay.
-# By its path, where machine_host_ready found it: /usr/sbin is on no
-# user's PATH.
+# named for its share, and the shares removed (`cargo xtask shares`,
+# atomos_ci::shares): each read whole, of the length its share states, one
+# of no bytes too, which a process ended before its runtime's first write
+# leaves, for coverage_set_apart to judge (measurement 0180, §7).
 coverage_shares_read() {
-    local shares="$1" run="$2" share name record commands
-    for share in "$shares"/*.ext4; do
-        [ -e "$share" ] || continue
-        name="$(basename "$share" .ext4)"
-        commands="$share.read"
-        if ! /usr/sbin/debugfs -R 'ls -p /' "$share" 2>/dev/null \
-            | awk -F/ -v into="$run/machine-$name-" '$6 ~ /\.profraw$/ { print "dump /" $6 " " into $6 }' >"$commands"; then
-            fail "the machines' coverage: the share $(rel "$share") could not be listed"
-            return 1
-        fi
-        if [ -s "$commands" ] && ! /usr/sbin/debugfs -f "$commands" "$share" >/dev/null 2>&1; then
-            fail "the machines' coverage: the counters on $(rel "$share") could not be read"
-            return 1
-        fi
-        while read -r _ _ record; do
-            [ -s "$record" ] || {
-                fail "the machines' coverage: $(rel "$record") was not read off its share"
-                return 1
-            }
-        done <"$commands"
-        rm -f -- "$commands" "$share"
-    done
+    local said
+    if ! said="$("$ATOMOS_CI_DRIVER" shares "$1" "$2" 2>&1)"; then
+        fail "the machines' coverage: ${said:-the driver said nothing}"
+        return 1
+    fi
 }
 
 stage_coverage() {
