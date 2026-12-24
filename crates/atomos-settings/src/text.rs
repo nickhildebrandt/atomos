@@ -4,14 +4,21 @@
 //!
 //! Read with `atomos-yaml`, the same reader the image's own configuration uses,
 //! so that two YAML files in one project are not two dialects, and a refusal
-//! says what it says in the file's terms (decision 0126). Written by hand,
-//! because what the installer leaves on a disk is read by people at the worst
-//! moment: it carries the comments that say what each line is for, and the order
-//! is fixed so that two machines bound the same way have identical files (§13).
+//! says what it says in the file's terms (decision 0126). Its layout written
+//! here, because what the installer leaves on a disk is read by people at the
+//! worst moment: it carries the comments that say what each line is for, and the
+//! order is fixed so that two machines bound the same way have identical files
+//! (§13). Every value that is text is written double-quoted by atomos-yaml's one
+//! writer (`atomos_yaml::write`), whatever it holds: written plain, a serial
+//! with a comma in it came back as two disks, one with ` #` in it came back cut
+//! off at the comment, and a `]` made the reader refuse the writer's own file;
+//! escaped, a control character cannot write a line of its own, nor an
+//! invisible or bidirectional one show a person another value than is read.
 
 use std::collections::BTreeMap;
 
 use atomos_yaml::Spanned;
+use atomos_yaml::write::double_quoted;
 use serde::Deserialize;
 
 use crate::{Bond, Mode, Pool, Refused, Settings, Wiring, check::Error};
@@ -109,7 +116,7 @@ struct Made {
 /// # Errors
 ///
 /// [`Error::Unreadable`] for something that is not this file at all, and
-/// [`Error::Unusable`] for a word where a choice was expected. No version is
+/// [`Error::UnknownMode`] for a word where a bond's mode was expected. No version is
 /// read: the reader keeps itself compatible with every earlier form of the
 /// file once there is a stable one (§13a).
 pub(crate) fn read(written: &str) -> Result<(Settings, Places), Refused> {
@@ -201,11 +208,8 @@ fn bonds(written: Vec<Bonded>, places: &Places) -> Result<Vec<Bond>, Refused> {
                 .find(|mode| mode.word() == written.value)
                 .ok_or_else(|| {
                     Refused::at(
-                        Error::Unusable {
-                            field: "bonds.mode",
+                        Error::UnknownMode {
                             value: written.value.clone(),
-                            expected: "lacp, active-backup, balance-rr, balance-xor, balance-tlb \
-                                       or balance-alb; without one, lacp",
                         },
                         places,
                     )
@@ -222,36 +226,6 @@ fn bonds(written: Vec<Bonded>, places: &Places) -> Result<Vec<Bond>, Refused> {
         });
     }
     Ok(bonds)
-}
-
-/// Text as YAML reads it back unchanged: in double quotes, with the quote, the
-/// backslash, every control character and every other character atomos's
-/// YAML holds only escaped -- the byte order mark and the noncharacters
-/// U+FFFE and U+FFFF ([`atomos_yaml::events::holds`]) -- escaped.
-///
-/// Every value that is text is written this way, whatever it holds: plain,
-/// a serial with a comma in it came back as two disks, one with ` #` in it came
-/// back cut off at the comment, and a `]` made the reader refuse the writer's
-/// own file. A control character the reader refuses is still escaped, so that
-/// a newline in a value cannot write a line of its own.
-fn quoted(text: &str) -> String {
-    use std::fmt::Write as _;
-    let mut out = String::with_capacity(text.len() + 2);
-    out.push('"');
-    for character in text.chars() {
-        match character {
-            '"' | '\\' => {
-                out.push('\\');
-                out.push(character);
-            }
-            held if held.is_control() || !atomos_yaml::events::holds(held) => {
-                let _ = write!(out, "\\u{:04x}", u32::from(held));
-            }
-            other => out.push(other),
-        }
-    }
-    out.push('"');
-    out
 }
 
 /// Write a settings file, comments and all.
@@ -272,7 +246,7 @@ pub(crate) fn write(settings: &Settings) -> String {
                 out,
                 "# What this machine is called. Asked for once, at installation.\n\
                  hostname: {}",
-                quoted(name)
+                double_quoted(name)
             );
         }
         None => {
@@ -294,8 +268,12 @@ pub(crate) fn write(settings: &Settings) -> String {
         );
         let _ = writeln!(out, "bonds:");
         for bond in &settings.bonds {
-            let sockets: Vec<String> = bond.sockets.iter().map(|socket| quoted(socket)).collect();
-            let _ = writeln!(out, "  - name: {}", quoted(&bond.name));
+            let sockets: Vec<String> = bond
+                .sockets
+                .iter()
+                .map(|socket| double_quoted(socket))
+                .collect();
+            let _ = writeln!(out, "  - name: {}", double_quoted(&bond.name));
             let _ = writeln!(out, "    mode: {}", bond.mode.word());
             let _ = writeln!(out, "    sockets: [{}]", sockets.join(", "));
         }
@@ -312,8 +290,8 @@ pub(crate) fn write(settings: &Settings) -> String {
         );
         let _ = writeln!(out, "networks:");
         for wiring in &settings.networks {
-            let _ = writeln!(out, "  - network: {}", quoted(&wiring.network));
-            let _ = writeln!(out, "    socket: {}", quoted(&wiring.socket));
+            let _ = writeln!(out, "  - network: {}", double_quoted(&wiring.network));
+            let _ = writeln!(out, "    socket: {}", double_quoted(&wiring.socket));
             let _ = writeln!(out, "    tagged: {}", wiring.tagged);
         }
     }
@@ -327,8 +305,8 @@ pub(crate) fn write(settings: &Settings) -> String {
         );
         let _ = writeln!(out, "pools:");
         for pool in &settings.pools {
-            let disks: Vec<String> = pool.disks.iter().map(|disk| quoted(disk)).collect();
-            let _ = writeln!(out, "  - pool: {}", quoted(&pool.pool));
+            let disks: Vec<String> = pool.disks.iter().map(|disk| double_quoted(disk)).collect();
+            let _ = writeln!(out, "  - pool: {}", double_quoted(&pool.pool));
             let _ = writeln!(out, "    disks: [{}]", disks.join(", "));
             let _ = writeln!(out, "    adopt: {}", pool.adopt);
         }
@@ -341,7 +319,7 @@ pub(crate) fn write(settings: &Settings) -> String {
              update that would\n\
              # change it is a barrier, never a surprise.\n\
              layout: {}",
-            quoted(layout)
+            double_quoted(layout)
         );
     }
     out
