@@ -352,7 +352,7 @@ pub const PICTURE_LOADER: Program = Program {
     data: &[],
     session: false,
     needs: &[],
-    carried: false,
+    carried: true,
     profile: "release",
 };
 

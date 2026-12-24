@@ -12,7 +12,6 @@ description = "The decode helper: a picture a program must not trust decoded, it
 # What this crate's program is, declared once for atomos's one table of
 # programs (crates/atomos-programs): who starts it, the data it carries,
 # what it needs, whether an image carries it yet.
-carried = false
 # GPL: the Image Viewer's decode helper (decision 0247), which the image
 # editor will share; a GPL crate stays in a component (decision 0103).
 domain = "desktop/apps/image-viewer"
