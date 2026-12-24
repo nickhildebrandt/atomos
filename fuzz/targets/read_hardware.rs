@@ -4,8 +4,9 @@
 //! read it (Q-318, §7: every parser boundary): what the kernel writes in
 //! each file of sysfs and efivarfs they read -- a memory block's size, a
 //! switch, a count, an ACPI device's address, a byte, an `NVMe` namespace's
-//! EUI-64, a device's `uevent`, the Secure Boot variables -- the list of
-//! processors online in `/sys/devices/system/cpu/online`, and the record
+//! EUI-64, a device's `uevent`, a SCSI device's unit serial number page,
+//! the Secure Boot variables -- the list of processors online in
+//! `/sys/devices/system/cpu/online`, and the record
 //! the hardware unit leaves in `/run` for the writer, which reads it
 //! confined. The input's first byte chooses the reader, the rest is its
 //! text. Whatever it is, each reader refuses it or reads what it says, the
@@ -65,6 +66,16 @@ fn exercise(data: &[u8]) {
             }
             if let Some(kind) = sysfs::device_type(&text) {
                 assert!(text.contains(&format!("DEVTYPE={kind}")));
+            }
+            // A unit serial number page, its bytes as they are: its code,
+            // and a serial that is all after its header, as long as it says.
+            if let Some(serial) = sysfs::unit_serial_number(rest) {
+                assert_eq!(rest.get(1), Some(&0x80));
+                assert_eq!(rest.get(4..), Some(serial));
+                assert_eq!(
+                    usize::from(u16::from_be_bytes([rest[2], rest[3]])),
+                    serial.len()
+                );
             }
             // The two variables, the bytes after the first split where it
             // says.
