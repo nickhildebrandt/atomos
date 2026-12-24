@@ -263,11 +263,8 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
     let running =
         atomos_update::manifest::Declared::administrators(common::administrators(&machine.key));
     machine.trusts(&running);
-    let mut update = Update::of(NEWER, &machine.key);
-    update.manifest.declared = running;
-    update
-        .manifest
-        .declared
+    let mut declared = running;
+    declared
         .administrators
         .push(atomos_vault::administrator::Administrator {
             name: "anna".to_owned(),
@@ -278,6 +275,7 @@ fn a_push_the_velocity_brake_holds_is_refused_and_nothing_is_written() {
             created: "2026-12-01".parse().expect("a day"),
             expires: "2027-12-01".parse().expect("a day"),
         });
+    let update = Update::of(NEWER, &machine.key).declaring(declared);
     let (status, verdict) = pushed(&machine, "b", served(&machine, &update));
     assert_eq!(status, REFUSED, "{verdict:?}");
     assert!(
@@ -298,14 +296,14 @@ fn needing(machine: &Machine, version: &str, memory: u64) -> Update {
     update
 }
 
-/// Requirement: decision 0099 -- a version that needs more of the machine
-/// than its hardware has is refused before anything of it is written; a
-/// machine whose hardware was not recorded, or whose record does not read,
-/// is held to what the version that runs needs alone, and a version that
-/// asks no more is written; a record that lacks what the version that runs
-/// needs as well is a reader's fault, said, and the version written all the
-/// same. Technique: partition over the record (as read, absent, unread,
-/// contradicting what runs) and the version's needs (within it, beyond it).
+/// Requirement: decision 0099, amended 2026-12-23 -- a version that needs
+/// more of the machine than its hardware has is refused before anything of
+/// it is written; a machine whose hardware was not recorded, or whose
+/// record does not read, is held to nothing it has: a version that needs
+/// anything of it is refused, and one that needs nothing written; a record
+/// that lacks what the version needs is the machine as read, and the
+/// version refused. Technique: partition over the record (as read, absent,
+/// unread, misread) and the version's needs (within it, beyond it, none).
 /// Oracle: decision 0099, and the verdict the administrator's command reads.
 #[test]
 fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
@@ -337,10 +335,10 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
             .path(&format!("efi/{}", disk::boot_image(NEWER)))
             .exists()
     );
-    // Not recorded, or a record that does not read: held to what the
-    // version that runs needs alone -- never refused, which would keep a
-    // reader's fault on the machine for good -- and the version that asks
-    // no more written.
+    // Not recorded, or a record that does not read: held to nothing it has
+    // (decision 0099, amended 2026-12-23) -- a version that needs anything
+    // of it refused, and one that needs nothing written, said at the
+    // highest priority.
     for unread in [None, Some("memory x\n")] {
         let machine = Machine::new(None);
         std::fs::remove_file(machine.path(&record)).expect("taken away");
@@ -348,29 +346,36 @@ fn a_version_this_machine_cannot_carry_is_refused_before_anything_is_written() {
             machine.write(&record, text);
         }
         let fits = Update::of(NEWER, &machine.key);
+        let (status, verdict) = pushed(&machine, "b", served(&machine, &fits));
+        assert_eq!(status, REFUSED, "{unread:?}: {verdict:?}");
+        // The version that needs nothing of the machine, the machine
+        // unread: written.
+        let machine = Machine::new(None);
+        std::fs::remove_file(machine.path(&record)).expect("taken away");
+        if let Some(text) = unread {
+            machine.write(&record, text);
+        }
+        let mut modest = Update::of(NEWER, &machine.key);
+        modest.manifest.requirements = atomos_hardware::requirements::Requirements::default();
         assert_eq!(
-            pushed(&machine, "b", served(&machine, &fits)),
+            pushed(&machine, "b", served(&machine, &modest)),
             (0, written.clone()),
             "{unread:?}"
         );
-        // The version that asks more, the machine unread: refused.
-        let machine = Machine::new(None);
-        std::fs::remove_file(machine.path(&record)).expect("taken away");
-        let (status, verdict) = pushed(
-            &machine,
-            "b",
-            served(&machine, &needing(&machine, NEWER, 64 << 30)),
-        );
-        assert_eq!(status, REFUSED, "{verdict:?}");
     }
-    // Recorded without the TPM the version that runs needs as well: a
-    // reader's fault, said, and written.
+    // Recorded without the TPM the version needs: held to the machine as it
+    // was read, and refused.
     let machine = Machine::new(None);
     let mut misread = common::HARDWARE.clone();
     misread
         .capabilities
         .remove(&atomos_hardware::capability::Capability::Tpm2);
     machine.hardware(&misread);
+    let fits = Update::of(NEWER, &machine.key);
+    let (status, verdict) = pushed(&machine, "b", served(&machine, &fits));
+    assert_eq!(status, REFUSED, "read without a TPM: {verdict:?}");
+    // Recorded again, it carries the one that fits: written.
+    let machine = Machine::new(None);
     let fits = Update::of(NEWER, &machine.key);
     assert_eq!(pushed(&machine, "b", served(&machine, &fits)), (0, written));
 }
@@ -482,14 +487,13 @@ fn the_velocity_brake_s_verdicts_are_said_and_exit_as_the_writer_s_unit_expects(
     };
     machine.trusts(&running);
     let declaring = |version: &str, more: bool| {
-        let mut update = Update::of(version, &machine.key);
-        update.manifest.declared = running.clone();
+        let mut declared = running.clone();
         if more {
             let mut added = common::administrators(&recovery);
             added[0].name = "anna".to_owned();
-            update.manifest.declared.administrators.extend(added);
+            declared.administrators.extend(added);
         }
-        update
+        Update::of(version, &machine.key).declaring(declared)
     };
     // One publication: written. No boot nor TPM sensed: said, and counted
     // all the same.
@@ -668,7 +672,7 @@ fn a_push_cut_short_clears_what_it_wrote_and_is_taken_again_at_once() {
 }
 
 #[test]
-fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
+fn the_machine_reports_the_version_its_image_says_and_where_it_is_in_its_life() {
     let machine = Machine::new(None);
     let context = pushed_context(&machine);
     let (status, report, _) = reported(&context);
@@ -681,7 +685,6 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
         ),
         ("office", "gw", RUNNING)
     );
-    assert!(report.proven);
     assert_eq!(report.boot, Boot::Good);
     assert!(report.minimum.is_some(), "{report:?}");
     assert!(report.settled_on(RUNNING));
@@ -697,6 +700,35 @@ fn the_machine_reports_its_version_proven_and_where_it_is_in_its_life() {
     let (_, report, _) = reported(&context);
     assert_eq!(report.boot, Boot::OnTrial);
     assert!(!report.settled_on(RUNNING));
+    // The version is the one its image says, whatever its UKI on the ESP
+    // is named or `/etc/os-release` says: the UKI that runs renamed to a
+    // newer version's name.
+    atomos_syscall_process::replacement::moved(
+        atomos_syscall_process::replacement::Name::path(&counted),
+        atomos_syscall_process::replacement::Name::path(
+            &machine.path(&format!("efi/EFI/Linux/atomos_{NEWER}.efi")),
+        ),
+        atomos_syscall_process::replacement::Existing::Refused,
+    )
+    .expect("renamed");
+    machine.write("etc/os-release", format!("IMAGE_VERSION={NEWER}\n"));
+    let (_, report, said) = reported(&context);
+    assert_eq!(report.version, RUNNING, "{said}");
+    assert!(said.contains(&format!("\nversion {RUNNING}\n")), "{said}");
+    // An image that says a later version: reported as it.
+    machine.says(&format!("IMAGE_VERSION={NEWER}\n"));
+    let (_, report, _) = reported(&context);
+    assert_eq!(report.version, NEWER);
+    // An image that says none: no report, and the unit failed.
+    machine.says("NAME=atomos\n");
+    let mut output = Vec::new();
+    let status = run_with(
+        ["atomos-update", "report"].map(OsString::from),
+        &context,
+        &mut output,
+    );
+    assert_eq!((status, output.len()), (1, 0));
+    machine.says(&format!("IMAGE_VERSION={RUNNING}\n"));
     // A connection that ended before the report was said: it fails.
     let status = run_with(
         ["atomos-update", "report"].map(OsString::from),
@@ -736,7 +768,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     // A TPM whose owner another system set refused the floor's unit: the
     // report is said all the same, its minimum unread -- what the
     // administrator is shown before the writer names the cause -- and the
-    // version still proven by its manifest, which hangs on no minimum.
+    // version its image says, which hangs on no minimum.
     let directory = atomos_image::floor::DIRECTORY.trim_start_matches('/');
     let failed = format!("{directory}/{}", atomos_image::floor::FAILED);
     machine.write(
@@ -747,18 +779,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     assert_eq!(status, 0);
     assert_eq!(unread.minimum, None, "{unread:?}");
     assert!(said.ends_with("\nminimum unread\n"), "{said}");
-    assert!(unread.proven && unread.settled_on(RUNNING), "{unread:?}");
-    // Without its manifest, unproven -- anchored or not, as the minimum is
-    // unread.
-    let manifest = machine.path(&format!("efi/EFI/Linux/atomos_{RUNNING}.manifest"));
-    let kept = std::fs::read(&manifest).expect("its manifest");
-    std::fs::remove_file(&manifest).expect("removed");
-    let (_, unproven, _) = reported(&context);
-    assert!(
-        !unproven.proven && unproven.minimum.is_none(),
-        "{unproven:?}"
-    );
-    std::fs::write(&manifest, kept).expect("put back");
+    assert!(unread.settled_on(RUNNING), "{unread:?}");
     std::fs::remove_file(machine.path(&failed)).expect("removed");
     // And a TPM whose floor's unit has not run yet -- nothing it reads
     // there at all: the report as well, its minimum unread.
@@ -766,7 +787,7 @@ fn the_machine_reports_its_version_where_its_minimum_is_unread() {
     let (status, unfloored, _) = reported(&context);
     assert_eq!(status, 0);
     assert!(
-        unfloored.minimum.is_none() && unfloored.proven && unfloored.settled_on(RUNNING),
+        unfloored.minimum.is_none() && unfloored.settled_on(RUNNING),
         "{unfloored:?}"
     );
 }

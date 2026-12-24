@@ -403,7 +403,7 @@ fn of_the_minimum(name: &str, description: &str) -> ProgramManifest {
 }
 
 /// The unit that reads the minimum version from the TPM (decision 0078):
-/// the record of the last version proven made where the counter was never
+/// the record of the last version marked good made where the counter was never
 /// counted, the counter defined where the TPM has none, counted where it
 /// never was, and read, the record beside it -- what the TPM refused
 /// recorded; the clock waited for to be set, two minutes at most
@@ -446,7 +446,7 @@ fn floor(settable: bool) -> Service {
 /// can set it, `settable`), waited for inside the sandbox as the minimum's
 /// read waits, a pass skipped where it is not set -- five of
 /// tries for the record and five for the counting, and five to spare: the
-/// record of the last version proven and marked good beside it first, in the
+/// record of the last version marked good beside it first, in the
 /// TPM as well ([`atomos_image::floor::proven`], decision 0094), where
 /// nothing else keeps it from one start to the next. Marked good on this
 /// boot, or never on trial, as `atomos-update marked-good` reads the boot's
@@ -1684,7 +1684,7 @@ mod tests {
         assert!(!clock.contains("=+") && !clock.contains("=-+"), "{clock}");
     }
 
-    /// The record of the last version proven.
+    /// The record of the last version marked good.
     ///
     /// Requirement: decision 0094 -- left by the program, written into the TPM
     /// before the counter is raised, and nothing kept in `/var`, which is

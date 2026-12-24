@@ -35,7 +35,7 @@ use atomos_output::{Output, Summary};
 
 use super::{Asked, Installed, asked, not_the_build};
 use crate::device::Onto;
-use crate::install::{finished, proof_beside};
+use crate::install::finished;
 
 /// The file `destination` of the virtual machine `machine`'s disk, held to
 /// its name: a raw disk's, `.img` or `.raw` ([`atomos_image::raw::named`]).
@@ -130,15 +130,6 @@ pub(super) fn write(
     let described = crate::slot::described(&image, built)?;
     let slot = described.slot(&image)?;
     let system = slot.in_its_slot();
-    let system = atomos_image::disk::System {
-        proof: proof_beside(
-            &machine.config,
-            &image,
-            &described.uki,
-            (system.version, system.proof),
-        )?,
-        ..system
-    };
     // Each pool's member marked by a GUID drawn now, as `atomos install`
     // draws an installed machine's (Q-543), and listed on the ESP for the
     // machine to take it by (Q-370).

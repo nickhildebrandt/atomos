@@ -33,7 +33,7 @@
 //!   the root, as the build says -- and warns where the place is one a pool
 //!   is declared for. Broken by a filesystem laid over the place.
 //!
-//! The record of the last version proven, the anchored class, is the
+//! The record of the last version marked good, the anchored class, is the
 //! TPM's, and claimed with the minimum beside it (`updates:floor`).
 
 use super::{Breaker, Check, Expectation, Level, Origin, covered, quoted};

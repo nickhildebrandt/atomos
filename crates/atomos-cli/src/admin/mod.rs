@@ -1621,6 +1621,49 @@ mod tests {
 
     const PROJECT: &str = "name: office\n# the machines\nmachines:\n  - name: gw\n";
 
+    #[test]
+    fn a_key_is_signed_with_only_where_the_project_admits_it_and_it_signs_that_day() {
+        let key = PrivateKey::generate().expect("a key");
+        let nick = Administrator {
+            name: "nick".to_owned(),
+            key: key.public().expect("public"),
+            created: "2026-12-01".parse().expect("a day"),
+            expires: "2027-12-01".parse().expect("a day"),
+        };
+        let admitted = [nick];
+        let asking = crate::vault::Asking::holding(key);
+        let unadmitted = || "not admitted".to_owned();
+        let (_, signer) = super::signing(
+            &asking,
+            &admitted,
+            "2026-12-14".parse().expect("a day"),
+            unadmitted,
+        )
+        .expect("admitted, and signing that day");
+        assert_eq!(signer.name, "nick");
+        let past = super::signing(
+            &asking,
+            &admitted,
+            "2027-12-01".parse().expect("a day"),
+            unadmitted,
+        )
+        .expect_err("past its days");
+        assert!(
+            atomos_error::said(past.as_ref()).starts_with("nick's key: "),
+            "{}",
+            atomos_error::said(past.as_ref())
+        );
+        let other = crate::vault::Asking::holding(PrivateKey::generate().expect("a key"));
+        let refused = super::signing(
+            &other,
+            &admitted,
+            "2026-12-14".parse().expect("a day"),
+            unadmitted,
+        )
+        .expect_err("not admitted");
+        assert_eq!(atomos_error::said(refused.as_ref()), "not admitted");
+    }
+
     /// An owner's appointment.
     fn owner() -> Appointment {
         Appointment::owner("nick@example.org")

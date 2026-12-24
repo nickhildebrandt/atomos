@@ -366,7 +366,6 @@ fn a_whole_build(work: &Path, cache: &Cache, asked: Building) -> Outcome {
         Delivery {
             init: &program,
             programs: &programs,
-            prover: None,
             manual: None,
             desktop: None,
             crates: &atomos_engine::sbom::crates::Lists::new(),
@@ -906,7 +905,7 @@ fn without_a_rescue_shell(work: &Path) {
         &cache,
         Building {
             components: &["main"],
-            // A version asked for, rather than the build's minute.
+            // A version asked for, rather than the moment of the inputs.
             version: Some("20261214T0900Z"),
             ..Building::of(served.root(), lock)
         },
@@ -1218,11 +1217,29 @@ fn where_the_system_is(work: &Path) {
     let built = finished(&built);
     let line = command_line(&on_a_disk);
     assert!(line.contains("roothash="), "{line}");
-    // And never by the version it is (Q-325): the UKI's bytes are the same
-    // whichever version a build of the same inputs is named, and the
-    // version is proven by the manifest an administrator signs, beside it
-    // on the ESP (decision 0078).
-    assert!(!line.contains(&built.system.version), "{line}");
+    // And its version in its signed `.osrel`, the moment of its inputs --
+    // the newest date among the release files of the archive's state it was
+    // built from -- never the build's clock (Q-325 and decision 0078,
+    // amended 2026-12-23).
+    let newest = built.upstream.newest().expect("the archive's state");
+    assert_eq!(
+        built.system.version,
+        atomos_engine::moment::versioned(
+            std::time::UNIX_EPOCH + std::time::Duration::from_secs(newest)
+        )
+    );
+    let uki = std::fs::read(on_a_disk.join("written-gw").join("gw.efi")).expect("the UKI");
+    let release = atomos_image::uki::carried(&uki, atomos_image::uki::Section::OsRelease)
+        .expect("an os-release");
+    let release = String::from_utf8_lossy(release);
+    assert_eq!(
+        release
+            .lines()
+            .filter(|line| line.starts_with("IMAGE_VERSION="))
+            .collect::<Vec<_>>(),
+        [format!("IMAGE_VERSION={}", built.system.version)],
+        "{release}"
+    );
     assert!(
         built.bytes < built.root,
         "{} beside {}",

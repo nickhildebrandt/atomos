@@ -814,7 +814,7 @@ mod tests {
         assert!(said[0].contains(&format!("`atomos approve {}`", "03".repeat(32))));
         // An epoch begun now comes first.
         ledger
-            .append(at(2 * HOUR + 1), Record::Broken(Cause::Lost))
+            .append(at(2 * HOUR + 1), Record::Broken(Cause::Anchor))
             .expect("appended");
         let said = alerts(&ledger, &limits(), &at(2 * HOUR + 2));
         assert!(

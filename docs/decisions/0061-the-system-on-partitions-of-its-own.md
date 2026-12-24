@@ -32,6 +32,17 @@ carried again in the initramfs, where no boot entry replaces it, and
 > image carries (Q-370 as amended), is profile `@1` of the UKI with a loader
 > entry of its own (roadmap M8.24).
 
+> **Amended 2026-12-23** (Q-325 amended; [decision
+> 0078](0078-the-tpm-anchored-minimum-version.md) as amended that day,
+> D-20261223-0641-3, roadmap M9.76): **a version is the moment of the
+> image's locked inputs, and is inside the image.** The build writes it
+> into the image's `/usr/lib/os-release` as `IMAGE_VERSION`, so it is in
+> the UKI's signed `.osrel` and in the root dm-verity verifies; the UKI's
+> name on the ESP carries the same moment. `/etc/os-release` is the
+> image's link to `/usr/lib/os-release`, and `atomos-init` writes nothing
+> there: part 3's "Versions" and "The running machine is told of its
+> slot" under *What is built* describe what was built before.
+
 ## Context
 
 Until now the system was inside the UKI: a squashfs in the initramfs,
@@ -367,7 +378,10 @@ Part 3, updates and boot counting, 2026-12-13:
   name. FAT32 holds such a name as
   a long name beside an alias of its own (`atomos_init::esp::long_names`),
   written by the build's ESP writer and by `--beside`'s in place, and read
-  back by both and by `atomos test`'s reader.
+  back by both and by `atomos test`'s reader. *Amended 2026-12-23*
+  (above): the version is the moment of the build's locked inputs, in the
+  image's `os-release` and the UKI's signed `.osrel`; no manifest lies
+  beside the UKI.
 - **systemd-boot at the fallback path**, Debian's `systemd-bootx64.efi`,
   signed as the UKI is and written beside it by the build
   (`<name>.loader.efi`, in the record); it starts the newest version under
@@ -376,6 +390,7 @@ Part 3, updates and boot counting, 2026-12-13:
 - **The running machine is told of its slot** by `atomos-init`
   (`atomos_init::slot`): the slot's partition name, read from the kernel, as
   `IMAGE_VERSION` in `/etc/os-release` -- what `ProtectVersion=%A` protects
+  (*amended 2026-12-23*: the image's own, which the build writes; above)
   -- and the slot's partition as `/run/systemd/volatile-root`, on a `/run`
   mounted as systemd mounts it, so that every program of systemd's that
   asks for the root's disk finds the slot's under the overlay. The ESP is

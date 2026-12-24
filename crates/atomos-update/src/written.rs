@@ -12,9 +12,9 @@
 //!    nothing.
 //! 1. **The manifest**, read whole, held to an administrator's signature, to
 //!    this project and machine, to its day, and to the system and the
-//!    version that run ([`newest`]) -- the version that runs proven by the
-//!    manifest beside its UKI, or, where none is there and the minimum is
-//!    not anchored, its name; where it is refused, the minimum alone -- the
+//!    version that run ([`newest`]) -- the version that runs as its signed
+//!    image says it, in the running root's `os-release`
+//!    ([`crate::release::Stated`]); where it is refused, the minimum alone -- the
 //!    version that runs not on trial,
 //!    as the slot written is the one the machine falls back to; a version
 //!    whose UKI is on the ESP with no tries left did not start here, and
@@ -40,14 +40,17 @@
 //!    mebibyte zeroed -- no superblock, no top block -- and a version whose
 //!    bytes were not the manifest's noted on the ESP, not taken again.
 //! 5. **The UKI** written onto the ESP under a name nothing starts, held to
-//!    the manifest, read back past the cache, and its signed command line
-//!    held to the root hash the manifest names.
-//! 6. **The manifest kept beside it**, as it was signed: what proves the
-//!    version the UKI is once it runs, as no byte of it says
-//!    ([`crate::proof`], decision 0078).
-//! 7. **The UKI put in place** under its version's name with three tries to
+//!    the manifest, read back past the cache, and what it says in its
+//!    signed sections held to what the manifest is signed for
+//!    ([`starts_its_system`]): the root hash its command line names, the
+//!    version its `.osrel` says -- an image that says none is refused --
+//!    and the digest of what its image declares of whom its machine trusts
+//!    and how it brakes, so that a manifest that understates it is refused
+//!    before the version can start (decisions 0078 and 0097, amended
+//!    2026-12-23).
+//! 6. **The UKI put in place** under its version's name with three tries to
 //!    count, and the staged files of any write cut short taken away.
-//! 8. **The running version ranked below it**: given its fallback boot to
+//! 7. **The running version ranked below it**: given its fallback boot to
 //!    count, as systemd-boot would otherwise rank it above the new one
 //!    ([`crate::esp::Esp::ranked_below`]); from here systemd-boot starts the
 //!    new one. Last, so that a power cut before or in it leaves the new
@@ -96,10 +99,6 @@ pub enum Newest {
     Newer {
         /// What to write.
         manifest: Box<Manifest>,
-        /// It and its signatures, as read ([`manifest::Signed::text`]): what
-        /// is kept beside its UKI, and proves the version it is once it runs
-        /// ([`Esp::keep_manifest`], decision 0078).
-        text: String,
         /// Who signed it.
         signer: String,
         /// What the machine's hardware says of it, to be said as it is
@@ -162,14 +161,15 @@ pub enum Newest {
 
 /// What the machine's hardware says of a version that is written
 /// (decision 0099): where the machine falls short of what it recommends, a
-/// warning each, and -- at the highest priority -- what it was read to lack
-/// of what the version that runs needs, and why it was not read at all.
+/// warning each, and -- at the highest priority -- why it was not read at
+/// all.
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct Hardware {
-    /// The version held to the machine, beyond what runs.
-    pub held: atomos_hardware::judged::Update,
+    /// The version held to the machine as it was read.
+    pub held: atomos_hardware::judged::Judgement,
     /// Why the hardware's record was not read, where it was not: the
-    /// version is then held to what the version that runs needs.
+    /// version is then held to nothing the machine has, and written only
+    /// where it asks nothing of it.
     pub unread: Option<String>,
 }
 
@@ -206,6 +206,17 @@ pub enum Error {
          to"
     )]
     OnTrial {
+        /// It.
+        version: String,
+    },
+    /// No UKI on the ESP is under the name of the version that runs, as its
+    /// image says it.
+    #[error(
+        "{version} runs, as its image says, and no UKI on the ESP is under its name: the UKI \
+         that started was laid or renamed under another version's, and nothing is written, as \
+         tidying the ESP around {version} would take away the UKI that runs"
+    )]
+    Unplaced {
         /// It.
         version: String,
     },
@@ -337,6 +348,34 @@ pub enum Error {
         /// What the manifest names.
         named: String,
     },
+    /// The UKI says another version than the manifest is signed for, or
+    /// none.
+    #[error(
+        "the UKI's signed os-release says the version {said}, and the manifest is signed for \
+         {named}: an image is the version it says, an image that says none is no version, and \
+         nothing is written (decision 0078)"
+    )]
+    OtherVersion {
+        /// What the UKI's `.osrel` says: `none` where it says none.
+        said: String,
+        /// The version the manifest is signed for.
+        named: String,
+    },
+    /// The UKI's image declares other administrators, another recovery key
+    /// or other limits than the manifest does.
+    #[error(
+        "the UKI's signed os-release carries the declaration {said}, and the manifest declares \
+         {named}: its image carries other administrators, another recovery key or other limits \
+         of the velocity brake than the manifest declares, which the brake counted it by, and \
+         nothing is written (decision 0097)"
+    )]
+    Understated {
+        /// The digest the UKI's `.osrel` carries: `none` where it carries
+        /// none.
+        said: String,
+        /// The digest of what the manifest declares.
+        named: String,
+    },
 }
 
 /// The newer version `manifest`, signed by `signer` as `read` -- the
@@ -350,7 +389,7 @@ pub enum Error {
 /// [`Error`]: the brake unable to judge it.
 fn braked_newer(
     (machine, source): (&Machine, &dyn Source),
-    (manifest, signer, read, handed): (Box<Manifest>, String, &manifest::Signed, &[u8]),
+    (manifest, signer, handed): (Box<Manifest>, String, &[u8]),
     hardware: Hardware,
     trusting: Trusting<'_>,
 ) -> Result<Newest, Error> {
@@ -363,7 +402,6 @@ fn braked_newer(
     Ok(match braked::braked(machine, source, publish, trusting)? {
         braked::Verdict::Passed(braked) => Newest::Newer {
             manifest,
-            text: read.text(),
             signer,
             hardware,
             braked,
@@ -374,20 +412,6 @@ fn braked_newer(
             blocked,
         },
     })
-}
-
-/// The version that runs, `runs`, where an update wrote it and a manifest
-/// proves it: the publish the brake's ledger holds of it, by whoever signed
-/// that manifest (decision 0097). None for a version an installation laid,
-/// or one no manifest proves.
-fn ran_by_update<'a>(machine: &Machine, runs: &'a machine::Runs) -> Option<braked::Ran<'a>> {
-    let proof = runs.proof.as_ref().ok()?;
-    Esp::at(&machine.path(machine::ESP))
-        .by_update(&runs.version)
-        .then_some(braked::Ran {
-            version: &runs.version,
-            signer: &proof.administrator,
-        })
 }
 
 /// What the newest version offered is to the machine `machine`, asked of
@@ -402,28 +426,24 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     let settings = machine.settings()?;
     let trusted = machine.declared()?;
     let administrators = &trusted.administrators;
-    let runs = machine.runs()?;
-    // Proven by the manifest beside its UKI, or with none there and the
-    // minimum not anchored -- the manifest taken away before the first boot
-    // was marked good -- held to its
-    // name and the minimum, as nothing else says which version it is. One
-    // refused, or none once anchored, is no version an update is judged
-    // against: the update is held to the minimum alone, and proves itself
-    // by its own manifest on its trial -- what a manifest lost from the ESP
-    // is mended by, rather than every update refused until the machine is
-    // installed again (decision 0078). The name stays what the ESP knows
-    // the running UKI by.
-    let believed = match &runs.proof {
-        Ok(_) => Some(runs.version.as_str()),
-        Err(unproven) if unproven.absent() => Some(runs.version.as_str()),
-        Err(_) => None,
-    };
-    let ran = ran_by_update(machine, &runs);
-    let running = runs.version.clone();
+    // The minimum the TPM holds, read before anything is asked: without it
+    // no version is judged, and nothing is written.
+    let floor = machine.minimum(today)?.enforced();
+    // The version that runs, as its image says it (decision 0078).
+    let running = machine.version()?;
     let root_hash = machine.root_hash()?;
     let esp = Esp::at(&machine.path(machine::ESP));
     if esp.on_trial(&running)? {
         return Err(Error::OnTrial { version: running });
+    }
+    // The version that runs, as its image says it, is the UKI on the ESP
+    // under its own name: what the ESP is tidied around and the new version
+    // ranked above. A UKI that says another version than its name -- laid
+    // under another's, or renamed and started by hand -- would be taken
+    // away as no version's that is kept (decision 0078, amended
+    // 2026-12-23).
+    if !esp.in_place(&running)? {
+        return Err(Error::Unplaced { version: running });
     }
     let handed = bounded(source, &Request::Manifest, LARGEST).map_err(|source| Error::Asked {
         asked: Request::Manifest.file(),
@@ -432,15 +452,13 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
     let signed = manifest::read(&handed)?;
     let verifier = Ed25519 { administrators };
     // What the hardware's unit recorded last: none where it could not read
-    // the machine, which then is held to what the version that runs needs
-    // -- proven by the manifest beside its UKI -- and said why.
+    // the machine, which then is held to nothing it has, and said why.
     let hardware = machine.hardware();
     let judging = Running {
-        version: believed,
+        version: &running,
         root_hash: &root_hash,
-        floor: machine.minimum(today)?.enforced(),
+        floor,
         hardware: hardware.as_ref().ok(),
-        proven: runs.proof.as_ref().ok().map(|proof| &proof.minimum),
     };
     match judged(&signed, &verifier, (&settings, judging), today)? {
         Verdict::Running => Ok(Newest::Running { version: running }),
@@ -484,7 +502,6 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
                 project: &settings.project,
                 today,
                 now,
-                ran,
             };
             let hardware = Hardware {
                 held,
@@ -492,7 +509,7 @@ pub fn newest(machine: &Machine, source: &dyn Source, pass: Pass) -> Result<Newe
             };
             braked_newer(
                 (machine, source),
-                (manifest, signer, &signed, &handed),
+                (manifest, signer, &handed),
                 hardware,
                 trusting,
             )
@@ -590,14 +607,13 @@ pub fn written(
     if slot != free {
         return Err(Error::Running { slot, free });
     }
-    let (manifest, text, signer, hardware, braked) = match newest(machine, source, pass)? {
+    let (manifest, signer, hardware, braked) = match newest(machine, source, pass)? {
         Newest::Newer {
             manifest,
-            text,
             signer,
             hardware,
             braked,
-        } => (manifest, text, signer, hardware, braked),
+        } => (manifest, signer, hardware, braked),
         Newest::Blocked {
             version,
             signer,
@@ -633,16 +649,16 @@ pub fn written(
             }));
         }
     };
-    write_newer(machine, source, slot, (*manifest, &text, signer)).map(|written| Written {
+    write_newer(machine, source, slot, (*manifest, signer)).map(|written| Written {
         hardware,
         braked,
         ..written
     })
 }
 
-/// `manifest`, read from `text` and signed by `signer`, written into the
-/// free slot `slot` of `machine` from `source`: the partitions, then the
-/// UKI staged and put in place, then the version that runs ranked below it. What the machine's hardware and the brake said of
+/// `manifest`, signed by `signer`, written into the free slot `slot` of
+/// `machine` from `source`: the partitions, then the UKI staged and put in
+/// place, then the version that runs ranked below it. What the machine's hardware and the brake said of
 /// it is the caller's to add: both were judged before this was asked.
 ///
 /// # Errors
@@ -653,7 +669,7 @@ fn write_newer(
     machine: &Machine,
     source: &dyn Source,
     slot: SlotName,
-    (manifest, text, signer): (Manifest, &str, String),
+    (manifest, signer): (Manifest, String),
 ) -> Result<Written, Error> {
     let running = machine.version()?;
     let paths = slot.links().map(|link| machine.link(&link));
@@ -682,13 +698,6 @@ fn write_newer(
         esp.unstaged(&manifest.version);
         undone(error);
     })?;
-    // What proves the version once it runs, before its UKI is in place.
-    esp.keep_manifest(&manifest.version, text)
-        .map_err(Error::from)
-        .inspect_err(|error| {
-            esp.unstaged(&manifest.version);
-            undone(error);
-        })?;
     let placed = esp
         .put_in_place(&manifest.version)
         .map_err(Error::from)
@@ -814,8 +823,11 @@ fn refused(esp: &Esp, manifest: &Manifest, devices: &[std::fs::File; 2], error: 
     for device in devices {
         let _ = cleared(device);
     }
-    if let Error::Unheld(_) | Error::RootHash { .. } | Error::Esp(crate::esp::Error::Unheld(_)) =
-        error
+    if let Error::Unheld(_)
+    | Error::RootHash { .. }
+    | Error::OtherVersion { .. }
+    | Error::Understated { .. }
+    | Error::Esp(crate::esp::Error::Unheld(_)) = error
     {
         let _ = esp.refuse(&manifest.version);
     }
@@ -944,19 +956,40 @@ pub fn part_written(
     })
 }
 
-/// Whether the UKI `uki` starts the system `manifest` names: the root hash
-/// its signed command line carries.
+/// Whether the UKI `uki` is the image `manifest` is signed for, as its
+/// signed sections say: the root hash its command line names, the version
+/// its `.osrel` says, and the digest of what its image declares
+/// ([`crate::release`], decisions 0078 and 0097).
 ///
 /// # Errors
 ///
-/// [`Error::RootHash`] where it names another, or none.
+/// [`Error::RootHash`] where it names another root hash, or none;
+/// [`Error::OtherVersion`] where it says another version, or none; and
+/// [`Error::Understated`] where its image declares other than the manifest,
+/// or carries no declaration.
 pub fn starts_its_system(uki: &[u8], manifest: &Manifest) -> Result<(), Error> {
-    let said = crate::proof::named_root_hash(uki);
-    if said == Some(manifest.root_hash) {
-        return Ok(());
+    let said = crate::release::root_hash(uki);
+    if said != Some(manifest.root_hash) {
+        return Err(Error::RootHash {
+            said: said.map_or_else(|| "none".to_owned(), hex::encode),
+            named: hex::encode(manifest.root_hash),
+        });
     }
-    Err(Error::RootHash {
-        said: said.map_or_else(|| "none".to_owned(), hex::encode),
-        named: hex::encode(manifest.root_hash),
-    })
+    let stated = crate::release::Stated::of_uki(uki);
+    let version = stated.as_ref().and_then(|stated| stated.version.as_deref());
+    if version != Some(manifest.version.as_str()) {
+        return Err(Error::OtherVersion {
+            said: version.unwrap_or("none").to_owned(),
+            named: manifest.version.clone(),
+        });
+    }
+    let declared = manifest.declared.declaration().digest();
+    let carried = stated.and_then(|stated| stated.declaration);
+    if carried != Some(declared) {
+        return Err(Error::Understated {
+            said: carried.map_or_else(|| "none".to_owned(), hex::encode),
+            named: hex::encode(declared),
+        });
+    }
+    Ok(())
 }

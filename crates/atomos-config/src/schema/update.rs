@@ -220,8 +220,8 @@ pub const BRAKE_CLOCK: &str = "atomos-update-brake-clock.service";
 /// engine's test holds the two to each other.
 pub const FLOOR_INDEX: u32 = 0x01A7_0001;
 
-/// The NV index of the record beside the counter of the last version proven
-/// and marked good, `atomos_image::floor::proven::INDEX` (decision 0094),
+/// The NV index of the record beside the counter of the last version marked
+/// good, `atomos_image::floor::proven::INDEX` (decision 0094),
 /// held to it the same way.
 pub const PROVEN_INDEX: u32 = 0x01A7_0002;
 
@@ -306,6 +306,21 @@ pub struct Published {
     /// (decision 0097): the project's `brake` block, over atomos's
     /// defaults.
     pub brake: atomos_brake::limits::Limits,
+}
+
+impl Published {
+    /// What a version of the machine declares of whom it trusts and how it
+    /// brakes (decision 0097): the administrators, the recovery key and the
+    /// limits its image carries in `/etc/atomos` -- what the build digests
+    /// into its `os-release`, and what `atomos publish` declares.
+    #[must_use]
+    pub fn declaration(&self) -> atomos_brake::declaration::Declaration<'_> {
+        atomos_brake::declaration::Declaration {
+            administrators: &self.administrators,
+            recovery: self.recovery.as_ref().map(|recovery| &recovery.key),
+            limits: &self.brake,
+        }
+    }
 }
 
 /// The public half of the project's recovery key, and where the project

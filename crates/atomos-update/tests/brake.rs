@@ -58,10 +58,9 @@ fn update(
     declared: &Declared,
     change: impl FnOnce(&mut Declared),
 ) -> Update {
-    let mut update = Update::of(version, &machine.key);
-    update.manifest.declared = declared.clone();
-    change(&mut update.manifest.declared);
-    update
+    let mut declared = declared.clone();
+    change(&mut declared);
+    Update::of(version, &machine.key).declaring(declared)
 }
 
 /// The clocks `after` milliseconds past [`common::now`], by the wall
@@ -925,45 +924,6 @@ fn without_the_tpm_a_wall_clock_nts_set_ends_a_window_and_one_unset_does_not() {
 }
 
 #[test]
-fn a_ledger_taken_away_or_emptied_begins_an_epoch_and_is_never_taken_for_none() {
-    let empty = Ledger::default().text();
-    for left in [None, Some(empty.as_str())] {
-        let machine = Machine::new(None);
-        machine.sensed(BOOT, Some(5 * HOUR));
-        let path = machine.path(&format!("efi/{}", esp::LEDGER));
-        match left {
-            None => std::fs::remove_file(&path).expect("taken away"),
-            Some(text) => machine.write(&format!("efi/{}", esp::LEDGER), text),
-        }
-        let (mut files, statement) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
-        let first = blocked(newest(&machine, &files, common::now()));
-        assert_eq!(first.kept.epochs, [Cause::Lost]);
-        assert!(matches!(first.judgements[0].unsound, Some(Cause::Lost)));
-        // The next pass begins none again, and holds it still.
-        let again = blocked(newest(&machine, &files, later(MINUTE)));
-        assert_eq!(again.kept.epochs, []);
-        assert!(again.before);
-        // Released by the one administrator.
-        let acts = named(&machine, &Update::of(NEWER, &machine.key).manifest, "nick");
-        let (name, bytes) = approval((statement, "nick", acts), &[&machine.key]);
-        files.insert(name, bytes);
-        passed(newest(&machine, &files, later(2 * MINUTE)));
-    }
-    // A version an installation laid, with no ledger: nothing lost.
-    let machine = Machine::new(None);
-    machine.sensed(BOOT, Some(5 * HOUR));
-    let mut proof = common::running_manifest(&machine.key);
-    proof.purpose = atomos_update::manifest::Purpose::Proof;
-    machine.proven_by(&proof);
-    std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("taken away");
-    let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);
-    assert_eq!(
-        passed(newest(&machine, &files, common::now())).kept.epochs,
-        []
-    );
-}
-
-#[test]
 fn the_ledger_is_anchored_in_the_tpm_and_a_ledger_behind_its_anchor_begins_an_epoch() {
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
@@ -1029,9 +989,6 @@ fn the_anchor_is_begun_once_the_ledger_holds_something_and_a_ledger_taken_away_i
     // TPM holds no anchor yet: the first pass asks for it to be begun.
     let machine = Machine::new(None);
     machine.sensed(BOOT, Some(5 * HOUR));
-    let mut proof = common::running_manifest(&machine.key);
-    proof.purpose = atomos_update::manifest::Purpose::Proof;
-    machine.proven_by(&proof);
     std::fs::remove_file(machine.path(&format!("efi/{}", esp::LEDGER))).expect("a new machine");
     machine.unanchored();
     let (files, _) = handed_over(&Update::of(NEWER, &machine.key), &machine.key);

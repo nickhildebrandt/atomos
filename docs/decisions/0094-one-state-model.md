@@ -6,7 +6,7 @@ corrected the same day after its review (findings 1 to 12), and again the
 same day by the coordinator's decision on a record of none, its QEMU tests
 booted here, stage 3 to confirm · **Amends:**
 [0078](0078-the-tpm-anchored-minimum-version.md) (corrected: "In its place,
-the last version proven and marked good"); Q-399 (the kept places in the
+the last version marked good"); Q-399 (the kept places in the
 early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
 [0250](0250-crash-evidence-in-the-firmware-s-store-read-into-the-journal.md)
 (systemd-pstore's directory no named gap any more)
@@ -24,6 +24,8 @@ early key's domain) · **Paragraphs:** §5, §7, §12b, §13 · **Amended by:**
 **Amended 2026-12-22 ([decision 0207](0207-the-time-service.md), roadmap M5.155), in what it says of chrony and in the ways a place is reached:** chrony is in no image, and its row among the rebuilt (`/var/lib/chrony`, its NTS cookies and drift) is gone with it; the text below that names it stays as the record of 2026-12-16. A fourth kept place, the last time the clock was known synchronised -- systemd's `/var/lib/systemd/timesync`, its file `clock` an empty one whose modification time is that time, in `<pool>/atomos-timesync`, owned by the time service's account `atomos-time`, 16 MiB reserved -- on every machine with a pool. It is reached the second of two ways a place may be (`state::Reach`): not by `StateDirectory=`, whose mount systemd requires (`Reach::Required`, every place before it), but by `ReadWritePaths=-` and no `StateDirectory=` (`Reach::Optional`), so that the synchronising process neither waits for the dataset's mount nor requires it and is never kept from starting by a pool that did not import -- the reason this record gave for rebuilding chrony's place rather than keeping it holds, and is met this way instead. A start is better with it -- the clock raised to the time it last knew, where the real-time clock lost it -- and no worse without: the time service sets the clock from servers that prove who they are either way, and the image's date bounds it from below (Q-244). So the image's audit holds its unit to `ReadWritePaths=-` and no `StateDirectory=`, its loss in memory is said and not warned of (`state-in-memory` names the places a machine requires alone), and it alone makes no pool one the machine uses.
 
 **Amended 2026-12-23 (block tonightrecords; the owner, voice, 2026-12-22 ~22:54, with the coordinator's assessment), in "What that protects, and what not":** foreign boot media are blocked where Microsoft's third-party UEFI CA is not in `db` ([Q-323](../QUESTIONS.md#settled) as changed): the machine's own option ROMs enrolled by their Authenticode hashes, read from the TPM event log (`EV_EFI_BOOT_SERVICES_DRIVER`), and Microsoft's third-party UEFI CA only where no hash can be had or a declared second system boots by it (the coordinator, 2026-12-23, on the block's review: a card's option ROM signed under the CA is the common case, for most discrete graphics, network and storage cards). Where the CA is gone, a shim-signed live stick does not start at all; where it stays -- no hash to be had, or a declared second system -- such a stick still starts and the sentence below holds as written. A card's firmware update then needs the set enrolled again. Either way the record's protection is unchanged -- another system measures another PCR 7 -- and the block bootkeysets builds the enrolment; until then every machine keeps Microsoft's certificates as before.
+
+**Amended 2026-12-23 (the coordinator's second ruling on the owner's decision D-20261223-0641-3; [decision 0078](0078-the-tpm-anchored-minimum-version.md) as amended that day, roadmap M9.76), in "No record, the minimum ahead":** the proof manifest is removed, and with it the "manifest still taken" that let a version pass with no record -- an update to its last day, or the proof of a build on the day it was signed. In its place: **where the record of the last proven version is lost and the minimum is ahead of the clock, a version whose own signed moment is at most 30 days old is admitted**, by the clock chrony set -- its `IMAGE_VERSION`, in the image Secure Boot and dm-verity verify; 30 days, `atomos_update::floor::RECENT`, the days an update's manifest is taken -- said as a warning that names the lost record; an older one is refused (`floor::Error::Unrecorded`). **Everywhere else the minimum and the record hold without exception**: a version of a day before the record fails at every start, and one below a minimum in force fails. The next update published for the machine whose inputs are of the last 30 days passes its trial and records itself again, so no machine is locked out while builds keep their inputs current -- one of older inputs, a lock kept unchanged for more than 30 days, fails its trial and is not taken until a build of newer inputs is published (the review of 2026-12-23: the writer does not yet refuse it before writing, so its trial is spent); a machine installed on a TPM whose counters ran ahead is admitted the same way for 30 days, and its first start marked good records the version. **What an attacker who can remove the record gains by it**: only the start of a signed version of the last 30 days -- nothing older, nothing unsigned. These are the versions an update still taken would have let through, since a version's moment, of its inputs, is never later than its release; removing the record needs the owner's authorization -- another system the firmware starts, or `TPM2_Clear` from the firmware's menu -- or a TPM that does not say it, and putting the minimum ahead needs what may open the TPM, as before. Where the text below speaks of a manifest still taken or of a build's proof, this replaces it.
 
 **Superseded 2026-12-16 (owner, voice), in what it says of PostgreSQL:** the native PostgreSQL module is removed, and with it its dataset `<pool>/atomos-postgresql`; PostgreSQL runs only through CloudNativePG in k3s (Q-362, roadmap M5.9).
 
@@ -57,7 +59,7 @@ nothing said so:
   succeeds, and nothing at all while a feed's server is unreachable or
   limits its rate -- although a version was believed for days before.
 - **chrony's NTS cookies and drift**, `/var/lib/chrony`.
-- **The record of the last version proven and marked good**,
+- **The record of the last version marked good**,
   `/var/lib/atomos-update-floor/proven` (decision 0078, the third review).
   The record exists for one case: a TPM whose counter was counted ahead of
   the clock, where the minimum is not enforced and a version is held to the
@@ -184,7 +186,7 @@ warning says it.
 
 ### Anchored, where no pool may be
 
-The last version proven and marked good is no place of this model: it has
+The last version marked good is no place of this model: it has
 to outlive a start on every machine that takes updates, with a pool or
 without. It is kept in the TPM, beside the minimum's counter:
 
@@ -281,6 +283,10 @@ without. It is kept in the TPM, beside the minimum's counter:
   or a refusal of the TPM to say it; putting the counter ahead needs what
   may open the TPM; and root on any start of atomos may write the record
   itself, decision 0078's residual risk of root.
+  *Amended 2026-12-23* (above): no manifest lies beside a UKI any more; a
+  version passes here where its own signed moment is at most 30 days old,
+  and the residual risk is the start of a signed version of those 30
+  days.
 - **Raised first.** Once a version is marked good, `atomos-update floor
   record` leaves its day where it is later than the record, or the record
   is lost -- none there, none written, or written under another state --
@@ -300,7 +306,7 @@ since the last orderly shutdown, which a power cut is not:
 | Index | Kind, attributes | What it keeps | Decision |
 |---|---|---|---|
 | `0x01A70001` | counter, `AUTHWRITE\|COUNTER\|AUTHREAD\|NO_DA` | the minimum version | 0078 |
-| `0x01A70002` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version proven | this record |
+| `0x01A70002` | ordinary, eight bytes, `POLICYWRITE\|AUTHREAD\|NO_DA`, written under PCR 7 | the last version marked good | this record |
 | `0x01A70003` | counter, as `0x01A70001` | the brake ledger's anchor | [0097](0097-the-velocity-brake.md) |
 | `0x01A70004` | ordinary, `AUTHWRITE\|AUTHREAD\|NO_DA` | the count the brake's ledger was begun at | [0097](0097-the-velocity-brake.md) |
 | `0x01A70005` | counter, as `0x01A70001`, defined and counted once | the mark that the vault is sealed in full: a staged seal never opens after it (interim since 2026-12-23: it goes with the two-step seal once Setup seals once and finally, D-20261223-0242, the block setupseals) | [0258](0258-the-vault-sealed-to-the-tpm-at-installation.md) |
@@ -367,12 +373,15 @@ packages, so theirs are held by the audit of a real build alone.
   records whatever version the start that defines the counter runs -- an
   older one, after the counter and the record were taken away -- and the
   hole stays open. The record's first value has to come from something an
-  attacker cannot lay again: a manifest still taken.
+  attacker cannot lay again: a manifest still taken (since 2026-12-23: a
+  version whose own signed moment is of the last 30 days).
 - **The installer writing the record.** The installer runs on another
   machine, whose TPM is not this one's (decision 0078); anything it lays
   on the ESP for the first start to write, an attacker who replays an
   older installation lays as well. The installation's build proof, taken
-  on its day, is that record's carrier instead.
+  on its day, is that record's carrier instead. (*Amended 2026-12-23:*
+  the build proof is removed; the installed version's own signed moment,
+  of the last 30 days, admits its first start, which records it.)
 - **Holding a version with no record to the newest version the ESP and
   `systemd-bless-boot` say was marked good.** Rejected: whoever can take
   the record away can rewrite the ESP as well. An update's manifest is
@@ -393,7 +402,7 @@ packages, so theirs are held by the audit of a real build alone.
 - Kea and the threat fetcher do not start where the first pool is missing.
 - chrony agrees on NTS keys with each server and measures the drift again
   at every start; the clock never waits on a pool's mount by dependency.
-- The record of the last version proven outlives every start on every
+- The record of the last version marked good outlives every start on every
   machine that takes updates, and only a start of atomos under its own
   Secure Boot state writes it.
 - The raise's unit runs up to twenty minutes (`RAISE_TIMEOUT`): five for

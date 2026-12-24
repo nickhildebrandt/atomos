@@ -8,7 +8,7 @@
 //! `ssh-keygen -Y sign -n atomos-update` armours one for `ed25519`:
 //!
 //! ```text
-//! atomos-update 1
+//! atomos-update
 //! project office
 //! machine gw
 //! version 20261213T1200Z
@@ -31,9 +31,11 @@
 //! -----END SSH SIGNATURE-----
 //! ```
 //!
-//! The first line says what it is signed as ([`Purpose`]): `atomos-update 1`
-//! for an update, `atomos-proof 1` for a build's proof of its version, which
-//! proves a version that runs and is never taken as an update.
+//! The first line names the format, `atomos-update`, and carries no number:
+//! a format of atomos's own names itself, and before 1.0 there is one form
+//! of it (Q-535, decision 0082). It is compared exactly, as every line is
+//! split on `\n` alone, so a line ended `\r\n`, or the former spelling
+//! `atomos-update 1`, is refused, naming what is expected.
 //!
 //! The project and the machine it is for, so that a manifest signed for one
 //! is no manifest for another -- an administrator's key may serve several
@@ -61,9 +63,10 @@
 //! limits, a line for each class ([`atomos_brake::limits::Limits::line`]).
 //! The brake counts a publish by what it declares against what the running
 //! image carries, before anything is written, and judges it by the lower of
-//! both limits (decision 0097) -- each held to the image once it runs
-//! ([`crate::proof`]), so that a manifest that declares one thing over an
-//! image of another proves no version. Each signature is over the lines, as
+//! both limits (decision 0097) -- and the writer holds what it declares to
+//! the digest the UKI it brings carries in its signed `.osrel`
+//! ([`crate::release`]), so that a manifest that declares one thing over an
+//! image of another is refused before the version starts. Each signature is over the lines, as
 //! they are read: the reader takes only the one way of writing each, so
 //! what is checked is what is believed.
 //!
@@ -99,33 +102,8 @@ pub const LARGEST: u64 = 64 << 10;
 /// plausible worst (decision 0061) -- and the ESP holds three for a moment.
 pub const LARGEST_UKI: u64 = 256 << 20;
 
-/// What a manifest is signed as, said by its first line -- and so covered
-/// by its signature: the statement's domain, so that a manifest signed as
-/// one is never taken as the other (decision 0078).
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Purpose {
-    /// An update, as `atomos publish` signs one for its month: what a
-    /// machine writes ([`crate::judged`]), and what proves the version once
-    /// written ([`crate::proof`]).
-    Update,
-    /// A build's proof of the version it built ([`crate::proof::of_a_build`]):
-    /// laid beside the UKI by the build and an installation, proving the
-    /// version that runs -- and never taken as an update, so that no build
-    /// an administrator signs, a test's among them, is one for any machine
-    /// of its name.
-    Proof,
-}
-
-impl Purpose {
-    /// Its first line, without its end: what the text is, and in which form.
-    #[must_use]
-    pub fn first_line(self) -> &'static str {
-        match self {
-            Self::Update => "atomos-update 1",
-            Self::Proof => "atomos-proof 1",
-        }
-    }
-}
+/// A manifest's first line, without its end: the format's name.
+pub const FIRST_LINE: &str = "atomos-update";
 
 /// How long a manifest `atomos publish` signs is taken for: thirty days
 /// (decision 0067). A month is a release cadence even a small project
@@ -208,6 +186,17 @@ pub struct Declared {
 }
 
 impl Declared {
+    /// It, as the brake writes and digests a declaration: what the writer
+    /// holds to the digest the UKI it brings carries in its `.osrel`.
+    #[must_use]
+    pub fn declaration(&self) -> atomos_brake::declaration::Declaration<'_> {
+        atomos_brake::declaration::Declaration {
+            administrators: &self.administrators,
+            recovery: self.recovery.as_ref(),
+            limits: &self.limits,
+        }
+    }
+
     /// The administrators alone, no recovery key, the brake's defaults:
     /// what a test that needs no more declares.
     #[must_use]
@@ -248,8 +237,6 @@ pub struct Manifest {
     /// What the version carries that decides whom its machine trusts and
     /// how it brakes.
     pub declared: Declared,
-    /// What it is signed as: an update, or a build's proof.
-    pub purpose: Purpose,
 }
 
 impl Manifest {
@@ -268,7 +255,7 @@ impl Manifest {
     pub fn statement(&self) -> String {
         let mut text = format!(
             "{}\nproject {}\nmachine {}\nversion {}\nrequires {}\nroot-hash {}\n",
-            self.purpose.first_line(),
+            FIRST_LINE,
             self.project,
             self.machine,
             self.version,
@@ -287,19 +274,7 @@ impl Manifest {
         }
         text.push_str(&self.requirements.lines());
         let _ = writeln!(text, "expires {}", self.expires);
-        for administrator in &self.declared.administrators {
-            let _ = writeln!(
-                text,
-                "administrator {}",
-                administrators::line(administrator)
-            );
-        }
-        if let Some(recovery) = &self.declared.recovery {
-            let _ = writeln!(text, "recovery {recovery}");
-        }
-        for class in Class::ALL {
-            let _ = writeln!(text, "brake {}", self.declared.limits.line(class));
-        }
+        text.push_str(&self.declared.declaration().lines());
         text
     }
 
@@ -377,25 +352,6 @@ pub enum Error {
         /// Its number, from one.
         line: usize,
     },
-}
-
-/// What the manifest whose first line is `first` is for.
-///
-/// # Errors
-///
-/// [`Error::Line`] for a first line that names neither purpose.
-fn purpose(first: Option<&str>) -> Result<Purpose, Error> {
-    [Purpose::Update, Purpose::Proof]
-        .into_iter()
-        .find(|purpose| first == Some(purpose.first_line()))
-        .ok_or_else(|| Error::Line {
-            line: 1,
-            expected: format!(
-                "{:?} or {:?}",
-                Purpose::Update.first_line(),
-                Purpose::Proof.first_line()
-            ),
-        })
 }
 
 /// What the version needs of a machine's hardware, as `lines` say it at
@@ -497,6 +453,29 @@ fn declared(lines: &[&str], first: usize) -> Result<(Declared, usize), Error> {
     ))
 }
 
+/// What `text` declares, written as `atomos_brake::declaration::Declaration::lines`
+/// writes it -- the administrators, one at least; the recovery key, where
+/// there is one; the brake's limits, every class in the catalogue's order --
+/// and nothing after it: what a build records of its image
+/// (`atomos_engine::manifest::declaration`), which `atomos publish`
+/// declares in the manifest of that version.
+///
+/// # Errors
+///
+/// [`Error`] for a line that is not in its one way of being written, in
+/// its place, or one after the declaration.
+pub fn declaration(text: &str) -> Result<Declared, Error> {
+    let lines: Vec<&str> = text.split_inclusive('\n').collect();
+    let (declared, next) = declared(&lines, 1)?;
+    if next <= lines.len() {
+        return Err(Error::Line {
+            line: next,
+            expected: "nothing after the brake's limits".to_owned(),
+        });
+    }
+    Ok(declared)
+}
+
 /// The administrators `lines` declare from line `first` on, one at least, none
 /// named twice, and the number of the first line after them.
 fn listed(lines: &[&str], first: usize) -> Result<(Vec<Administrator>, usize), Error> {
@@ -539,7 +518,12 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
     let text = std::str::from_utf8(bytes).map_err(|_| Error::Text)?;
     let lines: Vec<&str> = text.split_inclusive('\n').collect();
     let line = |number: usize, key: &str, expected: &str| keyed(&lines, number, key, expected);
-    let purpose = purpose(lines.first().and_then(|line| line.strip_suffix('\n')))?;
+    if lines.first().and_then(|line| line.strip_suffix('\n')) != Some(FIRST_LINE) {
+        return Err(Error::Line {
+            line: 1,
+            expected: format!("{FIRST_LINE:?}"),
+        });
+    }
     // Each line after the first in its order, its number counted rather
     // than written down, so that a line added is a line read in its place.
     let mut number = 1;
@@ -621,7 +605,6 @@ pub fn read(bytes: &[u8]) -> Result<Signed, Error> {
             requirements,
             expires,
             declared,
-            purpose,
         },
         signatures,
     })
@@ -687,7 +670,7 @@ mod tests {
     use atomos_brake::class::Class;
     use atomos_vault::administrator::{Administrator, PrivateKey, PublicKey, Schemed};
 
-    use super::{Declared, Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, Purpose, read};
+    use super::{Declared, Error, Held, LARGEST_UKI, Manifest, NAMESPACE, Part, read};
 
     /// A public key of the test's, as OpenSSH writes one.
     const KEY: &str =
@@ -728,7 +711,6 @@ mod tests {
             requirements: requirements(),
             expires: "2027-01-12".parse().expect("a day"),
             declared: Declared::administrators(vec![administrator("nick", KEY)]),
-            purpose: Purpose::Update,
         }
     }
 
@@ -754,47 +736,10 @@ mod tests {
     }
 
     #[test]
-    fn a_build_s_proof_reads_as_one_and_its_first_line_is_signed() {
-        let key = PrivateKey::generate().expect("a key");
-        let proof = Manifest {
-            purpose: Purpose::Proof,
-            ..manifest()
-        };
-        let written = proof.signed(&key).expect("signed");
-        assert!(written.starts_with("atomos-proof 1\nproject office\n"));
-        let signed = read(written.as_bytes()).expect("read");
-        assert_eq!(signed.manifest, proof);
-        assert_eq!(signed.text(), written);
-        // Its statement is not an update's: the signature over the one is
-        // none over the other.
-        let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
-            panic!("one signature");
-        };
-        assert!(
-            signature
-                .verify(NAMESPACE, manifest().statement().as_bytes())
-                .is_err()
-        );
-        let said = read(
-            written
-                .replacen("atomos-proof 1", "atomos-proof 2", 1)
-                .as_bytes(),
-        )
-        .expect_err("another form")
-        .to_string();
-        assert!(
-            said.contains(
-                "line 1 of the manifest is not \"atomos-update 1\" or \"atomos-proof 1\""
-            ),
-            "{said}"
-        );
-    }
-
-    #[test]
     fn a_signed_manifest_reads_back_as_it_was_written() {
         let key = PrivateKey::generate().expect("a key");
         let written = manifest().signed(&key).expect("signed");
-        assert!(written.starts_with("atomos-update 1\nproject office\nmachine gw\n"));
+        assert!(written.starts_with("atomos-update\nproject office\nmachine gw\n"));
         let signed = read(written.as_bytes()).expect("read");
         assert_eq!(signed.manifest, manifest());
         let [Schemed::Ed25519(signature)] = signed.signatures.as_slice() else {
@@ -933,7 +878,13 @@ mod tests {
                 other => panic!("{from:?} to {to:?}: {other:?}"),
             }
         };
-        assert_eq!(refused("atomos-update 1", "atomos-update 2"), 1);
+        // The format's name alone, exactly: the former spelling with its
+        // number, or the line ended `\r\n`, is refused, the name quoted.
+        assert_eq!(refused("atomos-update\n", "atomos-update 1\n"), 1);
+        assert_eq!(refused("atomos-update\n", "atomos-update\r\n"), 1);
+        let former = written.replacen("atomos-update\n", "atomos-update 1\n", 1);
+        let said = atomos_error::said(&read(former.as_bytes()).expect_err("refused"));
+        assert!(said.contains("\"atomos-update\""), "{said}");
         assert_eq!(refused("project office", "project Office"), 2);
         assert_eq!(refused("project office", "projects office"), 2);
         assert_eq!(refused("project office", "project"), 2);
@@ -997,7 +948,7 @@ mod tests {
             Err(Error::Line { line: 9, .. })
         ));
         // A manifest that ends before its lines do.
-        let short = "atomos-update 1\nproject office\n";
+        let short = "atomos-update\nproject office\n";
         let said = read(short.as_bytes()).expect_err("short").to_string();
         assert!(said.contains("the machine's name"), "{said}");
         assert!(matches!(read(&[0xff, 0xfe]), Err(Error::Text)));
@@ -1051,6 +1002,26 @@ mod tests {
             said,
             "line 10 of the manifest is not what the version needs of a machine's hardware"
         );
+    }
+
+    #[test]
+    fn a_build_s_declaration_reads_back_as_it_was_written_and_nothing_else() {
+        let declared = manifest().declared;
+        let written = declared.declaration().lines();
+        assert_eq!(super::declaration(&written).expect("reads"), declared);
+        let refused = |text: &str| match super::declaration(text) {
+            Err(Error::Line { line, .. }) => line,
+            other => panic!("{text:?}: {other:?}"),
+        };
+        // Nothing declared, a line after the limits, or one taken out.
+        assert_eq!(refused(""), 1);
+        let lines = written.lines().count();
+        assert_eq!(refused(&format!("{written}brake again\n")), lines + 1);
+        let without_the_last = written
+            .rsplit_once("brake ")
+            .map(|(kept, _)| kept)
+            .expect("a limit");
+        assert_eq!(refused(without_the_last), lines);
     }
 
     #[test]
@@ -1147,6 +1118,20 @@ mod tests {
             let _ = read(&bytes);
         }
 
+        /// A first line that is not the format's name exactly -- `\r` and
+        /// a number among what it may hold -- is refused at line 1.
+        #[test]
+        fn a_first_line_but_the_format_s_name_is_refused(first in "[a-z0-9 \r-]{0,16}") {
+            proptest::prop_assume!(first != super::FIRST_LINE);
+            let key = PrivateKey::generate().expect("a key");
+            let written = manifest().signed(&key).expect("signed");
+            let changed = written.replacen(super::FIRST_LINE, &first, 1);
+            proptest::prop_assert!(
+                matches!(read(changed.as_bytes()), Err(Error::Line { line: 1, .. })),
+                "{first:?}"
+            );
+        }
+
         #[test]
         fn what_reads_is_what_its_statement_says(
             project in "[a-z][a-z0-9-]{0,20}[a-z0-9]",
@@ -1164,9 +1149,9 @@ mod tests {
         }
     }
 
-    /// The fuzz target's seeds reach their signatures: a proof's statement
-    /// read whole and no signature after it, an update's up to a signature
-    /// that does not read -- so that its runs start past the statement,
+    /// The fuzz target's seeds reach their signatures: a statement read
+    /// whole and no signature after it, and one up to a signature that does
+    /// not read -- so that its runs start past the statement,
     /// the requirements' lines among it, not at a refusal of it.
     #[test]
     fn the_fuzzers_seeds_reach_their_signatures() {
@@ -1177,11 +1162,11 @@ mod tests {
             ))
             .expect("a seed")
         };
-        let proof = read(&seed("proof.txt")).expect_err("no signature after it");
+        let statement = read(&seed("statement.txt")).expect_err("no signature after it");
         assert!(
-            matches!(proof, Error::Unsigned),
+            matches!(statement, Error::Unsigned),
             "{}",
-            atomos_error::said(&proof)
+            atomos_error::said(&statement)
         );
         let update = read(&seed("unsigned.txt")).expect_err("its signature is no signature");
         assert_eq!(update.to_string(), "the manifest's signature does not read");

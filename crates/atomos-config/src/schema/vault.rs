@@ -201,7 +201,7 @@ pub const SEALED_IN_FULL: &str = "/run/atomos-keyring/seal/sealed-in-full";
 
 /// The TPM's mark that the vault's passphrase was sealed in full on this
 /// machine (decision 0258, state model 0094): an NV counter of the owner's,
-/// beside the minimum's (`0x01A70001`), the last version proven
+/// beside the minimum's (`0x01A70001`), the last version marked good
 /// (`0x01A70002`), the brake's ledger anchor (`0x01A70003`) and the
 /// brake's first count (`0x01A70004`), defined and counted once, with the
 /// attributes the anchor has. Where it is defined, a seal atomos Setup
