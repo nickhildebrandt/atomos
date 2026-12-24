@@ -192,10 +192,10 @@ pub fn fetched(
 
 #[cfg(test)]
 mod tests {
-    use std::io::{Read as _, Write as _};
-    use std::net::{Ipv4Addr, TcpListener};
+    use std::io::Read as _;
 
-    use atomos_cryptography::tls::Uninterrupted;
+    use atomos_http::Version;
+    use atomos_testkit::http::{self, Asked, Cut, Origin};
     use atomos_testkit::timeout::Timeout;
 
     use super::{Error, Request, agent, fetched};
@@ -257,54 +257,45 @@ mod tests {
         }
     }
 
-    /// A server on the loopback that answers one request with `status` and
-    /// `body`, and hands back the request's first line.
-    fn served(
-        status: &'static str,
-        body: &'static [u8],
-    ) -> (Settings, std::thread::JoinHandle<String>) {
-        served_saying(status, body.len(), body)
+    /// A server on the loopback that answers every request with `status`
+    /// and `body`: the settings that fetch from it, and the server, which
+    /// keeps what it heard.
+    fn served(status: u16, body: &'static [u8]) -> (Settings, http::Server<impl Origin>) {
+        serving(http::Answer::new(status).with_body(body.to_vec()))
     }
 
-    /// [`served`], the length said `said`.
+    /// [`served`], the length said `said` and `body` alone sent before the
+    /// connection closes.
     fn served_saying(
-        status: &'static str,
+        status: u16,
         said: usize,
         body: &'static [u8],
-    ) -> (Settings, std::thread::JoinHandle<String>) {
-        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a port");
-        let port = listener.local_addr().expect("its address").port();
-        let handle = std::thread::spawn(move || {
-            let (stream, _) = listener.accept().expect("a client");
-            let mut stream = Uninterrupted::new(stream, Timeout::Answer.duration());
-            let mut head = Vec::new();
-            let mut byte = [0u8; 1];
-            while !head.ends_with(b"\r\n\r\n") {
-                stream.read_exact(&mut byte).expect("the request");
-                head.push(byte[0]);
-            }
-            write!(
-                stream,
-                "HTTP/1.1 {status}\r\nContent-Length: {said}\r\nConnection: close\r\n\r\n"
-            )
-            .and_then(|()| stream.write_all(body))
-            .expect("answered");
-            String::from_utf8(head)
-                .expect("text")
-                .lines()
-                .next()
-                .unwrap_or_default()
-                .to_owned()
-        });
+    ) -> (Settings, http::Server<impl Origin>) {
+        let mut whole = body.to_vec();
+        whole.resize(said, b' ');
+        serving(
+            http::Answer::new(status)
+                .with_body(whole)
+                .cut_after(body.len(), Cut::Closed),
+        )
+    }
+
+    /// A server on the loopback that answers every request with `answer`,
+    /// and the settings that fetch from it.
+    fn serving(answer: http::Answer) -> (Settings, http::Server<impl Origin>) {
+        let server = http::Server::start(
+            move |_: &Asked<'_>| answer.clone(),
+            http::Settings::closing("the update server"),
+        );
         // Plain HTTP on the loopback: the settings' reader and the agent
         // refuse it on a machine, and the TLS is atomos-https's, tested
         // there.
         let settings = Settings {
             project: "office".to_owned(),
             machine: "gw".to_owned(),
-            from: Some(format!("http://{}:{port}/office/", Ipv4Addr::LOCALHOST)),
+            from: Some(format!("http://{}/office/", server.address())),
         };
-        (settings, handle)
+        (settings, server)
     }
 
     /// The machine's client but for HTTPS alone: what a fetch of plain HTTP
@@ -317,7 +308,7 @@ mod tests {
 
     #[test]
     fn the_file_asked_for_is_fetched_from_the_machine_s_address_and_handed_on() {
-        let (settings, asked) = served("200 OK", b"atomos-update\n");
+        let (settings, asked) = served(200, b"atomos-update\n");
         let mut out = Vec::new();
         let copied = fetched(&plain(), &settings, &Request::Manifest, &mut out).expect("fetched");
         assert_eq!(copied, 14);
@@ -326,9 +317,13 @@ mod tests {
             .read_to_end(&mut read)
             .expect("handed over whole");
         assert_eq!(read, b"atomos-update\n");
+        let asked = asked.record(|record| {
+            assert_eq!(record.exchanges.len(), 1, "{record:?}");
+            record.exchanges[0].request.line().clone()
+        });
         assert_eq!(
-            asked.join().expect("served"),
-            "GET /office/gw/manifest HTTP/1.1"
+            (asked.method(), asked.target(), asked.version()),
+            ("GET", "/office/gw/manifest", Version::Http11)
         );
     }
 
@@ -355,7 +350,7 @@ mod tests {
     fn a_file_cut_short_is_handed_on_as_cut_short() {
         // Fewer bytes than the server said, and the connection closed: the
         // client's reader fails, and the last piece is not handed on.
-        let (settings, _asked) = served_saying("200 OK", 32, b"atomos-update\n");
+        let (settings, _asked) = served_saying(200, 32, b"atomos-update\n");
         let mut out = Vec::new();
         let cut = fetched(&plain(), &settings, &Request::Manifest, &mut out).expect_err("short");
         assert!(matches!(cut, Error::Handed { .. }), "{cut:?}");
@@ -365,7 +360,7 @@ mod tests {
 
     #[test]
     fn a_file_the_server_does_not_have_or_the_writer_does_not_take_is_said() {
-        let (settings, _asked) = served("404 Not Found", b"");
+        let (settings, _asked) = served(404, b"");
         let mut out = Vec::new();
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut out).expect_err("not there");
@@ -383,7 +378,7 @@ mod tests {
             atomos_error::said(&refused)
         );
 
-        let (settings, _asked) = served("200 OK", b"atomos-update\n");
+        let (settings, _asked) = served(200, b"atomos-update\n");
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut Gone).expect_err("gone");
         assert!(
@@ -392,7 +387,7 @@ mod tests {
             atomos_error::said(&refused)
         );
         // An empty file, its last piece not taken.
-        let (settings, _asked) = served("200 OK", b"");
+        let (settings, _asked) = served(200, b"");
         let refused =
             fetched(&plain(), &settings, &Request::Manifest, &mut Gone).expect_err("gone");
         assert!(

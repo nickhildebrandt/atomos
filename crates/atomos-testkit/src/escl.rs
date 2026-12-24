@@ -3,7 +3,7 @@
 //! An eSCL scanner a test stands up in its own process: a [`Device`] --
 //! the capabilities it says, the pages it scans, its state and its
 //! feeder's -- served over HTTP/1.1 on a port of the loopback, plainly or
-//! over TLS, with the [`Faults`] real devices show switched on as a test
+//! over TLS, or over the interfaces of IPP over USB ([`crate::ippusb`]), with the [`Faults`] real devices show switched on as a test
 //! asks: answers of 503 before a document, a job or a page, 404 before a
 //! job's first page, a job left pending until the status is read, every
 //! request but the capabilities' refused unless it names the `Host` the
@@ -13,37 +13,36 @@
 //! another's job, one that refuses a cancel, one that takes a connection and
 //! never says a word.
 //!
-//! The server binds port 0 itself and reads the port it got (§5d rule
-//! 37). Each connection is served by a thread of its own, eight at once
-//! at most -- a page held in flight ([`Faults::page_pause`]) must not keep
-//! the cancel a client sends on another connection waiting -- kept open
-//! while its client keeps it, closed where the client asks, its answers
-//! said with their length or in chunks as the device is set to; every
-//! request is answered under one lock, in the order the requests came.
-//! TLS is atomos-cryptography's [`Server`], under a certificate of its own
-//! for the name the test gives, which [`Scanner::presenting_another`]
-//! changes for one the client never saw -- an impostor at the scanner's
-//! address. Each socket is read through [`Uninterrupted`] (rule 38).
-//! Every request is heard, the `Host` it names among it, and every job's
-//! settings kept as posted; a request naming two is answered 400, as HTTP
-//! has it (RFC 9112, 3.2), so that a test proves one is sent. A page is sent once the device took the time it
-//! scans in ([`Device::scanning`]), outside the lock, so that its wait
-//! holds no other request.
+//! The scanner is a configuration of the harness's one server
+//! ([`crate::http`]), which binds port 0 itself and reads the port it got
+//! (§5d rule 37). Each connection is served by a thread of its own, eight
+//! at once at most -- a page held in flight ([`Faults::page_pause`]) must
+//! not keep the cancel a client sends on another connection waiting --
+//! kept open while its client keeps it, closed where the client asks, its
+//! answers said with their length or in chunks as the device is set to;
+//! every request is answered under one lock, in the order the requests
+//! came. TLS is atomos-cryptography's [`Server`], under a certificate of
+//! its own for the name the test gives, which
+//! [`Scanner::presenting_another`] changes for one the client never saw --
+//! an impostor at the scanner's address. Every request is heard, the
+//! `Host` it names among it, and every job's settings kept as posted; a
+//! request naming two is answered 400, as HTTP has it (RFC 9112, 3.2), so
+//! that a test proves one is sent. A page is sent once the device took the
+//! time it scans in ([`Device::scanning`]), outside the lock, so that its
+//! wait holds no other request.
 //!
 //! The paths are a device's: `/eSCL/ScannerCapabilities`,
 //! `/eSCL/ScannerStatus`, `/eSCL/ScanJobs`, and below it each job's, `/1`
 //! for the first, with its `NextDocument`. It stops when it is dropped.
 
 use std::fmt::Write as _;
-use std::io::{BufRead, BufReader, Read, Write};
-use std::net::{Shutdown, TcpListener, TcpStream};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
 use std::thread::JoinHandle;
 use std::time::{Duration, Instant};
 
-use atomos_cryptography::tls::{Fingerprint, Server, Uninterrupted};
+use atomos_cryptography::tls::{Fingerprint, Server};
 
+use crate::http::{self, Answer, Asked, Cut, Greeting, Origin};
 use crate::timeout::Timeout;
 
 /// The capabilities of the owner's Canon `LiDE 400`, as it answered them
@@ -60,11 +59,15 @@ const SCAN: &str = "http://schemas.hp.com/imaging/escl/2011/05/03";
 /// The Printer Working Group's semantic model.
 const PWG: &str = "http://www.pwg.org/schemas/2010/12/sm";
 
-/// How many connections are served at once.
-const AT_ONCE: usize = 8;
-
-/// How much of a chunked answer each chunk holds.
-const CHUNK: usize = 16 * 1024;
+/// Connections kept while their clients keep them, eight served at once;
+/// a body is a job's settings, a page of XML.
+const SETTINGS: http::Settings = http::Settings {
+    name: "the scanner",
+    idle: Timeout::Answer,
+    at_once: 8,
+    persistent: true,
+    largest_body: 1 << 20,
+};
 
 /// A scanner as it behaves when nothing is wrong.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -229,51 +232,60 @@ pub struct Scanner {
     name: String,
     pem: String,
     fingerprint: Option<Fingerprint>,
-    shared: Arc<Mutex<Shared>>,
-    changed: Arc<Condvar>,
-    stop: Arc<AtomicBool>,
-    serving: Option<JoinHandle<()>>,
-    usb: Option<(Arc<crate::ippusb::Bus>, Vec<JoinHandle<()>>)>,
+    serving: Serving,
 }
 
-/// What the scanner's thread and the test share.
+/// What serves a scanner: the harness's server on a port of the loopback,
+/// or the same serving over the interfaces of IPP over USB.
 #[derive(Debug)]
-pub(crate) struct Shared {
+enum Serving {
+    /// On a port of the loopback.
+    Listening(http::Server<Simulated>),
+    /// Over a simulated bus's interfaces.
+    OverUsb(OverUsb),
+}
+
+/// A scanner served over IPP over USB: what its interfaces' threads serve,
+/// its bus, and the threads, until it is dropped.
+#[derive(Debug)]
+struct OverUsb {
+    serving: Arc<http::Serving<Simulated>>,
+    bus: Arc<crate::ippusb::Bus>,
+    threads: Vec<JoinHandle<()>>,
+}
+
+impl Drop for OverUsb {
+    /// Every read on the device's side ended, and each interface's thread
+    /// waited for.
+    fn drop(&mut self) {
+        self.bus.stop();
+        for thread in std::mem::take(&mut self.threads) {
+            let _ = thread.join();
+        }
+    }
+}
+
+/// The scanner as its server answers from it: what its connections' threads
+/// and the test share, and how its change is told to whoever waits for one.
+#[derive(Debug)]
+struct Simulated {
+    shared: Mutex<Shared>,
+    changed: Condvar,
+}
+
+/// What the scanner's threads and the test share.
+#[derive(Debug)]
+struct Shared {
     device: Device,
     faults: Faults,
     tls: Option<Arc<Server>>,
     jobs: Vec<Job>,
     requests: Vec<String>,
     hosts: Vec<String>,
+    connection_fields: Vec<String>,
     posted: Vec<Vec<u8>>,
     deleted: usize,
     status_read: bool,
-    open: Vec<(u64, Ending)>,
-    connections: u64,
-    connection_fields: Vec<String>,
-    waiting: bool,
-}
-
-/// What carries an exchange, as the scanner ends it: a connection shut
-/// down, or an interface of IPP over USB whose exchange the device ends.
-#[derive(Debug)]
-pub(crate) enum Ending {
-    /// A TCP connection.
-    Socket(TcpStream),
-    /// The interface of that number on a simulated bus.
-    Interface(Arc<crate::ippusb::Bus>, usize),
-}
-
-impl Ending {
-    /// The exchange ended: its read ends.
-    fn end(&self) {
-        match self {
-            Self::Socket(stream) => {
-                let _ = stream.shutdown(Shutdown::Both);
-            }
-            Self::Interface(bus, index) => bus.end_exchange(*index),
-        }
-    }
 }
 
 /// A job the scanner took.
@@ -312,55 +324,22 @@ impl Scanner {
 
     /// `device` served, over TLS where `server` is given.
     fn serving(device: Device, faults: Faults, server: Option<Server>, name: &str) -> Self {
-        let listener = TcpListener::bind("127.0.0.1:0").expect("a port on the loopback");
-        let port = listener.local_addr().expect("its address").port();
         let pem = server
             .as_ref()
             .map_or_else(String::new, |server| server.certificate().to_owned());
         let fingerprint = server.as_ref().map(Server::fingerprint);
         let scheme = if server.is_some() { "https" } else { "http" };
-        let shared = Shared::new(device, faults, server.map(Arc::new));
-        let stop = Arc::new(AtomicBool::new(false));
-        let changed = Arc::new(Condvar::new());
-        let serving = std::thread::spawn({
-            let (shared, changed, stop) =
-                (Arc::clone(&shared), Arc::clone(&changed), Arc::clone(&stop));
-            move || {
-                let connections = listener
-                    .incoming()
-                    .filter_map(Result::ok)
-                    .take_while(|_| !stop.load(Ordering::SeqCst));
-                let mut threads: Vec<JoinHandle<()>> = Vec::new();
-                for stream in connections {
-                    // At most so many at once: the oldest waited for.
-                    threads.retain(|thread| !thread.is_finished());
-                    if threads.len() == AT_ONCE {
-                        locked(&shared).waiting = true;
-                        let _ = threads.remove(0).join();
-                        locked(&shared).waiting = false;
-                    }
-                    let (shared, changed, stop) =
-                        (Arc::clone(&shared), Arc::clone(&changed), Arc::clone(&stop));
-                    threads.push(std::thread::spawn(move || {
-                        connected(stream, (&shared, &changed), &stop);
-                    }));
-                }
-                for each in threads {
-                    let _ = each.join();
-                }
-            }
-        });
+        let server = http::Server::start(
+            Simulated::new(device, faults, server.map(Arc::new)),
+            SETTINGS,
+        );
         Self {
-            port,
+            port: server.address().port(),
             scheme,
             name: name.to_owned(),
             pem,
             fingerprint,
-            shared,
-            changed,
-            stop,
-            serving: Some(serving),
-            usb: None,
+            serving: Serving::Listening(server),
         }
     }
 
@@ -368,13 +347,14 @@ impl Scanner {
     /// interfaces on `bus`, each by a thread of its own, but those `bus`
     /// says never answer.
     pub(crate) fn over_usb(device: Device, faults: Faults, bus: &Arc<crate::ippusb::Bus>) -> Self {
-        let shared = Shared::new(device, faults, None);
-        let changed = Arc::new(Condvar::new());
+        let serving = Arc::new(http::Serving::new(
+            Simulated::new(device, faults, None),
+            SETTINGS,
+        ));
         let threads = (0..bus.answering())
             .map(|index| {
-                let (shared, changed, bus) =
-                    (Arc::clone(&shared), Arc::clone(&changed), Arc::clone(bus));
-                std::thread::spawn(move || crate::ippusb::served(&bus, index, &shared, &changed))
+                let (serving, bus) = (Arc::clone(&serving), Arc::clone(bus));
+                std::thread::spawn(move || crate::ippusb::served(&bus, index, &serving))
             })
             .collect();
         Self {
@@ -383,11 +363,19 @@ impl Scanner {
             name: String::new(),
             pem: String::new(),
             fingerprint: None,
-            shared,
-            changed,
-            stop: Arc::new(AtomicBool::new(false)),
-            serving: None,
-            usb: Some((Arc::clone(bus), threads)),
+            serving: Serving::OverUsb(OverUsb {
+                serving,
+                bus: Arc::clone(bus),
+                threads,
+            }),
+        }
+    }
+
+    /// What it answers from.
+    fn simulated(&self) -> &Simulated {
+        match &self.serving {
+            Serving::Listening(server) => server.origin(),
+            Serving::OverUsb(usb) => usb.serving.origin(),
         }
     }
 
@@ -395,7 +383,7 @@ impl Scanner {
     /// over USB `http://localhost/eSCL`.
     #[must_use]
     pub fn base(&self) -> String {
-        if self.usb.is_some() {
+        if matches!(self.serving, Serving::OverUsb(_)) {
             return "http://localhost/eSCL".to_owned();
         }
         format!("{}://localhost:{}/eSCL", self.scheme, self.port)
@@ -405,7 +393,7 @@ impl Scanner {
     /// order of [`Scanner::requests`]; empty where it named none.
     #[must_use]
     pub fn connection_fields(&self) -> Vec<String> {
-        locked(&self.shared).connection_fields.clone()
+        locked(&self.simulated().shared).connection_fields.clone()
     }
 
     /// The certificate it presents, as PEM -- the one root a client of it
@@ -432,14 +420,14 @@ impl Scanner {
         let server = Server::self_certified(&self.name).expect("a server of the policy's");
         server.certificate().clone_into(&mut self.pem);
         self.fingerprint = Some(server.fingerprint());
-        locked(&self.shared).tls = Some(Arc::new(server));
+        locked(&self.simulated().shared).tls = Some(Arc::new(server));
     }
 
     /// Every request heard so far, in the order it was, each as its method
     /// and path: `GET /eSCL/ScannerStatus`.
     #[must_use]
     pub fn requests(&self) -> Vec<String> {
-        locked(&self.shared).requests.clone()
+        locked(&self.simulated().shared).requests.clone()
     }
 
     /// The `Host` each request heard so far named, in the order of
@@ -447,23 +435,24 @@ impl Scanner {
     /// `, ` where it named more.
     #[must_use]
     pub fn hosts(&self) -> Vec<String> {
-        locked(&self.shared).hosts.clone()
+        locked(&self.simulated().shared).hosts.clone()
     }
 
     /// How many times a job not cancelled yet was asked to be: each
     /// cancel of a job, and each refused ([`Faults::refuse_delete`]).
     #[must_use]
     pub fn deleted(&self) -> usize {
-        locked(&self.shared).deleted
+        locked(&self.simulated().shared).deleted
     }
 
     /// Whether [`Scanner::deleted`] came to `count` within `within`: the
     /// test waits for the scanner's word, never in a loop of its own.
     #[must_use]
     pub fn wait_deleted(&self, count: usize, within: Timeout) -> bool {
-        let (held, _) = self
+        let simulated = self.simulated();
+        let (held, _) = simulated
             .changed
-            .wait_timeout_while(locked(&self.shared), within.duration(), |held| {
+            .wait_timeout_while(locked(&simulated.shared), within.duration(), |held| {
                 held.deleted < count
             })
             .unwrap_or_else(PoisonError::into_inner);
@@ -474,284 +463,139 @@ impl Scanner {
     /// refused among them.
     #[must_use]
     pub fn settings_posted(&self) -> Vec<Vec<u8>> {
-        locked(&self.shared).posted.clone()
+        locked(&self.simulated().shared).posted.clone()
     }
 }
 
-impl Drop for Scanner {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::SeqCst);
-        if let Some((bus, threads)) = self.usb.take() {
-            bus.stop();
-            for thread in threads {
-                let _ = thread.join();
-            }
-            return;
+impl Simulated {
+    /// A scanner of `device`, `faults` switched on, over TLS where `tls` is
+    /// given, before its first request.
+    fn new(device: Device, faults: Faults, tls: Option<Arc<Server>>) -> Self {
+        Self {
+            shared: Mutex::new(Shared {
+                device,
+                faults,
+                tls,
+                jobs: Vec::new(),
+                requests: Vec::new(),
+                hosts: Vec::new(),
+                connection_fields: Vec::new(),
+                posted: Vec::new(),
+                deleted: 0,
+                status_read: false,
+            }),
+            changed: Condvar::new(),
         }
-        // A connection the client keeps open, or a page held in flight,
-        // would hold its thread until its read's bound: ended here, its
-        // read ends.
-        for (_, open) in std::mem::take(&mut locked(&self.shared).open) {
-            open.end();
-        }
-        // The listener is waiting for a connection; this is the one it gets.
-        let _ = TcpStream::connect(("127.0.0.1", self.port));
-        // Taken once, here: a scanner is dropped once.
-        let _ = self.serving.take().map(JoinHandle::join);
     }
 }
-
-impl Shared {
-    /// The state of a scanner of `device`, `faults` switched on, over TLS
-    /// where `tls` is given, before its first request.
-    fn new(device: Device, faults: Faults, tls: Option<Arc<Server>>) -> Arc<Mutex<Self>> {
-        Arc::new(Mutex::new(Self {
-            device,
-            faults,
-            tls,
-            jobs: Vec::new(),
-            requests: Vec::new(),
-            hosts: Vec::new(),
-            posted: Vec::new(),
-            deleted: 0,
-            status_read: false,
-            open: Vec::new(),
-            connections: 0,
-            connection_fields: Vec::new(),
-            waiting: false,
-        }))
-    }
-
-    /// A new exchange's carrier registered as `ending`: its number.
-    pub(crate) fn opened(&mut self, ending: Ending) -> u64 {
-        self.connections += 1;
-        self.open.push((self.connections, ending));
-        self.connections
-    }
-
-    /// The exchange numbered `number` gone.
-    pub(crate) fn closed(&mut self, number: u64) {
-        self.open.retain(|(open, _)| *open != number);
-    }
-}
-
-/// The shared state, and how its change is told to whoever waits for one.
-pub(crate) type Served<'a> = (&'a Mutex<Shared>, &'a Condvar);
 
 /// The shared state, whoever held it last and panicked.
-pub(crate) fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
+fn locked(shared: &Mutex<Shared>) -> MutexGuard<'_, Shared> {
     shared.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
-/// `stream` served until its client closes it, asks it closed, or the
-/// scanner stops -- over TLS where the scanner speaks it, a client that
-/// fails the handshake let go.
-fn connected(stream: TcpStream, (shared, changed): Served<'_>, stop: &AtomicBool) {
-    let (tls, number, silent) = {
-        let mut held = locked(shared);
-        let clone = stream
-            .try_clone()
-            .expect("a second descriptor of the connection");
-        let number = held.opened(Ending::Socket(clone));
-        (held.tls.clone(), number, held.faults.silent)
-    };
-    // Registered before the stop is looked at, so that a scanner dropped
-    // meanwhile either sees it to end it or is seen to have stopped.
-    let mut socket = Uninterrupted::new(stream, Timeout::Answer.duration());
-    match tls {
-        _ if stop.load(Ordering::SeqCst) => {}
-        // Not a word: whatever comes is read, until the client goes.
-        _ if silent => while matches!(socket.read(&mut [0; 64]), Ok(1..)) {},
-        Some(server) => {
-            if let Ok(stream) = server.accept(socket) {
-                exchanged(stream, (shared, changed), number, false);
-            }
+impl Origin for Simulated {
+    /// Over TLS where the scanner speaks it, and not a word where it is
+    /// silent.
+    fn greeting(&self) -> Greeting {
+        let held = locked(&self.shared);
+        if held.faults.silent {
+            return Greeting::Silent;
         }
-        None => exchanged(socket, (shared, changed), number, false),
+        held.tls.clone().map_or(Greeting::Plain, Greeting::Tls)
     }
-    locked(shared).closed(number);
-}
 
-/// Each request `stream` brings answered, until one asks the connection
-/// closed, an answer is cut off or held in flight, or there are no more.
-///
-/// A page held in flight and let go is ended by sending its rest where
-/// `ends_held` -- an interface of IPP over USB, which nobody closes and a
-/// device ends an answer on, as ipp-usb, which drains an interface and
-/// never resets it, needs -- and by the connection's end where not.
-pub(crate) fn exchanged(
-    stream: impl Read + Write,
-    (shared, changed): Served<'_>,
-    number: u64,
-    ends_held: bool,
-) {
-    let mut reader = BufReader::new(stream);
-    while let Some(request) = request(&mut reader) {
-        let (answer, chunked) = {
-            let mut held = locked(shared);
+    /// The request heard, the `Host` it names among it, and answered, under
+    /// the one lock; whoever waits for a change told of it.
+    fn answer(&self, asked: &Asked<'_>) -> Answer {
+        let answer = {
+            let mut held = locked(&self.shared);
+            let request = asked.request();
             held.requests
-                .push(format!("{} {}", request.method, request.path));
-            held.hosts.push(request.hosts.join(", "));
-            held.connection_fields
-                .push(request.connection.clone().unwrap_or_default());
-            (answered(&mut held, &request, number), held.device.chunked)
-        };
-        changed.notify_all();
-        // The device scanning, outside the lock.
-        #[expect(
-            clippy::disallowed_methods,
-            reason = "the fake device's own pacing: the time its answer is set to take, a scan's, which the case asks for"
-        )]
-        std::thread::sleep(answer.after);
-        let written = reader
-            .get_mut()
-            .write_all(&wire(&answer, chunked, request.close))
-            .is_ok();
-        if written && answer.paused {
-            // Held until its job is cancelled, the client goes, or the
-            // scanner is dropped: each ends the connection, or its read.
-            while matches!(reader.read(&mut [0; 64]), Ok(1..)) {}
-            if ends_held {
-                let _ = reader.get_mut().write_all(&rest(&answer, chunked));
+                .push(format!("{} {}", request.method(), request.target()));
+            held.hosts.push(hosts(asked).join(", "));
+            held.connection_fields.push(
+                request
+                    .fields()
+                    .text("Connection")
+                    .unwrap_or_default()
+                    .to_owned(),
+            );
+            let answer = answered(&mut held, asked);
+            if held.device.chunked {
+                answer.chunked()
+            } else {
+                answer
             }
-        }
-        if !written || request.close || answer.cut.is_some() {
-            return;
-        }
-    }
-}
-
-/// A request, as the scanner reads it.
-#[derive(Debug, Clone, PartialEq, Eq)]
-struct Request {
-    method: String,
-    path: String,
-    hosts: Vec<String>,
-    connection: Option<String>,
-    body: Vec<u8>,
-    close: bool,
-}
-
-/// The request `stream` brings next, its body read after its length; none
-/// where the connection ended or brought no request line.
-fn request(stream: &mut impl BufRead) -> Option<Request> {
-    let mut line = String::new();
-    stream.read_line(&mut line).ok()?;
-    let mut words = line.split_whitespace();
-    let (method, path) = (words.next()?.to_owned(), words.next()?.to_owned());
-    let mut close = words.next() == Some("HTTP/1.0");
-    let mut length = 0;
-    let mut hosts = Vec::new();
-    let mut connection = None;
-    loop {
-        let mut header = String::new();
-        if stream.read_line(&mut header).ok()? == 0 || header.trim().is_empty() {
-            break;
-        }
-        let Some((name, value)) = header.split_once(':') else {
-            continue;
         };
-        let value = value.trim();
-        match name.trim().to_ascii_lowercase().as_str() {
-            "content-length" => length = value.parse().ok()?,
-            "connection" => {
-                close = value.eq_ignore_ascii_case("close");
-                connection = Some(value.to_owned());
-            }
-            "host" => hosts.push(value.to_owned()),
-            _ => {}
-        }
-    }
-    let mut body = Vec::new();
-    stream.take(length).read_to_end(&mut body).ok()?;
-    Some(Request {
-        method,
-        path,
-        hosts,
-        connection,
-        body,
-        close,
-    })
-}
-
-/// An answer, before it goes on the wire.
-#[derive(Debug, Clone, PartialEq, Eq, Default)]
-struct Answer {
-    status: u16,
-    format: String,
-    body: Vec<u8>,
-    location: Option<String>,
-    cut: Option<usize>,
-    paused: bool,
-    after: Duration,
-}
-
-impl Answer {
-    /// An answer of `status` alone.
-    fn bare(status: u16) -> Self {
-        Self {
-            status,
-            ..Self::default()
-        }
-    }
-
-    /// An answer of 200 with `body` of `format`.
-    fn document(format: &str, body: Vec<u8>) -> Self {
-        Self {
-            status: 200,
-            format: format.to_owned(),
-            body,
-            ..Self::default()
-        }
+        self.changed.notify_all();
+        answer
     }
 }
 
-/// What `request`, on the connection numbered `connection`, is answered
-/// with by the scanner `held` is, which it changes as a device's state
-/// changes.
-fn answered(held: &mut Shared, request: &Request, connection: u64) -> Answer {
-    let path = request.path.as_str();
+/// Each `Host` `asked` names, in order.
+fn hosts(asked: &Asked<'_>) -> Vec<String> {
+    asked
+        .request()
+        .fields()
+        .all("Host")
+        .map(|host| String::from_utf8_lossy(host).into_owned())
+        .collect()
+}
+
+/// An answer of 200 with `body` of `format`.
+fn document(format: &str, body: Vec<u8>) -> Answer {
+    Answer::new(200)
+        .with("Content-Type", format)
+        .with_body(body)
+}
+
+/// What `asked` is answered with by the scanner `held` is, which it changes
+/// as a device's state changes.
+fn answered(held: &mut Shared, asked: &Asked<'_>) -> Answer {
+    let request = asked.request();
+    let (method, path, hosts) = (request.method(), request.target(), hosts(asked));
     let job = path
         .strip_prefix("/eSCL/ScanJobs/")
         .map(|rest| rest.split_once('/').unwrap_or((rest, "")))
         .and_then(|(number, below)| Some((number.parse::<usize>().ok()?.checked_sub(1)?, below)));
     // Two hosts: which one is meant is no device's guess.
-    if request.hosts.len() > 1 {
-        return Answer::bare(400);
+    if hosts.len() > 1 {
+        return Answer::new(400);
     }
-    if (request.method.as_str(), path) == ("POST", "/eSCL/ScanJobs") {
-        held.posted.push(request.body.clone());
+    if (method, path) == ("POST", "/eSCL/ScanJobs") {
+        held.posted.push(asked.body().to_vec());
     }
     if path != "/eSCL/ScannerCapabilities"
         && held
             .faults
             .demanded_host
             .as_ref()
-            .is_some_and(|host| request.hosts != [host.as_str()])
+            .is_some_and(|host| hosts != [host.as_str()])
     {
-        return Answer::bare(409);
+        return Answer::new(409);
     }
-    match (request.method.as_str(), path, job) {
+    match (method, path, job) {
         ("GET", "/eSCL/ScannerCapabilities" | "/eSCL/ScannerStatus", _)
             if held.faults.unavailable_before_document > 0 =>
         {
             held.faults.unavailable_before_document -= 1;
-            Answer::bare(503)
+            Answer::new(503)
         }
         ("GET", "/eSCL/ScannerCapabilities", _) => {
-            Answer::document("text/xml", held.device.capabilities.clone())
+            document("text/xml", held.device.capabilities.clone())
         }
         ("GET", "/eSCL/ScannerStatus", _) => {
             held.status_read = true;
-            Answer::document("text/xml", status(held))
+            document("text/xml", status(held))
         }
         ("POST", "/eSCL/ScanJobs", _) => {
             if held.faults.busy {
-                return Answer::bare(503);
+                return Answer::new(503);
             }
             if held.faults.unavailable_before_job > 0 {
                 held.faults.unavailable_before_job -= 1;
-                return Answer::bare(503);
+                return Answer::new(503);
             }
             held.jobs.push(Job {
                 held: None,
@@ -766,35 +610,30 @@ fn answered(held: &mut Shared, request: &Request, connection: u64) -> Answer {
                 .location
                 .clone()
                 .unwrap_or_else(|| format!("/eSCL/ScanJobs/{}", held.jobs.len()));
-            Answer {
-                location: Some(location),
-                ..Answer::bare(201)
-            }
+            Answer::new(201).with("Location", location)
         }
         ("GET", _, Some((number, "NextDocument"))) if number < held.jobs.len() => {
-            next_document(held, number, connection)
+            next_document(held, number, asked.connection())
         }
         ("DELETE", _, Some((number, ""))) if number < held.jobs.len() => {
             if held.jobs[number].cancelled {
-                return Answer::bare(404);
+                return Answer::new(404);
             }
             held.deleted += 1;
             if held.faults.refuse_delete {
-                return Answer::bare(500);
+                return Answer::new(500);
             }
             held.jobs[number].cancelled = true;
             // The page held in flight is let go, its connection ended.
             if let Some(paused) = held.jobs[number].held.take() {
-                for (_, open) in held.open.iter().filter(|(open, _)| *open == paused) {
-                    open.end();
-                }
+                asked.end(paused);
             }
-            Answer::bare(200)
+            Answer::new(200)
         }
         (_, "/eSCL/ScannerCapabilities" | "/eSCL/ScannerStatus" | "/eSCL/ScanJobs", _) => {
-            Answer::bare(405)
+            Answer::new(405)
         }
-        _ => Answer::bare(404),
+        _ => Answer::new(404),
     }
 }
 
@@ -804,30 +643,29 @@ fn next_document(held: &mut Shared, number: usize, connection: u64) -> Answer {
     let status_read = std::mem::take(&mut held.status_read);
     let pages = held.device.pages.len();
     let pause = held.faults.page_pause;
-    let cut = pause.or(held.faults.cut_page_after);
     let pending = held.faults.pending_until_status && !status_read;
     let (scanning, settling) = (held.device.scanning, held.faults.settling_after_page);
     let now = Instant::now();
     let job = &mut held.jobs[number];
     if job.cancelled || job.sent == pages {
-        return Answer::bare(404);
+        return Answer::new(404);
     }
     if job.settled.is_some_and(|settled| now < settled) {
-        return Answer::bare(404);
+        return Answer::new(404);
     }
     if pending {
-        return Answer::bare(503);
+        return Answer::new(503);
     }
     if job.sent == 0 && job.missing > 0 {
         job.missing -= 1;
-        return Answer::bare(404);
+        return Answer::new(404);
     }
     if job.unavailable > 0 {
         job.unavailable -= 1;
-        return Answer::bare(503);
+        return Answer::new(503);
     }
     if let Some(status) = held.faults.failing_page {
-        return Answer::bare(status);
+        return Answer::new(status);
     }
     let (format, body) = held.device.pages[job.sent].clone();
     job.sent += 1;
@@ -836,11 +674,11 @@ fn next_document(held: &mut Shared, number: usize, connection: u64) -> Answer {
     // Settled once the page is scanned and sent, and the feeder's time
     // after it gone.
     job.settled = settling.map(|settling| now + scanning + settling);
-    Answer {
-        cut,
-        paused: pause.is_some(),
-        after: scanning,
-        ..Answer::document(&format, body)
+    let page = document(&format, body).delayed(scanning);
+    match (pause, held.faults.cut_page_after) {
+        (Some(pause), _) => page.cut_after(pause, Cut::Held),
+        (None, Some(cut)) => page.cut_after(cut, Cut::Closed),
+        (None, None) => page,
     }
 }
 
@@ -880,57 +718,6 @@ fn status(held: &Shared) -> Vec<u8> {
     text.into_bytes()
 }
 
-/// `answer` as it goes on the wire: its body after its length, or in
-/// chunks; the connection said closed after it where `close`; and its body
-/// cut off where the answer is to be, the last chunk never sent.
-fn wire(answer: &Answer, chunked: bool, close: bool) -> Vec<u8> {
-    let mut head = format!("HTTP/1.1 {} Said\r\n", answer.status);
-    if !answer.format.is_empty() {
-        let _ = write!(head, "Content-Type: {}\r\n", answer.format);
-    }
-    if let Some(location) = &answer.location {
-        let _ = write!(head, "Location: {location}\r\n");
-    }
-    if close {
-        head.push_str("Connection: close\r\n");
-    }
-    let body = &answer.body[..answer.cut.unwrap_or(usize::MAX).min(answer.body.len())];
-    if !chunked {
-        let _ = write!(head, "Content-Length: {}\r\n\r\n", answer.body.len());
-        let mut out = head.into_bytes();
-        out.extend_from_slice(body);
-        return out;
-    }
-    head.push_str("Transfer-Encoding: chunked\r\n\r\n");
-    let mut out = head.into_bytes();
-    for chunk in body.chunks(CHUNK) {
-        out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        out.extend_from_slice(chunk);
-        out.extend_from_slice(b"\r\n");
-    }
-    if answer.cut.is_none() {
-        out.extend_from_slice(b"0\r\n\r\n");
-    }
-    out
-}
-
-/// What `answer`, cut off, did not send of its body: the rest of its bytes,
-/// in chunks and ended where it is `chunked`.
-fn rest(answer: &Answer, chunked: bool) -> Vec<u8> {
-    let left = &answer.body[answer.cut.unwrap_or(usize::MAX).min(answer.body.len())..];
-    if !chunked {
-        return left.to_vec();
-    }
-    let mut out = Vec::new();
-    for chunk in left.chunks(CHUNK) {
-        out.extend_from_slice(format!("{:x}\r\n", chunk.len()).as_bytes());
-        out.extend_from_slice(chunk);
-        out.extend_from_slice(b"\r\n");
-    }
-    out.extend_from_slice(b"0\r\n\r\n");
-    out
-}
-
 #[cfg(test)]
 mod tests {
     use std::io::{Read as _, Write as _};
@@ -938,8 +725,9 @@ mod tests {
     use std::time::Duration;
 
     use atomos_cryptography::tls::{Client, Uninterrupted};
+    use atomos_http::{Head as _, Limits, Response};
 
-    use super::{Device, Faults, PAGE, Scanner, locked};
+    use super::{Device, Faults, PAGE, Scanner, Serving};
     use crate::timeout::Timeout;
 
     /// An answer as a test reads it: its status, its head and its body as
@@ -970,18 +758,18 @@ mod tests {
         ))
     }
 
-    /// The one answer `answer` holds.
+    /// The one answer `answer` holds, its head read by the one reader of
+    /// heads (decision 0336): its status as that reads it, its lines as
+    /// text without the empty line that ends them, and the rest its body.
     fn heard(answer: &[u8]) -> Heard {
-        let end = answer
-            .windows(4)
-            .position(|window| window == b"\r\n\r\n")
-            .expect("a head");
-        let head = String::from_utf8_lossy(&answer[..end]).into_owned();
-        let status = head[9..12].parse().expect("a status");
+        let whole = Response::read(answer, &Limits::STANDARD)
+            .expect("an answer whose head reads")
+            .expect("its head whole");
+        let lines = whole.length - b"\r\n\r\n".len();
         Heard {
-            status,
-            head,
-            body: answer[end + 4..].to_vec(),
+            status: whole.head.status(),
+            head: String::from_utf8_lossy(&answer[..lines]).into_owned(),
+            body: answer[whole.length..].to_vec(),
         }
     }
 
@@ -1079,7 +867,7 @@ mod tests {
         );
         let answers = exchanged(
             &scanner,
-            "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: 0\r\nno colon here\r\n\r\n\
+            "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: 0\r\n\r\n\
              GET /eSCL/ScanJobs/1/NextDocument HTTP/1.1\r\n\r\n\
              GET /eSCL/ScannerStatus HTTP/1.1\r\n\r\n\
              GET /eSCL/ScanJobs/1/NextDocument HTTP/1.0\r\n\r\n",
@@ -1101,10 +889,11 @@ mod tests {
             "{text}"
         );
         assert_eq!(scanner.requests().len(), 4);
-        // A connection with no request line, one whose length is no
-        // number, and one that ends in its body: closed unanswered.
+        // A connection with no request line, one with a line that is no
+        // field, and one whose length is no number: closed unanswered.
         for unanswered in [
-            "\r\n",
+            "no request line\r\n\r\n",
+            "POST /eSCL/ScanJobs HTTP/1.1\r\nno colon here\r\n\r\n",
             "POST /eSCL/ScanJobs HTTP/1.1\r\nContent-Length: x\r\n\r\n",
         ] {
             assert_eq!(exchanged(&scanner, unanswered), b"", "{unanswered:?}");
@@ -1408,8 +1197,11 @@ mod tests {
                 answer
             }
         });
+        let Serving::Listening(server) = &scanner.serving else {
+            unreachable!("a scanner started on a port");
+        };
         let started = std::time::Instant::now();
-        while !locked(&scanner.shared).waiting {
+        while !server.waiting() {
             assert!(
                 started.elapsed() < Timeout::Answer.duration(),
                 "the ninth never came"

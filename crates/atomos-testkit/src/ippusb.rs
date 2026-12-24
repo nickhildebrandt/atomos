@@ -45,7 +45,8 @@ use std::time::{Duration, Instant};
 use atomos_syscall_process::Errno;
 use atomos_usb::ippusb::channel::Pipe;
 
-use crate::escl::{self, Device, Ending, Faults, Scanner, Shared};
+use crate::escl::{Device, Faults, Scanner};
+use crate::http::{Origin, Serving};
 
 /// The longest packet of each interface's endpoint in: a high-speed bulk
 /// endpoint's, as the `LiDE 400`'s.
@@ -215,7 +216,7 @@ pub fn start(
 
 /// Interface `index` of `bus` served by the simulator until it stops or
 /// the device is unplugged, one exchange after another.
-pub(crate) fn served(bus: &Arc<Bus>, index: usize, shared: &Arc<Mutex<Shared>>, changed: &Condvar) {
+pub(crate) fn served<O: Origin>(bus: &Arc<Bus>, index: usize, serving: &Serving<O>) {
     loop {
         let exchange = {
             let state = bus.locked();
@@ -224,14 +225,13 @@ pub(crate) fn served(bus: &Arc<Bus>, index: usize, shared: &Arc<Mutex<Shared>>, 
             }
             state.interfaces[index].exchange
         };
-        let number = escl::locked(shared).opened(Ending::Interface(Arc::clone(bus), index));
-        let end = DeviceEnd {
+        let mut end = DeviceEnd {
             bus: Arc::clone(bus),
             index,
             exchange,
         };
-        escl::exchanged(end, (shared, changed), number, true);
-        escl::locked(shared).closed(number);
+        let bus = Arc::clone(bus);
+        serving.carried(&mut end, move || bus.end_exchange(index));
     }
 }
 
@@ -480,14 +480,17 @@ mod tests {
     // asked by two and by four. Oracle: specification, as the kernel.
     #[test]
     fn an_answer_ending_in_a_full_packet_asked_past_is_lost_when_the_time_runs_out() {
-        let head = |length: usize| {
-            format!(
-                "HTTP/1.1 200 Said\r\nContent-Type: text/xml\r\nContent-Length: {length}\r\n\r\n"
-            )
-            .len()
+        // The capabilities' answer as the harness's server writes it on a
+        // kept connection.
+        let written = |length: usize| {
+            crate::http::Answer::new(200)
+                .with("Content-Type", "text/xml")
+                .with_body(vec![b'x'; length])
+                .written(false)
+                .len()
         };
         let length = (1..2 * PACKET)
-            .find(|length| head(*length) + length == 2 * PACKET)
+            .find(|length| written(*length) == 2 * PACKET)
             .expect("a length");
         let device = Device::lide_400().with_capabilities(&vec![b'x'; length]);
         let (_scanner, _bus, mut interfaces) =
@@ -508,7 +511,7 @@ mod tests {
                 .expect("received");
         }
         assert_eq!(came, 2 * PACKET);
-        assert!(buffer.starts_with(b"HTTP/1.1 200 Said\r\n"));
+        assert!(buffer.starts_with(b"HTTP/1.1 200 OK\r\n"));
         // Asked by four: nothing ends the transfer, and its bytes go with
         // its time.
         #[expect(
