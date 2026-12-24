@@ -4,7 +4,7 @@
 //! test of a run's record run again as its stage ran it -- its program
 //! whole, as cargo started it in that run, its arguments, its directory,
 //! its whole environment and so its thread count, zone and seed
-//! ([`super::Start::whole`]), its sibling tests beside it, under the mask
+//! ([`super::whole`]), its sibling tests beside it, under the mask
 //! every program of a run starts with -- `<n>` times, the named test's own
 //! result line read each time, each outcome said, and how many passed in a
 //! row at the end. Run 300 times, it is the measurement that mends a test
@@ -29,7 +29,8 @@ use std::sync::atomic::AtomicBool;
 use atomos_conformance::quarantine::MENDED_AFTER;
 use atomos_output::Output;
 
-use super::{REPETITION_WITHIN, Start, starts};
+use super::{REPETITION_WITHIN, starts, whole};
+use crate::programs::recorded::Recorded;
 
 /// The run's directory beneath the target directory: `target/ci`.
 fn runs() -> PathBuf {
@@ -177,7 +178,7 @@ pub fn start_of(
     root: &Path,
     test: &str,
     program: Option<&str>,
-) -> Result<Start, Unfound> {
+) -> Result<Recorded, Unfound> {
     let mut files: Vec<(String, String)> = logs(run, root)?
         .iter()
         .map(|said| super::log::read(said))
@@ -306,8 +307,7 @@ pub fn main(arguments: &[String]) -> ExitCode {
     let stop = Arc::new(AtomicBool::new(false));
     let mut outcomes = Vec::new();
     for time in 1..=asked.times {
-        let said = start
-            .whole(&profiles)
+        let said = whole(&start, &profiles)
             .until(Arc::clone(&stop))
             .output(REPETITION_WITHIN);
         let printed = said.as_ref().map_or_else(

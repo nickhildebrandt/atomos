@@ -3,18 +3,19 @@
 //! Each test of a test job judged as the job ended (decision 0259 §9,
 //! Q-643; CONTRIBUTING §7a rule 15): every test its log names read, and
 //! every test that failed run again, alone, [`REPETITIONS`] times in all,
-//! under the start cargo gave its program ([`Start`]) -- which classifies
-//! the failure and changes nothing else: failing each time it is
-//! **broken**, failing only sometimes it is **flaky**, a program that
-//! failed without naming a test that failed in it is **unnamed** (a class
-//! of its own, never foreign), and a flaky test that `ci/quarantine.tsv`
-//! holds in force, for the cause it failed of, is **quarantined**. A
-//! repetition never turns a red green: a job whose every failure is a
-//! quarantined test's ends [`crate::run::Outcome::Quarantined`], and the run
-//! exits 2, never 0; any other failure leaves it failed. The judging is a
-//! program of the driver's own, as every job is ([`program`]). It keeps
-//! no record of each test: the record of a test run, with the conditions
-//! each ran under, is 02-testrecord's one record (archreview-r48 R48-6).
+//! under the start cargo gave its program, as the test programs' runner
+//! recorded it ([`Recorded`]) -- which classifies the failure and changes
+//! nothing else: failing each time it is **broken**, failing only sometimes
+//! it is **flaky**, a program that failed without naming a test that failed
+//! in it is **unnamed** (a class of its own, never foreign), and a flaky
+//! test that `ci/quarantine.tsv` holds in force, for the cause it failed
+//! of, is **quarantined**. A repetition never turns a red green: a job
+//! whose every failure is a quarantined test's ends
+//! [`crate::run::Outcome::Quarantined`], and the run exits 2, never 0; any
+//! other failure leaves it failed. The judging is a program of the driver's
+//! own, as every job is ([`program`]). It keeps no record of each test: the
+//! record of a test run, with the conditions each ran under, is
+//! 02-testrecord's one record (archreview-r48 R48-6).
 //!
 //! The quarantine's own rows are read by the one reader of
 //! `atomos-conformance` ([`atomos_conformance::quarantine`]), which the
@@ -33,10 +34,10 @@ use std::time::{Duration, Instant};
 
 use atomos_conformance::Day;
 use atomos_conformance::quarantine::{self, Entry, Standing};
-use serde::{Deserialize, Serialize};
 
 use self::log::{Came, Read};
 use crate::process::Program;
+use crate::programs::recorded::Recorded;
 use crate::run::Outcome;
 
 /// How many times a failed test runs in a gate, its own run in the stage
@@ -59,84 +60,70 @@ pub const REPETITION_WITHIN: Duration = Duration::from_mins(5);
 pub const JUDGING_SHARE: u32 = 4;
 
 /// The directory of a run where `ci/legacy.sh` keeps each test program's
-/// start, as `cargo xtask programs record` wrote it: a file of JSON lines a
-/// batch of steps.
+/// start, as the test programs' runner recorded it
+/// ([`crate::programs::recorded`]): a file of JSON lines a batch of steps.
 pub const STARTS: &str = "programs";
 
-/// A test program's start, as cargo handed it to its runner.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct Start {
-    /// The program's file.
-    pub program: String,
-    /// Its arguments.
-    pub arguments: Vec<String>,
-    /// The directory it starts in.
-    pub directory: String,
-    /// Its whole environment.
-    pub environment: BTreeMap<String, String>,
+/// The program started to run the test `name` alone: its arguments but
+/// any filter of names, and the name, exactly; its environment and
+/// directory as cargo gave them, an instrumented program's profiles
+/// written into `profiles`, never beside the stage's own.
+#[must_use]
+pub fn alone(start: &Recorded, name: &str, profiles: &Path) -> Program {
+    let mut arguments = Vec::new();
+    let mut taken = start.arguments.iter();
+    while let Some(argument) = taken.next() {
+        if VALUED.contains(&argument.as_str()) {
+            let value = taken.next();
+            // Its format is libtest's own, which says each test's end.
+            if argument != "--format" {
+                arguments.push(argument.clone());
+                arguments.extend(value.cloned());
+            }
+        } else if argument.starts_with('-') && !CHOOSING.contains(&argument.as_str()) {
+            arguments.push(argument.clone());
+        }
+    }
+    // The one test, whether the step ran the ignored or the others.
+    arguments.extend([
+        name.to_owned(),
+        "--exact".to_owned(),
+        "--include-ignored".to_owned(),
+    ]);
+    started(start, arguments, profiles)
 }
 
-impl Start {
-    /// The program started to run the test `name` alone: its arguments but
-    /// any filter of names, and the name, exactly; its environment and
-    /// directory as cargo gave them, an instrumented program's profiles
-    /// written into `profiles`, never beside the stage's own.
-    #[must_use]
-    pub fn alone(&self, name: &str, profiles: &Path) -> Program {
-        let mut arguments = Vec::new();
-        let mut taken = self.arguments.iter();
-        while let Some(argument) = taken.next() {
-            if VALUED.contains(&argument.as_str()) {
-                let value = taken.next();
-                // Its format is libtest's own, which says each test's end.
-                if argument != "--format" {
-                    arguments.push(argument.clone());
-                    arguments.extend(value.cloned());
-                }
-            } else if argument.starts_with('-') && !CHOOSING.contains(&argument.as_str()) {
-                arguments.push(argument.clone());
-            }
-        }
-        // The one test, whether the step ran the ignored or the others.
-        arguments.extend([
-            name.to_owned(),
-            "--exact".to_owned(),
-            "--include-ignored".to_owned(),
-        ]);
-        self.started(arguments, profiles)
-    }
+/// The program started as its stage started it: its arguments whole,
+/// every test it ran then run again beside the one asked about.
+#[must_use]
+pub fn whole(start: &Recorded, profiles: &Path) -> Program {
+    started(start, start.arguments.clone(), profiles)
+}
 
-    /// The program started as its stage started it: its arguments whole,
-    /// every test it ran then run again beside the one asked about.
-    #[must_use]
-    pub fn whole(&self, profiles: &Path) -> Program {
-        self.started(self.arguments.clone(), profiles)
-    }
+/// The program started to list its tests as libtest lists them,
+/// `--list --format terse`, as cargo started it otherwise.
+#[must_use]
+pub fn listing(start: &Recorded, profiles: &Path) -> Program {
+    started(
+        start,
+        ["--list", "--format", "terse"].map(str::to_owned).to_vec(),
+        profiles,
+    )
+}
 
-    /// The program started to list its tests as libtest lists them,
-    /// `--list --format terse`, as cargo started it otherwise.
-    #[must_use]
-    pub fn listing(&self, profiles: &Path) -> Program {
-        self.started(
-            ["--list", "--format", "terse"].map(str::to_owned).to_vec(),
-            profiles,
-        )
-    }
-
-    /// The program with `arguments`, its environment and directory as
-    /// cargo gave them, an instrumented program's profiles written into
-    /// `profiles`.
-    fn started(&self, arguments: Vec<String>, profiles: &Path) -> Program {
-        let program = self
-            .environment
-            .iter()
-            .fold(Program::new(&self.program), |program, (key, value)| {
-                program.env(key, value)
-            })
-            .args(arguments)
-            .current_dir(&self.directory);
-        program.env("LLVM_PROFILE_FILE", profiles.join("repeated-%p-%m.profraw"))
-    }
+/// The program with `arguments`, its environment and directory as
+/// cargo gave them, an instrumented program's profiles written into
+/// `profiles`.
+fn started(start: &Recorded, arguments: Vec<String>, profiles: &Path) -> Program {
+    let program = start
+        .environment
+        .iter()
+        .fold(Program::new(&start.program), |program, (key, value)| {
+            program.env(key, value)
+        })
+        .args(arguments)
+        .current_dir(&start.directory);
+    program.env("LLVM_PROFILE_FILE", profiles.join("repeated-%p-%m.profraw"))
 }
 
 /// The tests a program's `--list --format terse` said in `output`: each
@@ -169,7 +156,7 @@ const VALUED: &[&str] = &[
 /// Every program start kept in the run's directory `run`, by its file;
 /// a line that does not read is passed over.
 #[must_use]
-pub fn starts(run: &Path) -> BTreeMap<String, Start> {
+pub fn starts(run: &Path) -> BTreeMap<String, Recorded> {
     let mut starts = BTreeMap::new();
     let Ok(entries) = std::fs::read_dir(run.join(STARTS)) else {
         return starts;
@@ -181,7 +168,7 @@ pub fn starts(run: &Path) -> BTreeMap<String, Start> {
             continue;
         };
         for line in text.lines() {
-            if let Ok(start) = serde_json::from_str::<Start>(line) {
+            if let Ok(start) = serde_json::from_str::<Recorded>(line) {
                 starts.insert(start.program.clone(), start);
             }
         }
@@ -397,7 +384,7 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
     let read = log::read(whole.as_deref().unwrap_or(&said));
     let starts = starts(judging.run);
     let profiles = judging.run.join("repeated");
-    let repeated = |start: &Start, name: &str| -> Vec<Option<String>> {
+    let repeated = |start: &Recorded, name: &str| -> Vec<Option<String>> {
         let _ = std::fs::create_dir_all(&profiles);
         let mut again = Vec::new();
         for _ in 1..REPETITIONS {
@@ -405,8 +392,7 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
             if left.is_zero() {
                 break;
             }
-            let said = start
-                .alone(name, &profiles)
+            let said = alone(start, name, &profiles)
                 .until(Arc::clone(&judging.stop))
                 .output(REPETITION_WITHIN.min(left));
             let text = said.as_ref().map_or_else(
@@ -421,10 +407,9 @@ pub fn judged(judging: &Judging<'_>) -> Verdict {
         }
         again
     };
-    let listed = |start: &Start| -> Option<BTreeSet<String>> {
+    let listed = |start: &Recorded| -> Option<BTreeSet<String>> {
         let _ = std::fs::create_dir_all(&profiles);
-        start
-            .listing(&profiles)
+        listing(start, &profiles)
             .until(Arc::clone(&judging.stop))
             .output(REPETITION_WITHIN)
             .ok()
@@ -508,9 +493,9 @@ impl<'a> Said<'a> {
 struct Asking<'a> {
     /// How each of a test's repetitions beyond its first run came out:
     /// none where it passed, or the cause it failed of.
-    repeated: &'a dyn Fn(&Start, &str) -> Vec<Option<String>>,
+    repeated: &'a dyn Fn(&Recorded, &str) -> Vec<Option<String>>,
     /// The tests the program lists, where it could say them.
-    listed: &'a dyn Fn(&Start) -> Option<BTreeSet<String>>,
+    listed: &'a dyn Fn(&Recorded) -> Option<BTreeSet<String>>,
 }
 
 /// The tests `said` judged: `entries` the quarantine's rows, `starts` each
@@ -521,7 +506,7 @@ fn judge(
     said: &Said<'_>,
     judging: &Judging<'_>,
     entries: &[Entry],
-    starts: &BTreeMap<String, Start>,
+    starts: &BTreeMap<String, Recorded>,
     asking: &Asking<'_>,
 ) -> Verdict {
     let read = said.read;
@@ -643,8 +628,8 @@ mod tests {
     use atomos_conformance::quarantine::{Entry, signature};
 
     use super::{
-        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Said, Start, Verdict, judge,
-        kept_whole, listed_in, outcome, starts,
+        Asking, Class, Judged, Judging, REPEATED_AT_MOST, REPETITIONS, Recorded, Said, Verdict,
+        alone, judge, kept_whole, listed_in, outcome, starts, whole,
     };
     use crate::run::Outcome;
 
@@ -716,14 +701,15 @@ mod tests {
         }
     }
 
-    fn started() -> BTreeMap<String, Start> {
+    fn started() -> BTreeMap<String, Recorded> {
         BTreeMap::from([(
             PROGRAM.to_owned(),
-            Start {
+            Recorded {
                 program: PROGRAM.to_owned(),
                 arguments: Vec::new(),
                 directory: "/w".to_owned(),
                 environment: BTreeMap::from([("RUST_TEST_THREADS".to_owned(), "2".to_owned())]),
+                built: BTreeMap::new(),
             },
         )])
     }
@@ -740,7 +726,7 @@ mod tests {
         entries: &[Entry],
         today: &str,
         again: u32,
-        starts: &BTreeMap<String, Start>,
+        starts: &BTreeMap<String, Recorded>,
     ) -> Verdict {
         let read = super::log::read(text);
         judge(
@@ -977,7 +963,7 @@ mod tests {
     fn a_failure_its_program_does_not_list_is_passed_over() {
         let held = [entry("closes")];
         let read = super::log::read(&log(&["closes", "stand-ins - Giac (line 21)"], &[]));
-        let judged_listing = |listed: &dyn Fn(&Start) -> Option<BTreeSet<String>>| {
+        let judged_listing = |listed: &dyn Fn(&Recorded) -> Option<BTreeSet<String>>| {
             judge(
                 &Said::of(&read, &read),
                 &judging(Path::new("/nowhere"), "2026-12-24"),
@@ -989,7 +975,7 @@ mod tests {
                 },
             )
         };
-        let own = |_: &Start| {
+        let own = |_: &Recorded| {
             Some(listed_in(
                 "closes: test\nopens: test\n\n2 tests, 0 benchmarks\n",
             ))
@@ -1093,7 +1079,7 @@ mod tests {
     /// Oracle: libtest's command line, `<filter> --exact` runs one test.
     #[test]
     fn a_test_runs_alone_with_its_program_s_options_and_its_name_exactly() {
-        let start = Start {
+        let start = Recorded {
             program: "/w/t-01".to_owned(),
             arguments: [
                 "--quiet",
@@ -1112,8 +1098,9 @@ mod tests {
             .to_vec(),
             directory: "/w".to_owned(),
             environment: BTreeMap::from([("TZ".to_owned(), "UTC".to_owned())]),
+            built: BTreeMap::new(),
         };
-        let whole = start.whole(Path::new("/r/repeated")).said();
+        let whole = whole(&start, Path::new("/r/repeated")).said();
         assert!(
             whole.contains(
                 "/w/t-01 --quiet --skip slow filter --exact --ignored --format terse \
@@ -1121,7 +1108,7 @@ mod tests {
             ),
             "{whole}"
         );
-        let said = start.alone("a::b", Path::new("/r/repeated")).said();
+        let said = alone(&start, "a::b", Path::new("/r/repeated")).said();
         assert!(
             said.contains(
                 "/w/t-01 --skip slow --test-threads 4 --nocapture a::b --exact --include-ignored"
@@ -1191,7 +1178,7 @@ mod tests {
 
     /// Verifies: REQ-CI-602. Technique: scenario over a run's directory --
     /// starts in two files, a line that does not read, no directory.
-    /// Oracle: `cargo xtask programs record`'s line form.
+    /// Oracle: the runner's line form, `atomos_ci::programs::recorded`'s.
     #[test]
     fn the_starts_kept_in_a_run_are_read_by_their_program() {
         let run = tempfile::tempdir().expect("a directory");
