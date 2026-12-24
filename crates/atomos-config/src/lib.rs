@@ -46,6 +46,7 @@ pub mod reflection;
 pub mod requirements;
 pub mod risk;
 pub mod schema;
+pub mod seat;
 pub mod state;
 pub mod threats;
 pub mod unbuilt;
