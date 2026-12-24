@@ -16,6 +16,10 @@ domain = "machine"
 role = "service"
 
 [dependencies]
+# A field journald compressed -- with Zstandard, its default, or with XZ --
+# unpacked by the one bounded decoder (roadmap M4.80), by Debian's libzstd
+# and liblzma (decision 0039).
+atomos-archive-decoder = { workspace = true }
 # The certificate the machine shows the receiver, issued by the internal CA
 # (§12f), and its key, held as secrets are (decision 0074).
 atomos-cryptography = { workspace = true }
@@ -58,18 +62,15 @@ atomos-vault = { workspace = true }
 atomos-version = { workspace = true }
 # A file's identity in the cursor, as hexadecimal (decision 0053).
 hex = { workspace = true }
-# A field journald compressed with XZ, by Debian's liblzma (decision 0039).
-liblzma = { workspace = true }
 thiserror = { workspace = true }
 ureq = { workspace = true }
-# A field journald compressed with Zstandard, its default, by Debian's
-# libzstd (decision 0039).
-zstd = { workspace = true }
 
 [dev-dependencies]
 # Journal files journald wrote, the tests' timeouts, and a receiver of
 # OpenTelemetry's logs a test stands up.
 atomos-testkit = { workspace = true }
+# Fields compressed as journald compresses them, with XZ and Zstandard.
+liblzma = { workspace = true }
 # Its readers held to any input (§7); the afl targets are
 # fuzz/targets/read_otlp_*.rs (read_otlp_request, read_otlp_metrics,
 # read_otlp_answer) and fuzz/targets/read_journal_entries.rs.
@@ -77,6 +78,7 @@ proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision
 # 0052).
 tempfile = { workspace = true }
+zstd = { workspace = true }
 
 [lints]
 workspace = true

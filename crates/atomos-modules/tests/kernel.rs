@@ -433,6 +433,34 @@ fn a_module_that_cannot_be_read_refuses_the_image_naming_its_file() {
     }
 }
 
+/// Verifies: REQ-SEC-12. Technique: boundary. Oracle: specification.
+#[test]
+fn a_module_larger_than_a_module_may_be_refuses_the_image_and_is_never_read_cut_short() {
+    use std::io::Write as _;
+
+    // The most a module may be once decompressed, 128 MiB: an object padded
+    // with zeros after its sections to exactly that is read, one byte more
+    // is refused -- an object cut at the bound would have lost what follows.
+    let largest = 128 << 20;
+    let padded = |length: usize| {
+        let mut module = object(&["name=stp", "depends="]);
+        module.resize(length, 0);
+        // The fastest preset: what is decoded is the same, and a test of
+        // two hundred and fifty-six mebibytes need not wait for preset 6.
+        let mut encoder = liblzma::write::XzEncoder::new(Vec::new(), 0);
+        encoder.write_all(&module).expect("compressed");
+        encoder.finish().expect("compressed")
+    };
+    let path = "kernel/net/802/stp.ko.xz";
+    kernel_with(vec![(path, padded(largest))]).expect("a module of the largest size");
+    let why = kernel_with(vec![(path, padded(largest + 1))]).expect_err("a module past it");
+    assert!(why.contains(path), "{why}");
+    assert!(
+        why.contains("could not be decompressed: the xz stream decodes to more than the 134217728 bytes it may"),
+        "{why}"
+    );
+}
+
 #[test]
 fn a_release_with_no_file_is_no_module_tree_and_nothing_is_missing() {
     // The stand-in kernels of every other case: a release's directory with

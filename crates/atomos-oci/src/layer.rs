@@ -30,6 +30,7 @@ use std::io::Read;
 
 use atomos_archive::limits::Limits;
 use atomos_archive::tar;
+use atomos_archive_decoder::{Decoder, Gzip, PRESET_MEMORY};
 
 /// The prefix that marks a deletion.
 const WHITEOUT: &str = ".wh.";
@@ -272,23 +273,26 @@ fn within_ceiling(compressed: &[u8], ceiling: u64) -> Result<(Vec<Entry>, u64), 
     // Buffered, because the tar reader asks for a block of 512 bytes at a time
     // and a decoder asked that often spends more time being asked than
     // decoding.
-    let mut stream = std::io::BufReader::with_capacity(
-        DECODED_AT_ONCE,
-        flate2::read::MultiGzDecoder::new(compressed),
-    )
-    .take(ceiling.saturating_add(1));
+    let bounds = atomos_archive_decoder::Bounds {
+        expanded_bytes: ceiling,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let mut stream =
+        std::io::BufReader::with_capacity(DECODED_AT_ONCE, Decoder::new(Gzip, compressed, bounds));
     let read = entries(&mut stream).and_then(|out| {
         // What follows the archive's end counts too: the ceiling is on the
         // whole stream.
         std::io::copy(&mut stream, &mut std::io::sink()).map_err(tar::Error::Read)?;
         Ok(out)
     });
-    // Past the ceiling, whatever the reader made of where it was cut off -- a
-    // truncated entry, most likely -- is not the answer; the size is.
-    if stream.limit() == 0 {
+    // Past the ceiling, whatever the reader made of where the decoder
+    // refused -- an entry it could not finish, most likely -- is not the
+    // answer; the size is.
+    let decoder = stream.get_ref();
+    if let Some(atomos_archive_decoder::Error::Expanded { .. }) = decoder.refused() {
         return Err(Error::TooLarge);
     }
-    Ok((read?, ceiling.saturating_add(1) - stream.limit()))
+    Ok((read?, decoder.expanded()))
 }
 
 /// The entries of a tar, as they come.

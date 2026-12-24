@@ -26,6 +26,7 @@ use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::SystemTime;
 
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY};
 use atomos_cryptography::tls::Server;
 use atomos_secret::SecretString;
 
@@ -281,7 +282,12 @@ impl Published {
             },
         );
         let mut scores = String::new();
-        flate2::read::GzDecoder::new(fixture("epss.csv.gz").as_slice())
+        // A fixture of a few hundred bytes: a mebibyte is past it.
+        let bounds = Bounds {
+            expanded_bytes: 1 << 20,
+            memory_bytes: PRESET_MEMORY,
+        };
+        Decoder::new(Gzip, fixture("epss.csv.gz").as_slice(), bounds)
             .read_to_string(&mut scores)
             .expect("the scores");
         let (first, rest) = scores.split_once('\n').expect("a first line");

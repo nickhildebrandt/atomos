@@ -726,14 +726,21 @@ fn a_stored_entry_is_borrowed_from_the_archive_and_held_to_its_sum() {
         .expect_err("changed");
     assert_eq!(error.to_string(), changed_read.to_string());
     // A deflated entry is read as `contents` reads it: cut short, its
-    // inflation runs out of bytes to read.
+    // deflate stream ends before it says it does, and is damaged data, not
+    // a failure to read.
     let cut = archive.entries[1].bytes(&bytes[..60]).expect_err("cut");
     assert!(
-        matches!(cut, Error::Read(_)),
+        matches!(cut, Error::Contents { .. }),
         "{}",
         atomos_error::said(&cut)
     );
-    assert_eq!(cut.to_string(), "the ZIP archive could not be read");
+    assert_eq!(
+        cut.to_string(),
+        format!(
+            "the ZIP archive's entry `{}` does not decode",
+            archive.entries[1].name
+        )
+    );
 }
 
 #[test]
@@ -1371,6 +1378,19 @@ fn data_that_is_not_what_its_directory_says_is_refused_as_it_is_read() {
     };
     assert!(matches!(
         shorter.contents(&mut Cursor::new(&bytes)),
+        Err(Error::Contents {
+            why: "goes on past the size its directory names",
+            ..
+        })
+    ));
+    // Deflate that inflates past its size: refused by the decoder held to
+    // it, at the byte past it, and said as the stored entry's is.
+    let inflating = Entry {
+        size: b.size - 1,
+        ..b.clone()
+    };
+    assert!(matches!(
+        inflating.contents(&mut Cursor::new(&bytes)),
         Err(Error::Contents {
             why: "goes on past the size its directory names",
             ..

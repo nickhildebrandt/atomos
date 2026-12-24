@@ -34,6 +34,7 @@
 
 use std::io::Read as _;
 
+use atomos_archive_decoder::{Bounds, Decoder, PRESET_MEMORY, Xz, Zstd};
 use atomos_journal::file::{
     Broken, COMPRESSED, Header, Kind, OBJECT_HEADER, Object, State, at, entry,
 };
@@ -513,29 +514,36 @@ impl<S: Source> File<S> {
 /// entry's fields may still be read to, whether it unpacks whole or not.
 fn unpacked(object: &Object<'_>, left: &mut u64) -> Result<Vec<u8>, Unread> {
     let payload = object.payload();
+    // At most `most` unpacked and held: the one bounded decoder refuses the
+    // byte past it, and says which bound it was by the one it was given.
     let most = LARGEST.min(*left);
-    let mut decoder: Box<dyn std::io::Read + '_> = match object.flags() & COMPRESSED {
+    let bounds = Bounds {
+        expanded_bytes: most,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let mut decoder = match object.flags() & COMPRESSED {
         0 => return Ok(payload.to_vec()),
-        ZSTD => Box::new(zstd::stream::read::Decoder::new(payload).map_err(Unread::Unpacked)?),
-        XZ => Box::new(liblzma::read::XzDecoder::new(payload)),
+        ZSTD => Decoder::new(Zstd, payload, bounds),
+        XZ => Decoder::new(Xz, payload, bounds),
         LZ4 => return Err(Unread::Lz4),
         // More than one flag: no object journald writes.
         flags => return Err(Unread::Compressions { flags }),
     };
-    // At most `most` unpacked and held, and one byte more asked of the
-    // decoder alone, which says whether there was more.
     let mut out = Vec::new();
-    let read = (&mut decoder)
-        .take(most)
-        .read_to_end(&mut out)
-        .and_then(|_| decoder.read(&mut [0u8; 1]));
-    *left = left.saturating_sub(out.len() as u64);
-    match read {
-        Err(error) => Err(Unread::Unpacked(error)),
-        Ok(0) => Ok(out),
-        Ok(_) if most == LARGEST => Err(Unread::UnpackedOversized),
-        Ok(_) => Err(Unread::UnpackedPastTheEntry),
-    }
+    let read = decoder.read_to_end(&mut out);
+    *left -= decoder.expanded();
+    let Err(error) = read else {
+        return Ok(out);
+    };
+    let expanded = matches!(
+        atomos_archive_decoder::Error::of(&error),
+        Some(atomos_archive_decoder::Error::Expanded { .. })
+    );
+    Err(match (expanded, most == LARGEST) {
+        (true, true) => Unread::UnpackedOversized,
+        (true, false) => Unread::UnpackedPastTheEntry,
+        (false, _) => Unread::Unpacked(error),
+    })
 }
 
 #[cfg(test)]

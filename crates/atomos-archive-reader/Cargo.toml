@@ -23,9 +23,19 @@ role = "helper"
 harness = false
 name = "confined"
 
+# A bomb extracted into a small file system of the test's own, which
+# `main` mounts in a user and mount namespace before any thread is made.
+[[test]]
+harness = false
+name = "room"
+
 [dependencies]
 # tar and ZIP read by atomos's own readers (decision 0135).
 atomos-archive = { workspace = true }
+# The compressions decoded by the one bounded decoder, Debian's libraries
+# each (decisions 0039 and 0114): bzip2 by libbz2, gzip by zlib, xz and
+# lzma by liblzma, Zstandard by libzstd -- here alone, never in the engine.
+atomos-archive-decoder = { features = ["bzip2"], workspace = true }
 # The protocol the reader answers in, which the engine asks in.
 atomos-archive-manager-model = { workspace = true }
 # The layers the reader lays before it reads a byte of the archive, and
@@ -39,13 +49,6 @@ atomos-syscall = { workspace = true }
 # The one line it says to `--version`: its name, the workspace's version
 # and the commit it was built from (decision 0068).
 atomos-version = { workspace = true }
-# The compressions decoded, Debian's libraries each (decisions 0039 and
-# 0114): bzip2 by libbz2, gzip by zlib, xz and lzma by liblzma, Zstandard
-# by libzstd -- here alone, never in the engine.
-bzip2 = { workspace = true }
-flate2 = { workspace = true }
-liblzma = { workspace = true }
-zstd = { workspace = true }
 
 [dev-dependencies]
 # How a helper ended, and the error number a call fails with.
@@ -56,11 +59,15 @@ atomos-syscall-process = { workspace = true }
 # with its golden files or blesses them, the one reading of `ATOMOS_BLESS`
 # (§5d rule 32).
 atomos-testkit = { workspace = true }
+# Archives and entries compressed as their programs compress them.
+bzip2 = { workspace = true }
+flate2 = { workspace = true }
 # The tests a `harness = false` target lists and runs (decision 0104).
 libtest-mimic = { workspace = true }
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31).
 tempfile = { workspace = true }
+zstd = { workspace = true }
 
 [lints]
 workspace = true

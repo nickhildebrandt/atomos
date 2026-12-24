@@ -18,6 +18,7 @@ use std::io::Read;
 
 use atomos_archive::ar;
 use atomos_archive::tar::{self, Kind, Reader};
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Plain, Xz};
 use atomos_debian::deb::{self as layout, Compression};
 
 /// Why a package does not read.
@@ -68,18 +69,31 @@ pub fn contents(deb: &[u8]) -> Result<Reader<Box<dyn Read + '_>>, Error> {
     let data = layout::read(&members(deb)?)
         .map_err(|why| Error::Layout { why })?
         .data;
-    let contents: Box<dyn Read + '_> = match data.compression {
-        Compression::Xz => Box::new(liblzma::read::XzDecoder::new(data.contents)),
-        Compression::Gzip => Box::new(flate2::read::GzDecoder::new(data.contents)),
-        Compression::None => Box::new(data.contents),
+    let bounds = Bounds {
+        expanded_bytes: LARGEST_DATA,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let contents = match data.compression {
+        Compression::Xz => Decoder::new(Xz, data.contents, bounds),
+        Compression::Gzip => Decoder::new(Gzip, data.contents, bounds),
+        Compression::None => Decoder::new(Plain, data.contents, bounds),
         Compression::Zstd | Compression::Bzip2 | Compression::Lzma => {
             return Err(Error::Compression {
                 name: format!("data.tar{}", data.compression.word()),
             });
         }
     };
+    let contents: Box<dyn Read + '_> = Box::new(contents);
     Ok(Reader::new(contents))
 }
+
+/// The most a package's `data.tar` may be once decompressed: four times
+/// the largest package Debian 13 installs, `astrometry-data-2mass-00` of
+/// contrib, whose `Installed-Size` is 13,882,041 KiB, rounded up to a
+/// power of two (trixie's indexes of every component, read 2026-12-24).
+/// A larger one is refused at the byte past it, by the one bounded
+/// decoder, whatever the tar it feeds would count.
+const LARGEST_DATA: u64 = 64 << 30;
 
 /// What a package says of one file it installs.
 #[derive(Debug, Clone, PartialEq, Eq)]

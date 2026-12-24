@@ -18,6 +18,10 @@ domain = "build"
 # OSV's archive of an ecosystem's records, `all.zip`: read by atomos's own
 # ZIP reader (decision 0135).
 atomos-archive = { workspace = true }
+# NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
+# gzip-encoded: unpacked by the one bounded decoder (roadmap M4.80),
+# Debian's zlib, as every other reader of a compressed file in atomos.
+atomos-archive-decoder = { workspace = true }
 # The feeds are kept between scans, under their digests, in the store every
 # build's results are kept in: bounded, a miss for anything it cannot serve.
 atomos-cache = { workspace = true }
@@ -52,6 +56,7 @@ atomos-security-documents = { workspace = true }
 # NVD's and FIRST's feeds are gzip files, and Debian's tracker is served
 # gzip-encoded: Debian's zlib, as every other reader of a compressed file in
 # atomos takes it.
+# A feed's JSON packed with gzip before it is kept, by Debian's zlib.
 flate2 = { workspace = true }
 # A digest written as hexadecimal (decision 0053).
 hex = { workspace = true }

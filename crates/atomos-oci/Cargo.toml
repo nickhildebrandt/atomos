@@ -16,6 +16,10 @@ domain = "build"
 # pax and GNU's tar (decision 0135), which every crate that meets a tar
 # reads with.
 atomos-archive = { workspace = true }
+# Layers arrive as gzip-compressed tar, decoded by the one bounded decoder
+# (roadmap M4.80): Debian's zlib, which every tool on the machine trusts,
+# held to the layer's ceiling and refused past it.
+atomos-archive-decoder = { workspace = true }
 # A file the fetch scheduler writes into a place of the cache arrives under
 # the cache's own lock, which a collection takes part in: one holder of a
 # file's names, the scheduler or the collection, never both.
@@ -42,11 +46,6 @@ atomos-syscall = { workspace = true }
 # A fetched file moved into its name, the one way (§5d rule 52); and a lock
 # of the cache's held by a test, as another process holds it (§5d rule 42).
 atomos-syscall-process = { workspace = true }
-# Layers arrive as gzip-compressed tar. gzip is not something to write: a
-# subtle mistake in a decompressor shows up as an image that is almost right,
-# and Debian's zlib is what every tool on the machine trusts. The tar inside is
-# read by atomos-archive (decision 0135).
-flate2 = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
@@ -65,6 +64,8 @@ atomos-http = { workspace = true }
 # port held where nothing listens; and the loopback server the registry a
 # test stands for is, over TLS with a certificate of its own.
 atomos-testkit = { workspace = true }
+# Layers written as a registry serves them, gzip-compressed.
+flate2 = { workspace = true }
 # Property tests of the fetch controller and the range reader (§7).
 proptest = { workspace = true }
 # A test's directory, removed when the test ends (§5d rule 31, decision

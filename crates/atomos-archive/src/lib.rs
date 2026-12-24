@@ -31,9 +31,11 @@
 //! the clock, the machine or the order of a directory's listing: the same
 //! entries are the same bytes.
 //!
-//! Compression around an archive -- gzip, xz, zstd around a tar -- is the
-//! caller's: these are containers. Inside a ZIP, deflate is Debian's zlib
-//! through `flate2`; another method's bytes are handed over raw, with the
+//! Compression around an archive -- gzip, xz, zstd around a tar -- is
+//! decoded by `atomos-archive-decoder`, the one bounded decoder of every
+//! compressed stream, before its tar reaches a reader here: these are
+//! containers. Inside a ZIP, deflate is that decoder's, held to the size the
+//! directory names; another method's bytes are handed over raw, with the
 //! check of their size and CRC-32 for the caller's decoder.
 //! Encrypted ZIP entries are recognised and refused by name: reading them
 //! waits for the sandboxed archive reader and the cryptography's

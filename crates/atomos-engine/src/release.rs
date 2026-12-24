@@ -36,9 +36,9 @@
 //!
 //! [decision 0024]: ../../../docs/decisions/0024-a-verifier-of-our-own.md
 
-use std::io::Read as _;
 use std::time::SystemTime;
 
+use atomos_archive_decoder::{Bounds, Gzip, PRESET_MEMORY, Xz, decode};
 use atomos_recipe::source::{Authentication, Pin, Signed, Source, Tag};
 use atomos_recipe::value::{Moment, Sha256};
 
@@ -371,34 +371,38 @@ fn decompressed(file: &[u8], url: &str, largest: u64) -> Result<Vec<u8>, Unverif
         url: url.to_owned(),
         why,
     };
-    let mut out = Vec::new();
-    // Every stream of the file, as tar's own decompression reads it: a
-    // decoder that stopped after the first would check a signature over
-    // that one and build what follows it unsigned.
-    let read = if file.starts_with(b"\xfd7zXZ\x00") {
-        liblzma::read::XzDecoder::new_multi_decoder(file)
-            .take(largest + 1)
-            .read_to_end(&mut out)
+    // Every stream of the file, as tar's own decompression reads it, by the
+    // one bounded decoder (roadmap M4.80): a decoder that stopped after the
+    // first would check a signature over that one and build what follows
+    // it unsigned, and a byte past `largest` is refused there, never read
+    // on.
+    let bounds = Bounds {
+        expanded_bytes: largest,
+        memory_bytes: PRESET_MEMORY,
+    };
+    let decoded = if file.starts_with(b"\xfd7zXZ\x00") {
+        decode(Xz, file, bounds)
     } else if file.starts_with(b"\x1f\x8b") {
-        flate2::read::MultiGzDecoder::new(file)
-            .take(largest + 1)
-            .read_to_end(&mut out)
+        decode(Gzip, file, bounds)
     } else {
         return Err(disagrees(
             "it is signed decompressed, and is neither xz nor gzip".to_owned(),
         ));
     };
-    read.map_err(|error| {
-        disagrees(format!(
-            "it does not decompress: {}",
-            atomos_error::said(&error)
-        ))
-    })?;
-    if out.len() as u64 > largest {
-        return Err(disagrees(format!(
-            "it decompresses past the {largest} bytes a release is"
-        )));
-    }
+    let out = match decoded {
+        Ok(out) => out,
+        Err(atomos_archive_decoder::Error::Expanded { .. }) => {
+            return Err(disagrees(format!(
+                "it decompresses past the {largest} bytes a release is"
+            )));
+        }
+        Err(error) => {
+            return Err(disagrees(format!(
+                "it does not decompress: {}",
+                atomos_error::said(&error)
+            )));
+        }
+    };
     Ok(out)
 }
 

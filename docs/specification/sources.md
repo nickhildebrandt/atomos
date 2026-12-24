@@ -1299,7 +1299,7 @@ entered by the block that adds it.
 | M4.77 | 2026-12-20 | in force | owed: SYSCALL |
 | M4.78 | - | in force | REQ-UPDATE-111; owed: FLEET |
 | M4.79 | - | in force | owed: SEC, DESKTOP |
-| M4.80 | - | in force | owed: FORMAT, BUILD, CONTAINER |
+| M4.80 | - | in force | REQ-SEC-12, REQ-SEC-13, REQ-SEC-24; owed: FORMAT, BUILD, CONTAINER |
 | M4.81 | - | in force | none: research and a design; the build is M4.7's |
 | M4.82 | 2026-12-22 | in force | owed: SCAN |
 | M4.83 | 2026-12-22 | in force | owed: CONFIG, SCAN |

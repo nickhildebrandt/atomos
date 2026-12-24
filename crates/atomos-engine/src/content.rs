@@ -32,6 +32,7 @@ use std::collections::BTreeMap;
 use std::io::Read as _;
 
 use atomos_archive::tar::{self, Kind, Reader};
+use atomos_archive_decoder::{Bounds, Decoder, Gzip, PRESET_MEMORY, Xz};
 use atomos_cryptography::digest::{Framed, git_object_name, sha256};
 
 /// The domain of the canonical SHA-256.
@@ -45,6 +46,11 @@ const LARGEST_MEMBER: u64 = 1 << 30;
 /// little over a gigabyte; four gibibytes is past any, and bounds what an
 /// archive that unpacks without end costs.
 const LARGEST_RELEASE: u64 = 1 << 32;
+
+/// The most the tar around them may decompress to, which the one bounded
+/// decoder holds it to: the files and a 512-byte header and padding for
+/// each; twice the files' bound is past any release's tar.
+const LARGEST_TAR: u64 = 2 * LARGEST_RELEASE;
 
 /// A release's content, named both ways.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -126,10 +132,14 @@ struct Taken {
 /// [`Error`]: a file that does not decompress or read as a tar, or holds
 /// what no archive of a commit holds.
 pub fn content(file: &[u8]) -> Result<Content, Error> {
+    let bounds = Bounds {
+        expanded_bytes: LARGEST_TAR,
+        memory_bytes: PRESET_MEMORY,
+    };
     let decompressed: Box<dyn std::io::Read + '_> = if file.starts_with(b"\x1f\x8b") {
-        Box::new(flate2::read::MultiGzDecoder::new(file))
+        Box::new(Decoder::new(Gzip, file, bounds))
     } else if file.starts_with(b"\xfd7zXZ\x00") {
-        Box::new(liblzma::read::XzDecoder::new_multi_decoder(file))
+        Box::new(Decoder::new(Xz, file, bounds))
     } else {
         return Err(Error::Compression);
     };

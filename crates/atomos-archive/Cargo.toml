@@ -12,8 +12,11 @@ description = "The archive formats atomos reads and writes itself: tar -- ustar,
 domain = "foundation"
 
 [dependencies]
-# Deflate, ZIP's method 8, and the CRC-32 every ZIP entry is held to,
-# through Debian's zlib (decision 0039).
+# Deflate, ZIP's method 8, read by the one bounded decoder (roadmap M4.80),
+# held to the size the directory names.
+atomos-archive-decoder = { workspace = true }
+# Deflate written, and the CRC-32 every ZIP entry is held to, through
+# Debian's zlib (decision 0039).
 flate2 = { workspace = true }
 thiserror = { workspace = true }
 

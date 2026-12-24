@@ -45,6 +45,11 @@ atomos-accounts = { workspace = true }
 # A package's data.tar, read one member at a time: atomos's own reader of
 # ustar, pax and GNU's tar (decision 0135).
 atomos-archive = { workspace = true }
+# What arrives compressed -- the archive's xz index, a package's data.tar in
+# xz or gzip, a crate's gzip and a toolchain's xz tarball -- decoded by the
+# one bounded decoder (roadmap M4.80), Debian's liblzma and zlib, linked
+# dynamically (decision 0039).
+atomos-archive-decoder = { workspace = true }
 atomos-cache = { workspace = true }
 # The workspace's `.cargo/config.toml`, what of it reaches the image
 # programs' compile, read by the one reader of Cargo's configuration, which
@@ -126,16 +131,9 @@ atomos-toolchain-file = { workspace = true }
 # Where a value of the configuration was written, which a refusal names
 # (decision 0126).
 atomos-yaml = { workspace = true }
-# A runtime's release, where it is a zip (Q-168): inflated by Debian's zlib,
-# linked dynamically (decision 0039); the zip around it is read here.
-flate2 = { workspace = true }
 # Bytes written as hexadecimal -- a digest, a key, an id: the `hex` crate
 # (decision 0053).
 hex = { workspace = true }
-# The archive's package index is xz-compressed, and the security suite
-# offers no other form (decision 0025): unpacked by Debian's liblzma, linked
-# dynamically (decision 0039).
-liblzma = { workspace = true }
 serde = { features = ["derive"], workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
@@ -164,6 +162,10 @@ atomos-keyring = { workspace = true }
 atomos-pools = { workspace = true }
 # How long a test waits before it fails: the harness's categories (§7).
 atomos-testkit = { workspace = true }
+# Indexes, packages and tarballs compressed as Debian and the upstreams
+# compress them.
+flate2 = { workspace = true }
+liblzma = { workspace = true }
 # The order of a build's steps is a property of any graph of them, not of the
 # few a fixture shows (Q-106).
 proptest = { workspace = true }

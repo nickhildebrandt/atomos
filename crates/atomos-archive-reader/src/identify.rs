@@ -51,7 +51,11 @@ pub(crate) fn identified(
         },
     };
     source.seek(SeekFrom::Start(0))?;
-    let decoded = first_block(decoding::decoder(compression, &mut *source))?;
+    let decoded = first_block(decoding::decoder(
+        compression,
+        &mut *source,
+        decoding::STREAMED,
+    ))?;
     source.seek(SeekFrom::Start(0))?;
     let container = if tar(&decoded) {
         Container::Tar

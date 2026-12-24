@@ -12,6 +12,9 @@ description = "squashfs, initramfs and UKI encoders"
 domain = "build"
 
 [dependencies]
+# A squashfs block read back, Zstandard decoded by the one bounded decoder
+# (roadmap M4.80), refused past what a block may be.
+atomos-archive-decoder = { workspace = true }
 # A GPT's CRC-32 and btrfs's CRC-32C, the one CRC of atomos (§5d rule
 # 28).
 atomos-crc = { workspace = true }
@@ -33,9 +36,9 @@ hex = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
 # libzstd, linked rather than invoked (decision 0008) -- Debian's, dynamically,
-# found by pkg-config (decision 0039). Default features off: the ones we drop
-# pull in a threading runtime and a legacy-format decoder that nothing here
-# asks for.
+# found by pkg-config (decision 0039): the blocks the squashfs writer
+# compresses. Default features off: the ones we drop pull in a threading
+# runtime and a legacy-format decoder that nothing here asks for.
 zstd = { workspace = true }
 
 [dev-dependencies]

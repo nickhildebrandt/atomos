@@ -41,6 +41,6 @@ pub(crate) fn read(
     if read.chosen != [0] {
         return Err(Step::Failed(Failure::Changed));
     }
-    let mut decoded = decoding::decoder(compression, BufReader::new(source));
+    let mut decoded = decoding::decoder(compression, BufReader::new(source), decoding::STREAMED);
     read.entry(0, &mut decoded)
 }
