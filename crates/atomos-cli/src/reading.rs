@@ -1355,7 +1355,7 @@ mod tests {
         std::fs::write(directory.join(&staged), after).expect("written");
         let digest = |text: &str| hex::encode(atomos_cryptography::digest::sha256(text.as_bytes()));
         let text = format!(
-            "atomos edit journal 2\n{} {} {} {}\n",
+            "atomos-edit-journal\n{} {} {} {}\n",
             hex::encode(project.as_os_str().as_encoded_bytes()),
             hex::encode(&staged),
             digest(before),

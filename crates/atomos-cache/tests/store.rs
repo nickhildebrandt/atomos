@@ -215,12 +215,12 @@ fn a_file_that_is_not_one_of_ours_is_a_miss_rather_than_a_payload() {
     // And one that is ours in every way but the first word: the length it
     // gives is right, so only the magic can say it is not an entry.
     let mut forged = Vec::new();
-    forged.extend_from_slice(b"atomosX1");
+    forged.extend_from_slice(b"atomos-cachx\n");
     forged.extend_from_slice(&7u64.to_le_bytes());
     forged.extend_from_slice(b"a layer");
     fs::write(&file, &forged).expect("overwrite it");
     assert_eq!(store.get(KEY).expect("readable"), None);
-    forged[..8].copy_from_slice(b"atomosC1");
+    forged[..13].copy_from_slice(b"atomos-cache\n");
     fs::write(&file, &forged).expect("put the magic back");
     assert_eq!(
         store.get(KEY).expect("readable").as_deref(),
@@ -299,7 +299,7 @@ fn an_entry_that_claims_to_be_enormous_is_a_miss_rather_than_an_allocation() {
     let file = entries(workspace.path()).pop().expect("the entry");
     for claimed in [11u64 << 30, u64::MAX] {
         let mut bytes = fs::read(&file).expect("read it back");
-        bytes[8..16].copy_from_slice(&claimed.to_le_bytes());
+        bytes[13..21].copy_from_slice(&claimed.to_le_bytes());
         fs::write(&file, &bytes).expect("claim more than there is");
 
         assert_eq!(store.get(KEY).expect("readable"), None, "{claimed}");

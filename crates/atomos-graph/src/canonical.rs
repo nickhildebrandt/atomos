@@ -9,7 +9,7 @@
 //! handed to the [`crate::Builder`]. It is text, line by line:
 //!
 //! ```text
-//! atomos-graph 1
+//! atomos-graph
 //! nodes <n>
 //! <needed>\t<node>          n lines, in the nodes' own order
 //! reasons <r>
@@ -46,9 +46,9 @@ use std::str::FromStr;
 use crate::graph::{Builder, Graph};
 use crate::relation::{Relation, Strength};
 
-/// The first line of every graph's canonical form: what it is, and the
-/// form's version.
-const HEADER: &str = "atomos-graph 1";
+/// The first line of every graph's canonical form: what it is, by its name
+/// alone -- no number of a form, as none is written before 1.0 (Q-535).
+const HEADER: &str = "atomos-graph";
 
 /// Every relation, in the order of its enum: what [`Relation::from_str`]
 /// looks a word up in.
@@ -151,6 +151,10 @@ impl FromStr for Relation {
 /// refuses are the whole text's.
 #[derive(Debug, thiserror::Error)]
 pub enum Malformed {
+    /// A first line that is not the form's name.
+    #[error("line 1: {HEADER:?} was expected")]
+    Name,
+
     /// A line that is not the one the form has there.
     #[error("line {line}: {expected} was expected")]
     Line {
@@ -473,10 +477,7 @@ where
     pub fn read(text: &str) -> Result<Self, Malformed> {
         let mut lines = Lines::new(text);
         if lines.next()? != HEADER {
-            return Err(Malformed::Line {
-                line: 1,
-                expected: "\"atomos-graph 1\"",
-            });
+            return Err(Malformed::Name);
         }
 
         let mut builder: Builder<N, E> = Builder::new();
@@ -600,7 +601,7 @@ mod tests {
 
     /// The canonical form of [`sample`], written out by hand from the
     /// module's documentation: the oracle the writer is held to.
-    const SAMPLE: &str = "atomos-graph 1\n\
+    const SAMPLE: &str = "atomos-graph\n\
                           nodes 4\n\
                           0\ta\\tb\\\\c\\nd\n\
                           0\tgnutls\n\
@@ -647,7 +648,7 @@ mod tests {
             .build()
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         let text = graph.canonical();
-        assert_eq!(text, "atomos-graph 1\nnodes 0\nreasons 0\nedges 0\n");
+        assert_eq!(text, "atomos-graph\nnodes 0\nreasons 0\nedges 0\n");
         assert!(read(&text).is_ok_and(|graph| graph.is_empty()));
     }
 
@@ -712,8 +713,8 @@ mod tests {
                 "line 1: the text ends before its last section",
             ),
             (
-                SAMPLE.replace("atomos-graph 1", "atomos-graph 2"),
-                "line 1: \"atomos-graph 1\" was expected",
+                SAMPLE.replace("atomos-graph\n", "atomos-graphs\n"),
+                "line 1: \"atomos-graph\" was expected",
             ),
             (
                 SAMPLE.replace("nodes 4", "nodes4"),
@@ -824,19 +825,19 @@ mod tests {
 
     #[test]
     fn a_value_its_type_refuses_or_spells_otherwise_is_refused() {
-        let text = "atomos-graph 1\nnodes 1\n0\t07\nreasons 0\nedges 0\n";
+        let text = "atomos-graph\nnodes 1\n0\t07\nreasons 0\nedges 0\n";
         let refused = Graph::<Number, String>::read(text).expect_err("07 is spelled 7");
         assert_eq!(
             atomos_error::said(&refused),
             "line 3: \"07\" is spelled \"7\" in the canonical form"
         );
-        let text = "atomos-graph 1\nnodes 1\n0\tseven\nreasons 0\nedges 0\n";
+        let text = "atomos-graph\nnodes 1\n0\tseven\nreasons 0\nedges 0\n";
         let refused = Graph::<Number, String>::read(text).expect_err("seven is no number");
         assert_eq!(
             atomos_error::said(&refused),
             "line 3: \"seven\" is no node: invalid digit found in string"
         );
-        let text = "atomos-graph 1\nnodes 1\n0\t7\nreasons 0\nedges 0\n";
+        let text = "atomos-graph\nnodes 1\n0\t7\nreasons 0\nedges 0\n";
         let graph = Graph::<Number, String>::read(text)
             .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
         assert_eq!(graph.canonical(), text);

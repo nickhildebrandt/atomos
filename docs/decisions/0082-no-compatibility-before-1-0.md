@@ -1,7 +1,8 @@
 # 0082 -- No compatibility before 1.0
 
-**Date:** 2026-12-14 · **Status:** accepted 2026-12-14, by the owner's voice
-(Q-452), to be asked again at 1.0 · **Supersedes:** the automatic
+**Date:** 2026-12-14 · **Status:** amended; accepted 2026-12-14, by the
+owner's voice (Q-452), to be asked again at 1.0 · **Amended by:** Q-535 (2026-12-23: no
+version or format number in any format of our own) · **Supersedes:** the automatic
 translation of former spellings in Q-331 and Q-337 (the rulebook's "Former
 spellings"), and the `atomos migrate` of the configuration-language audit's
 migration plan · **Amends:** CONTRIBUTING §13a, the
@@ -120,8 +121,8 @@ Kept, and why:
   sweeps, upstream's own spellings in the desktop's ports.
 - **The update's rules for 1.0** (the N/N-1 rule, roadmap M16) and the
   API standard's deprecation rules, which bind from 1.0.
-- **Version lines with one accepted value** in atomos's own formats:
-  Q-535 asks the owner whether they go too.
+- **Version lines with one accepted value** in atomos's own formats,
+  until Q-535 was answered: gone since 2026-12-23 (the amendment below).
 - **The vault's known answers**: the files the vault at `f5fd66de` wrote,
   in the format written today, pinning every key it derives
   (`atomos-vault/tests/fixtures/known/`, with an anchored project vault
@@ -132,3 +133,46 @@ Kept, and why:
   size, a record with a field no record has, an image without a section
   every image carries -- each names this decision and what to do, never
   "damaged".
+
+## Amended 2026-12-23: no version or format number in our formats (Q-535)
+
+The owner's decision of 2026-12-23, 08:09 (D-20261223-0809, Q-535 option
+(a)): "One rule for version numbers: until 1.0 no file format of ours
+carries a format number anywhere". A format's first line, or its magic, names the format
+alone, and its reader takes exactly that and refuses anything else at line
+1 by the format's name -- never a translation of the numbered form. Carried
+out for the `--json` envelope by findingsmodel (`{result, findings}`) and
+for the rest by formatnumbers (roadmap M3.243):
+
+- **First lines:** the velocity brake's ledger (`atomos-brake-ledger`) and
+  approvals (`atomos-brake-approval`, its signatures' namespace), a
+  machine's report (`atomos-report`), a build's composition
+  (`atomos-composition`) and the canonical graph inside it
+  (`atomos-graph`), the notification store (`atomos-notifications`) and
+  `atomos edit`'s crash journal (`atomos-edit-journal`).
+- **Magics:** the cache's entries (`atomos-cache`, was `atomosC1`), the
+  engine's layers (`atomos-layer`, was `atomosL3`) and the Sound Recorder's
+  waveform cache, whose version byte after `atomos-waveform` is gone.
+- **Members:** the Text Editor's `session.json` has no `version`, and the
+  network manager's model kept across a restart no program version.
+
+What a machine kept in an older form is refused as no such file, with the
+consequence each reader already gives one it cannot read: the brake's
+ledger begins an epoch, the notification store and the session start
+empty, a cache entry or layer is a miss, the waveform is measured anew.
+
+**Stays, as somebody else's or as no format number:** the numbers of
+foreign protocols and formats (CONTRIBUTING §13a: D-Bus's protocol, the
+portals' `version` properties, Wayland's interface versions, qcow2,
+CycloneDX, CTRF, OpenRaster, PulseAudio, SSHSIG, Argon2's, the kernel's
+ABIs, ZFS's release, WinZip's AES strength, Cargo.lock's); a release's
+version (a date), which is content; the major version in atomos's own
+D-Bus interface names (`Notifications1`, `LiveItems1`, `ConsoleHost1`,
+decision 0262 after the D-Bus API design guidelines) and the private
+Wayland protocol's name (`atomos_shell_v1`, the Wayland protocols'
+naming); and the domain-separation labels of signatures and derivations
+(`atomos/ledger/v1`, decision 0307; the composite key's derivation
+labels), which name a purpose, not a form. **The versioninimage block's:**
+an update's manifest's first line `atomos-update 1` and a build's proof's
+`atomos-proof 1` -- that block rewrites the manifest and takes both
+numbers with it (the coordinator, 2026-12-24).
