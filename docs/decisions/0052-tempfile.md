@@ -23,6 +23,22 @@ not say when it was done with; and only four tests made theirs under
 make a directory or a file, named once in the root's
 `[workspace.dependencies]`.
 
+> **Amended 2026-12-24** (recordsconform), as the manifests are on this
+> date: `tempfile` is no longer a development dependency only. Six crates
+> take it as a normal dependency: `atomos-archive-manager-model` and
+> `atomos-files-model`, to write a new archive or a copied file beside its
+> destination and rename it over the name only once it is whole (an atomic
+> write; the former's manifest names decision 0114 for it, itself
+> proposed); `atomos-archive-manager`, for the
+> folder a member is opened from, removed with its window; `atomos-testkit`
+> (below, 2026-12-21) and `atomos-desktop-testkit`, test code, for the
+> directories they make; and `atomos-ci`, for the directory the deps
+> stage's files are written to. The first three are in programs an image
+> ships -- atomos Files and the archive manager -- so what this record and
+> its costs below say of no program and no image holds no longer for them.
+> Every other crate still takes it for its tests alone. No later record
+> decided the change; it is named here as found.
+
 - **An integration test's directory** is
   `tempfile::Builder::new().prefix("atomos-<topic>-").tempdir_in(env!("CARGO_TARGET_TMPDIR"))`:
   under `target/tmp`, on the disk the build is on, never in a `/tmp` that is
@@ -96,6 +112,9 @@ make a directory or a file, named once in the root's
   the rest it needs -- `rustix`, `getrandom`, `once_cell` -- were there.
   Both are Apache-2.0 or MIT. Being a development dependency, it is in no
   program and no image, and the fuzz project's lock does not change.
+  *Amended 2026-12-24* (recordsconform): it is in atomos Files and the
+  archive manager since they write atomically through it (above, under
+  *Decision*).
 - Dropping it is mechanical: the sixteen types written again, each with its
   `Drop`.
 
