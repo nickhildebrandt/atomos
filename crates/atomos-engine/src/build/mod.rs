@@ -1534,10 +1534,12 @@ fn builds_from_source(plan: &plan::Plan, registry: &Registry) -> bool {
     })
 }
 
-/// The packages every root is laid from, by name, as `universe` resolves
-/// them: none where it does not resolve them.
+/// The packages every image's root is laid from ([`Variant::Required`]), by
+/// name, as `universe` resolves them: none where it does not resolve them.
+///
+/// [`Variant::Required`]: atomos_modulekit::packages::Variant::Required
 fn root_names(universe: &crate::resolve::Universe<'_>) -> Vec<String> {
-    crate::resolve::root(universe).map_or_else(
+    crate::resolve::root(universe, atomos_modulekit::packages::Variant::Required).map_or_else(
         |_| Vec::new(),
         |root| root.all().map(|chosen| chosen.name.clone()).collect(),
     )

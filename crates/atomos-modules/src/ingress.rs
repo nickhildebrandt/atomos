@@ -103,13 +103,12 @@ use atomos_modulekit::material::Generated;
 use atomos_modulekit::module::{Error, Module, ModuleId, Runs};
 use atomos_modulekit::rootfs::Rootfs;
 use atomos_modulekit::step::Step;
-use atomos_modulekit::written::Written;
 use atomos_program_manifest::{
     Capability, Exception, Kind, Network, ProgramManifest, Restart, User,
 };
 
 use crate::account::{self, Account};
-use crate::apt::{self, Request};
+use crate::apt;
 use crate::systemd::{self, Service};
 use crate::systemfile::{self, SystemFile};
 
@@ -279,7 +278,7 @@ impl Ingress {
         })?;
         let key = key(crate::epochs::of(ID), &packages, pinned);
         let (results, made) = facility.recipe(("the XDP ingress program", &key), &mut || {
-            compiled(facility, (&named, &packages), build, pinned)
+            compiled(facility, &named, pinned)
         })?;
         let from = match made {
             Made::Kept => "kept",
@@ -635,29 +634,13 @@ fn key(epoch: u64, packages: &[Package], pinned: &str) -> [u8; 32] {
 }
 
 /// The object compiled in an environment of its own -- a root with `named`
-/// installed -- held to `packages`, and the object to the digest `pinned`:
-/// the results, the object alone.
-fn compiled(
-    facility: &dyn Facility,
-    (named, packages): (&[String], &[Package]),
-    build: &Build<'_>,
-    pinned: &str,
-) -> Result<Rootfs, Error> {
-    let mut environment = Rootfs::new();
-    {
-        let unwritten = Written::default();
-        let mut beside = Build {
-            image: &mut environment,
-            sources: build.sources,
-            sandbox: facility.environment(),
-            written: &unwritten,
-        };
-        apt::lay(&mut beside)?;
-        apt::install(&mut beside, &Request::of(named)?)?;
-    }
-    facility
-        .holds_only(&environment, packages)
-        .map_err(|refusal| Error::sandboxed(ID, "holding the environment to its key", refusal))?;
+/// installed, the one store's ([`Facility::kept_environment`]) -- and the
+/// object held to the digest `pinned`: the results, the object alone.
+fn compiled(facility: &dyn Facility, named: &[String], pinned: &str) -> Result<Rootfs, Error> {
+    let (environment, _) = facility.kept_environment(
+        (named, &[(apt::ID, crate::epochs::of(apt::ID))]),
+        &apt::lay_environment,
+    )?;
     let sources: Vec<Source<'_>> = SOURCES
         .iter()
         .map(|(name, contents)| Source { name, contents })
@@ -725,8 +708,8 @@ mod tests {
 
     use atomos_ingress::xdp::layout::{OBJECT, OBJECT_SHA256};
     use atomos_modulekit::build::Build;
-    use atomos_modulekit::facility::{Facility, Made, Package, Pinned, Recipe};
-    use atomos_modulekit::module::{Error, Module};
+    use atomos_modulekit::facility::{Facility, Lay, Made, Package, Pinned, Recipe};
+    use atomos_modulekit::module::{Error, Module, ModuleId};
     use atomos_modulekit::packages::{Chosen, Packages};
     use atomos_modulekit::rootfs::Rootfs;
     use atomos_modulekit::sandbox::{Grant, Holder, Refusal, Sandbox, Wanted};
@@ -762,7 +745,15 @@ mod tests {
     struct Root;
 
     impl Packages for Root {
-        fn root(&self) -> Result<atomos_modulekit::packages::Root, Refusal> {
+        fn root(
+            &self,
+            variant: atomos_modulekit::packages::Variant,
+        ) -> Result<atomos_modulekit::packages::Root, Refusal> {
+            assert_eq!(
+                variant,
+                atomos_modulekit::facility::VARIANT,
+                "the variant laid"
+            );
             Ok(atomos_modulekit::packages::Root {
                 essential: vec![chosen("base-files")],
                 rest: Vec::new(),
@@ -855,11 +846,38 @@ mod tests {
                 .collect())
         }
 
-        fn holds_only(&self, _: &Rootfs, _: &[Package]) -> Result<(), Refusal> {
+        fn kept_environment(
+            &self,
+            (named, laying): (&[String], &[(ModuleId, u64)]),
+            lay: &Lay<'_>,
+        ) -> Result<(Rootfs, Made), Error> {
+            // Laid by the package module's code, under its epoch, as the
+            // engine keys it.
+            assert_eq!(
+                laying,
+                [(crate::apt::ID, crate::epochs::of(crate::apt::ID))]
+            );
+            let mut environment = Rootfs::new();
+            let (sources, written) = (Sources::new(std::path::PathBuf::new()), Written::default());
+            lay(
+                &mut Build {
+                    image: &mut environment,
+                    sources: &sources,
+                    sandbox: self.environment(),
+                    written: &written,
+                },
+                atomos_modulekit::facility::VARIANT,
+                named,
+            )?;
             if self.refusing == Some("holding") {
-                return Err(Refusal("refused at holding".to_owned()));
+                let refusal = Refusal("refused at holding".to_owned());
+                return Err(Error::sandboxed(
+                    ModuleId::new("build"),
+                    "the environment",
+                    refusal,
+                ));
             }
-            Ok(())
+            Ok((environment, Made::Built))
         }
 
         fn source(&self, _: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
@@ -1185,7 +1203,7 @@ mod tests {
                     refusing: Some("holding"),
                     ..Workshop::default()
                 },
-                "holding the environment to its key",
+                "refused at holding",
             ),
             (
                 Workshop {
@@ -1260,8 +1278,12 @@ mod tests {
             fn packages(&self, names: &[String]) -> Result<Vec<Package>, Refusal> {
                 self.0.packages(names)
             }
-            fn holds_only(&self, root: &Rootfs, named: &[Package]) -> Result<(), Refusal> {
-                self.0.holds_only(root, named)
+            fn kept_environment(
+                &self,
+                environment: (&[String], &[(ModuleId, u64)]),
+                lay: &Lay<'_>,
+            ) -> Result<(Rootfs, Made), Error> {
+                self.0.kept_environment(environment, lay)
             }
             fn source(&self, pinned: &Pinned<'_>) -> Result<Vec<u8>, Refusal> {
                 self.0.source(pinned)
