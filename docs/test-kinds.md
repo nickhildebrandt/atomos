@@ -65,6 +65,7 @@ breakers, its scenario and its fault injections -- are each module's row in
 | atomos-clocks | yes | yes | no -- the records it keeps are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-clocks-model |
 | atomos-clocks-model | yes | yes | yes | yes |
 | atomos-operations | yes | yes | yes | yes |
+| atomos-operations-interface | no -- one recorded call, held by the tests of each side: the operations service's, which writes it, and the notification server's, which reads it | no -- as for its unit tests: both sides' integration tests are its | no -- it reads nothing | no -- it reads nothing: the server reads the call by atomos-dbus's reader, which is fuzzed |
 | atomos-places | yes | yes | yes | yes |
 | atomos-weather | yes | yes | no -- the forecasts, places and searches it shows are the model's to read, held by the model's property tests | no -- no target under fuzz/targets/ names its library; they fuzz atomos-weather-model |
 | atomos-weather-model | yes | yes | yes | yes |
