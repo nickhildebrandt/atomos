@@ -1451,6 +1451,9 @@ fn the_flagship_bound_by_atomos_test_holds_every_claim() {
         ],
         &[PASSPHRASE],
     );
+    // Every verdict as `atomos test` said it, for the run's log to quote
+    // (shown where the test's output is not captured).
+    println!("{said}");
     assert!(passed, "the claims did not all hold:\n{said}");
     // Not asked: the content and the mode of the file the gateway copies
     // into /etc/motd, exactly. What it was copied from is in the project on

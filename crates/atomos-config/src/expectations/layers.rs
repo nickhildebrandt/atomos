@@ -58,17 +58,22 @@ pub(super) const REFAULT_BUDGET: u64 = 256;
 ///   for its services, and `stand_in` the one that stands for the
 ///   workload's;
 /// - `attack` starts `$1` units in the workload, for `$2` seconds at most
-///   each, running the script `$3`, with `$PROPERTIES` -- kept once failed,
-///   so that one stopped by its time is seen to have been;
+///   each, running the script `$3`, with the property `$PROPERTY` where a
+///   claim sets one -- kept once failed, so that one stopped by its time is
+///   seen to have been;
 /// - `counted` says the value of the key `$2` in the file `$1`, `within`
-///   runs the rest of its words every fifth of a second until they succeed,
-///   for `$1` seconds at most, and `noted` writes what a claim measured to
-///   the journal, where a run that failed is read back.
+///   runs its words from the second on every fifth of a second until they
+///   succeed, for `$1` seconds at most, and `noted` writes what a claim
+///   measured to the journal, where a run that failed is read back.
+///
+/// Each command is written out or a function's argument a call writes out,
+/// so that the reader of a claim's programs reads every program the claim
+/// runs ([`super::programs`]).
 ///
 /// One line: the daemon says a failed claim's command on one, and what it
 /// printed after it.
 pub(super) const PRELUDE: &str = "set -u; \
-    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTIES=; \
+    base=/sys/fs/cgroup/base.slice; work=/sys/fs/cgroup/workload.slice; PROPERTY=; \
     cleanup() { for group in /sys/fs/cgroup/*/atomos-attack-*.service \
     /sys/fs/cgroup/*/*/atomos-attack-*.service; do [ ! -e \"$group/cgroup.kill\" ] || echo 1 > \
     \"$group/cgroup.kill\"; done; \
@@ -96,9 +101,10 @@ pub(super) const PRELUDE: &str = "set -u; \
     stand_in() { systemd-run --quiet --collect --slice=workload.slice \
     --unit=atomos-layers-upper sleep infinity; }; \
     attack() { for i in $(seq 1 \"$1\"); do systemd-run --quiet --slice=workload.slice \
-    --unit=\"atomos-attack-$i\" --expand-environment=no -p RuntimeMaxSec=\"$2\" $PROPERTIES bash -c \"$3\" || fail \
+    --unit=\"atomos-attack-$i\" --expand-environment=no -p RuntimeMaxSec=\"$2\" \
+    --property=\"${PROPERTY:-RuntimeMaxSec=$2}\" bash -c \"$3\" || fail \
     \"the attack's unit $i did not start\"; done; }; \
-    within() { local end=$((SECONDS + $1)); shift; until \"$@\"; do [ \"$SECONDS\" -lt \
+    within() { local end=$((SECONDS + $1)); until \"${@:2}\"; do [ \"$SECONDS\" -lt \
     \"$end\" ] || return 1; sleep 0.2; done; }; \
     noted() { echo \"$*\" | systemd-cat -t atomos-layers; }; ";
 

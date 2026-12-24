@@ -1,0 +1,1 @@
+watch -n 1 ip a; watch -x cut -f1 f

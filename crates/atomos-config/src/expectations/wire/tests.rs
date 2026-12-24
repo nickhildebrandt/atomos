@@ -1,0 +1,1997 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! The claims' format's own tests: each kind of claim written as the daemon
+//! reads it, and the world's lines as the document shows them.
+
+#![cfg(test)]
+
+use super::super::{
+    Addressed, Breaker, Check, Expectation, Flood, Level, LinkLayer, MachineName, Origin, PathKind,
+    Shared,
+};
+use super::write;
+use crate::error::Error;
+use crate::recommended::on;
+use crate::schema::Config;
+
+/// The machine `gw`'s file `source`, as the one machine of a project
+/// that declares nothing else.
+fn alone(source: &str) -> Result<Config, Error> {
+    crate::recommended::alone("gw.atomos.yaml", "gw", source)
+}
+
+fn claim(check: Check) -> Expectation {
+    Expectation {
+        breaker: Breaker::OfItsKind,
+        id: "area:facet".to_owned(),
+        level: Level::Two,
+        origin: Origin::declared("hostname", 17),
+        check,
+    }
+}
+
+/// Requirement M3.150, the line format of docs/boot/testd.md as the
+/// oracle: a request with its method, its media type and the file its
+/// content is read from -- the content itself `-`, which `atomos test`
+/// fills in -- a node with its value and one without, a certificate's
+/// horizon in seconds, and a journal's line by each of its three.
+#[test]
+fn the_new_lines_are_written_as_the_specification_says() {
+    use crate::expectations::{Body, CertFrom, Holding, LoggedBy, PageFrom};
+
+    let page = PageFrom {
+        network: "lan".to_owned(),
+        on: "lan".to_owned(),
+        url: "http://x/readings".to_owned(),
+        method: "PUT".to_owned(),
+        body: Some(Body {
+            from: "tests/a reading.json".to_owned(),
+            media_type: "application/json",
+        }),
+        status: 201,
+        holds: Holding::Status,
+        seconds: 10,
+        answered: true,
+    };
+    let node = PageFrom {
+        method: "GET".to_owned(),
+        body: None,
+        status: 200,
+        holds: Holding::Node {
+            path: "$.state".to_owned(),
+            value: Some("up".to_owned()),
+        },
+        answered: false,
+        ..page.clone()
+    };
+    let lines = [
+        Check::Page(page),
+        Check::Page(PageFrom {
+            holds: Holding::Node {
+                path: "$[?@.a == 'b\tc']".to_owned(),
+                value: None,
+            },
+            ..node.clone()
+        }),
+        Check::Page(node),
+        Check::Certified(CertFrom {
+            network: "lan".to_owned(),
+            on: "lan".to_owned(),
+            name: "x.example".to_owned(),
+            port: 4460,
+            valid_for: Some(86_400),
+            answered: true,
+        }),
+        Check::Logged(LoggedBy {
+            unit: "a.service".to_owned(),
+            contains: Some("Started".to_owned()),
+            message_id: Some("39f53479d3a045ac8e11786248231fbf".to_owned()),
+            severity: Some(atomos_journal::Priority::Error),
+            logged: false,
+        }),
+    ]
+    .map(|check| write(&[claim(check)]));
+    let head = "area:facet\t2\thostname:17\t";
+    assert_eq!(
+        lines,
+        [
+            "http\tlan\tlan\thttp://x/readings\t201\t10\tPUT\tapplication/json\t\
+             tests/a reading.json\t-",
+            "http-node-not\tlan\tlan\thttp://x/readings\t200\t10\tGET\t-\t-\t-\t\
+             $[?@.a == 'b\\tc']",
+            "http-node-not\tlan\tlan\thttp://x/readings\t200\t10\tGET\t-\t-\t-\t$.state\t\
+             up",
+            "tls\tlan\tlan\tx.example\t4460\t86400",
+            "journal-not\ta.service\terr\t39f53479d3a045ac8e11786248231fbf\tStarted",
+        ]
+        .map(|line| format!("{head}{line}\n"))
+    );
+}
+
+#[test]
+fn a_port_is_written_with_its_protocol() {
+    // A resolver and a clock answer on UDP; a TCP connection to either
+    // says nothing about them, so the harness has to be told which.
+    let written = write(&[claim(Check::PortNotReachableFrom {
+        network: "guests".to_owned(),
+        on: "private".to_owned(),
+        port: crate::schema::firewall::Port::udp(123),
+    })]);
+    assert!(
+        written.contains("\tport-closed\tguests\tudp/123\tprivate"),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_claim_about_room_is_written_with_its_bytes_and_its_bound() {
+    // Technique: partition -- memory and a file system, each bound.
+    // Oracle: docs/boot/testd.md's kinds, as the daemon reads them.
+    for (check, line) in [
+        (
+            Check::MemoryAvailable {
+                bytes: 1_073_741_824,
+                at_least: true,
+            },
+            "\tmemory-available\t1073741824\tat-least",
+        ),
+        (
+            Check::MemoryAvailable {
+                bytes: 1,
+                at_least: false,
+            },
+            "\tmemory-available\t1\tless-than",
+        ),
+        (
+            Check::SpaceAvailable {
+                path: "/var".to_owned(),
+                bytes: 4096,
+                at_least: true,
+            },
+            "\tspace-available\t/var\t4096\tat-least",
+        ),
+        (
+            Check::SpaceAvailable {
+                path: "/srv".to_owned(),
+                bytes: 0,
+                at_least: false,
+            },
+            "\tspace-available\t/srv\t0\tless-than",
+        ),
+    ] {
+        let written = write(&[claim(check)]);
+        assert!(written.contains(line), "{written}");
+    }
+}
+
+#[test]
+fn a_claim_about_the_arc_is_written_with_its_share() {
+    // Oracle: docs/boot/testd.md's kinds, as the daemon reads them.
+    let written = write(&[claim(Check::ArcLimits { share: 50 })]);
+    assert!(written.contains("\tarc-limits\t50\n"), "{written}");
+}
+
+#[test]
+fn a_claim_is_its_id_its_level_where_it_came_from_and_what_to_do() {
+    let written = write(&[claim(Check::FileContains {
+        path: "/etc/hostname".to_owned(),
+        needle: "gw01".to_owned(),
+    })]);
+    // The line the specification shows, read from it rather than copied:
+    // the daemon's reader is tested against the same line.
+    let documented = include_str!("../../../../../docs/boot/testd.md")
+        .lines()
+        .find(|line| line.starts_with("area:facet\t"))
+        .expect("the specification shows an example line");
+    assert_eq!(written, format!("{documented}\n"));
+}
+
+#[test]
+fn a_link_s_claim_says_its_layer_and_its_addresses_and_a_route_s_its_way() {
+    let line = |check: Check| write(&[claim(check)]);
+    // Oracle: docs/boot/testd.md's rows of `link-held` and `route-taken`.
+    for (layer, address, written) in [
+        (
+            LinkLayer::Carrier,
+            Addressed::Global,
+            "\tlink-held\tlan\tcarrier\tglobal\n",
+        ),
+        (
+            LinkLayer::Session,
+            Addressed::Nothing,
+            "\tlink-held\tlan\tsession\tnone\n",
+        ),
+        (
+            LinkLayer::Carrier,
+            Addressed::Exactly("10.0.0.1/24".to_owned()),
+            "\tlink-held\tlan\tcarrier\t10.0.0.1/24\n",
+        ),
+    ] {
+        let check = Check::LinkHeld {
+            interface: "lan".to_owned(),
+            layer,
+            address,
+        };
+        assert!(line(check).ends_with(written), "{written}");
+    }
+    for (gateway, written) in [
+        (None, "\troute-taken\t192.0.2.1\twan\t-\n"),
+        (
+            Some("198.51.100.1".to_owned()),
+            "\troute-taken\t192.0.2.1\twan\t198.51.100.1\n",
+        ),
+    ] {
+        let check = Check::RouteTaken {
+            destination: "192.0.2.1".to_owned(),
+            interface: "wan".to_owned(),
+            gateway,
+        };
+        assert!(line(check).ends_with(written), "{written}");
+    }
+}
+
+#[test]
+fn a_share_of_the_memory_says_what_it_measures_and_its_bounds() {
+    // Oracle: docs/boot/testd.md's row of `memory-share`.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::MemoryShare {
+            of: Shared::File("/sys/block/zram0/disksize".to_owned()),
+            least: 49,
+            most: 51,
+        })
+        .ends_with("\tmemory-share\t/sys/block/zram0/disksize\t49\t51\n")
+    );
+    assert!(
+        line(Check::MemoryShare {
+            of: Shared::Upper,
+            least: 49,
+            most: 50,
+        })
+        .ends_with("\tmemory-share\tupper\t49\t50\n")
+    );
+}
+
+#[test]
+fn a_network_no_kea_serves_is_written_by_its_interface() {
+    // Oracle: docs/boot/testd.md's row of `kea-serves-not`.
+    assert!(
+        write(&[claim(Check::KeaServesNot {
+            interface: "external".to_owned(),
+        })])
+        .ends_with("\tkea-serves-not\texternal\n")
+    );
+}
+
+#[test]
+fn a_time_source_s_answering_is_written_with_its_name() {
+    // Oracle: docs/boot/testd.md's row of `time-source-answers`.
+    assert!(
+        write(&[claim(Check::TimeSourceAnswers {
+            name: "gw.home.arpa".to_owned(),
+        })])
+        .ends_with("\ttime-source-answers\tgw.home.arpa\n")
+    );
+}
+
+#[test]
+fn what_sshd_is_to_read_is_written_a_keyword_and_its_value_at_a_time() {
+    // Oracle: docs/boot/testd.md's row of `sshd-reads`.
+    assert!(
+        write(&[claim(Check::SshdReads {
+            read: vec![
+                ("hostkey".to_owned(), "/run/a/key".to_owned()),
+                ("hostkeyagent".to_owned(), "/run/a/socket".to_owned()),
+            ],
+        })])
+        .ends_with("\tsshd-reads\thostkey\t/run/a/key\thostkeyagent\t/run/a/socket\n")
+    );
+}
+
+#[test]
+fn a_fully_qualified_name_is_written_with_whose_name_it_is() {
+    // Oracle: docs/boot/testd.md's row of `fully-named`.
+    let line = |name: MachineName| {
+        write(&[claim(Check::FullyNamed {
+            name,
+            domain: "office.example.com".to_owned(),
+        })])
+    };
+    assert!(
+        line(MachineName::Host("gw01".to_owned()))
+            .ends_with("\tfully-named\thost\tgw01\toffice.example.com\n")
+    );
+    assert!(
+        line(MachineName::Device("kiosk".to_owned()))
+            .ends_with("\tfully-named\tdevice\tkiosk\toffice.example.com\n")
+    );
+}
+
+#[test]
+fn a_unit_s_capabilities_are_written_as_the_kernel_writes_a_set() {
+    // Oracle: proc(5)'s `CapEff:` and the others, sixteen hexadecimal
+    // digits; docs/boot/testd.md's row of `capabilities`.
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::UnitCapabilities {
+            unit: "atomos-time-steer.service".to_owned(),
+            held: 1 << 25,
+        })
+        .ends_with("\tcapabilities\tatomos-time-steer.service\t0000000002000000\n")
+    );
+    assert!(
+        line(Check::UnitCapabilities {
+            unit: "x.service".to_owned(),
+            held: 0,
+        })
+        .ends_with("\tcapabilities\tx.service\t0000000000000000\n")
+    );
+}
+
+#[test]
+fn a_path_claim_says_which_kind_of_thing_it_asks_for() {
+    for (kind, word) in [
+        (PathKind::Anything, "anything"),
+        (PathKind::File, "file"),
+        (PathKind::Directory, "directory"),
+    ] {
+        let written = write(&[claim(Check::PathIs {
+            path: "/srv/site".to_owned(),
+            kind,
+        })]);
+        assert_eq!(
+            written,
+            format!("area:facet\t2\thostname:17\tpath-is\t/srv/site\t{word}\n")
+        );
+    }
+}
+
+#[test]
+fn a_claim_from_a_default_says_so_rather_than_naming_a_line() {
+    let written = write(&[Expectation {
+        breaker: Breaker::OfItsKind,
+        origin: Origin::defaulted("ssh"),
+        ..claim(Check::ArtefactExists {
+            kind: "uki".to_owned(),
+        })
+    }]);
+    assert_eq!(written, "area:facet\t2\tssh:-\tartefact\tuki\n");
+}
+
+#[test]
+fn a_command_is_the_needle_and_then_the_argument_vector() {
+    // The vector is however long it is, so it goes last and nothing after
+    // it needs counting.
+    let written = write(&[claim(Check::CommandOutputContains {
+        argv: vec!["hostname".to_owned(), "--fqdn".to_owned()],
+        needle: "gw01.example".to_owned(),
+    })]);
+    assert_eq!(
+        written,
+        "area:facet\t2\thostname:17\tcommand-contains\tgw01.example\thostname\t--fqdn\n"
+    );
+    // A refusal the same way: the words it is refused with, then the
+    // vector.
+    let written = write(&[claim(Check::CommandRefused {
+        argv: vec!["busctl".to_owned(), "call".to_owned()],
+        needle: "Access denied".to_owned(),
+    })]);
+    assert_eq!(
+        written,
+        "area:facet\t2\thostname:17\tcommand-refused\tAccess denied\tbusctl\tcall\n"
+    );
+}
+
+#[test]
+fn the_networks_are_a_line_each_as_the_document_shows() {
+    let config = on(
+        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+         private\n    range: 192.168.10.0/24\n    vlan: 10\n    dhcp: \
+         192.168.10.100-192.168.10.200\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: private\n    \
+         role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    )
+    .expect("parses");
+    // The example in the document, which is the specification.
+    let documented: Vec<&str> = include_str!("../../../../../docs/boot/testd.md")
+        .lines()
+        .skip_while(|line| !line.starts_with("uplink\t"))
+        .take_while(|line| !line.starts_with("```"))
+        .collect();
+    assert_eq!(super::networks(&config), documented.join("\n") + "\n");
+}
+
+#[test]
+fn a_network_that_names_its_socket_carries_it_and_how_it_arrives() {
+    let config = on(
+        "networks:\n  - name: uplink\n    internet: exposed\n",
+        "target: vm\nnetworks:\n  - network: uplink\n    socket: pci-0000:00:10.0\n    \
+         tagged: false\n",
+    )
+    .expect("parses");
+    assert_eq!(
+        super::networks(&config),
+        "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n"
+    );
+    // Behind somebody else's router, with the range it hands out of.
+    let behind = on(
+        "networks:\n  - name: home\n    internet: outbound\n    range: 192.168.1.0/24\n",
+        "networks:\n  - network: home\n",
+    )
+    .expect("parses");
+    assert_eq!(
+        super::networks(&behind),
+        "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t192.168.1.0/24\t-\n"
+    );
+    // Each of several ways out with its place (Q-272).
+    let ordered = on(
+        "networks:\n  - name: home\n    internet: outbound\n  - name: lte\n    internet: \
+         outbound\n",
+        "networks:\n  - network: home\n    priority: 1\n  - network: lte\n    priority: 2\n",
+    )
+    .expect("parses");
+    assert_eq!(
+        super::networks(&ordered),
+        "home\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t1\n\
+         lte\tconsumer\tdhcp\t-\toutbound\t-\t-\t-\t-\t2\n"
+    );
+}
+
+#[test]
+fn the_bindings_are_read_back_out_of_the_lines_the_document_shows() {
+    let documented: Vec<&str> = include_str!("../../../../../docs/boot/testd.md")
+        .lines()
+        .skip_while(|line| !line.starts_with("uplink\t"))
+        .take_while(|line| !line.starts_with("```"))
+        .collect();
+    let read = super::bindings(&(documented.join("\n") + "\n")).expect("read");
+    assert_eq!(
+        read,
+        [
+            super::Binding {
+                network: "uplink".to_owned(),
+                socket: None,
+                tagged: false,
+            },
+            super::Binding {
+                network: "private".to_owned(),
+                socket: None,
+                tagged: false,
+            },
+        ]
+    );
+    let bound = super::bindings(
+        "uplink\tconsumer\tdhcp\t-\texposed\t-\tpci-0000:00:10.0\tuntagged\t-\t-\n\
+         lan\tprovider\t10.0.0.1/24\t10\t-\t-\t52:54:00:00:30:02\ttagged\t-\t-\n",
+    )
+    .expect("read");
+    assert_eq!(bound[0].socket.as_deref(), Some("pci-0000:00:10.0"));
+    assert!(!bound[0].tagged);
+    assert_eq!(bound[1].socket.as_deref(), Some("52:54:00:00:30:02"));
+    assert!(bound[1].tagged);
+}
+
+#[test]
+fn a_networks_line_that_is_not_one_is_refused_by_its_number() {
+    assert_eq!(
+        super::bindings("uplink\tconsumer\n").map_err(|error| error.to_string()),
+        Err("line 1: 2 fields, and a network is ten".to_owned())
+    );
+    assert_eq!(
+        super::bindings("a\tb\tc\td\te\tf\tg\tsometimes\t-\t-\n")
+            .map_err(|error| error.to_string()),
+        Err("line 1: \"sometimes\" is neither tagged, untagged nor -".to_owned())
+    );
+    assert_eq!(super::bindings(""), Ok(Vec::new()));
+}
+
+#[test]
+fn a_field_reads_back_as_it_was_before_it_was_escaped() {
+    for field in ["plain", "a\tb", "two\nlines", "back\\slash", "\\t"] {
+        assert_eq!(super::unescape(&super::escape(field)), field);
+    }
+}
+
+#[test]
+fn a_network_of_its_own_wireguard_makes_is_a_tunnel_line_of_the_world() {
+    // Q-159: the world joins it through the tunnel, and the prober stands
+    // on it as a device does, at the machine's address there.
+    let tunnelled = |range: &str| {
+        on(
+            &format!(
+                "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - \
+                 name: vpn\n    range: {range}\n    wireguard:\n      peers:\n        - name: \
+                 sensor-hall\n          address: 10.99.0.2\n          key: \
+                 AAECAwQFBgcICQoLDA0ODxAREhMUFRYXGBkaGxwdHh8=\n"
+            ),
+            "networks:\n  - network: uplink\n  - network: vpn\n    role: provider\ndns:\n  \
+             upstream: [9.9.9.9, 149.112.112.112]\nvault:\n  unlock: passphrase\n",
+        )
+        .expect("parses")
+    };
+    let config = tunnelled("10.99.0.0/24");
+    let world = super::world(&config);
+    // With its port and the address set aside for a device of the
+    // test's own (Q-251): the highest nobody holds, the lowest being the
+    // one the claims ask nobody answers for.
+    assert!(
+        world.contains("\ntunnel\tvpn\t10.99.0.1/24\t51820\t10.99.0.254\n"),
+        "{world}"
+    );
+    assert_eq!(
+        super::world_read(&world).map(|read| read.tunnels),
+        Ok(vec![super::Tunnel {
+            network: "vpn".to_owned(),
+            address: "10.99.0.1/24".to_owned(),
+            port: 51820,
+            aside: Some("10.99.0.254".to_owned()),
+        }])
+    );
+    // A network with room for nobody but the machine and its peer sets
+    // nothing aside.
+    let full = tunnelled("10.99.0.0/30");
+    assert!(
+        super::world(&full).contains("\ntunnel\tvpn\t10.99.0.1/30\t51820\t-\n"),
+        "{}",
+        super::world(&full)
+    );
+    assert!(super::world_read("tunnel\tvpn\t10.99.0.1/24\tport\t-").is_err());
+}
+
+#[test]
+fn a_wlan_is_a_radio_line_of_the_world_without_its_passphrase() {
+    // The access point a test stands for: the name it broadcasts, and
+    // where its passphrase is -- the vault's entry, never the secret.
+    let config = on(
+        "sites:\n  - name: here\n    timezone: UTC\n    country: AT\nnetworks:\n  - name: \
+         shop\n    internet: outbound\n    wifi:\n      ssid: \
+         'Cafe\\Guest'\n      passphrase: vault:wifi\n",
+        "target: vm\nnetworks:\n  - network: shop\nhardware: [wifi]\nvault:\n  unlock: \
+         hypervisor\n",
+    )
+    .expect("parses");
+    let world = super::world(&config);
+    // Escaped as every field is: the backslash twice.
+    assert!(
+        world.starts_with("radio\tshop\tCafe\\\\Guest\twifi\n"),
+        "{world}"
+    );
+    assert_eq!(
+        super::world_read(&world).map(|read| read.radios),
+        Ok(vec![super::Radio {
+            network: "shop".to_owned(),
+            ssid: "Cafe\\Guest".to_owned(),
+            entry: "wifi".to_owned(),
+        }])
+    );
+    assert!(super::world_read("radio\tshop\tShop").is_err());
+}
+
+#[test]
+fn a_world_its_test_dates_ahead_reads_back_with_its_offset_and_a_malformed_one_is_refused() {
+    // Decision 0207's saved time: a test dates the world later than the
+    // host by an `offset` line of its own, which `world` never writes.
+    // Equivalence classes: none, ahead, behind, no count; oracle: the
+    // count the line writes, and nought where the world has none.
+    assert_eq!(
+        super::world_read("clock\tptbtime1.ptb.de\n").map(|read| read.offset),
+        Ok(0)
+    );
+    assert_eq!(
+        super::world_read("clock\tptbtime1.ptb.de\noffset\t7862400000000000\n")
+            .map(|read| (read.clocks, read.offset)),
+        Ok((vec!["ptbtime1.ptb.de".to_owned()], 7_862_400_000_000_000))
+    );
+    assert_eq!(
+        super::world_read("offset\t-86400000000000\n").map(|read| read.offset),
+        Ok(-86_400_000_000_000)
+    );
+    let refused = super::world_read("clock\tptbtime1.ptb.de\noffset\tsoon\n");
+    assert_eq!(
+        refused,
+        Err(super::Error::Unnumbered {
+            line: 2,
+            field: "soon".to_owned(),
+            what: "count of nanoseconds",
+        })
+    );
+    assert_eq!(
+        refused.map(|_| ()).map_err(|error| error.to_string()),
+        Err("line 2: \"soon\" is no count of nanoseconds".to_owned())
+    );
+}
+
+#[test]
+fn a_name_a_test_resolves_is_a_name_line_of_the_world() {
+    // Q-186: the world has it, at the test's address or at its own.
+    let config = on(
+        "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+         lan\n    range: 192.168.10.0/24\n    vlan: 10\n",
+        "vault:\n  unlock: passphrase\nnetworks:\n  - network: uplink\n  - network: lan\n    \
+         role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\ntests:\n  - name: \
+         wiki\n    resolves: wiki.example.org\n    from: lan\n  - name: shop\n    resolves: \
+         shop.example.net\n    address: 203.0.113.7\n    from: lan\n",
+    )
+    .expect("parses");
+    let world = super::world(&config);
+    assert!(
+        world.contains("\nname\twiki.example.org\t-\nname\tshop.example.net\t203.0.113.7\n"),
+        "{world}"
+    );
+    assert_eq!(
+        super::world_read(&world).map(|read| read.names),
+        Ok(vec![
+            ("wiki.example.org".to_owned(), None),
+            (
+                "shop.example.net".to_owned(),
+                Some("203.0.113.7".to_owned())
+            ),
+        ])
+    );
+}
+
+#[test]
+fn each_module_that_holds_the_screen_is_a_screen_line_of_the_world() {
+    // Technique: equivalence partitioning -- no module that holds the
+    // screen, a kiosk, a desktop. Oracle: docs/boot/testd.md's world,
+    // a `screen` line for each, which a test starts the machine with a
+    // display adapter for.
+    let none =
+        alone("users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n").expect("parses");
+    assert_eq!(super::world(&none), "");
+    let kiosk = alone(
+        "users:\n  - name: kiosk\n    service: true\nkiosk:\n  user: kiosk\n  command: \
+         [/usr/bin/app]\n  display: graphical\n",
+    )
+    .expect("parses");
+    let desktop = alone(
+        "users:\n  - name: ada\n    service: false\n    shell: /bin/bash\n\
+         desktop:\n  users: [ada]\n",
+    )
+    .expect("parses");
+    for (config, shown) in [
+        (&kiosk, super::Shown::Kiosk),
+        (&desktop, super::Shown::Desktop),
+    ] {
+        let world = super::world(config);
+        assert_eq!(world, format!("screen\t{}\n", shown.word()));
+        assert_eq!(
+            super::world_read(&world).map(|read| read.screens),
+            Ok(vec![shown])
+        );
+    }
+    assert_eq!(
+        super::world_read("screen\tprojector"),
+        Err(super::Error::Screen {
+            line: 1,
+            word: "projector".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn a_mount_by_its_label_or_its_uuid_is_a_mount_line_of_the_world() {
+    // M3.24: a test stands a blank disk in for each, found as the mount
+    // finds it, with the subvolume it mounts.
+    let config = alone(
+        "mounts:\n  - path: /srv/work\n    label: atomos-work\n  - path: /srv/data\n    \
+         uuid: 0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\n    subvolume: data\n",
+    )
+    .expect("parses");
+    let world = super::world(&config);
+    assert_eq!(
+        world,
+        "mount\tlabel\tatomos-work\t-\t/srv/work\n\
+         mount\tuuid\t0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d\tdata\t/srv/data\n"
+    );
+    assert_eq!(
+        super::world_read(&world).map(|read| read.mounts),
+        Ok(vec![
+            super::StandIn {
+                by_uuid: false,
+                name: "atomos-work".to_owned(),
+                subvolume: None,
+                path: "/srv/work".to_owned(),
+            },
+            super::StandIn {
+                by_uuid: true,
+                name: "0b1d6e8a-3c1f-4c0e-9d62-1f2e3a4b5c6d".to_owned(),
+                subvolume: Some("data".to_owned()),
+                path: "/srv/data".to_owned(),
+            },
+        ])
+    );
+    assert!(super::world_read("mount\tpath\t/srv\t-\t/srv").is_err());
+    assert!(
+        super::world_read("mount\tlabel\twork\t-").is_err(),
+        "no path"
+    );
+}
+
+#[test]
+fn a_pool_of_a_machine_that_is_not_virtual_is_a_pool_line_of_the_world() {
+    // Q-370: a test stands in a marked disk for each of its disks; a
+    // virtual machine's pools are partitions of its own disk, which a
+    // test lays on it as the installer does (decision 0141).
+    let pools = "pools:\n  - name: data\n    disks: 2\n    datasets:\n      \
+                 - name: srv\n        path: /srv\n  - name: logs\n    disks: 1\n    \
+                 mirrored: false\n    datasets:\n      - name: logs\n        \
+                 path: /var/logs\n";
+    let installed = alone(pools).expect("parses");
+    let world = super::world(&installed);
+    assert_eq!(
+        world,
+        "pool\tdata\t2\t603979776\npool\tlogs\t1\t603979776\n"
+    );
+    let members = |pool: &str, disks, least| super::Members {
+        pool: pool.to_owned(),
+        disks,
+        least,
+    };
+    assert_eq!(
+        super::world_read(&world).map(|read| read.pools),
+        Ok(vec![
+            members("data", 2, 576 << 20),
+            members("logs", 1, 576 << 20)
+        ])
+    );
+    let vm = alone(&format!(
+        "target: vm\n{}",
+        pools
+            .replace("disks: 2\n", "disks: 1\n    mirrored: false\n")
+            .replace("disks: 1\n", "disks: 1\n    capacity: 1GiB\n")
+    ))
+    .expect("parses");
+    let world = super::world(&vm);
+    assert_eq!(
+        world,
+        "partition\tdata\t1073741824\npartition\tlogs\t1073741824\n"
+    );
+    let read = super::world_read(&world).expect("read");
+    assert_eq!(
+        read.partitions,
+        [
+            super::Partition {
+                pool: "data".to_owned(),
+                bytes: 1 << 30
+            },
+            super::Partition {
+                pool: "logs".to_owned(),
+                bytes: 1 << 30
+            }
+        ]
+    );
+    assert_eq!(read.pools, []);
+    assert!(super::world_read("partition\tdata\tlarge").is_err());
+    assert!(super::world_read("pool\tdata\ttwo\t536870912").is_err());
+    assert!(super::world_read("pool\tdata\t2\tlarge").is_err());
+    assert!(super::world_read("pool\tdata\t2").is_err());
+}
+
+/// Verifies: REQ-PLANE-20. Technique: syntax. Oracle: specification.
+#[test]
+fn a_floor_is_a_line_of_the_machine_s_memory_and_nvme_disk_and_none_where_it_asks_nothing() {
+    // Q-513: the machine the plane runs on is held to 16 GiB and an NVMe
+    // disk of 256 GB, which a test boots it on; a machine held to
+    // nothing more than its image needs has no line.
+    use atomos_hardware::requirements::Level;
+
+    use crate::requirements::{PLANE_MEMORY, PLANE_NVME};
+    let mut out = String::new();
+    super::held_to(&mut out, &Level::default());
+    assert_eq!(out, "");
+    super::held_to(
+        &mut out,
+        &Level {
+            memory: PLANE_MEMORY,
+            nvme: PLANE_NVME,
+            ..Level::default()
+        },
+    );
+    assert_eq!(out, "floor\t17179869184\t256000000000\n");
+    assert_eq!(
+        super::world_read(&format!("clock\tptbtime1.ptb.de\n{out}")).map(|read| read.floor),
+        Ok(Some(plane_s()))
+    );
+    // Memory alone is a line too, its NVMe disk `0`.
+    let mut memory = String::new();
+    super::held_to(
+        &mut memory,
+        &Level {
+            memory: PLANE_MEMORY,
+            ..Level::default()
+        },
+    );
+    assert_eq!(memory, "floor\t17179869184\t0\n");
+    assert_eq!(
+        super::world_read("clock\tptbtime1.ptb.de\n").map(|read| read.floor),
+        Ok(None)
+    );
+    // A number that is none is refused where it is.
+    let refused =
+        super::world_read("clock\tptbtime1.ptb.de\nfloor\tmuch\t0\n").expect_err("no memory");
+    assert_eq!(
+        refused.to_string(),
+        "line 2: \"much\" is no size of a machine's memory"
+    );
+    assert!(super::world_read("floor\t17179869184\t-1\n").is_err());
+    assert!(super::world_read("floor\t17179869184\n").is_err());
+    assert_eq!(
+        super::world_read("floor\t1\t0\nfloor\t2\t0\n").map(|_| ()),
+        Err(super::Error::Again {
+            line: 2,
+            kind: "floor"
+        })
+    );
+}
+
+/// The floor of the Management Plane's machine, as a world reads it:
+/// 16 GiB and an `NVMe` disk of 256 GB (Q-513).
+fn plane_s() -> super::Floor {
+    super::Floor {
+        memory: 16 << 30,
+        nvme: 256_000_000_000,
+    }
+}
+
+/// Verifies: REQ-PLANE-14. Technique: partition. Oracle: specification.
+#[test]
+fn the_management_plane_s_machine_alone_has_a_floor_line_its_test_boots_it_on() {
+    // Decision 0099 and Q-513: the plane's floor holds from the day it
+    // is written, so its machine's world names 16 GiB and an NVMe disk
+    // of 256 GB, and a machine of the plane's project that does not run
+    // it -- or any other machine -- names nothing.
+    use crate::project::plane::Management;
+    let mut config = alone("").expect("parses");
+    let world = super::world(&config);
+    assert!(!world.contains("floor"), "{world}");
+    config.management = Management::Consumer {
+        plane: "gw".to_owned(),
+    };
+    assert!(!super::world(&config).contains("floor"));
+    config.management = Management::Plane { perimeter: None };
+    let world = super::world(&config);
+    assert!(
+        world.contains("floor\t17179869184\t256000000000\n"),
+        "{world}"
+    );
+    assert_eq!(
+        super::world_read(&world).map(|read| read.floor),
+        Ok(Some(plane_s()))
+    );
+}
+
+#[test]
+fn a_page_the_project_asks_of_the_machine_is_a_page_line_of_the_world() {
+    // M1.7: the world serves it as it is to be answered -- not one
+    // turned round, nor one in the clear, which no machine asks, nor
+    // another kind; and nothing the prober asks from a network.
+    let mut config = on(
+        "networks:\n  - name: lan\n    internet: none\n",
+        "networks:\n  - network: lan\ntests:\n  - name: status\n    http: https://status.example.net/health?full=1#top\n    \
+         contains: all well\n    from: lan\n  - name: wiki\n    http: \
+         https://wiki.example.org:8443\n    status: 302\n    from: lan\n  - name: gone\n    \
+         http: https://gone.example.org/\n    holds: false\n    from: lan\n  - name: ssh\n    \
+         port: tcp/22\n    from: lan\n  - name: plain\n    http: http://plain.example.org/\n    \
+         from: lan\n",
+    )
+    .expect("parses");
+    assert!(
+        !super::world(&config).contains("page\t"),
+        "the prober's own"
+    );
+    config.asks = std::mem::take(&mut config.tests);
+    let world = super::world(&config);
+    assert_eq!(
+        world,
+        "page\tstatus.example.net\t443\t/health?full=1\t200\tall well\n\
+         page\twiki.example.org\t8443\t/\t302\t\n"
+    );
+    assert_eq!(
+        super::world_read(&world).map(|read| read.pages),
+        Ok(vec![
+            super::Page {
+                host: "status.example.net".to_owned(),
+                port: 443,
+                path: "/health?full=1".to_owned(),
+                status: 200,
+                contains: Some("all well".to_owned()),
+            },
+            super::Page {
+                host: "wiki.example.org".to_owned(),
+                port: 8443,
+                path: "/".to_owned(),
+                status: 302,
+                contains: None,
+            },
+        ])
+    );
+    assert!(super::world_read("page\twiki\t443\t/\tok\t").is_err());
+    assert!(super::world_read("page\twiki\tport\t/\t200\t").is_err());
+}
+
+#[test]
+fn a_resolver_is_written_with_the_name_it_proves_or_a_dash_in_the_clear() {
+    // A name written, which the world's certificate is for; and in the
+    // clear, a dash, which the prober serves on port 53 alone.
+    for (written, proven) in [("dns.example.net", Some("dns.example.net")), ("none", None)] {
+        let config = on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  \
+             - name: private\n    range: 192.168.10.0/24\n    vlan: 10\n",
+            &format!(
+                "target: vm\nnetworks:\n  - network: uplink\n  - \
+                 network: private\n    role: provider\ndns:\n  upstream: [192.0.2.53, \
+                 192.0.2.54]\n  tls_name: {written}\nvault:\n  unlock: hypervisor\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{written}: {}", atomos_error::said(&error)));
+        let world = super::world(&config);
+        let field = proven.unwrap_or("-");
+        let lines = format!("resolver\t192.0.2.53\t{field}\nresolver\t192.0.2.54\t{field}\n");
+        assert!(world.starts_with(&lines), "{world}");
+        assert_eq!(
+            super::world_read(&lines).map(|read| read.resolvers),
+            Ok(["192.0.2.53", "192.0.2.54"]
+                .map(|address| super::Resolver {
+                    address: address.to_owned(),
+                    proven: proven.map(str::to_owned),
+                })
+                .to_vec())
+        );
+    }
+    assert!(super::world_read("resolver\t192.0.2.53\n").is_err());
+}
+
+#[test]
+fn the_world_s_vault_line_reads_back_the_tpm_s_way() {
+    // The test stands in for atomos Setup where the TPM opens the vault
+    // (decision 0258).
+    assert_eq!(
+        super::world_read("vault\ttpm").map(|read| read.vault),
+        Ok(Some(crate::schema::vault::Unlock::Tpm))
+    );
+}
+
+#[test]
+fn the_world_is_a_line_for_each_resolver_and_the_vault_as_the_document_shows() {
+    let vaulted = |target: &str, unlock: &str| {
+        on(
+            "domain: home.arpa\nnetworks:\n  - name: uplink\n    internet: exposed\n  - name: \
+             private\n    range: 192.168.10.0/24\n    vlan: 10\n",
+            &format!(
+                "target: {target}\nnetworks:\n  - network: uplink\n    pppoe:\n      \
+                 username: office@isp.example\n      password: vault:isp\n  - network: \
+                 private\n    role: provider\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n\
+                 vault:\n  unlock: {unlock}\n"
+            ),
+        )
+        .unwrap_or_else(|error| panic!("{unlock}: {}", atomos_error::said(&error)))
+    };
+    let documented: Vec<&str> = include_str!("../../../../../docs/boot/testd.md")
+        .lines()
+        .skip_while(|line| !line.starts_with("resolver\t"))
+        .take_while(|line| !line.starts_with("```"))
+        .collect();
+    assert_eq!(
+        super::world(&vaulted("vm", "hypervisor")),
+        documented.join("\n") + "\n"
+    );
+    let nothing = alone("").expect("parses");
+    assert_eq!(super::world(&nothing), "");
+    // A person at its console, or the TPM, whose staged seal the test
+    // stands in for atomos Setup with (decision 0258).
+    assert!(super::world(&vaulted("vm", "passphrase")).ends_with("\nvault\tpassphrase\n"));
+    assert!(super::world(&vaulted("installation", "tpm")).ends_with("\nvault\ttpm\n"));
+
+    // And read back as a test reads it: what it stands in for.
+    assert_eq!(
+        super::world_read(&documented.join("\n")),
+        Ok(super::World {
+            resolvers: ["9.9.9.9", "149.112.112.112"]
+                .map(|address| super::Resolver {
+                    address: address.to_owned(),
+                    proven: Some("dns.quad9.net".to_owned()),
+                })
+                .to_vec(),
+            providers: vec![super::Provider {
+                network: "uplink".to_owned(),
+                account: "office@isp.example".to_owned(),
+                entry: "isp".to_owned(),
+            }],
+            vault: Some(crate::schema::vault::Unlock::Hypervisor),
+            clocks: crate::choices::TIME_SERVERS
+                .iter()
+                .map(|server| (*server).to_owned())
+                .collect(),
+            // A test's own line, which the build never writes.
+            offset: 0,
+            keeper: None,
+            tunnels: Vec::new(),
+            names: Vec::new(),
+            pages: Vec::new(),
+            mounts: Vec::new(),
+            pools: Vec::new(),
+            partitions: Vec::new(),
+            floor: Some(plane_s()),
+            radios: Vec::new(),
+            gateways: Vec::new(),
+            feeds: vec![super::Fed {
+                feed: atomos_feeds::feed::Feed::Feodo,
+                entry: None,
+                collection: None,
+            }],
+            hub: None,
+            telemetry: None,
+            fixtures: Vec::new(),
+            screens: Vec::new(),
+            members: Vec::new(),
+        })
+    );
+    // A fixed public address's router, where the world stands on its
+    // network (Q-275); and read back.
+    let fixed = on(
+        "networks:\n  - name: uplink\n    internet: exposed\n",
+        "networks:\n  - network: uplink\n    address: 198.51.100.20/24\n    gateway: \
+         198.51.100.1\ndns:\n  upstream: [9.9.9.9, 149.112.112.112]\n",
+    )
+    .expect("parses");
+    assert!(
+        super::world(&fixed)
+            .lines()
+            .any(|line| line == "gateway\tuplink\t198.51.100.1"),
+        "{}",
+        super::world(&fixed)
+    );
+    assert_eq!(
+        super::world_read(&super::world(&fixed)).map(|read| read.gateways),
+        Ok(vec![("uplink".to_owned(), "198.51.100.1".to_owned())])
+    );
+    assert_eq!(super::world_read(""), Ok(super::World::default()));
+    assert!(super::world_read("dyndns\tddclient\ta\tb\tc\td\t-").is_err());
+    assert!(super::world_read("vault\tpin").is_err());
+    assert!(super::world_read("clock").is_err());
+    assert!(super::world_read("time\tnow").is_err());
+    assert_eq!(
+        super::world_read("feed\tspamhaus\t-\t-"),
+        Err(super::Error::Feed {
+            line: 1,
+            word: "spamhaus".to_owned(),
+        })
+    );
+}
+
+#[test]
+fn a_collection_s_feed_line_names_its_url_and_the_world_serves_it_there() {
+    // Roadmap M5.175: the third field the collection's URL, `-` for every
+    // other feed.
+    assert_eq!(
+        super::world_read("feed\turlhaus\tabuse-ch\t-").map(|read| read.feeds),
+        Ok(vec![super::Fed {
+            feed: atomos_feeds::feed::Feed::Urlhaus,
+            entry: Some("abuse-ch".to_owned()),
+            collection: None,
+        }])
+    );
+    let url = "https://cti.example:8443/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/";
+    let read = super::world_read(&format!("feed\tcollection\tcti\t{url}"))
+        .map(|read| read.feeds)
+        .expect("read");
+    assert_eq!(
+        read,
+        [super::Fed {
+            feed: atomos_feeds::feed::Feed::Collection,
+            entry: Some("cti".to_owned()),
+            collection: Some(url.to_owned()),
+        }]
+    );
+    // Served at its host and port, its first page the world's list.
+    assert_eq!(read[0].host(), "cti.example");
+    assert_eq!(
+        super::Fed {
+            feed: atomos_feeds::feed::Feed::Drop,
+            entry: None,
+            collection: None,
+        }
+        .host(),
+        "www.spamhaus.org"
+    );
+    let page = read[0].page("");
+    assert!(
+        page.starts_with(
+            "page\tcti.example\t8443\t/taxii2/collections/91a7b528-80eb-42ed-a74d-c6fbd5a26116/\
+             objects/?match%5Btype%5D=indicator\t200\t{"
+        ),
+        "{page}"
+    );
+}
+
+#[test]
+fn the_world_serves_spamhaus_s_list_as_a_page_and_db_ip_s_packed_database_as_nothing_there() {
+    let page = |feed| {
+        super::Fed {
+            feed,
+            entry: None,
+            collection: None,
+        }
+        .page("")
+    };
+    let drop = page(atomos_feeds::feed::Feed::Drop);
+    assert!(drop.contains("www.spamhaus.org"), "{drop}");
+    assert!(drop.contains("/drop/drop.txt\t200\t"), "{drop}");
+    // Gzip is no text a page of the world's holds: its host answers 404,
+    // so that the fetcher reached it and does not retry it.
+    let countries = page(atomos_feeds::feed::Feed::Countries);
+    assert!(
+        countries.starts_with("page\tdownload.db-ip.com\t443\t/free/dbip-country-lite-")
+            && countries.ends_with("\t404\t\n"),
+        "{countries}"
+    );
+}
+
+#[test]
+fn a_kept_domain_is_a_line_naming_its_provider_and_where_its_secret_is() {
+    // Q-135, Q-170: the prober stands for the provider, with the secret
+    // the test's copy of the vault holds -- never in the line itself.
+    let kept = |block: &str| {
+        on(
+            "domain: office.example.com\nnetworks:\n  - name: uplink\n    internet: exposed\n",
+            &format!(
+                "networks:\n  - network: uplink\nvault:\n  unlock: passphrase\ndyndns:\n{block}"
+            ),
+        )
+        .expect("parses")
+    };
+    let rfc2136 = super::world(&kept(
+        "  rfc2136: ns1.example.net\n  key_name: \
+         office-update.example.net\n  key: vault:tsig\n",
+    ));
+    assert!(
+        rfc2136.contains(
+            "\ndyndns\trfc2136\tns1.example.net\toffice.example.com\t\
+             office-update.example.net\ttsig\t-\n"
+        ),
+        "{rfc2136}"
+    );
+    let dyndns2 = super::world(&kept(
+        "  dyndns2: https://dyndns.example.net/nic/update\n  username: \
+         office\n  password: vault:dyndns\n  address_from: https://checkip.example.net\n",
+    ));
+    assert_eq!(
+        super::world_read(&dyndns2).map(|read| read.keeper),
+        Ok(Some(super::Keeper {
+            protocol: crate::schema::dyndns::Protocol::Dyndns2,
+            server: "https://dyndns.example.net/nic/update".to_owned(),
+            domain: "office.example.com".to_owned(),
+            account: "office".to_owned(),
+            entry: "dyndns".to_owned(),
+            address_from: Some("https://checkip.example.net".to_owned()),
+        }))
+    );
+    assert_eq!(
+        super::world_read(&rfc2136)
+            .ok()
+            .and_then(|read| read.keeper)
+            .and_then(|keeper| keeper.address_from),
+        None
+    );
+}
+
+#[test]
+fn a_shipped_journal_is_a_line_naming_its_receiver_where_the_shipper_is_built() {
+    // Roadmap M7.5: a test's own receiver stands at the receiver's
+    // name -- where the shipper is built at all, which a vault opened
+    // at boot needs.
+    let shipping = |vault: &str| {
+        on(
+            "domain: office.example.com\nnetworks:\n  - name: lan\n    internet: none\n\
+             telemetry:\n  to: https://telemetry.office.example.com:4318\n",
+            &format!("networks:\n  - network: lan\n{vault}"),
+        )
+        .expect("parses")
+    };
+    let shipped = super::world(&shipping("vault:\n  unlock: passphrase\n"));
+    assert!(
+        shipped
+            .lines()
+            .any(|line| line == "telemetry\thttps://telemetry.office.example.com:4318"),
+        "{shipped}"
+    );
+    assert_eq!(
+        super::world_read(&shipped).map(|read| read.telemetry),
+        Ok(Some("https://telemetry.office.example.com:4318".to_owned()))
+    );
+    let unshipped = super::world(&shipping(""));
+    assert!(!unshipped.contains("telemetry"), "{unshipped}");
+    assert_eq!(
+        super::world_read(&unshipped).map(|read| read.telemetry),
+        Ok(None)
+    );
+}
+
+#[test]
+fn the_breakers_are_a_line_for_each_claim_its_module_breaks_as_the_document_shows() {
+    let config = crate::recommended::alone("gw01.atomos.yaml", "gw01", "").expect("parses");
+    let derived: Vec<_> = crate::expectations::derive(&config)
+        .into_iter()
+        .filter(|claim| {
+            matches!(
+                claim.id.as_str(),
+                "system:hostname/live" | "system:locale/live"
+            )
+        })
+        .collect();
+    let documented: Vec<&str> = include_str!("../../../../../docs/boot/testd.md")
+        .lines()
+        .skip_while(|line| !line.starts_with("system:hostname/live\tcommands\t"))
+        .take_while(|line| !line.starts_with("```"))
+        .collect();
+    assert_eq!(super::breakers(&derived), documented.join("\n") + "\n");
+    // A claim broken as its kind is: on no line.
+    let file = crate::expectations::derive(&config)
+        .into_iter()
+        .filter(|claim| claim.id == "system:hostname/file")
+        .collect::<Vec<_>>();
+    assert_eq!(file[0].breaker, Breaker::OfItsKind);
+    assert_eq!(super::breakers(&file), "");
+}
+
+#[test]
+fn the_hardware_seen_is_its_reader_s_unit_and_record() {
+    assert!(
+        write(&[claim(Check::HardwareSeen {
+            unit: "atomos-update-hardware.service".to_owned(),
+            record: "/run/atomos-update-hardware/inventory".to_owned(),
+        })])
+        .ends_with(
+            "\thardware-seen\tatomos-update-hardware.service\t\
+             /run/atomos-update-hardware/inventory\n"
+        )
+    );
+}
+
+#[test]
+fn a_client_kept_apart_reaching_the_machine_is_its_network_and_then_the_port() {
+    assert!(
+        write(&[claim(Check::ReachedApart {
+            network: "lan".to_owned(),
+            port: crate::schema::firewall::Port::tcp(22),
+        })])
+        .ends_with("\treached-apart\tlan\ttcp/22\n")
+    );
+}
+
+#[test]
+fn a_memory_peak_is_its_unit_and_the_most_bytes() {
+    assert!(
+        write(&[claim(Check::MemoryPeak {
+            unit: "k3s.service".to_owned(),
+            most: 2 << 30,
+        })])
+        .ends_with("\tmemory-peak\tk3s.service\t2147483648\n")
+    );
+}
+
+#[test]
+fn a_flood_a_forger_and_a_bogon_are_their_networks_and_then_the_port() {
+    let port = crate::schema::firewall::Port::tcp(443);
+    let line = |check: Check| write(&[claim(check)]);
+    assert!(
+        line(Check::Synproxied {
+            network: "uplink".to_owned(),
+            port,
+            scale: 7,
+        })
+        .ends_with("\tsynproxied\tuplink\ttcp/443\t7\n")
+    );
+    assert!(
+        line(Check::WindowScaled {
+            network: "uplink".to_owned(),
+            port,
+            scale: 7,
+        })
+        .ends_with("\twindow-scaled\tuplink\ttcp/443\t7\n")
+    );
+    assert!(
+        line(Check::Unspoofed {
+            network: "private".to_owned(),
+            forged: "uplink".to_owned(),
+            port,
+        })
+        .ends_with("\tunspoofed\tprivate\tuplink\ttcp/443\n")
+    );
+    assert!(
+        line(Check::BogonRefused {
+            network: "uplink".to_owned(),
+            port,
+        })
+        .ends_with("\tbogon-refused\tuplink\ttcp/443\n")
+    );
+    assert!(line(Check::IngressVerdicts).ends_with("\txdp-verdicts\n"));
+    assert!(
+        line(Check::IngressAttached {
+            interface: "lan".to_owned(),
+        })
+        .ends_with("\txdp-attached\tlan\n")
+    );
+    assert!(
+        line(Check::IngressServed {
+            interface: "lan".to_owned(),
+        })
+        .ends_with("\txdp-served\tlan\n")
+    );
+    assert!(
+        line(Check::IngressLatePort {
+            interface: "lan".to_owned(),
+            networks: vec!["lan".to_owned(), "voice".to_owned()],
+        })
+        .ends_with("\txdp-late-port\tlan\tlan\tvoice\n")
+    );
+    assert!(
+        line(Check::IngressVlanRemade {
+            interface: "voice".to_owned(),
+            remaking: "nmcli".to_owned(),
+        })
+        .ends_with("\txdp-vlan-remade\tvoice\tnmcli\n")
+    );
+    assert!(
+        line(Check::IngressJudged {
+            interface: "guests".to_owned(),
+            number: 3,
+            vlan: 20,
+        })
+        .ends_with("\txdp-judged\tguests\t3\t20\n")
+    );
+    assert!(line(Check::IngressPrivilegeUnheld).ends_with("\tbpf-unheld\n"));
+    assert!(
+        line(Check::DhcpHeldBack {
+            interface: "guests".to_owned(),
+            holding: "hold\nback".to_owned(),
+            releasing: "release".to_owned(),
+        })
+        .ends_with("\tdhcp-held-back\tguests\thold\\nback\trelease\n")
+    );
+    for (flood, written) in [
+        (Flood::MadeUp, "made-up"),
+        (Flood::SpoofedSource, "spoofed-source"),
+        (Flood::DoubleTagged, "double-tagged"),
+    ] {
+        assert!(
+            line(Check::DhcpFloodWithstood {
+                network: "lan".to_owned(),
+                flood,
+            })
+            .ends_with(&format!("\tdhcp-flood-withstood\tlan\t{written}\n"))
+        );
+    }
+    assert!(
+        line(Check::AnsweredAfar {
+            network: "lte".to_owned(),
+            port,
+        })
+        .ends_with("\tanswered-afar\tlte\ttcp/443\n")
+    );
+}
+
+#[test]
+fn a_reflection_is_its_protocol_its_two_networks_and_what_is_announced_or_a_dash() {
+    // Technique: equivalence partitioning over what a reflection claim
+    // announces -- a port at the announcer's own address, one at a
+    // machine's, and nothing. Oracle: the table of kinds in
+    // docs/boot/testd.md (`reflected`, `reflected-under-flood`): the
+    // protocol, the announcing and the listening network, then each
+    // announcement as `<port>` or `<port>@<address>`, `-` for none.
+    use super::super::{Announced, Discovery};
+    let at = |port, host: Option<&str>| Announced {
+        port,
+        host: host.map(str::to_owned),
+    };
+    let tcp = crate::schema::firewall::Port::tcp;
+    let written = write(&[claim(Check::Reflected {
+        protocol: Discovery::Mdns,
+        announcer: "dmz".to_owned(),
+        listener: "private".to_owned(),
+        seen: Some(at(tcp(22), None)),
+        unseen: Some(at(tcp(23), None)),
+    })]);
+    assert!(
+        written.ends_with("\treflected\tmdns\tdmz\tprivate\ttcp/22\ttcp/23\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::Reflected {
+        protocol: Discovery::Mdns,
+        announcer: "a".to_owned(),
+        listener: "a".to_owned(),
+        seen: Some(at(tcp(22), Some("10.0.1.20"))),
+        unseen: None,
+    })]);
+    assert!(
+        written.ends_with("\treflected\tmdns\ta\ta\ttcp/22@10.0.1.20\t-\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::Reflected {
+        protocol: Discovery::Ssdp,
+        announcer: "private".to_owned(),
+        listener: "dmz".to_owned(),
+        seen: None,
+        unseen: Some(at(crate::schema::firewall::Port::udp(5060), None)),
+    })]);
+    assert!(
+        written.ends_with("\treflected\tssdp\tprivate\tdmz\t-\tudp/5060\n"),
+        "{written}"
+    );
+    let written = write(&[claim(Check::ReflectedUnderFlood {
+        announcer: "dmz".to_owned(),
+        listener: "private".to_owned(),
+        announced: at(tcp(22), None),
+    })]);
+    assert!(
+        written.ends_with("\treflected-under-flood\tdmz\tprivate\ttcp/22\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_disc_claim_names_the_directory_it_is_written_under() {
+    assert!(
+        write(&[claim(Check::UdfMountedReadOnly {
+            directory: "/run".to_owned()
+        })])
+        .ends_with("\tudf-read-only\t/run\n")
+    );
+}
+
+#[test]
+fn a_forwarded_port_is_its_two_networks_and_then_the_port() {
+    let written = write(&[claim(Check::ForwardsPort {
+        from: "private".to_owned(),
+        to: "external".to_owned(),
+        port: crate::schema::firewall::Port::tcp(443),
+    })]);
+    assert!(
+        written.ends_with("\tforwards-port\tprivate\texternal\ttcp/443\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_tls_server_audited_is_its_network_its_name_where_its_port_and_what_it_speaks() {
+    let written = write(&[claim(Check::TlsAudited(crate::expectations::TlsFrom {
+        network: "office".to_owned(),
+        on: "office".to_owned(),
+        name: "gw.office.example.com".to_owned(),
+        port: 4460,
+        speaks: crate::expectations::Speaks::Nts,
+    }))]);
+    assert!(
+        written.ends_with("\ttls-audited\toffice\tgw.office.example.com\toffice\t4460\tnts\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_crossing_is_its_two_networks_and_then_the_port_where_it_names_one() {
+    let written = write(&[
+        claim(Check::RoutesFrom {
+            from: "private".to_owned(),
+            to: "external".to_owned(),
+        }),
+        claim(Check::DoesNotRouteFrom {
+            from: "private".to_owned(),
+            to: "external".to_owned(),
+            port: Some(crate::schema::firewall::Port::tcp(443)),
+        }),
+    ]);
+    let lines: Vec<&str> = written.lines().collect();
+    assert!(
+        lines[0].ends_with("\troutes\tprivate\texternal"),
+        "{written}"
+    );
+    assert!(
+        lines[1].ends_with("\tno-route\tprivate\texternal\ttcp/443"),
+        "{written}"
+    );
+}
+
+#[test]
+fn a_log_claim_is_its_directory_and_then_what_it_excuses() {
+    let written = write(&[claim(Check::NoLogFiles {
+        root: "/var/log".to_owned(),
+        excused: vec!["/var/log/journal".to_owned(), "/var/log/wtmp".to_owned()],
+    })]);
+    assert!(
+        written.ends_with("\tno-log-files\t/var/log\t/var/log/journal\t/var/log/wtmp\n"),
+        "{written}"
+    );
+}
+
+#[test]
+fn the_three_characters_that_would_break_a_line_are_escaped() {
+    let written = write(&[claim(Check::FileEquals {
+        path: "/etc/x".to_owned(),
+        content: "a\tb\nc\\d".to_owned(),
+    })]);
+    assert!(
+        written.ends_with("file-equals\t/etc/x\ta\\tb\\nc\\\\d\n"),
+        "{written}"
+    );
+    assert_eq!(written.matches('\n').count(), 1, "still one line");
+    assert_eq!(written.matches('\t').count(), 5, "still five separators");
+}
+
+#[test]
+fn a_mode_is_written_the_way_it_is_read() {
+    let written = write(&[claim(Check::FileMode {
+        path: "/etc/shadow".to_owned(),
+        bits: 0o640,
+    })]);
+    assert!(
+        written.ends_with("file-mode\t/etc/shadow\t640\n"),
+        "{written}"
+    );
+}
+
+/// A declaration of a machine that answers on no port, asks names over
+/// TLS, provides no link and asks no resolver of its project, for no
+/// zone.
+fn declaring_nothing() -> crate::expectations::traffic::Declared {
+    crate::expectations::traffic::Declared {
+        answers: Vec::new(),
+        names: crate::expectations::traffic::NamesAsked::OverTls,
+        provides: Vec::new(),
+        project_resolvers: Vec::new(),
+        project_zones: Vec::new(),
+    }
+}
+
+/// One of every kind that is about the machine itself.
+fn of_the_machine() -> Vec<Check> {
+    vec![
+        Check::FileEquals {
+            path: String::new(),
+            content: String::new(),
+        },
+        Check::FileContains {
+            path: String::new(),
+            needle: String::new(),
+        },
+        Check::SymlinkTargetEndsWith {
+            path: String::new(),
+            suffix: String::new(),
+        },
+        Check::FileMode {
+            path: String::new(),
+            bits: 0,
+        },
+        Check::FileOwner {
+            path: String::new(),
+            owner: String::new(),
+        },
+        Check::FileGroup {
+            path: String::new(),
+            group: String::new(),
+        },
+        Check::NoPrivateKeyMaterial {
+            root: String::new(),
+            own: Vec::new(),
+        },
+        Check::NoLogFiles {
+            root: String::new(),
+            excused: Vec::new(),
+        },
+        Check::MachineIdKept,
+        Check::UdfMountedReadOnly {
+            directory: String::new(),
+        },
+        Check::LinkHeld {
+            interface: String::new(),
+            layer: LinkLayer::Carrier,
+            address: Addressed::Global,
+        },
+        Check::MemoryShare {
+            of: Shared::Upper,
+            least: 0,
+            most: 0,
+        },
+        Check::UnitCapabilities {
+            unit: String::new(),
+            held: 0,
+        },
+        Check::FullyNamed {
+            name: MachineName::Host(String::new()),
+            domain: String::new(),
+        },
+        Check::SshdReads { read: Vec::new() },
+        Check::TimeSourceAnswers {
+            name: String::new(),
+        },
+        Check::KeaServesNot {
+            interface: String::new(),
+        },
+        Check::RouteTaken {
+            destination: String::new(),
+            interface: String::new(),
+            gateway: None,
+        },
+        Check::HardwareSeen {
+            unit: String::new(),
+            record: String::new(),
+        },
+        Check::MemoryPeak {
+            unit: String::new(),
+            most: 0,
+        },
+        Check::WiresEncrypted(declaring_nothing()),
+        Check::Apart {
+            network: String::new(),
+        },
+        Check::Unbuilt {
+            why: String::new(),
+            claim: Box::new(Check::PathIs {
+                path: String::new(),
+                kind: PathKind::Anything,
+            }),
+        },
+        Check::PathIs {
+            path: String::new(),
+            kind: PathKind::Anything,
+        },
+        Check::TimeZoneIs {
+            zone: String::new(),
+        },
+        Check::ConsoleKeymapIs {
+            layout: String::new(),
+        },
+    ]
+    .into_iter()
+    .chain(of_the_ingress())
+    .collect()
+}
+
+/// One of every kind that is about the ingress program of the machine.
+fn of_the_ingress() -> Vec<Check> {
+    vec![
+        Check::IngressVerdicts,
+        Check::IngressAttached {
+            interface: String::new(),
+        },
+        Check::IngressServed {
+            interface: String::new(),
+        },
+        Check::DhcpHeldBack {
+            interface: String::new(),
+            holding: String::new(),
+            releasing: String::new(),
+        },
+        Check::IngressLatePort {
+            interface: String::new(),
+            networks: Vec::new(),
+        },
+        Check::IngressVlanRemade {
+            interface: String::new(),
+            remaking: String::new(),
+        },
+        Check::IngressJudged {
+            interface: String::new(),
+            number: 0,
+            vlan: 0,
+        },
+        Check::IngressPrivilegeUnheld,
+    ]
+}
+
+/// One of every kind that is a command the machine runs, and what it
+/// said or how it ended.
+fn asked_of_a_command() -> Vec<Check> {
+    vec![
+        Check::CommandOutputContains {
+            argv: Vec::new(),
+            needle: String::new(),
+        },
+        Check::CommandOutputExcludes {
+            argv: Vec::new(),
+            needle: String::new(),
+        },
+        Check::CommandSucceeds { argv: Vec::new() },
+        Check::CommandRefused {
+            argv: Vec::new(),
+            needle: String::new(),
+        },
+    ]
+}
+
+/// One of every kind that is about a desktop session's machine.
+fn of_the_desktop() -> Vec<Check> {
+    vec![
+        Check::DefaultApplication {
+            media_type: String::new(),
+            entry: None,
+        },
+        Check::ManualPage {
+            path: String::new(),
+        },
+    ]
+}
+
+/// One of every kind that meets a server of its from outside, as a
+/// client does.
+fn met_from_outside() -> Vec<Check> {
+    vec![
+        Check::NtsServed {
+            network: String::new(),
+            name: String::new(),
+            port: 4460,
+        },
+        Check::TlsAudited(crate::expectations::TlsFrom {
+            network: String::new(),
+            on: String::new(),
+            name: String::new(),
+            port: 4460,
+            speaks: crate::expectations::Speaks::Nts,
+        }),
+        Check::Latency {
+            network: String::new(),
+            on: String::new(),
+            port: crate::schema::firewall::Port::tcp(22),
+            within: 5,
+            answered: true,
+        },
+        Check::Latency {
+            network: String::new(),
+            on: String::new(),
+            port: crate::schema::firewall::Port::tcp(22),
+            within: 5,
+            answered: false,
+        },
+        Check::Synproxied {
+            network: String::new(),
+            port: crate::schema::firewall::Port::tcp(443),
+            scale: 7,
+        },
+        Check::WindowScaled {
+            network: String::new(),
+            port: crate::schema::firewall::Port::tcp(443),
+            scale: 7,
+        },
+        Check::Unspoofed {
+            network: String::new(),
+            forged: String::new(),
+            port: crate::schema::firewall::Port::tcp(53),
+        },
+        Check::DhcpFloodWithstood {
+            network: String::new(),
+            flood: Flood::MadeUp,
+        },
+        Check::BogonRefused {
+            network: String::new(),
+            port: crate::schema::firewall::Port::tcp(443),
+        },
+        Check::AnsweredAfar {
+            network: String::new(),
+            port: crate::schema::firewall::Port::tcp(22),
+        },
+        Check::Reflected {
+            protocol: crate::expectations::Discovery::Mdns,
+            announcer: String::new(),
+            listener: String::new(),
+            seen: None,
+            unseen: None,
+        },
+        Check::ReflectedUnderFlood {
+            announcer: String::new(),
+            listener: String::new(),
+            announced: crate::expectations::Announced {
+                port: crate::schema::firewall::Port::tcp(22),
+                host: None,
+            },
+        },
+    ]
+}
+
+/// One of every kind that is about the networks around it, or about what
+/// is beside it.
+fn around_it() -> Vec<Check> {
+    vec![
+        Check::PortReachableFrom {
+            network: String::new(),
+            on: String::new(),
+            port: crate::schema::firewall::Port::tcp(0),
+        },
+        Check::PortNotReachableFrom {
+            network: String::new(),
+            on: String::new(),
+            port: crate::schema::firewall::Port::tcp(0),
+        },
+        Check::EchoAnswered {
+            network: String::new(),
+            answered: true,
+        },
+        Check::EchoAnswered {
+            network: String::new(),
+            answered: false,
+        },
+        Check::RoutesFrom {
+            from: String::new(),
+            to: String::new(),
+        },
+        Check::ForwardsPort {
+            from: String::new(),
+            to: String::new(),
+            port: crate::schema::firewall::Port::tcp(0),
+        },
+        Check::DoesNotRouteFrom {
+            from: String::new(),
+            to: String::new(),
+            port: None,
+        },
+        Check::SshAudited {
+            network: String::new(),
+            on: String::new(),
+        },
+        Check::JoinedAs {
+            network: String::new(),
+            peer: String::new(),
+            out: false,
+        },
+        Check::JoinedAs {
+            network: String::new(),
+            peer: String::new(),
+            out: true,
+        },
+        Check::Kept {
+            domain: String::new(),
+        },
+        Check::LogsIn {
+            network: String::new(),
+            account: String::new(),
+        },
+        Check::AnswersFor {
+            network: String::new(),
+            address: String::new(),
+            answered: true,
+        },
+        Check::AnswersFor {
+            network: String::new(),
+            address: String::new(),
+            answered: false,
+        },
+        Check::ReachedApart {
+            network: String::new(),
+            port: crate::schema::firewall::Port::tcp(0),
+        },
+        Check::FileMatchesSource {
+            path: String::new(),
+            source: String::new(),
+        },
+        Check::FileModeFromSource {
+            path: String::new(),
+            source: String::new(),
+        },
+        Check::TreeMatchesSource {
+            path: String::new(),
+            source: String::new(),
+            dot_files: true,
+        },
+        Check::ArtefactExists {
+            kind: String::new(),
+        },
+        Check::ClockAnswers {
+            address: String::new(),
+        },
+    ]
+}
+
+/// One of every kind only the operator's tests ask (Q-186).
+fn asked_by_the_operator() -> Vec<Check> {
+    let asked = |answered: bool| crate::expectations::NameFrom {
+        network: String::new(),
+        on: String::new(),
+        name: String::new(),
+        address: None,
+        dnssec: false,
+        answered,
+    };
+    let page = |answered: bool| crate::expectations::PageFrom {
+        network: String::new(),
+        on: String::new(),
+        url: String::new(),
+        method: "GET".to_owned(),
+        body: None,
+        status: 200,
+        holds: crate::expectations::Holding::Status,
+        seconds: 10,
+        answered,
+    };
+    [true, false]
+        .into_iter()
+        .flat_map(|answered| {
+            [
+                Check::Echoed {
+                    from: String::new(),
+                    to: String::new(),
+                    answered,
+                },
+                Check::Resolves(asked(answered)),
+                Check::Page(page(answered)),
+                Check::Page(crate::expectations::PageFrom {
+                    holds: crate::expectations::Holding::Node {
+                        path: "$".to_owned(),
+                        value: None,
+                    },
+                    ..page(answered)
+                }),
+                Check::Logged(crate::expectations::LoggedBy {
+                    unit: String::new(),
+                    contains: None,
+                    message_id: None,
+                    severity: None,
+                    logged: answered,
+                }),
+                Check::Certified(crate::expectations::CertFrom {
+                    network: String::new(),
+                    on: String::new(),
+                    name: String::new(),
+                    port: 443,
+                    valid_for: None,
+                    answered,
+                }),
+                Check::Clocked {
+                    network: String::new(),
+                    on: String::new(),
+                    answered,
+                },
+                Check::Leased {
+                    network: String::new(),
+                    within: String::new(),
+                    answered,
+                },
+                Check::NameRefused {
+                    network: String::new(),
+                    name: String::new(),
+                    asking: String::new(),
+                    holder: answered.then(String::new),
+                },
+                Check::Exposed {
+                    network: String::new(),
+                    on: String::new(),
+                    ports: Vec::new(),
+                    answered,
+                },
+                Check::Encrypted {
+                    network: String::new(),
+                    on: String::new(),
+                    port: crate::schema::firewall::Port::tcp(443),
+                    answered,
+                },
+                Check::Audited {
+                    network: String::new(),
+                    on: String::new(),
+                    target: String::new(),
+                    answered,
+                },
+            ]
+        })
+        .collect()
+}
+
+#[test]
+fn every_kind_has_a_name_and_they_are_all_different() {
+    // The enumeration is exhaustive in `check`, so what is left to check
+    // is that two kinds did not end up with one name -- which would make
+    // the daemon read one claim as another.
+    let kinds: Vec<Check> = of_the_machine()
+        .into_iter()
+        .chain(asked_of_a_command())
+        .chain(of_the_desktop())
+        .chain(around_it())
+        .chain(met_from_outside())
+        .chain(asked_by_the_operator())
+        .collect();
+    let mut names: Vec<String> = kinds
+        .iter()
+        .map(|check| super::check(check)[0].clone())
+        .collect();
+    let seen = names.len();
+    names.sort();
+    names.dedup();
+    assert_eq!(names.len(), seen, "two kinds share a name: {names:?}");
+}
