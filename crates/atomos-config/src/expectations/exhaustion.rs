@@ -441,8 +441,8 @@ struct Attack<'a> {
     origin: Origin,
     /// How many units run it.
     count: u32,
-    /// What `systemd-run` is told of each unit besides.
-    properties: &'a str,
+    /// The property `systemd-run` is told of each unit besides, where one.
+    property: &'a str,
     /// What each unit runs, as bash reads it.
     script: &'a str,
     /// What was done above the base, as its failures say it.
@@ -488,7 +488,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         id,
         origin,
         count,
-        properties,
+        property,
         script,
         what,
         bound: (waited, unmet),
@@ -504,7 +504,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
         "{MET}{MEASURED}{SIZED}{ACCOUNTED}{sized_for}noted \"before: $(accounted)\"; bounds=$(met); stood_at=$(stood); \
          memory_at=$(memory_held); full_before=no; swap_full && full_before=yes; \
          tasks=$(counted $work/pids.events max); \
-         since=$(date +%s); PROPERTIES={properties}; {SCHEDULED}{ADVANCING}{ready}\
+         since=$(date +%s); PROPERTY={property}; {SCHEDULED}{ADVANCING}{ready}\
          attack {count} $((outer+{within})) {script}; \
          {wait}{met_by}\
          noted \"the bound was met, $met_by, $(( $(date +%s) - since )) seconds after the attack \
@@ -515,7 +515,7 @@ fn attack(attack: Attack<'_>, takes: Takes) -> Expectation {
          spawns || fail \"the base could not start a process while {what}\"; \
          {beside}{judged}{noted}{still}cleanup",
         sized_for = sized_for(OUTER_MOST - beside_seconds),
-        properties = quoted(properties),
+        property = quoted(property),
         script = quoted(script),
         wait = advancing(waited, unmet, what, &none_killed_outside(what)),
         judged = judged(what),
@@ -559,7 +559,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 // which fork nothing: had it ended, systemd would have stopped
                 // the unit, and the bomb with it, before it met anything.
                 count: 4,
-                properties: "",
+                property: "",
                 script: FORK_BOMB,
                 what: FORK_BOMB_RAN,
                 bound: WORKLOAD_MET,
@@ -578,7 +578,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 id: "exhaustion:memory_bomb",
                 origin: Origin::defaulted("exhaustion"),
                 count: 4,
-                properties: "",
+                property: "",
                 script: "exec /usr/lib/atomos/atomos-testd fill-memory",
                 what: "a memory bomb ran above it",
                 bound: MEMORY_STOOD,
@@ -598,7 +598,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
                 id: "exhaustion:memory_files",
                 origin: Origin::defaulted("exhaustion"),
                 count: 4,
-                properties: "",
+                property: "",
                 script: "/usr/lib/atomos/atomos-testd fill-memory /dev/shm/atomos-attack-$$ & \
                      /usr/lib/atomos/atomos-testd fill-memory /tmp/atomos-attack-$$; wait; sleep \
                      60",
@@ -756,7 +756,7 @@ fn the_grant_beside_a_fork_bomb(config: &Config, takes: Takes) -> Option<Expecta
             id: "exhaustion:realtime_grant_beside_fork_bomb",
             origin: Origin::placed("desktop", desktop),
             count: 4,
-            properties: "",
+            property: "",
             script: FORK_BOMB,
             what: FORK_BOMB_RAN,
             bound: WORKLOAD_MET,
@@ -819,7 +819,7 @@ fn thread_bomb(takes: Takes) -> Expectation {
             id: "exhaustion:thread_bomb",
             origin: Origin::defaulted("exhaustion"),
             count: 1,
-            properties: "-p TasksMax=infinity",
+            property: "TasksMax=infinity",
             script: "most=$(cat /proc/sys/kernel/threads-max); pids=$(cat /proc/sys/kernel/pid_max); \
                  [ \"$pids\" -ge \"$most\" ] || most=$pids; left=$((most * 9 / 10)); \
                  each=$(( $(cat /proc/sys/vm/max_map_count) / 8 )); while [ \"$left\" -gt 0 ]; \
@@ -872,7 +872,7 @@ fn file_descriptors(takes: Takes) -> Expectation {
     let script = format!(
         "{MET}{MEASURED}{SIZED}{ACCOUNTED}kernel=$(counted $work/memory.stat kernel); \
          since=$(date +%s); \
-         stood_at=$(stood); memory_at=$(memory_held); PROPERTIES=; \
+         stood_at=$(stood); memory_at=$(memory_held); PROPERTY=; \
          most=$(systemctl show -P DefaultLimitNOFILE); outer={outer}; needed=$outer; \
          {SCHEDULED}{ADVANCING}\
          attack 1 $((outer+{ATTACK_SECONDS})) 'ulimit -n \"$(ulimit -Hn)\"; opened=0; while \
@@ -955,7 +955,7 @@ fn log_flood(takes: Takes) -> Expectation {
                   --unit=atomos-layers-marker --expand-environment=no bash -c 'for line in $(seq 1 20); do echo \
                   atomos-marker-$line; sleep 0.1; done'";
     let script = format!(
-        "{MEASURED}since=$(date +%s); PROPERTIES=; \
+        "{MEASURED}since=$(date +%s); PROPERTY=; \
          attack 2 {runtime} 'while :; do echo \"<7>atomos-flood\"; done'; sleep 0.3; \
          began=$SECONDS; timeout --foreground 30 {marker} || fail \"the base's service could not write to \
          the journal while it was flooded\"; took=$((SECONDS - began)); \
@@ -1065,7 +1065,7 @@ fn disk_fill(config: &Config, takes: Takes) -> Option<Expectation> {
     let journal = dataset(name, crate::schema::journal::DATASET);
     let attacker = dataset(name, "atomos-attack");
     let script = format!(
-        "{MEASURED}since=$(date +%s); PROPERTIES=; \
+        "{MEASURED}since=$(date +%s); PROPERTY=; \
          zfs destroy -r {attacker} >/dev/null 2>&1; zpool wait -t free {name}; zpool sync {name}; \
          zpool sync {name}; \
          zfs create -o mountpoint=/run/atomos-attack -o compression=off {attacker} || fail \

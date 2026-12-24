@@ -4434,3 +4434,7 @@ path = "targets/read_icon_pack.rs"
 [[bin]]
 name = "stroke_path"
 path = "targets/stroke_path.rs"
+
+[[bin]]
+name = "derive_claim_programs"
+path = "targets/derive_claim_programs.rs"

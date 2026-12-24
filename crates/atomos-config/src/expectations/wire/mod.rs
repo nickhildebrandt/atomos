@@ -585,6 +585,27 @@ fn check(check: &Check) -> Vec<String> {
             }))
             .collect(),
         Check::NothingRaised { place } => vec!["nothing-raised".to_owned(), place.clone()],
+        Check::KeaServesNot { interface } => vec!["kea-serves-not".to_owned(), interface.clone()],
+        Check::TimeSourceAnswers { name } => vec!["time-source-answers".to_owned(), name.clone()],
+        Check::SshdReads { read } => std::iter::once("sshd-reads".to_owned())
+            .chain(
+                read.iter()
+                    .flat_map(|(keyword, value)| [keyword.clone(), value.clone()]),
+            )
+            .collect(),
+        Check::FullyNamed { name, domain } => {
+            let [kind, named] = name.words();
+            three("fully-named", kind, named, domain)
+        }
+        Check::UnitCapabilities { unit, held } => {
+            two("capabilities", unit, &format!("{held:016x}"))
+        }
+        Check::MemoryShare { of, least, most } => three(
+            "memory-share",
+            of.word(),
+            &least.to_string(),
+            &most.to_string(),
+        ),
         Check::MemoryAvailable { bytes, at_least } => {
             two("memory-available", &bytes.to_string(), bound(*at_least))
         }
@@ -822,6 +843,11 @@ fn check(check: &Check) -> Vec<String> {
         } => two("xdp-vlan-remade", interface, remaking),
         Check::IngressPrivilegeUnheld => vec!["bpf-unheld".to_owned()],
         Check::PoolServiceRuns { pool, service } => two("pool-service-runs", pool, service),
+        Check::LinkHeld {
+            interface,
+            layer,
+            address,
+        } => three("link-held", interface, layer.word(), address.word()),
         Check::HardwareSeen { unit, record } => two("hardware-seen", unit, record),
         Check::MemoryPeak {
             unit,
