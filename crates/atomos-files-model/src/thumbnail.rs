@@ -67,7 +67,6 @@ use std::time::{Duration, Instant};
 
 use atomos_confinement::launch::{self, Helper, Program};
 use atomos_syscall::event::{PollFd, PollFlags, poll};
-use atomos_syscall::io::retry_on_intr;
 use atomos_syscall::process::ChildStatus;
 use atomos_syscall::time::Timespec;
 
@@ -616,19 +615,13 @@ impl Exchange<'_> {
     /// the deadline: a wait a stop and a continue interrupt (`EINTR`) is
     /// made again, no failure.
     fn readable(&self) -> Result<bool, io::Error> {
-        let polled = retry_on_intr(|| {
-            let left = self.deadline.map(|deadline| {
-                let left = deadline.saturating_duration_since(Instant::now());
-                Timespec {
-                    tv_sec: i64::try_from(left.as_secs()).unwrap_or(i64::MAX),
-                    tv_nsec: i64::from(left.subsec_nanos()),
-                }
-            });
-            poll(
-                &mut [PollFd::new(&*self.channel, PollFlags::IN)],
-                left.as_ref(),
-            )
-        })?;
+        let left = self
+            .deadline
+            .map(|deadline| Timespec::from(deadline.saturating_duration_since(Instant::now())));
+        let polled = poll(
+            &mut [PollFd::new(&*self.channel, PollFlags::IN)],
+            left.as_ref(),
+        )?;
         Ok(polled > 0)
     }
 
