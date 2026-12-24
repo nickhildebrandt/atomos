@@ -16,7 +16,8 @@ use atomos_update::esp;
 use atomos_update::judged::Refusal;
 use atomos_update::machine::SlotName;
 use atomos_update::manifest::Part;
-use atomos_update::written::{self, CLEARED, Device, Error, Newest};
+use atomos_update::settled::{Device, SETTLED_EVERY};
+use atomos_update::written::{self, CLEARED, Error, Newest};
 use atomos_vault::administrator::PrivateKey;
 
 use common::{BEFORE, Handing, Machine, NEWER, RUNNING, Update};
@@ -1522,11 +1523,15 @@ impl Device for Spoiling {
         Ok(())
     }
 
-    fn settled(&self) -> std::io::Result<()> {
+    fn settled(&self, at: u64, length: Option<u64>) -> std::io::Result<()> {
         if self.failing == Failing::Settling {
             return Err(std::io::Error::other("the disk went away"));
         }
-        self.file.settled()
+        self.file.settled(at, length)
+    }
+
+    fn forgotten(&self, at: u64, length: u64) -> std::io::Result<()> {
+        self.file.forgotten(at, length)
     }
 
     fn length(&self) -> std::io::Result<u64> {
@@ -1594,6 +1599,94 @@ fn a_disk_that_reads_back_other_bytes_than_were_written_is_said() {
         error.to_string().starts_with("writing"),
         "{}",
         atomos_error::said(&error)
+    );
+}
+
+/// A device that counts what the kernel would keep of it in its cache:
+/// the bytes written since it was last settled, and those read back and not
+/// yet forgotten, each at its most.
+struct Counting {
+    file: std::fs::File,
+    written: std::cell::Cell<u64>,
+    read: std::cell::Cell<u64>,
+    most: std::cell::Cell<(u64, u64)>,
+}
+
+impl Device for Counting {
+    fn store(&self, bytes: &[u8], at: u64) -> std::io::Result<()> {
+        self.file.store(bytes, at)?;
+        self.written.set(self.written.get() + bytes.len() as u64);
+        let (written, read) = self.most.get();
+        self.most.set((written.max(self.written.get()), read));
+        Ok(())
+    }
+
+    fn load(&self, bytes: &mut [u8], at: u64) -> std::io::Result<()> {
+        self.file.load(bytes, at)?;
+        self.read.set(self.read.get() + bytes.len() as u64);
+        let (written, read) = self.most.get();
+        self.most.set((written, read.max(self.read.get())));
+        Ok(())
+    }
+
+    fn settled(&self, at: u64, length: Option<u64>) -> std::io::Result<()> {
+        self.file.settled(at, length)?;
+        // Every byte written before is on the disk, and out of the cache.
+        self.written.set(0);
+        Ok(())
+    }
+
+    fn forgotten(&self, at: u64, length: u64) -> std::io::Result<()> {
+        self.file.forgotten(at, length)?;
+        self.read.set(self.read.get().saturating_sub(length));
+        Ok(())
+    }
+
+    fn length(&self) -> std::io::Result<u64> {
+        self.file.length()
+    }
+}
+
+#[test]
+fn a_part_is_settled_and_forgotten_a_few_mebibytes_at_a_time_never_held_whole() {
+    // Measurement 0240: the writer held the part it wrote in the kernel's
+    // cache, 224 MiB of a push, which every machine pushed to counted.
+    // Technique: boundary -- a part of two and a half pieces; oracle: what
+    // a device counts as written and not settled, read and not forgotten.
+    let machine = Machine::new(None);
+    let mut update = Update::of(NEWER, &machine.key);
+    let piece = usize::try_from(SETTLED_EVERY).expect("small");
+    update.system = (0..piece * 5 / 2)
+        .map(|n| u8::try_from(n % 251).expect("below 251"))
+        .collect();
+    update.manifest.system = atomos_update::manifest::Held {
+        bytes: update.system.len() as u64,
+        sha256: atomos_cryptography::digest::sha256(&update.system),
+    };
+    let handing = Handing::of(update.served(&machine.key));
+    let device = Counting {
+        file: std::fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .open(machine.path("dev/vda4"))
+            .expect("system B"),
+        written: std::cell::Cell::new(0),
+        read: std::cell::Cell::new(0),
+        most: std::cell::Cell::new((0, 0)),
+    };
+    let at = machine.path("dev/vda4");
+    written::part_written((&device, &at), &update.manifest, Part::System, &handing)
+        .expect("written and read back");
+    let (written, read) = device.most.get();
+    // A piece and the one read of the stream that crossed its end, at the
+    // most; the whole part, read back, is never held either.
+    let stream = 1 << 20;
+    assert!(written <= SETTLED_EVERY + stream, "{written}");
+    assert!(read <= SETTLED_EVERY, "{read}");
+    assert_eq!((device.written.get(), device.read.get()), (0, 0));
+    assert_eq!(
+        std::fs::read(&at).expect("read")[..update.system.len()],
+        update.system[..]
     );
 }
 

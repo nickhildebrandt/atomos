@@ -767,6 +767,9 @@ fn limited(out: &mut String, limits: &Limits, kind: Kind) {
     if limits.unswapped {
         let _ = writeln!(out, "MemorySwapMax=0\nMemoryZSwapMax=0\nLimitCORE=0");
     }
+    if limits.io_counted {
+        let _ = writeln!(out, "IOAccounting=yes");
+    }
 }
 
 /// A session opened through PAM on its console, which the service holds as

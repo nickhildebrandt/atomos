@@ -33,6 +33,41 @@ role) · **Amended by:** [0302](0302-what-a-machine-says-of-itself.md) (proposed
 > data-only disk carries the pool alone, and `boot.disks` and the number of
 > disks enter the requirements (research `storage-design.md` §3.2, §14;
 > roadmap M19.31). The text below stays for its reasons.
+>
+> **Amended 2026-12-23** (requirementshares; makeshift C1-08, the owner,
+> 2026-12-23 07:20, and the coordinator's ruling of 23:10): **no built part
+> waits for a measurement, and nothing is counted twice.** The gibibyte a
+> machine ran in (Q-289) is gone: it was measured with every part running
+> in it. In its place the rest of the machine -- the kernel and what it
+> keeps for itself, systemd and every unit no part counts -- is measured in
+> the acceptance runs as the memory the machine was given less what it has
+> available and less what the parts hold then. The services of the networks
+> a machine serves, the packet filter with the threat feeds, ZFS, and the
+> journal, the vault and the updater -- a push and the writer of a slot
+> among it -- count by their units' peaks in those runs; each, and the rest,
+> with a quarter to spare in whole mebibytes, which every run reads on the
+> daemon's `memory` line and holds them to
+> ([measurement 0240](../measurements/0240-the-memory-each-built-part-holds.md)).
+> Parts add up where it is not known whether their peaks meet; the keyring,
+> which peaks at a machine's start, and a push with its writer, which peak
+> after it, never meet, so the phase that needs more counts, not both. The
+> writer settles what it writes -- a slot's parts and the UKI it stages --
+> and drops it from the kernel's cache every 8 MiB, so a push holds a few
+> mebibytes of the cache, not the slot; it holds the UKI whole, to read the
+> command line of the very bytes it verified, which counts as the image's
+> own UKI, exactly. ZFS
+> adds the ARC's floor, a 32nd of the whole and 32 MiB at the least,
+> derived from OpenZFS's `arc_c_min`; the keyring's key derivation counts
+> as exactly the 128 MiB every vault atomos makes asks for. Units no run
+> has seen hold anything yet -- the fallback for a boot that hangs, the
+> clocks a push reads and its report -- count in their parts from the
+> first run that reads them (measurement 0240). A contributor waits only
+> for a part not built yet, on an open row of the roadmap a test holds
+> live. `atomos test` boots a version in the minimum its build's record
+> says, and refuses a record that says none (build it again): no manifest
+> beside the UKI proves a version since decision 0078's amendment of
+> 2026-12-23. The list's "(M3.14)" below
+> is of before.
 
 > **Amended 2026-12-23** (roadmap M9.56, Q-513, Q-622): **a sixth
 > dimension, the least `NVMe` disk** -- the bytes of the largest disk a

@@ -92,7 +92,7 @@ kubelet-arg:
   - tls-min-version=VersionTLS13
   - streaming-connection-idle-timeout=5m
   - cgroup-root=/workload
-  - kube-reserved=memory=1073741824
+  - kube-reserved=memory=876609536
 == /etc/rancher/k3s/config.yaml.d  link to /run/atomos-k3s/config.yaml.d, 0777, 0:0
 == /etc/rancher/k3s/pod-security-labels.yaml  file, 0644, 0:0
 # Written by atomos: no namespace labelled with less than the restricted standard (decision 0148).

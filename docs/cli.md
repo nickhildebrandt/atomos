@@ -477,13 +477,19 @@ signed update manifest carry it ([the requirements](requirements.md),
 [decision 0099](decisions/0099-hardware-requirements-per-image.md)): the
 **memory** to boot and run (Q-289), rounded up to a quarter of a gibibyte --
 the boot image three times, the firmware's copy, the initrd and the archive
-unpacked, and a gibibyte to run in, since every machine reads its system from
-its slot (decisions
+unpacked, since every machine reads its system from its slot (decisions
 [0061](decisions/0061-the-system-on-partitions-of-its-own.md),
-[0063](decisions/0063-one-machine-type.md)) --, the **processors**, the
+[0063](decisions/0063-one-machine-type.md)), the rest of the machine, and
+what each part it carries held at most in the acceptance runs, each with a
+quarter to spare in whole mebibytes -- of a machine's start and a push, which
+never meet, the one that needs more
+([measurement 0240](measurements/0240-the-memory-each-built-part-holds.md))
+--, the **processors**, the
 **capabilities** of the processor and the platform, the **disks** and the
-**network ports**. Every acceptance test boots its image in exactly that
-memory. The installer refuses a machine below the minimum before it writes
+**network ports**. `atomos test` boots every image in exactly that memory, as
+its build's record says it, and refuses a record that says none: such a
+build is of an older atomos and is built again; a disk, which carries no
+record, in what the system itself needs. The installer refuses a machine below the minimum before it writes
 anything, and every update the machine is offered before it is staged;
 below the recommended level it warns, and the installer holds the
 configuration to acknowledging it.
@@ -2707,11 +2713,14 @@ is started from a disk the test writes around it, its system in slot A.
 **Two machines.** The image gets a card on each socket its bindings look for
 — the hardware address a network is bound to, or the PCI slot — with every
 network the socket carries on it, tagged as the image expects; and as
-much memory as it needs to boot and run: its UKI three times and a gibibyte,
-the system read from its slot — or, for a machine held to a floor of more,
-the Management Plane's (Q-513), that floor's memory, with a blank NVMe disk
-of the floor's bytes beside it
-([the world's disks](boot/testd.md#the-worlds-disks)). It runs with KVM on
+much memory as it needs to boot and run: the minimum its build's record
+says, which the machine holds its hardware to -- its UKI three times, the
+rest of the machine and each part it carries; a disk, which carries no record, is
+given its UKI three times and the rest of the machine, the system read from
+its slot. A machine held to a floor of more, the Management Plane's (Q-513),
+is given that floor's memory, with a blank NVMe disk of the floor's bytes
+beside it ([the world's disks](boot/testd.md#the-worlds-disks)).
+It runs with KVM on
 the processor of the machine running it; for the long run (Q-266,
 [the plan](planning/the-long-run.md)) `ATOMOS_TEST_CLOCK=virtual` runs it on
 QEMU's virtual clock instead, which leaps to its next timer whenever it

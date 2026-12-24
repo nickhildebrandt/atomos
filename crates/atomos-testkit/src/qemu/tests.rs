@@ -1839,7 +1839,7 @@ mod told {
 }
 
 mod rounds {
-    use crate::qemu::round_in;
+    use crate::qemu::{memory, round_in};
 
     #[test]
     fn a_round_is_read_from_its_line_to_its_summary_s_once_that_has_ended() {
@@ -1855,5 +1855,19 @@ mod rounds {
             )
         );
         assert_eq!(round_in("TESTD summary 1 answered\n"), None, "no round");
+    }
+
+    #[test]
+    fn a_memory_readout_is_read_from_its_first_line_to_its_end_once_that_has_ended() {
+        let said = "[ 50.0] TESTD round 2\n[ 50.1] TESTD memory unit a.service 7\n\
+                    TESTD memory meminfo MemTotal 2048\nTESTD memory do";
+        assert_eq!(memory(said), None, "not ended");
+        assert_eq!(
+            memory(&format!("{said}ne\nafter\n")),
+            Some(
+                "TESTD memory unit a.service 7\nTESTD memory meminfo MemTotal 2048\nTESTD memory done\n"
+            )
+        );
+        assert_eq!(memory("TESTD memory done"), None, "no line's end");
     }
 }

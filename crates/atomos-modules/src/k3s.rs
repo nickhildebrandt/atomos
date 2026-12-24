@@ -53,7 +53,7 @@ use atomos_config::project::{
     CLUSTER_DATA, CLUSTER_RESOLVER, K3S_PROGRAM, K3S_SHA256, K3S_SIZE, K3S_VERSION, POD_RANGE,
     PODS_ROOT, SERVICE_RANGE,
 };
-use atomos_config::requirements::CLUSTER_MEMORY;
+use atomos_config::requirements::K3S;
 use atomos_config::schema::telemetry::PROGRAM;
 use atomos_config::schema::vault::{CREDENTIAL_TABLES, GIVE, cluster_entry};
 use atomos_config::schema::{Config, at};
@@ -414,6 +414,9 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
         "# Written by atomos: a server of the site's cluster (decision 0148). How it\n\
          # joins is a drop-in of its start's own, in config.yaml.d.\n",
     );
+    // k3s's own memory, its measured share, kept from the pods (decision
+    // 0148, measurement 0136).
+    let kube_reserved = K3S.share(1);
     let _ = write!(
         out,
         "node-name: {name}\n\
@@ -454,7 +457,7 @@ pub fn settings(name: &str, network: &str, address: &str) -> String {
          \x20 - tls-min-version=VersionTLS13\n\
          \x20 - streaming-connection-idle-timeout=5m\n\
          \x20 - cgroup-root={PODS_ROOT}\n\
-         \x20 - kube-reserved=memory={CLUSTER_MEMORY}\n"
+         \x20 - kube-reserved=memory={kube_reserved}\n"
     );
     out
 }
@@ -627,7 +630,7 @@ mod tests {
             // own measured need kept from them (decision 0152, measurement
             // 0136).
             "  - cgroup-root=/workload\n",
-            "  - kube-reserved=memory=1073741824\n",
+            "  - kube-reserved=memory=876609536\n",
         ] {
             assert!(written.contains(line), "{line:?} in {SETTINGS}:\n{written}");
         }

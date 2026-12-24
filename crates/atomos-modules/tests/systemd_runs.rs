@@ -734,6 +734,25 @@ fn a_reach_of_the_local_networks_systemd_would_read_otherwise_is_refused() {
     assert!(nothing.contains("names none"), "{nothing}");
 }
 
+/// Requirement: measurement 0240 -- a service whose reads and writes are
+/// counted says so in its unit, which makes systemd say, as it stops, what
+/// it held at most; every other is left to systemd's default. Technique:
+/// equivalence partitioning over the switch. Oracle:
+/// systemd.resource-control(5)'s `IOAccounting=`.
+#[test]
+fn a_service_whose_reads_and_writes_are_counted_says_so_and_no_other_does() {
+    let counted = unit_of(&Service::declared(ProgramManifest {
+        limits: Limits {
+            io_counted: true,
+            ..Limits::default()
+        },
+        ..plain()
+    }));
+    assert_eq!(values_of(&counted, "IOAccounting"), ["yes"], "{counted}");
+    let plain = unit_of(&Service::declared(plain()));
+    assert!(values_of(&plain, "IOAccounting").is_empty(), "{plain}");
+}
+
 // --- its start, its stop, and what follows -------------------------------
 
 /// Requirement: what a unit says of its start, its stop and its end is

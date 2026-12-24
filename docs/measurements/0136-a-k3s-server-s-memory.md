@@ -88,6 +88,18 @@ controller's first list of the API server's objects made. The joining
 members took a snapshot of etcd over the network instead, and stayed
 under 400 MiB.
 
+> **Amended 2026-12-25** (foldtrain4, the coordinator's ruling of
+> 2026-12-25): the requirements count k3s as every other built part, by
+> its measured memory (`atomos_config::requirements::K3S`, decision 0240's
+> model): the highest peak, 669 MiB (701,128,704 bytes), and a quarter
+> beside it in whole MiB, **836 MiB at the least** where this measurement
+> rounded to 1 GiB -- k3s itself, before anyone's applications: the
+> control plane and etcd, no pod running. The least a member's record
+> carries falls by 188 MiB. `k3s:memory` holds every booted cluster to
+> that share, so a figure too low shows in `atomos test`, not at a
+> person's. The recommended level stays 2 GiB and four processors for k3s,
+> for the workloads a cluster runs, which nothing here measures (M5.9).
+
 ## What follows
 
 - **The least, 1 GiB for k3s:** 669 MiB and a quarter of a gibibyte is

@@ -188,8 +188,9 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
     assert!(!desk.forwards());
     assert_eq!(desk.cluster_sysctls(), &[] as &[(&str, &str)]);
     // And k3s's memory and processors beside the system's (measurement
-    // 0136): a gibibyte and two at the least, twice that recommended; the
-    // desk, the same image otherwise, needs none of it.
+    // 0136): its measured share at the least -- k3s itself, before anyone's
+    // applications -- and two processors, two gibibytes and four
+    // recommended; the desk, the same image otherwise, needs none of it.
     let image = atomos_config::requirements::Image {
         uki: 100 << 20,
         fixed: 1 << 30,
@@ -198,14 +199,15 @@ fn a_member_keeps_k3s_s_data_on_its_pool_and_the_kubelet_s_settings() {
         atomos_config::requirements::derived(node, &image),
         atomos_config::requirements::derived(desk, &image),
     );
-    assert_eq!(
-        member.minimum.memory - alone.minimum.memory,
-        atomos_config::requirements::CLUSTER_MEMORY
+    let k3s = atomos_config::requirements::K3S.share(1);
+    assert_eq!(k3s, 836 << 20);
+    assert!(
+        member.minimum.memory - alone.minimum.memory >= k3s,
+        "{member:?} against {alone:?}"
     );
-    assert_eq!(atomos_config::requirements::CLUSTER_MEMORY, 1 << 30);
     assert_eq!(
         member.recommended.memory - alone.recommended.memory,
-        2 * atomos_config::requirements::CLUSTER_MEMORY
+        atomos_config::requirements::CLUSTER_RECOMMENDED
     );
     assert_eq!(member.minimum.cores, 2);
     assert_eq!(member.recommended.cores, 4);

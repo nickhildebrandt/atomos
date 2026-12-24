@@ -9,6 +9,9 @@
 
 use std::path::{Path, PathBuf};
 
+use atomos_config::requirements::{
+    ARC_FLOOR, JOURNAL, KEYRING, NFTABLES, POOL, THE_REST, UPDATER, ZED,
+};
 use atomos_qemu::machine;
 use atomos_testkit::qemu::{
     Machine, asked, booted_from, card, credential, described, enclosing, plain,
@@ -24,6 +27,7 @@ use super::building::{
 };
 use super::kept::{vault_secret, with_ssh_forwarded};
 use super::login::{handed_as, logged_in_as};
+use super::shares::{every_part_held_within_its_share, its_uki};
 use super::vaulted::{PASSPHRASE, admitted};
 use super::vm::{changed_in_its_project, common_name, every_pool_claim_holds, root_logs_in};
 
@@ -247,7 +251,7 @@ pub(crate) fn kept_as_its_own_after_a_reboot_asked_while_it_is_created(at: &Path
 ///
 /// Where any of that is not so, naming what was found.
 pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
-    let (machine, port, root, said) = booted_on_its_pool_attacked(at);
+    let (mut machine, port, root, said) = booted_on_its_pool_attacked(at);
     assert!(
         said.contains("Secure boot enabled"),
         "the kernel did not find Secure Boot on:\n{}",
@@ -308,6 +312,22 @@ pub(crate) fn loads_the_openzfs_its_build_signed(at: &Path) {
     );
     every_pool_claim_holds(&said);
     holds_its_series_feature_set(port, &root);
+    // What each part of it held at most, once every claim was answered,
+    // within what the requirements count it by (measurement 0240).
+    let held = every_part_held_within_its_share(
+        &mut machine,
+        "pooled",
+        &[THE_REST, NFTABLES, ZED, POOL, JOURNAL, KEYRING, UPDATER],
+        its_uki(&output(at, "manifest.json")),
+    );
+    // The ARC's floor OpenZFS set is the one the requirements derive.
+    let arc: std::collections::BTreeMap<&str, u64> = held.of("arc").collect();
+    let (floor, whole) = (arc.get("c_min"), arc.get("memory_all_bytes"));
+    assert_eq!(
+        floor.copied(),
+        whole.map(|whole| ARC_FLOOR.of(*whole)),
+        "the ARC's floor: {arc:?}"
+    );
     drop(machine);
 }
 

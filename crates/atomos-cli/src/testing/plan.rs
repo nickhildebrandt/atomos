@@ -443,30 +443,30 @@ pub(crate) fn world(
     world
 }
 
-/// How many mebibytes an image of a UKI of `uki` bytes gets: the memory
-/// every image needs at its minimum (`atomos_config::requirements`), or the
-/// `floor` its machine is held to in bytes where that is more (Q-513), in
-/// whole mebibytes rounded up -- so that every test boots an image in
-/// exactly what its running version holds the machine to
-/// (`updates:hardware`), and a machine held to no floor, `0`, in what its
-/// UKI needs.
-pub(crate) fn memory(uki: u64, floor: u64) -> std::num::NonZeroU64 {
+/// How many mebibytes an image of a UKI of `uki` bytes gets: the memory its
+/// image needs at its minimum (`atomos_config::requirements`), raised to
+/// `at_least` bytes where that is more, in whole mebibytes rounded up -- so
+/// that every test boots an image in exactly what its version needs and its
+/// running version holds the machine to. `at_least` is the larger of the
+/// minimum its build's record says, every built part it carries counted
+/// (decision 0099), and the `floor` its machine is held to (Q-513,
+/// `updates:hardware`); `0` for a disk that carries neither, which boots in
+/// what the system itself needs.
+pub(crate) fn memory(uki: u64, at_least: u64) -> std::num::NonZeroU64 {
     // What the UKI needs is whole quarters of a gibibyte already.
-    let mebibytes = (atomos_config::requirements::memory(uki) >> 20).max(floor.div_ceil(1 << 20));
+    let mebibytes =
+        (atomos_config::requirements::memory(uki) >> 20).max(at_least.div_ceil(1 << 20));
     // Never none -- every image needs what it runs in -- and said so by
     // the type rather than by a branch no image takes.
     std::num::NonZeroU64::MIN.saturating_add(mebibytes.saturating_sub(1))
 }
 
-/// How many mebibytes an image of a UKI of `uki` bytes, its machine held to
-/// a floor of `floor` bytes, gets whose build recorded that it needs
-/// `recorded` bytes at the least: the more of that and [`memory`] -- a
-/// record of another atomos, or none, the system's.
-pub(crate) fn memory_recorded(uki: u64, floor: u64, recorded: Option<u64>) -> std::num::NonZeroU64 {
-    let system = memory(uki, floor);
-    recorded
-        .and_then(|bytes| std::num::NonZeroU64::new(bytes >> 20))
-        .map_or(system, |recorded| recorded.max(system))
+/// What [`memory`] raises an image to at least: the minimum its build's
+/// record says (decision 0099), or the `floor` its machine is held to
+/// (Q-513), whichever is more; the floor alone for a disk, which carries no
+/// record.
+pub(crate) fn at_least(minimum: Option<u64>, floor: u64) -> u64 {
+    minimum.unwrap_or_default().max(floor)
 }
 
 /// A hardware address as the settings write one, and the machine's
@@ -505,7 +505,7 @@ mod tests {
     use atomos_config::expectations::wire::Binding;
 
     use super::{
-        Placed, World, for_the_prober, memory, memory_recorded, networks, radios, segments, wires,
+        Placed, World, at_least, for_the_prober, memory, networks, radios, segments, wires,
         wires_beside, world,
     };
 
@@ -854,29 +854,53 @@ mod tests {
     }
 
     #[test]
-    fn an_image_gets_its_uki_three_times_and_a_gibibyte_in_quarters() {
+    fn an_image_gets_its_uki_three_times_and_the_rest_of_the_machine_in_quarters() {
         // Decision 0061: the system is read from its disk, and the UKI is a
-        // kernel, a small initramfs and a command line.
+        // kernel, a small initramfs and a command line; beside it three
+        // times, the rest of the machine as measured (measurement 0240), in
+        // quarters of a gibibyte. Technique: boundary values at a quarter's
+        // edge.
         let memory = |uki| memory(uki, 0).get();
-        assert_eq!(memory(0), 1024, "a gibibyte, a quarter already");
-        assert_eq!(memory(1), 1280, "anything at all is another quarter");
-        assert_eq!(memory(40_100_000), 1280, "a UKI as measured: 40.1 MB");
-        assert_eq!(memory(150_000_000), 1536, "at the plausible worst");
-        // What a build recorded, where it needs more than the system.
-        let recorded = |uki, bytes| memory_recorded(uki, 0, bytes).get();
-        assert_eq!(recorded(1, None), 1280);
-        assert_eq!(recorded(1, Some(3 << 30)), 3072, "a member of a cluster");
+        let rest = atomos_config::requirements::THE_REST.share(1);
+        let quarters = |bytes: u64| bytes.div_ceil(256 << 20) * 256;
+        assert_eq!(memory(0), quarters(rest), "the rest alone");
+        // The most a UKI three times fits in the rest's last quarter, and a
+        // byte more, which needs another.
+        let room = (quarters(rest) << 20) - rest;
+        assert_eq!(memory(room / 3), quarters(rest));
+        assert_eq!(memory(room / 3 + 1), quarters(rest) + 256);
         assert_eq!(
-            recorded(1, Some(512 << 20)),
-            1280,
+            memory(40_100_000),
+            quarters(rest + 3 * 40_100_000),
+            "a UKI as measured: 40.1 MB"
+        );
+        // What a build recorded, where it needs more than the system, and
+        // the floor its world holds the machine to.
+        let recorded = |minimum, floor| super::memory(1, at_least(minimum, floor)).get();
+        assert_eq!(recorded(None, 0), memory(1));
+        assert_eq!(recorded(Some(3 << 30), 0), 3072, "a member of a cluster");
+        assert_eq!(
+            recorded(Some(512 << 20), 0),
+            memory(1),
             "never below the system's"
         );
-        assert_eq!(recorded(1, Some(0)), 1280);
+        assert_eq!(recorded(Some(0), 0), memory(1));
+        assert_eq!(
+            recorded(Some(1 << 30), 2 << 30),
+            2048,
+            "the floor, where it is more"
+        );
         assert_eq!(
             memory(u64::MAX),
             (1 << 44) - 1,
             "saturated, never wrapped round"
         );
+        // What its build's record says, every part it carries counted --
+        // never less than the system's own.
+        let system = memory(40_100_000);
+        let more = (system + 512) << 20;
+        assert_eq!(super::memory(40_100_000, more).get(), system + 512);
+        assert_eq!(super::memory(40_100_000, 1 << 20).get(), system);
     }
 
     /// Verifies: REQ-PLANE-20. Technique: boundary-value. Oracle: specification.
@@ -891,5 +915,41 @@ mod tests {
         assert_eq!(memory(150_000_000, 1 << 30), memory(150_000_000, 0));
         assert_eq!(memory(0, plane + 1).get(), 16_385);
         assert_eq!(memory(u64::MAX, plane).get(), (1 << 44) - 1);
+    }
+
+    /// Verifies: REQ-PLANE-20. Technique: boundary-value. Oracle:
+    /// specification.
+    #[test]
+    fn the_record_and_the_floor_raise_an_image_whichever_is_more() {
+        // Decision 0099 and Q-513 at their bounds: a floor above the
+        // record's minimum, one below it and one equal to it; a disk with no
+        // record; and a minimum below and above what the UKI itself needs.
+        let gib = 1_u64 << 30;
+        assert_eq!(super::at_least(Some(gib), 2 * gib), 2 * gib);
+        assert_eq!(super::at_least(Some(2 * gib), gib), 2 * gib);
+        assert_eq!(super::at_least(Some(gib), gib), gib);
+        assert_eq!(super::at_least(None, gib), gib);
+        assert_eq!(super::at_least(None, 0), 0);
+        let system = memory(40_100_000, 0).get();
+        assert_eq!(
+            memory(40_100_000, super::at_least(Some(1 << 20), 0)).get(),
+            system
+        );
+        assert_eq!(
+            memory(
+                40_100_000,
+                super::at_least(Some((system + 1) << 20), 1 << 20)
+            )
+            .get(),
+            system + 1
+        );
+        assert_eq!(
+            memory(
+                40_100_000,
+                super::at_least(Some(1 << 20), (system + 1) << 20)
+            )
+            .get(),
+            system + 1
+        );
     }
 }

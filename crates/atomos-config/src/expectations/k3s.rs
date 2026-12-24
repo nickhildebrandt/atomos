@@ -21,7 +21,7 @@ use crate::project::{
     K3S_PROGRAM, K3S_SHA256, K3S_UNIT, KUBELET_PORT, PODS_FILE, PODS_SET, PODS_SLICE,
     POLICY_MANIFEST,
 };
-use crate::requirements::CLUSTER_MEMORY;
+use crate::requirements::K3S;
 use crate::schema::Config;
 
 /// Where a member's k3s keeps its certificates: the cluster's authorities
@@ -267,9 +267,10 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             },
         },
         voters(cluster, origin("sites.cluster.machines")),
-        // Its memory within what the image's requirements carry for it:
-        // what a member is sized by, measured on every run (measurement
-        // 0136).
+        // Its memory within what the image's requirements carry for it at
+        // the least, k3s itself before anyone's applications: what a member
+        // is sized by, measured on every run, so that a figure too low shows
+        // here and not at a person's (measurement 0136).
         Expectation {
             breaker: Breaker::Unbreakable(
                 Why::Elsewhere,
@@ -281,7 +282,7 @@ pub(super) fn derive(config: &Config) -> Vec<Expectation> {
             origin: origin("sites.cluster"),
             check: Check::MemoryPeak {
                 unit: K3S_UNIT.to_owned(),
-                most: CLUSTER_MEMORY,
+                most: K3S.share(1),
             },
         },
     ]

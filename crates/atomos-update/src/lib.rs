@@ -44,6 +44,7 @@ pub mod receive;
 pub mod release;
 pub mod report;
 pub mod settings;
+pub mod settled;
 pub mod source;
 pub mod verifier;
 pub mod written;

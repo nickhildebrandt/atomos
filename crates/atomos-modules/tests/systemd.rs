@@ -330,6 +330,7 @@ fn everything_a_rich_caller_needs_reaches_the_unit() {
                 time: Some("90s".to_owned()),
                 files: Some(65_536),
                 unswapped: true,
+                io_counted: false,
             },
             credentials: vec![("secret".to_owned(), "/run/atomos-keyring/give".to_owned())],
             ..plain()
@@ -1384,6 +1385,7 @@ fn every_shape() -> Vec<Service> {
                     time: Some("90s".to_owned()),
                     files: Some(65_536),
                     unswapped: true,
+                    io_counted: false,
                 },
                 capabilities: vec![
                     Capability::BindPrivilegedPort,
