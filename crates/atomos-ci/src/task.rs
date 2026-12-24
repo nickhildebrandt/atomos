@@ -56,7 +56,7 @@
 //! - `cargo xtask release build|compare|request|sign ...` -- a release
 //!   built by each of two builders, compared, and signed only where they
 //!   agree ([`crate::release`], decision 0115);
-//! - `cargo xtask schedule [list | run <job> | check <job> | install]` --
+//! - `cargo xtask schedule [list | run <job> | check <job> [<release>] | install]` --
 //!   the CI's scheduled jobs, each defined once ([`crate::schedule`]);
 //! - `cargo xtask continuous import <results>` and `continuous record
 //!   ...` -- the router's finds brought back ([`crate::continuous`]), with
@@ -253,7 +253,7 @@ fn usage() -> String {
          \x20 release build|compare|request|sign ...\n\
          \x20                    a release built by each of two builders, compared byte for byte,\n\
          \x20                    and signed only where they agree (decision 0115)\n\
-         \x20 schedule [list | run <job> | check <job> | install]\n\
+         \x20 schedule [list | run <job> | check <job> [<release>] | install]\n\
          \x20                    the CI's scheduled jobs: the snapshots stages 1 and 2 judge against\n\
          \x20 continuous import <results>, continuous record <results> <target> <revision> <end>\n\
          \x20                    the router's fuzzing and mutation finds brought into the checkout,\n\

@@ -1273,7 +1273,10 @@ units of the CI's own machines, which no image carries -- `cargo xtask
 schedule run <job>` runs a job at once, `cargo xtask schedule check <job>`
 says whether its snapshot is current and whether the timer runs the
 program checking (an install runs a copy, which a later change to where
-the snapshots are kept leaves behind: reinstall), and the table below is
+the snapshots are kept leaves behind: reinstall) -- and `cargo xtask
+schedule check toolchain-snapshot <release>` whether the toolchain rustup
+installed for the release is the one its signed manifest names (below, "A
+release of Rust, gated before its day") --, and the table below is
 written from it as well; a test fails while it says otherwise
 (`ATOMOS_BLESS=1` writes it):
 
@@ -1556,3 +1559,52 @@ caused (roadmap M0.279):
    hand, until roadmap M0.290 builds it; until then each machine's timer
    moves its `stable` at its own next refresh, and the refresh's lines say
    when the act is due.
+4. **The pinned release held where it is installed.** rustup takes each
+   artefact of a toolchain by the hash its manifest names, and fetches
+   that manifest over TLS alone; it keeps the manifest beside what it
+   installed (`lib/rustlib/multirust-channel-manifest.toml`) with its
+   record of the artefacts it installed (`lib/rustlib/multirust-config.toml`).
+   rustup offers no way to install a component by a hash it is given: the
+   other way would be to download the artefacts ourselves, hold them to
+   the record and hand rustup the tree with `rustup toolchain link` -- a
+   second installer beside rustup's. So the toolchain rustup installed is
+   held afterwards, by what rustup kept. The refresh keeps, beside
+   `stable`, the record of each stable release it believed -- the SHA-256
+   of every artefact -- in `believed/`, a file by its version, and
+   `~/.local/libexec/atomos/atomos-xtask schedule check toolchain-snapshot
+   <release>` -- the copy `cargo xtask schedule install` laid, which the
+   timers run, built under a toolchain held already -- holds the toolchain
+   rustup installed for the release in the machine's rustup home to that
+   record, artefact by artefact, the kept manifest's release the
+   record's. It is never `cargo xtask` in a checkout that pins the
+   release: that builds the checking program with the very compiler it is
+   to check, and runs the release's cargo and rustc before any check. It
+   exits 0 where rustup took every artefact by the hash the Rust project
+   signed, in a form the record holds -- xz's, its address beside its
+   hash, or gzip's beside it, which rustup takes only where xz's is not
+   whole; a manifest naming zstd's, which rustup would take first, is
+   refused --, and 1 where one is not, where the toolchain is not
+   installed, or where it holds a target or a component the record does
+   not speak for: the record holds the GNU target's and every target's
+   artefacts, so a toolchain is installed with the pin's components alone.
+   It proves what rustup checked when it downloaded, not the files as they
+   are on disk now. A release the snapshot keeps no record of -- one that
+   was never the stable release while it refreshed -- is believed first
+   from its own manifest and signature on static.rust-lang.org, by the
+   verifier the timers run, and kept; a record kept that does not read, or
+   is another release's, is said, beginning with `attention:`, and
+   replaced only so. A manifest whose signature does not hold, signed by
+   another key, of another release or published without its signature
+   keeps nothing; a candidate's published without its signature is said,
+   beginning with `attention:`, and the candidate recorded before stays.
+   The step that installs the pinned release on a gate machine is the
+   coordination's, outside the repository; that it runs the installed
+   copy's check before it records the toolchain as installed, and fails
+   where it fails, is still to be done there (roadmap M0.381).
+
+**The rule of a release day.** A new stable release is taken by the
+refresh -- believed by its signature, its record kept --, compared with
+its candidate (3. above), and only then may a pin name it: the pin commit
+lands with the snapshot refreshed on every gate machine, and a machine
+that installs the release holds it to that record (4. above) before a
+gate runs under it.

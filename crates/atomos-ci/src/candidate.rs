@@ -63,7 +63,7 @@ use crate::model::Tier;
 use crate::process::{self, Exit, Program, Waited};
 use crate::run::{Outcome, written};
 use crate::snapshot::adopted::{REFRESH_WAIT, alone};
-use crate::snapshot::toolchain::{CANDIDATES, GATED, Release};
+use crate::snapshot::toolchain::{CANDIDATES, GATED, Release, Unmatched, as_recorded};
 use crate::snapshot::{Kind, Places, STABLE, STAMP};
 
 /// Where the candidates' toolchain homes and builds are, from the
@@ -177,14 +177,6 @@ pub enum Error {
         #[source]
         source: std::io::Error,
     },
-    /// A file is no TOML: what the reader said.
-    #[error("{} is no TOML: {said}", path.display())]
-    NoToml {
-        /// The file.
-        path: PathBuf,
-        /// What the reader said.
-        said: String,
-    },
     /// The pin is refused by its one reader.
     #[error("{} is refused", .path.display())]
     Unpinned {
@@ -228,20 +220,9 @@ pub enum Error {
     /// A program could not be run.
     #[error(transparent)]
     Run(#[from] process::Error),
-    /// rustup installed another release than the one recorded.
-    #[error("rustup installed Rust {installed:?}, not the candidate recorded, {recorded}")]
-    Released {
-        /// The release rustup's manifest names.
-        installed: String,
-        /// The release recorded.
-        recorded: String,
-    },
-    /// rustup's record of the toolchain names no artefact.
-    #[error("rustup's record of {} names no artefact", .0.display())]
-    Unrecorded(PathBuf),
-    /// An artefact installed is not the one recorded.
-    #[error("rustup installed other bytes than the candidate recorded: {}", .0.join("; "))]
-    Differing(Vec<String>),
+    /// What rustup installed is not the candidate recorded.
+    #[error(transparent)]
+    Unmatched(#[from] Unmatched),
     /// The machine has no toolchain snapshot to judge the pin by.
     #[error("the machine's toolchain snapshot has no place")]
     Placeless,
@@ -379,7 +360,7 @@ fn ran(setting: &Setting, log: &File, said: &mut Vec<String>) -> Result<Outcome,
     let toolchain = rustup_home
         .join("toolchains")
         .join(format!("{}-{TARGET}", candidate.version));
-    let count = held(&toolchain, candidate)?;
+    let count = as_recorded(&toolchain, candidate)?;
     said.push(format!(
         "each of its {count} artefacts is the one the toolchain snapshot believed ({})",
         candidate.digest
@@ -421,20 +402,6 @@ fn text_of(path: &Path) -> Result<String, Error> {
     })
 }
 
-/// The file at `path`, read as TOML.
-///
-/// # Errors
-///
-/// [`Error::Unread`] or [`Error::NoToml`].
-fn table_of(path: &Path) -> Result<toml::Table, Error> {
-    text_of(path)?
-        .parse()
-        .map_err(|unread: toml::de::Error| Error::NoToml {
-            path: path.to_owned(),
-            said: unread.message().trim().to_owned(),
-        })
-}
-
 /// What `rust-toolchain.toml` in `root` pins, as its one reader reads it.
 ///
 /// # Errors
@@ -444,72 +411,6 @@ fn table_of(path: &Path) -> Result<toml::Table, Error> {
 fn pinned(root: &Path) -> Result<atomos_toolchain_file::Pin, Error> {
     let path = root.join("rust-toolchain.toml");
     atomos_toolchain_file::pin(&text_of(&path)?).map_err(|source| Error::Unpinned { path, source })
-}
-
-/// The artefacts rustup installed into `toolchain`, as its own record of
-/// them says (`lib/rustlib/multirust-config.toml`), each held to the hash
-/// `candidate`'s record names, by the manifest rustup kept beside them and
-/// checked each download against (`multirust-channel-manifest.toml`), whose
-/// release is the record's: how many.
-///
-/// # Errors
-///
-/// [`Error`]: a record could not be read, or what differs.
-fn held(toolchain: &Path, candidate: &Release) -> Result<usize, Error> {
-    let rustlib = toolchain.join("lib/rustlib");
-    let config = table_of(&rustlib.join("multirust-config.toml"))?;
-    let manifest = table_of(&rustlib.join("multirust-channel-manifest.toml"))?;
-    let release = manifest
-        .get("pkg")
-        .and_then(|pkg| pkg.get("rust"))
-        .and_then(|rust| rust.get("version"))
-        .and_then(toml::Value::as_str)
-        .unwrap_or_default();
-    if release != candidate.said {
-        return Err(Error::Released {
-            installed: release.to_owned(),
-            recorded: candidate.said.clone(),
-        });
-    }
-    let installed: Vec<(String, String)> = config
-        .get("components")
-        .and_then(toml::Value::as_array)
-        .into_iter()
-        .flatten()
-        .map(|component| {
-            let word = |key: &str| {
-                component
-                    .get(key)
-                    .and_then(toml::Value::as_str)
-                    .unwrap_or_default()
-                    .to_owned()
-            };
-            (word("pkg"), word("target"))
-        })
-        .collect();
-    let mut differing = Vec::new();
-    for (package, target) in &installed {
-        let hash = manifest
-            .get("pkg")
-            .and_then(|pkg| pkg.get(package))
-            .and_then(|package| package.get("target"))
-            .and_then(|targets| targets.get(target))
-            .and_then(|target| target.get("xz_hash"))
-            .and_then(toml::Value::as_str);
-        let wanted = candidate.artefacts.get(&format!("{package} {target}"));
-        if hash.is_none() || hash != wanted.map(String::as_str) {
-            differing.push(format!(
-                "{package} {target}: {} installed, {} recorded",
-                hash.unwrap_or("none"),
-                wanted.map_or("none", String::as_str)
-            ));
-        }
-    }
-    match (installed.len(), differing.is_empty()) {
-        (0, _) => Err(Error::Unrecorded(toolchain.to_owned())),
-        (count, true) => Ok(count),
-        (_, false) => Err(Error::Differing(differing)),
-    }
 }
 
 /// The machine's toolchain snapshot, at `snapshot`, copied into the
@@ -701,7 +602,7 @@ mod tests {
     use std::sync::Arc;
     use std::sync::atomic::AtomicBool;
 
-    use super::{Setting, concluded, held, run, tier_of};
+    use super::{Setting, concluded, run, tier_of};
     use crate::model::Tier;
     use crate::process::{Exit, Program, Waited};
     use crate::run::Outcome;
@@ -737,8 +638,8 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
     fn manifest(said: &str, rustc: &str) -> String {
         format!(
             "manifest-version = \"2\"\n[pkg.rust]\nversion = \"{said}\"\n\
-             [pkg.rustc.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_hash = \"{rustc}\"\n\
-             [pkg.rust-src.target.\"*\"]\navailable = true\nxz_hash = \"{}\"\n",
+             [pkg.rustc.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\nxz_hash = \"{rustc}\"\n\
+             [pkg.rust-src.target.\"*\"]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\nxz_hash = \"{}\"\n",
             "a".repeat(64)
         )
     }
@@ -1044,7 +945,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         assert_eq!(
             other("1.101.0 (4fe83d837 2026-12-22)", &"c".repeat(64)),
             format!(
-                "rustup installed other bytes than the candidate recorded: rustc \
+                "rustup installed other bytes than the release recorded: rustc \
                  x86_64-unknown-linux-gnu: {} installed, {} recorded",
                 "c".repeat(64),
                 "b".repeat(64)
@@ -1052,7 +953,7 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
         );
         assert_eq!(
             other("1.101.0 (0000000 2026-12-24)", &"b".repeat(64)),
-            "rustup installed Rust \"1.101.0 (0000000 2026-12-24)\", not the candidate recorded, \
+            "rustup installed Rust \"1.101.0 (0000000 2026-12-24)\", not the release recorded, \
              1.101.0 (4fe83d837 2026-12-22)"
         );
         fixture.write(
@@ -1104,55 +1005,6 @@ exit "${ATOMOS_FIXTURE_EXIT:-0}"
                 .failed(&fixture.setting(&[]))
                 .contains("could not be read")
         );
-    }
-
-    /// Technique: equivalence partitioning over rustup's record -- none,
-    /// one that does not read, one that names no artefact, an artefact the
-    /// candidate's record lacks. Oracle: specification -- held only where
-    /// every artefact is the one recorded.
-    #[test]
-    fn a_toolchain_is_held_to_the_record_artefact_by_artefact() {
-        let directory = tempfile::tempdir().expect("a directory of the test's own");
-        let toolchain = directory.path();
-        let rustlib = toolchain.join("lib/rustlib");
-        std::fs::create_dir_all(&rustlib).expect("made");
-        let write =
-            |name: &str, text: &str| std::fs::write(rustlib.join(name), text).expect("written");
-        let refused = || {
-            held(toolchain, &candidate())
-                .map_err(|error| atomos_error::said(&error))
-                .expect_err("refused")
-        };
-        assert!(refused().contains("could not be read"));
-        write("multirust-config.toml", "[[components\n");
-        write(
-            "multirust-channel-manifest.toml",
-            &manifest("1.101.0 (4fe83d837 2026-12-22)", &"b".repeat(64)),
-        );
-        assert!(refused().starts_with(&format!(
-            "{} is no TOML: ",
-            rustlib.join("multirust-config.toml").display()
-        )));
-        write("multirust-config.toml", "config_version = \"1\"\n");
-        assert_eq!(
-            refused(),
-            format!(
-                "rustup's record of {} names no artefact",
-                toolchain.display()
-            )
-        );
-        write(
-            "multirust-config.toml",
-            "[[components]]\npkg = \"cargo\"\ntarget = \"x86_64-unknown-linux-gnu\"\n",
-        );
-        assert_eq!(
-            refused(),
-            "rustup installed other bytes than the candidate recorded: cargo \
-             x86_64-unknown-linux-gnu: none installed, none recorded"
-        );
-        write("multirust-config.toml", CONFIG);
-        assert_eq!(held(toolchain, &candidate()).ok(), Some(2));
-        assert!(Path::new(&rustlib).is_dir());
     }
 
     #[test]

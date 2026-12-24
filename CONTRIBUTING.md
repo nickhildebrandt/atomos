@@ -6945,7 +6945,18 @@ under the candidate counts; other bytes, or no pass under them, and the
 gates run again under the release first. Landing the pin commit with the
 snapshot refreshed on every gate machine, in one act, is still the
 coordinator's, by hand (roadmap M0.290 is to build it): until then each
-machine's timer moves its `stable` at its own next refresh.
+machine's timer moves its `stable` at its own next refresh. The refresh keeps
+the record of each stable release it believed -- the SHA-256 of every
+artefact -- and the installed task program's `schedule check
+toolchain-snapshot <release>` (`~/.local/libexec/atomos/atomos-xtask`,
+never `cargo xtask` in a checkout that pins the release, which would build
+the check with the compiler it checks) holds what rustup installed for a
+release to that record, artefact by artefact (a release never the stable
+one there is believed from its own manifest first): rustup takes each
+download by the hash of a manifest it fetched over TLS alone, and the
+check is where that manifest is held to the Rust project's signature. A
+step that installs a release for the gates runs it before anything runs
+under the release (docs/ci.md).
 
 The yanked check of the versions adopted code follows (`cargo audit` of
 `cargo xtask adopted lock`, decision 0125 §6) reads crates.io's index entries of

@@ -518,7 +518,7 @@ entered by the block that adds it.
 | Q-280 | - | in force | none: moot, apps are dropped |
 | Q-281 | - | in force | none: moot, apps are dropped |
 | Q-282 | - | in force | none: moot, apps are dropped |
-| Q-283 | - | in force | REQ-SIGN-22, REQ-SIGN-34; owed: BUILD |
+| Q-283 | - | in force | REQ-CI-637, REQ-SIGN-22, REQ-SIGN-34; owed: BUILD |
 | Q-284 | - | superseded by Q-400 | REQ-SIGN-141; owed: BUILD |
 | Q-285 | - | in force | none: deferred to the builder's re-check, no requirement stated |
 | Q-286 | - | in force | REQ-CI-392, REQ-CI-777; owed: TEST |

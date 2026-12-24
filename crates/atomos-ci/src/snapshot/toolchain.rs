@@ -31,6 +31,20 @@
 //! bytes alone -- a candidate built again, or a release built again since
 //! its candidate, sends the gates again.
 //!
+//! The record of every stable release believed is kept beside it
+//! ([`BELIEVED`]): the hashes of the artefacts a toolchain of it is made
+//! of. Where rustup installs a release on a machine -- the release the
+//! tree pins, before a gate runs under it -- what it installed is held to
+//! that record ([`as_recorded`]; `cargo xtask schedule check toolchain-snapshot
+//! <release>`): rustup checks each download against the manifest it
+//! fetches, over TLS alone, and keeps that manifest beside what it
+//! installed, so a toolchain whose kept manifest names the record's hash
+//! for each of its artefacts, and no form of download the record does not
+//! hold, was downloaded as the bytes the Rust project signed. A
+//! release the snapshot keeps no record of -- one that was never the
+//! stable release while it refreshed -- is believed from its own
+//! manifest and signature first, and kept ([`believed`]).
+//!
 //! What the refresh says that a person must act on begins with
 //! [`ATTENTION`]: a candidate that appeared, one built again, a candidate
 //! refused, and the release compared with its candidate.
@@ -42,8 +56,11 @@ use std::time::Duration;
 use super::{Error, REFRESHING, STABLE, last, stamped, version_of, written};
 use crate::process::{self, Program};
 
-/// Where Rust's stable channel says its release.
-pub const CHANNEL: &str = "https://static.rust-lang.org/dist/channel-rust-stable.toml";
+/// Where the Rust project publishes its releases: rustup's distribution
+/// server, below which `dist/channel-rust-stable.toml` says the stable
+/// release and `dist/channel-rust-<version>.toml` is each release's
+/// manifest.
+pub const RELEASES: &str = "https://static.rust-lang.org";
 
 /// Where the release's own builds are published before their day, signed
 /// as the release is: rustup's distribution server for a candidate
@@ -53,6 +70,12 @@ pub const CANDIDATES: &str = "https://dev-static.rust-lang.org";
 /// The file the candidate's record is, in the snapshot's place: its
 /// [`Release`] as JSON.
 pub const NEXT: &str = "next";
+
+/// The directory, in the snapshot's place, that keeps the record of each
+/// release believed -- the stable release's at each refresh, and that of
+/// each other release a toolchain was held to ([`believed`]) -- a file by
+/// its version: its [`Release`] as JSON.
+pub const BELIEVED: &str = "believed";
 
 /// The file the candidate stage writes in the snapshot's place when the
 /// tree passed under the candidate: the digest of the candidate's
@@ -183,8 +206,10 @@ pub struct Sources {
     pub fetch: Program,
     /// What verifies one.
     pub verifier: Verifier,
-    /// Where the stable channel's manifest is.
-    pub stable: String,
+    /// The distribution server of the releases, below which
+    /// `dist/channel-rust-stable.toml` and
+    /// `dist/channel-rust-<version>.toml` are.
+    pub releases: String,
     /// The distribution server of the candidates, below which
     /// `dist/channel-rust-<version>.toml` is.
     pub candidates: String,
@@ -197,10 +222,17 @@ impl Sources {
         Self {
             fetch: Program::new("curl"),
             verifier,
-            stable: CHANNEL.to_owned(),
+            releases: RELEASES.to_owned(),
             candidates: CANDIDATES.to_owned(),
         }
     }
+}
+
+/// Where the distribution server `server` has the manifest of `channel`:
+/// `stable`, or a release by its version.
+#[must_use]
+pub fn manifest_at(server: &str, channel: &str) -> String {
+    format!("{server}/dist/channel-rust-{channel}.toml")
 }
 
 /// The releases that may follow `stable`, in the order they would: its
@@ -261,6 +293,249 @@ pub fn differing(before: &Release, after: &Release) -> Vec<String> {
             )
         })
         .collect()
+}
+
+/// `release`'s record kept in `place`'s [`BELIEVED`], under its version.
+///
+/// # Errors
+///
+/// [`Error::Written`]: it could not be written.
+fn kept_believed(place: &Path, release: &Release) -> Result<(), Error> {
+    let believed = place.join(BELIEVED);
+    std::fs::create_dir_all(&believed).map_err(|source| Error::Written {
+        path: believed.clone(),
+        source,
+    })?;
+    // A record of strings alone, which JSON always says.
+    let text = serde_json::to_string(release).unwrap_or_default();
+    written(&believed.join(&release.version), &format!("{text}\n"))
+}
+
+/// The record of Rust's release `version`, as the snapshot in `place`
+/// keeps it -- the stable release's, kept by each refresh -- or, where it
+/// keeps none that reads, its manifest fetched from `sources`' releases
+/// with its signature, believed as every manifest is, and kept: the
+/// release, and what is said of where it came from.
+///
+/// # Errors
+///
+/// [`Error`]: `version` is no release; the manifest could not be had or
+/// believed, or is another release's; or the record could not be kept.
+pub fn believed(
+    place: &Path,
+    sources: &Sources,
+    version: &str,
+) -> Result<(Release, String), Error> {
+    if version_of(version).as_deref() != Some(version) {
+        return Err(Error::Unfit(format!("{version:?} is no release of Rust's")));
+    }
+    let path = place.join(BELIEVED).join(version);
+    // A record kept that is not one of this release is said, never passed
+    // over: it is replaced only by the release's manifest believed anew.
+    let refused = match std::fs::read(&path).map(|text| read(&text)) {
+        Err(_) => None,
+        Ok(Ok(release)) if release.version == version => {
+            return Ok((
+                release,
+                format!(
+                    "the record of Rust {version} the toolchain snapshot keeps, {}",
+                    path.display()
+                ),
+            ));
+        }
+        Ok(Ok(release)) => Some(format!("it is the record of Rust {}", release.version)),
+        Ok(Err(why)) => Some(format!("it does not read as a record: {why}")),
+    };
+    let scratch = place.join(format!(".believing-{}", std::process::id()));
+    std::fs::create_dir_all(&scratch).map_err(|source| Error::Written {
+        path: scratch.clone(),
+        source,
+    })?;
+    let url = manifest_at(&sources.releases, version);
+    let fetched =
+        verifier_of(sources).and_then(|verifier| published(sources, &verifier, &url, &scratch));
+    let _ = std::fs::remove_dir_all(&scratch);
+    let release = fetched?.ok_or_else(|| Error::Unfit(format!("{url} is not published")))?;
+    if release.version != version {
+        return Err(Error::Unfit(format!(
+            "{url} is the manifest of Rust {}",
+            release.version
+        )));
+    }
+    kept_believed(place, &release)?;
+    let believed = format!(
+        "Rust {version} believed from {url} by its signature, and its record kept in {}",
+        path.display()
+    );
+    Ok((
+        release,
+        match refused {
+            None => believed,
+            Some(why) => format!(
+                "{ATTENTION} the record kept in {} is refused, {why}; {believed}",
+                path.display()
+            ),
+        },
+    ))
+}
+
+/// The file in a toolchain rustup installed that records the artefacts it
+/// installed, by package and target.
+pub const INSTALLED: &str = "lib/rustlib/multirust-config.toml";
+
+/// The file in a toolchain rustup installed that is the manifest it
+/// installed from, and checked each download against.
+pub const INSTALLED_FROM: &str = "lib/rustlib/multirust-channel-manifest.toml";
+
+/// Why a toolchain rustup installed is not the release recorded.
+#[derive(Debug, thiserror::Error)]
+pub enum Unmatched {
+    /// A file of rustup's could not be read.
+    #[error("{} could not be read", path.display())]
+    Unread {
+        /// The file.
+        path: PathBuf,
+        /// Why.
+        #[source]
+        source: std::io::Error,
+    },
+    /// A file of rustup's is no TOML: what the reader said.
+    #[error("{} is no TOML: {said}", path.display())]
+    NoToml {
+        /// The file.
+        path: PathBuf,
+        /// What the reader said.
+        said: String,
+    },
+    /// rustup installed another release than the one recorded.
+    #[error("rustup installed Rust {installed:?}, not the release recorded, {recorded}")]
+    Released {
+        /// The release rustup's manifest names.
+        installed: String,
+        /// The release recorded.
+        recorded: String,
+    },
+    /// rustup's record of the toolchain names no artefact.
+    #[error("rustup's record of {} names no artefact", .0.display())]
+    Unrecorded(PathBuf),
+    /// An artefact installed is not the one recorded.
+    #[error("rustup installed other bytes than the release recorded: {}", .0.join("; "))]
+    Differing(Vec<String>),
+}
+
+/// The file at `path`, read as TOML.
+///
+/// # Errors
+///
+/// [`Unmatched::Unread`] or [`Unmatched::NoToml`].
+fn table_of(path: &Path) -> Result<toml::Table, Unmatched> {
+    std::fs::read_to_string(path)
+        .map_err(|source| Unmatched::Unread {
+            path: path.to_owned(),
+            source,
+        })?
+        .parse()
+        .map_err(|unread: toml::de::Error| Unmatched::NoToml {
+            path: path.to_owned(),
+            said: unread.message().trim().to_owned(),
+        })
+}
+
+/// The forms a manifest's target table names an artefact's download in
+/// that a record speaks for: gzip's (`url`, `hash`), which rustup takes
+/// only where there is no other, and xz's, whose hash the record holds.
+/// A form rustup would take before xz -- zstd's, `zst_url` and `zst_hash`
+/// -- is one the record cannot vouch for.
+pub const DOWNLOADS: [&str; 4] = ["url", "hash", "xz_url", "xz_hash"];
+
+/// The artefacts rustup installed into `toolchain`, as its own record of
+/// them says ([`INSTALLED`]), each as `release`'s record names it, by the
+/// manifest rustup kept beside them and checked each download against
+/// ([`INSTALLED_FROM`]), whose release is the record's: its xz hash the
+/// record's, and no form of download named but gzip's and xz's
+/// ([`DOWNLOADS`]). How many. rustup takes an artefact only by that
+/// manifest's hash of the form it fetched, so a toolchain as recorded is
+/// one whose downloads were the bytes the record believed -- as rustup
+/// checked them when it installed them, not the files as they are now.
+///
+/// # Errors
+///
+/// [`Unmatched`]: a record could not be read, or what differs.
+pub fn as_recorded(toolchain: &Path, release: &Release) -> Result<usize, Unmatched> {
+    let config = table_of(&toolchain.join(INSTALLED))?;
+    let manifest = table_of(&toolchain.join(INSTALLED_FROM))?;
+    let installed_release = manifest
+        .get("pkg")
+        .and_then(|pkg| pkg.get("rust"))
+        .and_then(|rust| rust.get("version"))
+        .and_then(toml::Value::as_str)
+        .unwrap_or_default();
+    if installed_release != release.said {
+        return Err(Unmatched::Released {
+            installed: installed_release.to_owned(),
+            recorded: release.said.clone(),
+        });
+    }
+    let installed: Vec<(String, String)> = config
+        .get("components")
+        .and_then(toml::Value::as_array)
+        .into_iter()
+        .flatten()
+        .map(|component| {
+            let word = |key: &str| {
+                component
+                    .get(key)
+                    .and_then(toml::Value::as_str)
+                    .unwrap_or_default()
+                    .to_owned()
+            };
+            (word("pkg"), word("target"))
+        })
+        .collect();
+    let mut differing = Vec::new();
+    for (package, target) in &installed {
+        let table = manifest
+            .get("pkg")
+            .and_then(|pkg| pkg.get(package))
+            .and_then(|package| package.get("target"))
+            .and_then(|targets| targets.get(target))
+            .and_then(toml::Value::as_table);
+        // rustup takes the xz form only where its address stands beside
+        // its hash; without it, it takes gzip's, which the record does not
+        // hold.
+        let hash = table
+            .filter(|table| table.contains_key("xz_url"))
+            .and_then(|table| table.get("xz_hash"))
+            .and_then(toml::Value::as_str);
+        let wanted = release.artefacts.get(&format!("{package} {target}"));
+        if hash.is_none() || hash != wanted.map(String::as_str) {
+            differing.push(format!(
+                "{package} {target}: {} installed, {} recorded",
+                hash.unwrap_or("none"),
+                wanted.map_or("none", String::as_str)
+            ));
+        }
+        let mut unvouched: Vec<&str> = table
+            .into_iter()
+            .flat_map(toml::Table::keys)
+            .map(String::as_str)
+            .filter(|key| {
+                (key.ends_with("url") || key.ends_with("hash")) && !DOWNLOADS.contains(key)
+            })
+            .collect();
+        unvouched.sort_unstable();
+        if !unvouched.is_empty() {
+            differing.push(format!(
+                "{package} {target}: downloaded by a form the record does not hold ({})",
+                unvouched.join(", ")
+            ));
+        }
+    }
+    match (installed.len(), differing.is_empty()) {
+        (0, _) => Err(Unmatched::Unrecorded(toolchain.to_owned())),
+        (count, true) => Ok(count),
+        (_, false) => Err(Unmatched::Differing(differing)),
+    }
 }
 
 /// The candidate recorded in `place`: none where there is no record; a
@@ -332,7 +607,14 @@ fn published(
         }
         match String::from_utf8_lossy(&said.output).trim() {
             "200" => {}
-            "404" => return Ok(None),
+            "404" if *to == manifest => return Ok(None),
+            // A manifest published without its signature is no release
+            // believed, never one that is not there.
+            "404" => {
+                return Err(Error::Unbelieved(format!(
+                    "{url} is published without its signature, {from}: it is not believed"
+                )));
+            }
             code => {
                 return Err(Error::Unfit(format!(
                     "{from} was answered with HTTP status {code}"
@@ -393,16 +675,27 @@ pub fn refresh(place: &Path, sources: &Sources) -> Result<Vec<String>, Error> {
     refreshed
 }
 
-/// [`refresh`], its downloads in `scratch`.
-fn refreshed(place: &Path, sources: &Sources, scratch: &Path) -> Result<Vec<String>, Error> {
-    let verifier = match &sources.verifier {
+/// The program that verifies a manifest for `sources`: the one built
+/// already, or a checkout's own, built first.
+///
+/// # Errors
+///
+/// [`Error::Unbuilt`]: the checkout's could not be built.
+fn verifier_of(sources: &Sources) -> Result<Program, Error> {
+    Ok(match &sources.verifier {
         Verifier::Built(verifier) => verifier.clone(),
         Verifier::Checkout(cargo) => {
             Program::new(built(cargo.clone()).map_err(Error::Unbuilt)?).args(["rust", "verify"])
         }
-    };
-    let stable = published(sources, &verifier, &sources.stable, scratch)?
-        .ok_or_else(|| Error::Unfit(format!("{} is not published", sources.stable)))?;
+    })
+}
+
+/// [`refresh`], its downloads in `scratch`.
+fn refreshed(place: &Path, sources: &Sources, scratch: &Path) -> Result<Vec<String>, Error> {
+    let verifier = verifier_of(sources)?;
+    let channel = manifest_at(&sources.releases, "stable");
+    let stable = published(sources, &verifier, &channel, scratch)?
+        .ok_or_else(|| Error::Unfit(format!("{channel} is not published")))?;
     let version = version_of(&stable.version).ok_or_else(|| {
         Error::Unfit(format!(
             "the stable release is {}, no version",
@@ -416,11 +709,14 @@ fn refreshed(place: &Path, sources: &Sources, scratch: &Path) -> Result<Vec<Stri
         .filter(|kept| numbers(&version) < numbers(kept))
     {
         return Err(Error::Unfit(format!(
-            "{} says Rust {version}, older than the stable release recorded, {kept}: a manifest \
-             replayed or a mirror behind is not taken",
-            sources.stable
+            "{channel} says Rust {version}, older than the stable release recorded, {kept}: a \
+             manifest replayed or a mirror behind is not taken"
         )));
     }
+    // Its record before anything else changes: a stable release is never
+    // one whose artefacts' hashes the snapshot cannot say, and a refresh
+    // that cannot keep it leaves the candidate's record and its pass.
+    kept_believed(place, &stable)?;
     let mut said = Vec::new();
     let mut record = recorded(place, &mut said);
     if let Some(candidate) = record.take_if(|candidate| candidate.version == version) {
@@ -505,7 +801,7 @@ fn looked_for(
 ) -> Vec<String> {
     let mut said = Vec::new();
     for next in following {
-        let url = format!("{}/dist/channel-rust-{next}.toml", sources.candidates);
+        let url = manifest_at(&sources.candidates, next);
         match published(sources, verifier, &url, scratch) {
             Ok(None) => said.push(format!(
                 "no candidate of Rust {next} is published on {}",
@@ -609,7 +905,10 @@ mod tests {
     use std::collections::BTreeMap;
     use std::path::PathBuf;
 
-    use super::{ATTENTION, GATED, NEXT, Release, Sources, Verifier, differing, next_of, refresh};
+    use super::{
+        ATTENTION, BELIEVED, GATED, INSTALLED, INSTALLED_FROM, NEXT, Release, Sources, Verifier,
+        as_recorded, believed, differing, next_of, read, refresh,
+    };
     use crate::process::Program;
     use crate::snapshot::{Error, STABLE, STAMP};
 
@@ -677,7 +976,7 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
                 fetch: Program::new(self.path("curl"))
                     .env("ATOMOS_FIXTURE_SERVER", self.path("server")),
                 verifier: Verifier::Built(Program::new(self.path("verifier"))),
-                stable: "https://static.test/dist/channel-rust-stable.toml".to_owned(),
+                releases: "https://static.test".to_owned(),
                 candidates: "https://dev-static.test".to_owned(),
             }
         }
@@ -1289,5 +1588,452 @@ printf '{"reason":"compiler-artifact","target":{"name":"atomos-manual-build"},"e
                 .is_some_and(|line| line.starts_with("the toolchain snapshot refreshed at ")),
             "{said:?}"
         );
+    }
+
+    /// The record the snapshot in `place` keeps of `version`, where it
+    /// keeps one that reads.
+    fn kept(place: &std::path::Path, version: &str) -> Option<Release> {
+        std::fs::read(place.join(BELIEVED).join(version))
+            .ok()
+            .and_then(|text| read(&text).ok())
+    }
+
+    /// Verifies: REQ-CI-637. Technique: state transition testing over a
+    /// release's record -- kept by the refresh that believed the stable
+    /// release, none kept and the release's own manifest believed and
+    /// kept, none kept and a manifest refused, a record kept that does not
+    /// read or is another release's. Oracle: specification -- a release's
+    /// hashes are taken only as the Rust project signs them (Q-283), and a
+    /// manifest refused keeps nothing.
+    #[test]
+    fn a_release_s_record_is_the_one_kept_or_its_own_manifest_believed_and_kept() {
+        let fixture = Fixture::new();
+        let stable = release("1.100.1", 's');
+        fixture.publish(STABLE_AT, &stable, true);
+        fixture.refreshed();
+        let place = fixture.place();
+        assert_eq!(kept(&place, "1.100.1"), Some(stable.clone()));
+        // The stable release's record is the one kept: the server serves
+        // no `channel-rust-1.100.1.toml`, so a fetch would have failed.
+        let (record, said) =
+            believed(&place, &fixture.sources(), "1.100.1").expect("the record kept");
+        assert_eq!(record, stable);
+        assert_eq!(
+            said,
+            format!(
+                "the record of Rust 1.100.1 the toolchain snapshot keeps, {}",
+                place.join(BELIEVED).join("1.100.1").display()
+            )
+        );
+        // One never the stable release here: its own manifest, believed.
+        let older = release("1.99.0", 'o');
+        fixture.publish("static.test/dist/channel-rust-1.99.0.toml", &older, true);
+        let (record, said) = believed(&place, &fixture.sources(), "1.99.0").expect("believed");
+        assert_eq!(record, older);
+        assert_eq!(
+            said,
+            format!(
+                "Rust 1.99.0 believed from https://static.test/dist/channel-rust-1.99.0.toml by \
+                 its signature, and its record kept in {}",
+                place.join(BELIEVED).join("1.99.0").display()
+            )
+        );
+        assert_eq!(kept(&place, "1.99.0"), Some(older));
+        // A manifest refused, absent or another release's keeps nothing.
+        let refused = |version: &str| {
+            let why = believed(&place, &fixture.sources(), version)
+                .map(|(record, _)| record)
+                .expect_err("refused");
+            assert_eq!(kept(&place, version), None, "{version}");
+            atomos_error::said(&why)
+        };
+        fixture.publish(
+            "static.test/dist/channel-rust-1.98.0.toml",
+            &release("1.98.0", 'f'),
+            false,
+        );
+        assert_eq!(
+            refused("1.98.0"),
+            "https://static.test/dist/channel-rust-1.98.0.toml is not a release of Rust's as its \
+             project signs one: its manifest: a signature by no key of the keyring"
+        );
+        assert_eq!(
+            refused("1.97.0"),
+            "https://static.test/dist/channel-rust-1.97.0.toml is not published"
+        );
+        fixture.serve(
+            "static.test/dist/channel-rust-1.94.0.toml",
+            &serde_json::to_string(&release("1.94.0", 'u')).expect("a record"),
+        );
+        assert_eq!(
+            refused("1.94.0"),
+            "https://static.test/dist/channel-rust-1.94.0.toml is published without its \
+             signature, https://static.test/dist/channel-rust-1.94.0.toml.asc: it is not believed"
+        );
+        fixture.publish(
+            "static.test/dist/channel-rust-1.96.0.toml",
+            &release("1.96.1", 'p'),
+            true,
+        );
+        assert_eq!(
+            refused("1.96.0"),
+            "https://static.test/dist/channel-rust-1.96.0.toml is the manifest of Rust 1.96.1"
+        );
+        for none in ["stable", "1.96", "../1.96.0"] {
+            assert_eq!(
+                refused(none),
+                format!("{none:?} is no release of Rust's"),
+                "{none}"
+            );
+        }
+    }
+
+    /// Verifies: REQ-CI-637. Technique: error guessing -- a record kept
+    /// under the release's name that does not read, and one of another
+    /// release. Oracle: specification -- detect and warn: the record is
+    /// refused and said with `attention:`, and replaced only by the
+    /// release's own manifest believed anew.
+    #[test]
+    fn a_kept_record_not_the_release_s_is_said_and_believed_anew() {
+        let fixture = Fixture::new();
+        let place = fixture.place();
+        std::fs::create_dir_all(place.join(BELIEVED)).expect("made");
+        // A record kept that does not read, or is another release's, is
+        // believed anew from the release's manifest.
+        let point = release("1.95.0", 'q');
+        fixture.publish("static.test/dist/channel-rust-1.95.0.toml", &point, true);
+        let path = place.join(BELIEVED).join("1.95.0");
+        for (wrong, why) in [
+            (
+                "not JSON".to_owned(),
+                "it does not read as a record: expected ident at line 1 column 2",
+            ),
+            (
+                serde_json::to_string(&release("1.95.1", 'r')).expect("a record"),
+                "it is the record of Rust 1.95.1",
+            ),
+        ] {
+            std::fs::write(&path, wrong).expect("written");
+            let (record, said) = believed(&place, &fixture.sources(), "1.95.0").expect("believed");
+            assert_eq!(record, point);
+            assert_eq!(
+                said,
+                format!(
+                    "{ATTENTION} the record kept in {} is refused, {why}; Rust 1.95.0 believed \
+                     from https://static.test/dist/channel-rust-1.95.0.toml by its signature, and \
+                     its record kept in {}",
+                    path.display(),
+                    path.display()
+                )
+            );
+            assert_eq!(kept(&place, "1.95.0"), Some(point.clone()));
+        }
+    }
+
+    /// Verifies: REQ-CI-637. Technique: error guessing -- the snapshot's
+    /// place under a file, its directory of records a file. Oracle:
+    /// specification -- a release believed and not kept fails, and a
+    /// refresh that cannot keep the stable release's record changes
+    /// nothing: neither `stable` nor the candidate's record and pass.
+    #[test]
+    fn a_record_that_cannot_be_kept_fails_where_it_was_to_be_kept() {
+        let fixture = Fixture::new();
+        fixture.publish(STABLE_AT, &release("1.100.1", 's'), true);
+        fixture.publish(
+            "static.test/dist/channel-rust-1.99.0.toml",
+            &release("1.99.0", 'o'),
+            true,
+        );
+        let file = fixture.path("a-file");
+        std::fs::write(&file, "x").expect("written");
+        let refused = believed(&file, &fixture.sources(), "1.99.0").expect_err("under a file");
+        assert!(
+            atomos_error::said(&refused).starts_with(&format!(
+                "{} could not be written: ",
+                file.join(format!(".believing-{}", std::process::id()))
+                    .display()
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        let place = fixture.place();
+        std::fs::create_dir_all(&place).expect("made");
+        std::fs::write(place.join(BELIEVED), "a file").expect("written");
+        let refused = believed(&place, &fixture.sources(), "1.99.0").expect_err("no records");
+        assert!(
+            atomos_error::said(&refused).starts_with(&format!(
+                "{} could not be written: ",
+                place.join(BELIEVED).display()
+            )),
+            "{}",
+            atomos_error::said(&refused)
+        );
+        // The refresh fails before anything changes: the candidate's
+        // record and the stage's word on it stay.
+        let candidate = release("1.100.1", 'c');
+        std::fs::write(
+            place.join(NEXT),
+            serde_json::to_string(&candidate).expect("a record"),
+        )
+        .expect("written");
+        fixture.gated(&candidate);
+        assert!(fixture.refused().starts_with(&format!(
+            "{} could not be written: ",
+            place.join(BELIEVED).display()
+        )));
+        assert!(!place.join(STABLE).exists());
+        assert!(!place.join(STAMP).exists());
+        assert_eq!(fixture.recorded(), Some(candidate.clone()));
+        assert_eq!(
+            std::fs::read_to_string(place.join(GATED)).ok(),
+            Some(format!("{}\n", candidate.digest))
+        );
+    }
+
+    /// A toolchain as rustup installs one, in `toolchain`: its record of
+    /// the artefacts it installed, `config`, and the manifest it installed
+    /// from, of the release `said`, whose xz hash of rustc is all `rustc`
+    /// and of the standard library's sources all `a`, as [`release`]'s.
+    fn installed(toolchain: &std::path::Path, config: &str, said: &str, rustc: char) {
+        std::fs::create_dir_all(toolchain.join("lib/rustlib")).expect("made");
+        std::fs::write(toolchain.join(INSTALLED), config).expect("written");
+        std::fs::write(
+            toolchain.join(INSTALLED_FROM),
+            format!(
+                "manifest-version = \"2\"\n[pkg.rust]\nversion = \"{said}\"\n\
+                 [pkg.rustc.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\nxz_hash = \"{}\"\n\
+                 [pkg.rust-src.target.\"*\"]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\nxz_hash = \"{}\"\n",
+                rustc.to_string().repeat(64),
+                "a".repeat(64)
+            ),
+        )
+        .expect("written");
+    }
+
+    /// rustup's record of the artefacts it installed: rustc for the GNU
+    /// target, and the standard library's sources for every target.
+    const CONFIG: &str = "config_version = \"1\"\n\n[[components]]\npkg = \"rust-src\"\n\
+                          target = \"*\"\nis_extension = true\n\n[[components]]\npkg = \"rustc\"\n\
+                          target = \"x86_64-unknown-linux-gnu\"\nis_extension = false\n";
+
+    /// Verifies: REQ-CI-637. Technique: equivalence partitioning over
+    /// rustup's records -- none, one that does not read, one that names no
+    /// artefact, an artefact neither names a hash of, one of other bytes,
+    /// another release, every artefact the record's. Oracle: specification
+    /// -- as recorded only where every artefact rustup installed was taken
+    /// by the hash the signed manifest names, and only for the release
+    /// recorded.
+    #[test]
+    fn a_toolchain_is_as_its_release_s_record_artefact_by_artefact() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let toolchain = directory.path();
+        let recorded = release("1.101.0", 'b');
+        let said = "1.101.0 (0123abcde 2026-12-22)";
+        let refused = || {
+            as_recorded(toolchain, &recorded)
+                .map_err(|error| atomos_error::said(&error))
+                .expect_err("refused")
+        };
+        assert!(
+            refused().starts_with(&format!(
+                "{} could not be read: ",
+                toolchain.join(INSTALLED).display()
+            )),
+            "{}",
+            refused()
+        );
+        installed(toolchain, "[[components\n", said, 'b');
+        assert!(refused().starts_with(&format!(
+            "{} is no TOML: ",
+            toolchain.join(INSTALLED).display()
+        )));
+        installed(toolchain, "config_version = \"1\"\n", said, 'b');
+        assert_eq!(
+            refused(),
+            format!(
+                "rustup's record of {} names no artefact",
+                toolchain.display()
+            )
+        );
+        installed(
+            toolchain,
+            "[[components]]\npkg = \"cargo\"\ntarget = \"x86_64-unknown-linux-gnu\"\n",
+            said,
+            'b',
+        );
+        assert_eq!(
+            refused(),
+            "rustup installed other bytes than the release recorded: cargo \
+             x86_64-unknown-linux-gnu: none installed, none recorded"
+        );
+        installed(toolchain, CONFIG, said, 'c');
+        assert_eq!(
+            refused(),
+            format!(
+                "rustup installed other bytes than the release recorded: rustc \
+                 x86_64-unknown-linux-gnu: {} installed, {} recorded",
+                "c".repeat(64),
+                "b".repeat(64)
+            )
+        );
+        installed(toolchain, CONFIG, "1.101.0 (fedcba987 2026-12-24)", 'b');
+        assert_eq!(
+            refused(),
+            "rustup installed Rust \"1.101.0 (fedcba987 2026-12-24)\", not the release recorded, \
+             1.101.0 (0123abcde 2026-12-22)"
+        );
+        std::fs::write(toolchain.join(INSTALLED_FROM), "[pkg\n").expect("written");
+        assert!(refused().starts_with(&format!(
+            "{} is no TOML: ",
+            toolchain.join(INSTALLED_FROM).display()
+        )));
+        installed(toolchain, CONFIG, said, 'b');
+        assert_eq!(as_recorded(toolchain, &recorded).ok(), Some(2));
+    }
+
+    /// Verifies: REQ-CI-637. Technique: equivalence partitioning over what
+    /// the record does not speak for -- an artefact of a target it lacks,
+    /// one the kept manifest names no hash of, one downloadable in a form
+    /// rustup takes before xz. Oracle: specification -- the record vouches
+    /// for the GNU target's and every target's artefacts by their xz hash
+    /// alone, so nothing else installed passes.
+    #[test]
+    fn what_the_record_does_not_speak_for_is_never_as_recorded() {
+        let directory = tempfile::tempdir().expect("a directory of the test's own");
+        let toolchain = directory.path();
+        let recorded = release("1.101.0", 'b');
+        let said = "1.101.0 (0123abcde 2026-12-22)";
+        let refused = || {
+            as_recorded(toolchain, &recorded)
+                .map_err(|error| atomos_error::said(&error))
+                .expect_err("refused")
+        };
+        // A target the record does not speak for: what rustup installed of
+        // it is no artefact the Rust project's signature was read for.
+        installed(
+            toolchain,
+            &format!(
+                "{CONFIG}\n[[components]]\npkg = \"rust-std\"\ntarget = \"x86_64-unknown-linux-musl\"\n"
+            ),
+            said,
+            'b',
+        );
+        std::fs::write(
+            toolchain.join(INSTALLED_FROM),
+            format!(
+                "{}[pkg.rust-std.target.x86_64-unknown-linux-musl]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\nxz_hash = \"{}\"\n",
+                std::fs::read_to_string(toolchain.join(INSTALLED_FROM)).expect("read"),
+                "m".repeat(64)
+            ),
+        )
+        .expect("written");
+        assert_eq!(
+            refused(),
+            format!(
+                "rustup installed other bytes than the release recorded: rust-std \
+                 x86_64-unknown-linux-musl: {} installed, none recorded",
+                "m".repeat(64)
+            )
+        );
+        // The kept manifest names no hash of an artefact the record has.
+        installed(toolchain, CONFIG, said, 'b');
+        let manifest = std::fs::read_to_string(toolchain.join(INSTALLED_FROM)).expect("read");
+        std::fs::write(
+            toolchain.join(INSTALLED_FROM),
+            manifest.replacen(&format!("xz_hash = \"{}\"", "b".repeat(64)), "", 1),
+        )
+        .expect("written");
+        assert_eq!(
+            refused(),
+            format!(
+                "rustup installed other bytes than the release recorded: rustc \
+                 x86_64-unknown-linux-gnu: none installed, {} recorded",
+                "b".repeat(64)
+            )
+        );
+        // The record's xz hash without its address: rustup takes gzip's
+        // download instead, which the record does not hold.
+        std::fs::write(
+            toolchain.join(INSTALLED_FROM),
+            manifest.replacen(
+                "xz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\n",
+                "url = \"https://elsewhere.test/rustc.tar.gz\"\nhash = \"g\"\n",
+                1,
+            ),
+        )
+        .expect("written");
+        assert_eq!(
+            refused(),
+            format!(
+                "rustup installed other bytes than the release recorded: rustc \
+                 x86_64-unknown-linux-gnu: none installed, {} recorded",
+                "b".repeat(64)
+            )
+        );
+        // A form rustup takes before xz, which the record cannot vouch for:
+        // the xz hash the record's, and the download another's.
+        std::fs::write(
+            toolchain.join(INSTALLED_FROM),
+            manifest.replacen(
+                "[pkg.rustc.target.x86_64-unknown-linux-gnu]\n",
+                &format!(
+                    "[pkg.rustc.target.x86_64-unknown-linux-gnu]\nzst_url = \"https://elsewhere.test/rustc.tar.zst\"\nzst_hash = \"{}\"\n",
+                    "z".repeat(64)
+                ),
+                1,
+            ),
+        )
+        .expect("written");
+        assert_eq!(
+            refused(),
+            "rustup installed other bytes than the release recorded: rustc \
+             x86_64-unknown-linux-gnu: downloaded by a form the record does not hold (zst_hash, \
+             zst_url)"
+        );
+    }
+
+    /// Verifies: REQ-CI-637, REQ-CI-15. Technique: state transition testing
+    /// -- a candidate's manifest published without its signature, with no
+    /// candidate recorded and with one recorded. Oracle: specification -- a
+    /// manifest without its signature is no candidate believed, said as
+    /// such, never one that is not published: the record before it stays,
+    /// and the refresh, which a candidate never fails, takes the stable
+    /// release.
+    #[test]
+    fn a_candidate_published_without_its_signature_is_said_and_never_taken() {
+        let fixture = Fixture::new();
+        fixture.publish(STABLE_AT, &release("1.100.1", 's'), true);
+        fixture.serve(
+            POINT_AT,
+            &serde_json::to_string(&release("1.100.2", 'p')).expect("a record"),
+        );
+        let unsigned = |kept: &str| {
+            format!(
+                "{ATTENTION} the candidate of Rust 1.100.2 is not taken: \
+                 https://dev-static.test/dist/channel-rust-1.100.2.toml is published without its \
+                 signature, https://dev-static.test/dist/channel-rust-1.100.2.toml.asc: it is not \
+                 believed; {kept}"
+            )
+        };
+        let said = fixture.refreshed();
+        assert_eq!(said[0], unsigned("none is recorded"), "{said:?}");
+        assert_eq!(fixture.recorded(), None);
+        assert_eq!(
+            std::fs::read_to_string(fixture.place().join(STABLE)).ok(),
+            Some("1.100.1\n".to_owned())
+        );
+        let recorded = release("1.100.2", 'q');
+        std::fs::write(
+            fixture.place().join(NEXT),
+            serde_json::to_string(&recorded).expect("a record"),
+        )
+        .expect("written");
+        let said = fixture.refreshed();
+        assert_eq!(
+            said[0],
+            unsigned("the one recorded, 1.100.2 (0123abcde 2026-12-22), stays"),
+            "{said:?}"
+        );
+        assert_eq!(fixture.recorded(), Some(recorded));
     }
 }

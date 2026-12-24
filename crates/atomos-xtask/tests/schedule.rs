@@ -44,6 +44,7 @@ case "$FIXTURE_CHANNEL:$1" in
     forged:*.asc) echo forged > "$output" ;;
     *.asc) echo signed > "$output" ;;
     *:https://static.rust-lang.org/dist/channel-rust-stable.toml) record 1.92.0 "$(printf 'a%.0s' {1..64})" ;;
+    *:https://static.rust-lang.org/dist/channel-rust-1.91.0.toml) record 1.91.0 "$(printf 'c%.0s' {1..64})" ;;
     *:https://dev-static.rust-lang.org/dist/channel-rust-1.93.0.toml)
         [ -n "$FIXTURE_CANDIDATE" ] || { printf 404; exit 0; }
         record 1.93.0 "$(printf 'b%.0s' {1..64})" ;;
@@ -463,6 +464,173 @@ fn the_toolchain_s_stable_release_is_kept_as_its_version_and_its_candidate_besid
     assert!(
         said.all.contains(
             "HOME is not set: the verifier the toolchain snapshot believes Rust's releases by is installed under it"
+        ),
+        "{}",
+        said.all
+    );
+}
+
+/// A toolchain of `release` as rustup installs one in `rustup`: its record
+/// of the artefact it installed, rustc for the GNU target, and the
+/// manifest it installed from, which names rustc's hash `rustc`.
+fn installed(rustup: &Path, release: &str, rustc: char) -> PathBuf {
+    let toolchain = rustup.join(format!("toolchains/{release}-x86_64-unknown-linux-gnu"));
+    let rustlib = toolchain.join("lib/rustlib");
+    std::fs::create_dir_all(&rustlib).expect("made");
+    std::fs::write(
+        rustlib.join("multirust-config.toml"),
+        "config_version = \"1\"\n\n[[components]]\npkg = \"rustc\"\n\
+         target = \"x86_64-unknown-linux-gnu\"\nis_extension = false\n",
+    )
+    .expect("written");
+    std::fs::write(
+        rustlib.join("multirust-channel-manifest.toml"),
+        format!(
+            "manifest-version = \"2\"\n[pkg.rust]\nversion = \"{release} (ded5c06cf 2025-12-08)\"\n\
+             [pkg.rustc.target.x86_64-unknown-linux-gnu]\navailable = true\nxz_url = \"https://static.rust-lang.org/dist/artefact.tar.xz\"\nxz_hash = \"{}\"\n",
+            rustc.to_string().repeat(64)
+        ),
+    )
+    .expect("written");
+    toolchain
+}
+
+/// Verifies: REQ-CI-637. Technique: scenarios -- the pinned release's
+/// toolchain installed by rustup as the stable release's record says, and
+/// of other bytes; no HOME; no release.
+/// Oracle: specification -- docs/ci.md, "A release of Rust, gated before
+/// its day": nothing runs under a toolchain whose artefacts are not the
+/// ones the Rust project signed.
+#[test]
+fn the_toolchain_installed_for_a_release_is_held_to_its_signed_record() {
+    let home = Home::new();
+    home.verifier();
+    let rustup = home.path("rustup");
+    let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
+    let said = home.run(
+        &["schedule", "run", "toolchain-snapshot"],
+        &environment,
+        &[],
+    );
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    let check = |release: &str, unset: &[&str]| {
+        home.run(
+            &["schedule", "check", "toolchain-snapshot", release],
+            &environment,
+            unset,
+        )
+    };
+    let toolchain = installed(&rustup, "1.92.0", 'a');
+    let said = check("1.92.0", &[]);
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the record of Rust 1.92.0 the toolchain snapshot keeps, {}",
+            rustup
+                .join("atomos-toolchain-snapshot/believed/1.92.0")
+                .display()
+        )) && said.all.contains(&format!(
+            "Rust 1.92.0 (ded5c06cf 2025-12-08), installed in {}: every artefact rustup installed \
+             of it (1) is the one its signed manifest names ({})",
+            toolchain.display(),
+            "a".repeat(64)
+        )),
+        "{}",
+        said.all
+    );
+    installed(&rustup, "1.92.0", 'e');
+    let said = check("1.92.0", &[]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "the toolchain in {} is not the one Rust's signed manifest names: rustup installed \
+             other bytes than the release recorded: rustc x86_64-unknown-linux-gnu: {} \
+             installed, {} recorded",
+            toolchain.display(),
+            "e".repeat(64),
+            "a".repeat(64)
+        )),
+        "{}",
+        said.all
+    );
+    let said = check("1.92.0", &["HOME"]);
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "HOME is not set: the verifier the toolchain snapshot believes Rust's releases by is \
+             installed under it"
+        ),
+        "{}",
+        said.all
+    );
+    let said = check("stable", &[]);
+    assert_eq!(said.code, Some(3), "{}", said.all);
+    assert!(
+        said.all.contains("stable is no Rust release"),
+        "{}",
+        said.all
+    );
+}
+
+/// Verifies: REQ-CI-637. Technique: scenarios -- a release not installed;
+/// one the snapshot keeps no record of, believed from its own manifest and
+/// then kept; one not published. Oracle: specification -- docs/ci.md, "A
+/// release of Rust, gated before its day": a release never the stable one
+/// here is believed by its own signature before its toolchain is held to
+/// it, and nothing is fetched for a toolchain that is not there.
+#[test]
+fn a_release_the_snapshot_keeps_no_record_of_is_believed_from_its_own_manifest() {
+    let home = Home::new();
+    home.verifier();
+    let rustup = home.path("rustup");
+    let environment = [("RUSTUP_HOME", rustup.to_str().expect("a UTF-8 path"))];
+    let check = |release: &str| {
+        home.run(
+            &["schedule", "check", "toolchain-snapshot", release],
+            &environment,
+            &[],
+        )
+    };
+    // A release not installed is said so, and nothing is fetched for it.
+    let said = check("1.91.0");
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(&format!(
+            "Rust 1.91.0 is not installed in {}",
+            rustup
+                .join("toolchains/1.91.0-x86_64-unknown-linux-gnu")
+                .display()
+        )) && !home.calls().contains("channel-rust-1.91.0.toml"),
+        "{}",
+        said.all
+    );
+    // A release never the stable one here: its own manifest believed, and
+    // its record kept for the next check.
+    installed(&rustup, "1.91.0", 'c');
+    let said = check("1.91.0");
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "Rust 1.91.0 believed from https://static.rust-lang.org/dist/channel-rust-1.91.0.toml \
+             by its signature"
+        ),
+        "{}",
+        said.all
+    );
+    let said = check("1.91.0");
+    assert_eq!(said.code, Some(0), "{}", said.all);
+    assert!(
+        said.all
+            .contains("the record of Rust 1.91.0 the toolchain snapshot keeps"),
+        "{}",
+        said.all
+    );
+    installed(&rustup, "1.89.0", 'c');
+    let said = check("1.89.0");
+    assert_eq!(said.code, Some(1), "{}", said.all);
+    assert!(
+        said.all.contains(
+            "https://static.rust-lang.org/dist/channel-rust-1.89.0.toml is not published"
         ),
         "{}",
         said.all
