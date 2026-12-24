@@ -1,0 +1,189 @@
+// SPDX-License-Identifier: Apache-2.0
+
+//! A desktop app's menu, opened by its key and by a click (ESC-4, roadmap
+//! M22.5): the Calculator's primary menu opened by F10 with the key let go
+//! before the menu shows, closed by Escape, the window then dragged by its
+//! header bar and its menu opened by a click where the drag took it -- and
+//! no popup's grab refused in the compositor's journal meanwhile.
+
+#![expect(
+    clippy::print_stdout,
+    reason = "a test's own lines, which cargo's test harness holds and shows with the test, are no tool's output (CONTRIBUTING.md §6b)"
+)]
+
+use std::path::Path;
+
+use atomos_palette::BACKGROUND;
+use atomos_testkit::qemu::Machine;
+use atomos_testkit::screen::Picture;
+
+use super::desktop::{SCREEN, SLACK, as_ada, first_screen_that, settled};
+use super::login::logged_in_as;
+
+/// Where the Calculator, alone on the screen as its reference shows it,
+/// has its primary menu's button.
+const CALCULATOR_MENU: (u32, u32) = (757, 236);
+
+/// Where the Calculator, as [`CALCULATOR_MENU`] has it, shows nothing but
+/// its header bar: between its back button and its mode's switcher.
+const CALCULATOR_HEADER: (u32, u32) = (540, 236);
+
+/// How far the menu test drags the Calculator by its header bar: left and
+/// down, the window staying on the screen.
+const CALCULATOR_DRAGGED: (i32, i32) = (-120, 80);
+
+/// How many pixels a menu shown changes at the least: GTK's popover of
+/// the Calculator's primary menu covers some 200 by 200 pixels, and a
+/// caret's blink changes 50.
+const A_MENU: usize = 4_000;
+
+/// Whether `picture` differs from `since` as much as a menu shown does.
+fn changed(since: &Picture, picture: &Picture) -> bool {
+    picture
+        .differing(since, SLACK)
+        .is_some_and(|differing| differing > A_MENU)
+}
+
+/// The Calculator, shown as `before` has it, dragged by its header bar --
+/// held, moved and let go -- follows the drag, and a click on its menu's
+/// button where the drag took it opens the menu ([`changed`]).
+fn the_menu_after_a_drag(machine: &Machine, before: &Picture) {
+    // Dragged by its header bar after the menus: held, moved and let go.
+    let shifted = |(x, y): (u32, u32)| {
+        (
+            x.saturating_add_signed(CALCULATOR_DRAGGED.0),
+            y.saturating_add_signed(CALCULATOR_DRAGGED.1),
+        )
+    };
+    atomos_testkit::screen::drag(
+        &mut machine.monitor().expect("QMP"),
+        CALCULATOR_HEADER,
+        shifted(CALCULATOR_HEADER),
+        SCREEN,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let moved = settled(machine, "the Calculator dragged");
+    println!(
+        "READ the Calculator dragged by its header bar: {} pixels differ from before the drag",
+        moved.differing(before, SLACK).unwrap_or_default()
+    );
+    assert!(
+        changed(before, &moved),
+        "the Calculator did not follow the drag of its header bar"
+    );
+    // Its menu's button, where the drag took it, clicked.
+    atomos_testkit::screen::click(
+        &mut machine.monitor().expect("QMP"),
+        shifted(CALCULATOR_MENU),
+        SCREEN,
+        atomos_testkit::screen::Button::Left,
+        1,
+    )
+    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let clicked = first_screen_that(
+        machine,
+        "the menu opened by a click after the drag",
+        |now| changed(&moved, now),
+    );
+    println!(
+        "READ the Calculator's menu opened by a click on its button after the drag: {} pixels differ",
+        clicked.differing(&moved, SLACK).unwrap_or_default()
+    );
+}
+
+/// Verifies: R23.2. Technique: scenario. Oracle: observation. Escape: ESC-4.
+///
+/// The Calculator's primary menu opened by F10, the key let go at once --
+/// before GTK shows the menu, as a quick hand or a test harness does --
+/// and closed by Escape, three times: it shows each time; then the window
+/// dragged by its header bar follows the drag, a click on its menu's
+/// button where the button went opens the menu too, and the compositor's
+/// journal, read as root (`root` its key), says no popup's grab refused
+/// meanwhile.
+pub(crate) fn a_menu_opened_by_its_key_leaves_its_window_taking_clicks(
+    machine: &Machine,
+    port: u16,
+    (key, root): (&Path, &Path),
+) {
+    let unit = format!(
+        "app-{}.service",
+        atomos_programs::CALCULATOR
+            .identifier
+            .expect("the Calculator's application id")
+    );
+    let refused_before = refused_grabs(port, root);
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user start {unit}"),
+        "the Calculator could not be started",
+    );
+    let _drawn = first_screen_that(machine, "the Calculator drawn", |now| {
+        now.share_of(BACKGROUND, 2) < 0.95
+    });
+    let before = settled(machine, "the Calculator still");
+    let shown_since = |picture: &Picture| changed(&before, picture);
+    for time in 1..=3 {
+        {
+            let mut qmp = machine.monitor().expect("QMP");
+            for down in [true, false] {
+                atomos_testkit::screen::hold(&mut qmp, "f10", down)
+                    .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            }
+        }
+        let menu = first_screen_that(
+            machine,
+            &format!("the menu opened by F10, {time}"),
+            shown_since,
+        );
+        println!(
+            "READ the Calculator's menu opened by F10, {time}: {} pixels differ from the app alone",
+            menu.differing(&before, SLACK).unwrap_or_default()
+        );
+        machine
+            .press(&["esc"])
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let _closed = first_screen_that(machine, &format!("the menu closed, {time}"), |now| {
+            !shown_since(now)
+        });
+    }
+    the_menu_after_a_drag(machine, &before);
+    machine
+        .press(&["esc"])
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let refused = refused_grabs(port, root);
+    println!(
+        "READ the compositor's lines of a refused popup grab: {} before the menus, {} after",
+        refused_before.len(),
+        refused.len()
+    );
+    assert_eq!(
+        refused.get(refused_before.len()..),
+        Some(&[][..]),
+        "the compositor refused a menu's grab"
+    );
+    as_ada(
+        port,
+        key,
+        &format!("systemctl --user stop {unit}"),
+        "the Calculator could not be stopped",
+    );
+    let _ = settled(machine, "the app gone");
+}
+
+/// The compositor's lines of this boot that say a popup's grab refused,
+/// read from the journal as root (`root` its key), by its program: its
+/// process leaves the unit for logind's scope of the session.
+fn refused_grabs(port: u16, root: &Path) -> Vec<String> {
+    let (read, said) = logged_in_as(
+        "root",
+        port,
+        root,
+        "journalctl -b -q --no-pager -o cat _EXE=/usr/lib/atomos/atomos-compositor",
+    );
+    assert!(read, "the compositor's journal could not be read: {said}");
+    said.lines()
+        .filter(|line| line.starts_with("a popup's grab was refused"))
+        .map(str::to_owned)
+        .collect()
+}

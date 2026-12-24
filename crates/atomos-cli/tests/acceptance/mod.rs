@@ -14,6 +14,7 @@ pub(crate) mod building;
 pub(crate) mod desktop;
 pub(crate) mod desktop_logout;
 pub(crate) mod desktop_memory;
+pub(crate) mod desktop_menus;
 pub(crate) mod frames;
 pub(crate) mod graphics_device;
 pub(crate) mod help;
