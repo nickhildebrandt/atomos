@@ -329,6 +329,31 @@ pub(crate) fn assembled(example: &str) -> (atomos_config::schema::Config, Source
     (config, Sources::new(directory))
 }
 
+/// Every machine of every example project, as [`assembled`] names one --
+/// `<project>/<machine file>` -- the machines each project file lists,
+/// projects and machines in their order.
+pub(crate) fn every_example_machine() -> Vec<String> {
+    use atomos_config::project;
+    let examples = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../examples");
+    let mut projects: Vec<String> = std::fs::read_dir(&examples)
+        .expect("the examples")
+        .map(|entry| entry.expect("an example").file_name())
+        .filter(|name| examples.join(name).join(project::FILE).is_file())
+        .map(|name| name.into_string().expect("an example's name is UTF-8"))
+        .collect();
+    projects.sort_unstable();
+    let mut machines = Vec::new();
+    for name in projects {
+        let path = examples.join(&name).join(project::FILE);
+        let source = std::fs::read_to_string(&path).expect("the project");
+        let read = project::read(&path.display().to_string(), &source).expect("the project reads");
+        let mut files: Vec<String> = read.machines.iter().map(project::Entry::file).collect();
+        files.sort_unstable();
+        machines.extend(files.into_iter().map(|file| format!("{name}/{file}")));
+    }
+    machines
+}
+
 /// The first machine a project file lists, assembled from `project` and its
 /// own file, `machine`, every other machine's file empty: a case whose
 /// configuration reaches into the project -- a backup's target, say --
@@ -370,15 +395,11 @@ pub(crate) fn example(example: &str) -> (atomos_config::schema::Config, Rootfs) 
     example_in(example, image())
 }
 
-/// [`example`], built on `image`: a stand-in a test made ready first.
-pub(crate) fn example_in(
-    example: &str,
-    mut image: Rootfs,
-) -> (atomos_config::schema::Config, Rootfs) {
+/// [`assembled`], with the keys a build reads from beside the project, which
+/// one in process has none of: a backup's refuses a key it was not given,
+/// the hub's for the machines it pulls as each machine's for its hub.
+pub(crate) fn assembled_as_built(example: &str) -> (atomos_config::schema::Config, Sources) {
     let (mut config, sources) = assembled(example);
-    // The keys a build reads from beside the project, which one in process
-    // has none of: a backup's refuses a key it was not given, the hub's for
-    // the machines it pulls as each machine's for its hub.
     if let Some(backup) = config.backup.as_mut() {
         if let Some(hub) = backup.to.as_mut() {
             hub.key = Some(BESIDE_THE_PROJECT.to_owned());
@@ -392,6 +413,15 @@ pub(crate) fn example_in(
             }
         }
     }
+    (config, sources)
+}
+
+/// [`example`], built on `image`: a stand-in a test made ready first.
+pub(crate) fn example_in(
+    example: &str,
+    mut image: Rootfs,
+) -> (atomos_config::schema::Config, Rootfs) {
+    let (config, sources) = assembled_as_built(example);
     let registry = atomos_modules::registry().expect("it registers");
     let auxiliary = atomos_engine::plan::gather(
         &config,

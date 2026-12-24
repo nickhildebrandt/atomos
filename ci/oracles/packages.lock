@@ -3,19 +3,19 @@
 # against. Written by atomos -- a build adds what it installs, `atomos lock
 # update` raises it to the archive as it is now -- and kept in the project's
 # repository. Not edited by hand.
-archive f8f98ca6f30c54cb0b67416696dd4e2c0c670149728f56c8d80ca52ad1c6bbe7
+archive 1c6eeb8f45a7821a398969913f56c66da6f2cffad85c0f1bc41bfcea59c51e54
 release http://deb.debian.org/debian/dists/trixie/InRelease 1795252544
 index main/binary-amd64/Packages 2efd6103f013081f8118f4c9f228739bc97bff2e4e1de496f80458c7e72a24ac 56634892
 index contrib/binary-amd64/Packages a838306ee7e737a139fa7e86e8ee33d41e92c0b2ef1c9f66d6f27ea5aeac3f22 234277
 index non-free/binary-amd64/Packages c26351902437441ff521cded5cdbb15ddf9a94904571736edc37b533888aa402 618338
 index non-free-firmware/binary-amd64/Packages 58d4c183443e97b3ca6258892997ce6a8c3cbcacfce4feee075f8c7cd81d9c27 30773
-release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798035062
+release http://deb.debian.org/debian/dists/trixie-updates/InRelease 1798100153
 index main/binary-amd64/Packages 7f1dd99bbd1a0416d39499892ec12ff38d80637029114d234c38972bba8ae041 2351
 index contrib/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
-release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798045463
-index main/binary-amd64/Packages f38618451b33f2e51cae52412a7bfda2766f15fbedff79ff635813ca84c7075e 2265152
+release http://deb.debian.org/debian-security/dists/trixie-security/InRelease 1798102179
+index main/binary-amd64/Packages d168f7dcf89faa9f4fda48f9ae34d40229b14521ba409444e7d7a83e3c41d8a9 2265152
 index contrib/binary-amd64/Packages 7fd8b35aa5c8c61e6918820be8410cccb855f11afd24842c6e07b6dd0219c4b0 12938
 index non-free/binary-amd64/Packages e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855 0
 index non-free-firmware/binary-amd64/Packages 365a16864bdd378f61fed57e03b2e5bca7384f28f20889e19d81ea2d27cacc86 693

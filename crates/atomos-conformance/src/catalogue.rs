@@ -10,8 +10,9 @@
 //! `docs/build/program-behaviour.md`.
 //!
 //! `crates/atomos-config/data/program-behaviour.tab` is what
-//! `program-behaviour.py` measured Debian's programs taking when they ran:
-//! a fact a row, each with the run that measured it. Its header names the
+//! `program-behaviour.py` measured the programs of the packages atomos's
+//! example images install taking when they ran: a fact a row, each with
+//! the run that measured it. Its header names the
 //! archive's state in the lock list's own lines -- `archive`, then each
 //! `release` with its `index` lines -- and those lines are the lines
 //! `ci/oracles/packages.lock` holds, or the table is of another archive and
@@ -103,10 +104,17 @@ const CONTROLS_OF_ATTEMPTS: &[(&str, &str)] = &[
 /// is an ownership key of its own (`sysctl:`, decision 0275).
 const UNCONTROLLED: &[&str] = &["sysctl"];
 
-/// The controls no attempt shows, written by hand only: a supplicant's
-/// nl80211 commands are generic netlink strace does not decode, and power
-/// and the screen have no namespace.
-const WRITTEN_ONLY: &[&str] = &["power", "screen", "wireless-supplicant@"];
+/// The controls no attempt shows, written by hand only: a wireless
+/// supplicant's nl80211 commands are generic netlink strace does not
+/// decode, a wired supplicant's EAPOL (IEEE 802.1X) begins only when an
+/// authenticator answers, which no namespace has, and power and the screen
+/// have no namespace.
+const WRITTEN_ONLY: &[&str] = &[
+    "power",
+    "screen",
+    "wired-supplicant@",
+    "wireless-supplicant@",
+];
 
 /// What the evidence of a control not observed begins with.
 const UNOBSERVABLE: &str = "unobservable: ";
@@ -1025,6 +1033,30 @@ const PASSERS: &[Case] = &[
             (
                 CONTROLS,
                 "fixture\tfixture@a\\x2db.service\tclock\tobserved\n",
+            ),
+            (LOCK, LOCKED),
+        ],
+        links: &[],
+    },
+    Case {
+        name: "a supplicant's control on a wired and on a wireless interface, each written by hand",
+        files: &[
+            (GENERATOR, MEASURER),
+            (
+                TABLE,
+                "archive aaaa\n\
+                 release http://deb.debian.org/debian/dists/trixie/InRelease 1\n\
+                 index main/binary-amd64/Packages bbbb 1\n\
+                 run\tr1\t-\taaaa\t6.0\t1\t-\n\
+                 # package\tversion\tprogram\tfact\tvalue\trun\n\
+                 wpasupplicant\t2.10\twpa_supplicant-wired@.service\toutcome\tnot-started\tr1\n\
+                 wpasupplicant\t2.10\twpa_supplicant@.service\toutcome\tnot-started\tr1\n",
+            ),
+            (
+                CONTROLS,
+                "wpasupplicant\twpa_supplicant-wired@.service\twired-supplicant@\tunobservable: 802.1X \
+                 on a wired port\n\
+                 wpasupplicant\twpa_supplicant@.service\twireless-supplicant@\tunobservable: nl80211\n",
             ),
             (LOCK, LOCKED),
         ],
