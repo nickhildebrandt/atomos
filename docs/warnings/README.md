@@ -84,7 +84,10 @@ depends on needs no mirror, Q-337), a backup where it keeps data
 household, a handful of people or an enterprise short of large, one owner
 is appropriate and nothing is said), the Management Plane off the
 perimeter where a machine of the project stands off it
-(`plane-on-the-perimeter`). The hardware is
+(`plane-on-the-perimeter`), a second power feed and a second switch where
+machines others depend on share one and the project's scale makes it
+severe (`single-power-feed`, `single-switch`; Q-613 -- one finding for the
+place they share, naming each machine). The hardware is
 judged by the places that know it alone -- the installer and `atomos
 doctor` -- never by a build.
 
@@ -108,7 +111,10 @@ blocks) and `data-without-backup` (no copy of its data elsewhere) by two
 missing copies, each with its own remedy; `data-without-backup` (a machine's
 pools with no hub that pulls them) and `not-backed-up` (an entry of the
 project its own line writes out of the backup) by a missing hub and a line
-that declines it.
+that declines it; and `clients-isolated-on-a-wire` (clients kept apart only
+as far as the switch keeps its ports apart) and `single-switch` (machines
+others depend on lost with one switch) by two things a switch does, its
+separation and its staying up.
 
 ## The categories
 
@@ -162,6 +168,9 @@ A finding about the project as a whole is weighed by the project alone, so
 that every machine says it with one severity: one owner's impact against
 the project's tier, which no machine's exposure raises
 ([`sole-owner-at-organisation-scale`](sole-owner-at-organisation-scale.md)).
+A finding of a place's single point of failure is weighed by the most
+exposed of the machines it names, so that each says it with one severity
+too ([`single-power-feed`](single-power-feed.md)).
 What an operation met -- an archive, a key's days, a test -- carries none;
 a vulnerability's own rating is mapped onto the same four words by one
 table ([the scan](../build/scan.md)).
@@ -191,6 +200,7 @@ Each held entry's own impact:
 | [`threat-feed-left-out`](threat-feed-left-out.md) | low |
 | [`proprietary-left-out`](proprietary-left-out.md) | medium |
 | [`state-in-memory`](state-in-memory.md) | low |
+| [`receiver-outside-retention`](receiver-outside-retention.md) | low |
 | [`pool-without-integrity`](pool-without-integrity.md) | high |
 | [`data-without-backup`](data-without-backup.md) | high |
 | [`backups-held-once`](backups-held-once.md) | medium |
@@ -198,6 +208,8 @@ Each held entry's own impact:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | medium |
 | [`database-password`](database-password.md) | medium |
 | [`not-backed-up`](not-backed-up.md) | high |
+| [`single-power-feed`](single-power-feed.md) | medium |
+| [`single-switch`](single-switch.md) | medium |
 | [`account-id-displaced`](account-id-displaced.md) | medium |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | medium |
 | [`location-on-google-maps-only`](location-on-google-maps-only.md) | low |
@@ -346,6 +358,7 @@ rather than left to answer nothing:
 | [`threat-feed-left-out`](threat-feed-left-out.md) | security | A free threat feed is left out of the project's threats | held until acknowledged | -- |
 | [`proprietary-left-out`](proprietary-left-out.md) | security | The project takes no microcode, non-free firmware or patent-pool codecs | held until acknowledged | -- |
 | [`state-in-memory`](state-in-memory.md) | security | What the machine's services keep is in memory, and lost at every reboot | held until acknowledged | -- |
+| [`receiver-outside-retention`](receiver-outside-retention.md) | security | The security receiver keeps what it is sent beyond the project's retention | held until acknowledged | -- |
 | [`archive-not-asked`](archive-not-asked.md) | security | The archive could not be asked: security updates since may be missing | operational | -- |
 | [`archive-never-answered`](archive-never-answered.md) | security | The archive has never answered on this machine | operational | -- |
 | [`packages-not-checked`](packages-not-checked.md) | security | Packages from the cache were not checked against the archive | operational | -- |
@@ -359,6 +372,8 @@ rather than left to answer nothing:
 | [`database-migrates-at-start`](database-migrates-at-start.md) | security | A workload migrates its database itself, as the database's owner | held until acknowledged | workload |
 | [`database-password`](database-password.md) | security | A database takes a password from an outside system | held until acknowledged | database |
 | [`not-backed-up`](not-backed-up.md) | reliability | An entry that keeps data is written out of the backup | held until acknowledged | entry |
+| [`single-power-feed`](single-power-feed.md) | reliability | Machines others depend on draw from one power feed | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
+| [`single-switch`](single-switch.md) | reliability | Machines others depend on reach their networks through one switch | held until acknowledged | place -- a site, `site berlin`, or a room of one, `room berlin/server-room` |
 | [`account-id-displaced`](account-id-displaced.md) | configuration sense | An account has another id than its name leads to | held until acknowledged | account |
 | [`account-id-held-by-the-image`](account-id-held-by-the-image.md) | configuration sense | An account's id is held by one the image already had | held until acknowledged | account |
 | [`acknowledged-but-not-raised`](acknowledged-but-not-raised.md) | configuration sense | A finding is acknowledged that nothing raises | refused | -- |

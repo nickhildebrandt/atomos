@@ -203,6 +203,7 @@ fn written(project: &mut Project, files: &mut [(usize, String, MachineFile)], fi
             country: None,
             position: None,
             rooms: Vec::new(),
+            power_feeds: None,
             people: Some(nowhere(1)),
             cluster: None,
         }),

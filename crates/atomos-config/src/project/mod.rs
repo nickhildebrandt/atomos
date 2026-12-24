@@ -233,6 +233,11 @@ pub struct Site {
     /// own position of each where one is written.
     #[serde(default)]
     pub rooms: Vec<crate::schema::location::Room>,
+    /// How many independent power feeds supply its machines that name no
+    /// room: a fact of the building atomos cannot know
+    /// ([`crate::schema::location::POWER_FEEDS`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
     /// How many people work from it: its headcount, a fact only the project
     /// knows, required (the owner's decision of 2026-12-20, amending
     /// decision 0084) -- the input of the continuity model's derivations.
@@ -362,6 +367,14 @@ pub struct Entry {
     /// 0201).
     #[serde(default)]
     pub room: Option<Spanned<String>>,
+    /// How many independent power feeds supply this machine, each through
+    /// a supply of its own -- a fact of the building and the machine
+    /// (Q-613), as a server with two supplies on a room's A and B feeds, or
+    /// one supply in a room fed twice. Where written it is this machine's
+    /// alone, over its place's `power_feeds`; unwritten, its place's holds
+    /// ([`crate::single_points`]).
+    #[serde(default)]
+    pub power_feeds: Option<Spanned<u8>>,
     /// One, many or a pair -- no default (round 15, 1.5).
     pub instances: Spanned<Instances>,
     /// The pair it is a member of, where it is one: never written, made as
@@ -980,6 +993,9 @@ impl Project {
             if let Some(position) = &site.position {
                 crate::schema::location::validate_position(path, "sites.position", position)?;
             }
+            if let Some(feeds) = &site.power_feeds {
+                crate::schema::location::validate_power_feeds(path, "sites.power_feeds", feeds)?;
+            }
             crate::schema::location::validate_rooms(path, &site.rooms)?;
         }
         Ok(())
@@ -1155,6 +1171,9 @@ impl Project {
             }
             let site = self.site_of(path, machine)?;
             check_room(path, site, machine)?;
+            if let Some(feeds) = &machine.power_feeds {
+                crate::schema::location::validate_power_feeds(path, "machines.power_feeds", feeds)?;
+            }
         }
         Ok(())
     }
@@ -1582,6 +1601,8 @@ fn assemble_one(
         passwords: project.passwords.clone(),
         administration: administration(project, project_path),
         scale: scale(project),
+        // Derived once every machine is assembled (`single_points::derived`).
+        single_points: Vec::new(),
         pair,
         ssh_hosts,
         management,
@@ -2441,8 +2462,10 @@ pub fn assemble_every<'p>(
     // (Q-518, decision 0100).
     let settled = crate::choices::settle(project, project_path, &read)?;
     // What only every machine says -- who provides a network, who ends its
-    // tunnel -- is asked where every machine of the project is read.
-    if read.len() == project.machines.len() {
+    // tunnel, the single points its places share -- is asked where every
+    // machine of the project is read.
+    let every = read.len() == project.machines.len();
+    if every {
         the_internet_said_where_nobody_provides(project, project_path, &read)?;
         let all: Vec<(&str, &MachineFile)> = read
             .iter()
@@ -2484,6 +2507,10 @@ pub fn assemble_every<'p>(
         &mut assembled,
     )?;
     introduce::told_what_they_open(&mut assembled)?;
+    // Last, as what a machine is depended on for is all of the above.
+    if every {
+        crate::single_points::derived(project, project_path, &mut assembled);
+    }
     for (_, path, config) in &assembled {
         crate::coherence::told_a_resolver(path, config)?;
         crate::coherence::a_network_s_ceilings_have_connections_to_hold(path, config)?;
