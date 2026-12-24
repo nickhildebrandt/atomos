@@ -20,7 +20,7 @@
 //!   never loaded, so nothing that refuses a load reaches it.
 //! - **Refused by the kernel**, by name, whoever asks and from wherever:
 //!   [`WORD`], `module_blacklist=` on the kernel's command line, which the
-//!   signed UKI carries ([`super::KERNEL_COMMAND_LINE`]) -- defence in depth
+//!   signed UKI carries ([`super::kernel_command_line`]) -- defence in depth
 //!   for a module that reaches the machine another way.
 //!
 //! ## Why the kernel's own list, and not `modprobe`'s

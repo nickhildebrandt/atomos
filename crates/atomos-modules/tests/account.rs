@@ -26,6 +26,24 @@ fn install(rootfs: &mut Rootfs, account: &Account) -> Ids {
 
 // --- what an account is ------------------------------------------------
 
+/// Verifies: R18.4. Technique: partition. Oracle: specification.
+#[test]
+fn an_account_s_subordinate_ids_are_in_both_files_and_one_without_has_no_line() {
+    // subuid(5) and subgid(5): `name:first:count`, one line per account
+    // that has a range -- a person's, which the users module gives it --
+    // and none for an account without.
+    let mut rootfs = common::image();
+    install(
+        &mut rootfs,
+        &Account::person("ada").with_subordinate(0x7000_0000..0x7001_0000),
+    );
+    install(&mut rootfs, &Account::person("grace"));
+    install(&mut rootfs, &Account::service("wiki"));
+    for file in ["/etc/subuid", "/etc/subgid"] {
+        assert_eq!(text(&rootfs, file), "ada:1879048192:65536\n", "{file}");
+    }
+}
+
 #[test]
 fn an_account_is_in_passwd_with_a_group_of_its_own() {
     let mut rootfs = common::image();

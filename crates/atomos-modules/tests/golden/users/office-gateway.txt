@@ -53,4 +53,8 @@ atomos-feeds:!:::::::
 atomos-feeds-sets:!:::::::
 atomos-ingress:!:::::::
 nick:!:::::::
+== /etc/subgid  file, 0644, 0:0
+nick:1928003584:65536
+== /etc/subuid  file, 0644, 0:0
+nick:1928003584:65536
 == /home/nick  directory, 0700, 40907:40907

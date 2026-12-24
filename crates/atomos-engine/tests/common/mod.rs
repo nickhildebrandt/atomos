@@ -153,6 +153,13 @@ pub(crate) fn sha256(bytes: &[u8]) -> String {
     hex::encode(atomos_cryptography::digest::sha256(bytes))
 }
 
+/// The words that harden the kernel which the build hands the command line
+/// of an image of `gw` declaring nothing (`deliver::bootable` takes them):
+/// no desktop session, so nobody forces a write through `/proc/<pid>/mem`.
+pub(crate) fn hardening() -> Vec<&'static str> {
+    atomos_config::expectations::kernel_command_line(&config(""))
+}
+
 /// An init that needs nothing: a 64-bit ELF program for x86-64 with no
 /// program headers -- static, as far as anything asks.
 pub(crate) fn init() -> Vec<u8> {

@@ -4,9 +4,11 @@
 //!
 //! There is no block in the configuration for this and there will not be one:
 //! [§12] says hardening is the default and not switchable, so what this module
-//! does is decided here and the configuration decides exactly one thing about
-//! it — whether the machine forwards packets, which follows from whether it
-//! runs a network of its own rather than from a field.
+//! does is decided here and the configuration decides two things about it,
+//! each from what it contains rather than from a field: whether the machine
+//! forwards packets, which follows from whether it runs a network of its own,
+//! and Yama's ptrace scope, which follows from whether it has a desktop
+//! session ([`PtraceScope::of`], Q-577).
 //!
 //! Every setting here is already claimed by the derived expectations, which is
 //! the order this project works in: the claim exists, and this is what makes
@@ -21,7 +23,7 @@
 //!
 //! Two things replace it, neither a service of ours nor a file of this
 //! module's, both words of the kernel's command line (the delivery step
-//! writes it from `atomos_config::expectations::KERNEL_COMMAND_LINE`, because
+//! writes it from `atomos_config::expectations::kernel_command_line`, because
 //! the command line is part of the signed UKI):
 //!
 //! - **Only signed modules load**: `lockdown=integrity` and
@@ -52,7 +54,9 @@
 
 use std::fmt::Write as _;
 
-use atomos_config::expectations::{UDISKS_MOUNT_OPTIONS, udisks_mount_options};
+use atomos_config::expectations::{
+    PTRACE_SCOPE, PtraceScope, UDISKS_MOUNT_OPTIONS, udisks_mount_options,
+};
 use atomos_config::schema::Config;
 use atomos_modulekit::build::Build;
 use atomos_modulekit::effects::Place;
@@ -157,9 +161,6 @@ const ALWAYS: &[(&str, &str)] = &[
     // ICMP error.
     ("net.ipv4.icmp_echo_ignore_broadcasts", "1"),
     ("net.ipv4.icmp_ignore_bogus_error_responses", "1"),
-    // Only a process with the right to may trace another (Yama's mode 2): a
-    // service that is taken over cannot read the memory of the next one.
-    ("kernel.yama.ptrace_scope", "2"),
     // A program that crashes leaves no copy of its memory behind: not a core
     // file beside it -- a file of its own (§12d), with whatever secret it
     // held -- and not one of a program that changed its user. The kernel says
@@ -233,7 +234,8 @@ impl Module for Hardening {
         Ok(vec![
             masked()
                 .fold(step, |step, (link, _)| step.writes(Place::path(link)))
-                .with("forwards", routes.to_string()),
+                .with("forwards", routes.to_string())
+                .with("ptrace_scope", PtraceScope::of(config).value()),
         ])
     }
 
@@ -249,10 +251,27 @@ impl Module for Hardening {
             });
         };
 
+        let Some(ptrace_scope) = step
+            .inputs
+            .get("ptrace_scope")
+            .and_then(|value| PtraceScope::of_value(value))
+        else {
+            return Err(Error::Unsupported {
+                module: ID,
+                problem: "a step with no ptrace scope atomos sets in it, which the planner does \
+                          not produce"
+                    .to_owned(),
+            });
+        };
+
         let mut contents = String::with_capacity(ALWAYS.len() * 48);
         for (key, value) in ALWAYS {
             let _ = writeln!(contents, "{key} = {value}");
         }
+        // Who may trace a process (Yama): decided by what the image contains,
+        // in one function of the configuration's (Q-577) -- 1 where a person
+        // runs a debugger from a terminal of a desktop session, 2 elsewhere.
+        let _ = writeln!(contents, "{PTRACE_SCOPE} = {}", ptrace_scope.value());
         // Written either way, and never left out: "forwarding is off" is a
         // setting somebody can read, and an absent line is a default somebody
         // has to look up.

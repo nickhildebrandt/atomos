@@ -83,6 +83,29 @@ pub const CONSOLES_UNIT: &str = "atomos-consoles.service";
 /// equal to it by the build's test.
 pub const RESCUE_UNITS: [&str; 2] = ["emergency.service", "rescue.service"];
 
+/// Where the rules that hand the person at the seat the devices of their
+/// own work are (udev(7)): numbered before systemd's `73-seat-late.rules`,
+/// which turns the `uaccess` tag into an access list for whoever is active
+/// at the seat, and takes it away at the end of the session.
+pub const PERSON_DEVICES: &str = "/etc/udev/rules.d/70-atomos-person-devices.rules";
+
+/// The rules at [`PERSON_DEVICES`], as the claim holds the machine to them:
+/// the devices a person's programs from the terminal use (Q-575) -- the
+/// kernel's virtual machines, `/dev/kvm`, which is built to be used without
+/// privilege, and a serial adapter the person plugs in, USB's own kinds --
+/// handed to the person at the seat, as the sound card and the camera are,
+/// rather than to a group an account has to be put in first. A serial port
+/// built into the machine stays the `dialout` group's: a console may be on
+/// one.
+#[must_use]
+pub fn person_devices() -> String {
+    "# Written by atomos: the devices a person's own programs use, theirs while they are at the\n\
+     # seat (Q-575; CONTRIBUTING section 12, \"Isolation never stands in the way of use\").\n\
+     KERNEL==\"kvm\", TAG+=\"uaccess\"\n\
+     SUBSYSTEM==\"tty\", KERNEL==\"ttyUSB[0-9]*|ttyACM[0-9]*\", TAG+=\"uaccess\"\n"
+        .to_owned()
+}
+
 /// What of the atomos Desktop an image carries, by what its screen shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Carried {

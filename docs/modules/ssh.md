@@ -612,8 +612,10 @@ not close:
   unit's descriptors -- is a file root reads as well, or is decrypted into
   the credential directory above at every start all the same. So the copy
   stays: moving it would change its name, not who reads it.
-- **The agent's memory**, through `ptrace` (`kernel.yama.ptrace_scope=2`
-  leaves that to root), and **the keyring itself**, from the agent's cgroup.
+- **The agent's memory**, through `ptrace` (`kernel.yama.ptrace_scope`,
+  `2` -- or `1` where a desktop session is configured, which lets a
+  process trace only what it started, Q-577 -- leaves that to root), and
+  **the keyring itself**, from the agent's cgroup.
 - **The agent itself**: as long as it runs, root in `sshd` may ask it to
   sign whatever it likes (above).
 

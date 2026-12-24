@@ -312,6 +312,117 @@ fn the_step_says_which_of_the_two_it_is() {
     );
 }
 
+// --- what the image's contents decide ---------------------------------
+
+/// A machine with a desktop session for `ada`, on a network it only uses.
+fn with_a_desktop_session() -> atomos_config::schema::Config {
+    common::on(
+        "networks:\n  - name: office\n    internet: none\n",
+        "networks:\n  - network: office\nusers:\n  - name: ada\n    service: false\n    \
+         shell: /bin/bash\ndesktop:\n  users: [ada]\n",
+    )
+}
+
+/// The settings the hardening step of `config`'s plan writes, run alone.
+fn written_by_its_step(config: &atomos_config::schema::Config) -> String {
+    use atomos_modulekit::module::Module as _;
+
+    let registry = atomos_modules::registry().expect("it registers");
+    let plan = plan::derive(config, &registry, &Auxiliary::new()).expect("a plan");
+    let steps = plan::steps_of(&plan, "hardening");
+    let [step] = steps.as_slice() else {
+        panic!("one hardening step, not {}", steps.len());
+    };
+    let mut image = common::image();
+    atomos_modules::hardening::Hardening
+        .run(
+            &step.step,
+            &mut Build {
+                image: &mut image,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        )
+        .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    text(&image, "/etc/sysctl.d/90-atomos.conf")
+}
+
+/// Verifies: R18.4, R18.9. Technique: partition. Oracle: specification.
+#[test]
+fn the_ptrace_scope_is_1_with_a_desktop_session_and_2_on_every_other_image() {
+    // Partition over what the image contains (Q-577; the confinement
+    // architecture's 3.1): a desktop session, whose terminal runs a debugger,
+    // gets scope 1; a machine without one keeps 2. The oracle is the
+    // decision's two values, written as the kernel reads them, and the claim
+    // derived from the same configuration names the same value.
+    for (config, scope) in [(with_a_desktop_session(), "1"), (consumer(), "2")] {
+        let settings = written_by_its_step(&config);
+        let line = format!("kernel.yama.ptrace_scope = {scope}");
+        assert!(
+            settings.lines().any(|written| written == line),
+            "{line} is missing:\n{settings}"
+        );
+        assert_eq!(
+            settings
+                .lines()
+                .filter(|written| written.starts_with("kernel.yama.ptrace_scope"))
+                .count(),
+            1,
+            "one line decides it:\n{settings}"
+        );
+        let claim = expectations::derive(&config)
+            .into_iter()
+            .find(|claim| claim.id == "hardening:ptrace")
+            .expect("every image claims its ptrace scope");
+        let expectations::Check::CommandOutputContains { needle, .. } = claim.check else {
+            panic!("a sysctl claim: {:?}", claim.check);
+        };
+        assert_eq!(needle, scope);
+    }
+}
+
+/// Verifies: R18.9. Technique: partition, boundary. Oracle: specification.
+#[test]
+fn a_step_without_a_ptrace_scope_atomos_sets_is_refused_rather_than_written() {
+    // Partition over the step's input: absent, and the values atomos never
+    // sets -- 0, every process of an account tracing any other, and 3, which
+    // no reboot undoes -- each refused; Yama's own range ends at 3.
+    use atomos_modulekit::module::Module as _;
+    use atomos_modulekit::step::Step;
+
+    for scope in [None, Some("0"), Some("3"), Some("one")] {
+        let mut image = common::image();
+        let step = Step::new(
+            "hardening",
+            "harden the kernel",
+            atomos_modulekit::limit::Limit::minutes(1),
+        )
+        .with("forwards", "false");
+        let step = match scope {
+            Some(scope) => step.with("ptrace_scope", scope),
+            None => step,
+        };
+        let Err(error) = atomos_modules::hardening::Hardening.run(
+            &step,
+            &mut Build {
+                image: &mut image,
+                sources: &common::nothing_to_read(),
+                sandbox: &common::sandboxes::Nothing,
+                written: &atomos_modulekit::written::Written::default(),
+            },
+        ) else {
+            panic!("a step with the ptrace scope {scope:?} should be refused");
+        };
+        assert_eq!(
+            error.to_string(),
+            "hardening: a step with no ptrace scope atomos sets in it, which the planner does \
+             not produce",
+            "{scope:?}"
+        );
+    }
+}
+
 // --- which modules may load ------------------------------------------
 
 #[test]
@@ -449,7 +560,8 @@ fn a_tree_that_refuses_the_write_says_which_file() {
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         )
-        .with("forwards", "false"),
+        .with("forwards", "false")
+        .with("ptrace_scope", "2"),
         &mut Build {
             image: &mut blocked,
             sources: &common::nothing_to_read(),
@@ -487,7 +599,8 @@ fn a_generator_whose_mask_cannot_be_linked_is_refused_saying_which_and_why() {
             "harden the kernel",
             atomos_modulekit::limit::Limit::minutes(1),
         )
-        .with("forwards", "false"),
+        .with("forwards", "false")
+        .with("ptrace_scope", "2"),
         &mut Build {
             image: &mut image,
             sources: &common::nothing_to_read(),

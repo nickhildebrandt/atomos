@@ -38,6 +38,7 @@
 //!
 //! [§5b]: ../../../CONTRIBUTING.md
 
+use atomos_config::accounts::{SUBORDINATE_COUNT, SUBORDINATE_GIDS, SUBORDINATE_UIDS};
 use atomos_config::expectations::authorised_keys;
 use atomos_config::schema::{Config, SshUser, at};
 use atomos_modulekit::build::Build;
@@ -106,6 +107,8 @@ impl Module for Users {
         // Every account's id, from its name and the names of the others
         // (Q-125): in the step, because a different id is a different account.
         let planned = atomos_config::accounts::planned(&config.users);
+        // And every person's range of subordinate ids, from the names alike.
+        let subordinates = atomos_config::accounts::subordinates(&config.users);
         let mut steps: Vec<Step> = in_order(&config.users)
             .into_iter()
             .map(|user| {
@@ -129,6 +132,18 @@ impl Module for Users {
                 });
                 let step = match user.home() {
                     Some(home) => step.writes(Place::path(home)),
+                    None => step,
+                };
+                // A person's range of subordinate ids, beside the account,
+                // in both of its files (`account::install`).
+                let subordinate = subordinates.get(&user.name.value);
+                let step = match subordinate {
+                    Some(range) => [SUBORDINATE_UIDS, SUBORDINATE_GIDS]
+                        .into_iter()
+                        .fold(step, |step, file| {
+                            step.reads(Place::path(file)).writes(Place::path(file))
+                        })
+                        .with("subordinate", range.start.to_string()),
                     None => step,
                 };
                 // Everything that decides the account, and nothing else.
@@ -223,6 +238,18 @@ impl Module for Users {
             .and_then(|id| id.parse().ok())
             .ok_or_else(|| missing("id"))?;
         let groups = step.inputs.get("groups").map_or_default(String::as_str);
+        // A person's range of subordinate ids, from its first id.
+        let subordinate = step
+            .inputs
+            .get("subordinate")
+            .map(|first| {
+                first
+                    .parse::<u32>()
+                    .ok()
+                    .and_then(|first| Some(first..first.checked_add(SUBORDINATE_COUNT)?))
+                    .ok_or_else(|| missing("first subordinate id"))
+            })
+            .transpose()?;
 
         let account = match kind.as_str() {
             // Six things decided in one call rather than assembled here (§12b):
@@ -242,6 +269,10 @@ impl Module for Users {
         }
         .in_groups(split(groups, GROUP_SEPARATOR))
         .wanting(id);
+        let account = match subordinate {
+            Some(range) => account.with_subordinate(range),
+            None => account,
+        };
 
         account::install(rootfs, &account).map(|_| ())
     }

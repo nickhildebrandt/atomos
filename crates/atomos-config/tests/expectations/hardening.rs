@@ -5,12 +5,14 @@
 use std::collections::BTreeSet;
 
 use atomos_config::expectations::{
-    Breaker, Check, KERNEL_COMMAND_LINE, Level, UDF_SIGNATURES, Why, blocklist,
-    udisks_mount_options,
+    Breaker, Check, Level, PTRACE_SCOPE, PtraceScope, UDF_SIGNATURES, Why, blocklist,
+    kernel_command_line, udisks_mount_options,
 };
 use indoc::indoc;
+use proptest::prelude::*;
 
-use super::common::claims::{claims, claims_on};
+use super::common::claims::{claim, claims, claims_on};
+use super::common::projects::alone;
 
 #[test]
 fn every_image_claims_the_standing_hardening() {
@@ -180,8 +182,9 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
             .unwrap_or_else(|| panic!("{id} is not claimed"))
     };
     let mut asked = BTreeSet::new();
-    for word in KERNEL_COMMAND_LINE {
-        let id = match *word {
+    let nothing = alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    for word in kernel_command_line(&nothing) {
+        let id = match word {
             "lockdown=integrity" => "hardening:modules/lockdown",
             "module.sig_enforce=1" => "hardening:modules/signed_only",
             blocklist::WORD => "hardening:modules/blocked",
@@ -233,7 +236,10 @@ fn every_word_that_hardens_the_kernel_is_asked_of_the_running_kernel() {
     let Check::FileEquals { path, content } = &kfence.check else {
         panic!("a file claim");
     };
-    assert!(KERNEL_COMMAND_LINE.contains(&format!("kfence.sample_interval={content}").as_str()));
+    assert!(
+        kernel_command_line(&nothing)
+            .contains(&format!("kfence.sample_interval={content}").as_str())
+    );
     let Breaker::Commands { breaks, mends } = &kfence.breaker else {
         panic!("a breaker of its own");
     };
@@ -392,7 +398,8 @@ fn the_command_line_claim_asks_for_every_word_that_hardens_the_kernel() {
     };
     assert_eq!(argv[..2], ["sh", "-c"]);
     assert_eq!(argv[3], "/proc/cmdline");
-    assert_eq!(argv[4..], *KERNEL_COMMAND_LINE);
+    let nothing = alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    assert_eq!(argv[4..], *kernel_command_line(&nothing));
     assert!(matches!(claim.breaker, Breaker::Unbreakable(..)));
 }
 
@@ -416,9 +423,11 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
         .tempdir_in(env!("CARGO_TARGET_TMPDIR"))
         .expect("a directory of the test's own");
     let file = directory.path().join("cmdline");
+    let nothing = alone("").unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+    let words = kernel_command_line(&nothing);
     let image = format!(
         "atomos.upper_size=50% {} roothash=00 systemd.gpt_auto=0\n",
-        KERNEL_COMMAND_LINE.join(" ")
+        words.join(" ")
     );
     let asked = |line: &str| {
         std::fs::write(&file, line).expect("written");
@@ -463,7 +472,7 @@ fn the_command_line_claim_fails_where_a_word_is_taken_back_or_missing() {
     );
     let (held, said) = asked("\u{ac4e}\u{8108}");
     assert!(!held, "{said}");
-    assert_eq!(said.lines().count(), KERNEL_COMMAND_LINE.len(), "{said}");
+    assert_eq!(said.lines().count(), words.len(), "{said}");
     std::fs::remove_file(&file).expect("removed");
     let out = atomos_testkit::run::command(&argv[0])
         .args(&argv[1..3])
@@ -967,4 +976,226 @@ fn a_refusal_of_apparmor_in_this_boot_fails_the_claim_on_every_image() {
     assert!(!passed && said.contains(denied), "{said}");
     let (passed, said) = script_against("", id, &journal("", 1), None);
     assert!(!passed && said.contains("could not be read"), "{said}");
+}
+
+// --- the ptrace scope, from what the image contains (Q-577) ------------
+
+/// A part a configuration may contain, as the lines it writes and the
+/// account it needs: what [`a_configuration_of`] puts together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// A desktop session for `ada`, a person.
+    DesktopSession,
+    /// A kiosk's one page, shown as the service account `kiosk`.
+    Kiosk,
+    /// Debian packages of a developer's, installed into the image.
+    DeveloperPackages,
+    /// A person's account with a login shell and no desktop session.
+    Login,
+}
+
+/// The configuration of `parts`, each account it needs declared once.
+fn a_configuration_of(parts: &[Part]) -> String {
+    let mut users = String::new();
+    let mut rest = String::new();
+    for part in parts {
+        match part {
+            Part::DesktopSession => {
+                users.push_str("  - name: ada\n    service: false\n    shell: /bin/bash\n");
+                rest.push_str("desktop:\n  users: [ada]\n");
+            }
+            Part::Kiosk => {
+                users.push_str("  - name: kiosk\n    service: true\n");
+                rest.push_str("kiosk:\n  user: kiosk\n  url: \"https://example.com/lobby\"\n");
+            }
+            Part::DeveloperPackages => rest.push_str("packages: [gdb, strace]\n"),
+            Part::Login => {
+                users.push_str("  - name: bob\n    service: false\n    shell: /bin/bash\n");
+            }
+        }
+    }
+    if users.is_empty() {
+        rest
+    } else {
+        format!("users:\n{users}{rest}")
+    }
+}
+
+/// The ptrace claim of the configuration `source`, and its value.
+fn ptrace_claim(source: &str) -> (String, Breaker) {
+    let claims = claims(source);
+    let ptrace = claim(&claims, "hardening:ptrace");
+    let Check::CommandOutputContains { argv, needle } = &ptrace.check else {
+        panic!("a sysctl claim: {:?}", ptrace.check);
+    };
+    assert_eq!(argv, &["sysctl", "-n", PTRACE_SCOPE]);
+    (needle.clone(), ptrace.breaker.clone())
+}
+
+/// Verifies: R18.4, R18.9. Technique: partition. Oracle: specification.
+#[test]
+fn a_desktop_session_traces_what_it_starts_and_every_other_image_nothing() {
+    // Partition over the image's contents (Q-577; the confinement
+    // architecture's 3.1, ptrace): with a desktop session, scope 1, where a
+    // debugger started from its terminal traces what it starts; a kiosk's
+    // one page, which has no terminal, scope 2; a developer's packages
+    // without a session, scope 2; a person's login without a session, scope
+    // 2; nothing at all, scope 2. Oracle: the
+    // decision's values, as the kernel's Yama reads them.
+    for (parts, scope, value) in [
+        (&[Part::DesktopSession][..], PtraceScope::Descendants, "1"),
+        (&[Part::Kiosk][..], PtraceScope::Administrators, "2"),
+        (
+            &[Part::DeveloperPackages][..],
+            PtraceScope::Administrators,
+            "2",
+        ),
+        (&[Part::Login][..], PtraceScope::Administrators, "2"),
+        (&[][..], PtraceScope::Administrators, "2"),
+    ] {
+        let source = a_configuration_of(parts);
+        let config =
+            alone(&source).unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        assert_eq!(PtraceScope::of(&config), scope, "{parts:?}");
+        assert_eq!(scope.value(), value, "{parts:?}");
+        assert_eq!(ptrace_claim(&source).0, value, "{parts:?}");
+    }
+}
+
+/// Verifies: R18.9. Technique: partition. Oracle: specification.
+#[test]
+fn the_forced_writes_claim_is_placed_where_the_scope_that_chose_its_word_was_decided() {
+    // Partition over the image's contents (measurement 0063's amendment of
+    // 2026-12-24): with a desktop session the word is `ptrace`, decided by
+    // the desktop block, and the claim points there; elsewhere it is the
+    // default nobody wrote. Either way what it asks is what both words
+    // refuse alike: a write forced by a process that traces nothing.
+    for (parts, origin) in [
+        (&[Part::DesktopSession][..], ("desktop", Some(6))),
+        (&[Part::Login][..], ("hardening", None)),
+    ] {
+        let source = a_configuration_of(parts);
+        let expectations = claims(&source);
+        let proc_mem = claim(&expectations, "hardening:kernel/proc_mem");
+        assert_eq!(
+            (proc_mem.origin.field.as_str(), proc_mem.origin.line),
+            origin,
+            "{source}"
+        );
+        let Check::CommandOutputContains { needle, .. } = &proc_mem.check else {
+            panic!("an output claim");
+        };
+        assert_eq!(needle, "Input/output error");
+    }
+}
+
+/// Verifies: R18.9. Technique: partition. Oracle: specification.
+#[test]
+fn the_ptrace_claim_names_the_desktop_block_that_decided_it_and_breaks_by_another_value() {
+    // Where a desktop session decides the scope, a failed claim points at
+    // the block that asked for it (§6) -- a block is placed where its
+    // first entry begins, line 6 below `desktop:`; elsewhere it is the
+    // default nobody wrote. Either way the breaker sets another value and sets it back
+    // (Q-230): Yama lets root lower and raise a scope below 3.
+    let source = a_configuration_of(&[Part::DesktopSession]);
+    let desktop = claims(&source);
+    let origin = &claim(&desktop, "hardening:ptrace").origin;
+    assert_eq!(origin.field, "desktop");
+    assert_eq!(origin.line, Some(6), "{source}");
+    let (_, breaker) = ptrace_claim(&source);
+    assert_eq!(
+        breaker,
+        Breaker::Commands {
+            breaks: "sysctl -q -w 'kernel.yama.ptrace_scope=0'".to_owned(),
+            mends: "sysctl -q -w 'kernel.yama.ptrace_scope=1'".to_owned(),
+        }
+    );
+
+    let nothing = claims("");
+    let origin = &claim(&nothing, "hardening:ptrace").origin;
+    assert_eq!((origin.field.as_str(), origin.line), ("hardening", None));
+    assert_eq!(
+        ptrace_claim("").1,
+        Breaker::Commands {
+            breaks: "sysctl -q -w 'kernel.yama.ptrace_scope=1'".to_owned(),
+            mends: "sysctl -q -w 'kernel.yama.ptrace_scope=2'".to_owned(),
+        }
+    );
+}
+
+/// Verifies: R18.4, R18.9. Technique: partition. Oracle: specification.
+#[test]
+fn a_desktop_session_s_tracer_writes_its_breakpoints_and_nobody_else_anywhere() {
+    // Partition over the image's contents (Q-575, Q-577): with a desktop
+    // session the kernel lets a process's own tracer write through
+    // /proc/<pid>/mem to what it mapped read-only -- a debugger's
+    // breakpoints -- and nobody else (the kernel's `ptrace` mode); without
+    // one, nobody at all (`never`). Every other word is every image's. The
+    // oracle is the kernel's own documentation of `proc_mem.force_override`.
+    for (parts, word) in [
+        (
+            &[Part::DesktopSession][..],
+            "proc_mem.force_override=ptrace",
+        ),
+        (&[Part::Kiosk][..], "proc_mem.force_override=never"),
+        (&[][..], "proc_mem.force_override=never"),
+    ] {
+        // Every other word is the same on every image: the ones an image
+        // of the developer's packages alone carries.
+        let every_image: Vec<&str> = {
+            let plain = alone(&a_configuration_of(&[Part::DeveloperPackages]))
+                .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+            let words = kernel_command_line(&plain);
+            words[..words.len() - 1].to_vec()
+        };
+        let config = alone(&a_configuration_of(parts))
+            .unwrap_or_else(|error| panic!("{}", atomos_error::said(&error)));
+        let words = kernel_command_line(&config);
+        assert_eq!(words.last(), Some(&word), "{parts:?}");
+        assert_eq!(words[..words.len() - 1], every_image[..], "{parts:?}");
+        assert_eq!(PtraceScope::of(&config).forced_writes(), word);
+    }
+}
+
+/// Verifies: R18.9. Technique: boundary. Oracle: specification.
+#[test]
+fn a_scope_reads_back_from_its_value_and_no_other_value_is_one() {
+    // Yama's values 0 to 3 (the kernel's Yama.rst): 1 and 2 are the two
+    // atomos sets, each read back as itself; 0 and 3, either side of them,
+    // and a value outside Yama's range are none.
+    for scope in [PtraceScope::Descendants, PtraceScope::Administrators] {
+        assert_eq!(PtraceScope::of_value(scope.value()), Some(scope));
+    }
+    for value in ["0", "3", "4", "", "1 "] {
+        assert_eq!(PtraceScope::of_value(value), None, "{value:?}");
+    }
+}
+
+proptest! {
+    /// Verifies: R18.4, R18.9. Technique: property, combinatorial. Oracle: invariant.
+    /// The invariant of Q-577, over every combination of the parts a
+    /// configuration may contain: an image without a desktop session never
+    /// runs below scope 2, and one with a session runs at 1 -- whatever else
+    /// it carries beside it.
+    #[test]
+    fn no_image_without_a_desktop_session_runs_below_scope_2(
+        parts in proptest::sample::subsequence(
+            vec![Part::DesktopSession, Part::Kiosk, Part::DeveloperPackages, Part::Login],
+            0..=4,
+        ),
+    ) {
+        let source = a_configuration_of(&parts);
+        // A combination the schema refuses (a kiosk beside a session) is
+        // no image at all.
+        let Ok(config) = alone(&source) else {
+            return Ok(());
+        };
+        let value: u8 = ptrace_claim(&source).0.parse().expect("a number");
+        prop_assert_eq!(value.to_string(), PtraceScope::of(&config).value());
+        if parts.contains(&Part::DesktopSession) {
+            prop_assert_eq!(value, 1);
+        } else {
+            prop_assert!(value >= 2, "{source}");
+        }
+    }
 }
