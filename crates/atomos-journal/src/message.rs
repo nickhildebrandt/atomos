@@ -40,6 +40,30 @@ impl Message {
     }
 }
 
+/// A mediator decided a request for access and recorded it (decision 0297
+/// point 6): every access record of `atomos-access`, whichever mediator
+/// wrote it.
+pub static ACCESS_DECISION: Message = Message {
+    id: 0xd9f7_be5b_06ff_4e81_94f5_934c_ed7b_67e3,
+    name: "access-decision",
+    subject: "A request for access decided",
+    explanation: "A mediator of atomos -- the authority, a consent, an \
+                  admission -- decided whether a subject may do something \
+                  with an object, and recorded its decision here. \
+                  ATOMOS_ACCESS_SUBJECT names who asked, ATOMOS_ACCESS_OBJECT \
+                  what for and ATOMOS_ACCESS_VERB to do what; \
+                  ATOMOS_ACCESS_VERDICT is the answer (allow, once, ask or \
+                  refuse), ATOMOS_ACCESS_SOURCE where it came from, and \
+                  ATOMOS_ACCESS_PRESENT whether the person was present. An \
+                  entry counts as a record only where a mediator's system \
+                  unit wrote it, as journald's own fields say.",
+    remedy: "Nothing, where the decision was the one meant. Where a request \
+             was refused that should have been granted, the source names \
+             what decided it: the project's signed configuration, a \
+             package's rule, the person's answer or a failure, which the \
+             mediator's entries around this one name.",
+};
+
 /// A program left out entries of one line of its source, for their number:
 /// [`crate::limit`].
 pub static ENTRIES_LEFT_OUT: Message = Message {
@@ -80,7 +104,7 @@ pub static HARDWARE_CLAIM: Message = Message {
 };
 
 /// Every message of the catalogue, in the order of their names.
-pub static MESSAGES: &[&Message] = &[&ENTRIES_LEFT_OUT, &HARDWARE_CLAIM];
+pub static MESSAGES: &[&Message] = &[&ACCESS_DECISION, &ENTRIES_LEFT_OUT, &HARDWARE_CLAIM];
 
 /// The catalogue as systemd's message catalogue writes it: for each
 /// message, `-- ` and its identifier, its headers, an empty line and its

@@ -101,6 +101,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9b34d609dfbaf33d6889b2b7106d3ca345eacad44200913df5ba02bfd31d2ba9"
 
 [[package]]
+name = "atomos-access"
+version = "0.1.0"
+dependencies = [
+ "atomos-error",
+ "atomos-journal",
+ "thiserror",
+]
+
+[[package]]
 name = "atomos-accounts"
 version = "0.1.0"
 dependencies = [
@@ -158,6 +167,20 @@ dependencies = [
 name = "atomos-arguments"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+]
+
+[[package]]
+name = "atomos-authority-model"
+version = "0.1.0"
+dependencies = [
+ "atomos-access",
+ "atomos-accounts",
+ "atomos-dbus",
+ "atomos-error",
+ "atomos-xml",
+ "serde",
+ "serde_json",
  "thiserror",
 ]
 
@@ -707,11 +730,13 @@ name = "atomos-fuzz"
 version = "0.0.0"
 dependencies = [
  "afl",
+ "atomos-access",
  "atomos-accounts",
  "atomos-archive",
  "atomos-archive-manager-model",
  "atomos-archive-reader",
  "atomos-arguments",
+ "atomos-authority-model",
  "atomos-bluetooth",
  "atomos-brake",
  "atomos-budget",

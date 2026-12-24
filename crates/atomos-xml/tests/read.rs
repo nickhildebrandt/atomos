@@ -683,3 +683,132 @@ proptest! {
         prop_assert_eq!(read.text, text);
     }
 }
+
+/// polkit's DTD, as its actions' files declare it.
+const POLKIT: &str = "<!DOCTYPE policyconfig PUBLIC \"-//freedesktop//DTD PolicyKit Policy \
+                      Configuration 1.0//EN\" \
+                      \"http://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd\">";
+
+fn declared(text: &str, taken: &str) -> Result<Element<Space>, Error> {
+    atomos_xml::read_declared(text.as_bytes(), &LARGE, taken)
+}
+
+/// What [`declared`] refuses `text` for, where it names the place `at`.
+fn refused_declared(text: &str, taken: &str, at: (u64, u64)) -> Invalid {
+    let error = declared(text, taken)
+        .err()
+        .unwrap_or_else(|| panic!("{text} was read"));
+    assert_eq!(
+        (error.at.line(), error.at.column()),
+        at,
+        "{text}: {}",
+        atomos_error::said(&error)
+    );
+    error.why
+}
+
+/// Room for a declaration's external identifier.
+const LARGE: Bounds = Bounds {
+    bytes: 4096,
+    ..BOUNDS
+};
+
+// Requirement: a format whose files declare their type by convention is read
+// with no entity of its own reaching the reader. Technique: partition of the
+// declarations -- none, the type taken by an external identifier (PUBLIC,
+// SYSTEM, none), another type, an internal subset, a second one, one after the
+// root -- against the root element's name. Oracle: XML 1.0 section 2.8 (the
+// document type declaration, the root element type) and the reader's rule
+// that no entity of the document's own is read.
+#[test]
+fn a_document_type_is_read_by_its_external_identifier_alone_and_only_the_one_taken() {
+    let taken =
+        |declaration: &str| declared(&format!("{declaration}<policyconfig/>"), "policyconfig");
+    for declaration in [
+        POLKIT,
+        "<!DOCTYPE policyconfig SYSTEM \"policyconfig.dtd\">",
+        "<!DOCTYPE policyconfig>",
+        "<!DOCTYPE\tpolicyconfig\nPUBLIC \"a\" \"b\">",
+        "",
+    ] {
+        let root = taken(declaration)
+            .unwrap_or_else(|error| panic!("{declaration}: {}", atomos_error::said(&error)));
+        assert!(root.is(Space::None, "policyconfig"), "{declaration}");
+    }
+    let with_xml = format!("<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n{POLKIT}\n<policyconfig/>");
+    assert!(declared(&with_xml, "policyconfig").is_ok());
+    // An internal subset declares entities: refused whatever its type, at
+    // the declaration.
+    for subset in [
+        "<!DOCTYPE policyconfig [<!ENTITY x \"y\">]>",
+        "<!DOCTYPE policyconfig PUBLIC \"a\" \"b\" []>",
+    ] {
+        let text = format!("{subset}<policyconfig/>");
+        assert!(
+            matches!(
+                refused_declared(&text, "policyconfig", (1, 1)),
+                Invalid::Declared
+            ),
+            "{subset}"
+        );
+    }
+    // Another type, at the declaration.
+    assert!(matches!(
+        refused_declared("<!DOCTYPE busconfig PUBLIC \"a\" \"b\"><policyconfig/>", "policyconfig", (1, 1)),
+        Invalid::Typed { taken, found } if taken == "policyconfig" && found == "busconfig"
+    ));
+    // The type declared, and another root element: at the root element.
+    let after = u64::try_from(POLKIT.len()).unwrap_or(u64::MAX) + 1;
+    assert!(matches!(
+        refused_declared(&format!("{POLKIT}<busconfig/>"), "policyconfig", (1, after)),
+        Invalid::Rooted { declared, found } if declared == "policyconfig" && found == "busconfig"
+    ));
+    assert!(matches!(
+        refused_declared(&format!("{POLKIT}\n  <busconfig/>"), "policyconfig", (2, 3)),
+        Invalid::Rooted { .. }
+    ));
+    // No declaration names no type: any root element reads.
+    assert!(declared("<busconfig/>", "policyconfig").is_ok());
+    // Twice, and after the root element.
+    for text in [
+        format!("{POLKIT}{POLKIT}<policyconfig/>"),
+        format!("<policyconfig>{POLKIT}</policyconfig>"),
+        format!("<policyconfig/>{POLKIT}"),
+    ] {
+        let error = declared(&text, "policyconfig")
+            .err()
+            .unwrap_or_else(|| panic!("{text} was read"));
+        assert!(
+            matches!(error.why, Invalid::Declared | Invalid::Syntax(_)),
+            "{text}: {}",
+            atomos_error::said(&error)
+        );
+    }
+    // The reader that takes none refuses the declaration it would take.
+    assert!(matches!(
+        refused(format!("{POLKIT}<policyconfig/>").as_bytes(), (1, 1)),
+        Invalid::Declared
+    ));
+    // An entity of its own is still refused below a declaration taken.
+    let reference = after + u64::try_from("<policyconfig>".len()).unwrap_or(u64::MAX);
+    assert!(matches!(
+        refused_declared(&format!("{POLKIT}<policyconfig>&x;</policyconfig>"), "policyconfig", (1, reference)),
+        Invalid::Entity(name) if name == "x"
+    ));
+    assert_eq!(
+        Invalid::Typed {
+            taken: "a".to_owned(),
+            found: "b".to_owned()
+        }
+        .to_string(),
+        "the document declares the document type `b`, where `a` is read"
+    );
+    assert_eq!(
+        Invalid::Rooted {
+            declared: "a".to_owned(),
+            found: "b".to_owned()
+        }
+        .to_string(),
+        "the document declares the document type `a` and its root element is `b`"
+    );
+}

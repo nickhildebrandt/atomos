@@ -98,6 +98,14 @@ WantedBy=timers.target
 #
 #  atomos's messages, as journalctl -x explains them (decision 0256).
 
+-- d9f7be5b06ff4e8194f5934ced7b67e3
+Subject: A request for access decided
+Defined-By: atomos
+
+A mediator of atomos -- the authority, a consent, an admission -- decided whether a subject may do something with an object, and recorded its decision here. ATOMOS_ACCESS_SUBJECT names who asked, ATOMOS_ACCESS_OBJECT what for and ATOMOS_ACCESS_VERB to do what; ATOMOS_ACCESS_VERDICT is the answer (allow, once, ask or refuse), ATOMOS_ACCESS_SOURCE where it came from, and ATOMOS_ACCESS_PRESENT whether the person was present. An entry counts as a record only where a mediator's system unit wrote it, as journald's own fields say.
+
+What to do: Nothing, where the decision was the one meant. Where a request was refused that should have been granted, the source names what decided it: the project's signed configuration, a package's rule, the person's answer or a failure, which the mediator's entries around this one name.
+
 -- fdace22a75b84508b6bb5001fb225e10
 Subject: Entries left out for their number
 Defined-By: atomos

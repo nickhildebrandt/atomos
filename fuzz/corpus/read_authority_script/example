@@ -1,0 +1,22 @@
+/* A package's rules of atomos's tests' own, in the declarative forms
+ * Debian's packages write: an account's actions by their beginning, and a
+ * group's members in the active local session. */
+
+polkit.addRule(function(action, subject) {
+    if (action.id.indexOf("org.example.Mechanism.") == 0 &&
+        subject.user == "example-mechanism") {
+        return polkit.Result.YES;
+    }
+});
+
+// The group's members, at the active seat, administer once asked.
+polkit.addRule(function(action, subject) {
+    if ((action.id === "org.example.Mechanism.administer" ||
+         action.id === "org.example.Mechanism.nothing") &&
+        subject.local === true && subject.active === true &&
+        subject.isInGroup ("example")) {
+            return polkit.Result.AUTH_SELF_KEEP;
+    }
+    if (action.id == "com.bitwarden.Bitwarden.unlock")
+        return polkit.Result.NOT_HANDLED;
+});

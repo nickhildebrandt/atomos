@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+        "https://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Written for atomos's tests from logind's documented action
+     (org.freedesktop.login1(5), SwitchTo) and the defaults systemd 257
+     ships for it; no file of systemd's copied. -->
+<policyconfig>
+  <vendor>The systemd Project</vendor>
+  <vendor_url>https://systemd.io</vendor_url>
+  <action id="org.freedesktop.login1.chvt">
+    <description gettext-domain="systemd">Change Session</description>
+    <description xml:lang="de">Sitzung wechseln</description>
+    <message gettext-domain="systemd">Authentication is required to change the virtual terminal.</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>yes</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+  <action id="org.freedesktop.login1.power-off">
+    <description>Power off the system</description>
+    <message>Authentication is required to power off the system.</message>
+    <defaults>
+      <allow_any>auth_admin_keep</allow_any>
+      <allow_inactive>auth_admin_keep</allow_inactive>
+      <allow_active>yes</allow_active>
+    </defaults>
+  </action>
+</policyconfig>

@@ -19,6 +19,14 @@ atomos-archive = { path = "../crates/atomos-archive" }
 # BlueZ's objects followed as Settings follows them
 # (`follow_bluez_objects`, decision 0226).
 atomos-bluetooth = { path = "../crates/atomos-bluetooth" }
+# An access record as a reader of the journal reads one
+# (`read_access_record`, decision 0297).
+atomos-access = { path = "../crates/atomos-access" }
+# atomos's own polkit: a package's actions' file and rules file, the
+# authority's table and a caller's subject and details
+# (`read_authority_policy`, `read_authority_script`, `read_authority_table`,
+# `read_authority_subject`, decision 0297).
+atomos-authority-model = { path = "../crates/atomos-authority-model" }
 # The velocity brake's ledger, approvals, limits and clock readings
 # (`read_brake_ledger`, `read_brake_approval`, `read_brake_limits`,
 # `read_brake_clock`).
@@ -2132,3 +2140,23 @@ path = "targets/read_s3_bodies.rs"
 [[bin]]
 name = "read_command_line"
 path = "targets/read_command_line.rs"
+
+[[bin]]
+name = "read_access_record"
+path = "targets/read_access_record.rs"
+
+[[bin]]
+name = "read_authority_policy"
+path = "targets/read_authority_policy.rs"
+
+[[bin]]
+name = "read_authority_table"
+path = "targets/read_authority_table.rs"
+
+[[bin]]
+name = "read_authority_subject"
+path = "targets/read_authority_subject.rs"
+
+[[bin]]
+name = "read_authority_script"
+path = "targets/read_authority_script.rs"

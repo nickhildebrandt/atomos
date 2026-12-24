@@ -1,0 +1,11 @@
+MESSAGE=access: unix-process 4242 check org.freedesktop.login1.chvt: allow (project, present)
+PRIORITY=6
+ATOMOS_ACCESS_SUBJECT=unix-process 4242 of uid 1000
+ATOMOS_ACCESS_OBJECT=org.freedesktop.login1.chvt
+ATOMOS_ACCESS_VERB=check
+ATOMOS_ACCESS_VERDICT=allow
+ATOMOS_ACCESS_SOURCE=project
+ATOMOS_ACCESS_PRESENT=1
+_TRANSPORT=journal
+_SYSTEMD_UNIT=atomos-authority.service
+_UID=990

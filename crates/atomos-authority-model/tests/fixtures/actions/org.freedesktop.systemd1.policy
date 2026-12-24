@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE policyconfig PUBLIC "-//freedesktop//DTD PolicyKit Policy Configuration 1.0//EN"
+        "https://www.freedesktop.org/standards/PolicyKit/1/policyconfig.dtd">
+<!-- Written for atomos's tests from systemd's documented manager actions
+     (org.freedesktop.systemd1(5)); no file of systemd's copied. -->
+<policyconfig gettext-domain="systemd">
+  <vendor>The systemd Project</vendor>
+  <action id="org.freedesktop.systemd1.manage-units">
+    <description>Manage system services or other units</description>
+    <message>Authentication is required to manage system services or other units.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+  <action id="org.freedesktop.systemd1.reload-daemon">
+    <description>Reload the systemd state</description>
+    <message>Authentication is required to reload the systemd state.</message>
+    <defaults>
+      <allow_any>auth_admin</allow_any>
+      <allow_inactive>auth_admin</allow_inactive>
+      <allow_active>auth_admin_keep</allow_active>
+    </defaults>
+  </action>
+</policyconfig>
