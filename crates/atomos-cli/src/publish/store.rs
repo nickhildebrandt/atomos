@@ -655,7 +655,7 @@ mod tests {
             target: "20240101T0000Z".to_owned(),
         };
         kept_but_its_proof(&store, &at, &hop.version);
-        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let today = atomos_vault::administrator::Day::today();
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)
@@ -699,7 +699,7 @@ mod tests {
             requires: None,
             target: "20240101T0000Z".to_owned(),
         };
-        let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+        let today = atomos_vault::administrator::Day::today();
         let described = || {
             store
                 .described(("office", "gw"), &hop, today)

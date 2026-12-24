@@ -84,6 +84,11 @@
 //! An administrator who admits another again -- one who renews their own
 //! key, or stands in for one removed -- signs that entry as it is now, and
 //! its `renewed` goes: the chain is theirs to vouch for from then.
+//!
+//! Every change atomos makes to the list, and to the recovery key beside
+//! it, is written by [`change`].
+
+pub mod change;
 
 use atomos_vault::administrator::rights::{Grant, Grants, Refused, Right, Scope};
 use atomos_vault::administrator::{self, Appointment, Day, GRACE, PublicKey, Signature};
@@ -1909,6 +1914,40 @@ mod tests {
         }
         assert!(!read.cosigns(path, "anna", Right::Rollout, "files"));
         read.with_places(|places| assert_eq!(places.machines, ["gw", "files"]));
+    }
+
+    /// Verifies: decision 0096. Technique: partition. Oracle: specification.
+    /// Partition over an entry's state: an owner is admitted with `full`,
+    /// an appointed administrator with the rights their admission grants,
+    /// and one who asked is none of them. Oracle: decision 0096, what an
+    /// authorisation of a signer is held to is the admitted list and its
+    /// grants.
+    #[test]
+    fn the_admitted_are_listed_with_the_rights_their_admissions_grant() {
+        let nick = Person::new("nick");
+        let anna = Person::new("anna");
+        let otto = Person::new("otto");
+        let (written, appointment) = helpdesk("anna", false);
+        let read = project(&[
+            nick.entry(Some(&nick), YEAR),
+            anna.appointed(Some(&nick), YEAR, (&written, &appointment)),
+            otto.entry(None, YEAR),
+        ])
+        .expect("it reads");
+        let path = "atomos.project.yaml";
+        let admitted = read.admitted(path);
+        let listed: Vec<(&str, &Grants)> = admitted
+            .iter()
+            .map(|each| (each.administrator.name.as_str(), &each.rights))
+            .collect();
+        assert_eq!(
+            listed,
+            [("nick", &Grants::full()), ("anna", &appointment.rights)]
+        );
+        assert_eq!(
+            admitted[1].administrator,
+            super::read(path, &read.administrators[1]).expect("a record")
+        );
     }
 
     #[test]

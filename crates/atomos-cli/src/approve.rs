@@ -41,7 +41,8 @@ use atomos_brake::decision::Decided;
 use atomos_output::{Output, Summary};
 use atomos_update::manifest::{Declared, Signed};
 use atomos_update::verifier::Verifier as _;
-use atomos_vault::administrator::{Day, PrivateKey, PublicKey};
+use atomos_vault::administrator::rights::Right;
+use atomos_vault::administrator::{Admitted, Day, PrivateKey, PublicKey};
 
 use crate::brake::{self, Forecast};
 use crate::command_line::arguments::ApproveArguments;
@@ -59,7 +60,7 @@ pub(crate) fn command(
     output: &Output,
 ) -> Result<(), Error> {
     let project = reading::found(arguments.config.as_deref())?;
-    let today = Day::of(std::time::SystemTime::now());
+    let today = Day::today();
     let shown = |summary: &Summary| {
         output.summary(summary);
         if yes {
@@ -206,7 +207,10 @@ pub(crate) fn approved(
     shown(&proposed(&targets, &statements, (&because, there.as_ref())))?;
     let (key, held) = signing_key(
         arguments,
-        (&administrators, recovery.as_ref()),
+        (
+            &read.admitted(&project.display().to_string()),
+            recovery.as_ref(),
+        ),
         (asking, today),
     )?;
     let signed = match there {
@@ -670,8 +674,9 @@ fn proposed(
 }
 
 /// The key `arguments` signs with: the recovery key, typed or read from its
-/// file and held to the project's, or the administrator's, admitted and
-/// signing on `today` -- with its public half.
+/// file and held to the project's, or the administrator's, held to the
+/// project's `admitted` as an owner signing on `today` -- with its public
+/// half.
 ///
 /// # Errors
 ///
@@ -679,10 +684,7 @@ fn proposed(
 /// admit, or that does not sign today.
 fn signing_key(
     arguments: &ApproveArguments,
-    (administrators, recovery): (
-        &[atomos_vault::administrator::Administrator],
-        Option<&PublicKey>,
-    ),
+    (admitted, recovery): (&[Admitted], Option<&PublicKey>),
     (asking, today): (&vault::Asking, Day),
 ) -> Result<(PrivateKey, PublicKey), Error> {
     if arguments.recovery {
@@ -700,9 +702,9 @@ fn signing_key(
         );
         return Ok((typed.key().clone(), given));
     }
-    let (key, signer) = crate::admin::signing(asking, administrators, today, || {
-        "the administrator key is none the project admits: an approval is an administrator's, \
-         or the recovery key's with --recovery"
+    let (key, signer) = crate::admin::signing(asking, admitted, (Right::Full, today), || {
+        "an approval is signed by an owner of the project, one who holds `full` (decision \
+         0096), or by its recovery key with --recovery"
             .to_owned()
     })?;
     Ok((key, signer.key.clone()))

@@ -538,7 +538,7 @@ fn built_proven(at: &Path, version: &str) {
         name: "tester".to_owned(),
         key: administrator_key().public().expect("public"),
         created: atomos_vault::administrator::Day::at(0),
-        expires: atomos_vault::administrator::Day::of(std::time::SystemTime::now()).days_later(365),
+        expires: atomos_vault::administrator::Day::today().days_later(365),
     };
     let signer = atomos_update::proof::proves(
         &proof,
@@ -891,7 +891,7 @@ fn signed_for(at: &Path, version: &str, fitted: &[u8]) -> String {
                 .expect("the record says what the image needs"),
         ),
         &declared_by_the_build(at),
-        atomos_vault::administrator::Day::of(std::time::SystemTime::now()),
+        atomos_vault::administrator::Day::today(),
     );
     manifest.signed(&administrator_key()).expect("signed")
 }

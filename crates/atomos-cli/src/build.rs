@@ -449,7 +449,7 @@ fn ready(
     }
     // The administrator's key a machine that takes updates has its version
     // proven with, opened before anything takes minutes (decision 0078).
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let today = atomos_vault::administrator::Day::today();
     let proving = crate::proof::of(config, (place.home(), asking), today)?;
     let (booted, vaulted, crates, named, servers) =
         route.step("Check output paths and boot programs", || {

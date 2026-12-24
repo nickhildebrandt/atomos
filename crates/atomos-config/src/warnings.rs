@@ -684,7 +684,7 @@ pub fn said(
             .collect(),
         None => Vec::new(),
     };
-    let today = atomos_vault::administrator::Day::of(std::time::SystemTime::now());
+    let today = atomos_vault::administrator::Day::today();
     raised
         .into_iter()
         .chain(unanswered)
