@@ -335,6 +335,7 @@ atomos test
     --vault-passphrase-file <PATH>
     --keys <KEYS>
     --settings <SETTINGS>
+    --network-manager-preview
     --peer <NETWORK/NAME=FILE>...
     --passphrase-file <PATH>
 

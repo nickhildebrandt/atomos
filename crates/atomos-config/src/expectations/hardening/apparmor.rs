@@ -91,6 +91,7 @@ pub const UNPROFILED: &[Debt] = &[
     unprofiled(crate::project::AUTHORITIES_UNIT),
     unprofiled("smartmontools.service"),
     unprofiled("NetworkManager.service"),
+    unprofiled("atomos-network-manager.service"),
     unprofiled("nm-priv-helper.service"),
     unprofiled("wpa_supplicant.service"),
     unprofiled("unbound.service"),

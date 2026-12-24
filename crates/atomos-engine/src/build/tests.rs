@@ -832,6 +832,7 @@ mod programs {
         carried: true,
         tested_on_machines: false,
         plane: true,
+        preview: None,
         profile: "release",
     };
 
