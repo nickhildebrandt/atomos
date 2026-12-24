@@ -1,0 +1,6 @@
+[3633446.900]  -> xdg_wm_base@5.get_xdg_surface(new id xdg_surface@9, wl_surface@8)
+[3633446.901]  -> xdg_surface@9.get_toplevel(new id xdg_toplevel@10)
+[3633446.950]  -> wl_surface@8.frame(new id wl_callback@25)
+[3633446.951]  -> wl_surface@8.attach(wl_buffer@26, 0, 0)
+[3633446.952]  -> wl_surface@8.commit()
+[3633446.989] wl_callback@25.done(129)
